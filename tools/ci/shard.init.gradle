@@ -1,0 +1,176 @@
+// tools/ci/shard.init.gradle — run :app:testDebugUnitTest as one shard of N, without
+// touching app/build.gradle.kts.
+//
+// Used by .github/workflows/gate-sharded.yml and .semaphore/semaphore.yml. The gate itself
+// (gate.yml) never passes this script, so an unsharded run is byte-for-byte the old gate.
+//
+// Env:
+//   SHARD_TOTAL   N  (>= 2)
+//   SHARD_INDEX   i  (0 .. N-1)      GitHub matrix is already 0-based; Semaphore's
+//                                    SEMAPHORE_JOB_INDEX is 1-based, so subtract one.
+//   SHARD_MAP            tools/ci/shard-map.txt   lines "fqcn<TAB>shard"
+//   SHARD_CLASSES_OUT    shard-classes.txt        "<fqcn>\t<shard>" for the WHOLE universe
+//   SHARD_TASK           testDebugUnitTest        the task that writes shard-classes.txt
+//
+// Rules (fail closed — a misconfiguration stops the build instead of running the whole suite):
+//   * candidate = every top-level class file in the Test task's testClassesDirs (inner classes
+//     "$..." are never separate test classes in Gradle);
+//   * a candidate's shard is the map value when present, else (name.hashCode() & 0x7fffffff) % N;
+//   * this shard KEEPS candidates whose shard == SHARD_INDEX and excludes the rest by class file
+//     pattern and by name filter (both, so a Gradle behaviour change cannot silently un-shard a job);
+//   * every shard writes the SAME universe+assignment list, so shard_verdict.py can prove that all
+//     shards saw one universe and that the assignment is an exact partition;
+//   * an empty shard is a configuration error, not a pass.
+import org.gradle.api.GradleException
+import org.gradle.api.tasks.testing.Test
+
+import java.nio.charset.StandardCharsets
+
+def totalTxt = System.getenv("SHARD_TOTAL")?.trim()
+def indexTxt = System.getenv("SHARD_INDEX")?.trim()
+
+if (!totalTxt || !indexTxt) {
+    logger.lifecycle("shard.init.gradle: SHARD_TOTAL/SHARD_INDEX not set, running the full suite")
+} else {
+    int total
+    int index
+    try {
+        total = Integer.parseInt(totalTxt)
+        index = Integer.parseInt(indexTxt)
+    } catch (NumberFormatException ignored) {
+        throw new GradleException("shard: SHARD_TOTAL/SHARD_INDEX must be integers (got '${totalTxt}'/'${indexTxt}')")
+    }
+    if (total < 2) {
+        throw new GradleException("shard: SHARD_TOTAL must be >= 2 (got ${total}); an unsharded run must not load this script")
+    }
+    if (index < 0 || index >= total) {
+        throw new GradleException("shard: SHARD_INDEX must be 0..${total - 1} (got ${index})")
+    }
+
+    File repoRoot = gradle.startParameter.currentDir
+    File mapFile = new File(repoRoot, System.getenv("SHARD_MAP")?.trim() ?: "tools/ci/shard-map.txt")
+    String classesOut = System.getenv("SHARD_CLASSES_OUT")?.trim() ?: "shard-classes.txt"
+    String primaryTask = System.getenv("SHARD_TASK")?.trim() ?: "testDebugUnitTest"
+
+    if (!mapFile.isFile()) {
+        throw new GradleException("shard: map file missing: ${mapFile} (run tools/ci/make_shard_map.py)")
+    }
+
+    // fqcn -> shard, from tools/ci/shard-map.txt
+    Map<String, Integer> mapped = new HashMap<String, Integer>()
+    mapFile.eachLine(StandardCharsets.UTF_8.name()) { String raw ->
+        String line = raw.trim()
+        if (line.isEmpty() || line.startsWith("#")) return
+        String[] parts = raw.split("\t", -1)
+        if (parts.length != 2) {
+            throw new GradleException("shard: bad line in ${mapFile}: '${raw}' (want 'fqcn<TAB>shard')")
+        }
+        String fqcn = parts[0].trim()
+        int shard
+        try {
+            shard = Integer.parseInt(parts[1].trim())
+        } catch (NumberFormatException ignored) {
+            throw new GradleException("shard: bad shard number in ${mapFile}: '${raw}'")
+        }
+        if (!(fqcn ==~ /[A-Za-z_$][\w$]*(\.[A-Za-z_$][\w$]*)*/)) {
+            throw new GradleException("shard: bad class name in ${mapFile}: '${fqcn}'")
+        }
+        if (shard < 0 || shard >= total) {
+            throw new GradleException("shard: ${fqcn} maps to shard ${shard}, outside 0..${total - 1} (stale map for N=${total}?)")
+        }
+        if (mapped.put(fqcn, shard) != null) {
+            throw new GradleException("shard: duplicate entry for ${fqcn} in ${mapFile}")
+        }
+    }
+    if (mapped.isEmpty()) {
+        throw new GradleException("shard: map file ${mapFile} has no assignments")
+    }
+
+    // Fallback rule shared with tools/ci/shard_verdict.py (String.hashCode, 31-based, 32-bit wrap).
+    def shardOf = { String fqcn ->
+        Integer s = mapped.get(fqcn)
+        return s != null ? s : ((fqcn.hashCode() & 0x7fffffff) % total)
+    }
+
+    // Top-level classes in the compiled test class dirs. Kotlin and Java outputs are separate dirs;
+    // the relative path under each is the package path, so both give the same FQCN for one class.
+    def candidatesOf = { Iterable<File> dirs ->
+        TreeSet<String> out = new TreeSet<String>()
+        dirs.each { File dir ->
+            if (dir == null || !dir.isDirectory()) return
+            dir.eachFileRecurse { File f ->
+                if (!f.isFile() || !f.name.endsWith(".class")) return
+                String simple = f.name.substring(0, f.name.length() - 6)
+                if (simple == "module-info" || simple.contains('$')) return
+                if (!(simple ==~ /[A-Za-z_$][\w$]*/)) return
+                String rel = dir.toPath().relativize(f.toPath()).toString()
+                if (File.separatorChar != ('/' as char)) rel = rel.replace(File.separatorChar, '/' as char)
+                out.add(rel.substring(0, rel.length() - 6).replace('/', '.'))
+            }
+        }
+        return out
+    }
+
+    gradle.allprojects { proj ->
+        proj.tasks.withType(Test).configureEach { Test t ->
+            t.doFirst {
+                TreeSet<String> universe = candidatesOf(t.testClassesDirs.files)
+                if (universe.isEmpty()) {
+                    if (t.name == primaryTask) {
+                        throw new GradleException("shard: ${t.name} has no candidate test classes - did the test compile run?")
+                    }
+                    return
+                }
+
+                List<String> keep = new ArrayList<String>()
+                List<String> drop = new ArrayList<String>()
+                universe.each { String fqcn ->
+                    if (shardOf(fqcn) == index) keep.add(fqcn) else drop.add(fqcn)
+                }
+                if (keep.isEmpty()) {
+                    throw new GradleException("shard: shard ${index}/${total} would run 0 of ${universe.size()} classes - empty shard")
+                }
+
+                if (t.name == primaryTask) {
+                    StringBuilder sb = new StringBuilder()
+                    universe.each { String fqcn -> sb.append(fqcn).append('\t').append(shardOf(fqcn)).append('\n') }
+                    File out = new File(repoRoot, classesOut)
+                    if (out.getParentFile() != null) out.getParentFile().mkdirs()
+                    out.setText(sb.toString(), StandardCharsets.UTF_8.name())
+                    t.extensions.extraProperties.set("scanwhirlShardUniverse", new ArrayList<String>(universe))
+                    t.logger.lifecycle("shard: wrote ${out} (${universe.size()} candidate classes, ${mapped.size()} timings in ${mapFile.name})")
+                }
+
+                // Belt and braces: class-file pattern AND name filter. Both are exact paths, never a
+                // bare simple name, so two same-named classes in different packages cannot collide.
+                drop.each { String fqcn ->
+                    t.exclude("**/" + fqcn.replace('.', '/') + ".class")
+                    t.filter.excludeTestsMatching(fqcn)
+                }
+                t.extensions.extraProperties.set("scanwhirlShardKeep", new ArrayList<String>(keep))
+                t.logger.lifecycle("shard ${index}/${total}: universe=${universe.size()} keep=${keep.size()} exclude=${drop.size()}")
+            }
+            t.doLast {
+                Object keepObj = t.extensions.extraProperties.has("scanwhirlShardKeep")
+                        ? t.extensions.extraProperties.get("scanwhirlShardKeep") : null
+                if (keepObj == null) return
+                Set<String> keep = new HashSet<String>((List<String>) keepObj)
+                File xmlDir = t.reports.junitXml.outputLocation.get().asFile
+                List<File> xmls = (xmlDir.listFiles() ?: new File[0]).findAll { it.name.startsWith("TEST-") && it.name.endsWith(".xml") }
+                Set<String> stray = new TreeSet<String>()
+                xmls.each { File xml ->
+                    // First line of a Gradle JUnit XML: <testsuite name="com.x.Foo" tests="3" ...>
+                    String head = xml.withReader("UTF-8") { it.readLine() }
+                    def m = (head ?: "") =~ 'name="([^"]+)"'
+                    if (m.find()) {
+                        String suite = m.group(1).split('\\$')[0]
+                        if (!keep.contains(suite)) stray.add(suite)
+                    }
+                }
+                if (!stray.isEmpty()) {
+                    throw new GradleException("shard: ${t.name} ran classes that belong to other shards: ${stray.take(5)} - shard filter not applied")
+                }
+            }
+        }
+    }
+}

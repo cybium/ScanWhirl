@@ -94,9 +94,17 @@ class TestGate(Base):
         ok, _ = self.verdict(min_full_tests=1800)
         self.assertFalse(ok)
 
-    def test_filtered_run_ignores_floor(self):
+    def test_filtered_run_can_never_count_as_a_full_gate(self):
+        # control: a diagnostic subset must not print GATE PASS, even when every test it ran passed
         ok, lines = self.verdict(min_full_tests=1800, filtered=True)
-        self.assertTrue(ok, lines)
+        self.assertFalse(ok)
+        self.assertTrue(lines[-1].startswith("GATE FAIL"), lines[-1])
+        self.assertTrue(any("filtered run" in l for l in lines), lines)
+
+    def test_filtered_run_below_floor_fails_too(self):
+        ok, lines = self.verdict(min_full_tests=1800, filtered=True,
+                                 xml_paths=[self.file("a.xml", PASS_XML)])
+        self.assertFalse(ok)
 
 
 class TestRelease(Base):
