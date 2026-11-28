@@ -56,12 +56,13 @@ resolve_deps() {
 attempt=0
 while ! resolve_deps; do
   attempt=$((attempt + 1))
-  if [ "$attempt" -ge 3 ]; then
-    echo "::error::dependency resolution failed after 3 attempts (no test ran)"
+  if [ "$attempt" -ge 4 ]; then
+    echo "::error::dependency resolution failed after 4 attempts (no test ran)"
     exit 1
   fi
-  echo "::warning::dependency resolution failed (attempt ${attempt}/3) - retrying in $((attempt * 20))s"
-  sleep $((attempt * 20))
+  backoff=$((20 * attempt * attempt))
+  echo "::warning::dependency resolution failed (attempt ${attempt}/4) - retrying in ${backoff}s"
+  sleep "$backoff"
 done
 echo "dependency resolution ok"
 
