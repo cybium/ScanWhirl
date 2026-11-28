@@ -545,8 +545,8 @@ class FormReadyActivity : BaseActivity() {
             }
         }.also { column.addView(it) }
 
-        // J1 reorder: every rule (DPI included) is editable before the one primary, so the
-        // person is never asked to choose a photo before saying what the form wants.
+        // J1 reorder: every rule (DPI included) is editable before the one primary. The primary
+        // itself lives in the single bottom dock below, so it is reachable at 2.0 font too.
 
         val dpiRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -618,11 +618,10 @@ class FormReadyActivity : BaseActivity() {
         }
         column.addView(presetStatusView)
 
-        // The one filled primary of the rules step. It disappears once a photo is picked.
+        // One dock owns the single primary in both states: Choose photo before a source exists,
+        // Make file after. A docked primary is reachable at 2.0 font, where an in-flow primary
+        // fell below the fold (atlas "rules-missing").
         pickButton = action(getString(R.string.form1_pick), R.id.formReadyPick, true) { pick.launch("image/*") }
-        column.addView(pickButton, LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-        ).apply { topMargin = SwStyle.dp(this@FormReadyActivity, 12f) })
 
         // Lane F2 / council §4: before/after on a dark canvas, shown before cleanup is applied.
         cleanupPreview = LinearLayout(this).apply {
@@ -712,6 +711,11 @@ class FormReadyActivity : BaseActivity() {
         }
         applyButton = action(getString(R.string.form1_apply), R.id.formReadyApply, true) { apply() }
         applyBar.addView(applyButton, FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ))
+        // The same dock hosts Choose photo before a source exists. Both are the same single
+        // filled primary; only one is visible in any state.
+        applyBar.addView(pickButton, FrameLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
         ))
         // The bar is a sibling in the layout column, not an overlay: the ScrollView loses exactly
@@ -1045,11 +1049,16 @@ class FormReadyActivity : BaseActivity() {
         })
     }
 
-    /** One owner for the Make file state and its 48 dp pin. The bar no longer overlays content. */
+    /** One owner for the dock: Choose photo before a source, Make file after it. */
     private fun setApplyEnabled(enabled: Boolean) {
         applyButton.isEnabled = enabled
         applyButton.alpha = if (enabled) 1f else 0.5f
-        applyBar.isVisible = enabled
+        val hasImage = hasImageForTest()
+        pickButton.isVisible = !hasImage
+        applyButton.isVisible = hasImage
+        // The dock itself never disappears: with an image and a broken rule it shows the disabled
+        // Make file, which names the state instead of hiding the only action.
+        applyBar.isVisible = true
     }
 
     private fun isSignatureMode(): Boolean = spec.id == "signature"
