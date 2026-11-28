@@ -4,7 +4,6 @@ import android.app.Application
 import android.content.res.Configuration
 import android.view.View
 import android.view.ViewGroup
-import android.widget.ScrollView
 import android.widget.TextView
 import androidx.test.core.app.ApplicationProvider
 import com.scanwhirl.app.R
@@ -35,7 +34,7 @@ class MoreSheetLayoutTest {
     @get:Rule val dialogs = ResetDialogShadowsRule()
     private val app: Application get() = ApplicationProvider.getApplicationContext()
 
-    private fun openMore(fontScale: Float): Pair<View, ScrollView> {
+    private fun openMore(fontScale: Float): Pair<View, ViewGroup> {
         val res = app.resources
         val config = Configuration(res.configuration)
         config.fontScale = fontScale
@@ -59,8 +58,7 @@ class MoreSheetLayoutTest {
             View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.AT_MOST)
         )
         root.layout(0, 0, root.measuredWidth, root.measuredHeight)
-        val viewport = J34TestFlow.all(root).filterIsInstance<ScrollView>()
-            .first { it.tag == "bounded-body" }
+        val viewport = J34TestFlow.all(root).first { it.tag == "bounded-body" } as ViewGroup
         return root to viewport
     }
 
@@ -118,8 +116,7 @@ class MoreSheetLayoutTest {
     @Test @Config(qualifiers = "w320dp-h568dp")
     fun `review body is bounded at 320 dp font 2`() {
         val (root, _) = openReview(2f)
-        val viewport = J34TestFlow.all(root).filterIsInstance<ScrollView>()
-            .first { it.tag == "bounded-body" }
+        val viewport = J34TestFlow.all(root).first { it.tag == "bounded-body" } as ViewGroup
         assertTrue(
             "the review body is bounded (${viewport.height} of ${app.resources.displayMetrics.heightPixels})",
             viewport.height < app.resources.displayMetrics.heightPixels
