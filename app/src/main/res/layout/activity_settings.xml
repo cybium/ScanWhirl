@@ -626,7 +626,7 @@
                             android:layout_height="24dp"
                             android:layout_marginEnd="14dp"
                             android:importantForAutofill="no"
-                            android:src="@drawable/ic_auto"
+                            android:src="@drawable/ic_sym_auto_fix_high"
                             app:tint="@color/cyan_primary" />
 
                         <LinearLayout

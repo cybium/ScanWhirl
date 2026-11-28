@@ -197,7 +197,7 @@ class Phase5ScreensTest {
                 assertNotNull("rowTheme must remain in the tree", rowTheme)
                 assertEquals(View.VISIBLE, rowTheme.visibility)
                 val subTheme = activity.findViewById<TextView>(R.id.subTheme)
-                assertEquals("Follow system", subTheme.text.toString())
+                assertEquals("Same as phone", subTheme.text.toString())
             }
         }
     }

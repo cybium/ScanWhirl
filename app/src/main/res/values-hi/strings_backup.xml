@@ -24,7 +24,7 @@
 
     <string name="backup_code_title">तिजोरी वापस खोलने का कोड</string>
     <string name="backup_code_note">अपनी तिजोरी वापस खोलने का कोड लिखें। प्रति इसी कोड से सुरक्षित होगी; इसके बिना कोई उसे पढ़ नहीं सकेगा।</string>
-    <string name="backup_code_hint">ABCD EFGH IJKL MNOP QRST UVWX</string>
+    <string name="backup_code_hint">24 अक्षर, 4 के समूह में</string>
     <string name="backup_code_wrong">यह आपकी तिजोरी वापस खोलने का कोड नहीं है।</string>
     <string name="backup_continue">जारी रखें</string>
 

@@ -411,7 +411,7 @@ class FixCopyTest {
             // SH2 COPY_DIET: OLD "Custom size (optional)" -> NEW "Maximum file size".
             "compress_target_label" to "Maximum file size",
             "settings_auto_enhance_summary" to
-                "Cleans up scans. Off keeps the photo as taken.",
+                "Cleans scans. Off keeps original.",
             "settings_searchable_pdf_summary" to
                 "Adds invisible text so other apps can search your PDFs.",
             "trash_header_note" to "Restore brings back every page."

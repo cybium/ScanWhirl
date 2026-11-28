@@ -418,7 +418,7 @@ class W5aFoundationsTest {
                 assertTrue("the row says what it toggles: $words",
                     words.contains("Also save to Documents"))
                 assertTrue("the row says where files go: $words",
-                    words.any { it.contains("Documents/ScanWhirl") })
+                    words.any { it.contains("Documents folder") })
             }
         }
     }
@@ -430,7 +430,7 @@ class W5aFoundationsTest {
             settings.onActivity { activity ->
                 val row = activity.findViewById<View>(R.id.rowTheme)
                 assertNotNull("Settings has a Theme row", row)
-                assertEquals("Follow system",
+                assertEquals("Same as phone",
                     activity.findViewById<TextView>(R.id.subTheme)!!.text.toString())
                 row!!.performClick()
             }
@@ -440,12 +440,20 @@ class W5aFoundationsTest {
                 assertNotNull("the theme sheet opens", items)
                 val labels = (0 until items!!.childCount).map { items.getChildAt(it).contentDescription.toString() }
                 assertTrue("the three choices are offered: $labels",
-                    labels.containsAll(listOf("Follow system", "Light", "Dark")))
+                    labels.containsAll(listOf("Same as phone", "Light", "Dark")))
                 items.getChildAt(1).performClick()
             }
             idle()
         }
         assertEquals("Light was chosen in Settings", Prefs.THEME_LIGHT, Prefs.themeMode(app))
+        // P1 (round 4): the row must name the new choice after the pick, not only
+        // persist the preference. Re-open Settings to read the summary it renders.
+        ActivityScenario.launch(SettingsActivity::class.java).use { settings ->
+            settings.onActivity { activity ->
+                assertEquals("Settings names the picked theme", "Light",
+                    activity.findViewById<TextView>(R.id.subTheme)!!.text.toString())
+            }
+        }
         ActivityScenario.launch(ShellActivity::class.java).use { shell ->
             openMe(shell)
             shell.onActivity { activity ->

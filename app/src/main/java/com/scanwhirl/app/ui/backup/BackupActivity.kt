@@ -628,10 +628,18 @@ class BackupActivity : BaseActivity() {
         }
         val content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            addView(caption(getString(R.string.backup_password_hint), 0f, R.id.backupPasswordLabel))
-            addView(field)
-            addView(caption(getString(R.string.backup_password_repeat), 10f, R.id.backupRepeatLabel))
-            addView(repeat)
+            // Round 4: at 2.0 the note and first caption were ~8 px apart. Give every
+            // block room for a 48 dp target and clear separation.
+            addView(caption(getString(R.string.backup_password_hint), 16f, R.id.backupPasswordLabel))
+            addView(field, android.widget.LinearLayout.LayoutParams(
+                android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(4f) })
+            addView(caption(getString(R.string.backup_password_repeat), 20f, R.id.backupRepeatLabel))
+            addView(repeat, android.widget.LinearLayout.LayoutParams(
+                android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(4f) })
         }
         val sheet = SwSheet.builder(this)
             .setTitle(R.string.backup_password_title)

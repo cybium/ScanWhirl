@@ -19,14 +19,14 @@
     <string name="settings_theme">रंग-रूप</string>
     <string name="theme_light">हल्का</string>
     <string name="theme_dark">गहरा</string>
-    <string name="theme_system">फ़ोन के अनुसार</string>
+    <string name="theme_system">फ़ोन जैसा</string>
     <string name="settings_font">फ़ॉन्ट</string>
-    <string name="font_default">पहले से चुना हुआ</string>
+    <string name="font_default">फ़ोन जैसा</string>
     <string name="font_serif">सेरिफ़</string>
     <string name="font_mono">मोनोस्पेस</string>
     <string name="settings_language_section">भाषा</string>
     <string name="settings_language">ऐप की भाषा</string>
-    <string name="language_system">फ़ोन के अनुसार</string>
+    <string name="language_system">फ़ोन जैसा</string>
     <string name="settings_viewing">देखने का तरीका</string>
     <string name="settings_scanning_saving">स्कैन और सहेजना</string>
     <string name="settings_default_viewer">PDF पहले से किस ऐप में खुले</string>
@@ -372,9 +372,9 @@
         <item quantity="one">%d चुना</item>
         <item quantity="other">%d चुने</item>
     </plurals>
-    <string name="settings_auto_copy_to_documents_summary">प्रतियाँ Documents/ScanWhirl में</string>
+    <string name="settings_auto_copy_to_documents_summary">आपके फ़ोन के Documents फ़ोल्डर में सहेजा जाता है</string>
     <string name="settings_auto_enhance">स्कैन अपने आप बेहतर करें</string>
-    <string name="settings_auto_enhance_summary">स्कैन साफ़ हो जाते हैं। बंद रखने पर फ़ोटो वैसी ही रहती है जैसी खींची गई थी।</string>
+    <string name="settings_auto_enhance_summary">स्कैन साफ़ करता है। बंद पर मूल रहता है।</string>
     <string name="settings_searchable_pdf">खोजने लायक PDF</string>
     <string name="settings_searchable_pdf_summary">ऐसे शब्द जोड़ता है जो पन्ने पर दिखते नहीं, ताकि दूसरे ऐप भी आपकी PDF में शब्द खोज सकें।</string>
     <string name="settings_privacy">निजता नीति</string>

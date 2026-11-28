@@ -233,9 +233,11 @@ class W5dSettingsCopyTest {
             hi.getString(R.string.me_also_save_to_documents_summary))
         assertEquals("the name is the plain action", "Also save to Documents",
             en.getString(R.string.settings_auto_copy_to_documents))
-        assertTrue("the where-line names the folder",
+        assertTrue("the where-line names the folder in plain words",
             en.getString(R.string.settings_auto_copy_to_documents_summary)
-                .contains("Documents/ScanWhirl"))
+                .contains("Documents folder"))
+        assertTrue("no raw path remains on screen",
+            !en.getString(R.string.settings_auto_copy_to_documents_summary).contains("/ScanWhirl"))
     }
 
     @Test(timeout = 60_000)

@@ -24,7 +24,7 @@
 
     <string name="backup_code_title">Vault recovery code</string>
     <string name="backup_code_note">Type your Vault recovery code. The backup is encrypted with it, so nobody without the code can open it.</string>
-    <string name="backup_code_hint">ABCD EFGH IJKL MNOP QRST UVWX</string>
+    <string name="backup_code_hint">24 letters, 4 per group</string>
     <string name="backup_code_wrong">That is not your Vault recovery code.</string>
     <string name="backup_continue">Continue</string>
 
