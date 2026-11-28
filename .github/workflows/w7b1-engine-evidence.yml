@@ -238,14 +238,10 @@ jobs:
             set -e
             set -o pipefail
             printf "allprojects { p -> p.plugins.withId('com.android.application') { p.extensions.getByName('android').defaultConfig.testInstrumentationRunner = 'com.scanwhirl.app.pdf.engine.ContainedEngineInstrumentation' } }\n" > w7b1-contained-init.gradle
-            ./gradlew :app:assembleRelease :app:assembleDebugAndroidTest \
-              -PciUnsignedRelease -PpdfEngineTestHooks -I w7b1-contained-init.gradle \
-              --no-daemon --stacktrace
+            ./gradlew :app:assembleRelease :app:assembleDebugAndroidTest -PciUnsignedRelease -PpdfEngineTestHooks -I w7b1-contained-init.gradle --no-daemon --stacktrace
             adb install -r app/build/outputs/apk/release/app-release.apk
             adb install -r app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
-            adb shell am instrument -w \
-              com.scanwhirl.app.test/com.scanwhirl.app.pdf.engine.ContainedEngineInstrumentation \
-              | tee contained-smoke.log
+            adb shell am instrument -w com.scanwhirl.app.test/com.scanwhirl.app.pdf.engine.ContainedEngineInstrumentation | tee contained-smoke.log
             grep -q "contained engine workflow OK" contained-smoke.log
             grep -q "cold_bind_ms=" contained-smoke.log
 
