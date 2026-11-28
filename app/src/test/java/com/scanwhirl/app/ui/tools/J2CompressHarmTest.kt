@@ -189,7 +189,7 @@ class J2CompressHarmTest {
                 val sizes = levelSizeViews(activity)
                 assertEquals("four rows are visible at once", 4, sizes.size)
                 assertTrue("all four estimates arrive",
-                    waitUntil(30_000) { arrivals.size == 4 })
+                    pollUntil(30_000) { arrivals.size == 4 })
                 assertEquals("each level reports once", setOf(0, 1, 2, 3),
                     arrivals.map { it.first }.toSet())
                 assertEquals("one sample page, not two", 1,
