@@ -776,6 +776,9 @@ def import_fixture():
         if wait_for({"text": FIXTURE_PDF}, timeout=3) is not None:
             break
         tap({"desc": "Show roots"}, timeout=2)
+    # DocumentsUI grid tiles expose no clickable node and can ignore synthetic taps on API 24;
+    # list rows are clickable. Switch to list view whenever the toggle is offered.
+    tap({"desc": "List view"}, timeout=2)
     if wait_for({"text": FIXTURE_PDF}, timeout=8) is None:
         capture("import", "picker-no-fixture", ["Library", "Create", "Import PDF"],
                 "Generated PDF not listed by DocumentsUI")
