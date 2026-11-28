@@ -553,6 +553,9 @@ class ToolResultActivity : BaseActivity() {
             accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
             minimumHeight = SwStyle.dp(this@ToolResultActivity, 48f)
             gravity = Gravity.CENTER_VERTICAL
+            // A line that exactly fills the receipt width rounds 1 px over in some fonts;
+            // a 2 dp end inset makes the break deterministic instead of clipping.
+            setPadding(0, 0, SwStyle.dp(this@ToolResultActivity, 2f), 0)
         }
 
         // V2T T1: an a11y status node, deliberately not a visible line.
