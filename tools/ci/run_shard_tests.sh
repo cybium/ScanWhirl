@@ -42,6 +42,17 @@ run_tests() {
 run_tests
 code=$?
 
+# A registry throttle (Maven Central answers 429 under many parallel lanes; Robolectric's
+# nativeruntime jar is the usual victim) is not a test result. Sharding multiplies the concurrent
+# cold dependency resolutions by four, so retry ONCE after a pause when - and only when - the log
+# shows a throttle. Any other build failure is never retried.
+if [ $code -ne 0 ] && grep -qE "status code 429|Too Many Requests" tests.log; then
+  echo "::warning::Maven Central throttled a dependency (429) - retrying shard ${SHARD_INDEX} once"
+  sleep 20
+  run_tests
+  code=$?
+fi
+
 # A targeted run may legitimately have none of the filtered classes in this shard.
 if [ $code -ne 0 ] && [ -n "$FILTER" ] && grep -q "No tests found for given includes" tests.log; then
   echo "targeted: shard ${SHARD_INDEX}/${SHARD_TOTAL} has none of the filtered classes (empty shard)"
