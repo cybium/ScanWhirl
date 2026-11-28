@@ -377,9 +377,10 @@ class DigitalPdfAdapterTest {
         )
 
         val decrypted = PdfDecryptor.decrypt(encrypted.readBytes(), password)
+        val decryptedFile = File(root, "jca-decrypted.pdf").apply { writeBytes(decrypted) }
         assertTrue(
             "the JCA decryptor returns the original text",
-            decrypted.toString(latin).contains("W7B1-JCA")
+            oracleText(decryptedFile).contains("W7B1-JCA")
         )
 
         expectWrongPassword("the JCA decryptor") {
