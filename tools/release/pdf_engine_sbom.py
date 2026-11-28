@@ -14,6 +14,8 @@ import argparse
 import os
 import re
 import sys
+import urllib.error
+import urllib.request
 import xml.etree.ElementTree as ET
 
 COORDINATE = re.compile(
@@ -22,11 +24,18 @@ COORDINATE = re.compile(
 )
 FORBIDDEN_GROUPS = {"org.bouncycastle"}
 FORBIDDEN_ARTIFACTS = {"bcprov-jdk15to18", "bcpkix-jdk15to18", "bcutil-jdk15to18"}
+REPOSITORIES = (
+    "https://dl.google.com/dl/android/maven2",
+    "https://repo1.maven.org/maven2",
+)
 
 
 def coordinates(report):
     found = {}
     for line in report.splitlines():
+        # Only dependency-tree rows; Gradle's startup warnings also contain "x:y:z".
+        if "---" not in line:
+            continue
         for match in COORDINATE.finditer(line):
             group, artifact, requested, resolved = match.groups()
             version = resolved or requested
@@ -46,13 +55,44 @@ def pom_for(cache, group, artifact, version):
     return None
 
 
-def licences(pom_path, cache, depth=0):
+def fetch_pom(group, artifact, version, fetch_cache):
+    """The Gradle metadata cache does not always keep raw POMs; fetch them once."""
+    target = os.path.join(
+        fetch_cache, group, artifact, version, f"{artifact}-{version}.pom"
+    )
+    if os.path.isfile(target):
+        return target
+    relative = f"{group.replace('.', '/')}/{artifact}/{version}/{artifact}-{version}.pom"
+    for repository in REPOSITORIES:
+        try:
+            request = urllib.request.Request(
+                f"{repository}/{relative}", headers={"User-Agent": "ScanWhirl-CI-SBOM/1"}
+            )
+            with urllib.request.urlopen(request, timeout=30) as response:
+                data = response.read()
+        except (urllib.error.URLError, urllib.error.HTTPError, TimeoutError):
+            continue
+        if not data:
+            continue
+        os.makedirs(os.path.dirname(target), exist_ok=True)
+        with open(target, "wb") as stream:
+            stream.write(data)
+        return target
+    return None
+
+
+def licences(pom_path, cache, fetch_cache, depth=0):
     try:
         root = ET.parse(pom_path).getroot()
     except (OSError, ET.ParseError):
         return [], []
-    names = [node.text.strip() for node in root.findall("licenses/license/name") if node.text]
-    urls = [node.text.strip() for node in root.findall("licenses/license/url") if node.text]
+    # Maven POMs use the default http://maven.apache.org/POM/4.0.0 namespace; strip it
+    # so the same path expressions work for namespaced and older un-namespaced POMs.
+    for element in root.iter():
+        if "}" in element.tag:
+            element.tag = element.tag.split("}", 1)[1]
+    names = [" ".join(node.text.split()) for node in root.findall("licenses/license/name") if node.text]
+    urls = [" ".join(node.text.split()) for node in root.findall("licenses/license/url") if node.text]
     if names or depth >= 2:
         return names, urls
     parent = root.find("parent")
@@ -63,10 +103,12 @@ def licences(pom_path, cache, depth=0):
     version = parent.findtext("version")
     if not (group and artifact and version):
         return [], []
-    inherited = pom_for(cache, group, artifact, version)
+    inherited = pom_for(cache, group, artifact, version) or fetch_pom(
+        group, artifact, version, fetch_cache
+    )
     if inherited is None:
         return [], []
-    return licences(inherited, cache, depth + 1)
+    return licences(inherited, cache, fetch_cache, depth + 1)
 
 
 def main():
@@ -76,6 +118,11 @@ def main():
         "--cache",
         default=os.path.expanduser("~/.gradle/caches/modules-2/files-2.1"),
         help="Gradle module cache root",
+    )
+    parser.add_argument(
+        "--fetch-cache",
+        default=os.path.expanduser("~/.cache/scanwhirl-sbom-poms"),
+        help="where fetched POMs are kept",
     )
     parser.add_argument("--out", help="write the TSV here instead of stdout")
     args = parser.parse_args()
@@ -90,8 +137,10 @@ def main():
         if group in FORBIDDEN_GROUPS or artifact in FORBIDDEN_ARTIFACTS:
             forbidden.append(f"{group}:{artifact}:{version}")
             continue
-        pom = pom_for(args.cache, group, artifact, version)
-        names, urls = licences(pom, args.cache) if pom else ([], [])
+        pom = pom_for(args.cache, group, artifact, version) or fetch_pom(
+            group, artifact, version, args.fetch_cache
+        )
+        names, urls = licences(pom, args.cache, args.fetch_cache) if pom else ([], [])
         if not names:
             missing.append(f"{group}:{artifact}:{version}")
             names, urls = ["UNKNOWN"], [""]

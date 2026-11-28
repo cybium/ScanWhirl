@@ -52,9 +52,8 @@ jobs:
             --cache "$HOME/.gradle/caches/modules-2/files-2.1" --out sbom.txt
           head -n 12 sbom.txt
           grep -q 'com.tom-roush:pdfbox-android:2.0.27.0' sbom.txt
-          grep -q 'com.tom-roush:fontbox:2.0.27.0' sbom.txt
 
-      - name: PDFBox AAR is pure Java (the arm64 slice runs the same dex)
+      - name: PDFBox AAR is pure Java and carries fontbox (the arm64 slice runs the same dex)
         run: |
           set -e
           AAR=$(find "$HOME/.gradle/caches/modules-2/files-2.1/com.tom-roush/pdfbox-android/2.0.27.0" -name '*.aar' | head -n1)
@@ -63,7 +62,9 @@ jobs:
             echo "::error::PDFBox-Android unexpectedly ships native libraries"
             exit 1
           fi
-          echo "PDFBox-Android AAR has no jni/ directory: no arm64-specific engine code"
+          unzip -p "$AAR" classes.jar > /tmp/pdfbox-classes.jar
+          unzip -l /tmp/pdfbox-classes.jar | grep -q 'com/tom_roush/fontbox/'
+          echo "PDFBox-Android AAR has no jni/ and bundles fontbox: no arm64-specific engine code"
 
       - name: Build minified release AAB and APK
         run: |
