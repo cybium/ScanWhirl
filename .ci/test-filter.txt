@@ -1,0 +1,1 @@
+com.scanwhirl.app.store.ProtectionStateTest,com.scanwhirl.app.store.SelectionExtractProtectionTest
