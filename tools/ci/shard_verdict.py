@@ -350,7 +350,9 @@ def run(total, results_dir, map_path="tools/ci/shard-map.txt", lint_required=Fal
         xml_paths = sorted(glob.glob(os.path.join(merged_dir, "*.xml")))
     else:  # tests inject explicit paths
         xml_paths = merged_glob
-    lint_report = lint_report or gv._first(gv.LINT_REPORT_GLOBS)
+    # lint_report is resolved by main() (gate_verdict's globs); None here means "no report", which
+    # is a FAIL when lint is required. Never fall back to a report lying around in the workspace:
+    # that is how a control case could silently pass.
 
     env = dict(os.environ)
     env.update({
@@ -405,9 +407,11 @@ def main(argv=None):
     expected_classes = int(os.environ["SHARD_EXPECTED_CLASSES"]) if os.environ.get("SHARD_EXPECTED_CLASSES") else None
     allowed_skips = tuple(s.strip() for s in os.environ.get("SHARD_ALLOWED_SKIPS", "").split(",") if s.strip())
     inventory_dir = os.environ.get("SHARD_INVENTORY_ROOT", ".")
+    lint_report = gv._first(gv.LINT_REPORT_GLOBS) if lint_required else None
 
     ok, lines = run(total=total, results_dir=results_dir, map_path=map_path,
                     lint_required=lint_required, lint_outcome=lint_outcome,
+                    lint_report=lint_report,
                     privacy_outcome=privacy_outcome, min_full_tests=min_full_tests,
                     expected_tests=expected_tests, expected_classes=expected_classes,
                     inventory_dir=inventory_dir, allowed_skips=allowed_skips)

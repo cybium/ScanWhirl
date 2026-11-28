@@ -116,6 +116,7 @@ blocks:
       jobs:
         - name: shard verdict
           commands:
+            - python3 tools/ci/test_shard_verdict.py
             - mkdir -p shards
             - cd shards
             - artifact pull workflow shard-0 || true
@@ -134,7 +135,6 @@ blocks:
             - export LINT_OUTCOME=$(cat lint-result/lint-status.txt 2>/dev/null || echo missing)
             - export PRIVACY_OUTCOME=$(cat privacy-result/privacy-status.txt 2>/dev/null || echo missing)
             - echo "lint=$LINT_OUTCOME privacy=$PRIVACY_OUTCOME"
-            - python3 tools/ci/test_shard_verdict.py
             - python3 tools/ci/shard_verdict.py || true
             - tail -n 12 gate-result.txt
             - grep -q "^GATE PASS" gate-result.txt

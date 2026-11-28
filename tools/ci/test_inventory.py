@@ -57,7 +57,9 @@ def scan_file(path):
     current = None          # the last class declared at column 0
     pending_test = False    # saw @Test, waiting for the fun/void that owns it
     pending_ignore = False
-    for raw in open(path, encoding="utf-8-sig", errors="replace"):
+    with open(path, encoding="utf-8-sig", errors="replace") as fh:
+        lines = fh.readlines()
+    for raw in lines:
         line = raw.rstrip("\n")
         if not line.strip():
             continue
@@ -105,10 +107,11 @@ def scan_file(path):
 
 
 def package_of(path):
-    for raw in open(path, encoding="utf-8-sig", errors="replace"):
-        m = PKG_LINE.match(raw)
-        if m:
-            return m.group(1)
+    with open(path, encoding="utf-8-sig", errors="replace") as fh:
+        for raw in fh:
+            m = PKG_LINE.match(raw)
+            if m:
+                return m.group(1)
     return ""
 
 
