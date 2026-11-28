@@ -111,8 +111,6 @@ class J5RenderTest {
             waitForLayout(a) { grid.provenanceFor(third, 0) == 3 }
             grid.refresh()
             layout(a)
-            layout(a)
-            val grid = a.findViewById<PageGridView>(R.id.pageList)
             val card = grid.findViewHolderForAdapterPosition(0)?.itemView
             val provenance = card?.findViewWithTag<TextView>("j5-provenance")
             if (card == null || provenance == null || provenance.text.isBlank()) {
