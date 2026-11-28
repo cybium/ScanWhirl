@@ -22,7 +22,7 @@
     <string name="ux130_l3_compress_target_2mb">2 MB</string>
     <string name="ux130_l3_compress_custom">Custom</string>
     <string name="ux130_l3_compress_custom_hint">e.g. 500 KB</string>
-    <string name="ux130_l3_compress_invalid_custom">Enter a valid size in KB or MB.</string>
+    <string name="ux130_l3_compress_invalid_custom">Enter a size in KB or MB.</string>
     <!-- J2: real page counts and a cancel that publishes nothing. -->
     <string name="ux130_l3_compress_progress_page">Page %1$d of %2$d</string>
     <string name="ux130_l3_compress_progress_pages">Compressing %1$d pages</string>
