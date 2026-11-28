@@ -553,9 +553,6 @@ class ToolResultActivity : BaseActivity() {
             accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
             minimumHeight = SwStyle.dp(this@ToolResultActivity, 48f)
             gravity = Gravity.CENTER_VERTICAL
-            // A line that exactly fills the receipt width rounds 1 px over in some fonts;
-            // a 2 dp end inset makes the break deterministic instead of clipping.
-            setPadding(0, 0, SwStyle.dp(this@ToolResultActivity, 2f), 0)
         }
 
         // V2T T1: an a11y status node, deliberately not a visible line.
@@ -617,7 +614,12 @@ class ToolResultActivity : BaseActivity() {
         ).apply { topMargin = SwStyle.dp(this@ToolResultActivity, SwStyle.SPACE_3_DP) })
         column.addView(savedLine, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-        ).apply { topMargin = SwStyle.dp(this@ToolResultActivity, SwStyle.SPACE_2_DP) })
+        ).apply {
+            topMargin = SwStyle.dp(this@ToolResultActivity, SwStyle.SPACE_2_DP)
+            // A line that exactly fills the receipt width rounds a few px over in some fonts;
+            // a real end margin makes the TextView's layout width smaller and the break certain.
+            marginEnd = SwStyle.dp(this@ToolResultActivity, 4f)
+        })
 
         errorView = SwStyle.text(this, 14f, SwStyle.color(this, R.color.laser_danger), bold = true).apply {
             id = R.id.toolResultError
