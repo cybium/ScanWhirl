@@ -181,13 +181,15 @@ class J1RenderMatrixTest {
 
     /** Scrolls the form to [view] and proves it is fully inside the scroll viewport. */
     private fun assertReachable(a: FormReadyActivity, id: Int, label: String) {
-        val view = a.findViewById<View>(id)
-        assertNotNull("$label ($id) is not in the tree", view)
+        val found = a.findViewById<View>(id)
+        assertNotNull("$label ($id) is not in the tree", found)
+        val view = found ?: throw AssertionError("$label ($id) is not in the tree")
         val host = a.findViewById<View>(R.id.formReadyApplyBar).parent as ViewGroup
-        val scrollView = findScroll(host)
-        assertNotNull("no scroll view above $label", scrollView)
+        val foundScroll = findScroll(host)
+        assertNotNull("no scroll view above $label", foundScroll)
+        val scrollView = foundScroll ?: throw AssertionError("no scroll view above $label")
         val root = a.window.decorView
-        if (!isDescendant(view!!, scrollView!!)) {
+        if (!isDescendant(view, scrollView)) {
             // Pinned controls are outside the scroll by design; they must be whole in the window.
             val r = rectIn(root, view)
             assertTrue(
@@ -235,8 +237,9 @@ class J1RenderMatrixTest {
             layout(a)
 
             val bar = a.findViewById<View>(R.id.formReadyApplyBar)
-            val scroll = findScroll(a.window.decorView)
-            assertNotNull("form has no ScrollView", scroll)
+            val foundScroll = findScroll(a.window.decorView)
+            assertNotNull("form has no ScrollView", foundScroll)
+            val scroll = foundScroll ?: throw AssertionError("form has no ScrollView")
             // One primary on the rules screen; selected chips must never share the filled cyan.
             assertEquals("${variant.name}: rules must offer one Choose photo", View.VISIBLE,
                 a.findViewById<View>(R.id.formReadyPick).visibility)
@@ -248,7 +251,7 @@ class J1RenderMatrixTest {
             assertEquals("${variant.name}: a picked photo must show the honest preview", View.VISIBLE,
                 a.findViewById<View>(R.id.formReadyFitPreview).visibility)
             // The viewport and the bar are siblings: the bar can never sit on a row.
-            val scrollRect = rectIn(a.window.decorView, scroll!!)
+            val scrollRect = rectIn(a.window.decorView, scroll)
             val barRect = rectIn(a.window.decorView, bar)
             assertTrue(
                 "${variant.name}: the pinned bar $barRect overlaps the viewport $scrollRect",
@@ -366,18 +369,20 @@ class J1RenderMatrixTest {
             assertTouchTargets(a, variant, "result")
             val share = a.findViewById<View>(R.id.toolResultShare)
             assertNotNull("${variant.name}: Share is missing", share)
-            val scroll = findScroll(a.window.decorView)
-            assertNotNull("${variant.name}: result has no scroll view", scroll)
+            val foundScroll = findScroll(a.window.decorView)
+            assertNotNull("${variant.name}: result has no scroll view", foundScroll)
+            val scroll = foundScroll ?: throw AssertionError("${variant.name}: no scroll view")
             val root = a.window.decorView
-            val bottomBar = a.findViewById<View>(R.id.rsBottomBar)
-            assertNotNull("${variant.name}: result has no pinned dock", bottomBar)
-            val scrollRect = rectIn(root, scroll!!)
-            val barRect = rectIn(root, bottomBar!!)
+            val foundBar = a.findViewById<View>(R.id.rsBottomBar)
+            assertNotNull("${variant.name}: result has no pinned dock", foundBar)
+            val bottomBar = foundBar ?: throw AssertionError("${variant.name}: no pinned dock")
+            val scrollRect = rectIn(root, scroll)
+            val barRect = rectIn(root, bottomBar)
             assertTrue(
                 "${variant.name}: the result dock $barRect overlaps the viewport $scrollRect",
                 barRect.top >= scrollRect.bottom - 1
             )
-            scroll.scrollTo(0, (rectIn(root, share).top - rectIn(root, scroll).top).coerceAtLeast(0))
+            scroll.scrollTo(0, (rectIn(root, share!!).top - rectIn(root, scroll).top).coerceAtLeast(0))
             idle(); layout(a)
             val visible = rectIn(root, share)
             val viewport = rectIn(root, scroll)
