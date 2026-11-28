@@ -785,6 +785,13 @@ def import_fixture():
         return False
     capture("import", "picker-fixture", ["Library", "Create", "Import PDF", FIXTURE_PDF])
     tap({"text": FIXTURE_PDF}, timeout=6)
+    time.sleep(1.0)
+    if "documentsui" in current_window() and find(hierarchy(), text=FIXTURE_PDF) is not None:
+        # Some DocumentsUI builds ignore synthetic taps on file rows (API 24 CI images);
+        # keyboard activation is the same user action on the focused row.
+        adb("shell", "input", "keyevent", "KEYCODE_DPAD_DOWN")
+        time.sleep(.3)
+        adb("shell", "input", "keyevent", "KEYCODE_ENTER")
     opened = (wait_for({"rid": "ux130_l4_select_pages"}, timeout=70) is not None
               or wait_for({"rid": "btnMore"}, timeout=8) is not None)
     if not opened:
