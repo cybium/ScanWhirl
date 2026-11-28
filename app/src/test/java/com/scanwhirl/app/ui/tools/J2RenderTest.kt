@@ -99,7 +99,7 @@ class J2RenderTest {
     )
 
     private val states = listOf(
-        "quality", "size-targets", "size-custom-error", "progress", "cancel",
+        "quality", "quality-levels", "size-targets", "size-custom-error", "progress", "cancel",
         "result-met", "result-met-actions", "result-missed", "result-no-gain", "failure"
     )
 
