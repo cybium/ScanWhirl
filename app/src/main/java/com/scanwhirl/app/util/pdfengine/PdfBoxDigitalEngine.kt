@@ -197,7 +197,10 @@ class PdfBoxDigitalEngine(
         return file
     }
 
-    internal fun stagedPaths(): List<File> = dir.listFiles()?.sortedBy { it.name }.orEmpty()
+    internal fun stagedPaths(): List<File> =
+        dir.listFiles { file -> file.isFile && file.name.startsWith("stage-") }
+            ?.sortedBy { it.name }
+            .orEmpty()
 
     private fun checkHandle(handle: DigitalPdfHandle) {
         if (!handle.file.isFile) {
