@@ -720,6 +720,12 @@ def seed():
     adb("shell", "mkdir", "-p", "/sdcard/Download")
     adb("shell", "mkdir", "-p", "/sdcard/Pictures")
     adb("push", fixture, "/sdcard/Download/" + FIXTURE_PDF, timeout=40)
+    # The test-build DocumentsProvider ("ScanWhirl test fixtures") serves this folder and is
+    # present on every API level; DocumentsUI's Recents/Downloads roots are not (API 24's
+    # Downloads root only lists DownloadManager entries).
+    harness = "/sdcard/Android/data/%s/files/m07_fixtures" % PKG
+    adb("shell", "mkdir", "-p", harness)
+    adb("push", fixture, harness + "/" + FIXTURE_PDF, timeout=40)
     adb_ok("shell", "am", "broadcast", "-a", "android.intent.action.MEDIA_SCANNER_SCAN_FILE",
            "-d", "file:///sdcard/Download/" + FIXTURE_PDF)
     for index, accent in enumerate(((40, 120, 200), (200, 90, 60)), 1):
@@ -760,10 +766,11 @@ def import_fixture():
             return True
     # Otherwise use the roots drawer. API 24 opens straight into "Open from", so tapping the
     # visible root labels must come before any overflow toggle; a missed toggle used to close
-    # the whole picker.
+    # the whole picker. The test-build provider root always lists the seeded PDF.
     model = adb("shell", "getprop", "ro.product.model")
-    for _ in range(2):
-        for label in ("Downloads", "Download", model, "Internal storage", "This device"):
+    for _ in range(3):
+        for label in ("ScanWhirl test fixtures", "Downloads", "Download", "Recent",
+                      model, "Internal storage", "This device"):
             if label and tap({"text": label}, timeout=1):
                 break
         if wait_for({"text": FIXTURE_PDF}, timeout=3) is not None:
