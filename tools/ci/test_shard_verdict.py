@@ -110,10 +110,12 @@ class Base(unittest.TestCase):
 
     # --- runner ---------------------------------------------------------------
     def verdict(self, **kw):
+        # Hermetic: the control cases must not see a .ci/test-filter.txt committed in the tree they
+        # run from (the -t branch commits one); every case states the filter explicitly.
         args = dict(total=TOTAL, results_dir=self.results, map_path=self.map_path,
                     lint_required=False, lint_outcome="", lint_report=None,
                     privacy_outcome="success", min_full_tests=sv.GATE_FLOOR, merged_dir=self.merged,
-                    gate_fn=inproc_gate, inventory_dir=self.src, targeted=False)
+                    gate_fn=inproc_gate, inventory_dir=self.src, targeted=False, filter_present=False)
         args.update(kw)
         return sv.run(**args)
 
