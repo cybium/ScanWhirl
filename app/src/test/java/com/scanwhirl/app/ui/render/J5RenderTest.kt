@@ -111,6 +111,10 @@ class J5RenderTest {
             waitForLayout(a) { grid.provenanceFor(third, 0) == 3 }
             grid.refresh()
             layout(a)
+            // Let the "Page moved" snackbar expire: the layout evidence must show the dock
+            // and the selection bar, not a transient overlay (the acceptance caught this).
+            shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(8))
+            layout(a)
             val card = grid.findViewHolderForAdapterPosition(0)?.itemView
             val provenance = card?.findViewWithTag<TextView>("j5-provenance")
             if (card == null || provenance == null || provenance.text.isBlank()) {
@@ -142,6 +146,7 @@ class J5RenderTest {
     private fun checkSelectionBar(leg: Leg, a: DocumentViewerActivity) {
         val bar = a.findViewById<LinearLayout>(R.id.selectionActionBar)
         check(bar.isShown, "${leg.name}: selection bar visible")
+        checkFullyVisible(bar, a, leg, "selection bar")
         val visible = listOf(R.id.btnSelRotate, R.id.btnSelShare, R.id.btnSelExtract,
             R.id.btnSelDelete, R.id.btnSelMore)
             .mapNotNull { a.findViewById<TextView>(it) }
@@ -240,6 +245,8 @@ class J5RenderTest {
 
     private fun capture(leg: Leg, screen: String, a: android.app.Activity) {
         val dm = a.resources.displayMetrics
+        check(a.findViewById<View>(com.google.android.material.R.id.snackbar_text)?.isShown != true,
+            "${leg.name}: $screen has no transient overlay covering the actions")
         val bitmap = Bitmap.createBitmap(dm.widthPixels, dm.heightPixels, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
         canvas.drawColor(ContextCompat.getColor(a, R.color.tok_bg))
@@ -278,6 +285,10 @@ class J5RenderTest {
             if (view.visibility != View.VISIBLE) return
             if (view is TextView && view !is EditText && view.text.isNotBlank()) {
                 checkLabel(view, leg, "$screen/${name(a, view.id)}")
+                val rect = boundsIn(a, view)
+                check(rect[0] >= -1 && rect[1] >= -1 &&
+                    rect[2] <= root.width + 1 && rect[3] <= root.height + 1,
+                    "${leg.name}: $screen/${name(a, view.id)} stays on screen (${rect[2]},${rect[3]})")
             }
             if (view is ViewGroup) for (i in 0 until view.childCount) walk(view.getChildAt(i))
         }
