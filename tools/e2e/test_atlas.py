@@ -661,6 +661,20 @@ class LegVerdictTest(unittest.TestCase):
                                 for reason in reasons))
 
 
+class ScanFallbackCleanupTest(unittest.TestCase):
+    def test_discard_staged_scan_taps_the_discard_sheet_primary(self):
+        # Harm prevented: the photo-fallback scan stayed staged, so every later
+        # launch showed "Resume unsaved scan?" and no tool screen was reachable.
+        root = ET.fromstring(
+            '<hierarchy><node resource-id="pkg:id/swSheetPrimary" text="Discard" '
+            'bounds="[0,0][10,10]"/></hierarchy>')
+        with patch.object(atlas, "back"), \
+                patch.object(atlas, "hierarchy", return_value=root), \
+                patch.object(atlas, "tap_node", return_value=True) as tap:
+            self.assertTrue(atlas.discard_staged_scan())
+        self.assertEqual(tap.call_args.args[1].get("text"), "Discard")
+
+
 class ScreenshotTest(unittest.TestCase):
     def test_black_frame_is_measurable(self):
         width, height = 32, 32

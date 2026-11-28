@@ -1245,7 +1245,37 @@ def launch():
     adb("shell", "am", "force-stop", PKG, timeout=25)
     adb("shell", "am", "start", "-W", "-f", "0x10008000", "-n", SHELL, timeout=40)
     invalidate_hierarchy()
-    return wait_for({"rid": "swNavLibrary"}, timeout=40) is not None
+    deadline = time.monotonic() + 40
+    while time.monotonic() < deadline:
+        root = hierarchy()
+        if root is not None and find(root, rid="swNavLibrary") is not None:
+            return True
+        # A stale sheet from the last session (e.g. "Resume unsaved scan?")
+        # covers the nav dock. Its secondary is the dismissive choice; tapping
+        # it clears the sheet so the walk can continue.
+        secondary = find(root, rid="swSheetSecondary") if root is not None else None
+        if secondary is not None:
+            tap_node(root, secondary)
+            continue
+        time.sleep(0.35)
+    return False
+
+
+def discard_staged_scan():
+    """Leave the scan fallback without an unfinished scan blocking future launches.
+
+    Back on ScanReviewActivity opens its discard confirmation (SwSheet primary is
+    "Discard"); tapping it clears PendingScans and finishes the activity.
+    """
+    back()
+    time.sleep(0.6)
+    root = hierarchy()
+    node = find(root, rid="swSheetPrimary") if root is not None else None
+    if node is None:
+        return False
+    tap_node(root, node)
+    time.sleep(1.0)
+    return True
 
 
 HINDI_TEXT_RE = re.compile(r"[\u0900-\u097f]")
@@ -1793,13 +1823,15 @@ def walk_tools():
                 return detail
             gate = wait_for_tool_screen(tool_id)
             note = None
+            fallback_used = False
             if tool_id == "scan" and gate["failure"] is not None:
                 # The google_apis runner cannot install the Play services scanner
                 # module. Follow the app's own documented photo fallback to its
                 # real scan review; the GMS error page is never recorded as Scan.
                 back()
                 time.sleep(1.0)
-                if scan_photo_fallback():
+                fallback_used = scan_photo_fallback()
+                if fallback_used:
                     gate = tool_screen_verdict("scan", current_window(), hierarchy())
                     note = ("Play services scanner module unavailable; app's own "
                             "photo-fallback scan review (ScanReviewActivity)")
@@ -1826,8 +1858,11 @@ def walk_tools():
             else:
                 COVERAGE["tools_failed"].append(
                     tool_id + " (" + record.get("capture_label", "not opened") + ")")
-            dismiss_sheet()
-            back()
+            if fallback_used:
+                discard_staged_scan()
+            else:
+                dismiss_sheet()
+                back()
             return title
         step("tools", "tool-" + tool_id, ["Library", "Tools"], action)
 
