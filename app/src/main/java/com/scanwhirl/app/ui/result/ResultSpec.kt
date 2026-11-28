@@ -24,6 +24,13 @@ data class ResultSpec(
     val compressGrew: Boolean = false,
     val outcomeClass: String? = null,
     val noStrongerPreset: Boolean = false,
+    /**
+     * A producer-owned outcome title and one status line. J1 uses them to name "Photo is above
+     * the size limit" and the requested KB band/DPI instead of the compress "Size limit not
+     * reached" copy; the shared screen still owns layout, wording for other tools and the dock.
+     */
+    val headline: String? = null,
+    val statusLine: String? = null,
     /** A retained workspace's explicit intent. CLEAR_TOP/SINGLE_TOP resumes its exact live inputs. */
     val adjustIntent: Intent? = null,
     /** Measured facts, never requested dimensions. The result remeasures available output bytes. */
@@ -65,6 +72,8 @@ data class ResultSpec(
         putBoolean("compress_grew", compressGrew)
         putString("rs_outcome_class", outcomeClass)
         putBoolean("rs_no_stronger_preset", noStrongerPreset)
+        putString("rs_headline", headline)
+        putString("rs_status_line", statusLine)
         putParcelable("result_adjust", adjustIntent?.let { Intent(it) })
         facts?.let {
             putLong("result_bytes", it.bytes)
@@ -93,6 +102,8 @@ data class ResultSpec(
                 compressGrew = b.getBoolean("compress_grew"),
                 outcomeClass = b.getString("rs_outcome_class"),
                 noStrongerPreset = b.getBoolean("rs_no_stronger_preset"),
+                headline = b.getString("rs_headline"),
+                statusLine = b.getString("rs_status_line"),
                 adjustIntent = b.getParcelable("result_adjust"),
                 facts = if (b.containsKey("result_bytes")) Facts(
                     b.getLong("result_bytes"),

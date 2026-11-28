@@ -284,6 +284,10 @@ class FormF2ActivityTest {
             idle()
             a.findViewById<View>(R.id.formReadyPresetThumb).performClick()
             idle()
+            // J1: Width/Height are Exact-mode rules. Range owns pixel bounds of its own, so the
+            // test states which rule set it is editing instead of relying on a stale default.
+            a.findViewById<View>(R.id.formReadyModeExact).performClick()
+            idle()
             a.acceptPickedBytes(jpeg())
             assertTrue("photo never loaded", waitUntil { a.hasImageForTest() && a.cropReadyForTest() })
             a.findViewById<EditText>(R.id.formReadyWidth).setText("480")

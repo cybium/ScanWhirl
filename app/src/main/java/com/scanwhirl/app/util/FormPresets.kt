@@ -122,20 +122,37 @@ object FormPresets {
         val dpi: Int,
         val minKb: Int,
         val maxKb: Int,
-        val signatureCleanup: Boolean = false
+        val signatureCleanup: Boolean = false,
+        /**
+         * J1: the pixel window Range mode searches for a whole-photo size. It is part of the
+         * preset so switching preset never keeps another preset's bounds (Signature 140x60
+         * must not inherit Photo's 450x800 window). Bounds are always pixels.
+         */
+        val minW: Int = widthPx,
+        val maxW: Int = widthPx,
+        val minH: Int = heightPx,
+        val maxH: Int = heightPx
     ) {
         val minBytes: Long get() = minKb * BYTES_PER_KB
         val maxBytes: Long get() = maxKb * BYTES_PER_KB
         val aspect: Float get() = widthPx.toFloat() / heightPx.coerceAtLeast(1)
     }
 
-    val PHOTO = Spec("photo", 200, 230, DPI_200, 20, 50)
+    // The Range window is deliberately wider than the example size: a camera portrait is taller
+    // than the example, and Range exists to keep that whole portrait inside the form's limits.
+    val PHOTO = Spec("photo", 200, 230, DPI_200, 20, 50, minW = 350, maxW = 600, minH = 450, maxH = 800)
     // FX2: cleanup is opt-in. The threshold must never be the default, because a bad threshold
     // destroyed the ink and painted paper shadow black on the owner's phone.
-    val SIGNATURE = Spec("signature", 140, 60, DPI_200, 10, 20, signatureCleanup = false)
-    val THUMB = Spec("thumb", 240, 240, DPI_200, 20, 50)
-    val DECLARATION = Spec("declaration", 800, 400, DPI_200, 50, 100)
-    val CUSTOM = Spec("custom", 200, 230, DPI_200, 20, 50)
+    val SIGNATURE = Spec(
+        "signature", 140, 60, DPI_200, 10, 20, signatureCleanup = false,
+        minW = 100, maxW = 200, minH = 40, maxH = 80
+    )
+    val THUMB = Spec("thumb", 240, 240, DPI_200, 20, 50, minW = 150, maxW = 300, minH = 150, maxH = 300)
+    val DECLARATION = Spec(
+        "declaration", 800, 400, DPI_200, 50, 100,
+        minW = 500, maxW = 1000, minH = 250, maxH = 500
+    )
+    val CUSTOM = Spec("custom", 200, 230, DPI_200, 20, 50, minW = 100, maxW = 800, minH = 100, maxH = 800)
 
     val ALL = listOf(PHOTO, SIGNATURE, THUMB, DECLARATION, CUSTOM)
 

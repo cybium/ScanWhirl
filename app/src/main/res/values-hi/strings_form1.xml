@@ -14,6 +14,7 @@
     <string name="form1_preset_custom">अपना</string>
     <string name="form1_example_label">उदाहरण प्रिसेट</string>
     <string name="form1_example">%1$d × %2$d px · %3$d से %4$d KB तक · JPG</string>
+    <string name="form1_example_range">%1$d से %2$d × %3$d से %4$d px · %5$d से %6$d KB तक · JPG</string>
     <string name="form1_photo_cm_note">कुछ फ़ॉर्म लगभग 3.5 × 4.5 सेमी की फ़ोटो माँगते हैं।</string>
 
     <!-- Lane F: स्थायी लेबल (संकेत लिखते ही गायब हो जाते हैं)। -->
@@ -86,14 +87,18 @@
     <!-- J1: पहले नियम, मूल रूप से पूरी फ़ोटो, फ़्रेमिंग स्पष्ट रूप से चुनी जाए। -->
     <string name="form1_mode_range">सीमा</string>
     <string name="form1_mode_exact">ठीक माप</string>
-    <string name="form1_min_width">न्यूनतम चौड़ाई</string>
-    <string name="form1_max_width">अधिकतम चौड़ाई</string>
-    <string name="form1_min_height">न्यूनतम ऊँचाई</string>
-    <string name="form1_max_height">अधिकतम ऊँचाई</string>
+    <string name="form1_min_width">न्यूनतम चौड़ाई (px)</string>
+    <string name="form1_max_width">अधिकतम चौड़ाई (px)</string>
+    <string name="form1_min_height">न्यूनतम ऊँचाई (px)</string>
+    <string name="form1_max_height">अधिकतम ऊँचाई (px)</string>
+    <string name="form1_range_blank">चारों पिक्सेल सीमाएँ भरें।</string>
+    <string name="form1_range_number">पिक्सेल में पूरा अंक लिखें</string>
+    <string name="form1_range_positive">पिक्सेल सीमा कम से कम 1 रखें</string>
+    <string name="form1_range_reversed">अधिकतम न्यूनतम से कम न हो</string>
+    <string name="form1_range_too_big">%1$d px तक लें।</string>
     <string name="form1_kb_info">1 KB = 1024 B</string>
     <string name="form1_kb_info_title">यहाँ KB का अर्थ</string>
     <string name="form1_kb_info_body">फ़ॉर्म फ़ोटो में 1 KB = 1024 बाइट माना जाता है। यहाँ सहेजी गई JPG को मापकर असली आकार दिखाया जाता है। किसी फ़ॉर्म की सूचना में अलग नियम हो सकता है; अपनी सूचना देखें।</string>
-    <string name="form1_keep_whole">पूरी फ़ोटो रखें</string>
     <string name="form1_crop_to_fit">फ़िट करने के लिए काटें</string>
     <string name="form1_cancel_crop">कटाई रद्द करें</string>
     <string name="form1_crop_hint">कोनों को खींचकर काटें।</string>
@@ -103,6 +108,10 @@
     <string name="form1_doesnt_fit">इस फ़ोटो का आकार इन सीमाओं में नहीं आता। सीमाएँ बदलें या स्पष्ट रूप से काटें।</string>
     <string name="form1_result_over">सबसे नज़दीक: %1$s। छोटी फ़ाइल फ़ोटो को धुँधला कर सकती है।</string>
     <string name="form1_result_under">केवल %1$s। कुछ फ़ॉर्म इसे स्वीकार करते हैं; अपनी सूचना देखें।</string>
+    <string name="form1_result_title_over">फ़ोटो आकार सीमा से बड़ी है</string>
+    <string name="form1_result_limits">%1$s · %2$d DPI माँगा गया</string>
+    <string name="form1_result_under_face">केवल %1$s · %2$s माँगा गया। कुछ फ़ॉर्म इसे स्वीकार करते हैं।</string>
+    <string name="form1_result_over_face">%1$s · %2$s माँगा गया। पिक्सेल घटाएँ।</string>
     <!-- Tools टाइल (मुफ़्त): फ़ॉर्म फ़ोटो। शीर्षक और रजिस्ट्री एक ही नाम। -->
     <string name="tool_form_ready">फ़ॉर्म फ़ोटो</string>
 </resources>

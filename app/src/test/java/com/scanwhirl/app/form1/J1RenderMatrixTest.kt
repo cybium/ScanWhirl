@@ -1,0 +1,548 @@
+package com.scanwhirl.app.form1
+
+import android.app.Activity
+import android.app.Application
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
+import android.view.View
+import android.view.ViewGroup
+import android.widget.ScrollView
+import android.widget.TextView
+import androidx.core.graphics.Insets
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.test.core.app.ApplicationProvider
+import com.scanwhirl.app.R
+import com.scanwhirl.app.ui.result.ResultSpec
+import com.scanwhirl.app.ui.tools.ToolResultActivity
+import com.scanwhirl.app.ui.tools.form.FormReadyActivity
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.android.controller.ActivityController
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import java.io.File
+import java.io.FileOutputStream
+import kotlin.math.abs
+import kotlin.math.max
+import kotlin.math.min
+
+/**
+ * J1 layout evidence in the gate, following the shared RenderMatrix/UiInvariants contract that W5b
+ * owns: true 320 and 360 dp, font 1.0 and 2.0, light and dark, Hindi. Draws the REAL view tree,
+ * publishes PNGs to `gate-result/renders/j1/`, and fails on the harms J1 had: content under the
+ * pinned bar, clipped text, sub-48 dp targets, more than one filled primary.
+ *
+ * When W5b's `RenderMatrix` lands, this class swaps its local matrix for that one; the variants,
+ * the PNG paths and the assertions are the same.
+ */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [35])
+class J1RenderMatrixTest {
+
+    private val app get() = ApplicationProvider.getApplicationContext<Application>()
+    private val async = FormAsyncIdle()
+    private val controllers = mutableListOf<ActivityController<out Activity>>()
+    private fun idle() = async.idle()
+
+    data class Variant(
+        val widthDp: Int,
+        val heightDp: Int,
+        val fontScale: Float,
+        val dark: Boolean,
+        val locale: String = "en-rUS"
+    ) {
+        val name: String = buildString {
+            append(widthDp).append("dp-")
+            append(if (fontScale >= 1.5f) "font200" else "font100")
+            append(if (dark) "-dark" else "-light")
+            if (locale.startsWith("hi")) append("-hi")
+        }
+        val qualifiers: String =
+            "$locale-w${widthDp}dp-h${heightDp}dp-${if (dark) "night" else "notnight"}-xhdpi"
+    }
+
+    private val variants: List<Variant> = buildList {
+        for (width in listOf(320, 360)) {
+            val height = if (width == 320) 640 else 800
+            for (font in listOf(1f, 2f)) for (dark in listOf(false, true)) {
+                add(Variant(width, height, font, dark))
+            }
+        }
+        add(Variant(360, 800, 1f, false, "hi-rIN"))
+    }
+
+    private val written = mutableListOf<File>()
+
+    @Before
+    fun setUp() {
+        async.install()
+        written.clear()
+        outRoots().forEach { File(it, "j1").mkdirs() }
+    }
+
+    @After
+    fun tearDown() {
+        controllers.forEach { it.pause().stop().destroy() }
+        controllers.clear()
+        RuntimeEnvironment.setFontScale(1f)
+        RuntimeEnvironment.setQualifiers("en-rUS-w360dp-h800dp-notnight-xhdpi")
+        async.reset()
+    }
+
+    private fun photo(): Bitmap {
+        val bmp = Bitmap.createBitmap(600, 500, Bitmap.Config.ARGB_8888)
+        Canvas(bmp).drawColor(Color.rgb(230, 214, 196))
+        val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+        paint.color = Color.rgb(40, 30, 25)
+        Canvas(bmp).drawCircle(300f, 220f, 110f, paint)
+        return bmp
+    }
+
+    private fun layout(activity: Activity) {
+        val root = activity.window.decorView
+        val dm = activity.resources.displayMetrics
+        repeat(3) {
+            root.measure(
+                View.MeasureSpec.makeMeasureSpec(dm.widthPixels, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(dm.heightPixels, View.MeasureSpec.EXACTLY)
+            )
+            root.layout(0, 0, dm.widthPixels, dm.heightPixels)
+            idle()
+        }
+        ViewCompat.dispatchApplyWindowInsets(root, WindowInsetsCompat.Builder().setInsets(
+            WindowInsetsCompat.Type.systemBars(),
+            Insets.of(0, dp(24f), 0, dp(24f))
+        ).build())
+        idle()
+        root.measure(
+            View.MeasureSpec.makeMeasureSpec(dm.widthPixels, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(dm.heightPixels, View.MeasureSpec.EXACTLY)
+        )
+        root.layout(0, 0, dm.widthPixels, dm.heightPixels)
+        idle()
+    }
+
+    private fun dp(value: Float): Int = (value * app.resources.displayMetrics.density).toInt()
+
+    private fun capture(activity: Activity, screen: String, variant: Variant) {
+        val root = activity.window.decorView
+        val bmp = Bitmap.createBitmap(root.width, root.height, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bmp)
+        canvas.drawColor(Color.BLACK)
+        root.draw(canvas)
+        for (rootDir in outRoots()) {
+            val dir = File(File(rootDir, "j1"), screen).apply { mkdirs() }
+            val file = File(dir, variant.name + ".png")
+            FileOutputStream(file).use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
+            assertTrue("${file.path} is empty", file.length() > 1_000L)
+            written += file
+            File(File(rootDir, "j1"), "manifest.txt").appendText(
+                "$screen/${variant.name}\t${root.width}x${root.height}px\tfont=${variant.fontScale}" +
+                    "\t${if (variant.dark) "dark" else "light"}\t${variant.locale}\n"
+            )
+        }
+        // Not blank: at least a handful of colours in the real screen.
+        val colours = HashSet<Int>()
+        for (y in 0 until bmp.height step 16) for (x in 0 until bmp.width step 16) {
+            colours += bmp.getPixel(x, y)
+        }
+        bmp.recycle()
+        assertTrue("$screen/${variant.name} rendered blank", colours.size > 4)
+    }
+
+    private fun outRoots(): List<File> {
+        val here = File(System.getProperty("user.dir") ?: ".")
+        var repo = here
+        for (i in 0 until 6) {
+            if (File(repo, "settings.gradle.kts").exists() || File(repo, ".git").exists()) break
+            repo = repo.parentFile ?: break
+        }
+        return listOf(File(here, "build/renders"), File(repo, "gate-result/renders"))
+            .distinctBy { it.absolutePath }
+    }
+
+    private fun rectIn(root: View, view: View): android.graphics.Rect {
+        val a = IntArray(2); val b = IntArray(2)
+        view.getLocationOnScreen(a); root.getLocationOnScreen(b)
+        val l = a[0] - b[0]; val t = a[1] - b[1]
+        return android.graphics.Rect(l, t, l + view.width, t + view.height)
+    }
+
+    /** Scrolls the form to [view] and proves it is fully inside the scroll viewport. */
+    private fun assertReachable(a: FormReadyActivity, id: Int, label: String) {
+        val view = a.findViewById<View>(id)
+        assertNotNull("$label ($id) is not in the tree", view)
+        val host = a.findViewById<View>(R.id.formReadyApplyBar).parent as ViewGroup
+        val scrollView = findScroll(host)
+        assertNotNull("no scroll view above $label", scrollView)
+        val root = a.window.decorView
+        if (!isDescendant(view!!, scrollView!!)) {
+            // Pinned controls are outside the scroll by design; they must be whole in the window.
+            val r = rectIn(root, view)
+            assertTrue(
+                "$label must be fully visible in the window ($r in ${root.width}x${root.height})",
+                r.top >= 0 && r.bottom <= root.height && r.height() > 0
+            )
+            return
+        }
+        scrollView.scrollTo(0, (rectIn(root, view).top - rectIn(root, scrollView).top).coerceAtLeast(0))
+        idle(); layout(a)
+        val visible = rectIn(root, view)
+        val viewport = rectIn(root, scrollView)
+        assertTrue(
+            "$label must be fully inside the scroll viewport after scrolling " +
+                "(view $visible, viewport $viewport)",
+            visible.top >= viewport.top - 1 && visible.bottom <= viewport.bottom + 1 &&
+                visible.height() > 0
+        )
+    }
+
+    private fun isDescendant(view: View, ancestor: View): Boolean {
+        var p: View? = view
+        while (p != null) {
+            if (p === ancestor) return true
+            p = p.parent as? View
+        }
+        return false
+    }
+
+    private fun findScroll(v: View): ScrollView? {
+        if (v is ScrollView) return v
+        if (v is ViewGroup) for (i in 0 until v.childCount) findScroll(v.getChildAt(i))?.let { return it }
+        return null
+    }
+
+    @Test(timeout = 120_000)
+    fun `form screens at 320 and 360 dp never put content under the pinned bar`() {
+        for (variant in variants) {
+            RuntimeEnvironment.setQualifiers(variant.qualifiers)
+            RuntimeEnvironment.setFontScale(variant.fontScale)
+            val controller = Robolectric.buildActivity(FormReadyActivity::class.java).setup()
+            controllers += controller
+            val a = controller.get()
+            idle()
+            layout(a)
+
+            val bar = a.findViewById<View>(R.id.formReadyApplyBar)
+            val scroll = findScroll(a.window.decorView)
+            assertNotNull("form has no ScrollView", scroll)
+            // One primary on the rules screen; selected chips must never share the filled cyan.
+            assertEquals("${variant.name}: rules must offer one Choose photo", View.VISIBLE,
+                a.findViewById<View>(R.id.formReadyPick).visibility)
+            assertOneFilledPrimary(a, variant, "rules")
+
+            a.useBitmapForTest(photo(), "fictional portrait.png")
+            idle()
+            layout(a)
+            assertEquals("${variant.name}: a picked photo must show the honest preview", View.VISIBLE,
+                a.findViewById<View>(R.id.formReadyFitPreview).visibility)
+            // The viewport and the bar are siblings: the bar can never sit on a row.
+            val scrollRect = rectIn(a.window.decorView, scroll!!)
+            val barRect = rectIn(a.window.decorView, bar)
+            assertTrue(
+                "${variant.name}: the pinned bar $barRect overlaps the viewport $scrollRect",
+                barRect.top >= scrollRect.bottom - 1
+            )
+            assertEquals(
+                "${variant.name}: the bar must take its height out of the viewport",
+                scrollRect.bottom, barRect.top
+            )
+            assertNoClipping(a, variant, "picked")
+            assertTouchTargets(a, variant, "picked")
+            assertOneFilledPrimary(a, variant, "picked")
+            // At 2.0 font these were below the fold or under the bar; they must stay reachable.
+            for ((id, label) in listOf(
+                R.id.formReadyDpi100 to "DPI 100",
+                R.id.formReadyDpi200 to "DPI 200",
+                R.id.formReadyDpi300 to "DPI 300",
+                R.id.formReadySavePreset to "Save preset",
+                R.id.formReadyUsePreset to "Load preset",
+                R.id.formReadyFitPreview to "post-pick preview"
+            )) assertReachable(a, id, label)
+            capture(a, "form-picked", variant)
+
+            // Range: the whole-photo rules and their real output; Save stays reachable.
+            a.findViewById<View>(R.id.formReadyModeRange).performClick()
+            idle(); layout(a)
+            assertNoClipping(a, variant, "range")
+            assertBodyContrast(a, variant, "range")
+            for ((id, label) in listOf(
+                R.id.formReadyMinWidth to "Min width",
+                R.id.formReadyMaxWidth to "Max width",
+                R.id.formReadyMinHeight to "Min height",
+                R.id.formReadyMaxHeight to "Max height",
+                R.id.formReadyApply to "Make file"
+            )) assertReachable(a, id, label)
+            capture(a, "form-range", variant)
+
+            // Crop: one dismissal, and the crop action is gone while cropping.
+            a.findViewById<View>(R.id.formReadyCropButton).performClick()
+            idle(); layout(a)
+            assertEquals("${variant.name}: crop must hide the entry action", View.GONE,
+                a.findViewById<View>(R.id.formReadyCropButton).visibility)
+            assertEquals("${variant.name}: crop must show one dismissal", View.VISIBLE,
+                a.findViewById<View>(R.id.formReadyCropCancel).visibility)
+            assertNoClipping(a, variant, "crop")
+            assertTouchTargets(a, variant, "crop")
+            capture(a, "form-crop", variant)
+        }
+        assertTrue("no renders written", written.isNotEmpty())
+    }
+
+    @Test(timeout = 120_000)
+    fun `live preview bars are at least three to one against the backdrop in dark and light`() {
+        for (dark in listOf(true, false)) {
+            RuntimeEnvironment.setQualifiers(
+                "en-rUS-w360dp-h800dp-${if (dark) "night" else "notnight"}-xhdpi"
+            )
+            RuntimeEnvironment.setFontScale(1f)
+            val controller = Robolectric.buildActivity(FormReadyActivity::class.java).setup()
+            controllers += controller
+            val a = controller.get()
+            idle()
+            a.useBitmapForTest(photo())
+            // Exact 200 x 230 against a 600 x 500 source: the preview MUST show white bars.
+            idle(); layout(a)
+            val preview = a.findViewById<View>(R.id.formReadyFitPreview)
+            val bmp = Bitmap.createBitmap(
+                preview.width.coerceAtLeast(1), preview.height.coerceAtLeast(1),
+                Bitmap.Config.ARGB_8888
+            )
+            preview.draw(Canvas(bmp))
+            val pageBar = bmp.getPixel(bmp.width / 2, 2)
+            val backdrop = bmp.getPixel(2, bmp.height / 2)
+            bmp.recycle()
+            assertEquals(
+                "${if (dark) "dark" else "light"}: the preview page must be the encoder's white",
+                Color.WHITE, pageBar
+            )
+            val ratio = contrast(pageBar, backdrop)
+            assertTrue(
+                "${if (dark) "dark" else "light"} preview bars ${hex(pageBar)} on " +
+                    "backdrop ${hex(backdrop)} are ${"%.2f".format(ratio)}:1, under 3:1",
+                ratio >= 3.0
+            )
+        }
+    }
+
+    @Test(timeout = 120_000)
+    fun `J1 result at 320 dp and font 2 keeps one primary and a reachable Share`() {
+        for (variant in variants.filter { it.widthDp == 320 || it.fontScale >= 1.5f }) {
+            RuntimeEnvironment.setQualifiers(variant.qualifiers)
+            RuntimeEnvironment.setFontScale(variant.fontScale)
+            val file = File(app.cacheDir, "j1-render-${variant.name}.jpg").apply {
+                FileOutputStream(this).use { out ->
+                    val bmp = Bitmap.createBitmap(200, 230, Bitmap.Config.ARGB_8888)
+                    bmp.eraseColor(Color.WHITE)
+                    bmp.compress(Bitmap.CompressFormat.JPEG, 90, out)
+                    bmp.recycle()
+                }
+            }
+            val intent = ToolResultActivity.intent(app, ResultSpec(
+                "form_ready", files = listOf(file), mime = "image/jpeg",
+                note = "200 × 230 px · 18.6 KB\nX 18.6 KB (needs 20 to 50 KB) · 200 DPI",
+                statusLine = "Only 18.6 KB · 20 to 50 KB asked. Some forms still accept it.",
+                sourceKept = true,
+                facts = ResultSpec.Facts(bytes = file.length(), width = 200, height = 230)
+            ))
+            val controller = Robolectric.buildActivity(ToolResultActivity::class.java, intent).setup()
+            controllers += controller
+            val a = controller.get()
+            idle(); layout(a)
+            assertEquals("${variant.name}: J1 result needs one filled primary", 1,
+                shownFilledPrimaries(a))
+            assertNoClipping(a, variant, "result")
+            assertTouchTargets(a, variant, "result")
+            val share = a.findViewById<View>(R.id.toolResultShare)
+            assertNotNull("${variant.name}: Share is missing", share)
+            val scroll = findScroll(a.window.decorView)
+            assertNotNull("${variant.name}: result has no scroll view", scroll)
+            val root = a.window.decorView
+            val bottomBar = a.findViewById<View>(R.id.rsBottomBar)
+            assertNotNull("${variant.name}: result has no pinned dock", bottomBar)
+            val scrollRect = rectIn(root, scroll!!)
+            val barRect = rectIn(root, bottomBar!!)
+            assertTrue(
+                "${variant.name}: the result dock $barRect overlaps the viewport $scrollRect",
+                barRect.top >= scrollRect.bottom - 1
+            )
+            scroll.scrollTo(0, (rectIn(root, share).top - rectIn(root, scroll).top).coerceAtLeast(0))
+            idle(); layout(a)
+            val visible = rectIn(root, share)
+            val viewport = rectIn(root, scroll)
+            assertTrue(
+                "${variant.name}: Share must be whole after scrolling ($visible in $viewport)",
+                visible.top >= viewport.top - 1 && visible.bottom <= viewport.bottom + 1
+            )
+            // The pinned primary is never under the system nav bar or the scroll content.
+            val primary = a.window.decorView.findViewWithTag<View>("result-primary")
+            assertNotNull("${variant.name}: result primary missing", primary)
+            assertTrue("${variant.name}: primary must be 48dp+", primary!!.height >= dp(48f))
+            capture(a, "result", variant)
+        }
+    }
+
+    @Test(timeout = 30_000)
+    fun `V006 form photo glyph has one concentric lens hole, not a detached half disc`() {
+        val tile = Color.rgb(0, 120, 132) // the tool tile behind the white glyph
+        val drawable = androidx.appcompat.content.res.AppCompatResources
+            .getDrawable(app, R.drawable.ic_sym_photo_camera)!!
+        val size = 96
+        val bmp = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bmp)
+        canvas.drawColor(tile)
+        drawable.setBounds(0, 0, size, size)
+        drawable.draw(canvas)
+        // The lens is cut out of the white body, so it shows the tile. Find those pixels in the
+        // lower half of the glyph and prove the hole is a single centred circle.
+        var count = 0; var sx = 0; var sy = 0
+        var minX = size; var maxX = -1; var minY = size; var maxY = -1
+        for (y in 40 until 87) for (x in 24 until 72) {
+            val p = bmp.getPixel(x, y)
+            if (abs(Color.red(p) - Color.red(tile)) <= 6 &&
+                abs(Color.green(p) - Color.green(tile)) <= 6 &&
+                abs(Color.blue(p) - Color.blue(tile)) <= 6
+            ) {
+                count++; sx += x; sy += y
+                minX = minOf(minX, x); maxX = maxOf(maxX, x)
+                minY = minOf(minY, y); maxY = maxOf(maxY, y)
+            }
+        }
+        bmp.recycle()
+        assertTrue("the camera glyph has no lens hole", count > 150)
+        val cx = sx.toDouble() / count
+        val cy = sy.toDouble() / count
+        // The body path's hole is centred at (12, 17) of the 24 grid, i.e. (48, 68) at 96 px.
+        assertTrue("lens centroid x $cx is not 48", abs(cx - 48.0) <= 2.5)
+        assertTrue("lens centroid y $cy is not 68 (detached half disc)", abs(cy - 68.0) <= 2.5)
+        assertTrue(
+            "lens hole is not circular: ${maxX - minX + 1} x ${maxY - minY + 1}",
+            abs((maxX - minX) - (maxY - minY)) <= 3
+        )
+    }
+
+    // ---- invariants (the shared UiInvariants contract, J1-local until W5b lands) ---------------
+
+    private fun assertNoClipping(a: Activity, variant: Variant, screen: String) {
+        val root = a.window.decorView
+        walk(root) { v ->
+            if (!v.isShown || v !is TextView || v.text.isNullOrEmpty()) return@walk
+            val layout = v.layout ?: return@walk
+            for (line in 0 until layout.lineCount) {
+                assertTrue(
+                    "$screen/${variant.name}: ${name(v)} ellipsizes line $line: '${v.text}'",
+                    layout.getEllipsisCount(line) == 0
+                )
+                val room = v.width - v.totalPaddingLeft - v.totalPaddingRight
+                assertTrue(
+                    "$screen/${variant.name}: ${name(v)} line $line is " +
+                        "${layout.getLineWidth(line)}px in ${room}px",
+                    room <= 0 || layout.getLineWidth(line) <= room + 1f
+                )
+            }
+            val needed = layout.height + v.totalPaddingTop + v.totalPaddingBottom
+            assertTrue(
+                "$screen/${variant.name}: ${name(v)} is ${v.height}px tall but needs ${needed}px",
+                v.height + 1 >= needed
+            )
+        }
+    }
+
+    private fun assertTouchTargets(a: Activity, variant: Variant, screen: String) {
+        val min = dp(48f)
+        walk(a.window.decorView) { v ->
+            if (!v.isShown || !v.isClickable) return@walk
+            assertTrue(
+                "$screen/${variant.name}: ${name(v)} tap target ${v.width}x${v.height}px " +
+                    "is under 48dp",
+                v.width + 1 >= min && v.height + 1 >= min
+            )
+        }
+    }
+
+    private fun assertOneFilledPrimary(a: Activity, variant: Variant, screen: String) {
+        val count = shownFilledPrimaries(a)
+        assertTrue("$screen/${variant.name}: $count filled primaries, at most 1 allowed", count <= 1)
+    }
+
+    private fun shownFilledPrimaries(a: Activity): Int {
+        val cyan = androidx.core.content.ContextCompat.getColor(a, R.color.cyan_primary)
+        var count = 0
+        walk(a.window.decorView) { v ->
+            if (!v.isShown || !v.isClickable) return@walk
+            val c = when (val d = v.background) {
+                is android.graphics.drawable.ColorDrawable -> d.color
+                is android.graphics.drawable.GradientDrawable -> d.color?.defaultColor
+                else -> null
+            }
+            if (c != null && abs(Color.red(c) - Color.red(cyan)) <= 2 &&
+                abs(Color.green(c) - Color.green(cyan)) <= 2 &&
+                abs(Color.blue(c) - Color.blue(cyan)) <= 2
+            ) count++
+        }
+        return count
+    }
+
+    /** Text contrast over its real background, composited (never raw colour contrast). */
+    private fun assertBodyContrast(a: Activity, variant: Variant, screen: String) {
+        val window = androidx.core.content.ContextCompat.getColor(a, R.color.rv_bg)
+        walk(a.window.decorView) { v ->
+            if (!v.isShown || v !is TextView || v.text.isNullOrEmpty()) return@walk
+            var bg = window
+            var p: View? = v
+            while (p != null) {
+                val c = when (val d = p.background) {
+                    is android.graphics.drawable.ColorDrawable -> d.color
+                    is android.graphics.drawable.GradientDrawable -> d.color?.defaultColor
+                    else -> null
+                }
+                if (c != null && Color.alpha(c) > 0) {
+                    bg = androidx.core.graphics.ColorUtils.compositeColors(c, bg)
+                }
+                p = p.parent as? View
+            }
+            val fg = androidx.core.graphics.ColorUtils.compositeColors(v.currentTextColor, bg)
+            val ratio = androidx.core.graphics.ColorUtils.calculateContrast(fg, bg)
+            assertTrue(
+                "$screen/${variant.name}: ${name(v)} '${v.text}' is " +
+                    "${"%.2f".format(ratio)}:1 over ${hex(bg)}",
+                ratio >= 4.5
+            )
+        }
+    }
+
+    private fun walk(view: View, action: (View) -> Unit) {
+        action(view)
+        if (view is ViewGroup) for (i in 0 until view.childCount) walk(view.getChildAt(i), action)
+    }
+
+    private fun name(v: View): String = runCatching {
+        v.resources.getResourceEntryName(v.id)
+    }.getOrElse { v.javaClass.simpleName }
+
+    private fun hex(c: Int): String = String.format("#%08X", c)
+
+    private fun contrast(a: Int, b: Int): Double {
+        val la = luminance(a); val lb = luminance(b)
+        return (max(la, lb) + 0.05) / (min(la, lb) + 0.05)
+    }
+
+    private fun luminance(c: Int): Double {
+        fun ch(v: Int): Double {
+            val s = v / 255.0
+            return if (s <= 0.03928) s / 12.92 else Math.pow((s + 0.055) / 1.055, 2.4)
+        }
+        return 0.2126 * ch(Color.red(c)) + 0.7152 * ch(Color.green(c)) + 0.0722 * ch(Color.blue(c))
+    }
+}

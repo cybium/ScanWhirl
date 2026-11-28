@@ -94,12 +94,21 @@ class FormReadyActivity : BaseActivity() {
     private lateinit var noticeView: TextView
     private lateinit var aboutToggle: TextView
     private lateinit var aboutDetails: View
-    private lateinit var contentColumn: LinearLayout
     private lateinit var presetStatusView: TextView
     private lateinit var applyBar: FrameLayout
+    private lateinit var scrollView: ScrollView
+    private lateinit var rangeErrorView: TextView
+    private lateinit var dimLabelsRow: LinearLayout
+    private lateinit var dimsRow: LinearLayout
+    private lateinit var unitLabel: TextView
+    private lateinit var unitsRow: LinearLayout
+    private lateinit var minWidthField: EditText
+    private lateinit var maxWidthField: EditText
+    private lateinit var minHeightField: EditText
+    private lateinit var maxHeightField: EditText
 
-    // J1: rules mode and framing. Exact keeps the typed pixels; Range uses fitInside so a whole
-    // portrait survives. Crop is ALWAYS an explicit opt-in, never a silent side effect of a size.
+    // J1: Exact is the opening mode (the researched example size). Range is one tap away and
+    // keeps the whole portrait; crop is ALWAYS an explicit opt-in, never a silent side effect.
     private var rangeMode = false
     private var cropExplicit = false
     private var cropVisible = false
@@ -111,7 +120,6 @@ class FormReadyActivity : BaseActivity() {
     private lateinit var fitPreview: FitPreviewView
     private lateinit var modeRangeChip: TextView
     private lateinit var modeExactChip: TextView
-    private lateinit var keepWholeButton: TextView
     private lateinit var cropButton: TextView
     private lateinit var cropCancelButton: TextView
     private lateinit var framingNote: TextView
@@ -246,7 +254,11 @@ class FormReadyActivity : BaseActivity() {
             setBackgroundColor(SwStyle.color(this@FormReadyActivity, R.color.void_abyss))
             applySystemBarsPadding()
         }
-        val scroll = ScrollView(this)
+        // The scroll viewport and the pinned bar share one column, so the bar takes its measured
+        // height out of the viewport instead of floating over the last rows. The old sibling
+        // overlay half-cut the DPI/Save/Load rows and hid the whole post-pick preview.
+        val host = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        scrollView = ScrollView(this)
         val column = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(
@@ -254,12 +266,11 @@ class FormReadyActivity : BaseActivity() {
                 SwStyle.dp(this@FormReadyActivity, 18f), SwStyle.dp(this@FormReadyActivity, 18f)
             )
         }
-        contentColumn = column
-        scroll.addView(column, FrameLayout.LayoutParams(
+        scrollView.addView(column, FrameLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
         ))
-        root.addView(scroll, FrameLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
+        host.addView(scrollView, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f
         ))
 
         val bar = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
@@ -381,6 +392,7 @@ class FormReadyActivity : BaseActivity() {
             orientation = LinearLayout.HORIZONTAL
             setPadding(0, SwStyle.dp(this@FormReadyActivity, 10f), 0, 0)
         }
+        dimLabelsRow = dimLabels
         dimLabels.addView(fieldLabel(R.id.formReadyWidthLabel, R.string.form1_width_label),
             LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
                 marginEnd = SwStyle.dp(this@FormReadyActivity, 6f)
@@ -390,6 +402,7 @@ class FormReadyActivity : BaseActivity() {
         column.addView(dimLabels)
 
         val dims = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        dimsRow = dims
         widthField = numberField(R.id.formReadyWidth, R.string.form1_width_hint)
         heightField = numberField(R.id.formReadyHeight, R.string.form1_height_hint)
         dims.addView(widthField, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
@@ -411,15 +424,16 @@ class FormReadyActivity : BaseActivity() {
             orientation = LinearLayout.HORIZONTAL
             setPadding(0, SwStyle.dp(this@FormReadyActivity, 6f), 0, 0)
         }
+        minWidthField = rangeNumberField(R.id.formReadyMinWidth, minW) { minW = it }
+        maxWidthField = rangeNumberField(R.id.formReadyMaxWidth, maxW) { maxW = it }
+        minHeightField = rangeNumberField(R.id.formReadyMinHeight, minH) { minH = it }
+        maxHeightField = rangeNumberField(R.id.formReadyMaxHeight, maxH) { maxH = it }
         listOf(
-            R.id.formReadyMinWidth to R.string.form1_min_width,
-            R.id.formReadyMaxWidth to R.string.form1_max_width
-        ).forEachIndexed { index, (id, label) ->
+            minWidthField to R.string.form1_min_width,
+            maxWidthField to R.string.form1_max_width
+        ).forEachIndexed { index, (field, label) ->
             val cell = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
             cell.addView(fieldLabel(0, label))
-            val field = rangeNumberField(id, if (index == 0) minW else maxW) {
-                if (index == 0) minW = it else maxW = it
-            }
             cell.addView(field, LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
             ))
@@ -428,14 +442,11 @@ class FormReadyActivity : BaseActivity() {
             })
         }
         listOf(
-            R.id.formReadyMinHeight to R.string.form1_min_height,
-            R.id.formReadyMaxHeight to R.string.form1_max_height
-        ).forEachIndexed { index, (id, label) ->
+            minHeightField to R.string.form1_min_height,
+            maxHeightField to R.string.form1_max_height
+        ).forEachIndexed { index, (field, label) ->
             val cell = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
             cell.addView(fieldLabel(0, label))
-            val field = rangeNumberField(id, if (index == 0) minH else maxH) {
-                if (index == 0) minH = it else maxH = it
-            }
             cell.addView(field, LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
             ))
@@ -446,12 +457,22 @@ class FormReadyActivity : BaseActivity() {
         rangeFieldsLayout.addView(rangeRow1)
         rangeFieldsLayout.addView(rangeRow2)
         column.addView(rangeFields)
+        rangeErrorView = SwStyle.text(this, 14f, SwStyle.color(this, R.color.f2_danger), bold = true).apply {
+            id = R.id.formReadyRangeError
+            isVisible = false
+            maxLines = Int.MAX_VALUE
+            setPadding(0, SwStyle.dp(this@FormReadyActivity, 4f), 0, 0)
+            accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
+        }
+        column.addView(rangeErrorView)
         settingFields = false
 
-        column.addView(fieldLabel(R.id.formReadyUnitLabel, R.string.form1_unit_label).apply {
+        unitLabel = fieldLabel(R.id.formReadyUnitLabel, R.string.form1_unit_label).apply {
             setPadding(0, SwStyle.dp(this@FormReadyActivity, 8f), 0, 0)
-        })
+        }
+        column.addView(unitLabel)
         val units = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        unitsRow = units
         for ((u, id, spoken) in listOf(
             Triple(FormUnit.PX, R.id.formReadyUnitPx, R.string.form1_unit_px_spoken),
             Triple(FormUnit.CM, R.id.formReadyUnitCm, R.string.form1_unit_cm_spoken),
@@ -520,15 +541,12 @@ class FormReadyActivity : BaseActivity() {
                     this@FormReadyActivity,
                     getString(R.string.form1_kb_info_title),
                     getString(R.string.form1_kb_info_body)
-                )
+                ).show()
             }
         }.also { column.addView(it) }
 
-        // The one filled primary of the rules step. It disappears once a photo is picked.
-        pickButton = action(getString(R.string.form1_pick), R.id.formReadyPick, true) { pick.launch("image/*") }
-        column.addView(pickButton, LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-        ).apply { topMargin = SwStyle.dp(this@FormReadyActivity, 10f) })
+        // J1 reorder: every rule (DPI included) is editable before the one primary, so the
+        // person is never asked to choose a photo before saying what the form wants.
 
         val dpiRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -600,6 +618,12 @@ class FormReadyActivity : BaseActivity() {
         }
         column.addView(presetStatusView)
 
+        // The one filled primary of the rules step. It disappears once a photo is picked.
+        pickButton = action(getString(R.string.form1_pick), R.id.formReadyPick, true) { pick.launch("image/*") }
+        column.addView(pickButton, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { topMargin = SwStyle.dp(this@FormReadyActivity, 12f) })
+
         // Lane F2 / council §4: before/after on a dark canvas, shown before cleanup is applied.
         cleanupPreview = LinearLayout(this).apply {
             id = R.id.formReadyCleanupPreview
@@ -628,6 +652,7 @@ class FormReadyActivity : BaseActivity() {
                 this@FormReadyActivity, SwStyle.color(this@FormReadyActivity, R.color.rv_surface_2),
                 radiusDp = 14f
             )
+            clipToOutline = true
         }
         column.addView(fitPreview, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, SwStyle.dp(this@FormReadyActivity, 220f)
@@ -655,23 +680,23 @@ class FormReadyActivity : BaseActivity() {
         }
         column.addView(framingNote)
 
-        val framingRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        keepWholeButton = action(getString(R.string.form1_keep_whole), R.id.formReadyKeepWhole, false) {
-            setCropExplicit(false)
-        }
+        // One framing action per state: "Crop to fit" only while whole, "Cancel crop" only while
+        // cropping. Two controls that both returned to the whole photo were a duplicate, and
+        // "Crop to fit" no-opped while crop was already on. Each fills the row, so a long Hindi
+        // label at 2.0 font wraps as one full-width button instead of a ragged three-up row.
+        val framingRow = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         cropButton = action(getString(R.string.form1_crop_to_fit), R.id.formReadyCropButton, false) {
             setCropExplicit(true)
         }
         cropCancelButton = action(getString(R.string.form1_cancel_crop), R.id.formReadyCropCancel, false) {
             setCropExplicit(false)
         }
-        framingRow.addView(keepWholeButton, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
-            marginEnd = SwStyle.dp(this@FormReadyActivity, 6f)
-        })
-        framingRow.addView(cropButton, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
-            marginEnd = SwStyle.dp(this@FormReadyActivity, 6f)
-        })
-        framingRow.addView(cropCancelButton, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        framingRow.addView(cropButton, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { topMargin = SwStyle.dp(this@FormReadyActivity, 6f) })
+        framingRow.addView(cropCancelButton, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { topMargin = SwStyle.dp(this@FormReadyActivity, 6f) })
         column.addView(framingRow)
 
         // Critique: Make file is pinned to the bottom of the screen only when the form is
@@ -689,8 +714,13 @@ class FormReadyActivity : BaseActivity() {
         applyBar.addView(applyButton, FrameLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
         ))
-        root.addView(applyBar, FrameLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM
+        // The bar is a sibling in the layout column, not an overlay: the ScrollView loses exactly
+        // the bar's height, so no row can ever render underneath it.
+        host.addView(applyBar, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ))
+        root.addView(host, FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
         ))
         setApplyEnabled(false)
 
@@ -848,7 +878,11 @@ class FormReadyActivity : BaseActivity() {
             val vw = width.toFloat()
             val vh = height.toFloat()
             if (vw <= 0f || vh <= 0f) return
-            canvas.drawColor(SwStyle.color(this@FormReadyActivity, R.color.rv_surface_2))
+            // J1: draw the SAVED frame exactly as ExactKbEncoder builds it: a white JPEG page
+            // with the photo centred inside, so a bar is white paper, not a near-black overlay.
+            // White-on-#162024 (dark) and white-on-#EEF3F4 (light card) are both >= 3:1 once
+            // composited; the old #162024 bar on the dark #1D2A2F card was ~1.3:1 and invisible.
+            canvas.drawColor(SwStyle.color(this@FormReadyActivity, R.color.tok_preview_backdrop))
             val aspect = targetW.toFloat() / targetH.toFloat()
             val fw: Float
             val fh: Float
@@ -859,14 +893,13 @@ class FormReadyActivity : BaseActivity() {
             }
             val left = (vw - fw) / 2f
             val top = (vh - fh) / 2f
-            paint.color = SwStyle.color(this@FormReadyActivity, R.color.tok_preview_backdrop)
+            paint.color = Color.WHITE
             canvas.drawRect(left, top, left + fw, top + fh, paint)
             val scale = min(fw / source.width.toFloat(), fh / source.height.toFloat())
             val dw = source.width * scale
             val dh = source.height * scale
             val dx = left + (fw - dw) / 2f
             val dy = top + (fh - dh) / 2f
-            paint.color = Color.WHITE
             canvas.drawBitmap(source, null, RectF(dx, dy, dx + dw, dy + dh), paint)
         }
     }
@@ -874,9 +907,31 @@ class FormReadyActivity : BaseActivity() {
     /** Exact keeps typed pixels; Range asks fitInside for a whole-photo size inside the bounds. */
     private fun outputPixels(): Pair<Int, Int>? {
         if (!rangeMode) return currentPixels()
+        // S1: fitInside requires four positive, ordered bounds. Clearing or reversing any field
+        // used to reach it through the TextWatcher and throw IllegalArgumentException on the main
+        // thread. Invalid bounds are a named inline error, never an encoder/FitInside argument.
+        if (rangeErrorText() != null) return null
         val source = bitmap?.takeIf { !it.isRecycled } ?: return currentPixels()
         val fit = FormCrop.fitInside(source.width, source.height, minW, maxW, minH, maxH)
         return if (fit.fits) fit.width to fit.height else null
+    }
+
+    /**
+     * S1: one clear reason the Range window cannot be used, or null when it can. Empty, zero,
+     * reversed and over-cap values each name their rule; the screen keeps Save disabled.
+     */
+    private fun rangeErrorText(): String? {
+        val fields = listOf(minWidthField, maxWidthField, minHeightField, maxHeightField)
+        val texts = fields.map { it.text.toString().trim() }
+        if (texts.any { it.isEmpty() }) return getString(R.string.form1_range_blank)
+        val values = texts.map { it.toIntOrNull() }
+        if (values.any { it == null }) return getString(R.string.form1_range_number)
+        val (minWv, maxWv, minHv, maxHv) = values.map { it!! }
+        val cap = FormPresets.MAX_FORM_LONG_SIDE
+        if (minWv < 1 || minHv < 1) return getString(R.string.form1_range_positive)
+        if (maxWv < minWv || maxHv < minHv) return getString(R.string.form1_range_reversed)
+        if (maxWv > cap || maxHv > cap) return getString(R.string.form1_range_too_big, cap)
+        return null
     }
 
     private fun changeMode(exact: Boolean) {
@@ -905,21 +960,22 @@ class FormReadyActivity : BaseActivity() {
         val live = cropVisible
         fitPreview.isVisible = live && !cropExplicit
         cropView.isVisible = live && cropExplicit
-        keepWholeButton.isVisible = live
-        cropButton.isVisible = live
+        cropButton.isVisible = live && !cropExplicit
         cropCancelButton.isVisible = live && cropExplicit
         if (!live) {
             framingNote.text = ""
             lastFramingForTest = "whole"
             return
         }
-        val (w, h) = outputPixels() ?: currentPixels()
+        val output = outputPixels()
+        val (w, h) = output ?: currentPixels()
         fitPreview.setTarget(w, h)
         val source = bitmap
         val bars = source != null &&
             kotlin.math.abs(w.toFloat() / h - source.width.toFloat() / source.height) > 1e-3f
         framingNote.text = when {
-            outputPixels() == null -> getString(R.string.form1_doesnt_fit)
+            output == null ->
+                if (rangeMode && rangeErrorText() != null) "" else getString(R.string.form1_doesnt_fit)
             cropExplicit -> getString(R.string.form1_crop_hint)
             bars -> getString(R.string.form1_bars_note)
             else -> getString(R.string.form1_whole_kept)
@@ -989,15 +1045,11 @@ class FormReadyActivity : BaseActivity() {
         })
     }
 
-    /** One owner for the Make file state, its 48 dp pin, and the room reserved beneath the form. */
+    /** One owner for the Make file state and its 48 dp pin. The bar no longer overlays content. */
     private fun setApplyEnabled(enabled: Boolean) {
         applyButton.isEnabled = enabled
         applyButton.alpha = if (enabled) 1f else 0.5f
         applyBar.isVisible = enabled
-        contentColumn.setPadding(
-            contentColumn.paddingLeft, contentColumn.paddingTop, contentColumn.paddingRight,
-            SwStyle.dp(this, if (enabled) 92f else 18f)
-        )
     }
 
     private fun isSignatureMode(): Boolean = spec.id == "signature"
@@ -1047,6 +1099,13 @@ class FormReadyActivity : BaseActivity() {
         heightValue = h.toFloat()
         minKb = 1
         maxKb = if (max > 0) max else FormPresets.CUSTOM.maxKb
+        // A handed-over size arrives in Exact mode; Range starts from a window around it so the
+        // two modes never disagree about the same form.
+        minW = (w / 2).coerceAtLeast(1)
+        maxW = (w * 2).coerceAtMost(FormPresets.MAX_FORM_LONG_SIDE)
+        minH = (h / 2).coerceAtLeast(1)
+        maxH = (h * 2).coerceAtMost(FormPresets.MAX_FORM_LONG_SIDE)
+        rangeMode = false
         cleanup = false
         writeFields()
         updateCropAspect()
@@ -1063,6 +1122,12 @@ class FormReadyActivity : BaseActivity() {
         minKb = preset.minKb
         maxKb = preset.maxKb
         cleanup = preset.signatureCleanup
+        // J1: the Range window belongs to the preset. Signature must not inherit Photo's
+        // 450-800 px window (it only says "does not fit" there).
+        minW = preset.minW
+        maxW = preset.maxW
+        minH = preset.minH
+        maxH = preset.maxH
         writeFields()
         updateCropAspect()
         // FX2: switching to Signature reframes the ink; switching back centres on the whole image.
@@ -1079,6 +1144,10 @@ class FormReadyActivity : BaseActivity() {
         heightField.setText(formatValue(heightValue))
         minField.setText(minKb.toString())
         maxField.setText(maxKb.toString())
+        minWidthField.setText(minW.toString())
+        maxWidthField.setText(maxW.toString())
+        minHeightField.setText(minH.toString())
+        maxHeightField.setText(maxH.toString())
         cleanupBox.isChecked = cleanup
         settingFields = false
     }
@@ -1241,16 +1310,34 @@ class FormReadyActivity : BaseActivity() {
     }
 
     private fun refresh() {
-        val (w, h) = currentPixels()
+        // Range never shows the typed Width/Height: those are the Exact rules, and showing them
+        // beside Range's own work made the readout disagree with the file (200 x 230 on screen,
+        // 450 x 800 saved). Range's readout is the real fitInside output.
+        val rangeCheck = if (rangeMode) rangeErrorText() else null
+        val output = outputPixels()
+        val (w, h) = output ?: currentPixels()
         val tooLarge = !FormPresets.fitsFormLimit(w, h)
         readout.text = getString(R.string.form1_readout, w, h)
-        example.text = getString(R.string.form1_example, spec.widthPx, spec.heightPx, spec.minKb, spec.maxKb)
-        // An impossible target is refused before any bitmap is allocated. A Range with no
-        // aspect-preserving size inside the bounds says "doesn't fit" instead of cropping.
+        example.text = if (rangeMode) {
+            getString(R.string.form1_example_range, minW, maxW, minH, maxH, minKb, maxKb)
+        } else {
+            getString(R.string.form1_example, spec.widthPx, spec.heightPx, spec.minKb, spec.maxKb)
+        }
         val sizeMessage = getString(R.string.form1_size_too_large)
         val fitMessage = getString(R.string.form1_doesnt_fit)
-        val targetMissed = rangeMode && outputPixels() == null && hasImageForTest()
+        val targetMissed = rangeMode && rangeCheck == null && output == null && hasImageForTest()
         rangeFields.isVisible = rangeMode
+        dimLabelsRow.isVisible = !rangeMode
+        dimsRow.isVisible = !rangeMode
+        unitLabel.isVisible = !rangeMode
+        unitsRow.isVisible = !rangeMode
+        if (rangeMode) {
+            rangeErrorView.text = rangeCheck.orEmpty()
+            rangeErrorView.isVisible = rangeCheck != null
+        } else {
+            rangeErrorView.isVisible = false
+            rangeErrorView.text = ""
+        }
         if (tooLarge) {
             errorView.text = sizeMessage
             errorView.isVisible = true
@@ -1280,39 +1367,42 @@ class FormReadyActivity : BaseActivity() {
             settingFields = false
         }
         usePresetButton.isEnabled = FormPresets.loadEditable(this) != null
-        setApplyEnabled(hasImageForTest() && !tooLarge && !targetMissed && bandMessage == null)
+        setApplyEnabled(
+            hasImageForTest() && !tooLarge && !targetMissed && bandMessage == null &&
+                rangeCheck == null
+        )
         refreshCleanupPreview()
         updateFraming()
         val hi = SwStyle.color(this, R.color.text_hologram_hi)
-        val ink = SwStyle.color(this, R.color.sw_disc_ink)
-        val cyan = SwStyle.color(this, R.color.cyan_primary)
+        val accent = SwStyle.color(this, R.color.rv_accent)
+        val soft = SwStyle.color(this, R.color.sw_cyan_soft)
         val surface = SwStyle.color(this, R.color.rv_surface_2)
         for ((id, chip) in presetChips) {
             val on = id == spec.id
             chip.tag = on
             chip.isSelected = on
-            chip.setTextColor(if (on) ink else hi)
-            chip.background = SwStyle.rounded(this, if (on) cyan else surface, 12f)
+            chip.setTextColor(if (on) accent else hi)
+            chip.background = SwStyle.rounded(this, if (on) soft else surface, 12f)
         }
         for ((d, chip) in dpiChips) {
             val on = d == dpi
             chip.tag = on
             chip.isSelected = on
-            chip.setTextColor(if (on) ink else hi)
-            chip.background = SwStyle.rounded(this, if (on) cyan else surface, 12f)
+            chip.setTextColor(if (on) accent else hi)
+            chip.background = SwStyle.rounded(this, if (on) soft else surface, 12f)
         }
         for ((u, chip) in unitChips) {
             val on = u == unit
             chip.tag = on
             chip.isSelected = on
-            chip.setTextColor(if (on) ink else hi)
-            chip.background = SwStyle.rounded(this, if (on) cyan else surface, 12f)
+            chip.setTextColor(if (on) accent else hi)
+            chip.background = SwStyle.rounded(this, if (on) soft else surface, 12f)
         }
         for ((chip, on) in listOf(modeRangeChip to rangeMode, modeExactChip to !rangeMode)) {
             chip.tag = on
             chip.isSelected = on
-            chip.setTextColor(if (on) ink else hi)
-            chip.background = SwStyle.rounded(this, if (on) cyan else surface, 12f)
+            chip.setTextColor(if (on) accent else hi)
+            chip.background = SwStyle.rounded(this, if (on) soft else surface, 12f)
         }
     }
 
@@ -1487,6 +1577,11 @@ class FormReadyActivity : BaseActivity() {
             errorView.isVisible = false
             pickButton.isVisible = false
             refresh() // re-checks the size cap before enabling Apply
+            // The picker returns to the top of a long form; bring the honest framing preview
+            // into view so the person sees what Make file will use without hunting for it.
+            fitPreview.post {
+                scrollView.smoothScrollTo(0, fitPreview.top.coerceAtLeast(0))
+            }
         }
     }
 
@@ -1590,12 +1685,26 @@ class FormReadyActivity : BaseActivity() {
                     putExtra(KEY_ADJUST, true)
                 }
                 lastAdjustIntentForTest = adjust
-                val missed = result.outcome != ExactKbEncoder.Outcome.IN_BAND
+                val sizeText = FormPresets.formatKb(file.length())
+                val bandText = getString(R.string.form1_band_short, minNow, maxNow)
+                // J1: an under-minimum file is a SUCCESS for a form photo (many portals accept
+                // it); only above-maximum is a target miss. The compress headline "Size limit
+                // not reached" was wrong here, so J1 names its own outcome and shows the limits.
+                val over = result.outcome == ExactKbEncoder.Outcome.ABOVE_MAX
+                val under = result.outcome == ExactKbEncoder.Outcome.BELOW_MIN
+                val headline = if (over) getString(R.string.form1_result_title_over) else null
+                val statusLine = when {
+                    under -> getString(R.string.form1_result_under_face, sizeText, bandText)
+                    over -> getString(R.string.form1_result_over_face, sizeText, bandText)
+                    else -> getString(R.string.form1_result_limits, bandText, dpiNow)
+                }
                 startActivity(ToolResultActivity.intent(
                     this@FormReadyActivity, ResultSpec(TOOL_ID,
                     files = listOf(file), mime = "image/jpeg", note = note,
                     outputIdentity = identity, sourceKept = true,
-                    outcomeClass = if (missed) "TARGET_MISSED" else null,
+                    outcomeClass = if (over) "TARGET_MISSED" else null,
+                    headline = headline,
+                    statusLine = statusLine,
                     adjustIntent = adjust,
                     facts = ResultSpec.Facts(
                         bytes = file.length(), width = result.width, height = result.height
@@ -1806,12 +1915,24 @@ class FormReadyActivity : BaseActivity() {
         rangeMode = true
         cropExplicit = false
         this.minW = minW; this.maxW = maxW; this.minH = minH; this.maxH = maxH
+        settingFields = true
+        minWidthField.setText(minW.toString())
+        maxWidthField.setText(maxW.toString())
+        minHeightField.setText(minH.toString())
+        maxHeightField.setText(maxH.toString())
+        settingFields = false
         updateCropAspect()
         refresh()
     }
     internal fun cropExplicitForTest(): Boolean = cropExplicit
     internal fun rangeModeForTest(): Boolean = rangeMode
     internal fun outputPixelsForTest(): Pair<Int, Int>? = outputPixels()
+    /** S1: the one inline reason Range cannot be used, or null when it can. */
+    internal fun rangeErrorForTest(): String? = if (rangeMode) rangeErrorText() else null
+    internal fun applyEnabledForTest(): Boolean = applyButton.isEnabled
+    internal fun scrollViewportForTest(): Int = scrollView.height
+    internal fun applyBarHeightForTest(): Int = applyBar.height
+    internal fun scrollOffsetForTest(): Int = scrollView.scrollY
 
     /** Real signal that the crop view has published its image and rect, not just our own field. */
     internal fun cropReadyForTest(): Boolean = !cropView.getCropRect().isEmpty

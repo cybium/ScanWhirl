@@ -11,6 +11,7 @@
     <item name="rsSaveAnother" type="id" />
     <item name="rsRemoveNote" type="id" />
     <item name="rsMoreNote" type="id" />
+    <item name="rsStatusLine" type="id" />
     <item name="rsMoreLocation" type="id" />
     <item name="rsZoomCaption" type="id" />
     <item name="ccBeforeFrame" type="id" />

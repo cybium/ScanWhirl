@@ -473,9 +473,11 @@ class ToolResultActivity : BaseActivity() {
                 id = R.id.rsTitle
                 text = when {
                     alreadyCompact -> getString(R.string.rs_not_smaller_title)
-                    outcomeClass == OutcomeClass.TARGET_MISSED ->
-                        getString(R.string.cp1_compress_header_missed)
-                    else -> toolName
+                    else -> resultSpec.headline ?: when {
+                        outcomeClass == OutcomeClass.TARGET_MISSED ->
+                            getString(R.string.cp1_compress_header_missed)
+                        else -> toolName
+                    }
                 }
             },
             LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
@@ -499,14 +501,15 @@ class ToolResultActivity : BaseActivity() {
 
         column.addView(SwStyle.text(this, SwType.TITLE_SP, hi, bold = true).apply {
             tag = "result-headline"
-            text = getString(when {
+            text = resultSpec.headline ?: getString(when {
                 alreadyCompact -> R.string.rs_already_compact_title
                 outcomeClass == OutcomeClass.TARGET_MISSED -> R.string.cp1_compress_header_missed
                 resultSpec.kind == ResultSpec.Kind.IMAGE -> R.string.rs_photo_ready
                 docIds.isNotEmpty() -> R.string.rs_copy_ready
                 else -> R.string.rs_file_ready
             })
-            isVisible = !alreadyCompact && outcomeClass != OutcomeClass.TARGET_MISSED
+            isVisible = !alreadyCompact &&
+                (resultSpec.headline != null || outcomeClass != OutcomeClass.TARGET_MISSED)
             androidx.core.view.ViewCompat.setAccessibilityHeading(this, true)
             setPadding(0, SwStyle.dp(context, SwStyle.SPACE_4_DP), 0, 0)
         })
@@ -602,6 +605,19 @@ class ToolResultActivity : BaseActivity() {
         column.addView(heroBlock, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
         ).apply { topMargin = SwStyle.dp(this@ToolResultActivity, SwStyle.SPACE_3_DP) })
+        // J1: the asked-for KB band and DPI (or the under/over line) belong on the result face,
+        // not only inside a sheet. Other tools leave this empty and keep their own copy.
+        if (!resultSpec.statusLine.isNullOrBlank()) {
+            column.addView(SwStyle.text(this, SwType.BODY_SP, SwStyle.color(this, R.color.sw_text_secondary)).apply {
+                id = R.id.rsStatusLine
+                text = resultSpec.statusLine
+                maxLines = Int.MAX_VALUE
+                accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
+                setPadding(0, SwStyle.dp(this@ToolResultActivity, 4f), 0, 0)
+            }, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ))
+        }
         column.addView(savedLine, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
         ).apply { topMargin = SwStyle.dp(this@ToolResultActivity, SwStyle.SPACE_2_DP) })
@@ -672,7 +688,9 @@ class ToolResultActivity : BaseActivity() {
             id = R.id.rsMoreLocation
             visibility = View.GONE
         }
-        column.addView(moreLocation, LinearLayout.LayoutParams(
+        // Integration already keeps this line inside More; on this base it was a second visible
+        // copy of the saved location right under the same filename. One location is enough.
+        morePanel.addView(moreLocation, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
         ))
         moreNote = SwStyle.text(this, 14f, SwStyle.color(this, R.color.sw_text_secondary)).apply {
@@ -765,7 +783,8 @@ class ToolResultActivity : BaseActivity() {
         val share = button(getString(R.string.tools_result_share), R.id.toolResultShare,
             primary = resultSpec.primary == ResultSpec.Action.SHARE,
             icon = R.drawable.ic_sym_share) { share() }
-        val more = button(getString(R.string.rs_more), R.id.toolResultMore) {
+        val more = button(getString(R.string.rs_more), R.id.toolResultMore,
+            icon = R.drawable.ic_sym_more_horiz) {
             val opening = morePanel.visibility != View.VISIBLE
             morePanel.visibility = if (opening) View.VISIBLE else View.GONE
             findViewById<TextView>(R.id.toolResultMore)?.text = getString(
@@ -778,7 +797,8 @@ class ToolResultActivity : BaseActivity() {
         }
         val actions = buildList {
             if (resultSpec.adjustIntent != null) add(
-                button(getString(R.string.rs_adjust), tag = "result-adjust") { adjust() }
+                button(getString(R.string.rs_adjust), tag = "result-adjust",
+                    icon = R.drawable.ic_sym_tune) { adjust() }
             )
             add(open)
             if (resultSpec.primary != ResultSpec.Action.SHARE) add(share)
@@ -1052,7 +1072,7 @@ class ToolResultActivity : BaseActivity() {
                 view.gravity = Gravity.CENTER_VERTICAL
                 SwStyle.asButton(view)
                 view.setOnClickListener {
-                    SwSheet.note(this, getString(R.string.rs_details_title), full)
+                    SwSheet.note(this, getString(R.string.rs_details_title), full).show()
                 }
             }
         }
@@ -1702,10 +1722,14 @@ class ToolResultActivity : BaseActivity() {
     private fun markDocumentsSaved() {
         alsoSaveButton?.text = getString(R.string.rs_saved_documents)
         alsoSaveButton?.isEnabled = false
+        alsoSaveButton?.alpha = DISABLED_ALPHA
         saveAnotherCopy?.isVisible = true
         phonePrimary?.apply {
             text = getString(R.string.rs_saved_documents)
             isEnabled = false
+            // A disabled full-saturation primary still looked tappable in VQA. Dim the whole
+            // control, not only its label, so the saved state is readable without colour.
+            alpha = DISABLED_ALPHA
         }
         renderMoreLocation()
     }
@@ -1713,10 +1737,12 @@ class ToolResultActivity : BaseActivity() {
     private fun markDocumentsNotSaved() {
         alsoSaveButton?.text = getString(R.string.tools_result_also_save)
         alsoSaveButton?.isEnabled = true
+        alsoSaveButton?.alpha = 1f
         saveAnotherCopy?.isVisible = false
         phonePrimary?.apply {
             text = getString(R.string.rs_save_to_phone)
             isEnabled = true
+            alpha = 1f
         }
         renderMoreLocation()
     }
@@ -2112,6 +2138,8 @@ class ToolResultActivity : BaseActivity() {
     companion object {
         /** Word cap of the More-panel note summary; the rest is in the Details sheet. */
         internal const val MORE_NOTE_WORDS = 10
+        /** A disabled save is dimmed as a whole; the label alone was not a visible state. */
+        private const val DISABLED_ALPHA = 0.5f
 
         private const val EXTRA_TOOL_ID = "tool_id"
         private const val EXTRA_DOC_IDS = "doc_ids"
