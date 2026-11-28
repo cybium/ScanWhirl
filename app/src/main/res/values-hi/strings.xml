@@ -372,9 +372,9 @@
         <item quantity="one">%d चुना</item>
         <item quantity="other">%d चुने</item>
     </plurals>
-    <string name="settings_auto_copy_to_documents_summary">आपके फ़ोन के Documents फ़ोल्डर में सहेजा जाता है</string>
+    <string name="settings_auto_copy_to_documents_summary">फ़ोन के Documents में सहेजा जाता है</string>
     <string name="settings_auto_enhance">स्कैन अपने आप बेहतर करें</string>
-    <string name="settings_auto_enhance_summary">स्कैन साफ़ करता है। बंद पर मूल रहता है।</string>
+    <string name="settings_auto_enhance_summary">स्कैन साफ़ करता है। बंद पर मूल।</string>
     <string name="settings_searchable_pdf">खोजने लायक PDF</string>
     <string name="settings_searchable_pdf_summary">ऐसे शब्द जोड़ता है जो पन्ने पर दिखते नहीं, ताकि दूसरे ऐप भी आपकी PDF में शब्द खोज सकें।</string>
     <string name="settings_privacy">निजता नीति</string>

@@ -246,7 +246,7 @@ class Phase5ScreensTest {
                     R.id.rowWallpaper to R.drawable.ic_wallpaper,
                     R.id.rowLanguage to R.drawable.ic_sw_app_language,
                     R.id.rowViewer to R.drawable.ic_viewer,
-                    R.id.rowAutoEnhance to R.drawable.ic_auto,
+                    R.id.rowAutoEnhance to R.drawable.ic_sym_auto_fix_high,
                     R.id.rowAbout to R.drawable.ic_info,
                     R.id.rowPrivacy to R.drawable.ic_privacy
                 )

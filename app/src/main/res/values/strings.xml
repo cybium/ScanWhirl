@@ -333,11 +333,11 @@
     <string name="export_zip">Export ZIP</string>
     <string name="ocr_note">Text search works best on printed pages.</string>
     <string name="settings_auto_enhance">Auto enhance scans</string>
-    <string name="settings_auto_enhance_summary">Cleans scans. Off keeps original.</string>
+    <string name="settings_auto_enhance_summary">Cleans scans. Off keeps photo.</string>
     <string name="settings_searchable_pdf">Searchable PDFs</string>
     <string name="settings_searchable_pdf_summary">Adds invisible text so other apps can search your PDFs.</string>
     <string name="settings_auto_copy_to_documents">Also save to Documents</string>
-    <string name="settings_auto_copy_to_documents_summary">Saved in your phone\'s Documents folder</string>
+    <string name="settings_auto_copy_to_documents_summary">Saved in Documents on your phone</string>
     <string name="settings_pro_message">ScanWhirl Pro is not available yet.</string>
     <string name="settings_language_section">Language</string>
     <string name="settings_language">App language</string>
