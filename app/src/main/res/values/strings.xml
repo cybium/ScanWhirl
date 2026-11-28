@@ -333,7 +333,7 @@
     <string name="export_zip">Export ZIP</string>
     <string name="ocr_note">Text search works best on printed pages.</string>
     <string name="settings_auto_enhance">Auto enhance scans</string>
-    <string name="settings_auto_enhance_summary">Cleans scans. Off keeps photo.</string>
+    <string name="settings_auto_enhance_summary">Cleans scans. Off keeps as is.</string>
     <string name="settings_searchable_pdf">Searchable PDFs</string>
     <string name="settings_searchable_pdf_summary">Adds invisible text so other apps can search your PDFs.</string>
     <string name="settings_auto_copy_to_documents">Also save to Documents</string>
