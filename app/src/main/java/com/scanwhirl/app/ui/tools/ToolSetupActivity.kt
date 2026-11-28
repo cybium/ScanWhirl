@@ -875,8 +875,12 @@ class ToolSetupActivity : BaseActivity() {
         errorView.isVisible = false
 
         // The aim switch is a two-way choice with selected semantics, not an icon-only tab.
+        // At 2.0, and at 320 dp even at 1.0, two half-width labels cannot both wrap without
+        // one line overflowing; stack the two aims full-width instead.
+        val stackModes = resources.configuration.fontScale > 1.15f ||
+            resources.configuration.screenWidthDp < 360
         val modes = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
+            orientation = if (stackModes) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
             tag = COMPRESS_MODES_TAG
         }
         compressQualityMode = compressModeButton(
@@ -886,12 +890,21 @@ class ToolSetupActivity : BaseActivity() {
         compressSizeMode = compressModeButton(
             getString(CompressionPresentation.aimForSize), MODE_SIZE, COMPRESS_MODE_SIZE_TAG
         )
-        modes.addView(compressQualityMode, LinearLayout.LayoutParams(
-            0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f
-        ).apply { marginEnd = SwStyle.dp(this@ToolSetupActivity, 8f) })
-        modes.addView(compressSizeMode, LinearLayout.LayoutParams(
-            0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f
-        ))
+        if (stackModes) {
+            modes.addView(compressQualityMode, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { bottomMargin = SwStyle.dp(this@ToolSetupActivity, 8f) })
+            modes.addView(compressSizeMode, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ))
+        } else {
+            modes.addView(compressQualityMode, LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f
+            ).apply { marginEnd = SwStyle.dp(this@ToolSetupActivity, 8f) })
+            modes.addView(compressSizeMode, LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f
+            ))
+        }
         optionsHost.addView(modes, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
         ).apply { bottomMargin = SwStyle.dp(this@ToolSetupActivity, 12f) })
