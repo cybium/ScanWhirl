@@ -113,11 +113,11 @@ class VaultActivity : BaseActivity() {
          * Test seam: where this screen's key derivation (PBKDF2, CPU) and file/provider work run.
          * Null in the app, which keeps [Dispatchers.Default] and [Dispatchers.IO]. Robolectric
          * tests install a test dispatcher on one scheduler, so the setup/unlock/commit
-         * continuation is drained explicitly (see `VaultWorkIdle`) instead of racing a wall clock.
+         * continuation is drained explicitly (see `WorkIdle`) instead of racing a wall clock.
          */
         @JvmField
         @androidx.annotation.VisibleForTesting
-        var workDispatcherOverride: kotlinx.coroutines.CoroutineDispatcher? = null
+        internal var workDispatcherOverride: kotlinx.coroutines.CoroutineDispatcher? = null
 
         /** Extra: why another screen sent the user here (shown above the passcode field). */
         const val EXTRA_REASON = "vault_reason"

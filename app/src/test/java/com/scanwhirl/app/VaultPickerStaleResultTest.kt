@@ -17,7 +17,7 @@ import com.scanwhirl.app.store.vault.VaultPasscodeGate
 import com.scanwhirl.app.store.vault.VaultSession
 import com.scanwhirl.app.store.vault.VaultStore
 import com.scanwhirl.app.ui.vault.VaultActivity
-import com.scanwhirl.app.util.VaultWorkIdle
+import com.scanwhirl.app.util.WorkIdle
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -58,7 +58,7 @@ class VaultPickerStaleResultTest {
     @Before
     fun setUp() {
         VaultSession.close()
-        VaultWorkIdle.install()
+        WorkIdle.install()
         app = ApplicationProvider.getApplicationContext()
         store = VaultStore(
             context = app,
@@ -82,20 +82,20 @@ class VaultPickerStaleResultTest {
         VaultActivity.storeOverride = null
         VaultActivity.biometricStatusOverride = null
         VaultActivity.fingerprintStarter = null
-        VaultWorkIdle.reset()
+        WorkIdle.reset()
         VaultSession.close()
         File(app.filesDir, "vault2").deleteRecursively()
         app.getSharedPreferences("scanwhirl_prefs", 0).edit().clear().commit()
     }
 
-    private fun idle() = VaultWorkIdle.drain()
+    private fun idle() = WorkIdle.drain()
 
     /**
      * The setup/unlock/commit continuation is queued on the Vault's test dispatcher, not on a
-     * pool thread: [VaultWorkIdle.drain] runs it to completion, so the condition is read only
+     * pool thread: [WorkIdle.drain] runs it to completion, so the condition is read only
      * after the work is done. No wall-clock bound is involved.
      */
-    private fun await(condition: () -> Boolean): Boolean = VaultWorkIdle.await(condition)
+    private fun await(condition: () -> Boolean): Boolean = WorkIdle.await(condition)
 
     @Suppress("UNCHECKED_CAST")
     private fun <T : View> View.need(id: Int): T = findViewById<View>(id) as T
