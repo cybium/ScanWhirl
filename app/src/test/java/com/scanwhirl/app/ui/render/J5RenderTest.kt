@@ -104,8 +104,9 @@ class J5RenderTest {
             shadowOf(Looper.getMainLooper()).idle()
             val a = controller.get()
             waitFor { a.findViewById<TextView>(R.id.pageCount).text.isNotEmpty() }
+            layout(a)
             a.reorderPages(2, 0)
-            waitFor {
+            waitForLayout(a) {
                 a.findViewById<PageGridView>(R.id.pageList)
                     .findViewWithTag<View>("j5-provenance")?.let {
                         (it as TextView).text.toString().startsWith("was p.")
@@ -354,6 +355,18 @@ class J5RenderTest {
             Thread.sleep(20)
         }
         check(condition(), "the operation completes before the render")
+    }
+
+    /** Idles and lays the activity out while waiting, so RecyclerView children bind. */
+    private fun waitForLayout(a: android.app.Activity, condition: () -> Boolean) {
+        val until = System.currentTimeMillis() + 15_000
+        while (System.currentTimeMillis() < until) {
+            shadowOf(Looper.getMainLooper()).idle()
+            layout(a)
+            if (condition()) return
+            Thread.sleep(20)
+        }
+        check(condition(), "the operation completes before the render (laid out)")
     }
 
     private fun check(ok: Boolean, message: String) {

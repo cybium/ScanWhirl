@@ -869,7 +869,7 @@ class OcrEditorActivity : BaseActivity() {
         val face = saveChipFace ?: return
         if (!primary) {
             save.background = face
-            saveChipInk?.let { save.labelView.setTextColors(it) }
+            saveChipInk?.let { save.labelView.setTextColor(it) }
             saveChipIconTint?.let { save.iconView.imageTintList = it }
             return
         }
