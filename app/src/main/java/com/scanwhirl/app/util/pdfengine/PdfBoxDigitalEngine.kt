@@ -364,15 +364,18 @@ class PdfBoxDigitalEngine(
             val names = feature("document name tree") { catalog.names }
             val acroForm = feature("AcroForm") { catalog.acroForm }
             val openAction = feature("open action") { catalog.openAction }
+            val namesCos = names?.cosObject
+            val hasAcroForm = acroForm != null || cos.containsKey(COS_ACRO_FORM)
 
             val hasXfa = feature("XFA") {
                 acroForm?.cosObject?.containsKey(COS_XFA) == true || cos.containsKey(COS_XFA)
             }
             val hasEmbedded = feature("embedded-file tree") {
                 names?.embeddedFiles != null
-            } || cos.containsKey(COS_COLLECTION)
+            } || namesCos?.containsKey(COS_EMBEDDED_FILES) == true || cos.containsKey(COS_COLLECTION)
             val hasJavaScript = openAction is PDActionJavaScript ||
                 feature("JavaScript name tree") { names?.javaScript != null } ||
+                namesCos?.containsKey(COS_JAVASCRIPT) == true ||
                 cos.containsKey(COS_AA) ||
                 feature("page actions") { doc.pages.any { page -> page.cosObject.containsKey(COS_AA) } } ||
                 containsAsciiToken(opened.handle.file, "/JavaScript", started)
@@ -386,7 +389,7 @@ class PdfBoxDigitalEngine(
                 bytes = screened.bytes,
                 version = screened.version,
                 hasText = hasText,
-                hasAcroForm = acroForm != null,
+                hasAcroForm = hasAcroForm,
                 hasXfa = hasXfa,
                 hasEmbeddedFiles = hasEmbedded,
                 hasJavaScript = hasJavaScript,
@@ -967,6 +970,9 @@ class PdfBoxDigitalEngine(
         const val MIN_CANDIDATE_BYTES = 1L * 1024 * 1024
         val WHITESPACE = Regex("\\s+")
         val COS_XFA: COSName = COSName.getPDFName("XFA")
+        val COS_ACRO_FORM: COSName = COSName.getPDFName("AcroForm")
+        val COS_EMBEDDED_FILES: COSName = COSName.getPDFName("EmbeddedFiles")
+        val COS_JAVASCRIPT: COSName = COSName.getPDFName("JavaScript")
         val COS_COLLECTION: COSName = COSName.getPDFName("Collection")
         val COS_AA: COSName = COSName.getPDFName("AA")
         val COS_PERMS: COSName = COSName.getPDFName("Perms")

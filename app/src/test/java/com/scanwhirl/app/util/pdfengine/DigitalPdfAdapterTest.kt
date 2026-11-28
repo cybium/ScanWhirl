@@ -588,6 +588,25 @@ class DigitalPdfAdapterTest {
     }
 
     @Test
+    fun DanglingFormAndJavaScriptKeysAreNotReportedAbsent() {
+        val source = digitalPdf("dangling-keys.pdf", 1, "W7B1-DANGLING")
+        val mutated = raw(source).replace(
+            "/Type /Catalog",
+            "/Type /Catalog /AcroForm 98 0 R /Names << /JavaScript 99 0 R >>"
+        )
+        source.writeText(mutated, latin)
+        val outcome = try {
+            requireEngine().inspect(source)
+        } catch (e: PdfEngineError) {
+            null // a typed refusal is also fail-closed
+        }
+        if (outcome != null) {
+            assertTrue("a present-but-dangling /AcroForm key is not absent", outcome.hasAcroForm)
+            assertTrue("a present-but-dangling /JavaScript key is not absent", outcome.hasJavaScript)
+        }
+    }
+
+    @Test
     fun MainThreadGuardRefusesProductionCalls() {
         val source = digitalPdf("guard.pdf", 1, "W7B1-GUARD")
         val strict = PdfBoxDigitalEngine(
