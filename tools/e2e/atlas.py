@@ -91,7 +91,7 @@ DEEP_TOOLS = ("form_ready", "compress", "sign", "redact", "organize_pages")
 # ("Add pages" and "PDF to JPG" silently found nothing in the Hindi leg).
 TOOL_ALIASES = {
     "scan": "camera",
-    "id_card": "id card front",
+    "id_card": "aadhaar",
     "import_pdf": "import",
     "passport": "passport crop",
     "qr_code": "wifi",
