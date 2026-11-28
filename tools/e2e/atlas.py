@@ -771,6 +771,9 @@ def import_fixture():
     capture("create", "create-sheet", ["Library", "Create"], "Create sheet before import")
     if not tap({"rid": "swCreateImport"}, timeout=6):
         return False
+    # D1: the app explains the rasterising import before handing over to DocumentsUI.
+    if wait_for({"text": "Before you import"}, timeout=6) is not None:
+        tap({"text": "Continue"}, timeout=4)
     wait_for({"desc": "Show roots"}, timeout=15)
     capture("import", "picker-roots", ["Library", "Create", "Import PDF"])
     # Bounded TAB-to-row first: the picker's own focus model beats guessing a list coordinate.

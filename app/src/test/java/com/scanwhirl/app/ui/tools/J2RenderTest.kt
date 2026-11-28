@@ -184,7 +184,14 @@ class J2RenderTest {
                 waitUntil(15_000) {
                     sizes.size == 4 && sizes.all { it.text.trim().startsWith(about) }
                 })
-            render(leg, "quality", activity, activity.findViewById(R.id.toolSetupRun))
+            val run = activity.findViewById<View>(R.id.toolSetupRun)
+            render(leg, "quality", activity, run)
+            // The doc cards sit above the options on a narrow/large-font screen; show the four
+            // rows themselves too, not just the top of the page.
+            render(
+                leg, "quality-levels", activity, run,
+                scrollTo = activity.findViewById(R.id.toolSetupLevels)
+            )
         }
     }
 
@@ -195,7 +202,11 @@ class J2RenderTest {
             idle()
             activity.findViewById<View>(R.id.v2t_quick_100)?.performClick()
             idle()
-            render(leg, "size-targets", activity, activity.findViewById(R.id.toolSetupRun))
+            render(
+                leg, "size-targets", activity, activity.findViewById(R.id.toolSetupRun),
+                scrollTo = activity.window.decorView
+                    .findViewWithTag<View>(ToolSetupActivity.COMPRESS_SIZE_BLOCK_TAG)
+            )
         }
     }
 
@@ -211,9 +222,10 @@ class J2RenderTest {
             assertTrue("custom error: one inline error",
                 activity.findViewById<View>(R.id.toolSetupError).isShown)
             // At 320 dp the chips push the field below the fold; show the field and its error.
-            activity.findViewById<ScrollView>(R.id.toolSetupScroll)?.fullScroll(View.FOCUS_DOWN)
-            idle()
-            render(leg, "size-custom-error", activity, activity.findViewById(R.id.toolSetupRun))
+            render(
+                leg, "size-custom-error", activity, activity.findViewById(R.id.toolSetupRun),
+                scrollToBottom = true
+            )
         }
     }
 
@@ -349,7 +361,8 @@ class J2RenderTest {
         state: String,
         activity: Activity,
         primary: View,
-        scrollToBottom: Boolean = false
+        scrollToBottom: Boolean = false,
+        scrollTo: View? = null
     ) {
         val dm = activity.resources.displayMetrics
         val actualDp = activity.resources.configuration.screenWidthDp
@@ -368,6 +381,10 @@ class J2RenderTest {
             findScroll(root)?.let { scroll ->
                 scroll.getChildAt(0)?.let { child -> scroll.scrollTo(0, child.bottom) }
             }
+        } else if (scrollTo != null) {
+            findScroll(root)?.scrollTo(
+                0, (scrollTo.top - 8 * resources.displayMetrics.density).toInt().coerceAtLeast(0)
+            )
         }
 
         val label = "${leg.name}/$state"
