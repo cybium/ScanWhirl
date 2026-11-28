@@ -196,6 +196,14 @@ jobs:
             - test-apk/app-debug.apk
             - test-apk/apk-sha256.txt
 
+      # Publish the exact APK this pipeline's legs test, with its sha256, so the
+      # physical-device lab can fetch the bytes from the pipeline (not just the
+      # workspace, which only the atlas jobs can see). Mirrors the GitHub
+      # `test-apk` artifact (app-debug.apk + apk-sha256.txt).
+      - store_artifacts:
+          path: test-apk
+          destination: test-apk
+
       - save_cache:
           key: gradle-v1-{{ arch }}-{{ checksum "gradle/wrapper/gradle-wrapper.properties" }}
           paths:
