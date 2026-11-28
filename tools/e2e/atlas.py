@@ -758,23 +758,17 @@ def import_fixture():
             dismiss_sheet()
             launch()
             return True
-    tap({"desc": "Show roots"}, timeout=4)
-    # API 24 hides the filesystem root until this menu option is enabled.
-    if tap({"desc": "More options"}, timeout=1):
-        if not tap({"regex": r"Show (internal storage|SD card)"}, timeout=1):
-            back()
-        tap({"desc": "Show roots"}, timeout=2)
+    # Otherwise use the roots drawer. API 24 opens straight into "Open from", so tapping the
+    # visible root labels must come before any overflow toggle; a missed toggle used to close
+    # the whole picker.
     model = adb("shell", "getprop", "ro.product.model")
-    root_node = None
-    for label in (model, "Internal storage", "Downloads", "This device"):
-        root_node = wait_for({"text": label}, timeout=4) if label else None
-        if root_node is not None:
-            tap({"text": label}, timeout=4)
+    for _ in range(2):
+        for label in ("Downloads", "Download", model, "Internal storage", "This device"):
+            if label and tap({"text": label}, timeout=1):
+                break
+        if wait_for({"text": FIXTURE_PDF}, timeout=3) is not None:
             break
-    for label in ("Download", "Downloads"):
-        if wait_for({"text": label}, timeout=5) is not None:
-            tap({"text": label}, timeout=4)
-            break
+        tap({"desc": "Show roots"}, timeout=2)
     if wait_for({"text": FIXTURE_PDF}, timeout=8) is None:
         capture("import", "picker-no-fixture", ["Library", "Create", "Import PDF"],
                 "Generated PDF not listed by DocumentsUI")
