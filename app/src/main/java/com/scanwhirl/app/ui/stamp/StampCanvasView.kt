@@ -197,7 +197,7 @@ class StampCanvasView @JvmOverloads constructor(
     /** A hide box being dragged: translucent, so it never passes for the committed black mark. */
     private val redactPreviewFill = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.FILL
-        color = (voidInk and 0x00FFFFFF) or 0x99000000
+        color = (voidInk and 0x00FFFFFF) or (0x99 shl 24)
     }
     private val dimPaint = Paint().apply { color = (voidInk and 0x00FFFFFF) or 0x66000000 }
 
