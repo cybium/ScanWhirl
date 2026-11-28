@@ -618,7 +618,7 @@ class ToolResultActivity : BaseActivity() {
             topMargin = SwStyle.dp(this@ToolResultActivity, SwStyle.SPACE_2_DP)
             // A line that exactly fills the receipt width rounds a few px over in some fonts;
             // a real end margin makes the TextView's layout width smaller and the break certain.
-            marginEnd = SwStyle.dp(this@ToolResultActivity, 4f)
+            marginEnd = SwStyle.dp(this@ToolResultActivity, 8f)
         })
 
         errorView = SwStyle.text(this, 14f, SwStyle.color(this, R.color.laser_danger), bold = true).apply {
