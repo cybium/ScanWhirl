@@ -52,7 +52,8 @@ class PdfBoxEngine(
     private val context: Context,
     workDir: File = File(context.applicationContext.filesDir, "pdf-engine-private"),
     private val budgets: PdfEngineBudgets = PdfEngineBudgets(),
-    private val enforceWorkerThread: Boolean = true
+    private val enforceWorkerThread: Boolean = true,
+    private val memoryUsage: () -> MemoryUsageSetting = { MemoryUsageSetting.setupMainMemoryOnly() }
 ) : PdfEngine {
 
     private val executor: ExecutorService = Executors.newSingleThreadExecutor { runnable ->
@@ -245,7 +246,7 @@ class PdfBoxEngine(
      */
     private fun loadDocument(file: File, started: Long, allowEncrypted: Boolean = false): PDDocument {
         val doc = try {
-            PDDocument.load(checkedInput(file, started))
+            PDDocument.load(checkedInput(file, started), memoryUsage())
         } catch (t: Throwable) {
             throw mapError(t)
         }
@@ -772,8 +773,14 @@ class PdfBoxEngine(
 
     /** Every write path is bounded in-flight, not only checked at publish time. */
     private fun saveBounded(doc: PDDocument, file: File, started: Long) {
-        FileOutputStream(file).use { stream ->
-            doc.save(BoundedOutputStream(stream, started))
+        try {
+            FileOutputStream(file).use { stream ->
+                doc.save(BoundedOutputStream(stream, started))
+            }
+        } catch (e: PdfEngineError) {
+            throw e
+        } catch (e: IOException) {
+            throw PdfEngineError.Io(e)
         }
         deadline(started)
     }
@@ -941,9 +948,15 @@ class PdfBoxEngine(
         val merger = PDFMergerUtility().apply {
             for (source in sources) addSource(checkedInput(source, started))
         }
-        FileOutputStream(out).use { stream ->
-            merger.setDestinationStream(BoundedOutputStream(stream, started))
-            merger.mergeDocuments(MemoryUsageSetting.setupTempFileOnly())
+        try {
+            FileOutputStream(out).use { stream ->
+                merger.setDestinationStream(BoundedOutputStream(stream, started))
+                merger.mergeDocuments(memoryUsage())
+            }
+        } catch (e: PdfEngineError) {
+            throw e
+        } catch (e: IOException) {
+            throw PdfEngineError.Io(e)
         }
         deadline(started)
         verifyPages(out, expected, started)

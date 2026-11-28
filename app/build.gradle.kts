@@ -84,6 +84,12 @@ android {
         versionCode = 26112701
         versionName = "1.3.1"
         buildConfigField("String", "PLAY_LICENSE_KEY_B64", "\"$playLicensingKey\"")
+        // Test-only kill/timeout hooks for the contained engine instrumentation smoke.
+        buildConfigField(
+            "boolean",
+            "PDF_ENGINE_TEST_HOOKS",
+            if (project.hasProperty("pdfEngineTestHooks")) "true" else "false"
+        )
 
         // Pro features are unlocked in test builds so they can be tried free.
         buildConfigField(

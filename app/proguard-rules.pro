@@ -81,6 +81,10 @@
 # instrumented runtime check and the later UI integration.
 -keep class com.scanwhirl.app.pdf.engine.** { *; }
 
+# W7b contained adapter: the manifest keeps the service, and the minified smoke
+# exercises the public facade/transport from the test APK.
+-keep class com.scanwhirl.app.util.pdfengine.** { *; }
+
 # The AAR resolves fonts, filters and the resource loader from asset names and
 # service-style reflection. Keeping only the two reflective entry points is not
 # enough: R8 strips PDDocument and the smoke crashes with NoClassDefFoundError.

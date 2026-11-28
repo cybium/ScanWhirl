@@ -17,4 +17,8 @@ sealed class PdfEngineError(message: String, cause: Throwable? = null) : Excepti
     class Cancelled : PdfEngineError("Cancelled")
 
     class Io(cause: Throwable) : PdfEngineError("PDF I/O failed", cause)
+
+    /** The contained engine process died (OOM, native abort, kill). The caller may rebind. */
+    class Crashed(cause: Throwable? = null) :
+        PdfEngineError("The PDF engine process stopped unexpectedly", cause)
 }

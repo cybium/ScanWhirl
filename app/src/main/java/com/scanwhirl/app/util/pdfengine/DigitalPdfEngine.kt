@@ -56,13 +56,20 @@ class DigitalPdfHandle internal constructor(
     val file: File,
     pageCount: Int,
     val writable: Boolean,
-    internal val owned: Boolean
+    internal val owned: Boolean,
+    digest: String = "",
+    internal var remoteToken: String? = null,
+    private val release: (() -> Unit)? = null
 ) : Closeable {
 
     var pageCount: Int = pageCount
         internal set
 
+    var digest: String = digest
+        internal set
+
     override fun close() {
+        release?.invoke()
         if (owned) file.delete()
     }
 }

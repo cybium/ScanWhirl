@@ -147,7 +147,7 @@ class PdfStructureScanTest {
     }
 
     @Test
-    fun ObjectFloodIsRefusedBeforeTheParser() {
+    fun ObjectTokenFloodIsRefusedBeforeTheParser() {
         val adapter = newEngine(DigitalPdfCaps(maxObjects = 50, maxInputBytes = 4 * 1024 * 1024))
         val out = ByteArrayOutputStream()
         out.write("%PDF-1.7\n".toByteArray(Charsets.ISO_8859_1))
@@ -164,7 +164,7 @@ class PdfStructureScanTest {
     }
 
     @Test
-    fun DeepNestingIsRefusedBeforeTheParser() {
+    fun DictionaryNestingIsRefusedBeforeTheParser() {
         val adapter = newEngine(DigitalPdfCaps(maxNesting = 3))
         val deep = raw(
             "deep.pdf",
@@ -181,7 +181,7 @@ class PdfStructureScanTest {
     }
 
     @Test
-    fun XrefLoopIsRefusedBeforeTheParser() {
+    fun DuplicatePrevEntriesAreRefusedBeforeTheParser() {
         val adapter = newEngine(DigitalPdfCaps())
         val loop = raw(
             "xref-loop.pdf",
@@ -211,6 +211,67 @@ class PdfStructureScanTest {
         adapter.beforeDelegateOpen = { parserEntries++ }
         val failure = expectTyped("a huge /Count page tree") { adapter.inspect(huge) }
         assertTrue("the page tree is a budget refusal: $failure", failure is PdfEngineError.LimitExceeded)
+        assertEquals(0, parserEntries)
+        assertNull(adapter.gate.lastFacts)
+    }
+
+    @Test
+    fun ArrayNestingIsRefusedBeforeTheParser() {
+        val adapter = newEngine(DigitalPdfCaps(maxNesting = 3))
+        val nested = raw("array-depth.pdf", "%PDF-1.7\n[[[[[[[[\n".toByteArray(Charsets.ISO_8859_1))
+        var parserEntries = 0
+        adapter.beforeDelegateOpen = { parserEntries++ }
+        val failure = expectTyped("an array-nesting flood") { adapter.inspect(nested) }
+        assertTrue("array nesting is a budget refusal: $failure", failure is PdfEngineError.LimitExceeded)
+        assertEquals(0, parserEntries)
+        assertNull(adapter.gate.lastFacts)
+    }
+
+    @Test
+    fun DictionaryEntriesAreRefusedBeforeTheParser() {
+        val adapter = newEngine(DigitalPdfCaps(maxDictionaryEntries = 3))
+        val flood = raw(
+            "dict-entries.pdf",
+            "%PDF-1.7\n1 0 obj\n<< /A 1 /B 2 /C 3 /D 4 /E 5 >>\nendobj\n"
+                .toByteArray(Charsets.ISO_8859_1)
+        )
+        var parserEntries = 0
+        adapter.beforeDelegateOpen = { parserEntries++ }
+        val failure = expectTyped("a dictionary-entry flood") { adapter.inspect(flood) }
+        assertTrue("dictionary entries are a budget refusal: $failure", failure is PdfEngineError.LimitExceeded)
+        assertEquals(0, parserEntries)
+        assertNull(adapter.gate.lastFacts)
+    }
+
+    @Test
+    fun DirectContainerFloodIsRefusedBeforeTheParser() {
+        val adapter = newEngine(DigitalPdfCaps(maxContainers = 5))
+        val flood = raw(
+            "containers.pdf",
+            "%PDF-1.7\n<<>> <<>> <<>> <<>> <<>> <<>> <<>> <<>>\n".toByteArray(Charsets.ISO_8859_1)
+        )
+        var parserEntries = 0
+        adapter.beforeDelegateOpen = { parserEntries++ }
+        val failure = expectTyped("a direct-container flood") { adapter.inspect(flood) }
+        assertTrue("direct containers are a budget refusal: $failure", failure is PdfEngineError.LimitExceeded)
+        assertEquals(0, parserEntries)
+        assertNull(adapter.gate.lastFacts)
+    }
+
+    @Test
+    fun PrevChainFloodIsRefusedBeforeTheParser() {
+        val adapter = newEngine(DigitalPdfCaps(maxPrevEntries = 2))
+        val flood = raw(
+            "prev-chain.pdf",
+            (
+                "%PDF-1.7\ntrailer\n<< /Prev 100 >>\ntrailer\n<< /Prev 200 >>\n" +
+                    "trailer\n<< /Prev 300 >>\n%%EOF\n"
+                ).toByteArray(Charsets.ISO_8859_1)
+        )
+        var parserEntries = 0
+        adapter.beforeDelegateOpen = { parserEntries++ }
+        val failure = expectTyped("an xref /Prev chain flood") { adapter.inspect(flood) }
+        assertTrue("the /Prev chain is a budget refusal: $failure", failure is PdfEngineError.LimitExceeded)
         assertEquals(0, parserEntries)
         assertNull(adapter.gate.lastFacts)
     }

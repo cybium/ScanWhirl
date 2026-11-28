@@ -1,16 +1,20 @@
 package com.scanwhirl.app.util.pdfengine
 
 import android.content.Context
+import android.graphics.Bitmap
 import androidx.test.core.app.ApplicationProvider
 import com.scanwhirl.app.pdf.engine.PdfEngineError
 import com.scanwhirl.app.util.Durable
 import com.scanwhirl.app.util.PdfDecryptor
 import com.scanwhirl.app.util.PdfEncryptor
+import com.tom_roush.pdfbox.cos.COSName
 import com.tom_roush.pdfbox.pdmodel.PDDocument
 import com.tom_roush.pdfbox.pdmodel.PDPage
 import com.tom_roush.pdfbox.pdmodel.PDPageContentStream
+import com.tom_roush.pdfbox.pdmodel.PDResources
 import com.tom_roush.pdfbox.pdmodel.common.PDRectangle
 import com.tom_roush.pdfbox.pdmodel.font.PDType1Font
+import com.tom_roush.pdfbox.pdmodel.graphics.image.PDImageXObject
 import com.tom_roush.pdfbox.pdmodel.interactive.action.PDActionJavaScript
 import org.apache.pdfbox.Loader
 import org.junit.After
@@ -26,6 +30,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException
 import java.nio.charset.Charset
@@ -300,12 +305,33 @@ class DigitalPdfAdapterTest {
         destination.writeText(previous, latin)
         val handle = requireEngine().open(source)
         try {
+            requireEngine().beforeDelegateOperation = { requireEngine().cancel() }
+            val failure = expectTyped("a cancelled page copy") {
+                requireEngine().copyPages(handle, intArrayOf(0, 1), destination)
+            }
+            assertTrue("cancel is the typed refusal", failure is PdfEngineError.Cancelled)
+            assertEquals("the destination is untouched", previous, destination.readText(latin))
+            assertEquals("cancelled staging is deleted", 0, requireEngine().stagedPaths().size)
+            assertTrue(requireEngine().isCancelled)
+        } finally {
+            handle.close()
+        }
+    }
+
+    @Test
+    fun CancelDuringPublishFsyncCannotPublish() {
+        val source = digitalPdf("cancel-fsync.pdf", 3, "W7B1-CANCEL-FSYNC")
+        val destination = File(root, "cancel-fsync-output.pdf")
+        val previous = "PREVIOUS GOOD BYTES"
+        destination.writeText(previous, latin)
+        val handle = requireEngine().open(source)
+        try {
             Durable.resetForTests()
             // Cancel during the publish fsync, not only at the earlier seam.
             Durable.beforeFileSync = { file ->
                 if (file.name.startsWith("stage-")) requireEngine().cancel()
             }
-            val failure = expectTyped("a cancelled page copy") {
+            val failure = expectTyped("a cancelled page copy during fsync") {
                 requireEngine().copyPages(handle, intArrayOf(0, 1), destination)
             }
             assertTrue("cancel is the typed refusal", failure is PdfEngineError.Cancelled)
@@ -315,7 +341,6 @@ class DigitalPdfAdapterTest {
                 destination.readText(latin)
             )
             assertEquals("cancelled staging is deleted", 0, requireEngine().stagedPaths().size)
-            assertTrue(requireEngine().isCancelled)
         } finally {
             Durable.resetForTests()
             handle.close()
@@ -560,7 +585,7 @@ class DigitalPdfAdapterTest {
     }
 
     @Test
-    fun FeatureReadFailureIsRefused() {
+    fun FeatureReadFailureMapsToMalformedDocument() {
         val failure = expectTyped("a broken feature read") {
             requireEngine().featureForTests("test feature") {
                 throw IOException("fictional broken name tree")
@@ -588,6 +613,25 @@ class DigitalPdfAdapterTest {
     }
 
     @Test
+    fun AnnotationJavaScriptIsReported() {
+        val file = File(root, "annotated-script.pdf")
+        PDDocument().use { doc ->
+            val page = PDPage(PDRectangle.A4)
+            doc.addPage(page)
+            val annotation = com.tom_roush.pdfbox.pdmodel.interactive.annotation.PDAnnotationLink().apply {
+                rectangle = PDRectangle(40f, 40f, 200f, 20f)
+                action = PDActionJavaScript("app.alert('fictional annotation')")
+            }
+            page.annotations = listOf(annotation)
+            doc.save(file)
+        }
+        assertTrue(
+            "a JavaScript action on an annotation is reported",
+            requireEngine().inspect(file).hasJavaScript
+        )
+    }
+
+    @Test
     fun DanglingFormAndJavaScriptKeysAreNotReportedAbsent() {
         val source = digitalPdf("dangling-keys.pdf", 1, "W7B1-DANGLING")
         val mutated = raw(source).replace(
@@ -595,14 +639,23 @@ class DigitalPdfAdapterTest {
             "/Type /Catalog /AcroForm 98 0 R /Names << /JavaScript 99 0 R >>"
         )
         source.writeText(mutated, latin)
-        val outcome = try {
+        val outcome: Any = try {
             requireEngine().inspect(source)
         } catch (e: PdfEngineError) {
-            null // a typed refusal is also fail-closed
+            e
         }
-        if (outcome != null) {
-            assertTrue("a present-but-dangling /AcroForm key is not absent", outcome.hasAcroForm)
-            assertTrue("a present-but-dangling /JavaScript key is not absent", outcome.hasJavaScript)
+        when (outcome) {
+            is PdfInspection -> {
+                assertTrue("a present-but-dangling /AcroForm key is not absent", outcome.hasAcroForm)
+                assertTrue("a present-but-dangling /JavaScript key is not absent", outcome.hasJavaScript)
+            }
+            is PdfEngineError -> assertTrue(
+                "a malformed catalog is a typed refusal: $outcome",
+                outcome is PdfEngineError.MalformedDocument ||
+                    outcome is PdfEngineError.UnsupportedFeature ||
+                    outcome is PdfEngineError.LimitExceeded
+            )
+            else -> throw AssertionError("unexpected inspection outcome $outcome")
         }
     }
 
@@ -629,6 +682,25 @@ class DigitalPdfAdapterTest {
     }
 
     @Test
+    fun DelegateOutputSyncFailureIsTypedIo() {
+        val source = digitalPdf("delegate-io.pdf", 1, "W7B1-DELEGATE-IO")
+        val handle = requireEngine().open(source)
+        val destination = File(root, "delegate-io-out.pdf")
+        try {
+            Durable.resetForTests()
+            Durable.beforeFileSync = { throw IOException("fictional disk full") }
+            val failure = expectTyped("a delegate output sync failure") {
+                requireEngine().copyPages(handle, intArrayOf(0), destination)
+            }
+            assertTrue("a delegate write failure is Io: $failure", failure is PdfEngineError.Io)
+            assertFalse(destination.exists())
+        } finally {
+            Durable.resetForTests()
+            handle.close()
+        }
+    }
+
+    @Test
     fun OutputIoFailureIsTypedIo() {
         val source = digitalPdf("io.pdf", 1, "W7B1-IO")
         val handle = requireEngine().open(source)
@@ -647,41 +719,84 @@ class DigitalPdfAdapterTest {
     }
 
     @Test
-    fun SplitFailureRollsBackEveryPart() {
+    fun SplitIsRefusedUntilW7b4() {
         val source = digitalPdf("split-source.pdf", 2, "W7B1-SPLIT")
         val directory = File(root, "split-out").apply { mkdirs() }
-        val first = File(directory, "part-1.pdf").apply { writeText("OLD PART ONE", latin) }
         val handle = requireEngine().open(source)
         try {
-            Durable.resetForTests()
-            Durable.renameSeam = { from, to ->
-                if (to.name == "part-2.pdf") false else from.renameTo(to)
-            }
-            val failure = expectTyped("a failed split group") {
+            val failure = expectTyped("a split request") {
                 requireEngine().split(handle, listOf(0..0, 1..1), directory)
             }
-            assertTrue("a failed publish is an I/O refusal: $failure", failure is PdfEngineError.Io)
-            assertEquals(
-                "the previous part is restored",
-                "OLD PART ONE",
-                first.readText(latin)
-            )
-            assertFalse("the later part is never left visible", File(directory, "part-2.pdf").exists())
-            assertFalse(
-                "no backup is left behind",
-                File(directory, ".part-1.pdf.w7b1-bak").exists()
-            )
-            assertEquals("the split staging is deleted", 0, requireEngine().stagedPaths().size)
+            assertTrue("split is an explicit capability refusal: $failure", failure is PdfEngineError.UnsupportedFeature)
+            assertEquals("no split part is staged", 0, directory.listFiles()?.size ?: 0)
+            assertEquals("no adapter staging", 0, requireEngine().stagedPaths().size)
         } finally {
-            Durable.resetForTests()
             handle.close()
+        }
+    }
+
+    @Test
+    fun ImageXObjectOverBitmapBudgetIsRefused() {
+        val png = ByteArrayOutputStream().also { out ->
+            Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888)
+                .compress(Bitmap.CompressFormat.PNG, 100, out)
+        }.toByteArray()
+        val file = File(root, "huge-image.pdf")
+        PDDocument().use { doc ->
+            val page = PDPage(PDRectangle.A4)
+            doc.addPage(page)
+            val image = PDImageXObject.createFromByteArray(doc, png, "pixel.png")
+            image.cosObject.setInt(COSName.WIDTH, 100_000)
+            image.cosObject.setInt(COSName.HEIGHT, 100_000)
+            page.resources = PDResources().apply {
+                put(COSName.getPDFName("Im"), image)
+            }
+            PDPageContentStream(doc, page).use { stream ->
+                stream.drawImage(image, 0f, 0f, 100f, 100f)
+            }
+            doc.save(file)
+        }
+        val failure = expectTyped("a huge declared image") { requireEngine().open(file) }
+        assertTrue("the image pixel cap refuses before render: $failure", failure is PdfEngineError.LimitExceeded)
+    }
+
+    @Test
+    fun LyingPageCountIsRefused() {
+        val source = digitalPdf("count-lie-source.pdf", 2, "W7B1-COUNT")
+        val text = raw(source)
+        assertTrue("the fixture has a two-page /Count", text.contains("/Count 2"))
+        val lying = File(root, "count-lie.pdf").apply {
+            writeText(text.replace("/Count 2", "/Count 1"), latin)
+        }
+        val failure = expectTyped("a lying page /Count") { requireEngine().open(lying) }
+        assertTrue(
+            "the bounded page walk cross-checks /Count: $failure",
+            failure is PdfEngineError.MalformedDocument || failure is PdfEngineError.LimitExceeded
+        )
+    }
+
+    @Test
+    fun ConcurrentAdaptersDoNotDeleteEachOther() {
+        val source = digitalPdf("concurrent.pdf", 1, "W7B1-CONCURRENT")
+        val first = newEngine()
+        val second = newEngine()
+        try {
+            first.open(source).use { handle ->
+                assertEquals(1, first.extractText(handle).size)
+            }
+            second.open(source).use { handle ->
+                assertEquals(1, second.extractText(handle).size)
+            }
+        } finally {
+            first.close()
+            second.close()
         }
     }
 
     @Test
     fun DeadAdapterStagingIsSwept() {
         val filesDir = ApplicationProvider.getApplicationContext<Context>().filesDir
-        val dead = File(filesDir, "pdf-engine-adapter-999999-1").apply { mkdirs() }
+        val dead = File(filesDir, "pdf-engine-adapter-main-999999-1").apply { mkdirs() }
         File(dead, "stage-1-dead.pdf").writeBytes(byteArrayOf(1, 2, 3))
         val legacy = File(filesDir, "swpdf-adapter-999999-1-dead.pdf").apply {
             writeBytes(byteArrayOf(4, 5))
