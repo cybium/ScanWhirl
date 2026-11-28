@@ -171,6 +171,124 @@ class J5OrganizeIntegrityTest {
         }
     }
 
+    @Test fun `provenance keeps an 8dp bottom inset inside the card`() {
+        val id = DocFixtures.saved(repo, app, pages = 3)
+        open(id) { _, grid ->
+            val third = grid.pageAt(2)!!
+            assertTrue(grid.simulateDrag(2, 0))
+            waitFor { grid.provenanceFor(third, 0) == 3 }
+            layoutGrid(grid)
+            val card = grid.findViewHolderForAdapterPosition(0)!!.itemView
+            val prov = card.findViewWithTag<View>("j5-provenance")
+            assertNotNull("the moved page carries a provenance label", prov)
+            assertTrue("the provenance label is visible", prov!!.isShown)
+            assertTrue((prov as TextView).text.isNotEmpty())
+            val inset = card.bottom - prov.bottom
+            val min = (8 * grid.resources.displayMetrics.density).toInt()
+            assertTrue("the provenance label sits ${inset}px above the card bottom; " +
+                "at least $min px (8dp) is required", inset >= min - 1)
+        }
+    }
+
+    @Test fun `the page number does not jump when the selection check appears`() {
+        val id = DocFixtures.saved(repo, app, pages = 3)
+        open(id) { activity, grid ->
+            layoutGrid(grid)
+            val number = grid.findViewHolderForAdapterPosition(0)!!.itemView
+                .findViewById<TextView>(R.id.pageNum)
+            val before = (number.left + number.right) / 2
+            activity.toggleSelected(0)
+            layoutGrid(grid)
+            val after = (number.left + number.right) / 2
+            assertEquals("the number stays centred when the check appears", before, after, 1)
+            assertTrue(after > 0)
+        }
+    }
+
+    @Test fun `a drop outside the grid leaves the exact order with no undo`() {
+        val id = DocFixtures.saved(repo, app, pages = 4)
+        open(id) { _, grid ->
+            val before = grid.pageOrder()
+            layoutGrid(grid)
+            assertTrue(grid.startDragAt(1))
+            val haptics = mutableListOf<Int>()
+            grid.hapticProbe = { haptics.add(it) }
+            grid.previewDragTo(0)
+            assertNotEquals(before, grid.pageOrder())
+            assertTrue(grid.dropForTest(-40f, 10f))
+            assertEquals("an outside drop restores the exact order", before, grid.pageOrder())
+            assertNull("an invalid drop creates no undo entry", runBlocking { repo.draftOf(id) })
+            assertEquals("no success pulse for an invalid drop",
+                listOf(HapticFeedbackConstants.DRAG_START), haptics)
+        }
+    }
+
+    @Test fun `a second drag cannot interleave with a commit in flight`() {
+        val id = DocFixtures.saved(repo, app, pages = 4)
+        open(id) { _, grid ->
+            val before = grid.pageOrder()
+            layoutGrid(grid)
+            assertTrue(grid.startDragAt(2))
+            grid.previewDragTo(0)
+            assertTrue(grid.dropForTest(grid.width / 2f, grid.height / 4f))
+            if (grid.isSettlingForTest()) {
+                assertFalse("the grid refuses a second lift while settling",
+                    grid.startDragAt(0))
+            }
+            waitFor { !grid.isSettlingForTest() && settledOrder(id, before[2]) }
+            val draft = runBlocking { repo.draftOf(id) }!!
+            assertEquals("one gesture is one undo entry", 1, draft.history.size)
+            assertEquals("the drop survives", before[2], actual(id).first())
+        }
+    }
+
+    private fun settledOrder(id: String, first: File): Boolean =
+        actual(id).firstOrNull() == first
+
+    @Test fun `recreation mid-drag keeps the order and creates no draft`() {
+        val id = DocFixtures.saved(repo, app, pages = 4)
+        val before = actual(id)
+        ActivityScenario.launch<DocumentViewerActivity>(
+            DocumentViewerActivity.organizeIntent(app, id)
+        ).use { scenario ->
+            scenario.onActivity { a ->
+                waitFor { a.findViewById<TextView>(R.id.pageCount).text.isNotEmpty() }
+                val grid = a.findViewById<PageGridView>(R.id.pageList)
+                layoutGrid(grid)
+                assertTrue(grid.startDragAt(2))
+                grid.previewDragTo(0)
+            }
+            scenario.recreate()
+            scenario.onActivity { a ->
+                waitFor { a.findViewById<TextView>(R.id.pageCount).text.isNotEmpty() }
+                val grid = a.findViewById<PageGridView>(R.id.pageList)
+                assertEquals("the interrupted drag never mutates the order", before, grid.pageOrder())
+                assertNull("an interrupted drag creates no undo entry", runBlocking { repo.draftOf(id) })
+            }
+        }
+    }
+
+    @Test fun `a saved copy is first in the library and Adjust keeps the draft`() {
+        val id = DocFixtures.saved(repo, app, pages = 3, name = "Admission form")
+        val before = actual(id)
+        val original = repo.getDocument(id)!!.pdfFile.readBytes()
+        open(id) { _, grid ->
+            assertTrue(grid.simulateDrag(2, 0))
+            waitFor { actual(id).first() == before[2] }
+            val copy = runBlocking { repo.saveDraftAsNew(id, "Admission form (organized)",
+                listOf(0, 1, 2)) }
+            assertEquals("the organized copy is the newest library document",
+                copy.id, repo.listDocuments().first().id)
+            assertEquals(3, copy.pageFiles.size)
+            assertArrayEquals("the copy's first page is the moved page",
+                before[2].readBytes(), copy.pageFiles[0].readBytes())
+            assertNotNull("the draft stays for Adjust", runBlocking { repo.draftOf(id) })
+            assertEquals("Adjust reopens the exact draft", before[2], actual(id).first())
+            assertArrayEquals("the original is untouched", original,
+                repo.getDocument(id)!!.pdfFile.readBytes())
+        }
+    }
+
     @Test fun `protected docs block selected extract and share`() {
         val id = DocFixtures.locked(repo, app, password = "1234", pages = 3)
         val original = repo.getDocument(id)!!.pdfFile.readBytes()

@@ -1,0 +1,144 @@
+package com.scanwhirl.app.ui
+
+import android.app.Application
+import android.content.Intent
+import android.os.Looper
+import android.view.View
+import android.widget.EditText
+import android.widget.TextView
+import androidx.test.core.app.ApplicationProvider
+import com.scanwhirl.app.R
+import com.scanwhirl.app.store.DocFixtures
+import com.scanwhirl.app.store.ScanRepository
+import com.scanwhirl.app.util.ResetDialogShadowsRule
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+/**
+ * V035/V037/V040 (S1): with nothing read, no text action may look usable: the action block
+ * is hidden, Try again is the one filled primary and the banner is the one empty/error state.
+ * The pane hint no longer repeats the banner's "Tap Try again" instruction.
+ */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [35], qualifiers = "w360dp-h800dp-xhdpi")
+class OcrEmptyStateTest {
+
+    @get:Rule val resetDialogShadows = ResetDialogShadowsRule()
+    private lateinit var app: Application
+    private lateinit var repo: ScanRepository
+
+    @Before fun setUp() {
+        app = ApplicationProvider.getApplicationContext()
+        repo = ScanRepository(app)
+    }
+
+    private fun launch(id: String, block: (OcrEditorActivity) -> Unit) {
+        val intent = Intent(app, OcrEditorActivity::class.java)
+            .putExtra(OcrEditorActivity.EXTRA_DOC_ID, id)
+            .putExtra(OcrEditorActivity.EXTRA_TITLE, "Invoice 0231")
+        Robolectric.buildActivity(OcrEditorActivity::class.java, intent).setup().use { controller ->
+            shadowOf(Looper.getMainLooper()).idle()
+            block(controller.get())
+        }
+    }
+
+    @Test
+    fun `nothing read hides the text actions and leaves one precise empty state`() {
+        val id = DocFixtures.saved(repo, app, pages = 3, name = "Invoice 0231")
+        launch(id) { a ->
+            assertTrue("the honest status banner is shown",
+                a.findViewById<View>(R.id.ocrStatus).isShown)
+            assertTrue("the banner carries the one recovery action",
+                a.findViewById<View>(R.id.btnOcrRetry).isShown)
+            assertFalse("no text action is offered when nothing was read",
+                a.findViewById<View>(R.id.ocrActions).isShown)
+            for (rid in listOf(R.id.btnCopyAll, R.id.btnTidyText, R.id.btnCopy,
+                R.id.btnShare, R.id.btnSave, R.id.btnToWord)) {
+                val view = a.findViewById<View>(rid) ?: continue
+                assertFalse("${a.resources.getResourceEntryName(rid)} is disabled or hidden",
+                    view.isShown && view.isEnabled)
+            }
+            val hint = a.findViewById<EditText>(R.id.editText).hint.toString()
+            assertTrue("the pane hint does not repeat the banner",
+                !hint.contains("Try again") && !hint.contains("फिर कोशिश"))
+        }
+    }
+
+    @Test
+    fun `read text enables the actions and one filled primary Save`() {
+        val id = DocFixtures.saved(repo, app, pages = 2, name = "Invoice 0231")
+        DocFixtures.withOcr(repo, id)
+        launch(id) { a ->
+            assertTrue("the action block is back", a.findViewById<View>(R.id.ocrActions).isShown)
+            for (rid in listOf(R.id.btnTidyText, R.id.btnCopy, R.id.btnShare,
+                R.id.btnSave, R.id.btnToWord)) {
+                assertTrue("${a.resources.getResourceEntryName(rid)} is enabled",
+                    a.findViewById<View>(rid).isEnabled)
+            }
+            assertFalse("Try again disappears once every page is read",
+                a.findViewById<View>(R.id.btnOcrRetry).isShown)
+            assertEquals("Edit text keeps its explicit mode label", "Edit text",
+                a.findViewById<TextView>(R.id.btnEditText).text.toString())
+        }
+    }
+
+    @Test
+    fun `page chips wrap instead of clipping and stay compact at large type`() {
+        val id = DocFixtures.saved(repo, app, pages = 3, name = "Invoice 0231")
+        launch(id) { a ->
+            val group = a.findViewById<com.google.android.material.chip.ChipGroup>(R.id.pageTabs)
+            assertTrue("every page has a tab", group.childCount == 3)
+            val root = a.findViewById<View>(android.R.id.content).getChildAt(0)
+            val dm = a.resources.displayMetrics
+            root.measure(View.MeasureSpec.makeMeasureSpec(dm.widthPixels, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(dm.heightPixels, View.MeasureSpec.EXACTLY))
+            root.layout(0, 0, dm.widthPixels, dm.heightPixels)
+            for (i in 0 until group.childCount) {
+                val chip = group.getChildAt(i) as TextView
+                assertTrue("chip $i stays inside the screen",
+                    chip.right <= group.width + 1 && chip.left >= 0)
+                assertTrue("chip $i is a full 48dp target", chip.height >= 48 * dm.density)
+            }
+            assertEquals("full labels at 1.0", "Page 1 · not read",
+                (group.getChildAt(0) as TextView).text.toString())
+        }
+    }
+
+    @Test @Config(qualifiers = "w320dp-h640dp-xhdpi")
+    fun `large type uses compact page tabs so no chip is cut`() {
+        RuntimeEnvironment.setFontScale(2f)
+        try {
+            val id = DocFixtures.saved(repo, app, pages = 3, name = "Invoice 0231")
+            launch(id) { a ->
+                val group = a.findViewById<com.google.android.material.chip.ChipGroup>(R.id.pageTabs)
+                val root = a.findViewById<View>(android.R.id.content).getChildAt(0)
+                val dm = a.resources.displayMetrics
+                root.measure(View.MeasureSpec.makeMeasureSpec(dm.widthPixels, View.MeasureSpec.EXACTLY),
+                    View.MeasureSpec.makeMeasureSpec(dm.heightPixels, View.MeasureSpec.EXACTLY))
+                root.layout(0, 0, dm.widthPixels, dm.heightPixels)
+                val first = group.getChildAt(0) as TextView
+                assertEquals("compact tab shows the page number", "1", first.text.toString())
+                assertEquals("the full label is still announced", "Page 1 · not read",
+                    first.contentDescription.toString())
+                assertTrue("all three tabs share one row",
+                    (group.getChildAt(2) as TextView).top == first.top)
+                assertTrue("the last tab is fully inside the screen",
+                    (group.getChildAt(2) as TextView).right <= dm.widthPixels)
+            }
+        } finally {
+            RuntimeEnvironment.setFontScale(1f)
+        }
+    }
+}

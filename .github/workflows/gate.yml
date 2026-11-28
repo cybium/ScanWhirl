@@ -189,6 +189,8 @@ jobs:
             app/build/test-results/testDebugUnitTest/w5e-renders/*.png
             app/build/test-results/testDebugUnitTest/w5e-renders/manifest.txt
             app/build/test-results/testDebugUnitTest/w5e-renders/tool-manifest.txt
+            app/build/test-results/testDebugUnitTest/j5-renders/*.png
+            app/build/test-results/testDebugUnitTest/j5-renders/j5-manifest.txt
             app/build/reports/lint-results-debug.txt
           retention-days: 7
 

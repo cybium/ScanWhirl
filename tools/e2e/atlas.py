@@ -1229,7 +1229,7 @@ def walk_j5_organize():
                 drag.communicate(timeout=5)
         time.sleep(1)
         root = hierarchy()
-        was = find(root, regex=r"was p\.3|originally page 3|पहले पन्ना 3")
+        was = find(root, regex=r"was p\.3|originally page 3|पन्ना 3 था|मूल पन्ना 3")
         first = find(root, rid="pageNum", text="1")
         if (was is None or first is None or
                 clickable_ancestor(root, was) is not clickable_ancestor(root, first)):
@@ -1239,6 +1239,35 @@ def walk_j5_organize():
         if wait_for({"rid": "selectionActionBar"}, timeout=5) is None:
             raise AssertionError("J5 selection bar missing")
         capture("j5", "j5-selection-bar", path + ["Select page"])
+        # Group count-stack: two selected pages lift as one block. Cancel with Back so the
+        # flow below still rotates/saves the same order.
+        tap({"rid": "pageNum", "text": "3"}, timeout=5)
+        time.sleep(0.5)
+        root = hierarchy()
+        holder = find(root, rid="pageNum", text="2")
+        if holder is not None:
+            cell = parse_bounds(clickable_ancestor(root, holder).get("bounds"))
+            gx = (cell[0] + cell[2]) // 2
+            gy = (cell[1] + cell[3]) // 2
+            command = ["adb", "-s", SERIAL, "shell", "input", "draganddrop",
+                       str(gx), str(gy), str(gx), str(gy + int(24 * DENSITY)), "8000"]
+            group_drag = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+            try:
+                time.sleep(1.2)
+                stack = adb("exec-out", "screencap", "-p", binary=True, timeout=15)
+                capture("j5", "j5-group-stack",
+                        path + ["Select pages 2 and 3", "Hold a selected page"],
+                        "Pixels captured during the live group drag; hierarchy sampled afterwards.",
+                        image_bytes=stack)
+                adb("shell", "input", "keyevent", "KEYCODE_BACK")
+            finally:
+                if group_drag.poll() is None:
+                    group_drag.kill()
+                    group_drag.communicate(timeout=5)
+            time.sleep(1)
+            dismiss_sheet()
+        tap({"rid": "btnSelClose"}, timeout=4)
+        tap({"rid": "pageNum", "text": "2"}, timeout=5)
         tap({"rid": "btnSelRotate"}, timeout=5)
         time.sleep(1)
         capture("j5", "j5-rotated", path + ["Rotate"])
@@ -1253,7 +1282,15 @@ def walk_j5_organize():
         if wait_for({"rid": "toolResultShare"}, timeout=40) is None:
             raise AssertionError("J5 verified result missing")
         capture("j5", "j5-result", path + ["Save copy", "Result"])
-        return "J5 grid, lift, provenance, selection, save sheet and result captured"
+        if not tap({"rid": "rsDone"}, timeout=8):
+            tap({"rid": "rsBack"}, timeout=5)
+        if wait_for({"rid": "swNavLibrary"}, timeout=20) is None:
+            raise AssertionError("J5 library did not return after Done")
+        if wait_for({"regex": r"\(organized\)|\(क्रम बदला\)"}, timeout=15) is None:
+            raise AssertionError("J5 new organized copy is not in the library")
+        capture("j5", "j5-library-first", ["Library", "New organized copy"])
+        return ("J5 grid, lift, provenance, selection, group stack, save sheet, result "
+                "and library-first captured")
     result = step("j5", "j5-complete-organize", ["Tools", "Reorder"], journey)
     recover("after J5")
     return result is not None

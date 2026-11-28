@@ -246,7 +246,10 @@ class PageGridView @JvmOverloads constructor(
         val moving = if (selected.isEmpty()) listOf(anchor) else selected.map { before[it] }
         val bitmap = Bitmap.createBitmap(cell.width, cell.height, Bitmap.Config.ARGB_8888)
         cell.draw(Canvas(bitmap))
-        val host = rootView as? ViewGroup ?: return false.also { bitmap.recycle() }
+        // S3 acceptance: the 108% preview used the window overlay, so dragging from the
+        // lower row covered the Save copy dock. The grid is its own host: the preview is
+        // clipped to the grid and can never paint over the primary action.
+        val host: ViewGroup = this
         val preview = FrameLayout(context).apply {
             clipChildren = false
             importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
@@ -575,6 +578,19 @@ class PageGridView @JvmOverloads constructor(
         previewOrder(rest)
     }
 
+    /** Test seam: release the finger at [x],[y]; outside the grid is an invalid drop. */
+    internal fun dropForTest(x: Float, y: Float): Boolean {
+        if (drag == null) return false
+        fingerX = x
+        fingerY = y
+        followFinger()
+        finishDrag(valid = x in 0f..width.toFloat() &&
+            y in paddingTop.toFloat()..(height - paddingBottom).toFloat())
+        return true
+    }
+
+    internal fun isSettlingForTest(): Boolean = settling
+
     /** Cell width in px, used as the thumbnail decode target. */
     private fun thumbTargetPx(): Int {
         val usable = if (width > 0) width else resources.displayMetrics.widthPixels
@@ -621,6 +637,7 @@ class PageGridView @JvmOverloads constructor(
             SwStyle.color(context, R.color.text_hologram_mid), metadata = true).apply {
             gravity = android.view.Gravity.CENTER
             importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
+            tag = "j5-provenance"
         }
 
         init {
@@ -632,10 +649,21 @@ class PageGridView @JvmOverloads constructor(
                 orientation = LinearLayout.HORIZONTAL
                 gravity = android.view.Gravity.CENTER_VERTICAL
             }
+            // A matching 48dp spacer keeps the page number centred when the check appears:
+            // without it the number jumped left by 24dp in selection mode (S3 acceptance).
+            labels.addView(View(context).apply {
+                importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
+            }, LinearLayout.LayoutParams(px(48f).toInt(), 1))
             labels.addView(binding.pageNum, LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
             labels.addView(binding.checkSelectTouch)
             column.addView(labels)
-            column.addView(provenance, LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
+            // S2 acceptance: the provenance baseline sat on the card's rounded bottom edge and
+            // its descenders were cut in every leg, worst at 2.0. A real bottom inset keeps the
+            // whole label inside the card (the text node's bottom is now 8dp above the card).
+            column.addView(provenance, LinearLayout.LayoutParams(
+                LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
+                bottomMargin = px(8f).toInt()
+            })
             binding.pageNum.typeface = SwType.regular(context)
             binding.pageNum.textSize = SwType.BODY_SP
             binding.root.minimumHeight = px(48f).toInt()

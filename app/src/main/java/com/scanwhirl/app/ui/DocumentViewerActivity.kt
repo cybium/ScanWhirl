@@ -562,8 +562,8 @@ class DocumentViewerActivity : BaseActivity(), HomeHost {
         actions.forEach { (it.parent as? ViewGroup)?.removeView(it) }
         bar.removeAllViews()
         bar.orientation = LinearLayout.HORIZONTAL
-        val narrow = resources.configuration.fontScale >= 1.6f ||
-            resources.configuration.screenWidthDp < 360
+        val largeText = resources.configuration.fontScale >= 1.6f
+        val narrow = largeText || resources.configuration.screenWidthDp < 360
         actions.forEach { button ->
             button.textSize = SwType.BODY_SP
             button.typeface = SwType.medium(this)
@@ -573,21 +573,17 @@ class DocumentViewerActivity : BaseActivity(), HomeHost {
             button.isVisible = !(narrow && button == binding.btnSelExtract)
         }
         if (narrow) {
-            // V045: at 320dp or font 2.0 equal columns break words and crowd the actions.
-            // Let them wrap at their natural width; Extract moves to More above.
-            val flow = com.scanwhirl.app.ui.kit.SwFlowLayout(
-                this, horizontalGapDp = 4f, verticalGapDp = 4f)
-            actions.forEach { button ->
-                button.layoutParams = ViewGroup.LayoutParams(
-                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
-                flow.addView(button)
-            }
-            bar.addView(flow, LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+            // S2 (acceptance): 32sp labels sat 4dp apart ("RotateMove") and the row was
+            // left-packed. A weighted grid keeps an 8dp gap, fills the width and gives
+            // every action its 48dp target; two columns hold whole words at 2.0.
+            fillActionGrid(bar, actions.filter { it.isVisible }, if (largeText) 2 else 3)
         } else {
-            actions.forEach { button ->
+            val gap = dp(8f)
+            actions.forEachIndexed { index, button ->
                 bar.addView(button, LinearLayout.LayoutParams(
-                    0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+                    0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                    marginStart = if (index == 0) 0 else gap
+                })
             }
         }
         binding.pageList.spanCount = if (resources.configuration.screenWidthDp <= 320 ||
@@ -632,7 +628,7 @@ class DocumentViewerActivity : BaseActivity(), HomeHost {
     }
 
     private fun commitOrganizedOrder(
-        order: List<File>, moved: List<File>, feedback: Int = R.string.j5_moved
+        order: List<File>, moved: List<File>, message: CharSequence? = null
     ) {
         if (editBusy || order == visiblePages) return
         val doc = docId?.let(repo::getDocument) ?: return
@@ -648,7 +644,7 @@ class DocumentViewerActivity : BaseActivity(), HomeHost {
                 }
                 noteImportUsed()
                 reloadDocument()
-                showEditUndo(feedback)
+                showEditUndo(message ?: movedMessage(moved.size))
                 moved.firstOrNull()?.let { file ->
                     val position = order.indexOf(file)
                     binding.pageList.scrollToPage(position)
@@ -692,7 +688,7 @@ class DocumentViewerActivity : BaseActivity(), HomeHost {
         }
     }
 
-    private fun showEditUndo(message: Int) {
+    private fun showEditUndo(message: CharSequence) {
         val manager = getSystemService(android.view.accessibility.AccessibilityManager::class.java)
         val duration = if (Build.VERSION.SDK_INT >= 29) manager.getRecommendedTimeoutMillis(
             6_000, android.view.accessibility.AccessibilityManager.FLAG_CONTENT_TEXT or
@@ -701,6 +697,12 @@ class DocumentViewerActivity : BaseActivity(), HomeHost {
             .setAnchorView(if (binding.draftBar.isShown) binding.draftBar else binding.selectionActionBar)
             .setAction(R.string.undo) { undoOrganize() }.show()
     }
+
+    private fun showEditUndo(message: Int) = showEditUndo(getString(message))
+
+    /** One page reads as "Page moved", several as "Pages moved" (S3 acceptance). */
+    private fun movedMessage(count: Int): String = getString(
+        if (count == 1) R.string.j5_moved_one else R.string.j5_moved)
 
     /** Destination by document position, not visual row; preview keeps selected order. */
     private fun promptGroupMove() {
@@ -773,13 +775,23 @@ class DocumentViewerActivity : BaseActivity(), HomeHost {
     private fun changeSummary(): String {
         val doc = document ?: return ""
         val d = draft ?: return ""
-        val moved = d.entries.count { entry ->
-            entry.pageId in d.moved && doc.pageFiles.indexOfFirst { it.name == entry.source } !=
-                d.entries.indexOf(entry)
+        val original = doc.pageFiles.map { it.name }
+        val moved = d.entries.withIndex().count { (index, entry) ->
+            // Explicitly moved pages only; an inserted page (source == null) is not "moved".
+            entry.source != null && entry.pageId in d.moved &&
+                original.indexOf(entry.source) >= 0 && original.indexOf(entry.source) != index
         }
         val edited = d.entries.count { it.source != null && it.replacement != null }
-        val deleted = doc.pageFiles.count { base -> d.entries.none { it.source == base.name } }
-        return getString(R.string.j5_change_summary, pages.size, moved, edited, deleted)
+        val deleted = original.count { base -> d.entries.none { it.source == base } }
+        val parts = mutableListOf(resources.getQuantityString(
+            R.plurals.j5_summary_pages, pages.size, pages.size))
+        if (moved > 0) parts += resources.getQuantityString(
+            R.plurals.j5_summary_moved, moved, moved)
+        if (edited > 0) parts += resources.getQuantityString(
+            R.plurals.j5_summary_edited, edited, edited)
+        if (deleted > 0) parts += resources.getQuantityString(
+            R.plurals.j5_summary_deleted, deleted, deleted)
+        return parts.joinToString(" · ")
     }
 
     private fun showOrganizeResult(copy: ScanDocument) {
@@ -1203,9 +1215,40 @@ class DocumentViewerActivity : BaseActivity(), HomeHost {
     }
 
     /**
+     * S2 (acceptance): at 200 % five fixed columns squeezed labels into each other. A
+     * weighted grid gives every action its 48 dp target, an 8 dp gap and uses the full
+     * width; two columns hold whole words at 32 sp.
+     */
+    private fun fillActionGrid(bar: LinearLayout, actions: List<TextView>, columns: Int) {
+        if (actions.isEmpty()) return
+        bar.orientation = LinearLayout.VERTICAL
+        bar.removeAllViews()
+        val gap = dp(8f)
+        actions.chunked(columns).forEachIndexed { rowIndex, row ->
+            val line = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+            row.forEachIndexed { col, action ->
+                line.addView(action, LinearLayout.LayoutParams(
+                    0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                    marginStart = if (col == 0) 0 else gap
+                })
+            }
+            // Keep the last row's action the same width as the others (full-width grid).
+            repeat(columns - row.size) {
+                line.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f).apply {
+                    marginStart = gap
+                })
+            }
+            bar.addView(line, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                topMargin = if (rowIndex == 0) 0 else gap
+            })
+        }
+    }
+
+    /**
      * TYPE12 item 3: at 200 % five fixed columns squeeze a 12sp label until Android breaks
-     * inside the word ("Rotat/e"). A wrapping flow gives each action its natural width and
-     * moves a whole action to the next line instead of splitting it.
+     * inside the word ("Rotat/e"). The constrained grid keeps whole words at 2.0.
      */
     private fun reflowSelectionBarForLargeText() {
         if (resources.configuration.fontScale <= 1.5f) return
@@ -1217,26 +1260,8 @@ class DocumentViewerActivity : BaseActivity(), HomeHost {
         val actions = ids.mapNotNull { findViewById<TextView>(it) }
         if (actions.isEmpty()) return
         for (action in actions) (action.parent as? ViewGroup)?.removeView(action)
-        bar.orientation = LinearLayout.VERTICAL
-        bar.removeAllViews()
-        val flow = com.scanwhirl.app.ui.kit.SwFlowLayout(
-            this, horizontalGapDp = 4f, verticalGapDp = 4f
-        )
-        for (action in actions) {
-            action.layoutParams = ViewGroup.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT
-            )
-            action.minimumWidth = dp(SwStyle.TOUCH_MIN_DP)
-            flow.addView(action)
-        }
-        bar.addView(
-            flow,
-            LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT
-            )
-        )
+        for (action in actions) action.minimumWidth = dp(SwStyle.TOUCH_MIN_DP)
+        fillActionGrid(bar, actions, 2)
     }
 
     /** Kit paint for the selection bars (icons already come from the layout). */
@@ -1814,7 +1839,8 @@ class DocumentViewerActivity : BaseActivity(), HomeHost {
                     }
                     reloadDocument()
                     restoreSelection(result.selection)
-                    showEditUndo(R.string.j5_rotated)
+                    showEditUndo(if (paths.size == 1) R.string.j5_rotated_one
+                        else R.string.j5_rotated)
                 } catch (e: Exception) {
                     showDraftError(e)
                     reloadDocument()
@@ -1867,7 +1893,7 @@ class DocumentViewerActivity : BaseActivity(), HomeHost {
         }
         if (organize) {
             commitOrganizedOrder(visiblePages.filterNot { it.path in paths }, emptyList(),
-                R.string.page_deleted)
+                resources.getQuantityString(R.plurals.page_deleted_count, paths.size, paths.size))
             return
         }
         // This snackbar replaces any previous one: the old Undo window is over.
@@ -1894,7 +1920,9 @@ class DocumentViewerActivity : BaseActivity(), HomeHost {
         val batch = pendingDeletes.toList()
         // An absolute monotonic deadline controls expiry, not a fresh Snackbar timeout on
         // every rotation (nor a second accessibility extension of the remaining duration).
-        val bar = Snackbar.make(binding.root, R.string.page_deleted, Snackbar.LENGTH_INDEFINITE)
+        val bar = Snackbar.make(binding.root,
+            resources.getQuantityString(R.plurals.page_deleted_count, batch.size, batch.size),
+            Snackbar.LENGTH_INDEFINITE)
         pendingDeleteBar = bar
         bar
             .setAction(R.string.undo) {
