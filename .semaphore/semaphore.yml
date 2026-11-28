@@ -1,0 +1,137 @@
+# ScanWhirl sharded gate on Semaphore — the BENCHMARK pipeline (sem/** branches only).
+#
+# Same suite and same verdict as .github/workflows/gate.yml, but the Robolectric suite runs as 4
+# parallel jobs (parallelism: 4, SEMAPHORE_JOB_INDEX/SEMAPHORE_JOB_COUNT), lint and the privacy
+# manifest run beside them, and the verdict job re-merges every shard and hands the merged XML to
+# the unchanged tools/ci/gate_verdict.py. Nothing here can pass without every shard's results.
+#
+# Free tier only: f1-standard-4 (4 vCPU / 16 GB), no paid features, cache + artifacts only.
+version: v1.0
+name: ScanWhirl sharded gate (benchmark)
+
+agent:
+  machine:
+    type: f1-standard-4
+    os_image: ubuntu2204
+
+global_job_config:
+  prologue:
+    commands:
+      - checkout
+      - java -version
+      - export ANDROID_HOME=$HOME/android-sdk
+      - export ANDROID_SDK_ROOT=$ANDROID_HOME
+      - bash tools/ci/android_sdk.sh
+
+blocks:
+  - name: kvm probe
+    dependencies: []
+    task:
+      jobs:
+        - name: kvm probe
+          commands:
+            - ls -l /dev/kvm || echo "no /dev/kvm"
+            - grep -Ec '(vmx|svm)' /proc/cpuinfo || echo 0
+            - nproc
+            - free -g
+            - uname -a
+
+  - name: tests
+    dependencies: []
+    task:
+      jobs:
+        - name: unit tests
+          parallelism: 4
+          commands:
+            - export SHARD_TOTAL=4
+            - export SHARD_INDEX=$((SEMAPHORE_JOB_INDEX - 1))
+            - echo "shard $SHARD_INDEX of $SHARD_TOTAL (job $SEMAPHORE_JOB_INDEX/$SEMAPHORE_JOB_COUNT)"
+            - cache restore gradle-$(checksum gradle/libs.versions.toml) || true
+            - cache restore gradle- || true
+            - cache restore robolectric-m2-$(checksum gradle/libs.versions.toml app/build.gradle.kts) || true
+            - cache restore robolectric-m2- || true
+            - bash tools/ci/prefetch_robolectric.sh
+            - set +e
+            - bash tools/ci/run_shard_tests.sh
+            - CODE=$?
+            - echo "$([ $CODE -eq 0 ] && echo success || echo failure)" > shard-status.txt
+            - test -f shard-classes.txt || echo failure > shard-status.txt
+            - mkdir -p shard-$SHARD_INDEX/app/build/test-results
+            - cp -r app/build/test-results/testDebugUnitTest shard-$SHARD_INDEX/app/build/test-results/ 2>/dev/null || true
+            - cp shard-classes.txt shard-status.txt tests.log shard-$SHARD_INDEX/ 2>/dev/null || true
+            - artifact push workflow shard-$SHARD_INDEX
+            - if [ "$SEMAPHORE_JOB_INDEX" = "1" ]; then cache store gradle-$(checksum gradle/libs.versions.toml) $HOME/.gradle || true; fi
+            - cache store robolectric-m2-$(checksum gradle/libs.versions.toml app/build.gradle.kts) $HOME/.m2/repository/org/robolectric || true
+            - echo "shard $SHARD_INDEX finished with exit $CODE (the verdict job is the authority)"
+            - exit 0
+
+  - name: lint
+    dependencies: []
+    task:
+      jobs:
+        - name: lint
+          commands:
+            - set +e
+            - ./gradlew :app:lintDebug -PtestBuild --no-daemon -q > lint.log 2>&1
+            - CODE=$?
+            - tail -n 40 lint.log
+            - mkdir -p lint-result/app/build/reports
+            - cp app/build/reports/lint-results-debug.txt lint-result/app/build/reports/ 2>/dev/null || true
+            - echo "$([ $CODE -eq 0 ] && echo success || echo failure)" > lint-result/lint-status.txt
+            - artifact push workflow lint-result
+            - echo "lint finished with exit $CODE (the verdict job is the authority)"
+            - exit 0
+
+  - name: privacy manifest
+    dependencies: []
+    task:
+      jobs:
+        - name: privacy manifest
+          commands:
+            - mkdir -p privacy-result
+            - set +e
+            - |
+              ./gradlew :app:processReleaseManifest :app:generateReleaseBuildConfig -PciUnsignedRelease --no-daemon --stacktrace > manifest-gate-build.log 2>&1
+              BUILD=$?
+              if [ $BUILD -ne 0 ]; then tail -n 80 manifest-gate-build.log; echo failure > privacy-result/privacy-status.txt; artifact push workflow privacy-result; exit 1; fi
+              MANIFEST=$(find app/build/intermediates -type f -path '*release*processReleaseManifest*AndroidManifest.xml' | head -n1)
+              BUILDCONFIG=$(find app/build/generated -type f -path '*release*com/scanwhirl/app/BuildConfig.java' | head -n1)
+              if [ -z "$MANIFEST" ] || [ -z "$BUILDCONFIG" ]; then
+                echo "merged release manifest or BuildConfig missing"; echo failure > privacy-result/privacy-status.txt; artifact push workflow privacy-result; exit 1
+              fi
+            - |
+              python3 tools/release/check_release_manifest.py "$MANIFEST" --build-config "$BUILDCONFIG" \
+                && python3 -m unittest tools.release.tests.test_release -v
+              CHECK=$?
+              echo "$([ $CHECK -eq 0 ] && echo success || echo failure)" > privacy-result/privacy-status.txt
+              artifact push workflow privacy-result
+              exit $CHECK
+
+  - name: verdict
+    dependencies: [tests, lint, privacy manifest]
+    task:
+      jobs:
+        - name: shard verdict
+          commands:
+            - mkdir -p shards
+            - cd shards
+            - artifact pull workflow shard-0 || true
+            - artifact pull workflow shard-1 || true
+            - artifact pull workflow shard-2 || true
+            - artifact pull workflow shard-3 || true
+            - cd ..
+            - artifact pull workflow lint-result || true
+            - artifact pull workflow privacy-result || true
+            - cp -r lint-result/app . 2>/dev/null || true
+            - export SHARD_TOTAL=4
+            - export SHARD_RESULTS_DIR=shards
+            - export SHARD_MAP=tools/ci/shard-map.txt
+            - export LINT_REQUIRED=true
+            - export MIN_FULL_TESTS=1800
+            - export LINT_OUTCOME=$(cat lint-result/lint-status.txt 2>/dev/null || echo missing)
+            - export PRIVACY_OUTCOME=$(cat privacy-result/privacy-status.txt 2>/dev/null || echo missing)
+            - echo "lint=$LINT_OUTCOME privacy=$PRIVACY_OUTCOME"
+            - python3 tools/ci/test_shard_verdict.py
+            - python3 tools/ci/shard_verdict.py || true
+            - tail -n 12 gate-result.txt
+            - grep -q "^GATE PASS" gate-result.txt
