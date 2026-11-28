@@ -48,7 +48,7 @@ import java.util.concurrent.atomic.AtomicLong
  * a file may be plain; PDFBox also has to agree (no /Encrypt, not encrypted) after the
  * load, and any security-handler or missing-BC failure is mapped to a typed error.
  */
-class PdfBoxEngine(
+class PdfBoxEngine @JvmOverloads constructor(
     private val context: Context,
     workDir: File = File(context.applicationContext.filesDir, "pdf-engine-private"),
     private val budgets: PdfEngineBudgets = PdfEngineBudgets(),

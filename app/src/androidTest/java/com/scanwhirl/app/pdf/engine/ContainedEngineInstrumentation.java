@@ -7,7 +7,7 @@ import android.os.Bundle;
 import android.util.Log;
 
 import com.scanwhirl.app.util.pdfengine.DigitalPdfHandle;
-import com.scanwhirl.app.util.pdfengine.PdfEngineError;
+import com.scanwhirl.app.pdf.engine.PdfEngineError;
 import com.scanwhirl.app.util.pdfengine.PdfInspection;
 import com.scanwhirl.app.util.pdfengine.PdfTextPage;
 import com.scanwhirl.app.util.pdfengine.RemoteDigitalPdfEngine;
