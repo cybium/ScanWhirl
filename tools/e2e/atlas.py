@@ -734,6 +734,17 @@ def seed():
     return ok
 
 
+def dismiss_raster_notice():
+    """W5e D1: every door into a device PDF states the rasterise fact before the picker.
+
+    Returns True when a notice was on screen and its Continue has been pressed.
+    """
+    if wait_for({"rid": "swSheetPrimary"}, timeout=2) is None:
+        return False
+    tap({"rid": "swSheetPrimary"}, timeout=5)
+    return True
+
+
 def import_fixture():
     """Import the generated PDF through DocumentsUI, as a person would."""
     launch()
@@ -742,6 +753,7 @@ def import_fixture():
     capture("create", "create-sheet", ["Library", "Create"], "Create sheet before import")
     if not tap({"rid": "swCreateImport"}, timeout=6):
         return False
+    dismiss_raster_notice()
     wait_for({"desc": "Show roots"}, timeout=15)
     capture("import", "picker-roots", ["Library", "Create", "Import PDF"])
     # The seeded PDF appears in DocumentsUI "Recent files". Take it directly when it is
