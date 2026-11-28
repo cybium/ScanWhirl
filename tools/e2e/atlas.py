@@ -2802,6 +2802,9 @@ def main():
                 walk_photos()
         if MODE == "targeted":
             walk_journeys(selected)
+        # The last flow (Photos) can leave the system picker on top; the declared
+        # final state is the app's own shell, so land on Library first.
+        step("shell", "final-launch", [], lambda: launch() and "launched")
         capture("shell", "final", ["Library"], "Final state after the walk",
                 state="shell-final")
     finally:
