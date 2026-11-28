@@ -100,7 +100,7 @@ class J2RenderTest {
 
     private val states = listOf(
         "quality", "size-targets", "size-custom-error", "progress", "cancel",
-        "result-met", "result-missed", "result-no-gain", "failure"
+        "result-met", "result-met-actions", "result-missed", "result-no-gain", "failure"
     )
 
     @Before
@@ -138,6 +138,11 @@ class J2RenderTest {
             renderProgressAndCancel(leg)
             renderFailure(leg)
             renderResult(leg, "result-met", metIntent(doc, measured), "result-primary")
+            // The S2 device defect lived at the bottom of the scroll: capture that exact state.
+            renderResult(
+                leg, "result-met-actions", metIntent(doc, measured), "result-primary",
+                scrollToBottom = true
+            )
             renderResult(leg, "result-missed", missedIntent(doc, source, measured), "result-primary")
             renderResult(leg, "result-no-gain", noGainIntent(), "result-done-or-done")
         }
@@ -306,7 +311,13 @@ class J2RenderTest {
         }
     }
 
-    private fun renderResult(leg: Leg, state: String, intent: Intent, primaryTag: String) {
+    private fun renderResult(
+        leg: Leg,
+        state: String,
+        intent: Intent,
+        primaryTag: String,
+        scrollToBottom: Boolean = false
+    ) {
         setupLeg(leg)
         ActivityScenario.launch<ToolResultActivity>(intent).use { scenario ->
             scenario.onActivity { activity ->
@@ -316,6 +327,10 @@ class J2RenderTest {
                 // Let the real compare/preview decode settle; no artificial product delay.
                 Thread.sleep(250)
                 idle()
+                if (scrollToBottom) {
+                    findScroll(activity.window.decorView)?.fullScroll(View.FOCUS_DOWN)
+                    idle()
+                }
                 val primary = when (primaryTag) {
                     "result-done-or-done" -> activity.findViewById<View>(R.id.rsDone)
                         ?: activity.window.decorView.findViewWithTag<View>("result-primary")
@@ -345,6 +360,7 @@ class J2RenderTest {
 
         val label = "${leg.name}/$state"
         assertPrimaryVisibleAndUncovered(label, root, primary)
+        assertAdjustFullyVisible(label, root)
         assertNoTextClipped(label, root)
         assertTargets48(label, activity, root)
         assertOneFilledPrimary(label, activity, root)
@@ -372,6 +388,17 @@ class J2RenderTest {
         val dp48 = 48 * primary.resources.displayMetrics.density
         assertTrue("$label: the primary is at least 48 dp tall", primary.height >= dp48 - 0.5f)
         assertTrue("$label: no bar covers the primary", !isCovered(root, primary))
+    }
+
+    /** The device S2: Adjust was a 12 dp sliver at the bottom of the scroll. */
+    private fun assertAdjustFullyVisible(label: String, root: View) {
+        val adjust = root.findViewWithTag<View>("result-adjust") ?: return
+        assertTrue("$label: Adjust is shown", adjust.isShown)
+        val visible = Rect()
+        assertTrue("$label: Adjust has a visible rect", adjust.getGlobalVisibleRect(visible))
+        assertEquals("$label: Adjust is clipped by the dock", adjust.height, visible.height())
+        assertEquals("$label: Adjust is clipped horizontally", adjust.width, visible.width())
+        assertTrue("$label: a bar covers Adjust", !isCovered(root, adjust))
     }
 
     private fun assertNoTextClipped(label: String, root: View) {
@@ -485,6 +512,14 @@ class J2RenderTest {
         }
         idle()
         return condition()
+    }
+
+    private fun findScroll(root: View): ScrollView? {
+        if (root is ScrollView) return root
+        if (root is ViewGroup) {
+            for (i in 0 until root.childCount) findScroll(root.getChildAt(i))?.let { return it }
+        }
+        return null
     }
 
     private fun walkText(root: View, block: (TextView) -> Unit) {

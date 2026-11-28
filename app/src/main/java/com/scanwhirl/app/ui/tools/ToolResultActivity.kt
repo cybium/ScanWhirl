@@ -796,13 +796,6 @@ class ToolResultActivity : BaseActivity() {
             tag = "result-secondary"
         }
         val actions = buildList {
-            // J2: a missed target owns its own "Choose another size" decision below the actions;
-            // a second generic "Adjust" would be the same destination with a different name.
-            if (resultSpec.adjustIntent != null &&
-                !(isCompressResult && outcomeClass == OutcomeClass.TARGET_MISSED)
-            ) add(
-                button(getString(R.string.rs_adjust), tag = "result-adjust") { adjust() }
-            )
             add(open)
             if (resultSpec.primary != ResultSpec.Action.SHARE) add(share)
             add(more)
@@ -853,6 +846,18 @@ class ToolResultActivity : BaseActivity() {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
             ).apply { bottomMargin = SwStyle.dp(this@ToolResultActivity, 8f) })
             missDecisionRow = row
+        }
+        // J2/S2 device: Adjust lived at the bottom of the scroll and was clipped to 12 dp by the
+        // dock. It is a decision, not body content, so pin it above the primary instead.
+        if (resultSpec.adjustIntent != null &&
+            !(isCompressResult && outcomeClass == OutcomeClass.TARGET_MISSED)
+        ) {
+            bottomBar.addView(
+                button(getString(R.string.rs_adjust), tag = "result-adjust") { adjust() },
+                LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply { bottomMargin = SwStyle.dp(this@ToolResultActivity, 8f) }
+            )
         }
         val primary = if (resultSpec.primary == ResultSpec.Action.SHARE) share else
             button(getString(R.string.rs_save_to_phone), tag = "result-primary", primary = true,

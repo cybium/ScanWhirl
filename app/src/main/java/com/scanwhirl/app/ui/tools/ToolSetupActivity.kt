@@ -101,7 +101,7 @@ class ToolSetupActivity : BaseActivity() {
     private var targetText = ""
     private var wordPictures = false
     private var excelTablesOnly = true
-    private var compressEstimates: List<Long>? = null
+    private var compressEstimates: List<Long?>? = null
     private var estimatesFor: String? = null
 
     /** J2: only one of the two compress aims is on screen; each keeps its own choice. */
@@ -1274,34 +1274,50 @@ class ToolSetupActivity : BaseActivity() {
         chipView.compoundDrawablePadding = SwStyle.dp(this, 6f)
     }
 
-    /** Estimates each level on two sample pages (the same extrapolation as CompressFlow). */
+    /**
+     * Estimates each level from ONE sample page and publishes each number the moment it is
+     * computed. The old cold open recompressed two full sample pages for all four levels before
+     * showing anything (>=12 s on the device); now the recommended Balanced row fills first, then
+     * the others, with the work on [Dispatchers.IO]. The rows are visible immediately and each
+     * keeps "Estimating..." until its own value lands.
+     */
     private fun startEstimate() {
         val doc = selected.firstOrNull()?.let { id -> docs.firstOrNull { it.id == id } } ?: return
         if (estimatesFor == doc.id) return
         estimatesFor = doc.id
-        compressEstimates = null
+        compressEstimates = MutableList<Long?>(4) { null }
+        compressEstimateRecompressionsForTest = 0
         updateEstimateLines()
+        val started = System.nanoTime()
         lifecycleScope.launch {
-            val estimates = withContext(Dispatchers.IO) {
+            val samples = withContext(Dispatchers.IO) {
                 runCatching {
-                    val samples = listOfNotNull(
-                        doc.pageFiles.firstOrNull(),
-                        doc.pageFiles.getOrNull(doc.pageFiles.size / 2)
-                    ).distinct().map { it.readBytes() }
-                    compressLevels().map { (quality, maxDim) ->
+                    listOfNotNull(doc.pageFiles.firstOrNull()).map { it.readBytes() }
+                }.getOrDefault(emptyList())
+            }
+            compressEstimateSamplePagesForTest = samples.size
+            if (samples.isEmpty()) return@launch
+            // Balanced is the default and most useful number, so it is computed first.
+            for (index in listOf(1, 2, 3, 0)) {
+                val (quality, maxDim) = compressLevels()[index]
+                val estimate = withContext(Dispatchers.IO) {
+                    runCatching {
                         val average = samples.map {
+                            compressEstimateRecompressionsForTest++
                             ImageTools.recompressJpeg(it, quality, maxDim).size.toLong()
                         }.average()
                         // CP1: the same "about" estimate and measured PDF overhead as CompressFlow.
                         SizeUnits.estimateJpegPages(average, doc.pageCount, doc.pageFiles.size)
-                    }
-                }.getOrNull()
-            }
-            // A re-render replaces the row views, but updateEstimateLines() reads the saved
-            // values and paints every current row, so a late result still lands in place.
-            if (estimates != null && selected.firstOrNull() == doc.id) {
-                compressEstimates = estimates
+                    }.getOrNull()
+                } ?: continue
+                if (selected.firstOrNull() != doc.id) return@launch
+                val current = compressEstimates?.toMutableList() ?: MutableList<Long?>(4) { null }
+                current[index] = estimate
+                compressEstimates = current
                 updateEstimateLines()
+                compressEstimateObserverForTest?.invoke(
+                    index, estimate, (System.nanoTime() - started) / 1_000_000
+                )
             }
         }
     }
@@ -2228,6 +2244,15 @@ class ToolSetupActivity : BaseActivity() {
         /** Test seam: hold the run just before the engine, so Cancel can be proven deterministic. */
         @VisibleForTesting
         internal var compressBeforeRunForTest: (() -> Unit)? = null
+        /** J2: observes each estimate as it reaches the UI (index, bytes, elapsed ms). */
+        @VisibleForTesting
+        internal var compressEstimateObserverForTest: ((Int, Long, Long) -> Unit)? = null
+        /** J2: how many sample pages the last estimate run decoded. */
+        @VisibleForTesting
+        internal var compressEstimateSamplePagesForTest: Int = 0
+        /** J2: how many JPEG recompressions the last estimate run performed. */
+        @VisibleForTesting
+        internal var compressEstimateRecompressionsForTest: Int = 0
         /** Material's disabled alpha: a disabled button at full alpha still looks tappable. */
         private const val DISABLED_ALPHA = 0.38f
 

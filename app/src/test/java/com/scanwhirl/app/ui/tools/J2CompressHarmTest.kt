@@ -48,11 +48,15 @@ class J2CompressHarmTest {
         repo = ScanRepository(app)
         app.getSharedPreferences("scanwhirl_prefs", 0).edit().clear().commit()
         ToolSetupActivity.compressBeforeRunForTest = null
+        ToolSetupActivity.compressEstimateObserverForTest = null
+        ToolSetupActivity.compressEstimateSamplePagesForTest = 0
+        ToolSetupActivity.compressEstimateRecompressionsForTest = 0
     }
 
     @After
     fun tearDown() {
         ToolSetupActivity.compressBeforeRunForTest = null
+        ToolSetupActivity.compressEstimateObserverForTest = null
     }
 
     private fun idle() = shadowOf(Looper.getMainLooper()).idle()
@@ -164,6 +168,58 @@ class J2CompressHarmTest {
             }
         }
     }
+
+    // ---- 2b. a cold open must not block every estimate ---------------------
+
+    @Test(timeout = 60_000)
+    fun `estimates fill in one by one from one sample page`() {
+        DocFixtures.saved(repo, app, pages = 6, name = "J2 six-page cold open")
+        val arrivals = mutableListOf<Triple<Int, Long, Long>>()
+        val filledAtArrival = mutableListOf<Int>()
+        var activityRef: ToolSetupActivity? = null
+        ToolSetupActivity.compressEstimateObserverForTest = { index, bytes, elapsed ->
+            arrivals += Triple(index, bytes, elapsed)
+            filledAtArrival += activityRef?.let { countFilledEstimates(it) } ?: arrivals.size
+        }
+        ActivityScenario.launch<ToolSetupActivity>(
+            ToolSetupActivity.intent(app, "compress")
+        ).use { scenario ->
+            scenario.onActivity { activityRef = it }
+            ready(scenario) { activity ->
+                val sizes = levelSizeViews(activity)
+                assertEquals("four rows are visible at once", 4, sizes.size)
+                assertTrue("all four estimates arrive",
+                    waitUntil(30_000) { arrivals.size == 4 })
+                assertEquals("each level reports once", setOf(0, 1, 2, 3),
+                    arrivals.map { it.first }.toSet())
+                assertEquals("one sample page, not two", 1,
+                    ToolSetupActivity.compressEstimateSamplePagesForTest)
+                assertEquals("four recompressions, not eight", 4,
+                    ToolSetupActivity.compressEstimateRecompressionsForTest)
+                assertEquals("each arrival paints exactly one more row",
+                    listOf(1, 2, 3, 4), filledAtArrival)
+                assertEquals("every row ends on about", 4,
+                    sizes.count { it.text.startsWith("about ") })
+                println(
+                    "J2 estimate timing (6-page sample): " +
+                        arrivals.joinToString { "level=${it.first} ${it.third}ms" }
+                )
+            }
+        }
+    }
+
+    private fun levelSizeViews(activity: ToolSetupActivity): List<TextView> {
+        val out = mutableListOf<TextView>()
+        fun walk(v: View) {
+            if (v.id == R.id.toolSetupLevelSize && v is TextView) out += v
+            if (v is android.view.ViewGroup) for (i in 0 until v.childCount) walk(v.getChildAt(i))
+        }
+        walk(activity.findViewById(R.id.toolSetupLevels))
+        return out
+    }
+
+    private fun countFilledEstimates(activity: ToolSetupActivity): Int =
+        levelSizeViews(activity).count { it.text.startsWith("about ") }
 
     // ---- 3. a missed target must not look like a success --------------------
 
