@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- L5 wave 2 Hindi draft: review before release. -->
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools">
     <!-- review: J5 physical page organization -->
     <string name="j5_title">क्रम बदलें</string>
     <string name="j5_organized_name">%1$s (क्रम बदला)</string>
@@ -47,8 +47,10 @@
         <item quantity="one">%1$d हटाया</item>
         <item quantity="other">%1$d हटाए</item>
     </plurals>
-    <plurals name="page_deleted_count">
-        <item quantity="one">%1$d पन्ना हटाया गया</item>
+    <!-- A deletion is always 1+, so the arg-free Hindi singular is correct for both
+         CLDR "one" numbers (0 and 1); the count only appears in the plural. -->
+    <plurals name="page_deleted_count" tools:ignore="ImpliedQuantity">
+        <item quantity="one">पन्ना हटाया गया</item>
         <item quantity="other">%1$d पन्ने हटाए गए</item>
     </plurals>
     <!-- Engine -->
