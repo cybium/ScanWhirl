@@ -19,6 +19,7 @@ import org.apache.pdfbox.text.PDFTextStripper
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Before
@@ -572,5 +573,61 @@ class PdfBoxEngineDigitalPagesTest {
                 replacedError is PdfEngineError.MalformedDocument ||
                 replacedError is PdfEngineError.UnsupportedFeature
         )
+    }
+
+    @Test
+    fun forcedAbsentProbeCannotYieldEncryptedBytes() {
+        val encrypted = File(dir, "seam-protected.pdf")
+        PdfEncryptor.encrypt(makePdf("seam-base.pdf", 1, "SEAM_MARKER_31"), encrypted, "pw-fictional")
+        val raw = iso(encrypted.readBytes())
+        val plainObjectOffset = raw.indexOf("1 0 obj")
+        assertTrue("fixture has no catalog object", plainObjectOffset > 0)
+        val inputs = listOf(
+            encrypted,
+            File(dir, "seam-decoy-a.pdf").apply {
+                writeBytes(iso(raw + "\nstartxref\n$plainObjectOffset\n"))
+            },
+            File(dir, "seam-decoy-b.pdf").apply {
+                writeBytes(iso(replaceLastStartxref(raw, plainObjectOffset)))
+            }
+        )
+        val scoped = PdfBoxEngine(
+            ApplicationProvider.getApplicationContext(), File(dir, "seam-work"),
+            enforceWorkerThread = false
+        )
+        // Simulate a future probe bug: the hand-written probe always answers Absent.
+        scoped.forceProbeAbsentForTests = true
+        try {
+            for (source in inputs) {
+                // Wrong password: always a typed error, never an untyped crash or a handle.
+                val error = expectError { scoped.open(source, "wrong-password") }
+                assertTrue(
+                    "${source.name}: unexpected ${error.javaClass.simpleName}",
+                    error is PdfEngineError.InvalidPassword || error is PdfEngineError.UnsupportedFeature ||
+                        error is PdfEngineError.MalformedDocument
+                )
+                // The correct password may only open through the app decryptor: a handle
+                // over the encrypted source, or PDFBox-decrypted pages, would fail here.
+                try {
+                    val handle = scoped.open(source, "pw-fictional")
+                    assertTrue(
+                        "${source.name}: plaintext pages missing",
+                        oracleText(handle.file).contains("SEAM_MARKER_31")
+                    )
+                    assertNotEquals(
+                        "${source.name}: handle points at the encrypted source",
+                        source.canonicalFile, handle.file
+                    )
+                } catch (e: PdfEngineError) {
+                    assertTrue(
+                        "${source.name}: unexpected ${e.javaClass.simpleName}",
+                        e is PdfEngineError.InvalidPassword || e is PdfEngineError.UnsupportedFeature ||
+                            e is PdfEngineError.MalformedDocument
+                    )
+                }
+            }
+        } finally {
+            scoped.close()
+        }
     }
 }

@@ -44,8 +44,9 @@ import java.util.concurrent.atomic.AtomicLong
 /**
  * PDFBox page-object engine. One private worker thread; no PDFBox class is loaded
  * on cold start. Bouncy Castle is absent: every password operation is delegated to
- * the app's pure-JCA PdfEncryptor/PdfDecryptor, and an encrypted file is NEVER
- * passed to PDDocument.load.
+ * the app's pure-JCA PdfEncryptor/PdfDecryptor. A conservative probe decides whether
+ * a file may be plain; PDFBox also has to agree (no /Encrypt, not encrypted) after the
+ * load, and any security-handler or missing-BC failure is mapped to a typed error.
  */
 class PdfBoxEngine(
     private val context: Context,
@@ -64,6 +65,12 @@ class PdfBoxEngine(
     private val opTemps = ThreadLocal<MutableList<File>>()
     private val retained = Collections.synchronizedList(mutableListOf<File>())
     private var ready = false
+
+    /**
+     * Test-only seam: forces the probe to say Absent, so the post-load checks and the
+     * typed security-handler mapping can be proved to stand on their own.
+     */
+    internal var forceProbeAbsentForTests = false
 
     override val isCancelled: Boolean get() = cancelled.get()
 
@@ -145,10 +152,58 @@ class PdfBoxEngine(
         is PdfDecryptor.Unsupported, is PdfDecryptor.CannotRewrite ->
             PdfEngineError.MalformedDocument(t.message ?: "unreadable password protection")
         is Durable.SyncException -> PdfEngineError.Io(t)
-        is IOException -> PdfEngineError.MalformedDocument(t.message ?: "unreadable PDF")
-        is IllegalArgumentException, is IndexOutOfBoundsException ->
-            PdfEngineError.MalformedDocument(t.message ?: "invalid input")
-        else -> PdfEngineError.Io(t)
+        else -> {
+            // No Bouncy Castle class on the classpath and any security-handler failure are
+            // always typed: an encrypted file must never surface as an untyped crash.
+            if (isSecurityHandlerFailure(t)) {
+                if (namesPasswordProblem(t)) PdfEngineError.InvalidPassword()
+                else PdfEngineError.UnsupportedFeature("a password protection this build cannot open")
+            } else when (t) {
+                is IOException -> PdfEngineError.MalformedDocument(t.message ?: "unreadable PDF")
+                is IllegalArgumentException, is IndexOutOfBoundsException ->
+                    PdfEngineError.MalformedDocument(t.message ?: "invalid input")
+                else -> PdfEngineError.Io(t)
+            }
+        }
+    }
+
+    /** Missing BC classes and PDFBox's encryption package: a typed refusal, never a crash. */
+    private fun isSecurityHandlerFailure(t: Throwable): Boolean {
+        var current: Throwable? = t
+        while (current != null) {
+            val name = current.javaClass.name
+            if (name == INVALID_PASSWORD_EXCEPTION || name.startsWith("org.bouncycastle.") ||
+                name.startsWith("com.tom_roush.pdfbox.pdmodel.encryption.")
+            ) {
+                return true
+            }
+            if (current is NoClassDefFoundError || current is ClassNotFoundException) return true
+            if (current is LinkageError) {
+                val message = current.message?.lowercase().orEmpty()
+                if (message.contains("bouncycastle") || message.contains("encryption")) return true
+            }
+            if (current is IOException && current.stackTrace.any {
+                    it.className.startsWith("com.tom_roush.pdfbox.pdmodel.encryption.") ||
+                        (it.className.startsWith("com.tom_roush.pdfbox.pdfparser.") &&
+                            it.methodName.contains("Decryption", ignoreCase = true))
+                }
+            ) {
+                return true
+            }
+            current = current.cause
+        }
+        return false
+    }
+
+    private fun namesPasswordProblem(t: Throwable): Boolean {
+        var current: Throwable? = t
+        while (current != null) {
+            if (current.javaClass.name == INVALID_PASSWORD_EXCEPTION) return true
+            val message = current.message?.lowercase().orEmpty()
+            if (message.contains("password") || message.contains("decrypt")) return true
+            current = current.cause
+        }
+        return false
     }
 
     private fun ensureReady() {
@@ -182,6 +237,86 @@ class PdfBoxEngine(
         return file
     }
 
+    /**
+     * Every PDFBox load goes through here, so a missing Bouncy Castle class or a security
+     * handler failure is mapped to a typed error even when it is thrown by `load` itself.
+     * Unless [allowEncrypted] is set, a document PDFBox reports as encrypted is closed and
+     * refused before any page or text access.
+     */
+    private fun loadDocument(file: File, started: Long, allowEncrypted: Boolean = false): PDDocument {
+        val doc = try {
+            PDDocument.load(checkedInput(file, started))
+        } catch (t: Throwable) {
+            throw mapError(t)
+        }
+        if (!allowEncrypted && isEncryptedDocument(doc)) {
+            doc.close()
+            throw PdfEngineError.UnsupportedFeature(
+                "a password-protected PDF; open it with its password first"
+            )
+        }
+        return doc
+    }
+
+    private fun isEncryptedDocument(doc: PDDocument): Boolean =
+        doc.isEncrypted || doc.document.trailer?.containsKey(COSName.ENCRYPT) == true
+
+    /**
+     * Defense in depth for the plain fast path: if PDFBox still reports encryption after
+     * the probe said Absent, close it and decrypt the ORIGINAL bytes through PdfDecryptor.
+     * Returns the open document and the plain file it came from; the caller owns both.
+     */
+    private fun loadPlainGuarded(
+        raw: ByteArray,
+        file: File,
+        password: String?,
+        alreadyDecrypted: File?,
+        started: Long,
+        keepDecrypted: Boolean
+    ): Pair<PDDocument, File> {
+        val first = try {
+            loadDocument(file, started, allowEncrypted = true)
+        } catch (e: PdfEngineError) {
+            // PDFBox may reject an encrypted document before it can be inspected. If the
+            // probe said plain, that is still a probe bug: recover through the app decryptor.
+            if (alreadyDecrypted == null &&
+                (e is PdfEngineError.InvalidPassword || e is PdfEngineError.UnsupportedFeature)
+            ) {
+                return decryptAndLoad(raw, password, started, keepDecrypted)
+            }
+            throw e
+        }
+        if (alreadyDecrypted != null) {
+            if (isEncryptedDocument(first)) {
+                first.close()
+                throw PdfEngineError.UnsupportedFeature("an /Encrypt dictionary ScanWhirl cannot read")
+            }
+            if (keepDecrypted) retain(alreadyDecrypted)
+            return first to file
+        }
+        if (!isEncryptedDocument(first)) return first to file
+        first.close()
+        return decryptAndLoad(raw, password, started, keepDecrypted)
+    }
+
+    /** The post-load re-route: decrypt the ORIGINAL bytes, then load and re-check them. */
+    private fun decryptAndLoad(
+        raw: ByteArray,
+        password: String?,
+        started: Long,
+        keepDecrypted: Boolean
+    ): Pair<PDDocument, File> {
+        val forced = decryptToTemp(raw, password.orEmpty(), force = true)
+            ?: throw PdfEngineError.UnsupportedFeature("an /Encrypt dictionary ScanWhirl cannot read")
+        val doc = loadDocument(forced, started, allowEncrypted = true)
+        if (isEncryptedDocument(doc)) {
+            doc.close()
+            throw PdfEngineError.UnsupportedFeature("an /Encrypt dictionary ScanWhirl cannot read")
+        }
+        if (keepDecrypted) retain(forced)
+        return doc to forced
+    }
+
     private enum class EncryptionProbe { Absent, Present, Unknown }
 
     /**
@@ -191,9 +326,9 @@ class PdfBoxEngine(
      * its 2048-byte lookup window, then the last `startxref` before that marker. Bytes
      * after that `%%EOF` that are not whitespace make the result Unknown, as does any
      * section that is not a real xref table or a structurally valid `/Type /XRef`
-     * stream. A backward dictionary scan then flags any dictionary (classic trailer or
-     * xref stream) carrying an /Encrypt key anywhere in the file, which is what PDFBox's
-     * lenient `rebuildTrailer()` recovery can re-attach to the trailer.
+     * stream. A string- and comment-aware lexical scan then flags any dictionary (classic
+     * trailer or xref stream) carrying an /Encrypt key anywhere in the file, which is what
+     * PDFBox's lenient `rebuildTrailer()` recovery can re-attach to the trailer.
      *
      * Absent therefore means: the PDFBox-selected section chain has no /Encrypt and no
      * dictionary in the file has one either. Present means the app decryptor must run.
@@ -201,6 +336,7 @@ class PdfBoxEngine(
      * parser either types the refusal or confirms there is no encryption.
      */
     private fun encryptionProbe(raw: ByteArray): EncryptionProbe {
+        if (forceProbeAbsentForTests) return EncryptionProbe.Absent
         val eof = lastEofMarker(raw) ?: return EncryptionProbe.Unknown
         for (i in eof + EOF_MARKER.length until raw.size) {
             if (!isPdfWhitespace(raw[i])) return EncryptionProbe.Unknown
@@ -567,9 +703,13 @@ class PdfBoxEngine(
      * Plain files skip the decryptor entirely; encrypted and unparseable files go through
      * it, and a genuinely unsupported scheme is a typed refusal before PDFBox sees bytes.
      */
-    private fun decryptToTemp(raw: ByteArray, password: String): File? {
+    private fun decryptToTemp(
+        raw: ByteArray,
+        password: String,
+        force: Boolean = false
+    ): File? {
         val probe = encryptionProbe(raw)
-        if (probe == EncryptionProbe.Absent) return null
+        if (probe == EncryptionProbe.Absent && !force) return null
         val plain = try {
             PdfDecryptor.decrypt(raw, password)
         } catch (e: PdfDecryptor.WrongPassword) {
@@ -577,7 +717,7 @@ class PdfBoxEngine(
         } catch (e: PdfDecryptor.UnsupportedScheme) {
             if (e.message == NO_ENCRYPTION_MESSAGE) {
                 // Only trust "no encryption" when our own probe could not parse the trailer.
-                if (probe == EncryptionProbe.Unknown) return null
+                if (!force && probe == EncryptionProbe.Unknown) return null
                 throw PdfEngineError.UnsupportedFeature("an /Encrypt dictionary ScanWhirl cannot read")
             }
             // Real encrypted-but-unsupported scheme: never hand those bytes to PDFBox.
@@ -639,17 +779,20 @@ class PdfBoxEngine(
     }
 
     private fun textOf(file: File, password: String? = null, page: Int = 0): String {
-        val raw = checkedInput(file).readBytes()
+        val started = System.nanoTime()
+        val raw = checkedInput(file, started).readBytes()
         val decrypted = decryptToTemp(raw, password.orEmpty())
         if (decrypted != null && password.isNullOrEmpty()) throw PdfEngineError.InvalidPassword()
-        val plain = decrypted ?: file
-        PDDocument.load(checkedInput(plain)).use { doc ->
+        val (doc, _) = loadPlainGuarded(
+            raw, decrypted ?: file, password, decrypted, started, keepDecrypted = false
+        )
+        doc.use {
             val stripper = PDFTextStripper()
             if (page > 0) {
                 stripper.startPage = page
                 stripper.endPage = page
             }
-            return stripper.getText(doc)
+            return stripper.getText(it)
         }
     }
 
@@ -668,11 +811,17 @@ class PdfBoxEngine(
         val started = System.nanoTime()
         val input = checkedInput(source, started)
         val raw = input.readBytes()
-        val plain = decryptToTemp(raw, password.orEmpty())?.also { retain(it) } ?: input
-        PDDocument.load(checkedInput(plain, started)).use { doc ->
-            if (doc.numberOfPages > budgets.maxPages) throw PdfEngineError.LimitExceeded("page count")
+        val decrypted = decryptToTemp(raw, password.orEmpty())
+        val plain = decrypted ?: input
+        val (doc, loaded) = loadPlainGuarded(
+            raw, plain, password, decrypted, started, keepDecrypted = true
+        )
+        doc.use {
+            if (it.numberOfPages > budgets.maxPages) {
+                throw PdfEngineError.LimitExceeded("page count")
+            }
             deadline(started)
-            PdfHandle(plain.canonicalFile, doc.numberOfPages)
+            PdfHandle(loaded.canonicalFile, it.numberOfPages)
         }
     }
 
@@ -682,7 +831,7 @@ class PdfBoxEngine(
         if (indices.isEmpty()) throw PdfEngineError.MalformedDocument("no pages were selected")
         if (indices.size > budgets.maxPages) throw PdfEngineError.LimitExceeded("page count")
         val out = temp("copy")
-        PDDocument.load(checkedInput(source.file, started)).use { src ->
+        loadDocument(source.file, started).use { src ->
             if (indices.any { it !in 0 until src.numberOfPages }) {
                 throw PdfEngineError.MalformedDocument("page index outside the document")
             }
@@ -709,7 +858,7 @@ class PdfBoxEngine(
             throw PdfEngineError.MalformedDocument("reorder needs each page exactly once")
         }
         val out = temp("reorder")
-        PDDocument.load(checkedInput(handle.file, started)).use { src ->
+        loadDocument(handle.file, started).use { src ->
             PDDocument().use { doc ->
                 for (index in order) {
                     checkCancelled()
@@ -732,7 +881,7 @@ class PdfBoxEngine(
         val out = temp("rotate")
         var expected = 0
         var actualPages = 0
-        PDDocument.load(checkedInput(handle.file, started)).use { doc ->
+        loadDocument(handle.file, started).use { doc ->
             actualPages = doc.numberOfPages
             if (pageIndex !in 0 until actualPages) {
                 throw PdfEngineError.MalformedDocument("page index outside the document")
@@ -744,7 +893,7 @@ class PdfBoxEngine(
         }
         deadline(started)
         verifyPages(out, actualPages, started)
-        PDDocument.load(out).use { doc ->
+        loadDocument(out, started).use { doc ->
             if (doc.getPage(pageIndex).rotation != expected) {
                 throw PdfEngineError.VerificationFailed("rotation was not preserved")
             }
@@ -762,7 +911,7 @@ class PdfBoxEngine(
         }
         val out = temp("delete")
         var actualPages = 0
-        PDDocument.load(checkedInput(handle.file, started)).use { doc ->
+        loadDocument(handle.file, started).use { doc ->
             actualPages = doc.numberOfPages
             for (index in unique.sortedDescending()) {
                 checkCancelled()
@@ -783,7 +932,7 @@ class PdfBoxEngine(
         if (sources.size < 2) throw PdfEngineError.MalformedDocument("merge needs at least two files")
         var expected = 0
         for (source in sources) {
-            PDDocument.load(checkedInput(source, started)).use { doc ->
+            loadDocument(source, started).use { doc ->
                 expected += doc.numberOfPages
                 if (expected > budgets.maxPages) throw PdfEngineError.LimitExceeded("page count")
             }
@@ -810,7 +959,7 @@ class PdfBoxEngine(
         val expectedTotal = ranges.sumOf { it.count() }
         if (expectedTotal > budgets.maxPages) throw PdfEngineError.LimitExceeded("page count")
         val handles = ArrayList<PdfHandle>(ranges.size)
-        PDDocument.load(checkedInput(source.file, started)).use { src ->
+        loadDocument(source.file, started).use { src ->
             ranges.forEachIndexed { part, range ->
                 checkCancelled()
                 deadline(started)
@@ -849,7 +998,7 @@ class PdfBoxEngine(
         if (signaturePng.size > budgets.maxInputBytes) throw PdfEngineError.LimitExceeded("overlay image bytes")
         val out = temp("overlay")
         var actualPages = 0
-        PDDocument.load(checkedInput(handle.file, started)).use { doc ->
+        loadDocument(handle.file, started).use { doc ->
             actualPages = doc.numberOfPages
             if (pageIndex !in 0 until actualPages) {
                 throw PdfEngineError.MalformedDocument("page index outside the document")
@@ -893,7 +1042,7 @@ class PdfBoxEngine(
         }
         val out = temp("redacted")
         val png = ByteArrayOutputStream()
-        PDDocument.load(checkedInput(source.file, started)).use { src ->
+        loadDocument(source.file, started).use { src ->
             checkCancelled()
             deadline(started)
             val page = src.getPage(pageIndex)
@@ -964,9 +1113,9 @@ class PdfBoxEngine(
         Durable.syncFile(out)
         val roundTrip = decryptToTemp(out.readBytes(), userPassword)
             ?: throw PdfEngineError.VerificationFailed("encrypted output is not encrypted")
-        PDDocument.load(checkedInput(roundTrip, started)).use { doc ->
+        loadDocument(roundTrip, started).use { doc ->
             var sourcePages = 0
-            PDDocument.load(checkedInput(handle.file, started)).use { source ->
+            loadDocument(handle.file, started).use { source ->
                 sourcePages = source.numberOfPages
             }
             if (doc.numberOfPages != sourcePages) {
@@ -1013,7 +1162,7 @@ class PdfBoxEngine(
     private fun verifyPages(file: File, expected: Int, started: Long) {
         checkCancelled()
         deadline(started)
-        PDDocument.load(checkedInput(file, started)).use { doc ->
+        loadDocument(file, started).use { doc ->
             if (doc.numberOfPages != expected) {
                 throw PdfEngineError.VerificationFailed("page count ${doc.numberOfPages} != $expected")
             }
@@ -1027,6 +1176,8 @@ class PdfBoxEngine(
     }
 }
 
+private const val INVALID_PASSWORD_EXCEPTION =
+    "com.tom_roush.pdfbox.pdmodel.encryption.InvalidPasswordException"
 private const val STARTXREF = "startxref"
 private const val EOF_MARKER = "%%EOF"
 private const val EOF_LOOKUP_BYTES = 2048

@@ -24,8 +24,10 @@ data class PdfEngineBudgets(
 
 /**
  * Page-object engine. No method may rasterise an untouched page. Encryption is
- * delegated to the app's pure-JCA PdfEncryptor/PdfDecryptor: PDFBox never sees a
- * password and never loads an encrypted file.
+ * delegated to the app's pure-JCA PdfEncryptor/PdfDecryptor: PDFBox never receives a
+ * password. A probe decides whether a file may be plain; PDFBox's own encrypted flag
+ * is checked immediately after every load, and a document that reports encryption is
+ * closed before any page or text access and re-opened through the app decryptor.
  */
 interface PdfEngine : Closeable {
     /** Decrypts [password] into a private temp file when needed, then opens plain bytes. */
