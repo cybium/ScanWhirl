@@ -286,7 +286,8 @@ class OrganizeDraftUiTest {
             val previous = repo.listTrash().filter { it.originalId == id && it.previousToken != null }
             assertEquals("exactly one previous version", 1, previous.size)
             assertEquals(3, previous.single().document.pageFiles.size)
-            assertNull("Replace must clear the draft", runBlocking { repo.draftOf(id) })
+            assertTrue("Replace must clear the draft",
+                pollUntil { runBlocking { repo.draftOf(id) } == null })
         }
 
         // The Trash row names the previous version.

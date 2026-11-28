@@ -2,7 +2,7 @@
 <!-- L5 wave 2 Hindi draft: review before release. -->
 <resources>
     <!-- review: J5 physical page organization -->
-    <string name="j5_title">@string/tool_organize_pages</string>
+    <string name="j5_title">क्रम बदलें</string>
     <string name="j5_organized_name">%1$s (क्रम बदला)</string>
     <string name="j5_name_required">इस प्रति का नाम डालें।</string>
     <string name="j5_save_failed_title">सहेजा नहीं गया</string>
@@ -48,7 +48,7 @@
         <item quantity="other">%1$d हटाए</item>
     </plurals>
     <plurals name="page_deleted_count">
-        <item quantity="one">पन्ना हटाया गया</item>
+        <item quantity="one">%1$d पन्ना हटाया गया</item>
         <item quantity="other">%1$d पन्ने हटाए गए</item>
     </plurals>
     <!-- Engine -->
