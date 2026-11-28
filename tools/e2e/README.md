@@ -132,14 +132,21 @@ required-state list (the core shell/tools walk plus each journey plugin's
 `REQUIRED` states), and the leg FAILS (red, exit 2) on: a missing required
 state, a required navigation or capture failure, a timeout, the wrong Hindi
 locale, a small leg that is not 320 ±1 dp, a 0-byte/all-black non-secure
-capture, two required labels sharing one image sha256, or a stale/tampered
-capture file. There is no "at least N screens" rule. Each required state records
-captured/failed, its positive-open evidence (top activity/package/anchors), the
-PNG and its sha256.
+capture, two states declared in the same `MUST_DIFFER` pair/group sharing one
+sha256, or a stale/tampered capture file. There is no "at least N screens" rule.
+Each required state records captured/failed, its positive-open evidence (top
+activity/package/anchors), the PNG and its sha256.
+
+Identical image hashes are only a failure inside a declared `MUST_DIFFER` pair or
+group (e.g. a reorder grid vs its after-drop screen, or a tool's setup vs its
+result). An unchanged screen re-captured for two unrelated reasons is recorded as
+INFO in `report.json` and the step summary, never as a red leg.
 
 `report.json` also carries provenance (commit SHA, APK sha256 and the sha256 of
 `atlas.py`, every journey plugin and both workflow files), the mode, the number
-of adb calls, and the verdict reasons. The workflow uploads artifacts even on a
+of adb calls, the verdict reasons/INFO, and timing: the leg's wall minutes and
+`push_to_verdict_minutes` (from the pushed commit, or the dispatch/pipeline
+creation, to the written verdict). The workflow uploads artifacts even on a
 failed leg (`if: always()`).
 
 **Targeted correction rounds.** `ATLAS_JOURNEYS=j5,j34` (the `journeys` input on

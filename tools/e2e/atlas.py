@@ -224,6 +224,7 @@ CAPTURE_FAILURES = []
 REQUIRED_STATES = {}
 OPTIONAL_STATES = {}
 STATE_RESULTS = {}
+MUST_DIFFER = set()  # frozenset({name_a, name_b}) that must not have equal hashes
 COVERAGE = {"tools_total": len(TOOLS), "tools_visited": [], "tools_failed": []}
 N = 0
 DIALOGS = 0
@@ -239,6 +240,8 @@ DENSITY = 1.0
 WIDTH = 1080
 HEIGHT = 2400
 STARTED = time.monotonic()
+STARTED_WALL = time.time()
+PUSH_AT_RAW = os.environ.get("ATLAS_PUSH_AT", "").strip()
 
 
 # ---------------------------------------------------------------- pure helpers
@@ -650,6 +653,21 @@ def sha256_file(path):
     return digest.hexdigest()
 
 
+def iso_utc(timestamp):
+    return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(timestamp))
+
+
+def parse_timestamp(text):
+    """Epoch seconds for an ISO-8601 'Z' timestamp, else None."""
+    if not text:
+        return None
+    try:
+        from datetime import datetime
+        return datetime.fromisoformat(str(text).replace("Z", "+00:00")).timestamp()
+    except ValueError:
+        return None
+
+
 def declare_state(name, optional=False, legs=None, modes=("full",), activity=None,
                   root=None, text=None, package=None, tool=None,
                   system_picker=False, fallback_sheet=False):
@@ -734,6 +752,39 @@ def build_provenance():
             "apk_sha256": apk_sha, "files": files}
 
 
+def frame_audit(report):
+    """(must-differ failures, identical-frame INFO) for captured required states.
+
+    Identical images are only a failure inside a declared must_differ pair/group;
+    an unchanged screen captured for two unrelated reasons is INFO.
+    """
+    required = report.get("required") or {}
+    declared = required.get("declared", [])
+    results = {rec["name"]: rec for rec in required.get("results", [])}
+    names = [decl["name"] for decl in declared
+             if decl["name"] in results
+             and results[decl["name"]].get("status") == "captured"]
+    must = {frozenset(pair) for pair in required.get("must_differ", [])}
+    failures, infos = [], []
+    for index, first in enumerate(names):
+        for second in names[index + 1:]:
+            left, right = results[first], results[second]
+            if not left.get("sha256") or left["sha256"] != right.get("sha256"):
+                continue
+            if frozenset((first, second)) in must:
+                failures.append("must differ but identical: %s and %s share sha256"
+                                % (first, second))
+            elif len(infos) < 20:
+                infos.append("identical frame (undeclared, INFO): %s and %s"
+                             % (first, second))
+    return failures, infos
+
+
+def report_infos(report):
+    """INFO-only observations (do not fail the leg)."""
+    return frame_audit(report)[1]
+
+
 def report_failures(report, leg=None, mode=None, expected_commit=None,
                     expected_dp_width=0.0, out_dir=None, check_files=True):
     """Every reason this leg report is not a pass (pure; negative-testable)."""
@@ -777,21 +828,7 @@ def report_failures(report, leg=None, mode=None, expected_commit=None,
     if expected_dp_width and abs(report.get("dp_width", 0.0) - expected_dp_width) > 1.0:
         reasons.append("wrong width: %.1f dp, expected %.0f ±1"
                        % (report.get("dp_width", 0.0), expected_dp_width))
-    seen = {}
-    for decl in declared:
-        rec = results.get(decl["name"])
-        if not rec or not rec.get("sha256"):
-            continue
-        # The app's generic document picker is legitimately pixel-identical for
-        # different tools; it is a different activity instance (the window line
-        # carries its task id). A frame reused for two labels from the SAME
-        # instance is the duplicate this guard must catch.
-        key = (rec["sha256"], rec.get("window") or "")
-        if key in seen and seen[key] != decl["name"]:
-            reasons.append("duplicate frame: %s and %s share sha256 and top activity"
-                           % (seen[key], decl["name"]))
-        else:
-            seen.setdefault(key, decl["name"])
+    reasons.extend(frame_audit(report)[0])
     provenance = report.get("provenance") or {}
     commit = provenance.get("commit") or ""
     if expected_commit and commit != expected_commit:
@@ -1420,7 +1457,7 @@ def capture(area, slug, path, note=None, tool_id=None, state=None):
         decl = REQUIRED_STATES.get(state) or OPTIONAL_STATES.get(state)
         if decl is None:
             raise KeyError("state %r was not declared" % state)
-        matched, detail = state_matches(decl, window, root)
+        matched, detail, _gate = state_matches(decl, window, root)
         if verdict["failure"] is not None:
             matched = False
             detail = verdict["failure"]["detail"]
@@ -2334,6 +2371,17 @@ def register_journey_states(plugins):
                     raise KeyError("journey %s declares unknown state keys %s"
                                    % (name, sorted(unknown)))
                 declare_state(**data)
+        for group in getattr(module, "MUST_DIFFER", []):
+            names = tuple(group)
+            if len(names) < 2:
+                raise KeyError("journey %s must_differ needs a pair or group" % name)
+            for state in names:
+                if state not in REQUIRED_STATES and state not in OPTIONAL_STATES:
+                    raise KeyError("journey %s must_differ names undeclared state %r"
+                                   % (name, state))
+            for first in range(len(names)):
+                for second in range(first + 1, len(names)):
+                    MUST_DIFFER.add(frozenset((names[first], names[second])))
 
 
 def walk_journeys(plugins):
@@ -2392,6 +2440,16 @@ def write_outputs():
                         for k, v in s["flags"].items() if v}}
              for s in sorted(SCREENS, key=lambda s: -s["score"])[:10]]
     capture_verdict = "FAIL" if CAPTURE_FAILURES else "PASS"
+    verdict_wall = time.time()
+    push_at = parse_timestamp(PUSH_AT_RAW)
+    timing = {
+        "push_at": PUSH_AT_RAW or None,
+        "leg_started_at": iso_utc(STARTED_WALL),
+        "verdict_at": iso_utc(verdict_wall),
+        "leg_minutes": round((verdict_wall - STARTED_WALL) / 60, 1),
+        "push_to_verdict_minutes": (round((verdict_wall - push_at) / 60, 1)
+                                    if push_at is not None else None),
+    }
     declared = [decl for decl in REQUIRED_STATES.values()
                 if state_decl_applies(decl, LEG, MODE)]
     results = [STATE_RESULTS[decl["name"]] for decl in declared
@@ -2408,6 +2466,7 @@ def write_outputs():
         "dp_width": round(dp_width(WIDTH, DENSITY), 1),
         "expected_dp_width": EXPECT_DP_WIDTH or None,
         "elapsed_minutes": round((time.monotonic() - STARTED) / 60, 1),
+        "timing": timing,
         "mode": {"name": MODE, "journeys": list(JOURNEY_FILTER),
                  "merge_evidence": MODE == "full"},
         "provenance": build_provenance(),
@@ -2417,6 +2476,8 @@ def write_outputs():
         "anrs": [{k: v for k, v in item.items() if k != "_t"} for item in ANRS],
         "crashes": CRASHES,
         "required": {"declared": declared, "results": results,
+                     "must_differ": sorted((sorted(pair) for pair in MUST_DIFFER),
+                                           key=lambda pair: pair),
                      "missing": [d["name"] for d in declared
                                  if d["name"] not in STATE_RESULTS],
                      "failed": [r["name"] for r in results
@@ -2436,7 +2497,9 @@ def write_outputs():
         report, leg=LEG, mode=MODE,
         expected_commit=os.environ.get("GITHUB_SHA") or None,
         expected_dp_width=EXPECT_DP_WIDTH, out_dir=OUT)
-    verdict = {"status": "PASS" if not reasons else "FAIL", "reasons": reasons}
+    infos = report_infos(report)
+    verdict = {"status": "PASS" if not reasons else "FAIL",
+               "reasons": reasons, "infos": infos}
     report["verdict"] = verdict
     (OUT / "report.json").write_text(json.dumps(report, indent=2, ensure_ascii=False),
                                      encoding="utf-8")
@@ -2476,7 +2539,13 @@ def write_outputs():
            "<h2>Verdict reasons (%d)</h2><ul>" % len(reasons)]
     for reason in reasons:
         doc.append("<li class='failure'>%s</li>" % html.escape(reason))
-    doc.append("</ul><h2>Required states (%d/%d)</h2><table>"
+    doc.append("</ul>")
+    if infos:
+        doc.append("<h2>INFO (identical frames outside a must_differ)</h2><ul>")
+        for info in infos:
+            doc.append("<li>%s</li>" % html.escape(info))
+        doc.append("</ul>")
+    doc.append("<h2>Required states (%d/%d)</h2><table>"
                "<tr><th>state</th><th>status</th><th>evidence</th></tr>"
                % (len(results), len(declared)))
     for rec in results:
@@ -2549,19 +2618,26 @@ def write_outputs():
             handle.write("\n### Atlas %s (%s)\n\n- screens: %d\n- secure (by design): %d\n"
                          "- leg verdict: %s (%d reasons, %d required states, %d missing)\n"
                          "- mode: %s%s (merge evidence: %s)\n"
+                         "- timing: leg %.1f min; push-to-verdict %s\n"
                          "- flags: %s\n- width: %.1f dp (%dx%d at %.2f)\n"
                          "- tools reached: %d/%d%s\n- navigation errors: %d\n"
-                         "- adb calls: %d\n- ANRs (recovered): %d\n- crashes: %d\n" % (
+                         "- adb calls: %d\n- ANRs (recovered): %d\n- crashes: %d\n"
+                         "- INFO: %s\n" % (
                              LEG, API, len(SCREENS), report["totals"]["secure"],
                              verdict["status"], len(reasons), len(declared),
                              len(report["required"]["missing"]),
                              MODE, ("" if not JOURNEY_FILTER else " " + ",".join(JOURNEY_FILTER)),
-                             "yes" if MODE == "full" else "no", by_flag,
+                             "yes" if MODE == "full" else "no",
+                             timing["leg_minutes"],
+                             ("%.1f min" % timing["push_to_verdict_minutes"]
+                              if timing["push_to_verdict_minutes"] is not None else "n/a"),
+                             by_flag,
                              report["dp_width"], WIDTH, HEIGHT, DENSITY,
                              len(COVERAGE["tools_visited"]), COVERAGE["tools_total"],
                              ("" if not COVERAGE["tools_failed"] else
                               " (failed: %s)" % "; ".join(COVERAGE["tools_failed"])),
-                             len(ERRORS), ADB_CALLS, len(ANRS), len(CRASHES)))
+                             len(ERRORS), ADB_CALLS, len(ANRS), len(CRASHES),
+                             ("; ".join(verdict["infos"]) if verdict["infos"] else "none")))
             for reason in reasons[:20]:
                 handle.write("- FAIL: %s\n" % reason)
     print(json.dumps({"screens": len(SCREENS), "by_flag": by_flag,

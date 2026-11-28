@@ -26,6 +26,13 @@ OPTIONAL = [
     {"name": "j2-compress-options", "activity": "ToolSetupActivity"},
 ]
 
+# These states must look different. Identical image hashes for a declared pair
+# (or any two members of a group) fail the leg; identical undeclared frames are
+# only INFO. Use it for e.g. before/after screens, not for look-alike pickers.
+MUST_DIFFER = [
+    ("j2-compress-setup", "j2-result"),
+]
+
 
 def walk(ctx):
     def first_screen():
@@ -46,6 +53,8 @@ def walk(ctx):
   root anchor id, text, package and/or the positive tool gate (`"tool": "id"`).
   A captured state records the evidence, the PNG and its sha256; a missing or
   failed one fails the leg.
+- `MUST_DIFFER` pairs/groups declare screens that have to look different; an
+  identical hash inside one fails the leg. Every other identical frame is INFO.
 - `walk(ctx)` runs once per leg. `ctx.step(...)` catches a failure, records it in
   `report.json`'s `navigation_errors` and recovers the app; `ctx.deadline_reached()`
   is true after `ATLAS_MAX_MINUTES`.

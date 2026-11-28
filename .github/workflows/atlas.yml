@@ -164,6 +164,9 @@ jobs:
           LEG_TEARDOWN: ${{ matrix.teardown }}
           EXPECT_DP_WIDTH: ${{ matrix.dp_width }}
           ATLAS_JOURNEYS: ${{ inputs.journeys }}
+          # Wall-clock start for push-to-verdict timing (commit time on a push,
+          # repository push time for a manual dispatch).
+          ATLAS_PUSH_AT: ${{ github.event.head_commit.timestamp || github.event.repository.pushed_at }}
           ATLAS_MAX_MINUTES: "45"
           APK: ${{ github.workspace }}/test-apk/app-debug.apk
           OUT: ${{ github.workspace }}/artifacts/${{ matrix.leg }}

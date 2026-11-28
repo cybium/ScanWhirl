@@ -19,6 +19,11 @@ OPTIONAL = [
      "root": "swSheetPrimary"},
 ]
 
+# These states are declared to look different: identical image hashes are a FAIL.
+MUST_DIFFER = [
+    ("create-sheet", "create-photo-picker"),
+]
+
 
 def walk(ctx):
     def sheet():

@@ -530,7 +530,7 @@ class LegVerdictTest(unittest.TestCase):
     SHA_B = "b" * 40
 
     def report(self, tmp, results=None, failures=None, errors=None, leg="light",
-               dp_width=411.4, hindi_ratio=0.0, commit=None):
+               dp_width=411.4, hindi_ratio=0.0, commit=None, must_differ=None):
         png = Path(tmp) / "010-fixture.png"
         png.write_bytes(b"fictional frame")
         digest = atlas.sha256_file(png)
@@ -551,7 +551,8 @@ class LegVerdictTest(unittest.TestCase):
             "provenance": {"commit": commit or self.SHA_A,
                            "apk_sha256": "e" * 64,
                            "files": {"tools/e2e/atlas.py": "f" * 64}},
-            "required": {"declared": declared, "results": results},
+            "required": {"declared": declared, "results": results,
+                         "must_differ": must_differ or []},
             "capture": {"failures": failures or []},
             "navigation_errors": errors or [],
         }
@@ -603,25 +604,34 @@ class LegVerdictTest(unittest.TestCase):
             self.assertTrue(any("is missing" in reason
                                 for reason in self.reasons(report, tmp)))
 
-    def test_duplicate_frame_under_two_labels_fails(self):
+    def test_must_differ_pair_with_identical_hash_fails(self):
+        # Negative control: a declared must_differ pair (e.g. grid vs after-drop)
+        # that shows the same frame is a failed state, not an "unchanged screen".
         with tempfile.TemporaryDirectory() as tmp:
-            report = self.report(tmp)
+            report = self.report(tmp, must_differ=[["fixture-imported",
+                                                    "core-tab-tools"]])
             first, second = report["required"]["results"]
             second["sha256"] = first["sha256"]
-            second["window"] = first.get("window", "")
-            reasons = self.reasons(report, tmp)
-            self.assertTrue(any("duplicate frame" in reason for reason in reasons))
+            reasons = self.reasons(report, tmp, check_files=False)
+            self.assertTrue(any("must differ but identical" in reason
+                                for reason in reasons))
 
-    def test_look_alike_pickers_are_not_duplicates(self):
-        # Different tool pickers are pixel-identical but different activity
-        # instances; failing them would make a correct atlas permanently red.
+    def test_undeclared_identical_pair_passes_with_info(self):
+        # Positive control: an unchanged Library frame re-captured for another
+        # reason is INFO, never a red leg.
         with tempfile.TemporaryDirectory() as tmp:
             report = self.report(tmp)
             first, second = report["required"]["results"]
             second["sha256"] = first["sha256"]
-            second["window"] = "topResumedActivity=ActivityRecord{x u0 pkg/.ShellActivityCyan t99}"
-            self.assertFalse(any("duplicate frame" in reason
-                                 for reason in self.reasons(report, tmp)))
+            self.assertEqual(self.reasons(report, tmp, check_files=False), [])
+            infos = atlas.report_infos(report)
+            self.assertTrue(any("undeclared" in info for info in infos))
+
+    def test_shipped_journey_declares_its_must_differ_pair(self):
+        plugins, _failures = atlas.discover_journeys()
+        atlas.register_journey_states(plugins)
+        names = {frozenset(pair) for pair in atlas.MUST_DIFFER}
+        self.assertIn(frozenset(("create-sheet", "create-photo-picker")), names)
 
     def test_wrong_hindi_fails_the_leg(self):
         with tempfile.TemporaryDirectory() as tmp:
