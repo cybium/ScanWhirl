@@ -514,6 +514,44 @@ class TestShardVerdict(Base):
         self.assertTrue(os.path.isfile(
             os.path.join(self.merged, "w5e-renders", "home.png")))
 
+    # --- the always-step CLI (tools/ci/merge_evidence.py) ---------------------
+    def test_merge_evidence_cli_writes_problems_and_merges_test_results_on_red(self):
+        import merge_evidence as me
+        shutil.rmtree(os.path.join(self.results, "3"))          # a preflight failure
+        self.write_render(0, "w5d-renders/about.png", b"AAA")   # gate-result evidence
+        code = me.main(["--results-dir", self.results, "--dest", self.evidence_dir,
+                        "--problems", self.evidence_problems, "--shards", str(TOTAL),
+                        "--test-results", self.merged])
+        self.assertEqual(code, 0)
+        self.assertTrue(os.path.isfile(os.path.join(self.evidence_dir, "w5d-renders", "about.png")))
+        self.assertTrue(os.path.isfile(os.path.join(self.merged, "TEST-com.x.AAlphaTest.xml")))
+        ok, lines = self.verdict()
+        self.assertFalse(ok)
+        self.assertTrue(lines[-1].startswith("GATE FAIL"), lines[-1])
+
+    def test_merge_evidence_cli_failure_is_written_to_the_problems_file(self):
+        import merge_evidence as me
+        blocker = os.path.join(self.root, "dest-is-a-file")
+        with open(blocker, "w") as fh:
+            fh.write("x")
+        code = me.main(["--results-dir", self.results, "--dest", blocker,
+                        "--problems", self.evidence_problems, "--shards", str(TOTAL),
+                        "--test-results", ""])
+        self.assertEqual(code, 0, "a merge failure must not crash the step")
+        problems = open(self.evidence_problems, encoding="utf-8").read()
+        self.assertIn("evidence merge failed", problems)
+
+    def test_merge_evidence_cli_requires_the_matrix_size(self):
+        import merge_evidence as me
+        saved = os.environ.pop("SHARD_TOTAL", None)
+        try:
+            code = me.main(["--results-dir", self.results, "--dest", self.evidence_dir,
+                            "--problems", self.evidence_problems, "--test-results", ""])
+        finally:
+            if saved is not None:
+                os.environ["SHARD_TOTAL"] = saved
+        self.assertEqual(code, 2, "no hardcoded shard count: SHARD_TOTAL/--shards is required")
+
     def test_main_binds_ref_and_fails_on_a_filter_on_a_full_ref(self):
         # main() reads SHARD_FILTERED/GATE_REF itself: a filter file on a full ref must be GATE FAIL
         import contextlib

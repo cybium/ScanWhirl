@@ -32,6 +32,12 @@ concurrency:
 permissions:
   contents: read
 
+env:
+  # The shard count lives here, in one place, and must equal the tests matrix length below.
+  # tools/ci/merge_evidence.py and tools/ci/shard_verdict.py read SHARD_TOTAL; there is no
+  # hardcoded count in the scripts.
+  SHARD_TOTAL: "4"
+
 jobs:
   tests:
     # One shard of the suite. SHARD_INDEX is 0-based; shard.init.gradle excludes every sole
@@ -67,11 +73,10 @@ jobs:
       - name: Prefetch Robolectric android-all jars (retry)
         run: bash tools/ci/prefetch_robolectric.sh
 
-      - name: Unit tests (shard ${{ matrix.shard }}/4)
+      - name: Unit tests (shard ${{ matrix.shard }}/${{ env.SHARD_TOTAL }})
         id: tests
         continue-on-error: true
         env:
-          SHARD_TOTAL: "4"
           SHARD_INDEX: ${{ matrix.shard }}
         run: bash tools/ci/run_shard_tests.sh
 
@@ -220,11 +225,12 @@ jobs:
 
       - name: Merge render evidence
         if: always()
-        # Runs BEFORE the verdict and even when a shard is missing, so the W5d/RenderMatrix renders
-        # are in the gate-result artifact on RED runs too. Collisions go to evidence-problems.txt,
-        # which the verdict turns into GATE FAIL.
-        continue-on-error: true
-        run: python3 tools/ci/merge_evidence.py --results-dir shards --dest gate-result --problems evidence-problems.txt
+        # Runs BEFORE the verdict and even when a shard is missing: the W5d/RenderMatrix renders, the
+        # JUnit XMLs and the W5e renders all land in the gate-result artifact on RED runs too.
+        # A collision, symlink or merge error is written to evidence-problems.txt and the verdict
+        # turns every line into GATE FAIL - the step itself must not block the verdict, and it must
+        # not swallow a failure either.
+        run: python3 tools/ci/merge_evidence.py --results-dir shards --dest gate-result --problems evidence-problems.txt --shards "$SHARD_TOTAL"
 
       - name: Verdict self-test (control cases)
         run: |
@@ -239,7 +245,6 @@ jobs:
         # lint is required - a successful lint step WITH its report. "|| true": this step only writes
         # gate-result.txt; the Verdict step decides.
         env:
-          SHARD_TOTAL: "4"
           SHARD_RESULTS_DIR: shards
           SHARD_MAP: tools/ci/shard-map.txt
           # Targeted mode is bound to the ref, not to the presence of a file: only a ci/<lane>-t run
@@ -254,7 +259,7 @@ jobs:
           MIN_FULL_TESTS: "3800"
         run: |
           n=$(ls -1d shards/*/ 2>/dev/null | wc -l)
-          [ "$n" = "4" ] || { echo "expected exactly 4 shard result sets, found $n"; exit 1; }
+          [ "$n" = "$SHARD_TOTAL" ] || { echo "expected exactly $SHARD_TOTAL shard result sets, found $n"; exit 1; }
           cp -r lint-result/app . 2>/dev/null || true
           LINT_OUTCOME=$(cat lint-result/lint-status.txt 2>/dev/null || echo missing)
           PRIVACY_OUTCOME=$(cat privacy-result/privacy-status.txt 2>/dev/null || echo missing)

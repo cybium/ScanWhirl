@@ -5,16 +5,20 @@ The resolve step (`:app:ciResolveTestDeps`) runs before any test exists, so retr
 mask a test outcome. But it must not retry a real error either: a compilation or configuration
 failure is deterministic, and four attempts of a broken build only waste ten minutes.
 
-Retry ONLY when this attempt's own output shows a *dependency-resolution* failure that is a network
-problem:
-  * a resolution line - `Could not resolve all files for configuration`, `Could not GET` or
-    `Could not download` - with 429 / Too Many Requests / an HTTP 5xx / a timeout / a connection
-    error on that line or within the next four lines (Gradle prints the status on a following line);
-and NOT when the output shows a compile/script/configuration error (`e: file://`, `error:`,
-`Unresolved reference:`, `Compilation failed`, `Could not compile`, `Script compilation error`,
-`*compile*FAILED`, `A problem occurred evaluating|configuring`, `Could not create task`,
-`Cannot add task`). A bare "429" in a source line or a message such as "(port 429 in use)" is not
-resolution evidence.
+Order of the decision:
+  1. a *compile/script* error (`e: file://`, `error:`, `Unresolved reference:`, `Compilation failed`,
+     `Could not compile`, `Script compilation error`, `*compile*FAILED`) is never retried - not even
+     when a source line happens to mention a resolution URL;
+  2. a dependency-resolution line (`Could not resolve all files for configuration`, `Could not GET`,
+     `Could not download`) with a throttle (HTTP 429 / "Too Many Requests"), an HTTP 5xx, a timeout
+     or a connection error in its five-line block IS retried. This is checked BEFORE the
+     configuration wrapper, because Gradle reports a plugin/classpath 429 as
+     `A problem occurred configuring ... > Could not resolve all files for configuration ':classpath'`;
+  3. any other configuration failure (`A problem occurred evaluating|configuring`,
+     `Could not create task`, `Cannot add task`) is not retried.
+
+A bare "429" in a source line, a version path such as `/1.429/`, or a message like "(port 429 in
+use)" is not resolution evidence.
 
 Usage: python3 tools/ci/resolve_retry.py --log /tmp/resolve.log
 Exit 0 = retry, 1 = do not retry. Prints the reason.
@@ -24,7 +28,7 @@ import os
 import re
 import sys
 
-COMPILE = [
+HARD_COMPILE = [
     re.compile(r"^e: file://", re.M),
     re.compile(r"^e: ", re.M),
     re.compile(r"^error:", re.M),
@@ -34,6 +38,8 @@ COMPILE = [
     re.compile(r"Could not compile\b", re.I),
     re.compile(r"\bcompile\w*\s+FAILED\b", re.I),
     re.compile(r"Script compilation error", re.I),
+]
+CONFIG = [
     re.compile(r"A problem occurred (?:evaluating|configuring)", re.I),
     re.compile(r"Could not (?:create task|determine the dependencies)", re.I),
     re.compile(r"Cannot (?:add|create) task", re.I),
@@ -44,20 +50,28 @@ RESOLUTION = [
     re.compile(r"Could not download\b", re.I),
 ]
 NETWORK = re.compile(
-    r"\b429\b|Too Many Requests|\b(?:status code|HTTP)\s*5\d\d\b|"
+    r"\b(?:status code|HTTP)\s*429\b|429 from server|Too Many Requests|"
+    r"\b(?:status code|HTTP)\s*5\d\d\b|"
     r"timed out|Read timed out|connect timed out|Connection (?:reset|refused)|Unknown ?[Hh]ost",
     re.I,
 )
+
+
+def _first(patterns, text):
+    for pattern in patterns:
+        hit = pattern.search(text)
+        if hit:
+            return hit
+    return None
 
 
 def decide(output):
     """(retry: bool, reason: str)."""
     if not output.strip():
         return False, "no output from the resolution step"
-    for pattern in COMPILE:
-        hit = pattern.search(output)
-        if hit:
-            return False, "compile/script/configuration error, not a network problem: " + hit.group(0).strip()[:120]
+    hit = _first(HARD_COMPILE, output)
+    if hit:
+        return False, "compile/script error, not a network problem: " + hit.group(0).strip()[:120]
     lines = output.splitlines()
     for i, line in enumerate(lines):
         if not any(p.search(line) for p in RESOLUTION):
@@ -66,6 +80,9 @@ def decide(output):
         hit = NETWORK.search(window)
         if hit:
             return True, "dependency resolution was throttled: " + line.strip()[:140]
+    hit = _first(CONFIG, output)
+    if hit:
+        return False, "configuration error, not a network problem: " + hit.group(0).strip()[:120]
     return False, "no dependency-resolution network failure in the output"
 
 

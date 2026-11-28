@@ -421,6 +421,19 @@ def merge_evidence(shard_dirs, dest_dir=EVIDENCE_DIR):
     return problems, len(owners)
 
 
+def merge_test_results(merged_dir, shard_dirs):
+    """merge_into() that returns merge problems instead of raising, for the always-step.
+
+    On a red run the XMLs/W5e renders must still reach the artifact, so the always-step calls this;
+    the verdict then re-merges (and does raise on a duplicate XML, as before).
+    """
+    try:
+        copied, problems = merge_into(merged_dir, shard_dirs)
+        return copied, problems
+    except (ValueError, OSError) as exc:
+        return 0, ["test-results merge failed: %s" % exc]
+
+
 def _gate_via_cli(env, merged_dir, lint_report, xml_paths):
     """Run the unchanged gate_verdict.py exactly as gate.yml does (same env, same globs)."""
     proc = subprocess.run([sys.executable, os.path.join("tools", "ci", "gate_verdict.py"), "test"],
