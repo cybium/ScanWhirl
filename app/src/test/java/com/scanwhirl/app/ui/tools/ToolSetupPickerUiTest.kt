@@ -256,8 +256,10 @@ class ToolSetupPickerUiTest {
                     sizes.size == 4 && sizes.all { it.contains("B") }
                 })
                 assertEquals(
-                    "the custom size field kept its wording",
-                    app.getString(R.string.tools_pick_custom_size),
+                    // J2: the long shared hint clipped at font 2.0; the field shows the short
+                    // example instead (the "Custom" label and KB/MB row carry the rest).
+                    "the custom size field keeps a short example hint",
+                    app.getString(R.string.ux130_l3_compress_custom_hint),
                     activity.findViewById<EditText>(R.id.toolSetupTarget).hint.toString()
                 )
             }
