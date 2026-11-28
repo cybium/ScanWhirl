@@ -3,6 +3,7 @@ package com.scanwhirl.app.ui.tools
 import android.app.Activity
 import android.content.Context
 import android.content.Intent
+import android.graphics.Bitmap
 import android.graphics.Color
 import android.graphics.Typeface
 import android.os.Bundle
@@ -1297,27 +1298,56 @@ class ToolSetupActivity : BaseActivity() {
             }
             compressEstimateSamplePagesForTest = samples.size
             if (samples.isEmpty()) return@launch
-            // Balanced is the default and most useful number, so it is computed first.
-            for (index in listOf(1, 2, 3, 0)) {
-                val (quality, maxDim) = compressLevels()[index]
-                val estimate = withContext(Dispatchers.IO) {
-                    runCatching {
-                        val average = samples.map {
-                            compressEstimateRecompressionsForTest++
-                            ImageTools.recompressJpeg(it, quality, maxDim).size.toLong()
-                        }.average()
-                        // CP1: the same "about" estimate and measured PDF overhead as CompressFlow.
-                        SizeUnits.estimateJpegPages(average, doc.pageCount, doc.pageFiles.size)
-                    }.getOrNull()
-                } ?: continue
-                if (selected.firstOrNull() != doc.id) return@launch
-                val current = compressEstimates?.toMutableList() ?: MutableList<Long?>(4) { null }
-                current[index] = estimate
-                compressEstimates = current
-                updateEstimateLines()
-                compressEstimateObserverForTest?.invoke(
-                    index, estimate, (System.nanoTime() - started) / 1_000_000
-                )
+            // Decode the one sample ONCE and reuse it for all four encodings. The old path
+            // decoded the same page four times (twice over two pages); this is the avoidable
+            // cold work behind the device's 12 s first open.
+            val base = withContext(Dispatchers.IO) {
+                runCatching {
+                    ImageTools.decodeSampled(samples.first(), ESTIMATE_SAMPLE_DIM)
+                }.getOrNull()
+            } ?: return@launch
+            try {
+                // Balanced is the default and most useful number, so it is computed first.
+                for (index in listOf(1, 2, 3, 0)) {
+                    val (quality, maxDim) = compressLevels()[index]
+                    val estimate = withContext(Dispatchers.IO) {
+                        runCatching {
+                            val target = if (maxDim != null &&
+                                (base.width > maxDim || base.height > maxDim)
+                            ) {
+                                val scale = maxDim.toFloat() / maxOf(base.width, base.height)
+                                Bitmap.createScaledBitmap(
+                                    base,
+                                    (base.width * scale).toInt().coerceAtLeast(1),
+                                    (base.height * scale).toInt().coerceAtLeast(1),
+                                    true
+                                )
+                            } else {
+                                base
+                            }
+                            try {
+                                compressEstimateRecompressionsForTest++
+                                val bytes = ImageTools.encodeJpeg(target, quality)
+                                // CP1: the same "about" estimate and PDF overhead as CompressFlow.
+                                SizeUnits.estimateJpegPages(
+                                    bytes.size.toDouble(), doc.pageCount, doc.pageFiles.size
+                                )
+                            } finally {
+                                if (target !== base) target.recycle()
+                            }
+                        }.getOrNull()
+                    } ?: continue
+                    if (selected.firstOrNull() != doc.id) return@launch
+                    val current = compressEstimates?.toMutableList() ?: MutableList<Long?>(4) { null }
+                    current[index] = estimate
+                    compressEstimates = current
+                    updateEstimateLines()
+                    compressEstimateObserverForTest?.invoke(
+                        index, estimate, (System.nanoTime() - started) / 1_000_000
+                    )
+                }
+            } finally {
+                base.recycle()
             }
         }
     }
@@ -2255,6 +2285,8 @@ class ToolSetupActivity : BaseActivity() {
         internal var compressEstimateRecompressionsForTest: Int = 0
         /** Material's disabled alpha: a disabled button at full alpha still looks tappable. */
         private const val DISABLED_ALPHA = 0.38f
+        /** J2: the one estimate sample is decoded at this bound, then scaled per level. */
+        private const val ESTIMATE_SAMPLE_DIM = 3000
 
         // H5-2: recreation state, so the screen keeps its document and typed values.
         private const val KEY_SELECTED = "com.scanwhirl.app.ui.tools.SELECTED"

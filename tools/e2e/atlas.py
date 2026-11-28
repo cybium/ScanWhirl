@@ -997,7 +997,8 @@ def walk_j2():
         time.sleep(1)
         capture("j2", "result-met", ["Tools", "Compress", "Result"],
                 "Measured before → after with Share as the dock primary")
-        tap({"text": "Done"}, timeout=3)
+        if not tap({"text": "Done"}, timeout=3):
+            back()
         wait_for({"rid": "swHomeSearch"}, timeout=12)
         return "met result captured"
 
@@ -1025,7 +1026,8 @@ def walk_j2():
             time.sleep(0.5)
             capture("j2", "result-missed-kept", ["Tools", "Compress", "Result", "Kept"],
                     "Kept copy: the Above chip still states the missed limit")
-        tap({"text": "Done"}, timeout=3)
+        if not tap({"text": "Done"}, timeout=3):
+            back()
         wait_for({"rid": "swHomeSearch"}, timeout=12)
         return "missed result captured"
 
@@ -1043,7 +1045,8 @@ def walk_j2():
         time.sleep(1)
         capture("j2", "result-no-gain", ["Tools", "Compress", "Result"],
                 "Already compact / no duplicate; depends on the measured source")
-        tap({"text": "Done"}, timeout=3)
+        if not tap({"text": "Done"}, timeout=3):
+            back()
         wait_for({"rid": "swHomeSearch"}, timeout=12)
         return "no-gain result captured"
 

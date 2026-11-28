@@ -502,7 +502,12 @@ class ToolResultActivity : BaseActivity() {
 
         val scroll = ScrollView(this)
         val column = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        scroll.addView(column)
+        // The result body must wrap its real content height. With the default MATCH_PARENT
+        // LayoutParams the ScrollView measured it to the viewport, so the library line and
+        // the actions below it were unreachable (the device S2 Adjust sliver).
+        scroll.addView(column, FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ))
         root.addView(scroll, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f
         ))
