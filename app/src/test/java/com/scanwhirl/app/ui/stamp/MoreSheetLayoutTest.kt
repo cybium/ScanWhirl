@@ -119,7 +119,7 @@ class MoreSheetLayoutTest {
     fun `review keeps its footer inside the window at 320 dp font 2`() {
         val (root, primary) = openReview(2f)
         val rect = android.graphics.Rect()
-        root.offsetDescendantRectToMyCoords(primary, rect)
+        (root as ViewGroup).offsetDescendantRectToMyCoords(primary, rect)
         assertTrue(
             "Save hidden copy is reachable (bottom ${rect.bottom} of ${root.height})",
             rect.bottom <= root.height
