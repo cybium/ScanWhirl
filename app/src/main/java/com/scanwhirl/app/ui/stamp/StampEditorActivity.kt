@@ -1319,7 +1319,10 @@ class StampEditorActivity : BaseActivity() {
         val preview = StampCanvasView(this).apply {
             tag = "review-page"
             isEnabled = false
-            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(300f))
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                minOf(dp(300f), (resources.displayMetrics.heightPixels * 0.30f).toInt())
+            )
         }
         val hidden = action(R.string.j34_hidden) { }
         hidden.tag = "review-hidden"
@@ -1344,8 +1347,19 @@ class StampEditorActivity : BaseActivity() {
         val prev = action(R.string.stamp_prev_page) { }
         val next = action(R.string.stamp_next_page) { }
         content.addView(prev); content.addView(next); content.addView(check)
+        // The review body must never push the footer off the window at 320 dp; it scrolls in a
+        // bounded viewport, which also leaves exactly one scrollable for the atlas and TalkBack.
+        val viewport = android.widget.ScrollView(this).apply {
+            isFillViewport = false
+            overScrollMode = View.OVER_SCROLL_IF_CONTENT_SCROLLS
+            addView(content, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                minOf(dp(520f), (resources.displayMetrics.heightPixels * 0.52f).toInt())
+            )
+        }
         val sheet = SwSheet.builder(this).setTitle(R.string.j34_check_title)
-            .setContent(content).setPrimary(R.string.j34_save_hidden).build()
+            .setContent(viewport).setPrimary(R.string.j34_save_hidden).build()
         sheet.keepOpenOnPrimary()
         reviewSaveButton = sheet.primaryButton
         sheet.setOnDismissListener { reviewSaveButton = null }

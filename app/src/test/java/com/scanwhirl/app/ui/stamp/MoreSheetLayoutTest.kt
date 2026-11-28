@@ -10,6 +10,7 @@ import androidx.test.core.app.ApplicationProvider
 import com.scanwhirl.app.R
 import com.scanwhirl.app.store.DocFixtures
 import com.scanwhirl.app.store.ScanRepository
+import com.scanwhirl.app.util.PageStamp
 import com.scanwhirl.app.util.ResetDialogShadowsRule
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -82,6 +83,50 @@ class MoreSheetLayoutTest {
         assertTrue(
             "content taller than the viewport is reachable",
             content.height > viewport.height - viewport.paddingTop - viewport.paddingBottom
+        )
+    }
+
+    private fun openReview(fontScale: Float): Pair<View, View> {
+        val res = app.resources
+        val config = Configuration(res.configuration)
+        config.fontScale = fontScale
+        res.updateConfiguration(config, res.displayMetrics)
+        res.displayMetrics.scaledDensity = res.displayMetrics.density * fontScale
+
+        val id = DocFixtures.saved(ScanRepository(app), app, pages = 3)
+        val activity = Robolectric.buildActivity(
+            StampEditorActivity::class.java,
+            StampEditorActivity.intent(app, id, StampEditorActivity.TOOL_REDACT)
+        ).setup().get()
+        activity.editor.add(PageStamp.Mark.Redact(PageStamp.Box(.1f, .1f, .4f, .2f)))
+        activity.refresh()
+        activity.openReview()
+        val dialog = ShadowDialog.getLatestDialog()!!
+        val root = dialog.window!!.decorView
+        val width = res.displayMetrics.widthPixels
+        val height = res.displayMetrics.heightPixels
+        root.measure(
+            View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.AT_MOST)
+        )
+        root.layout(0, 0, root.measuredWidth, root.measuredHeight)
+        val primary = J34TestFlow.all(root).first { it.id == R.id.swSheetPrimary }
+        return root to primary
+    }
+
+    /** Device finding: the review body overflowed 320 dp and hid its own Save button. */
+    @Test @Config(qualifiers = "w320dp-h568dp")
+    fun `review keeps its footer inside the window at 320 dp font 2`() {
+        val (root, primary) = openReview(2f)
+        val rect = android.graphics.Rect()
+        root.offsetDescendantRectToMyCoords(primary, rect)
+        assertTrue(
+            "Save hidden copy is reachable (bottom ${rect.bottom} of ${root.height})",
+            rect.bottom <= root.height
+        )
+        assertTrue(
+            "the review sheet fits the window",
+            root.height <= app.resources.displayMetrics.heightPixels
         )
     }
 

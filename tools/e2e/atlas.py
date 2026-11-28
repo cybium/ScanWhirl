@@ -899,18 +899,36 @@ def walk_results():
     recover("after shared result walk")
 
 
-def editor_scroll_to(want, backwards=False, attempts=6):
+def editor_scroll_to(want, backwards=False, attempts=8):
     """J34 additive: sheet controls can be above or below a 200% viewport."""
     for _ in range(attempts):
-        if tap(want, timeout=1):
-            return True
         root = hierarchy()
+        node = find(root, **want) if root is not None else None
+        if node is not None:
+            l, t, r, b = parse_bounds(node.get("bounds"))
+            if 0 <= (t + b) // 2 <= HEIGHT - 1 and 0 <= (l + r) // 2 <= WIDTH - 1:
+                if tap_node(root, node):
+                    return True
         containers = [n for n in root.iter("node")
                       if n.get("scrollable") == "true"] if root is not None else []
         if not containers:
             return False
-        node = max(containers, key=lambda n: rect_area(parse_bounds(n.get("bounds"))))
-        l, t, r, b = parse_bounds(node.get("bounds"))
+        # Prefer the scrollable that actually owns the target (an inner viewport can sit inside
+        # the sheet's own scroller); otherwise the largest viewport on screen.
+        def area(n):
+            return rect_area(parse_bounds(n.get("bounds")) or (0, 0, 0, 0))
+        if node is not None:
+            parents = parent_map(root)
+            chain = set()
+            cur = node
+            while cur is not None:
+                chain.add(id(cur))
+                cur = parents.get(cur)
+            own = [n for n in containers if id(n) in chain]
+            if own:
+                containers = own
+        scroller = max(containers, key=area)
+        l, t, r, b = parse_bounds(scroller.get("bounds"))
         x = (l + r) // 2
         a, z = t + (b-t)//4, b - (b-t)//4
         adb("shell", "input", "swipe", x, a if backwards else z,
