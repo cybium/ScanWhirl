@@ -6,6 +6,8 @@
 # the unchanged tools/ci/gate_verdict.py. Nothing here can pass without every shard's results.
 #
 # Free tier only: f1-standard-4 (4 vCPU / 16 GB), no paid features, cache + artifacts only.
+# NOTE: never use the shell builtin `exit` in a Semaphore command list — the wrapper reports the
+# job as failed even for `exit 0`; end a command list with a successful command instead.
 version: v1.0
 name: ScanWhirl sharded gate (benchmark)
 
@@ -36,6 +38,7 @@ blocks:
             - nproc
             - free -g
             - uname -a
+            - id
 
   - name: tests
     dependencies: []
@@ -47,23 +50,21 @@ blocks:
             - export SHARD_TOTAL=4
             - export SHARD_INDEX=$((SEMAPHORE_JOB_INDEX - 1))
             - echo "shard $SHARD_INDEX of $SHARD_TOTAL (job $SEMAPHORE_JOB_INDEX/$SEMAPHORE_JOB_COUNT)"
-            - export GRADLE_HIT=1; cache restore gradle-$(checksum gradle/libs.versions.toml) || export GRADLE_HIT=0
-            - export ROBO_HIT=1; cache restore robolectric-m2-$(checksum gradle/libs.versions.toml app/build.gradle.kts) || export ROBO_HIT=0
+            - export GRADLE_HIT=1; cache restore gradle-v1 || export GRADLE_HIT=0
+            - export ROBO_HIT=1; cache restore robolectric-m2-v1 || export ROBO_HIT=0
             - bash tools/ci/prefetch_robolectric.sh
-            - set +e
-            - bash tools/ci/run_shard_tests.sh
-            - CODE=$?
+            - CODE=0; bash tools/ci/run_shard_tests.sh || CODE=$?
+            - echo "shard $SHARD_INDEX test exit=$CODE"
             - echo "$([ $CODE -eq 0 ] && echo success || echo failure)" > shard-status.txt
             - test -f shard-classes.txt || echo failure > shard-status.txt
             - mkdir -p shard-$SHARD_INDEX/app/build/test-results
             - cp -r app/build/test-results/testDebugUnitTest shard-$SHARD_INDEX/app/build/test-results/ 2>/dev/null || true
             - cp shard-classes.txt shard-status.txt tests.log shard-$SHARD_INDEX/ 2>/dev/null || true
             - artifact push workflow shard-$SHARD_INDEX
-            - if [ "$SEMAPHORE_JOB_INDEX" = "1" ] && [ "$GRADLE_HIT" = "0" ]; then cache store gradle-$(checksum gradle/libs.versions.toml) $HOME/.gradle || true; fi
-            - if [ "$SEMAPHORE_JOB_INDEX" = "1" ] && [ "$ROBO_HIT" = "0" ]; then cache store robolectric-m2-$(checksum gradle/libs.versions.toml app/build.gradle.kts) $HOME/.m2/repository/org/robolectric || true; fi
+            - if [ "$SEMAPHORE_JOB_INDEX" = "1" ] && [ "$GRADLE_HIT" = "0" ]; then cache store gradle-v1 $HOME/.gradle || true; fi
+            - if [ "$SEMAPHORE_JOB_INDEX" = "1" ] && [ "$ROBO_HIT" = "0" ]; then cache store robolectric-m2-v1 $HOME/.m2/repository/org/robolectric || true; fi
             - if [ "$SEMAPHORE_JOB_INDEX" = "1" ] && [ "$SDK_HIT" = "0" ]; then cache store android-sdk-v1 $ANDROID_HOME || true; fi
-            - echo "shard $SHARD_INDEX finished with exit $CODE (the verdict job is the authority)"
-            - exit 0
+            - echo "shard $SHARD_INDEX finished (the verdict job is the authority)"
 
   - name: lint
     dependencies: []
@@ -71,16 +72,14 @@ blocks:
       jobs:
         - name: lint
           commands:
-            - set +e
-            - ./gradlew :app:lintDebug -PtestBuild --no-daemon -q > lint.log 2>&1
-            - CODE=$?
+            - CODE=0; ./gradlew :app:lintDebug -PtestBuild --no-daemon -q > lint.log 2>&1 || CODE=$?
             - tail -n 40 lint.log
+            - echo "lint exit=$CODE"
             - mkdir -p lint-result/app/build/reports
             - cp app/build/reports/lint-results-debug.txt lint-result/app/build/reports/ 2>/dev/null || true
             - echo "$([ $CODE -eq 0 ] && echo success || echo failure)" > lint-result/lint-status.txt
             - artifact push workflow lint-result
-            - echo "lint finished with exit $CODE (the verdict job is the authority)"
-            - exit 0
+            - echo "lint finished (the verdict job is the authority)"
 
   - name: privacy manifest
     dependencies: []
@@ -89,25 +88,27 @@ blocks:
         - name: privacy manifest
           commands:
             - mkdir -p privacy-result
-            - set +e
-            - ./gradlew :app:processReleaseManifest :app:generateReleaseBuildConfig -PciUnsignedRelease --no-daemon --stacktrace > manifest-gate-build.log 2>&1
-            - BUILD=$?
+            - BUILD=0; ./gradlew :app:processReleaseManifest :app:generateReleaseBuildConfig -PciUnsignedRelease --no-daemon --stacktrace > manifest-gate-build.log 2>&1 || BUILD=$?
+            - if [ "$BUILD" -ne 0 ]; then tail -n 80 manifest-gate-build.log; fi
             - |
-              if [ $BUILD -ne 0 ]; then
-                tail -n 80 manifest-gate-build.log; echo failure > privacy-result/privacy-status.txt; artifact push workflow privacy-result; exit 1
+              CHECK=1
+              if [ "$BUILD" -eq 0 ]; then
+                MANIFEST=$(find app/build/intermediates -type f -path '*release*processReleaseManifest*AndroidManifest.xml' | head -n1)
+                BUILDCONFIG=$(find app/build/generated -type f -path '*release*com/scanwhirl/app/BuildConfig.java' | head -n1)
+                if [ -n "$MANIFEST" ] && [ -n "$BUILDCONFIG" ]; then
+                  python3 tools/release/check_release_manifest.py "$MANIFEST" --build-config "$BUILDCONFIG" && CHECK=0
+                else
+                  echo "merged release manifest or BuildConfig missing"
+                fi
               fi
-              MANIFEST=$(find app/build/intermediates -type f -path '*release*processReleaseManifest*AndroidManifest.xml' | head -n1)
-              BUILDCONFIG=$(find app/build/generated -type f -path '*release*com/scanwhirl/app/BuildConfig.java' | head -n1)
-              if [ -z "$MANIFEST" ] || [ -z "$BUILDCONFIG" ]; then
-                echo "merged release manifest or BuildConfig missing"; echo failure > privacy-result/privacy-status.txt; artifact push workflow privacy-result; exit 1
-              fi
-              python3 tools/release/check_release_manifest.py "$MANIFEST" --build-config "$BUILDCONFIG"
-              CHECK=$?
-              python3 -m unittest tools.release.tests.test_release -v
-              UNIT=$?
-              echo "$([ $CHECK -eq 0 ] && [ $UNIT -eq 0 ] && echo success || echo failure)" > privacy-result/privacy-status.txt
-              artifact push workflow privacy-result
-              exit $([ $CHECK -eq 0 ] && [ $UNIT -eq 0 ] && echo 0 || echo 1)
+              echo "manifest check exit code: $CHECK"
+            - |
+              UNIT=1
+              if [ "$CHECK" -eq 0 ]; then python3 -m unittest tools.release.tests.test_release -v && UNIT=0; fi
+              echo "$([ "$BUILD" -eq 0 ] && [ "$CHECK" -eq 0 ] && [ "$UNIT" -eq 0 ] && echo success || echo failure)" > privacy-result/privacy-status.txt
+              echo "privacy outcome: $(cat privacy-result/privacy-status.txt)"
+            - artifact push workflow privacy-result
+            - 'test "$BUILD" -eq 0 && test "$CHECK" -eq 0 && test "$UNIT" -eq 0'
 
   - name: verdict
     dependencies: [tests, lint, privacy manifest]
