@@ -393,7 +393,7 @@ object UiInvariants {
         while (p != null) {
             // An ancestor that lets children draw outside its bounds (the lifted Scan disc at
             // 200 %) does not clip; a ScrollView (default) does.
-            if (p.clipChildren) rect.intersect(rectIn(root, p))
+            if ((p as? ViewGroup)?.clipChildren != false) rect.intersect(rectIn(root, p))
             if (p === root) break
             p = p.parent as? View
         }
