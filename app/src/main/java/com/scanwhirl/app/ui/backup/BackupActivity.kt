@@ -528,13 +528,33 @@ class BackupActivity : BaseActivity() {
 
     private fun startBackup() {
         val canUseCode = runCatching { vault.isSetUp() }.getOrDefault(false)
+        // W5d V053/V054: one short, plain message — what protects the file, what is needed to
+        // restore it, and an explicit answer on Vault files. The longer honest detail lives
+        // behind "More" instead of padding this sheet past the 25-word limit.
+        val more = TextView(this).apply {
+            id = R.id.backupMore
+            text = getString(R.string.backup_more)
+            contentDescription = text
+            textSize = 15f
+            setTextColor(SwStyle.color(this@BackupActivity, R.color.cyan_primary))
+            gravity = Gravity.CENTER_VERTICAL or Gravity.START
+            minimumHeight = dp(48f)
+            isClickable = true
+            isFocusable = true
+            setOnClickListener {
+                SwSheet.builder(this@BackupActivity)
+                    .setTitle(R.string.backup_choose)
+                    .setMessage(R.string.backup_explain)
+                    // D5: the header X is the one dismissal (no duplicate "Got it").
+                    .build()
+                    .secure()
+                    .show()
+            }
+        }
         val sheet = SwSheet.builder(this)
             .setTitle(R.string.backup_choose)
-            // The detailed inclusion/exclusion and warning copy stays before consent.
-            .setMessage(
-                getString(R.string.backup_choose_note) + "\n" +
-                    getString(R.string.backup_explain)
-            )
+            .setMessage(R.string.backup_choose_note)
+            .setContent(more)
             .build()
         if (canUseCode) {
             sheet.setPrimary(R.string.backup_use_code) { sheet.dismiss(); askRecoveryCode() }
@@ -583,19 +603,43 @@ class BackupActivity : BaseActivity() {
     }
 
     private fun askPassword() {
+        // W5d round 2 (D2): a 56dp single-line field clips its long hint at 320dp and 2.0
+        // font. The full words become wrapping captions above the fields; the fields
+        // themselves stay empty and named for TalkBack. No password logic changes.
+        fun caption(text: String, topDp: Float, id: Int): TextView = SwStyle.text(
+            this, 14f, SwStyle.color(this, R.color.text_hologram_mid)
+        ).apply {
+            this.text = text
+            this.id = id
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(topDp) }
+        }
         val field = PasswordField(this).apply {
-            editText.hint = getString(R.string.backup_password_hint)
+            editText.hint = ""
             editText.id = R.id.backupPassword
+            editText.contentDescription = getString(R.string.backup_password_hint)
         }
         val repeat = PasswordField(this).apply {
-            editText.hint = getString(R.string.backup_password_repeat)
+            editText.hint = ""
             editText.id = R.id.backupPasswordConfirm
+            editText.contentDescription = getString(R.string.backup_password_repeat)
             showStrength = false
         }
         val content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            addView(field)
-            addView(repeat)
+            // Round 4: at 2.0 the note and first caption were ~8 px apart. Give every
+            // block room for a 48 dp target and clear separation.
+            addView(caption(getString(R.string.backup_password_hint), 16f, R.id.backupPasswordLabel))
+            addView(field, android.widget.LinearLayout.LayoutParams(
+                android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(4f) })
+            addView(caption(getString(R.string.backup_password_repeat), 20f, R.id.backupRepeatLabel))
+            addView(repeat, android.widget.LinearLayout.LayoutParams(
+                android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(4f) })
         }
         val sheet = SwSheet.builder(this)
             .setTitle(R.string.backup_password_title)

@@ -545,7 +545,7 @@ class VaultActivity : BaseActivity() {
             id = R.id.vaultRecoveryButton
             setOnClickListener { showRecoveryInfo() }
         }
-        backupButton = outlineButton(R.string.vault_backup_button, R.drawable.ic_sym_archive).apply {
+        backupButton = outlineButton(R.string.vault_backup_button, R.drawable.ic_sw_backup).apply {
             id = R.id.vaultBackupButton
             setOnClickListener { startBackup() }
         }

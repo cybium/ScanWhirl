@@ -185,6 +185,7 @@ jobs:
           name: gate-result
           path: |
             gate-result.txt
+            gate-result/**
             app/build/test-results/testDebugUnitTest/*.xml
             app/build/test-results/testDebugUnitTest/w5e-renders/*.png
             app/build/test-results/testDebugUnitTest/w5e-renders/manifest.txt
