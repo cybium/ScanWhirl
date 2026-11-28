@@ -517,17 +517,22 @@ class J1RenderMatrixTest {
         walk(a.window.decorView) { v ->
             if (!v.isShown || v !is TextView || v.text.isNullOrEmpty()) return@walk
             var bg = window
+            // Ancestors are BEHIND the view: composite from the window down, so the view's own
+            // fill is the last (topmost) layer. Going child-to-root made a cyan button read as
+            // the window colour and produced a false 1.09:1.
+            val chain = mutableListOf<View>()
             var p: View? = v
             while (p != null) {
-                val drawable = p.background
-                if (drawable != null) {
-                    val c = backgroundColour(drawable)
-                    // A background this check cannot resolve (a photo, an unknown state list)
-                    // has no honest composited answer: skip it rather than invent a false pass.
-                    if (c == null) return@walk
-                    if (Color.alpha(c) > 0) bg = androidx.core.graphics.ColorUtils.compositeColors(c, bg)
-                }
+                chain += p
                 p = p.parent as? View
+            }
+            for (i in chain.indices.reversed()) {
+                val drawable = chain[i].background ?: continue
+                val c = backgroundColour(drawable)
+                // A background this check cannot resolve (a photo, an unknown state list)
+                // has no honest composited answer: skip it rather than invent a false pass.
+                if (c == null) return@walk
+                if (Color.alpha(c) > 0) bg = androidx.core.graphics.ColorUtils.compositeColors(c, bg)
             }
             val fg = androidx.core.graphics.ColorUtils.compositeColors(v.currentTextColor, bg)
             val ratio = androidx.core.graphics.ColorUtils.calculateContrast(fg, bg)
