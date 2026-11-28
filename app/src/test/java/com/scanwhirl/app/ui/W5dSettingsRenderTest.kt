@@ -44,6 +44,7 @@ class W5dSettingsRenderTest {
 
     private lateinit var app: Application
     private lateinit var outDir: File
+    private lateinit var outDirs: List<File>
     private val names = mutableListOf<String>()
 
     @Before
@@ -56,10 +57,11 @@ class W5dSettingsRenderTest {
             root = root.parentFile ?: break
         }
         val here = File(System.getProperty("user.dir") ?: ".")
-        outDir = listOf(here, here.parentFile ?: here, root)
+        // Write to every candidate so the repo-root copy is the one the gate uploads.
+        outDirs = listOf(here, here.parentFile ?: here, root)
             .distinctBy { it.absolutePath }
             .map { File(it, "gate-result/w5d-renders").apply { mkdirs() } }
-            .first()
+        outDir = outDirs.first()
         names.clear()
     }
 
@@ -69,7 +71,7 @@ class W5dSettingsRenderTest {
         RuntimeEnvironment.setQualifiers("en-rUS-w360dp-h800dp-xxhdpi")
         val manifest = names.joinToString("\n") + "\n"
         // Separate index so the Backup render manifest is never clobbered.
-        runCatching { File(outDir, "settings-renders.txt").writeText(manifest) }
+        for (dir in outDirs) runCatching { File(dir, "settings-renders.txt").writeText(manifest) }
     }
 
     private fun idle() = shadowOf(Looper.getMainLooper()).idle()
@@ -112,12 +114,10 @@ class W5dSettingsRenderTest {
             sheet.draw(canvas)
             canvas.restore()
         }
-        for (candidate in listOf(
-            File(outDir, "$name.png"),
-            File(File(outDir.parentFile.parentFile ?: outDir, "gate-result/w5d-renders"), "$name.png")
-        ).distinctBy { it.absolutePath }) {
-            candidate.parentFile?.mkdirs()
-            FileOutputStream(candidate).use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        for (dir in outDirs) {
+            FileOutputStream(File(dir, "$name.png")).use {
+                bmp.compress(Bitmap.CompressFormat.PNG, 100, it)
+            }
         }
         names += "$name.png"
         val colours = HashSet<Int>()
