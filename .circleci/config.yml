@@ -34,6 +34,12 @@ commands:
         type: string
       setup:
         type: string
+      teardown:
+        type: string
+        default: ""
+      expect_dp_width:
+        type: string
+        default: ""
     steps:
       - checkout
       - attach_workspace:
@@ -116,6 +122,8 @@ commands:
             export LEG='<< parameters.leg >>'
             export API_LEVEL='<< parameters.api >>'
             export LEG_SETUP='<< parameters.setup >>'
+            export LEG_TEARDOWN='<< parameters.teardown >>'
+            export EXPECT_DP_WIDTH='<< parameters.expect_dp_width >>'
             # Same 45-minute walk deadline as .github/workflows/atlas.yml.
             export ATLAS_MAX_MINUTES=45
             export APK="$PWD/test-apk/app-debug.apk"
@@ -227,7 +235,12 @@ jobs:
           api: "24"
           arch: x86
           profile: Nexus 4
-          setup: "true"
+          # TRUE 320 dp: 640x1136 px at 320 dpi. The Nexus 4 profile alone is
+          # 384 dp, which proves nothing about 320 dp layouts. atlas.py asserts
+          # the measured dp width is 320 ±1 and resets wm size/density after.
+          setup: "adb shell wm size 640x1136; adb shell wm density 320"
+          teardown: "adb shell wm size reset; adb shell wm density reset"
+          expect_dp_width: "320"
 
   atlas-hindi:
     executor: atlas-machine

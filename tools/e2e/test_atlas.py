@@ -367,6 +367,31 @@ class ToolScreenGateTest(unittest.TestCase):
         verdict = atlas.tool_screen_verdict("compress", self.WINDOW_DOCS, picker)
         self.assertEqual(verdict["failure"]["kind"], "system-screen")
 
+    def test_picker_over_the_tools_hub_still_counts(self):
+        # Harm prevented: the in-app picker opens over the Tools hub, whose search
+        # field is still focused, so a search-first check failed every picker tool.
+        root = ET.fromstring(
+            '<hierarchy>'
+            '<node resource-id="pkg:id/swToolsSearch" focused="true" '
+            'text="sign signature ink" bounds="[0,0][10,10]"/>'
+            '<node resource-id="pkg:id/swToolLabel" text="Sign" bounds="[0,0][10,10]"/>'
+            '<node resource-id="pkg:id/docPickerSheetRoot" bounds="[0,0][10,10]"/>'
+            '</hierarchy>')
+        verdict = atlas.tool_screen_verdict("sign", self.WINDOW_SHELL, root)
+        self.assertIsNone(verdict["failure"])
+        self.assertEqual(verdict["screen"], "picker")
+
+    def test_scan_fallback_sheet_is_the_apps_own_screen(self):
+        # The google_apis API 24 image cannot load the ML Kit module; the app's
+        # "Scanner not available" sheet is a real ScanWhirl screen (labelled).
+        root = ET.fromstring(
+            '<hierarchy><node resource-id="pkg:id/swSheetRoot" bounds="[0,0][10,10]"/>'
+            '<node resource-id="pkg:id/swSheetPrimary" text="Pick photos" '
+            'bounds="[0,0][10,10]"/></hierarchy>')
+        verdict = atlas.tool_screen_verdict("scan", self.WINDOW_SHELL, root)
+        self.assertIsNone(verdict["failure"])
+        self.assertEqual(verdict["screen"], "fallback sheet")
+
     def test_failed_capture_is_not_counted_as_reached(self):
         self.assertTrue(atlas.capture_succeeded({"capture_status": "ok"}))
         self.assertTrue(atlas.capture_succeeded({"capture_status": "secure-by-design"}))
@@ -435,6 +460,58 @@ class ImportFocusTest(unittest.TestCase):
             'bounds="[0,0][10,10]"/></hierarchy>')
         self.assertFalse(atlas.focused_matches(root, atlas.FIXTURE_PDF))
         self.assertEqual(atlas.focused_text(None), "")
+
+
+class DeviceWidthTest(unittest.TestCase):
+    def test_wm_size_override_beats_the_physical_line(self):
+        text = "Physical size: 768x1280\nOverride size: 640x1136"
+        self.assertEqual(atlas.parse_wm_size(text), (640, 1136))
+        self.assertEqual(atlas.parse_wm_size("Physical size: 1080x2400"), (1080, 2400))
+        self.assertIsNone(atlas.parse_wm_size(""))
+
+    def test_wm_density_override_beats_the_physical_line(self):
+        self.assertEqual(atlas.parse_wm_density(
+            "Physical density: 320\nOverride density: 240"), 240)
+        self.assertEqual(atlas.parse_wm_density("Physical density: 420"), 420)
+        self.assertIsNone(atlas.parse_wm_density(""))
+
+    def test_true_320dp_is_not_the_384dp_nexus4(self):
+        # Harm prevented: the "small24" leg was a 384 dp Nexus 4, so 320 dp
+        # layouts were never actually exercised.
+        self.assertAlmostEqual(atlas.dp_width(640, 320 / 160.0), 320.0)
+        self.assertAlmostEqual(atlas.dp_width(480, 240 / 160.0), 320.0)
+        self.assertAlmostEqual(atlas.dp_width(768, 320 / 160.0), 384.0)
+
+
+class JourneyPluginTest(unittest.TestCase):
+    def test_discovery_finds_only_walkers_and_survives_a_broken_file(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            (folder / "alpha.py").write_text("def walk(ctx):\n    pass\n")
+            (folder / "_private.py").write_text("def walk(ctx):\n    pass\n")
+            (folder / "nowalk.py").write_text("value = 1\n")
+            (folder / "broken.py").write_text("raise RuntimeError('boom')\n")
+            plugins, failures = atlas.discover_journeys(folder)
+        self.assertEqual([name for name, _module in plugins], ["alpha"])
+        self.assertEqual(sorted(name for name, _detail in failures),
+                         ["broken", "nowalk"])
+
+    def test_the_shipped_create_sheet_journey_is_discovered(self):
+        plugins, failures = atlas.discover_journeys()
+        self.assertIn("create_sheet", [name for name, _module in plugins])
+        self.assertEqual(failures, [])
+
+    def test_context_tap_maps_keywords_to_the_harness(self):
+        with patch.object(atlas, "tap", return_value=True) as tap:
+            self.assertTrue(atlas.JourneyContext().tap(rid="swNavTools", timeout=3))
+        tap.assert_called_once_with({"rid": "swNavTools"}, 3)
+
+    def test_wait_activity_matches_the_simple_name(self):
+        window = ("topResumedActivity=ActivityRecord{abc u0 com.scanwhirl.app.test/"
+                  "com.scanwhirl.app.ui.tools.ToolSetupActivity t1}")
+        with patch.object(atlas, "current_window", return_value=window):
+            self.assertTrue(atlas.wait_activity("ToolSetupActivity", timeout=0.2))
+            self.assertFalse(atlas.wait_activity("CameraActivity", timeout=0.05))
 
 
 class ScreenshotTest(unittest.TestCase):

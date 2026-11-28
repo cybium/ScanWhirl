@@ -117,7 +117,8 @@ ANRs are still fatal - they come from logcat, not from the dialog.
 Push any snapshot to `ci/atlas-<name>` (e.g. `ci/atlas-baseline`) or run the
 **atlas** workflow with a `workflow_dispatch` ref. Five legs run in parallel:
 API 35 light, API 35 dark (`cmd uimode night yes`), API 35 at `font_scale=2.0`,
-API 24 on the small `Nexus 4` profile, and API 35 Hindi (`cmd locale
+API 24 at a **true 320 dp** (`wm size 640x1136` at 320 dpi = 320.0 dp wide, and
+the leg fails if the measured width is not 320 ±1), and API 35 Hindi (`cmd locale
 set-app-locales ... --locales hi-IN`, which the app reads as its own language
 setting). Each uploads `atlas-<leg>` with `index.html` (thumbnail grid + flags),
 `report.json`, numbered PNG/XML pairs and a logcat. The walk reuses the same
@@ -136,5 +137,15 @@ atlas verdict). The Hindi leg is red when the first dump is not Hindi.
 
 On the API 35 `google_apis` image the ML Kit document-scanner module cannot
 download, so `scan` is recorded as an environment finding (GMS "Something went
-wrong"), never as the Scan screen.
+wrong"), never as the Scan screen. On API 24 the app itself shows its "Scanner
+not available" sheet, which is captured and labelled as the Scan fallback.
+
+## Journey plugins
+
+`tools/e2e/journeys/` holds one walker per journey (`*.py` with `walk(ctx)`),
+discovered automatically and run after the core walks. Lanes add or change their
+own file there instead of editing `atlas.py`, so merging five journey lanes does
+not mean five whole-file conflicts. See `tools/e2e/journeys/README.md` for the
+`ctx` helpers (tap by id/text, wait for an activity, capture with the
+positive-open gate, the bounded TAB-to-fixture picker).
 
