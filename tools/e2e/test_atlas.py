@@ -523,6 +523,134 @@ class JourneyPluginTest(unittest.TestCase):
             self.assertFalse(atlas.wait_activity("CameraActivity", timeout=0.05))
 
 
+class LegVerdictTest(unittest.TestCase):
+    """The >= 10 screens rule is gone: only a complete required manifest passes."""
+
+    SHA_A = "a" * 40
+    SHA_B = "b" * 40
+
+    def report(self, tmp, results=None, failures=None, errors=None, leg="light",
+               dp_width=411.4, hindi_ratio=0.0, commit=None):
+        png = Path(tmp) / "010-fixture.png"
+        png.write_bytes(b"fictional frame")
+        digest = atlas.sha256_file(png)
+        declared = [
+            {"name": "fixture-imported", "modes": ["full"]},
+            {"name": "core-tab-tools", "modes": ["full", "targeted"]},
+        ]
+        if results is None:
+            results = [
+                {"name": "fixture-imported", "status": "captured",
+                 "png": png.name, "sha256": digest, "detail": ""},
+                {"name": "core-tab-tools", "status": "captured",
+                 "png": png.name + ".tab", "sha256": "d" * 64, "detail": ""},
+            ]
+        return {
+            "leg": leg, "mode": {"name": "full"}, "dp_width": dp_width,
+            "hindi_ratio": hindi_ratio,
+            "provenance": {"commit": commit or self.SHA_A,
+                           "apk_sha256": "e" * 64,
+                           "files": {"tools/e2e/atlas.py": "f" * 64}},
+            "required": {"declared": declared, "results": results},
+            "capture": {"failures": failures or []},
+            "navigation_errors": errors or [],
+        }
+
+    def reasons(self, report, tmp, **kwargs):
+        kwargs.setdefault("expected_commit", self.SHA_A)
+        return atlas.report_failures(report, out_dir=tmp, **kwargs)
+
+    def test_complete_manifest_passes(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            report = self.report(tmp)
+            (Path(tmp) / "010-fixture.png.tab").write_bytes(b"second frame")
+            report["required"]["results"][1]["sha256"] = atlas.sha256_file(
+                Path(tmp) / "010-fixture.png.tab")
+            self.assertEqual(self.reasons(report, tmp), [])
+
+    def test_absent_fixture_fails_the_leg(self):
+        # Harm prevented: an atlas that never imported its fixture passed on
+        # ">= 10 screens" alone.
+        with tempfile.TemporaryDirectory() as tmp:
+            report = self.report(tmp)
+            report["required"]["results"] = [
+                rec for rec in report["required"]["results"]
+                if rec["name"] != "fixture-imported"]
+            self.assertIn("missing required state: fixture-imported",
+                          self.reasons(report, tmp))
+
+    def test_missing_required_state_fails_the_leg(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            report = self.report(tmp)
+            report["required"]["declared"].append({"name": "tool-scan",
+                                                   "modes": ["full"]})
+            self.assertTrue(any("tool-scan" in reason
+                                for reason in self.reasons(report, tmp)))
+
+    def test_wrong_sha_report_fails(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            report = self.report(tmp, commit=self.SHA_B)
+            self.assertTrue(any("wrong commit" in reason
+                                for reason in self.reasons(report, tmp)))
+
+    def test_stale_or_tampered_screenshot_fails(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            report = self.report(tmp)
+            report["required"]["results"][0]["sha256"] = "0" * 64
+            self.assertTrue(any("stale capture" in reason
+                                for reason in self.reasons(report, tmp)))
+            (Path(tmp) / "010-fixture.png").unlink()
+            self.assertTrue(any("is missing" in reason
+                                for reason in self.reasons(report, tmp)))
+
+    def test_duplicate_frame_under_two_labels_fails(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            report = self.report(tmp)
+            first, second = report["required"]["results"]
+            second["sha256"] = first["sha256"]
+            second["window"] = first.get("window", "")
+            reasons = self.reasons(report, tmp)
+            self.assertTrue(any("duplicate frame" in reason for reason in reasons))
+
+    def test_look_alike_pickers_are_not_duplicates(self):
+        # Different tool pickers are pixel-identical but different activity
+        # instances; failing them would make a correct atlas permanently red.
+        with tempfile.TemporaryDirectory() as tmp:
+            report = self.report(tmp)
+            first, second = report["required"]["results"]
+            second["sha256"] = first["sha256"]
+            second["window"] = "topResumedActivity=ActivityRecord{x u0 pkg/.ShellActivityCyan t99}"
+            self.assertFalse(any("duplicate frame" in reason
+                                 for reason in self.reasons(report, tmp)))
+
+    def test_wrong_hindi_fails_the_leg(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            report = self.report(tmp, leg="hindi", hindi_ratio=0.0)
+            self.assertTrue(any("wrong locale" in reason
+                                for reason in self.reasons(report, tmp)))
+
+    def test_384dp_small_leg_fails(self):
+        # Harm prevented: the Nexus 4 "small24" was 384 dp and the 320 dp
+        # layout was never actually exercised.
+        with tempfile.TemporaryDirectory() as tmp:
+            report = self.report(tmp, leg="small24", dp_width=384.0)
+            reasons = self.reasons(report, tmp, expected_dp_width=320.0)
+            self.assertTrue(any("wrong width" in reason for reason in reasons))
+
+    def test_black_capture_and_required_navigation_failure_fail(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            report = self.report(
+                tmp,
+                failures=[{"kind": "black", "slug": "tool-scan",
+                           "detail": "non-secure capture is all black", "attempts": 3}],
+                errors=[{"slug": "import", "error": "boom", "required": True,
+                         "trace": ""}])
+            reasons = self.reasons(report, tmp)
+            self.assertTrue(any("capture failure: black" in reason for reason in reasons))
+            self.assertTrue(any("required navigation failure" in reason
+                                for reason in reasons))
+
+
 class ScreenshotTest(unittest.TestCase):
     def test_black_frame_is_measurable(self):
         width, height = 32, 32

@@ -127,18 +127,45 @@ time, stops at the Vault passcode setup, and never enters a secret. Flags are
 findings for review, not job failures; a black FLAG_SECURE screenshot is marked
 secure rather than failed.
 
+**The leg verdict is the manifest, not a screen count.** Every leg report has a
+required-state list (the core shell/tools walk plus each journey plugin's
+`REQUIRED` states), and the leg FAILS (red, exit 2) on: a missing required
+state, a required navigation or capture failure, a timeout, the wrong Hindi
+locale, a small leg that is not 320 ±1 dp, a 0-byte/all-black non-secure
+capture, two required labels sharing one image sha256, or a stale/tampered
+capture file. There is no "at least N screens" rule. Each required state records
+captured/failed, its positive-open evidence (top activity/package/anchors), the
+PNG and its sha256.
+
+`report.json` also carries provenance (commit SHA, APK sha256 and the sha256 of
+`atlas.py`, every journey plugin and both workflow files), the mode, the number
+of adb calls, and the verdict reasons. The workflow uploads artifacts even on a
+failed leg (`if: always()`).
+
+**Targeted correction rounds.** `ATLAS_JOURNEYS=j5,j34` (the `journeys` input on
+workflow_dispatch; `journeys` param on CircleCI) runs the core smoke — launch,
+library, the shell tabs — plus only the named plugins, on the legs a plugin
+declares (`LEGS`), and states the mode in the report. A targeted run is
+correction-round evidence only: `merge_evidence: false`; the full atlas stays
+mandatory for merge candidates and releases. Goal: ≤15 min per leg (J5 measured
+below).
+
+**Hierarchy reuse.** One uiautomator dump is reused while no tap, scroll, key or
+transition has happened since, and never for more than 0.4 s; every input
+invalidates it. `report.json`'s `adb_calls` records the leg's adb call count.
+
 A tool tile counts as reached only when its own screen is the top activity/root
 (the expected activity/picker per tool is in `atlas.py`), so a GMS module error,
 another tool's activity or the search results fail the capture; `37/37` in
-`report.json` means 37 real tool screens. A green workflow run only means the
-walk completed and uploaded its evidence: read `report.json`'s
-`capture.verdict` and `coverage` (the leg report, not the green check, is the
-atlas verdict). The Hindi leg is red when the first dump is not Hindi.
+`report.json` means 37 real tool screens. Read `report.json`'s `verdict` (the
+green check now means the same thing: the required manifest passed). The Hindi
+leg is red when the first dump is not Hindi.
 
 On the API 35 `google_apis` image the ML Kit document-scanner module cannot
-download, so `scan` is recorded as an environment finding (GMS "Something went
-wrong"), never as the Scan screen. On API 24 the app itself shows its "Scanner
-not available" sheet, which is captured and labelled as the Scan fallback.
+install, so the Scan tile follows the app's own documented photo fallback to its
+real `ScanReviewActivity` (labelled as such); the GMS error page is never
+recorded as Scan. On API 24 the app shows its own "Scanner not available" sheet,
+which is captured and labelled as the Scan fallback.
 
 ## Journey plugins
 

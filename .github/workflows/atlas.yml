@@ -13,6 +13,10 @@ on:
         description: "Branch, tag or SHA to atlas (empty = the commit that triggered the run)"
         required: false
         default: ""
+      journeys:
+        description: "Correction round: comma list of journey plugins (e.g. j5). Empty = full atlas"
+        required: false
+        default: ""
 
 concurrency:
   group: atlas-${{ github.ref }}
@@ -159,6 +163,7 @@ jobs:
           LEG_SETUP: ${{ matrix.setup }}
           LEG_TEARDOWN: ${{ matrix.teardown }}
           EXPECT_DP_WIDTH: ${{ matrix.dp_width }}
+          ATLAS_JOURNEYS: ${{ inputs.journeys }}
           ATLAS_MAX_MINUTES: "45"
           APK: ${{ github.workspace }}/test-apk/app-debug.apk
           OUT: ${{ github.workspace }}/artifacts/${{ matrix.leg }}

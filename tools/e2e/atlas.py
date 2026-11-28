@@ -12,6 +12,7 @@ Outputs in OUT (default artifacts/<leg>):
   index.html          thumbnail grid grouped by area, with the flags under each
 """
 import html
+import hashlib
 import importlib.util
 import json
 import os
@@ -28,6 +29,20 @@ from pathlib import Path
 from make_pdf import build
 from uitool import dump_xml, _png_pixels
 
+import uitool
+
+# Every adb call (harness and uiautomator dumps) is counted for the leg report.
+_UITOOL_ADB = uitool.adb
+
+
+def _counted_uitool_adb(*args, **kwargs):
+    global ADB_CALLS
+    ADB_CALLS += 1
+    return _UITOOL_ADB(*args, **kwargs)
+
+
+uitool.adb = _counted_uitool_adb
+
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent.parent
 PKG = "com.scanwhirl.app.test"
@@ -43,9 +58,20 @@ FIXTURE_PDF = FIXTURE + ".pdf"
 MIN_TARGET_DP = 48.0
 INSTRUCTION_WORD_LIMIT = 25
 MAX_MINUTES = float(os.environ.get("ATLAS_MAX_MINUTES", "34"))
+# Targeted correction-round mode: ATLAS_JOURNEYS=j5[,j34] runs the core smoke
+# (launch, library, the shell tabs) plus only those journey plugins. A targeted
+# run is NOT merge evidence; the full atlas stays mandatory for merge/release.
+JOURNEY_FILTER = tuple(
+    name.strip() for name in os.environ.get("ATLAS_JOURNEYS", "").split(",")
+    if name.strip())
+MODE = "targeted" if JOURNEY_FILTER else "full"
 # A leg that claims a 320 dp phone must prove it: the dp width read from
-# `wm size`/`wm density` has to match this (±1 dp) or the leg fails before the walk.
+# `wm size`/`wm density` has to match this (±1 dp) or the leg fails.
 EXPECT_DP_WIDTH = float(os.environ.get("EXPECT_DP_WIDTH") or 0)
+# Hierarchy reuse: one dump serves every read until an input or a short TTL.
+XML_CACHE_SECONDS = 0.4
+_XML = {"raw": None, "root": None, "at": 0.0}
+ADB_CALLS = 0
 SCREENCAP_ATTEMPTS = 3
 SECURE_LABEL = "secure (by design)"
 # These activities call SecureView.apply() unconditionally, so their windows are
@@ -113,7 +139,8 @@ TOOL_SCREENS = {
     # The GMS scanner UI is the Scan screen; where Play services cannot deliver
     # its module, the app's own "Scanner not available" sheet is the honest
     # fallback screen (recorded as a fallback, never as the camera).
-    "scan": {"system": ("com.google.android.gms",), "fallback_sheet": True},
+    "scan": {"system": ("com.google.android.gms",),
+             "activities": ("ScanReviewActivity",), "fallback_sheet": True},
     "id_card": {"activities": ("IdCardActivity",)},
     "import_pdf": {"system_picker": True},
     "passport": {"activities": ("PassportActivity",), "system_picker": True},
@@ -194,6 +221,9 @@ TOOLS = [
 SCREENS = []
 ERRORS = []
 CAPTURE_FAILURES = []
+REQUIRED_STATES = {}
+OPTIONAL_STATES = {}
+STATE_RESULTS = {}
 COVERAGE = {"tools_total": len(TOOLS), "tools_visited": [], "tools_failed": []}
 N = 0
 DIALOGS = 0
@@ -608,6 +638,194 @@ def focused_matches(root, name):
     return name in focused_text(root)
 
 
+# ------------------------------------------------------- required-state manifest
+# A leg only passes when every declared required state was reached and captured.
+# The core shell/tools walk declares its own states here; journey plugins declare
+# theirs in journeys/<name>.py (REQUIRED/OPTIONAL), registered on discovery.
+def sha256_file(path):
+    digest = hashlib.sha256()
+    with open(path, "rb") as handle:
+        for chunk in iter(lambda: handle.read(65536), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def declare_state(name, optional=False, legs=None, modes=("full",), activity=None,
+                  root=None, text=None, package=None, tool=None,
+                  system_picker=False, fallback_sheet=False):
+    """Register one expected screen/state. Returns the declaration."""
+    entry = {"name": name, "legs": tuple(legs) if legs else None,
+             "modes": tuple(modes), "activity": activity, "root": root,
+             "text": text, "package": package, "tool": tool,
+             "system_picker": system_picker, "fallback_sheet": fallback_sheet}
+    (OPTIONAL_STATES if optional else REQUIRED_STATES)[name] = entry
+    return entry
+
+
+def state_decl_applies(decl, leg, mode):
+    if decl.get("legs") and leg not in decl["legs"]:
+        return False
+    return mode in decl.get("modes", ("full",))
+
+
+def state_matches(decl, window, root):
+    """(ok, detail, gate verdict) for one declared expected screen."""
+    if decl.get("tool"):
+        verdict = tool_screen_verdict(decl["tool"], window, root)
+        if verdict["failure"] is not None:
+            return False, verdict["failure"]["detail"], verdict
+    package, activity = top_screen(window)
+    rids = {rid_name(node) for node in root.iter("node")} if root is not None else set()
+    text = " ".join(node.get("text") or "" for node in root.iter("node")) \
+        if root is not None else ""
+    if decl.get("package") and package != decl["package"]:
+        return False, "package is %r, expected %r" % (package, decl["package"]), None
+    if decl.get("activity") and activity != decl["activity"]:
+        return False, "top activity is %r, expected %r" % (activity, decl["activity"]), None
+    if decl.get("root") and decl["root"] not in rids:
+        return False, "anchor %r is not on screen" % decl["root"], None
+    if decl.get("text") and not re.search(decl["text"], text, re.I):
+        return False, "text %r is not on screen" % decl["text"], None
+    if decl.get("system_picker") and package not in SYSTEM_PICKER_PACKAGES:
+        return False, "system picker not on top (%r)" % package, None
+    if decl.get("fallback_sheet") and not {"swSheetRoot", "swSheetPrimary"} <= rids:
+        return False, "app fallback sheet not on top", None
+    return True, "", None
+
+
+def record_state(name, captured, detail="", window="", root=None, png=None,
+                 sha256=None):
+    """Store one required/optional state result with its evidence and file hash."""
+    if name not in REQUIRED_STATES and name not in OPTIONAL_STATES:
+        raise KeyError("state %r was not declared" % name)
+    rids = {rid_name(node) for node in root.iter("node")} if root is not None else set()
+    package, activity = top_screen(window)
+    decl = REQUIRED_STATES.get(name) or OPTIONAL_STATES.get(name) or {}
+    entry = {
+        "name": name, "status": "captured" if captured else "failed",
+        "detail": detail, "window": window, "package": package, "activity": activity,
+        "anchors_found": [decl["root"]] if decl.get("root") in rids else [],
+        "png": png.name if png is not None else "",
+        "sha256": sha256 or (sha256_file(png) if png is not None else ""),
+        "at": time.time(),
+    }
+    STATE_RESULTS[name] = entry
+    print("state %-22s %-8s %s" % (name, entry["status"], detail or entry["window"]),
+          flush=True)
+    return entry
+
+
+def build_provenance():
+    """Exact commit, APK and harness file hashes for this leg's report."""
+    files = {}
+    atlas_path = Path(__file__).resolve()
+    files["tools/e2e/atlas.py"] = sha256_file(atlas_path)
+    for path in sorted((HERE / "journeys").glob("*.py")):
+        files["tools/e2e/journeys/" + path.name] = sha256_file(path)
+    for rel in (".github/workflows/atlas.yml", ".circleci/config.yml"):
+        path = ROOT / rel
+        if path.exists():
+            files[rel] = sha256_file(path)
+    apk = os.environ.get("APK", "")
+    apk_sha = ""
+    if apk and Path(apk).exists():
+        apk_sha = sha256_file(apk)
+    return {"commit": os.environ.get("GITHUB_SHA", ""),
+            "apk_sha256": apk_sha, "files": files}
+
+
+def report_failures(report, leg=None, mode=None, expected_commit=None,
+                    expected_dp_width=0.0, out_dir=None, check_files=True):
+    """Every reason this leg report is not a pass (pure; negative-testable)."""
+    reasons = []
+    leg = leg or report.get("leg")
+    mode = mode or (report.get("mode") or {}).get("name", "full")
+    declared = (report.get("required") or {}).get("declared", [])
+    results = {rec["name"]: rec for rec in
+               (report.get("required") or {}).get("results", [])}
+    for decl in declared:
+        if not state_decl_applies(decl, leg, mode):
+            continue
+        rec = results.get(decl["name"])
+        if rec is None:
+            reasons.append("missing required state: %s" % decl["name"])
+            continue
+        if rec.get("status") != "captured":
+            reasons.append("required state failed: %s (%s)"
+                           % (decl["name"], rec.get("detail", "")))
+        png = rec.get("png")
+        if png and out_dir is not None and check_files:
+            path = Path(out_dir) / png
+            if not path.exists():
+                reasons.append("stale capture: %s is missing" % png)
+            elif not rec.get("sha256"):
+                reasons.append("capture has no sha256: %s" % png)
+            elif sha256_file(path) != rec["sha256"]:
+                reasons.append("stale capture: %s hash changed" % png)
+    for failure in (report.get("capture") or {}).get("failures", []):
+        reasons.append("capture failure: %s %s (%s)" % (
+            failure.get("kind"), failure.get("slug"), failure.get("detail")))
+    for error in report.get("navigation_errors", []):
+        if error.get("required"):
+            reasons.append("required navigation failure: %s (%s)"
+                           % (error.get("slug"), error.get("error")))
+        if error.get("timeout"):
+            reasons.append("timeout: %s" % error.get("slug"))
+    if leg == "hindi" and report.get("hindi_ratio", 0.0) < HINDI_MIN_RATIO:
+        reasons.append("wrong locale: Devanagari ratio %.2f is not Hindi"
+                       % report.get("hindi_ratio", 0.0))
+    if expected_dp_width and abs(report.get("dp_width", 0.0) - expected_dp_width) > 1.0:
+        reasons.append("wrong width: %.1f dp, expected %.0f ±1"
+                       % (report.get("dp_width", 0.0), expected_dp_width))
+    seen = {}
+    for decl in declared:
+        rec = results.get(decl["name"])
+        if not rec or not rec.get("sha256"):
+            continue
+        # The app's generic document picker is legitimately pixel-identical for
+        # different tools; it is a different activity instance (the window line
+        # carries its task id). A frame reused for two labels from the SAME
+        # instance is the duplicate this guard must catch.
+        key = (rec["sha256"], rec.get("window") or "")
+        if key in seen and seen[key] != decl["name"]:
+            reasons.append("duplicate frame: %s and %s share sha256 and top activity"
+                           % (seen[key], decl["name"]))
+        else:
+            seen.setdefault(key, decl["name"])
+    provenance = report.get("provenance") or {}
+    commit = provenance.get("commit") or ""
+    if expected_commit and commit != expected_commit:
+        reasons.append("wrong commit: report %s, expected %s"
+                       % (commit or "missing", expected_commit))
+    if not re.fullmatch(r"[0-9a-f]{40}", commit):
+        reasons.append("provenance: commit is not a 40-hex SHA")
+    if not re.fullmatch(r"[0-9a-f]{64}", provenance.get("apk_sha256") or ""):
+        reasons.append("provenance: APK sha256 missing")
+    files = provenance.get("files") or {}
+    if not re.fullmatch(r"[0-9a-f]{64}", files.get("tools/e2e/atlas.py") or ""):
+        reasons.append("provenance: atlas.py sha256 missing")
+    for name, digest in files.items():
+        if not re.fullmatch(r"[0-9a-f]{64}", digest or ""):
+            reasons.append("provenance: %s sha256 invalid" % name)
+    return list(dict.fromkeys(reasons))
+
+
+def declare_core_states():
+    """The core shell/tools walk's required screens (always declared)."""
+    for name, anchor in (("tools", "swToolsSearch"), ("vault", "swVaultStatus"),
+                         ("me", "swMeList"), ("library", "swHomeSearch")):
+        declare_state("core-tab-" + name, activity="ShellActivityCyan", root=anchor,
+                      modes=("full", "targeted"))
+    declare_state("shell-final", package=PKG, modes=("full", "targeted"))
+    declare_state("leg-width", modes=("full", "targeted"))
+    declare_state("fixture-imported", activity="DocumentViewerActivity",
+                  root="btnMore")
+    declare_state("viewer-main", root="btnMore")
+    declare_state("locale-hindi", legs=("hindi",), modes=("full", "targeted"))
+    for tool_id, _title in TOOLS:
+        declare_state("tool-" + tool_id, tool=tool_id)
+
+
 def display_dimensions(rotation):
     """uiautomator reports portrait/landscape separately from `wm size`."""
     if str(rotation) in ("1", "3") and WIDTH < HEIGHT:
@@ -641,6 +859,8 @@ def write_fictional_png(path, width, height, accent):
 
 # ------------------------------------------------------------------- adb layer
 def adb(*args, binary=False, timeout=45):
+    global ADB_CALLS
+    ADB_CALLS += 1
     command = ["adb"] + (["-s", SERIAL] if SERIAL else []) + [str(a) for a in args]
     result = subprocess.run(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                             timeout=timeout)
@@ -742,20 +962,35 @@ def collect_anr_evidence(title, step, screen):
 
 
 # -------------------------------------------------------- uiautomator navigation
-def hierarchy():
-    """Fresh hierarchy; tap 'Wait' on a system ANR dialog that stole focus.
+def invalidate_hierarchy():
+    """Any tap, scroll, key or transition makes the cached dump stale."""
+    _XML.update(raw=None, root=None, at=0.0)
+
+
+def hierarchy(force=False):
+    """Hierarchy with a short cache; tap 'Wait' on a system ANR dialog.
+
+    A dump is reused only while no input has happened since and it is younger
+    than XML_CACHE_SECONDS. tap_node/back/type_text/scroll_node/launch call
+    invalidate_hierarchy(), so a cached tree can never describe a screen that a
+    tap or scroll has already replaced.
 
     The Pixel Launcher routinely ANRs on a cold runner and its dialog becomes the
     focused window, hiding the app from every dump. It is emulator noise, not an
     app finding; smoke.sh handles it the same way. Never tap 'Close app'.
     """
     global DIALOGS
+    if (not force and _XML["root"] is not None
+            and time.monotonic() - _XML["at"] <= XML_CACHE_SECONDS):
+        return _XML["root"]
     data = dump_xml()
     if not data:
+        invalidate_hierarchy()
         return None
     try:
         root = ET.fromstring(data)
     except ET.ParseError:
+        invalidate_hierarchy()
         return None
     for _ in range(4):
         dialog = find(root, rid="aerr_wait")
@@ -781,10 +1016,12 @@ def hierarchy():
         time.sleep(1.2)
         data = dump_xml()
         if not data:
+            invalidate_hierarchy()
             return None
         try:
             root = ET.fromstring(data)
         except ET.ParseError:
+            invalidate_hierarchy()
             return None
     # API 24 can show a system "keyboard wants contacts" prompt over the app.
     # Deny (never allow) so the walk is not blocked by a permissions dialog.
@@ -799,11 +1036,14 @@ def hierarchy():
         time.sleep(0.8)
         data = dump_xml()
         if not data:
+            invalidate_hierarchy()
             return None
         try:
             root = ET.fromstring(data)
         except ET.ParseError:
+            invalidate_hierarchy()
             return None
+    _XML.update(raw=data, root=root, at=time.monotonic())
     return root
 
 
@@ -876,6 +1116,7 @@ def tap_node(root, node):
         return False
     x, y = (bounds[0] + bounds[2]) // 2, (bounds[1] + bounds[3]) // 2
     adb("shell", "input", "tap", x, y)
+    invalidate_hierarchy()
     time.sleep(0.4)
     return True
 
@@ -891,6 +1132,7 @@ def tap(want, timeout=8.0):
 
 def back():
     adb("shell", "input", "keyevent", "KEYCODE_BACK")
+    invalidate_hierarchy()
     time.sleep(0.45)
 
 
@@ -911,6 +1153,7 @@ def type_text(text, chunked=False):
     for index, word in enumerate(words):
         prefix = "%s" if index and chunked else ""
         adb("shell", "input", "text", prefix + _escape_input(word))
+        invalidate_hierarchy()
         if chunked:
             time.sleep(0.25)
     time.sleep(0.3)
@@ -930,6 +1173,7 @@ def scroll_node(node, up=False, horizontal=False, duration=420):
         y1, y2 = bounds[1], bounds[3]
         pad = max(24, (y2 - y1) // 6)
         adb("shell", "input", "swipe", x, y2 - pad, x, y1 + pad, duration)
+    invalidate_hierarchy()
     time.sleep(0.5)
     return True
 
@@ -963,6 +1207,7 @@ def dismiss_sheet():
 def launch():
     adb("shell", "am", "force-stop", PKG, timeout=25)
     adb("shell", "am", "start", "-W", "-f", "0x10008000", "-n", SHELL, timeout=40)
+    invalidate_hierarchy()
     return wait_for({"rid": "swNavLibrary"}, timeout=40) is not None
 
 
@@ -1107,14 +1352,14 @@ def read_screencap(path, secure=False):
     return payload, attempts
 
 
-def capture(area, slug, path, note=None, tool_id=None):
+def capture(area, slug, path, note=None, tool_id=None, state=None):
     global N, LAST_SCREEN
     N += 1
     name = "%03d-%s" % (N, slugify(slug))
     png_path = OUT / (name + ".png")
     xml_path = OUT / (name + ".xml")
-    hierarchy()  # dismiss a launcher ANR dialog before the evidence is taken
-    data = dump_xml()
+    root = hierarchy(force=True)  # dismiss a launcher ANR dialog; one dump for evidence
+    data = _XML["raw"] if root is not None else None
     if data:
         xml_path.write_bytes(data)
     else:
@@ -1138,12 +1383,6 @@ def capture(area, slug, path, note=None, tool_id=None):
         reason = ""
     if secure:
         note = ((note + "; ") if note else "") + SECURE_LABEL + " (" + reason + ")"
-    root = None
-    if data:
-        try:
-            root = ET.fromstring(data)
-        except ET.ParseError:
-            pass
     if tool_id is not None:
         # Positive tool gate: the captured tree itself must be the tool's screen,
         # so a GMS error, another tool's activity or the search results fail.
@@ -1175,6 +1414,18 @@ def capture(area, slug, path, note=None, tool_id=None):
                        png=png_path.name, window=window)
         CAPTURE_FAILURES.append(failure)
         print("CAPTURE FAILURE (leg report): %s %s" % (slug, failure), flush=True)
+    if state is not None:
+        # The declared required/optional state is judged on this very tree and
+        # frame: its status, positive-open evidence, file and sha256 are recorded.
+        decl = REQUIRED_STATES.get(state) or OPTIONAL_STATES.get(state)
+        if decl is None:
+            raise KeyError("state %r was not declared" % state)
+        matched, detail = state_matches(decl, window, root)
+        if verdict["failure"] is not None:
+            matched = False
+            detail = verdict["failure"]["detail"]
+        record_state(state, matched, detail, window=window, root=root, png=png_path)
+        record["state"] = state
     print("screen %s [%s] capture=%s secure=%s score=%d flags=%s" % (
         name, area, verdict["status"], secure, score,
         {k: len(v) if isinstance(v, list) else v.get("words", 0)
@@ -1182,11 +1433,13 @@ def capture(area, slug, path, note=None, tool_id=None):
     return record
 
 
-def step(area, slug, path, action):
+def step(area, slug, path, action, required=True):
     """Run one navigation action; a failure is evidence, never a full-stop."""
     global CURRENT_STEP
     CURRENT_STEP = slug
     if (time.monotonic() - STARTED) / 60 > MAX_MINUTES:
+        ERRORS.append({"slug": slug, "error": "atlas deadline reached",
+                       "timeout": True, "required": required, "trace": ""})
         print("atlas deadline reached, skipping %s" % slug, flush=True)
         return None
     try:
@@ -1195,7 +1448,8 @@ def step(area, slug, path, action):
         return result
     except Exception as exc:  # noqa: BLE001 - one bad screen must not stop the walk
         detail = "%s: %s" % (type(exc).__name__, exc)
-        ERRORS.append({"slug": slug, "error": detail, "trace": traceback.format_exc()[-1200:]})
+        ERRORS.append({"slug": slug, "error": detail, "required": required,
+                       "trace": traceback.format_exc()[-1200:]})
         print("step FAILED: %s %s" % (slug, detail), flush=True)
         try:
             capture(area, slug + "-error", path + ["ERROR"], note=detail)
@@ -1324,7 +1578,7 @@ def import_fixture():
                 "Viewer did not appear after import")
         return False
     capture("viewer", "imported-document", ["Library", "Create", "Import PDF", "Viewer"],
-            "Fictional PDF opened after import")
+            "Fictional PDF opened after import", state="fixture-imported")
     dismiss_sheet()
     launch()
     return True
@@ -1411,7 +1665,8 @@ def walk_tabs():
             if not tap({"rid": rid}, timeout=8):
                 return "tab %s missing" % name
             wait_for({"rid": anchor}, timeout=12)
-            capture("shell", "tab-" + name, ["Library", "Tab: " + name.title()])
+            capture("shell", "tab-" + name, ["Library", "Tab: " + name.title()],
+                    state="core-tab-" + name)
             return name
         step("shell", "tab-" + name, ["Library"], action)
 
@@ -1500,19 +1755,17 @@ def walk_tools():
                         ["Library", "Tools", "Search: " + detail], "Search result tile not found")
                 return detail
             gate = wait_for_tool_screen(tool_id)
-            if (tool_id == "scan" and gate["failure"] is not None):
-                # One bounded retry: the Play services module installer may settle
-                # after its first attempt. Tap the same Scan row again before a
-                # full relaunch, then give the gate its normal wait.
+            note = None
+            if tool_id == "scan" and gate["failure"] is not None:
+                # The google_apis runner cannot install the Play services scanner
+                # module. Follow the app's own documented photo fallback to its
+                # real scan review; the GMS error page is never recorded as Scan.
                 back()
-                time.sleep(2.0)
-                retry_root = hierarchy()
-                retry_row = find(retry_root, rid="swToolLabel") if retry_root else None
-                retried = tap_node(retry_root, retry_row) if retry_row is not None else False
-                if not retried:
-                    retried, _detail = open_tool_tile(tool_id, title)
-                if retried:
-                    gate = wait_for_tool_screen(tool_id)
+                time.sleep(1.0)
+                if scan_photo_fallback():
+                    gate = tool_screen_verdict("scan", current_window(), hierarchy())
+                    note = ("Play services scanner module unavailable; app's own "
+                            "photo-fallback scan review (ScanReviewActivity)")
             picker = gate["screen"] in ("picker", "system picker")
             failed_kind = (gate["failure"] or {}).get("kind", "")
             if picker:
@@ -1528,8 +1781,8 @@ def walk_tools():
                 ["Library", "Tools", "Search: " + title, title]
                 + (["Picker"] if picker else []),
                 "Tile opened its document picker first (labelled picker)" if picker
-                else "Tile opened; first screen after launch",
-                tool_id=tool_id)
+                else (note or "Tile opened; first screen after launch"),
+                tool_id=tool_id, state="tool-" + tool_id)
             # Coverage counts only a real capture of this tool's own screen.
             if capture_succeeded(record):
                 COVERAGE["tools_visited"].append(tool_id)
@@ -1758,7 +2011,7 @@ def walk_viewer():
     def open():
         if not open_viewer():
             return "no imported document available"
-        capture("viewer", "main", ["Library", FIXTURE, "Viewer"])
+        capture("viewer", "main", ["Library", FIXTURE, "Viewer"], state="viewer-main")
         return "viewer opened"
 
     step("viewer", "main", ["Library"], open)
@@ -1932,6 +2185,26 @@ def wait_activity(name, timeout=10.0):
     return False
 
 
+def scan_photo_fallback():
+    """The app's own no-scanner path: Create > Photos -> ScanReviewActivity.
+
+    The google_apis runner cannot install the Play services document-scanner
+    module, so the GMS page is never the Scan screen. The app documents the
+    gallery route on its own "Scanner not available" sheet; following it reaches
+    the app's real scan review. The capture says exactly that.
+    """
+    launch()
+    if not open_create_sheet():
+        return False
+    if not tap({"rid": "swCreatePhotos"}, timeout=8):
+        return False
+    if wait_for_picker() is None:
+        return False
+    select_picker_photos(1)
+    confirm_picker()
+    return wait_activity("ScanReviewActivity", timeout=25)
+
+
 def discover_journeys(folder=None):
     """(plugins, failures): every journeys/*.py with a callable walk(ctx)."""
     folder = Path(folder) if folder is not None else HERE / "journeys"
@@ -2015,16 +2288,19 @@ class JourneyContext:
     def import_fixture(self):
         return import_fixture()
 
+    def wait_for_picker(self, timeout=12):
+        return wait_for_picker(timeout)
+
     def tab_to_fixture(self, name=FIXTURE_PDF, tries=10):
         """Bounded TAB-until-focused picker; True only when the fixture is focused."""
         return tab_to_fixture(name, tries)
 
     # -- evidence
-    def step(self, area, slug, path, action):
-        return step(area, slug, path, action)
+    def step(self, area, slug, path, action, required=True):
+        return step(area, slug, path, action, required=required)
 
-    def capture(self, area, slug, path, note=None, tool_id=None):
-        return capture(area, slug, path, note, tool_id=tool_id)
+    def capture(self, area, slug, path, note=None, tool_id=None, state=None):
+        return capture(area, slug, path, note, tool_id=tool_id, state=state)
 
     def capture_tool(self, tool_id, title, area="journeys", note=None):
         """Capture the tool screen with the positive-open gate; (record, reached)."""
@@ -2041,22 +2317,42 @@ class JourneyContext:
         return (time.monotonic() - STARTED) / 60 > MAX_MINUTES
 
 
-def walk_journeys():
-    """Run every discovered journey plugin after the core walks (deadline-aware)."""
-    plugins, failures = discover_journeys()
-    for name, detail in failures:
-        ERRORS.append({"slug": "journey-" + name, "error": detail, "trace": ""})
-        print("journey plugin problem: %s %s" % (name, detail), flush=True)
+def register_journey_states(plugins):
+    """Register each selected plugin's REQUIRED/OPTIONAL state declarations."""
     for name, module in plugins:
+        legs = tuple(getattr(module, "LEGS", ()) or ()) or None
+        for optional, attr in ((False, "REQUIRED"), (True, "OPTIONAL")):
+            for decl in getattr(module, attr, []):
+                data = dict(decl)
+                data.setdefault("legs", legs)
+                data.setdefault("modes", ("full", "targeted"))
+                data["optional"] = optional
+                unknown = set(data) - {"name", "optional", "legs", "modes", "activity",
+                                       "root", "text", "package", "tool",
+                                       "system_picker", "fallback_sheet"}
+                if unknown:
+                    raise KeyError("journey %s declares unknown state keys %s"
+                                   % (name, sorted(unknown)))
+                declare_state(**data)
+
+
+def walk_journeys(plugins):
+    """Run the selected journey plugins after the core walks (deadline-aware)."""
+    for name, module in plugins:
+        legs = tuple(getattr(module, "LEGS", ()) or ())
+        if legs and LEG not in legs:
+            print("journey %s does not run on the %s leg" % (name, LEG), flush=True)
+            continue
         if (time.monotonic() - STARTED) / 60 > MAX_MINUTES:
             print("atlas deadline reached, skipping journey %s" % name, flush=True)
-            break
+            continue
         try:
             module.walk(JourneyContext(name))
             print("journey ok: %s" % name, flush=True)
         except Exception as exc:  # noqa: BLE001 - a plugin must not stop the walk
             detail = "%s: %s" % (type(exc).__name__, exc)
             ERRORS.append({"slug": "journey-" + name, "error": detail,
+                           "required": True,
                            "trace": traceback.format_exc()[-1200:]})
             print("journey FAILED: %s %s" % (name, detail), flush=True)
 
@@ -2095,21 +2391,38 @@ def write_outputs():
               "flags": {k: (len(v) if isinstance(v, list) else v.get("words", 0))
                         for k, v in s["flags"].items() if v}}
              for s in sorted(SCREENS, key=lambda s: -s["score"])[:10]]
-    verdict = "FAIL" if CAPTURE_FAILURES else "PASS"
+    capture_verdict = "FAIL" if CAPTURE_FAILURES else "PASS"
+    declared = [decl for decl in REQUIRED_STATES.values()
+                if state_decl_applies(decl, LEG, MODE)]
+    results = [STATE_RESULTS[decl["name"]] for decl in declared
+               if decl["name"] in STATE_RESULTS]
+    optional_declared = [decl for decl in OPTIONAL_STATES.values()
+                         if state_decl_applies(decl, LEG, MODE)]
+    optional_results = [STATE_RESULTS[decl["name"]] for decl in optional_declared
+                        if decl["name"] in STATE_RESULTS]
     report = {
         "leg": LEG, "api": API, "sha": os.environ.get("GITHUB_SHA", "unknown"),
         "device": (adb("shell", "getprop", "ro.product.model") if SERIAL else "unknown"),
         "generated_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
         "density": round(DENSITY, 3), "screen_size": [WIDTH, HEIGHT],
         "dp_width": round(dp_width(WIDTH, DENSITY), 1),
+        "expected_dp_width": EXPECT_DP_WIDTH or None,
         "elapsed_minutes": round((time.monotonic() - STARTED) / 60, 1),
+        "mode": {"name": MODE, "journeys": list(JOURNEY_FILTER),
+                 "merge_evidence": MODE == "full"},
+        "provenance": build_provenance(),
+        "adb_calls": ADB_CALLS,
         "screens": SCREENS, "coverage": COVERAGE, "navigation_errors": ERRORS,
         "hindi_labels": HINDI_NODES, "hindi_ratio": HINDI_RATIO,
         "anrs": [{k: v for k, v in item.items() if k != "_t"} for item in ANRS],
         "crashes": CRASHES,
-        # A 0-byte / all-black NON-secure frame fails this leg's report (not the
-        # workflow run): the walk must still produce its evidence and artifacts.
-        "capture": {"verdict": verdict, "failures": CAPTURE_FAILURES,
+        "required": {"declared": declared, "results": results,
+                     "missing": [d["name"] for d in declared
+                                 if d["name"] not in STATE_RESULTS],
+                     "failed": [r["name"] for r in results
+                                if r.get("status") != "captured"]},
+        "optional": {"declared": optional_declared, "results": optional_results},
+        "capture": {"verdict": capture_verdict, "failures": CAPTURE_FAILURES,
                     "secure_by_design": [s["slug"] for s in SCREENS if s["secure"]]},
         "totals": {"screens": len(SCREENS), "secure": sum(1 for s in SCREENS if s["secure"]),
                    "system_dialogs_dismissed": DIALOGS,
@@ -2119,6 +2432,12 @@ def write_outputs():
                    "tools_failed": len(COVERAGE["tools_failed"]),
                    "by_flag": by_flag, "worst": worst},
     }
+    reasons = report_failures(
+        report, leg=LEG, mode=MODE,
+        expected_commit=os.environ.get("GITHUB_SHA") or None,
+        expected_dp_width=EXPECT_DP_WIDTH, out_dir=OUT)
+    verdict = {"status": "PASS" if not reasons else "FAIL", "reasons": reasons}
+    report["verdict"] = verdict
     (OUT / "report.json").write_text(json.dumps(report, indent=2, ensure_ascii=False),
                                      encoding="utf-8")
 
@@ -2136,20 +2455,37 @@ def write_outputs():
            "<h1>ScanWhirl screen atlas - %s (API %s)</h1>" % (html.escape(LEG), html.escape(str(API))),
            "<p>%d screens, %d secure (by design), %d capture failures, "
             "%d system dialogs dismissed, %.1f min. "
-           "Density %.2f, %dx%d. Commit %s.</p>" % (
+           "Density %.2f, %dx%d (%.1f dp). Commit %s.</p>" % (
                len(SCREENS), report["totals"]["secure"],
                 report["totals"]["capture_failures"], DIALOGS,
                report["elapsed_minutes"], DENSITY, WIDTH, HEIGHT,
-               html.escape(str(report["sha"])[:12])),
-           "<p>Leg report: <b class='%s'>%s</b> - secure (by design) screens are "
-            "never defects; only 0-byte / all-black non-secure captures and a tool "
-             "that did not open its own screen fail it.</p>" % (
-                "failure" if verdict == "FAIL" else "secure", verdict),
-            "<p>Tool coverage: <b>%d/%d</b> reached%s</p>" % (
-                len(COVERAGE["tools_visited"]), COVERAGE["tools_total"],
-                ("" if not COVERAGE["tools_failed"] else " - failed: " + html.escape(
-                    ", ".join(COVERAGE["tools_failed"])))),
-            "<h2>Capture failures (%d)</h2><ul>" % len(CAPTURE_FAILURES)]
+               report["dp_width"], html.escape(str(report["sha"])[:12])),
+           "<p>Mode: <b>%s</b>%s. Merge evidence: <b>%s</b>.</p>" % (
+               html.escape(MODE),
+               "" if not JOURNEY_FILTER else " (journeys: " + html.escape(
+                   ", ".join(JOURNEY_FILTER)) + ")",
+               "yes" if MODE == "full" else "no - correction round only"),
+           "<p>Leg report: <b class='%s'>%s</b> - every required state must be "
+            "reached and captured; %d/%d required states, %d reasons.</p>" % (
+               "failure" if verdict["status"] == "FAIL" else "secure",
+               verdict["status"], len(results), len(declared), len(reasons)),
+           "<p>Tool coverage: <b>%d/%d</b> reached%s</p>" % (
+               len(COVERAGE["tools_visited"]), COVERAGE["tools_total"],
+               ("" if not COVERAGE["tools_failed"] else " - failed: " + html.escape(
+                   ", ".join(COVERAGE["tools_failed"])))),
+           "<h2>Verdict reasons (%d)</h2><ul>" % len(reasons)]
+    for reason in reasons:
+        doc.append("<li class='failure'>%s</li>" % html.escape(reason))
+    doc.append("</ul><h2>Required states (%d/%d)</h2><table>"
+               "<tr><th>state</th><th>status</th><th>evidence</th></tr>"
+               % (len(results), len(declared)))
+    for rec in results:
+        doc.append("<tr><td>%s</td><td class='%s'>%s</td><td>%s</td></tr>" % (
+            html.escape(rec["name"]),
+            "" if rec["status"] == "captured" else "failure", rec["status"],
+            html.escape((rec.get("activity") or "") + " " + (rec.get("detail") or "")
+                        + " " + (rec.get("sha256") or "")[:12])))
+    doc.append("</table><h2>Capture failures (%d)</h2><ul>" % len(CAPTURE_FAILURES))
     for failure in CAPTURE_FAILURES:
         doc.append("<li class='failure'>%s / %s: %s (%s attempts)</li>" % (
             html.escape(failure["area"]), html.escape(failure["slug"]),
@@ -2210,22 +2546,31 @@ def write_outputs():
 
     if os.environ.get("GITHUB_STEP_SUMMARY"):
         with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as handle:
-            handle.write("\n### Atlas %s\n\n- screens: %d\n- secure (by design): %d\n"
-                         "- leg report: %s (%d capture failures)\n- flags: %s\n"
-                         "- width: %.1f dp (%dx%d at %.2f)\n"
+            handle.write("\n### Atlas %s (%s)\n\n- screens: %d\n- secure (by design): %d\n"
+                         "- leg verdict: %s (%d reasons, %d required states, %d missing)\n"
+                         "- mode: %s%s (merge evidence: %s)\n"
+                         "- flags: %s\n- width: %.1f dp (%dx%d at %.2f)\n"
                          "- tools reached: %d/%d%s\n- navigation errors: %d\n"
-                         "- ANRs (recovered): %d\n- crashes: %d\n" % (
-                             LEG, len(SCREENS), report["totals"]["secure"], verdict,
-                             len(CAPTURE_FAILURES), by_flag,
+                         "- adb calls: %d\n- ANRs (recovered): %d\n- crashes: %d\n" % (
+                             LEG, API, len(SCREENS), report["totals"]["secure"],
+                             verdict["status"], len(reasons), len(declared),
+                             len(report["required"]["missing"]),
+                             MODE, ("" if not JOURNEY_FILTER else " " + ",".join(JOURNEY_FILTER)),
+                             "yes" if MODE == "full" else "no", by_flag,
                              report["dp_width"], WIDTH, HEIGHT, DENSITY,
                              len(COVERAGE["tools_visited"]), COVERAGE["tools_total"],
                              ("" if not COVERAGE["tools_failed"] else
                               " (failed: %s)" % "; ".join(COVERAGE["tools_failed"])),
-                             len(ERRORS), len(ANRS), len(CRASHES)))
+                             len(ERRORS), ADB_CALLS, len(ANRS), len(CRASHES)))
+            for reason in reasons[:20]:
+                handle.write("- FAIL: %s\n" % reason)
     print(json.dumps({"screens": len(SCREENS), "by_flag": by_flag,
                       "tools": len(COVERAGE["tools_visited"]),
-                      "errors": len(ERRORS), "leg_report": verdict,
+                      "errors": len(ERRORS), "verdict": verdict["status"],
+                      "reasons": len(reasons), "mode": MODE,
+                      "adb_calls": ADB_CALLS,
                       "capture_failures": len(CAPTURE_FAILURES)}, sort_keys=True), flush=True)
+    return verdict
 
 
 # ------------------------------------------------------------------------- main
@@ -2259,16 +2604,31 @@ def main():
     adb_ok("logcat", "-c")
     device_size_and_density()
     measured_dp = dp_width(WIDTH, DENSITY)
-    print("atlas leg=%s api=%s device=%s %dx%d density=%.2f dp_width=%.1f" % (
-        LEG, API, adb("shell", "getprop", "ro.product.model"),
+    print("atlas leg=%s api=%s mode=%s device=%s %dx%d density=%.2f dp_width=%.1f" % (
+        LEG, API, MODE, adb("shell", "getprop", "ro.product.model"),
         WIDTH, HEIGHT, DENSITY, measured_dp), flush=True)
-    if EXPECT_DP_WIDTH and abs(measured_dp - EXPECT_DP_WIDTH) > 1.0:
-        raise AssertionError(
-            "leg is %.1f dp wide (%dx%d at %.2f density); expected %.0f dp ±1: "
-            "the wm size/density setup was not applied"
-            % (measured_dp, WIDTH, HEIGHT, DENSITY, EXPECT_DP_WIDTH))
 
-    hindi_failed = False
+    declare_core_states()
+    plugins, plugin_failures = discover_journeys()
+    for name, detail in plugin_failures:
+        ERRORS.append({"slug": "journey-" + name, "error": detail,
+                       "required": True, "trace": ""})
+        print("journey plugin problem: %s %s" % (name, detail), flush=True)
+    selected = plugins if MODE == "full" else [
+        pair for pair in plugins if pair[0] in JOURNEY_FILTER]
+    register_journey_states(selected)
+
+    width_ok = (not EXPECT_DP_WIDTH
+                or abs(measured_dp - EXPECT_DP_WIDTH) <= 1.0)
+    record_state("leg-width", width_ok, "%.1f dp" % measured_dp, window="")
+    if not width_ok:
+        CAPTURE_FAILURES.append({
+            "kind": "wrong-width", "attempts": 1, "leg": LEG, "slug": "leg-width",
+            "area": "leg", "png": "", "window": current_window(),
+            "detail": ("leg is %.1f dp wide (%dx%d at %.2f density); expected %.0f ±1"
+                       % (measured_dp, WIDTH, HEIGHT, DENSITY, EXPECT_DP_WIDTH)),
+        })
+
     try:
         step("fixtures", "seed", [], lambda: seed())
         if LEG == "hindi":
@@ -2277,30 +2637,36 @@ def main():
             root = hierarchy()
             HINDI_NODES = hindi_node_count(root)
             HINDI_RATIO = hindi_ratio(root)
+            record_state("locale-hindi", hindi_active(root),
+                         "%d Devanagari characters, ratio %.2f"
+                         % (HINDI_NODES, HINDI_RATIO), window=current_window(), root=root)
             if not hindi_active(root):
-                # A Hindi leg that is not Hindi is a false green: fail the leg.
-                failure = {
+                CAPTURE_FAILURES.append({
                     "kind": "hindi-not-active", "attempts": 1, "leg": LEG,
                     "slug": "hindi-locale", "area": "locale", "png": "",
                     "window": current_window(),
                     "detail": ("UI is not Hindi after the app/per-app locale was set: "
                                "%d Devanagari characters, ratio %.2f"
                                % (HINDI_NODES, HINDI_RATIO)),
-                }
-                CAPTURE_FAILURES.append(failure)
-                hindi_failed = True
-                print("HINDI LEG FAILED: %s" % failure["detail"], flush=True)
-        step("import", "fixture", ["Library", "Create", "Import PDF"], import_fixture)
-        walk_library()
-        walk_tabs()
-        walk_tools()
-        walk_deep_tools()
-        walk_viewer()
-        walk_vault()
-        walk_me()
-        walk_journeys()
-        walk_photos()
-        capture("shell", "final", ["Library"], "Final state after the full walk")
+                })
+                print("HINDI LEG FAILED: not Hindi", flush=True)
+        if MODE == "targeted":
+            # Correction rounds: a short core smoke, then only the named plugins.
+            step("shell", "smoke-launch", [], lambda: launch() and "launched")
+            walk_tabs()
+        else:
+            step("import", "fixture", ["Library", "Create", "Import PDF"], import_fixture)
+            walk_library()
+            walk_tabs()
+            walk_tools()
+            walk_deep_tools()
+            walk_viewer()
+            walk_vault()
+            walk_me()
+            walk_photos()
+        walk_journeys(selected)
+        capture("shell", "final", ["Library"], "Final state after the walk",
+                state="shell-final")
     finally:
         try:
             logs = adb("logcat", "-d", "-v", "brief", timeout=30)
@@ -2312,10 +2678,8 @@ def main():
         except Exception:  # noqa: BLE001
             traceback.print_exc()
         run_leg_teardown()
-        write_outputs()
-    if hindi_failed:
-        return 2  # the Hindi leg must be red when the UI is not Hindi
-    return 0 if len(SCREENS) >= 10 else 1
+        verdict = write_outputs()
+    return 0 if verdict["status"] == "PASS" else 2
 
 
 if __name__ == "__main__":

@@ -15,13 +15,26 @@ the positive tool-open gate, legs, deadline and reports — stays in
 ```python
 """Journey plugin: my journey (lane J2)."""
 
+LEGS = ()          # empty = every leg; ("light", "dark") restricts it
+REQUIRED = [
+    # The leg FAILS when this screen is not reached and captured.
+    {"name": "j2-compress-setup", "activity": "ToolSetupActivity",
+     "root": "toolSetupRun"},
+]
+OPTIONAL = [
+    # Reported but never fails the leg.
+    {"name": "j2-compress-options", "activity": "ToolSetupActivity"},
+]
+
+
 def walk(ctx):
     def first_screen():
         ctx.launch()
         if not ctx.tap(rid="swNavTools", timeout=8):
             return "Tools tab missing"
         ctx.wait_for(rid="swToolsSearch", timeout=12)
-        ctx.capture("journeys", "j2-first", ["Library", "Tools"])
+        ctx.capture("journeys", "j2-first", ["Library", "Tools"],
+                    state="j2-compress-setup")
         return "captured"
 
     ctx.step("journeys", "j2-first", ["Library", "Tools"], first_screen)
@@ -29,15 +42,22 @@ def walk(ctx):
 
 - File name = plugin name (`j2_compress.py` in the CI log). Keep it unique to the
   lane while the lanes are unmerged; name it after the feature afterwards.
+- `REQUIRED` states are the merge contract: each names its expected activity,
+  root anchor id, text, package and/or the positive tool gate (`"tool": "id"`).
+  A captured state records the evidence, the PNG and its sha256; a missing or
+  failed one fails the leg.
 - `walk(ctx)` runs once per leg. `ctx.step(...)` catches a failure, records it in
   `report.json`'s `navigation_errors` and recovers the app; `ctx.deadline_reached()`
   is true after `ATLAS_MAX_MINUTES`.
-- Put a screenshot in the report with `ctx.capture(...)` (or `ctx.capture_tool`
-  for a tool screen). Every capture gets the XML/PNG pair and UI flags.
+- Put a screenshot in the report with `ctx.capture(..., state=...)` (or
+  `ctx.capture_tool` for a tool screen). Every capture gets the XML/PNG pair and
+  UI flags; a required state's image must be unique (duplicate frames fail).
 - Only fictional, self-generated fixtures. No secrets, no app-source or app-data
   injection, and the harness's CI-only guards are not bypassed.
 - Run it only in CI: push to `ci/atlas-<slug>` (GitHub) or `cc/atlas-<slug>`
   (CircleCI). Never Gradle, an emulator or adb on a developer PC.
+- Correction rounds: `ATLAS_JOURNEYS=<your plugin>` runs the core smoke plus only
+  that plugin; it is not merge evidence. The full atlas is mandatory for merge.
 
 ## ctx helpers
 
@@ -54,10 +74,11 @@ def walk(ctx):
 | `ctx.capture_tool(tool_id, title, note=)` | capture a tool screen **with** the positive-open gate; returns `(record, reached)` |
 | `ctx.tool_screen_verdict(tool_id)` | the pure gate verdict for the current screen |
 | `ctx.import_fixture()` | import the generated PDF through DocumentsUI |
+| `ctx.wait_for_picker(timeout=)` | wait for the system document/photo picker |
 | `ctx.tab_to_fixture(name, tries=10)` | bounded TAB until the focused row is the fixture; ENTER only when it is |
 | `ctx.open_create_sheet()` / `ctx.dismiss_sheet()` | the centre Create disc / close a sheet |
-| `ctx.step(area, slug, path, action)` | run one step with error recovery + deadline |
-| `ctx.capture(area, slug, path, note=, tool_id=)` | screenshot + XML + UI flags |
+| `ctx.step(area, slug, path, action, required=True)` | run one step with error recovery + deadline |
+| `ctx.capture(area, slug, path, note=, tool_id=, state=)` | screenshot + XML + UI flags, and record a declared state |
 | `ctx.deadline_reached()` | wall-clock walk deadline reached |
 
 `capture_tool` and `capture(..., tool_id=...)` apply the positive tool-open gate:

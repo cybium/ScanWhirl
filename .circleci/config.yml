@@ -40,6 +40,9 @@ commands:
       expect_dp_width:
         type: string
         default: ""
+      journeys:
+        type: string
+        default: ""
     steps:
       - checkout
       - attach_workspace:
@@ -124,6 +127,7 @@ commands:
             export LEG_SETUP='<< parameters.setup >>'
             export LEG_TEARDOWN='<< parameters.teardown >>'
             export EXPECT_DP_WIDTH='<< parameters.expect_dp_width >>'
+            export ATLAS_JOURNEYS='<< parameters.journeys >>'
             # Same 45-minute walk deadline as .github/workflows/atlas.yml.
             export ATLAS_MAX_MINUTES=45
             export APK="$PWD/test-apk/app-debug.apk"
