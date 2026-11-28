@@ -409,6 +409,21 @@ class TestShardVerdict(Base):
         ok, lines = self.verdict()
         self.assertFalse(ok)
 
+    def test_filter_on_a_full_gate_ref_fails(self):
+        # control: .ci/test-filter.txt on a ref that does not end in -t is a hard FAIL, never TARGETED
+        ok, lines = self.verdict(filter_present=True, targeted=False,
+                                 gate_ref="refs/heads/ci/rollout-shard")
+        self.assertFalse(ok)
+        self.assertTrue(lines[-1].startswith("GATE FAIL"), lines[-1])
+        self.assertTrue(any("filtered run on a full-gate branch" in l for l in lines), lines)
+        self.assertFalse(any(l.startswith("TARGETED ") for l in lines), lines)
+
+    def test_filter_on_a_targeted_ref_is_allowed(self):
+        ok, lines = self.verdict(filter_present=True, targeted=True,
+                                 gate_ref="refs/heads/ci/rollout-shard-t")
+        self.assertTrue(ok, lines)
+        self.assertTrue(lines[-1].startswith("TARGETED PASS"), lines[-1])
+
     def test_total_below_two(self):
         ok, lines = self.verdict(total=1)
         self.assertFalse(ok)

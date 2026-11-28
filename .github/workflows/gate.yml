@@ -5,11 +5,12 @@
 # classes into 4 time-balanced shards (tools/ci/shard-map.txt) and running lint+manifest in parallel
 # takes the wall time from ~13 min to ~6.5 min without dropping a single test: the verdict job
 # rebuilds the merged result set and checks it against an independent inventory of every @Test class
-# in app/src/test (tools/ci/test_inventory.py) before handing it to the unchanged
-# tools/ci/gate_verdict.py.
+# in app/src/test (tools/ci/test_inventory.py) before handing it to the tightened
+# tools/ci/gate_verdict.py (floor 3800; a filtered run can only ever print TARGETED, never GATE).
 #
-# Triggered by tools/gate.ps1 -Cloud (pushes a working-tree snapshot to ci/<lane>) and by pushes to
-# integration. No secrets are used: release signing stays on the owner's PC.
+# Triggered by tools/gate.ps1 (pushes a working-tree snapshot to ci/<lane>; -Tests snapshots go to
+# ci/<lane>-t and are the only refs where TARGETED PASS is accepted) and by pushes to integration.
+# No secrets are used: release signing stays on the owner's PC.
 name: gate
 
 on:
@@ -92,13 +93,14 @@ jobs:
             shard-status.txt
             shard-classes.txt
             tests.log
+            tests-attempt1.log
             app/build/test-results/testDebugUnitTest/*.xml
             app/build/test-results/testDebugUnitTest/**/renders/**
             app/build/test-results/testDebugUnitTest/**/*-renders/**
 
   lint:
     # Lint on integration AND on every full lane gate (ci/<lane>), so a lane cannot report DONE with
-    # a lint error. Targeted -t runs stay fast and skip it (and can never pass the verdict anyway).
+    # a lint error. Targeted -t runs skip it; they report TARGETED PASS/FAIL and are never a gate.
     if: github.ref == 'refs/heads/integration' || inputs.lint || (startsWith(github.ref, 'refs/heads/ci/') && !endsWith(github.ref, '-t'))
     runs-on: ubuntu-latest
     timeout-minutes: 25
@@ -220,6 +222,7 @@ jobs:
         run: |
           python3 tools/ci/test_gate_verdict.py
           python3 tools/ci/test_shard_verdict.py
+          python3 tools/ci/test_retry_decision.py
           python3 tools/ci/test_gate_overlay.py
 
       - name: Summary
@@ -231,6 +234,10 @@ jobs:
           SHARD_TOTAL: "4"
           SHARD_RESULTS_DIR: shards
           SHARD_MAP: tools/ci/shard-map.txt
+          # Targeted mode is bound to the ref, not to the presence of a file: only a ci/<lane>-t run
+          # may be a subset. A stray .ci/test-filter.txt on any other ref is a GATE FAIL.
+          SHARD_FILTERED: ${{ endsWith(github.ref, '-t') && '1' || '0' }}
+          GATE_REF: ${{ github.ref }}
           LINT_REQUIRED: ${{ github.ref == 'refs/heads/integration' || inputs.lint == true || (startsWith(github.ref, 'refs/heads/ci/') && !endsWith(github.ref, '-t')) }}
           # A full (unfiltered) run with fewer tests than this is an incomplete run (crashed fork,
           # dropped shard). 3800 is just under the 3914 the suite had on 28 Nov; it may only be
@@ -263,17 +270,31 @@ jobs:
 
       - name: Verdict
         if: always()
-        # Exactly one verdict line, anchored: "GATE PASS " for a full gate, "TARGETED PASS " for a
-        # filtered (-t) diagnostic. Anything else - including a stale/duplicated line - is a FAIL.
+        # Exact, anchored, single-line verdict. A full ref (anything not ending in -t) must print
+        # GATE PASS and must NOT carry a test filter at all; a -t ref is the only place TARGETED PASS
+        # is accepted. This is enforced here, independently of tools/gate.ps1.
         run: |
           set -e
           [ -f gate-result.txt ] && [ -f shard-result.txt ] || { echo "no verdict files"; exit 1; }
           [ "$(grep -cE '^(GATE|TARGETED) (PASS|FAIL) ' gate-result.txt)" = "1" ] || { echo "verdict lines: expected exactly 1"; exit 1; }
           [ "$(tail -n1 gate-result.txt)" = "$(tail -n1 shard-result.txt)" ] || { echo "gate-result/shard-result disagree"; exit 1; }
-          case "$(tail -n1 gate-result.txt)" in
-            "GATE PASS "*) echo "gate pass";;
-            "TARGETED PASS "*) echo "targeted pass (not a gate)";;
-            *) echo "fail"; exit 1;;
+          LINE=$(tail -n1 gate-result.txt)
+          echo "$LINE"
+          case "$GITHUB_REF" in
+            *-t)
+              case "$LINE" in
+                "TARGETED PASS "*|"GATE PASS "*) echo "targeted pass (not a gate)";;
+                *) echo "fail"; exit 1;;
+              esac
+              ;;
+            *)
+              if [ -f .ci/test-filter.txt ]; then echo "filtered run on a full-gate branch"; exit 1; fi
+              case "$LINE" in
+                "GATE PASS "*) echo "gate pass";;
+                "TARGETED PASS "*) echo "TARGETED PASS on a full-gate branch"; exit 1;;
+                *) echo "fail"; exit 1;;
+              esac
+              ;;
           esac
 
   release:

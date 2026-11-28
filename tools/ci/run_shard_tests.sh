@@ -5,10 +5,13 @@
 # assignment was loaded through --init-script tools/ci/shard.init.gradle.
 #
 # Env: SHARD_TOTAL, SHARD_INDEX (0-based; Semaphore's 1-based SEMAPHORE_JOB_INDEX minus one).
-# The retries are the gate's own and nothing more:
+# Retries are the gate's own and nothing more:
+#   * a dependency resolution throttled by Maven (429) before any test ran -> retry the shard ONCE
+#     (tools/ci/retry_decision.py decides; a test result is never overwritten);
 #   * Robolectric's "JniConstants: Class not found" native abort -> retry the shard ONCE;
 #   * only the known runner-sensitive classes failed -> re-run just those once.
-# A real failure is never retried, and .ci/no-retry disables both.
+# A real failure is never retried, and .ci/no-retry disables all three. The first attempt's log is
+# kept as tests-attempt1.log so a retried run still leaves the original evidence.
 # A TARGETED run (.ci/test-filter.txt) whose shard contains none of the filtered classes is not a
 # failure: Gradle says "No tests found for given includes" and this script treats that as an empty
 # shard so the targeted run can still report TARGETED PASS/FAIL for the classes it did select.
@@ -43,11 +46,15 @@ run_tests
 code=$?
 
 # A registry throttle (Maven Central answers 429 under many parallel lanes; Robolectric's
-# nativeruntime jar is the usual victim) is not a test result. Sharding multiplies the concurrent
-# cold dependency resolutions by four, so retry ONCE after a pause when - and only when - the log
-# shows a throttle. Any other build failure is never retried.
-if [ $code -ne 0 ] && grep -qE "status code 429|Too Many Requests" tests.log; then
-  echo "::warning::Maven Central throttled a dependency (429) - retrying shard ${SHARD_INDEX} once"
+# nativeruntime jar is the usual victim) is not a test result - but the retry is phase-gated by
+# tools/ci/retry_decision.py: only when NO test produced a result, the log is Gradle's own
+# dependency-resolution failure with a 429 on it, and .ci/no-retry is absent. A test failure whose
+# message mentions 429 is never retried, so its XML can never be overwritten.
+if [ $code -ne 0 ] && python3 tools/ci/retry_decision.py --log tests.log \
+     --xml-dir app/build/test-results/testDebugUnitTest; then
+  echo "::warning::dependency resolution was throttled (429) before any test ran - retrying shard ${SHARD_INDEX} once"
+  cp tests.log tests-attempt1.log
+  rm -rf app/build/test-results/testDebugUnitTest
   sleep 20
   run_tests
   code=$?

@@ -357,15 +357,28 @@ def _gate_via_cli(env, merged_dir, lint_report, xml_paths):
 def run(total, results_dir, map_path="tools/ci/shard-map.txt", lint_required=False, lint_outcome="",
         lint_report=None, privacy_outcome=None, min_full_tests=0, merged_dir=MERGED_DIR,
         expected_tests=None, expected_classes=None, gate_fn=None, merged_glob=None,
-        inventory_dir=".", allowed_skips=(), targeted=None):
+        inventory_dir=".", allowed_skips=(), targeted=None, gate_ref=None, filter_present=None):
     """Full verdict. Returns (ok, lines) with the 'GATE|TARGETED PASS|FAIL ...' line last.
 
-    targeted=None means "detect": a filter in .ci/test-filter.txt (or SHARD_FILTERED=1) makes this a
-    targeted run, which never prints GATE and never applies the full-suite floor.
+    Targeted mode is bound to the ref: the workflow sets SHARD_FILTERED from endsWith(ref,'-t') and
+    GATE_REF. A filter file on a ref that is not a -t ref is a hard FAIL ("filtered run on a
+    full-gate branch"), never a TARGETED pass, so a stray filter cannot turn a gate into a subset.
     """
+    if filter_present is None:
+        filter_present = os.path.exists(".ci/test-filter.txt")
+    ref = gate_ref if gate_ref is not None else os.environ.get("GATE_REF", "")
+    shard_filtered = os.environ.get("SHARD_FILTERED")
     if targeted is None:
-        targeted = os.path.exists(".ci/test-filter.txt") or os.environ.get("SHARD_FILTERED", "") == "1"
+        if shard_filtered is not None:
+            targeted = shard_filtered == "1"
+        elif ref:
+            targeted = ref.endswith("-t")
+        else:
+            targeted = filter_present
     prefix = "TARGETED" if targeted else "GATE"
+    if filter_present and not targeted:
+        return False, ["%s FAIL shards=%d merged=0 (filtered run on a full-gate branch: "
+                       ".ci/test-filter.txt present on %s)" % (prefix, total, ref or "a ref that is not -t")]
     gate_fn = gate_fn or _gate_via_cli
     # Fail closed on the floor: a missing or mistyped value must never lower it.
     floor = min_full_tests or GATE_FLOOR
@@ -436,6 +449,9 @@ def main(argv=None):
         print("usage: shard_verdict.py   (env: SHARD_TOTAL, SHARD_RESULTS_DIR, ...)", file=sys.stderr)
         return 2
     targeted = os.path.exists(".ci/test-filter.txt") or os.environ.get("SHARD_FILTERED", "") == "1"
+    ref = os.environ.get("GATE_REF", "")
+    if ref and not ref.endswith("-t"):
+        targeted = False   # only a ci/<lane>-t run can be a targeted subset
     prefix = "TARGETED" if targeted else "GATE"
     # No stale verdict may survive a crash: both files are removed before anything runs, so a run
     # that dies leaves "no result file" (fail closed) instead of an old PASS line.
