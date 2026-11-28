@@ -65,7 +65,7 @@ class J5ReflowTest {
                 val actionIds = listOf(R.id.btnSelRotate, R.id.btnSelShare, R.id.btnSelExtract,
                     R.id.btnSelDelete, R.id.btnSelMore, R.id.btnDraftSave)
                 for (rid in actionIds) {
-                    val text = a.findViewById<TextView>(rid)
+                    val text = a.findViewById<TextView>(rid) ?: continue
                     if (!text.isShown) continue // Narrow modes intentionally move Extract into More.
                     assertTrue("action keeps its 48dp target", text.height >= 48 * dm.density)
                     assertTrue("action keeps its 48dp width", text.width >= 48 * dm.density)

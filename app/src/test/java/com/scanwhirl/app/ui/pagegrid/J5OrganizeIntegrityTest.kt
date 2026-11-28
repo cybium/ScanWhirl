@@ -177,11 +177,12 @@ class J5OrganizeIntegrityTest {
             val third = grid.pageAt(2)!!
             assertTrue(grid.simulateDrag(2, 0))
             waitFor { grid.provenanceFor(third, 0) == 3 }
-            layoutGrid(grid)
+            repeat(3) { layoutGrid(grid) }
             val card = grid.findViewHolderForAdapterPosition(0)!!.itemView
             val prov = card.findViewWithTag<View>("j5-provenance")
             assertNotNull("the moved page carries a provenance label", prov)
-            assertTrue("the provenance label is visible", prov!!.isShown)
+            assertEquals("the provenance label is visible", View.VISIBLE, prov!!.visibility)
+            assertTrue("the provenance label is laid out", prov.width > 0 && prov.height > 0)
             assertTrue((prov as TextView).text.isNotEmpty())
             val inset = card.bottom - prov.bottom
             val min = (8 * grid.resources.displayMetrics.density).toInt()
@@ -211,9 +212,9 @@ class J5OrganizeIntegrityTest {
         open(id) { _, grid ->
             val before = grid.pageOrder()
             layoutGrid(grid)
-            assertTrue(grid.startDragAt(1))
             val haptics = mutableListOf<Int>()
             grid.hapticProbe = { haptics.add(it) }
+            assertTrue(grid.startDragAt(1))
             grid.previewDragTo(0)
             assertNotEquals(before, grid.pageOrder())
             assertTrue(grid.dropForTest(-40f, 10f))

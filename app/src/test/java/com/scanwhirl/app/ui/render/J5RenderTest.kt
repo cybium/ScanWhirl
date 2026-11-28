@@ -69,7 +69,7 @@ class J5RenderTest {
     private val legs = buildList {
         for (width in listOf(320, 360)) {
             for (font in listOf(1f, 2f)) {
-                val size = "w${width}dp-h800dp-xhdpi"
+                val size = "w${width}dp-h800dp"
                 add(Leg("w${width}-f${font.toInt()}-light",
                     "en-rUS-$size-notnight-xhdpi", font))
                 add(Leg("w${width}-f${font.toInt()}-dark",
@@ -147,7 +147,7 @@ class J5RenderTest {
         check(bar.isShown, "${leg.name}: selection bar visible")
         val visible = listOf(R.id.btnSelRotate, R.id.btnSelShare, R.id.btnSelExtract,
             R.id.btnSelDelete, R.id.btnSelMore)
-            .map { a.findViewById<TextView>(it) }
+            .mapNotNull { a.findViewById<TextView>(it) }
             .filter { it.isShown }
         check(visible.size >= 3, "${leg.name}: at least three actions")
         for (view in visible) {

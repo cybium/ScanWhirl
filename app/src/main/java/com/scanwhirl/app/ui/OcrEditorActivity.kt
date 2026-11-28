@@ -1795,13 +1795,13 @@ class OcrEditorActivity : BaseActivity() {
                 Toast.makeText(this@OcrEditorActivity, message, Toast.LENGTH_LONG).show()
                 hideTxtFailure()
                 saving = false
-                findViewById<View>(R.id.btnSave).isEnabled = true
+                updateActionAvailability()
                 onSaved()
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 saving = false
-                findViewById<View>(R.id.btnSave).isEnabled = true
+                updateActionAvailability()
                 Toast.makeText(
                     this@OcrEditorActivity,
                     getString(R.string.text_save_failed, V2vFailureCopy.message(this@OcrEditorActivity, e)),

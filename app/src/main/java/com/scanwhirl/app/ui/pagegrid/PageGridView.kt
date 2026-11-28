@@ -730,7 +730,8 @@ class PageGridView @JvmOverloads constructor(
             )
 
             // The round check exists only in selection mode; it is not a drag handle.
-            binding.checkSelectTouch.isVisible = checkboxesVisible
+            // INVISIBLE (not GONE) so the 48dp slot keeps the page number centred in both modes.
+            binding.checkSelectTouch.visibility = if (checkboxesVisible) View.VISIBLE else View.INVISIBLE
             binding.checkSelect.isVisible = checkboxesVisible
             binding.checkSelect.imageAlpha = if (selected) 255 else 0
             binding.checkSelectTouch.setOnClickListener {
