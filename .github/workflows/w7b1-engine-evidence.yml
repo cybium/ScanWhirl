@@ -53,6 +53,17 @@ jobs:
           head -n 12 sbom.txt
           grep -q 'com.tom-roush:pdfbox-android:2.0.27.0' sbom.txt
 
+      - name: Build minified release AAB and APK
+        run: |
+          set -e
+          ./gradlew :app:bundleRelease :app:assembleRelease -PciUnsignedRelease \
+            --no-daemon --stacktrace > r8-build.log 2>&1 || {
+              grep -n "e: " r8-build.log | head -n 40 || true
+              tail -n 80 r8-build.log
+              exit 1
+            }
+          tail -n 20 r8-build.log
+
       - name: PDFBox AAR is pure Java and carries fontbox (the arm64 slice runs the same dex)
         run: |
           set -e
@@ -65,17 +76,6 @@ jobs:
           unzip -p "$AAR" classes.jar > /tmp/pdfbox-classes.jar
           unzip -l /tmp/pdfbox-classes.jar | grep -q 'com/tom_roush/fontbox/'
           echo "PDFBox-Android AAR has no jni/ and bundles fontbox: no arm64-specific engine code"
-
-      - name: Build minified release AAB and APK
-        run: |
-          set -e
-          ./gradlew :app:bundleRelease :app:assembleRelease -PciUnsignedRelease \
-            --no-daemon --stacktrace > r8-build.log 2>&1 || {
-              grep -n "e: " r8-build.log | head -n 40 || true
-              tail -n 80 r8-build.log
-              exit 1
-            }
-          tail -n 20 r8-build.log
 
       - name: Record branch sizes
         run: |
