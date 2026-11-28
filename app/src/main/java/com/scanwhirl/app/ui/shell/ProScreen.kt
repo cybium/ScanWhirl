@@ -324,7 +324,7 @@ class ProScreen(
         // the last row in the scroll, permanently under it. At large text the CTA is pinned
         // above the dock instead (the page itself is inset by the disc height), so it is fully
         // clear at first paint and never has to be scrolled for. At 100 % it stays in the page.
-        val pinMoreRow = largeFont
+        val pinMoreRow = active && largeFont
         if (!pinMoreRow) content.addView(moreRow, moreParams)
         // PRO2: one "See all N Pro tools" link only. The counted [moreRow] above opens the Tools
         // hub; the old duplicate un-counted in-place catalogue link was removed.

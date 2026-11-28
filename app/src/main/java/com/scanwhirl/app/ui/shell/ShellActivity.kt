@@ -899,12 +899,13 @@ class ShellActivity : com.scanwhirl.app.ui.BaseActivity(), ToolHost, HomeHost {
     fun showPro() {
         proOpen = true
         val request = ++proRequest
+        val proActive = com.scanwhirl.app.util.ProGate.isPro(this)
         val screen = ProScreen(this, object : ProScreen.Callbacks {
             override fun onClose() = closePro()
             override fun onBuy() = startBilling()
             override fun onRestore() = restoreBilling()
             override fun onSeeAllProTools() = showTab(Tab.TOOLS)
-        }, active = com.scanwhirl.app.util.ProGate.isPro(this))
+        }, active = proActive)
         proScreen = screen
         // Play's localized price: the launch-time query usually finishes before this screen
         // exists, so apply the cached answer now and refresh it on this exact instance.
@@ -914,10 +915,12 @@ class ShellActivity : com.scanwhirl.app.ui.BaseActivity(), ToolHost, HomeHost {
         // H3 (device sweep 2026-11-19): the Pro screen owns its own scroll area and pins the price
         // and Unlock row above the dock, so the offer is readable on entry. It therefore replaces
         // the shell's generic scroll wrapper instead of sitting inside it.
-        // S2/D6: at 200 % the disc is lifted over the page bottom, so the page (and the pinned
-        // CTA) must clear the whole dock, not just the nav host.
+        // S2/D6: at 200 % the disc is lifted over the page bottom. An active build pins the CTA
+        // there, so its page must clear the whole dock, not just the nav host; a free build
+        // keeps its pinned price card and page exactly as before.
         screen.keepClearOfDock {
-            if (resources.configuration.fontScale >= 1.6f) dockClearancePx() else dockOverlapPx()
+            if (proActive && resources.configuration.fontScale >= 1.6f) dockClearancePx()
+            else dockOverlapPx()
         }
         setContent(screen)
         paintNav()
