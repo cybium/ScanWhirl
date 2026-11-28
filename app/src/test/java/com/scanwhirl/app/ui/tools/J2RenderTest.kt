@@ -178,8 +178,12 @@ class J2RenderTest {
                 if (v.id == R.id.toolSetupLevelSize) sizes += v
             }
             assertTrue("quality: four estimate slots", waitUntil { sizes.size == 4 })
+            // The "about" prefix is localized; compare with the real resource, not English.
+            val about = app.getString(R.string.cp1_est_only, "").trim()
             assertTrue("quality: real estimates arrive",
-                waitUntil(15_000) { sizes.size == 4 && sizes.all { it.text.startsWith("about ") } })
+                waitUntil(15_000) {
+                    sizes.size == 4 && sizes.all { it.text.trim().startsWith(about) }
+                })
             render(leg, "quality", activity, activity.findViewById(R.id.toolSetupRun))
         }
     }
