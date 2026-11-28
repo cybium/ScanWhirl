@@ -1223,7 +1223,11 @@ class StampEditorActivity : BaseActivity() {
     }
 
     internal fun refresh() {
-        reviewSaveButton?.isEnabled = review?.canSave(editor.revision) == true
+        reviewSaveButton?.let { button ->
+            val canSave = review?.canSave(editor.revision) == true
+            button.isEnabled = canSave
+            button.alpha = if (canSave) 1f else DISABLED_ALPHA
+        }
         binding.canvas.marks = editor.marks()
         refreshSelection()
         binding.canvas.invalidate()
@@ -1298,6 +1302,13 @@ class StampEditorActivity : BaseActivity() {
         hidden.tag = "review-hidden"
         val original = action(R.string.j34_original) { }
         original.tag = "review-original"
+        // Keep the idle outline so the active mode can be filled without inventing styling.
+        val idleHidden = hidden.background
+        val idleOriginal = original.background
+        val activeMode = SwStyle.gradient(this,
+            SwStyle.color(this, R.color.glass_surface_raised),
+            SwStyle.color(this, R.color.glass_surface), 16f,
+            SwStyle.color(this, R.color.cyan_primary))
         val check = CheckBox(this).apply {
             setText(R.string.j34_checked)
             tag = "review-checked"
@@ -1327,11 +1338,16 @@ class StampEditorActivity : BaseActivity() {
                 page + 1, cursor + 1, affected.size)
             hidden.isSelected = gate.hidden
             original.isSelected = !gate.hidden
+            hidden.background = if (gate.hidden) activeMode else idleHidden
+            original.background = if (gate.hidden) idleOriginal else activeMode
             check.isEnabled = gate.hidden && gate.allVisited()
             check.isChecked = gate.acknowledged
             prev.isEnabled = cursor > 0
             next.isEnabled = cursor < affected.lastIndex
-            sheet.primaryButton.isEnabled = gate.canSave(editor.revision)
+            val canSave = gate.canSave(editor.revision)
+            sheet.primaryButton.isEnabled = canSave
+            // A flat kit button does not dim itself: make Saving disabled visible in Original.
+            sheet.primaryButton.alpha = if (canSave) 1f else DISABLED_ALPHA
         }
         hidden.setOnClickListener { gate.showHidden(); update() }
         original.setOnClickListener { gate.showOriginal(); update() }
@@ -1339,7 +1355,9 @@ class StampEditorActivity : BaseActivity() {
         next.setOnClickListener { if (cursor < affected.lastIndex) { cursor++; update() } }
         check.setOnCheckedChangeListener { _, value ->
             gate.acknowledged = value
-            sheet.primaryButton.isEnabled = gate.canSave(editor.revision)
+            val canSave = gate.canSave(editor.revision)
+            sheet.primaryButton.isEnabled = canSave
+            sheet.primaryButton.alpha = if (canSave) 1f else DISABLED_ALPHA
         }
         sheet.primaryButton.setOnClickListener {
             if (gate.canSave(editor.revision)) { sheet.dismiss(); nameSheet() }
