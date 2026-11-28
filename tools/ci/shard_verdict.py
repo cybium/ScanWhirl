@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """Fail-closed verdict for a SHARDED gate run (tools/ci/shard.init.gradle).
 
-The gate's authority is still tools/ci/gate_verdict.py. This script only makes sure that the
-shards together are the unsharded suite, and then hands the MERGED XML to gate_verdict.py with
-the same env semantics (TESTS_OUTCOME, LINT_OUTCOME, LINT_REQUIRED, MIN_FULL_TESTS).
+The gate's authority is tools/ci/gate_verdict.py (tightened in the same change: floor 3800, and a
+filtered run can only ever print TARGETED, never GATE). This script only makes sure that the shards
+together are the unsharded suite, and then hands the MERGED XML to gate_verdict.py with the same env
+semantics (TESTS_OUTCOME, LINT_OUTCOME, LINT_REQUIRED, MIN_FULL_TESTS).
 
 A PASS needs ALL of:
   1. every shard 0..N-1 has its own result set (dir with shard-classes.txt, shard-status.txt, XML);
@@ -18,24 +19,32 @@ A PASS needs ALL of:
      (a class silently dropped by the shard filter fails);
   6. the merged set passes gate_verdict.py (test count floor, failures, skipped, lint, ...).
 
+A TARGETED run (a filter in .ci/test-filter.txt, i.e. gate.ps1 -Tests / ci/<lane>-t) keeps 1-2, 4
+and 6 but expects a subset: shards with no matching class may be empty, and the inventory and
+map-completeness checks do not apply. Its verdict line is "TARGETED PASS|FAIL", never "GATE".
+
 Usage (CI):
-  SHARD_TOTAL=4 SHARD_RESULTS_DIR=shards TESTS_OUTCOME=... python3 tools/ci/shard_verdict.py
+  SHARD_TOTAL=4 SHARD_RESULTS_DIR=shards python3 tools/ci/shard_verdict.py
 Self-test:
   python3 -m unittest tools/ci/test_shard_verdict.py
 """
 import glob
 import hashlib
 import os
+import re
 import shutil
 import subprocess
 import sys
 import xml.etree.ElementTree as ET
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import gate_verdict as gv  # noqa: E402  (the existing, unmodified gate)
+import gate_verdict as gv  # noqa: E402  (the gate; floor 3800, filtered => TARGETED)
 import test_inventory as inv_mod  # noqa: E402  (independent inventory of @Test classes)
 
 MERGED_DIR = "app/build/test-results/testDebugUnitTest"
+# Mirrors the floor in gate_verdict.py (which defaults to the same value). shard_verdict refuses to
+# run with anything lower: a typo or a missing MIN_FULL_TESTS must fail closed, never open.
+GATE_FLOOR = 3800
 
 
 def java_string_hash(text):
@@ -153,7 +162,7 @@ def shard_dir_for(results_dir, index):
 
 
 def preflight(total, results_dir, map_path, expected_tests=None, expected_classes=None,
-              inventory_dir=None, allowed_skips=()):
+              inventory_dir=None, allowed_skips=(), targeted=False):
     """Checks 1-5. Returns (ok, reasons, diagnostics, shard_dirs, sizes)."""
     reasons = []
     diag = []
@@ -190,7 +199,7 @@ def preflight(total, results_dir, map_path, expected_tests=None, expected_classe
             except (ValueError, OSError) as exc:
                 reasons.append("shard %d: universe file unreadable: %s" % (i, exc))
         xmls = find_xmls(shard_dir)
-        if not xmls:
+        if not xmls and not targeted:
             reasons.append("shard %d: no JUnit XML results" % i)
         suites, bad = read_suites(xmls)
         if bad:
@@ -200,11 +209,13 @@ def preflight(total, results_dir, map_path, expected_tests=None, expected_classe
                         "failures": sum(s[2] for s in suites),
                         "skipped": sum(s[3] for s in suites),
                         "seconds": sum(s[4] for s in suites)}
-        if xmls and per_shard[i]["tests"] <= 0:
-            reasons.append("shard %d: empty shard (XML present but 0 tests)" % i)
+        if per_shard[i]["tests"] <= 0 and not targeted:
+            reasons.append("shard %d: empty shard (0 tests)" % i)
 
     if reasons:
         return False, reasons, diag, shard_dirs, sizes
+    if targeted and sum(v["tests"] for v in per_shard.values()) <= 0:
+        return False, ["targeted run: no test matched the filter in any shard"], diag, shard_dirs, sizes
 
     # 3. identical universes
     hashes = {}
@@ -248,7 +259,7 @@ def preflight(total, results_dir, map_path, expected_tests=None, expected_classe
                 reasons.append("class %s ran in shard %d but is assigned to shard %d" % (name, i, expected[name]))
     timed_in_universe = [c for c in mapped if c in universe]
     lost = sorted(c for c in timed_in_universe if c not in seen)
-    if lost:
+    if lost and not targeted:
         reasons.append("%d timed class(es) from the map exist but produced no result, e.g. %s"
                        % (len(lost), lost[:5]))
     if expected_tests is not None and sum(v["tests"] for v in per_shard.values()) != expected_tests:
@@ -264,8 +275,9 @@ def preflight(total, results_dir, map_path, expected_tests=None, expected_classe
                        "skips" % (len(disallowed), disallowed[:5]))
 
     # 7. independent inventory from app/src/test: every @Test class must run, exactly once.
+    #    A targeted run intentionally runs a subset, so the inventory does not apply there.
     inv = {}
-    if inventory_dir is not None:
+    if inventory_dir is not None and not targeted:
         inv, _where = inv_mod.inventory(inventory_dir)
         if not inv:
             reasons.append("inventory: no @Test classes found under %s/app/src/test (cannot prove coverage)"
@@ -296,8 +308,9 @@ def preflight(total, results_dir, map_path, expected_tests=None, expected_classe
                        per_shard[i]["failures"], per_shard[i]["seconds"], len(per_shard[i]["xmls"])))
     diag.append("SHARD universe=%d classes sha256=%s" % (len(universe), uhash))
     diag.append("SHARD partition=%s (classes per shard)" % counts)
-    diag.append("SHARD merged tests=%d classes=%d (map timings=%d, of which present=%d)"
-                % (total_tests, len(seen), len(mapped), len(timed_in_universe)))
+    diag.append("SHARD merged tests=%d classes=%d (map timings=%d, of which present=%d)%s"
+                % (total_tests, len(seen), len(mapped), len(timed_in_universe),
+                   " TARGETED" if targeted else ""))
     sizes = [counts, total_tests, len(universe), len(seen)]
     ok = not reasons
     return ok, reasons, diag, shard_dirs, sizes
@@ -315,12 +328,12 @@ def merge_into(merged_dir, shard_dirs):
                 raise ValueError("two shards produced %s - refusing to merge" % os.path.basename(path))
             shutil.copy2(path, dest)
             copied += 1
-        # UI render attachments: every directory whose name ends in "-renders" is per-class
-        # evidence (RenderMatrix, w5e-renders, ...), so it must land in the merged gate-result.
+        # UI render attachments: every directory named "renders" or ending in "-renders" is
+        # per-class evidence (RenderMatrix, w5e-renders, ...) and must land in gate-result.
         base = os.path.join(shard_dir, MERGED_DIR)
         for root, dirs, _files in os.walk(base):
             for d in list(dirs):
-                if not d.endswith("-renders"):
+                if d != "renders" and not d.endswith("-renders"):
                     continue
                 src = os.path.join(root, d)
                 rel = os.path.relpath(src, base)
@@ -344,15 +357,28 @@ def _gate_via_cli(env, merged_dir, lint_report, xml_paths):
 def run(total, results_dir, map_path="tools/ci/shard-map.txt", lint_required=False, lint_outcome="",
         lint_report=None, privacy_outcome=None, min_full_tests=0, merged_dir=MERGED_DIR,
         expected_tests=None, expected_classes=None, gate_fn=None, merged_glob=None,
-        inventory_dir=".", allowed_skips=()):
-    """Full verdict. Returns (ok, lines) with the 'GATE PASS|FAIL ...' line last."""
+        inventory_dir=".", allowed_skips=(), targeted=None):
+    """Full verdict. Returns (ok, lines) with the 'GATE|TARGETED PASS|FAIL ...' line last.
+
+    targeted=None means "detect": a filter in .ci/test-filter.txt (or SHARD_FILTERED=1) makes this a
+    targeted run, which never prints GATE and never applies the full-suite floor.
+    """
+    if targeted is None:
+        targeted = os.path.exists(".ci/test-filter.txt") or os.environ.get("SHARD_FILTERED", "") == "1"
+    prefix = "TARGETED" if targeted else "GATE"
     gate_fn = gate_fn or _gate_via_cli
+    # Fail closed on the floor: a missing or mistyped value must never lower it.
+    floor = min_full_tests or GATE_FLOOR
+    if floor < GATE_FLOOR:
+        return False, ["%s FAIL shards=%d merged=0 (MIN_FULL_TESTS=%r is below the gate floor %d; "
+                       "lowering the floor needs a deliberate, reviewed test removal)"
+                       % (prefix, total, min_full_tests, GATE_FLOOR)]
     ok, reasons, diag, shard_dirs, sizes = preflight(total, results_dir, map_path,
                                                      expected_tests, expected_classes,
-                                                     inventory_dir, allowed_skips)
+                                                     inventory_dir, allowed_skips, targeted)
     if not ok:
         lines = diag + ["SHARD REASON %s" % r for r in reasons]
-        lines.append("GATE FAIL shards=%d merged=0 (shard preflight failed)" % total)
+        lines.append("%s FAIL shards=%d merged=0 (shard preflight failed)" % (prefix, total))
         return False, lines
 
     merge_into(merged_dir, shard_dirs)
@@ -369,29 +395,39 @@ def run(total, results_dir, map_path="tools/ci/shard-map.txt", lint_required=Fal
         "TESTS_OUTCOME": "success",   # every shard reported success (checked above)
         "LINT_OUTCOME": lint_outcome or "",
         "LINT_REQUIRED": "true" if lint_required else "false",
-        "MIN_FULL_TESTS": str(min_full_tests),
+        "MIN_FULL_TESTS": str(floor),
+        "SHARD_FILTERED": "1" if targeted else "0",
     })
     gate_ok, gate_lines = gate_fn(env, merged_dir, lint_report, xml_paths)
 
     reasons = []
-    if privacy_outcome is not None and privacy_outcome != "success":
+    if privacy_outcome != "success":
         reasons.append("privacy manifest step outcome=%s (not success)" % (privacy_outcome or "missing"))
     if not gate_ok:
         reasons.append("merged gate verdict failed")
     if len(xml_paths) == 0:
         reasons.append("merged set is empty")
 
-    verdict = gate_lines[-1] if gate_lines else "GATE FAIL merged=0 (no verdict)"
-    lines = diag
+    # Exactly one verdict line, always last, always anchored on GATE/TARGETED. The inner
+    # gate_verdict.py already prints TARGETED for a filtered run; force the prefix anyway so a
+    # mis-detected mode cannot leak a GATE line into a targeted run (or the reverse).
+    gate_lines = [l.strip() for l in gate_lines if l.strip()]
+    merged = gate_lines[-1] if gate_lines else ""
+    if not re.match(r"^(GATE|TARGETED) (PASS|FAIL)\b", merged):
+        merged = "%s FAIL tests=0 failures=0 skipped=0 lint=[missing]" % prefix
+    merged = re.sub(r"^(GATE|TARGETED) ", prefix + " ", merged, count=1)
+    says_pass = merged.startswith(prefix + " PASS")
+    if reasons and says_pass:
+        merged = prefix + " FAIL" + merged[len(prefix) + len(" PASS"):]
+
+    lines = [l for l in diag if l.strip()]
     if reasons:
         lines += ["SHARD REASON %s" % r for r in reasons]
         lines += [l for l in gate_lines if l.startswith("REASON ")]
-        if not verdict.startswith("GATE FAIL"):
-            verdict = "GATE FAIL " + verdict[5:] if verdict.startswith("GATE ") else "GATE FAIL"
     else:
-        lines += [l for l in gate_lines if not l.startswith("GATE ")]
-    lines.append(verdict)
-    return (not reasons and verdict.startswith("GATE PASS")), lines
+        lines += [l for l in gate_lines if not re.match(r"^(GATE|TARGETED) (PASS|FAIL)\b", l)]
+    lines.append(merged)
+    return (not reasons and says_pass), lines
 
 
 def main(argv=None):
@@ -399,20 +435,31 @@ def main(argv=None):
     if argv:
         print("usage: shard_verdict.py   (env: SHARD_TOTAL, SHARD_RESULTS_DIR, ...)", file=sys.stderr)
         return 2
+    targeted = os.path.exists(".ci/test-filter.txt") or os.environ.get("SHARD_FILTERED", "") == "1"
+    prefix = "TARGETED" if targeted else "GATE"
+    # No stale verdict may survive a crash: both files are removed before anything runs, so a run
+    # that dies leaves "no result file" (fail closed) instead of an old PASS line.
+    for stale in ("gate-result.txt", "shard-result.txt"):
+        try:
+            os.remove(stale)
+        except OSError:
+            pass
     try:
         total = int(os.environ.get("SHARD_TOTAL", ""))
     except ValueError:
-        print("GATE FAIL shards: SHARD_TOTAL missing or not an integer")
+        print("%s FAIL shards (SHARD_TOTAL missing or not an integer)" % prefix)
         return 1
     results_dir = os.environ.get("SHARD_RESULTS_DIR", "shards")
     map_path = os.environ.get("SHARD_MAP", "tools/ci/shard-map.txt")
     lint_required = os.environ.get("LINT_REQUIRED", "").lower() == "true"
     lint_outcome = os.environ.get("LINT_OUTCOME", "")
-    privacy_outcome = os.environ.get("PRIVACY_OUTCOME")
+    privacy_outcome = os.environ.get("PRIVACY_OUTCOME") or "missing"
+    raw_floor = os.environ.get("MIN_FULL_TESTS", "").strip()
     try:
-        min_full_tests = int(os.environ.get("MIN_FULL_TESTS", "0"))
+        min_full_tests = int(raw_floor) if raw_floor else GATE_FLOOR
     except ValueError:
-        min_full_tests = 0
+        print("%s FAIL shards: MIN_FULL_TESTS=%r is not an integer (fail closed)" % (prefix, raw_floor))
+        return 1
     expected_tests = int(os.environ["SHARD_EXPECTED_TESTS"]) if os.environ.get("SHARD_EXPECTED_TESTS") else None
     expected_classes = int(os.environ["SHARD_EXPECTED_CLASSES"]) if os.environ.get("SHARD_EXPECTED_CLASSES") else None
     allowed_skips = tuple(s.strip() for s in os.environ.get("SHARD_ALLOWED_SKIPS", "").split(",") if s.strip())
@@ -424,8 +471,13 @@ def main(argv=None):
                     lint_report=lint_report,
                     privacy_outcome=privacy_outcome, min_full_tests=min_full_tests,
                     expected_tests=expected_tests, expected_classes=expected_classes,
-                    inventory_dir=inventory_dir, allowed_skips=allowed_skips)
+                    inventory_dir=inventory_dir, allowed_skips=allowed_skips, targeted=targeted)
     text = "\n".join(lines)
+    verdict_lines = [l for l in text.splitlines() if re.match(r"^(GATE|TARGETED) (PASS|FAIL)\b", l)]
+    if len(verdict_lines) != 1 or text.splitlines()[-1] != verdict_lines[0]:
+        # Never publish an ambiguous result file: one verdict line, and it is the last line.
+        print("%s FAIL shards: internal error, %d verdict lines" % (prefix, len(verdict_lines)))
+        return 1
     print(text)
     with open("shard-result.txt", "w", encoding="utf-8") as fh:
         fh.write(text + "\n")

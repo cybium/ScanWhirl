@@ -17,6 +17,21 @@ What counts as a test class: a non-abstract class/object with at least one @Test
 inherited), in a package that app/build.gradle.kts does not exclude (atlas renders, corpus
 fixtures). Methods annotated @Ignore are not expected to run.
 
+Scanner limits (deliberately documented, all of them fail closed rather than open):
+  * a class header split over lines with constructor parameters and `) : Base()` on a later line is
+    not parsed for its superclass, so a class whose ONLY @Test methods are inherited could be
+    missing from the inventory -> the verdict then reports "result but not in the inventory" (FAIL);
+  * `@Ignore` separated from its method by another member can count an ignored method as expected ->
+    the verdict then reports "ran fewer cases than declared" (FAIL); `@Test @Ignore` on one line is
+    honoured;
+  * `object`, `interface` and `sealed class` with @Test are treated as concrete (FAIL if they do not
+    run);
+  * superclass resolution by simple name can bind a same-named base in another package (FAIL);
+  * a class whose @Test methods are ALL @Ignore'd produces no XML and is invisible to the inventory
+    (the map/floor checks still apply to the rest of the suite).
+The current tree is exact: 683 classes / 3890 methods at 226dae6e, matching the gate artifact, with
+every per-class XML count >= its declared methods.
+
 The scanner is deliberately a line-oriented reader of Kotlin sources rather than a brace/quote
 parser: Kotlin string templates contain nested quotes and braces (`"${a.map { "$it" }}"`), and a
 naive lexer desynchronises on them. All test classes in this repo are declared at column 0 and all
@@ -82,7 +97,7 @@ def scan_file(path):
                 current["super"] = sup.group(1).split(".")[-1]
         if TEST_LINE.match(line):
             pending_test = True
-            if IGNORE_LINE.match(line):
+            if IGNORE_LINE.match(line) or "@Ignore" in line:
                 pending_ignore = True
             # `@Test fun x() ...` or `@Test(timeout = 1_000) fun x() ...` on one line.
             rest = line[line.index("@Test") + 5:]

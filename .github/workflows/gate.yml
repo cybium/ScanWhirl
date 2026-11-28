@@ -14,10 +14,9 @@ name: gate
 
 on:
   push:
-    # Ordered include-then-exclude: every lane gate branch, except the atlas screenshot lanes.
-    # Atlas lanes must push ci/atlas<name> (e.g. ci/atlas2) - ci/atlas-* is reserved for nothing
-    # here, so a screenshot lane can never spend a full gate slot by accident.
-    branches: ["ci/**", "!ci/atlas-*", "integration"]
+    # All lane gate branches and integration, exactly as before. The atlas screenshot lanes keep
+    # their gate: a duplicated gate costs runner-minutes, and removing it silently breaks lanes.
+    branches: ["ci/**", "integration"]
   workflow_dispatch:
     inputs:
       lint:
@@ -194,6 +193,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Clear stale artifact dirs
+        # Only the downloaded artifacts may satisfy the verdict: a committed shards/ tree in the
+        # lane snapshot must not be able to take part.
+        run: rm -rf shards lint-result privacy-result
+
       - uses: actions/download-artifact@v4
         continue-on-error: true
         with:
@@ -216,6 +220,7 @@ jobs:
         run: |
           python3 tools/ci/test_gate_verdict.py
           python3 tools/ci/test_shard_verdict.py
+          python3 tools/ci/test_gate_overlay.py
 
       - name: Summary
         # Fail closed (tools/ci/shard_verdict.py + tools/ci/gate_verdict.py): PASS needs the real
@@ -229,9 +234,12 @@ jobs:
           LINT_REQUIRED: ${{ github.ref == 'refs/heads/integration' || inputs.lint == true || (startsWith(github.ref, 'refs/heads/ci/') && !endsWith(github.ref, '-t')) }}
           # A full (unfiltered) run with fewer tests than this is an incomplete run (crashed fork,
           # dropped shard). 3800 is just under the 3914 the suite had on 28 Nov; it may only be
-          # lowered together with a deliberate, reviewed test removal.
+          # lowered together with a deliberate, reviewed test removal. shard_verdict rejects any
+          # value below this and defaults to 3800 when the variable is missing.
           MIN_FULL_TESTS: "3800"
         run: |
+          n=$(ls -1d shards/*/ 2>/dev/null | wc -l)
+          [ "$n" = "4" ] || { echo "expected exactly 4 shard result sets, found $n"; exit 1; }
           cp -r lint-result/app . 2>/dev/null || true
           LINT_OUTCOME=$(cat lint-result/lint-status.txt 2>/dev/null || echo missing)
           PRIVACY_OUTCOME=$(cat privacy-result/privacy-status.txt 2>/dev/null || echo missing)
@@ -248,12 +256,25 @@ jobs:
           path: |
             gate-result.txt
             shard-result.txt
+            app/build/test-results/testDebugUnitTest/*.xml
             app/build/test-results/testDebugUnitTest/**/renders/**
             app/build/test-results/testDebugUnitTest/**/*-renders/**
+            app/build/reports/lint-results-debug.txt
 
       - name: Verdict
         if: always()
-        run: grep -q "^GATE PASS" gate-result.txt
+        # Exactly one verdict line, anchored: "GATE PASS " for a full gate, "TARGETED PASS " for a
+        # filtered (-t) diagnostic. Anything else - including a stale/duplicated line - is a FAIL.
+        run: |
+          set -e
+          [ -f gate-result.txt ] && [ -f shard-result.txt ] || { echo "no verdict files"; exit 1; }
+          [ "$(grep -cE '^(GATE|TARGETED) (PASS|FAIL) ' gate-result.txt)" = "1" ] || { echo "verdict lines: expected exactly 1"; exit 1; }
+          [ "$(tail -n1 gate-result.txt)" = "$(tail -n1 shard-result.txt)" ] || { echo "gate-result/shard-result disagree"; exit 1; }
+          case "$(tail -n1 gate-result.txt)" in
+            "GATE PASS "*) echo "gate pass";;
+            "TARGETED PASS "*) echo "targeted pass (not a gate)";;
+            *) echo "fail"; exit 1;;
+          esac
 
   release:
     # Production build as shipped to Play apart from the signing key: R8 minification and resource

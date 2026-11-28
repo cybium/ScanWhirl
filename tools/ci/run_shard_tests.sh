@@ -1,15 +1,17 @@
 #!/usr/bin/env bash
 # Run ONE shard of :app:testDebugUnitTest with the gate's exact retry semantics.
 #
-# Used by .github/workflows/gate-sharded.yml and .semaphore/semaphore.yml AFTER
-# tools/ci/shard.init.gradle has been passed via --init-script. gate.yml is unchanged and never
-# calls this script.
+# Called by .github/workflows/gate.yml (and the benchmark pipelines on sem/**) AFTER the shard
+# assignment was loaded through --init-script tools/ci/shard.init.gradle.
 #
 # Env: SHARD_TOTAL, SHARD_INDEX (0-based; Semaphore's 1-based SEMAPHORE_JOB_INDEX minus one).
 # The retries are the gate's own and nothing more:
 #   * Robolectric's "JniConstants: Class not found" native abort -> retry the shard ONCE;
 #   * only the known runner-sensitive classes failed -> re-run just those once.
 # A real failure is never retried, and .ci/no-retry disables both.
+# A TARGETED run (.ci/test-filter.txt) whose shard contains none of the filtered classes is not a
+# failure: Gradle says "No tests found for given includes" and this script treats that as an empty
+# shard so the targeted run can still report TARGETED PASS/FAIL for the classes it did select.
 set -uo pipefail
 
 : "${SHARD_TOTAL:?SHARD_TOTAL is required}"
@@ -39,6 +41,12 @@ run_tests() {
 : > tests.log
 run_tests
 code=$?
+
+# A targeted run may legitimately have none of the filtered classes in this shard.
+if [ $code -ne 0 ] && [ -n "$FILTER" ] && grep -q "No tests found for given includes" tests.log; then
+  echo "targeted: shard ${SHARD_INDEX}/${SHARD_TOTAL} has none of the filtered classes (empty shard)"
+  code=0
+fi
 
 # Robolectric's native graphics runtime sometimes aborts a whole test JVM
 # ("JniConstants: Class not found: java/nio/DoubleBuffer", exit 134). That is a test-infrastructure

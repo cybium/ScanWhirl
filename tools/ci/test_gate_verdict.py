@@ -94,17 +94,52 @@ class TestGate(Base):
         ok, _ = self.verdict(min_full_tests=1800)
         self.assertFalse(ok)
 
-    def test_filtered_run_can_never_count_as_a_full_gate(self):
-        # control: a diagnostic subset must not print GATE PASS, even when every test it ran passed
-        ok, lines = self.verdict(min_full_tests=1800, filtered=True)
-        self.assertFalse(ok)
-        self.assertTrue(lines[-1].startswith("GATE FAIL"), lines[-1])
-        self.assertTrue(any("filtered run" in l for l in lines), lines)
+    # --- targeted (filtered) runs: PASS/FAIL, but never a GATE -----------------
+    def test_filtered_run_prints_targeted_pass_never_gate_pass(self):
+        ok, lines = self.verdict(filtered=True, xml_paths=[self.file("a.xml", PASS_XML)])
+        self.assertTrue(ok, lines)
+        self.assertTrue(lines[-1].startswith("TARGETED PASS tests=3"), lines[-1])
+        self.assertFalse(any(l.startswith("GATE ") for l in lines), lines)
 
-    def test_filtered_run_below_floor_fails_too(self):
-        ok, lines = self.verdict(min_full_tests=1800, filtered=True,
-                                 xml_paths=[self.file("a.xml", PASS_XML)])
+    def test_filtered_run_ignores_the_full_suite_floor(self):
+        # a subset is smaller than the floor by definition; that is not a failure for a targeted run
+        ok, lines = self.verdict(filtered=True, min_full_tests=3800)
+        self.assertTrue(ok, lines)
+        self.assertTrue(lines[-1].startswith("TARGETED PASS"), lines[-1])
+
+    def test_filtered_run_with_a_failure_prints_targeted_fail(self):
+        ok, lines = self.verdict(filtered=True,
+                                 xml_paths=[self.file("a.xml", PASS_XML), self.file("b.xml", FAIL_XML)])
         self.assertFalse(ok)
+        self.assertTrue(lines[-1].startswith("TARGETED FAIL tests=5 failures=1"), lines[-1])
+        self.assertFalse(any(l.startswith("GATE ") for l in lines), lines)
+
+    def test_default_floor_is_3800(self):
+        # control for the main() default: 2000 passing tests must NOT pass without MIN_FULL_TESTS
+        import contextlib
+        import io
+        import os
+        cwd = os.getcwd()
+        tmp = self.dir.name
+        os.makedirs(os.path.join(tmp, "app", "build", "test-results", "testDebugUnitTest"))
+        with open(os.path.join(tmp, "app", "build", "test-results", "testDebugUnitTest", "TEST-a.xml"), "w") as fh:
+            fh.write('<testsuite name="com.x.ATest" tests="2000" skipped="0" failures="0" errors="0"/>')
+        saved = {k: os.environ.pop(k, None) for k in ("MIN_FULL_TESTS", "TESTS_OUTCOME")}
+        os.environ["TESTS_OUTCOME"] = "success"
+        try:
+            os.chdir(tmp)
+            with contextlib.redirect_stdout(io.StringIO()):
+                code = gv.main(["gate_verdict.py", "test"])
+            self.assertEqual(code, 1, "2000 tests must be below the 3800 default floor")
+            txt = open("gate-result.txt", encoding="utf-8").read()
+            self.assertIn("< floor 3800", txt)
+        finally:
+            os.chdir(cwd)
+            for k, v in saved.items():
+                if v is not None:
+                    os.environ[k] = v
+                else:
+                    os.environ.pop(k, None)
 
 
 class TestRelease(Base):

@@ -32,15 +32,20 @@ def xml_for(name, tests=1, failures=0, skipped=0):
 
 
 def inproc_gate(env, merged_dir, lint_report, xml_paths):
-    """The merged gate, called exactly like gate_verdict.main() would (no subprocess)."""
+    """The merged gate, called like gate_verdict.main() (no subprocess).
+
+    The fake suite is 12 tests, so the full-suite floor is not applied here: the floor is validated
+    in shard_verdict.run() and exercised by test_floor_below_gate_floor_fails and by the gate_verdict
+    control tests. Everything else (TARGETED prefix, lint, skipped, failures) is the real code.
+    """
     ok, lines = gv.test_verdict(
         tests_outcome=env.get("TESTS_OUTCOME", ""),
         lint_required=env.get("LINT_REQUIRED", "").lower() == "true",
         lint_outcome=env.get("LINT_OUTCOME", ""),
         xml_paths=xml_paths,
         lint_report=lint_report,
-        filtered=False,
-        min_full_tests=int(env.get("MIN_FULL_TESTS", "0")),
+        filtered=env.get("SHARD_FILTERED") == "1",
+        min_full_tests=0,
     )
     return ok, lines
 
@@ -107,8 +112,8 @@ class Base(unittest.TestCase):
     def verdict(self, **kw):
         args = dict(total=TOTAL, results_dir=self.results, map_path=self.map_path,
                     lint_required=False, lint_outcome="", lint_report=None,
-                    privacy_outcome=None, min_full_tests=0, merged_dir=self.merged,
-                    gate_fn=inproc_gate, inventory_dir=self.src)
+                    privacy_outcome="success", min_full_tests=sv.GATE_FLOOR, merged_dir=self.merged,
+                    gate_fn=inproc_gate, inventory_dir=self.src, targeted=False)
         args.update(kw)
         return sv.run(**args)
 
@@ -319,6 +324,90 @@ class TestShardVerdict(Base):
         ok, lines = self.verdict()
         self.assertFalse(ok)
         self.assertTrue(any("map file missing" in l for l in lines), lines)
+
+    def test_floor_below_gate_floor_fails(self):
+        # MIN_FULL_TESTS=100 must be rejected outright, never applied as a lower floor.
+        ok, lines = self.verdict(min_full_tests=100)
+        self.assertFalse(ok)
+        self.assertTrue(any("below the gate floor" in l for l in lines), lines)
+        self.assertTrue(lines[-1].startswith("GATE FAIL"), lines[-1])
+
+    def test_floor_zero_is_the_gate_default(self):
+        # min_full_tests=0 means "unset": run() substitutes GATE_FLOOR rather than disabling it.
+        seen = {}
+
+        def gate(env, merged_dir, lint_report, xml_paths):
+            seen.update(env)
+            return True, ["GATE PASS tests=12 failures=0 skipped=0 lint=[skipped]"]
+
+        ok, lines = self.verdict(min_full_tests=0, gate_fn=gate)
+        self.assertTrue(ok, lines)
+        self.assertEqual(seen.get("MIN_FULL_TESTS"), str(sv.GATE_FLOOR))
+
+    def test_missing_privacy_outcome_fails(self):
+        # fail closed: an unset PRIVACY_OUTCOME is "missing", not "skip the check"
+        ok, lines = self.verdict(privacy_outcome=None)
+        self.assertFalse(ok)
+        self.assertTrue(any("privacy manifest" in l for l in lines), lines)
+
+    # --- targeted runs (a filter file): PASS/FAIL, never GATE -----------------
+    def targeted(self, **kw):
+        return self.verdict(targeted=True, **kw)
+
+    def test_targeted_run_prints_targeted_never_gate(self):
+        ok, lines = self.targeted()
+        self.assertTrue(ok, lines)
+        self.assertTrue(lines[-1].startswith("TARGETED PASS tests=12"), lines[-1])
+        self.assertFalse(any(l.startswith("GATE ") for l in lines), lines)
+
+    def test_targeted_run_allows_empty_shards_but_needs_one_test(self):
+        # a shard with none of the filtered classes has no XML; that is fine for a targeted run
+        for f in os.listdir(os.path.join(self.results, "2", "app", "build", "test-results",
+                                         "testDebugUnitTest")):
+            if f.endswith(".xml"):
+                os.remove(os.path.join(self.results, "2", "app", "build", "test-results",
+                                       "testDebugUnitTest", f))
+        ok, lines = self.targeted()
+        self.assertTrue(ok, lines)
+        # ... but with nothing anywhere it is a FAIL
+        for shard in range(TOTAL):
+            d = os.path.join(self.results, str(shard), "app", "build", "test-results", "testDebugUnitTest")
+            for f in os.listdir(d) if os.path.isdir(d) else []:
+                if f.endswith(".xml"):
+                    os.remove(os.path.join(d, f))
+        ok, lines = self.targeted()
+        self.assertFalse(ok)
+        self.assertTrue(any("no test matched" in l for l in lines), lines)
+
+    def test_targeted_run_with_a_failure_is_targeted_fail(self):
+        name = [c for c, s in self.assignment().items() if s == 3][0]
+        self.write_xml(3, name, tests=2, failures=1)
+        ok, lines = self.targeted()
+        self.assertFalse(ok)
+        self.assertTrue(lines[-1].startswith("TARGETED FAIL"), lines[-1])
+        self.assertFalse(any(l.startswith("GATE ") for l in lines), lines)
+
+    def test_targeted_run_still_rejects_duplicates_and_wrong_shard(self):
+        name = [c for c, s in self.assignment().items() if s == 0][0]
+        self.write_xml(1, name)
+        ok, lines = self.targeted()
+        self.assertFalse(ok)
+        self.assertTrue(any("ran in shards" in l for l in lines), lines)
+
+    def test_targeted_run_with_missing_shard_is_targeted_fail(self):
+        shutil.rmtree(os.path.join(self.results, "3"))
+        ok, lines = self.targeted()
+        self.assertFalse(ok)
+        self.assertTrue(lines[-1].startswith("TARGETED FAIL"), lines[-1])
+
+    def test_targeted_run_skips_the_inventory(self):
+        # a subset cannot match the whole inventory; the inventory must not be applied
+        self.write_sources(CLASSES + ["com.x.MMikeTest"])
+        ok, lines = self.targeted()
+        self.assertTrue(ok, lines)
+        # ... while a full gate on the same tree fails on it
+        ok, lines = self.verdict()
+        self.assertFalse(ok)
 
     def test_total_below_two(self):
         ok, lines = self.verdict(total=1)

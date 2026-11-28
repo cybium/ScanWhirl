@@ -10,6 +10,8 @@ is a FAIL. Unknown or missing inputs are a FAIL (fail closed).
 Usage (in CI):  python3 tools/ci/gate_verdict.py test     -> gate-result.txt
                 python3 tools/ci/gate_verdict.py release  -> release-result.txt
 Inputs come from environment variables set by the workflow (see main()).
+A filtered run (gate.ps1 -Tests / ci/<lane>-t) ends with "TARGETED PASS|FAIL" and never with
+"GATE PASS": a diagnostic subset can never count as a full gate.
 Self-test:      python3 -m unittest tools/ci/test_gate_verdict.py
 """
 import glob
@@ -61,7 +63,12 @@ def read_lint(report_path):
 
 
 def test_verdict(tests_outcome, lint_required, lint_outcome, xml_paths, lint_report, filtered, min_full_tests):
-    """Return (ok, lines). lines[-1] is the 'GATE PASS|FAIL ...' verdict (format parsed by tools/gate.ps1)."""
+    """Return (ok, lines). lines[-1] is the verdict line.
+
+    Unfiltered runs end with "GATE PASS|FAIL ..."; a filtered run (.ci/test-filter.txt, gate.ps1
+    -Tests / ci/<lane>-t) is a diagnostic subset and ends with "TARGETED PASS|FAIL ..." instead. A
+    targeted run NEVER prints GATE PASS, and it is never subject to the full-suite floor.
+    """
     total, fail, skip, failed, unreadable = read_tests(xml_paths)
     reasons = []
     if tests_outcome != "success":
@@ -70,12 +77,7 @@ def test_verdict(tests_outcome, lint_required, lint_outcome, xml_paths, lint_rep
         reasons.append("no test results")
     if unreadable:
         reasons.append("unreadable test XML: " + ",".join(unreadable[:5]))
-    # A filtered run (.ci/test-filter.txt, gate.ps1 -Tests) is a DIAGNOSTIC, never a gate: it can
-    # never print GATE PASS, and it never skips the floor for a full gate either. Only an unfiltered
-    # run of the whole suite can pass.
-    if filtered:
-        reasons.append("filtered run (.ci/test-filter.txt): a diagnostic subset is not a full gate")
-    if min_full_tests > 0 and total < min_full_tests:
+    if not filtered and min_full_tests > 0 and total < min_full_tests:
         reasons.append(f"full suite ran only {total} tests (< floor {min_full_tests}): incomplete run")
 
     if lint_required:
@@ -92,7 +94,8 @@ def test_verdict(tests_outcome, lint_required, lint_outcome, xml_paths, lint_rep
         lint = "skipped"
 
     ok = not reasons and fail == 0 and skip == 0
-    verdict = f"GATE {'PASS' if ok else 'FAIL'} tests={total} failures={fail} skipped={skip} lint=[{lint}]"
+    prefix = "TARGETED" if filtered else "GATE"
+    verdict = f"{prefix} {'PASS' if ok else 'FAIL'} tests={total} failures={fail} skipped={skip} lint=[{lint}]"
     lines = failed[:60] + [f"REASON {r}" for r in reasons] + [verdict]
     return ok, lines
 
