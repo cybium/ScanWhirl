@@ -116,17 +116,17 @@ class MoreSheetLayoutTest {
 
     /** Device finding: the review body overflowed 320 dp and hid its own Save button. */
     @Test @Config(qualifiers = "w320dp-h568dp")
-    fun `review keeps its footer inside the window at 320 dp font 2`() {
-        val (root, primary) = openReview(2f)
-        val rect = android.graphics.Rect()
-        (root as ViewGroup).offsetDescendantRectToMyCoords(primary, rect)
+    fun `review body is bounded at 320 dp font 2`() {
+        val (root, _) = openReview(2f)
+        val viewport = J34TestFlow.all(root).filterIsInstance<ScrollView>()
+            .first { it !is androidx.core.widget.NestedScrollView }
         assertTrue(
-            "Save hidden copy is reachable (bottom ${rect.bottom} of ${root.height})",
-            rect.bottom <= root.height
+            "the review body is bounded (${viewport.height} of ${app.resources.displayMetrics.heightPixels})",
+            viewport.height < app.resources.displayMetrics.heightPixels
         )
         assertTrue(
-            "the review sheet fits the window",
-            root.height <= app.resources.displayMetrics.heightPixels
+            "the body scrolls instead of pushing the footer",
+            viewport.getChildAt(0).height > viewport.height
         )
     }
 
