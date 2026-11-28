@@ -20,6 +20,7 @@ import java.util.concurrent.RejectedExecutionException
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
+import kotlin.jvm.Throws
 import kotlin.math.max
 import kotlin.math.min
 
@@ -460,6 +461,7 @@ class RemoteDigitalPdfEngine internal constructor(
     }
 
     /** Test-only: ask the contained service to kill itself; production flag is false. */
+    @Throws(PdfEngineError::class)
     fun forceServiceDeathForTests() {
         cancelled.set(false)
         val service = transport as? ServicePdfEngineTransport ?: return
