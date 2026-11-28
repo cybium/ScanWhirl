@@ -112,9 +112,9 @@ class FormF2UiCritiqueTest {
             // now owns it, so the ordering lives in the scroll column and the primary does not.
             assertTrue("Choose photo must live in the one dock", pick.parent === dock)
             assertTrue(
-                "the rules stay in the scroll column",
+                "the rules stay in the scroll column before the preview",
                 column.indexOfChild(a.findViewById(R.id.formReadyKbInfo)) >= 0 &&
-                    column.indexOfChild(a.findViewById(R.id.formReadyDpi200)) >
+                    column.indexOfChild(a.findViewById(R.id.formReadyFitPreview)) >
                     column.indexOfChild(a.findViewById(R.id.formReadyKbInfo))
             )
             assertEquals(View.VISIBLE, dock.visibility)
