@@ -1799,7 +1799,7 @@ def pass_tool_notice(tool_id):
     return True
 
 
-def wait_for_tool_screen(tool_id, timeout=10.0):
+def wait_for_tool_screen(tool_id, timeout=12.0):
     """Bounded wait for the tool's own screen; returns the last gate verdict."""
     deadline = time.monotonic() + timeout
     verdict = tool_screen_verdict(tool_id, current_window(), hierarchy())
@@ -1822,6 +1822,22 @@ def walk_tools():
                         ["Library", "Tools", "Search: " + detail], "Search result tile not found")
                 return detail
             gate = wait_for_tool_screen(tool_id)
+            if gate["failure"] is not None and tool_id != "scan":
+                # API 24 sometimes swallows the first tap on a search result (the
+                # keyboard/animation eats it). Tap the same row again on the same
+                # screen, then, if the tool still has not opened, reopen it once.
+                # The positive gate must pass on the final screen either way.
+                retry_root = hierarchy()
+                retry_row = find(retry_root, rid="swToolLabel") if retry_root else None
+                if retry_row is not None:
+                    tap_node(retry_root, retry_row)
+                    gate = wait_for_tool_screen(tool_id, timeout=8.0)
+                if gate["failure"] is not None:
+                    back()
+                    time.sleep(0.8)
+                    retried, _detail = open_tool_tile(tool_id, title)
+                    if retried:
+                        gate = wait_for_tool_screen(tool_id, timeout=12.0)
             note = None
             fallback_used = False
             if tool_id == "scan" and gate["failure"] is not None:
