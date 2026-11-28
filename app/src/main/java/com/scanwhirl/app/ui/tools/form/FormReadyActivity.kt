@@ -290,7 +290,7 @@ class FormReadyActivity : BaseActivity() {
             R.id.formReadyPresetRow2 to presets.subList(2, 4),
             R.id.formReadyPresetRow3 to presets.subList(4, 5)
         )) {
-            val row = LinearLayout(this).apply {
+            val row = EqualHeightRow(this).apply {
                 id = rowId
                 orientation = LinearLayout.HORIZONTAL
             }
@@ -311,7 +311,13 @@ class FormReadyActivity : BaseActivity() {
                     if (id != defs.last().first) marginEnd = SwStyle.dp(this@FormReadyActivity, 8f)
                 })
             }
-            column.addView(row)
+            column.addView(row, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply {
+                if (rowId != R.id.formReadyPresetRow1) {
+                    topMargin = SwStyle.dp(this@FormReadyActivity, 8f)
+                }
+            })
         }
 
         // Critique: the primary next action sits immediately under the presets, not after a long
@@ -1429,5 +1435,29 @@ class FormReadyActivity : BaseActivity() {
         private const val KEY_SOURCE_NAME = "form1_source_name"
 
         fun intent(context: Context): Intent = Intent(context, FormReadyActivity::class.java)
+    }
+}
+
+/**
+ * S3: at 200 % one preset label wraps to two lines and its neighbour does not, which left a
+ * ragged grid. Every chip in a row now takes the tallest measured height (same pattern as the
+ * Pro feature rows); the next row keeps an 8 dp gap so `Custom` cannot abut the row above.
+ */
+private class EqualHeightRow(context: Context) : LinearLayout(context) {
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+        if (childCount == 0) return
+        var tallest = 0
+        for (i in 0 until childCount) tallest = maxOf(tallest, getChildAt(i).measuredHeight)
+        if (tallest <= 0) return
+        var changed = false
+        for (i in 0 until childCount) {
+            val params = getChildAt(i).layoutParams
+            if (params.height != tallest) {
+                params.height = tallest
+                changed = true
+            }
+        }
+        if (changed) super.onMeasure(widthMeasureSpec, heightMeasureSpec)
     }
 }

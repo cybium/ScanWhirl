@@ -166,6 +166,8 @@ class LibraryScreen(
     private lateinit var selectionCount: TextView
     /** T32: the scroll hook that keeps the selection bar pinned in the viewport. */
     private var selectionPin: View.OnScrollChangeListener? = null
+    /** S3: one-shot reveal of the whole bar at the viewport top when selection starts. */
+    private var selectionRevealPending = false
     private var folderNames: List<String> = emptyList()
     private var folder: String? = null
     private var selectionMode = false
@@ -1135,6 +1137,7 @@ class LibraryScreen(
             addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
                 updateSelectionInset()
                 pinSelectionBar()
+                revealSelectionIfPending()
             }
         }
         val top = LinearLayout(context).apply {
@@ -1157,8 +1160,11 @@ class LibraryScreen(
         // V017/D5: at 200 % five chips cannot fit a 320 dp row. Wrap two per row so no
         // label is cut and the More chip is always on screen.
         val wrapChips = largeFont()
-        val chipRows = if (wrapChips) List(3) { LinearLayout(context).apply { orientation = HORIZONTAL } }
-            else emptyList()
+        // A wider 2.0 phone fits three chips in a row; a 320 dp phone still takes two.
+        val chipsPerRow = if (resources.configuration.screenWidthDp >= 380) 3 else 2
+        val chipRows = if (wrapChips) List((5 + chipsPerRow - 1) / chipsPerRow) {
+            LinearLayout(context).apply { orientation = HORIZONTAL }
+        } else emptyList()
         val chipHost = LinearLayout(context).apply { orientation = VERTICAL }
         val actions = LinearLayout(context).apply { orientation = HORIZONTAL }
         var chipIndex = 0
@@ -1170,7 +1176,7 @@ class LibraryScreen(
                 minimumHeight = SwStyle.dp(context, 48f)
                 minimumWidth = SwStyle.dp(context, 48f)
             }
-            val container = if (wrapChips) chipRows[minOf(chipRows.lastIndex, chipIndex++ / 2)] else actions
+            val container = if (wrapChips) chipRows[minOf(chipRows.lastIndex, chipIndex++ / chipsPerRow)] else actions
             container.addView(
                 chip,
                 LayoutParams(LayoutParams.WRAP_CONTENT, SwStyle.dp(context, 48f))
@@ -1216,7 +1222,8 @@ class LibraryScreen(
                         listOf(
                             context.getString(R.string.sel_rename),
                             context.getString(R.string.ux130_l1_move_to_trash)
-                        )
+                        ),
+                        destructive = setOf(1)
                     ) { which, _ ->
                         if (which == 0) renameSelected() else deleteSelected()
                     }
@@ -1224,7 +1231,7 @@ class LibraryScreen(
                     .show()
             }
         }
-        val moreHost = if (wrapChips) chipRows[minOf(chipRows.lastIndex, chipIndex++ / 2)] else actions
+        val moreHost = if (wrapChips) chipRows[minOf(chipRows.lastIndex, chipIndex++ / chipsPerRow)] else actions
         moreHost.addView(
             more,
             LayoutParams(LayoutParams.WRAP_CONTENT, SwStyle.dp(context, 48f))
@@ -1294,11 +1301,41 @@ class LibraryScreen(
                 R.plurals.sel_count, selected.size, selected.size
             )
             // The bar has no height until it is laid out; reserve it right after.
+            selectionRevealPending = true
             selectionBar.post {
                 updateSelectionInset()
                 pinSelectionBar()
+                revealSelectionIfPending()
             }
         }
+    }
+
+    /**
+     * S3: puts the whole selection bar at the viewport top once, clear of the bottom fade and
+     * the lifted Scan disc. Runs after the bar has a real height (a post can arrive before
+     * the first layout, so the layout listener retries); later user scrolling is untouched.
+     */
+    private fun revealSelectionIfPending() {
+        if (!selectionRevealPending || !selectionMode) return
+        if (selectionBar.height <= 0) return
+        selectionRevealPending = false
+        bringSelectionBarIntoView()
+    }
+
+    /** S3: puts the whole selection bar at the viewport top, clear of the fade and disc. */
+    private fun bringSelectionBarIntoView() {
+        if (!selectionMode) return
+        val scroll = parent as? ScrollView ?: return
+        if (selectionBar.height <= 0) return
+        var offset = 0
+        var view: View? = selectionBar
+        while (view != null && view !== this) {
+            offset += view.top
+            view = view.parent as? View
+        }
+        if (offset <= 0) return
+        if (scroll.scrollY < offset) scroll.scrollTo(0, offset)
+        pinSelectionBar()
     }
 
     /**
@@ -1391,6 +1428,7 @@ class LibraryScreen(
 
     private fun exitSelection() {
         selectionMode = false
+        selectionRevealPending = false
         selected.clear()
         renderDocs()
     }

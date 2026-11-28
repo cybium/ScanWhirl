@@ -760,11 +760,13 @@ class ToolResultActivity : BaseActivity() {
                 radiusDp = 16f, stroke = SwStyle.color(this@ToolResultActivity, R.color.sw_cyan_hair)
             )
         }
-        val open = button(getString(R.string.tools_result_open), R.id.toolResultOpen,
-            icon = R.drawable.ic_sym_folder_open) { open() }
+        // S3: one icon-less shape for every secondary action, so no row draws a glyph at the
+        // far left while its neighbours centre their label.
+        val open = button(getString(R.string.tools_result_open), R.id.toolResultOpen) { open() }
         val share = button(getString(R.string.tools_result_share), R.id.toolResultShare,
             primary = resultSpec.primary == ResultSpec.Action.SHARE,
-            icon = R.drawable.ic_sym_share) { share() }
+            icon = if (resultSpec.primary == ResultSpec.Action.SHARE) R.drawable.ic_sym_share
+            else null) { share() }
         val more = button(getString(R.string.rs_more), R.id.toolResultMore) {
             val opening = morePanel.visibility != View.VISIBLE
             morePanel.visibility = if (opening) View.VISIBLE else View.GONE
@@ -773,7 +775,11 @@ class ToolResultActivity : BaseActivity() {
             )
         }
         val secondary = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
+            // At 200 % each label needs its own line; at 100 % one row keeps the whole
+            // secondary group (Adjust · Open · More) on the first paint, so no 16 dp sliver
+            // of a tappable action is left hanging at the fold.
+            orientation = if (stacksActionsAtLargeFont()) LinearLayout.VERTICAL
+            else LinearLayout.HORIZONTAL
             tag = "result-secondary"
         }
         val actions = buildList {
@@ -785,9 +791,14 @@ class ToolResultActivity : BaseActivity() {
             add(more)
         }
         actions.forEach { action ->
-            secondary.addView(action, LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-            ))
+            val params = if (secondary.orientation == LinearLayout.HORIZONTAL) {
+                LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+            } else {
+                LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+                )
+            }
+            secondary.addView(action, params)
         }
         column.addView(secondary)
         listOf(R.id.v2t_compress_copy, R.id.v2t_protect_copy).forEach { id ->

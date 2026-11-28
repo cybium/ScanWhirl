@@ -116,6 +116,9 @@ class TrashActivity : BaseActivity() {
         val empty = items.isEmpty()
         binding.trashList.isVisible = !empty
         binding.trashEmpty.isVisible = empty
+        // S3: the empty body already states the 30-day rule; showing the header note on the
+        // same screen said it twice.
+        binding.trashHeaderNote.isVisible = !empty
         binding.trashEmptyTitle.setText(if (error) R.string.trash_error_title else R.string.trash_empty_title)
         binding.trashEmptyBody.setText(if (error) R.string.trash_error_body else R.string.trash_empty_body)
         binding.btnTrashRetry.isVisible = error

@@ -92,6 +92,18 @@ class CompareView @JvmOverloads constructor(
     private var beforeCrop: Rect? = null
     private var afterCrop: Rect? = null
 
+    /**
+     * Proof panes give up height on short phones. The action row under the comparison must not
+     * be sliced by the fold (S3: a 16 dp `More` sliver), and two 132 dp panes plus their labels
+     * are taller than a 360x800 dp window can show with the actions. The atlas device (891 dp)
+     * keeps the full 132 dp panes.
+     */
+    private val paneHeightDp: Float = when {
+        resources.configuration.screenHeightDp >= 850 -> 132f
+        resources.configuration.screenHeightDp >= 700 -> 104f
+        else -> 88f
+    }
+
     /** The one in-flight decode; cancelled on a new bind and on detach. */
     private var decodeJob: Job? = null
     /** Invalidates results from a decode that was cancelled mid-flight. */
@@ -131,7 +143,7 @@ class CompareView @JvmOverloads constructor(
         beforePageFrame = newPageFrame()
         val beforePair = newPage(beforeFrame, beforePageFrame, R.id.ccBeforeImage)
         beforeImage = beforePair.second
-        addView(beforeFrame, LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, SwStyle.dp(context, 132f)).apply { topMargin = SwStyle.dp(context, 4f) })
+        addView(beforeFrame, LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, SwStyle.dp(context, paneHeightDp)).apply { topMargin = SwStyle.dp(context, 4f) })
 
         afterLabel = newLabel(R.string.rs_after_size_label, R.string.cc_show_after).apply { id = R.id.ccAfterTab }
         addView(afterLabel, LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = SwStyle.dp(context, 8f) })
@@ -140,7 +152,7 @@ class CompareView @JvmOverloads constructor(
         afterPageFrame = newPageFrame()
         val afterPair = newPage(afterFrame, afterPageFrame, R.id.ccAfterImage)
         afterImage = afterPair.second
-        addView(afterFrame, LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, SwStyle.dp(context, 132f)).apply { topMargin = SwStyle.dp(context, 4f) })
+        addView(afterFrame, LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, SwStyle.dp(context, paneHeightDp)).apply { topMargin = SwStyle.dp(context, 4f) })
 
         pageChip = SwStyle.text(
             context, 14f, ContextCompat.getColor(context, R.color.sw_text_primary),
@@ -363,7 +375,21 @@ class CompareView @JvmOverloads constructor(
         val w = (rect.right - rect.left).coerceAtLeast(1)
         val h = (rect.bottom - rect.top).coerceAtLeast(1)
         val out = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
-        Canvas(out).drawBitmap(source, rect, Rect(0, 0, w, h), Paint())
+        val canvas = Canvas(out)
+        canvas.drawBitmap(source, rect, Rect(0, 0, w, h), Paint())
+        // S3: a 2.5x crop always stops in the middle of a line. A soft right edge reads as
+        // "the page continues", not as a half-rendered page with a hard cut through a title.
+        val fade = (w * 0.18f).toInt().coerceAtLeast(1)
+        val paint = Paint().apply {
+            shader = android.graphics.LinearGradient(
+                (w - fade).toFloat(), 0f, w.toFloat(), 0f,
+                intArrayOf(Color.TRANSPARENT, Color.BLACK),
+                floatArrayOf(0f, 1f),
+                android.graphics.Shader.TileMode.CLAMP
+            )
+            xfermode = android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.DST_IN)
+        }
+        canvas.drawRect((w - fade).toFloat(), 0f, w.toFloat(), h.toFloat(), paint)
         out
     } catch (_: Exception) {
         null

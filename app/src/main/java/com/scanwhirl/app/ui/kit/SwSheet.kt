@@ -274,6 +274,7 @@ class SwSheet private constructor(
         labels: List<CharSequence>,
         checked: Int = -1,
         multiChecked: BooleanArray? = null,
+        destructive: Set<Int> = emptySet(),
         onPick: (Int, Boolean) -> Unit
     ): SwSheet = apply {
         val context = view.context
@@ -330,11 +331,32 @@ class SwSheet private constructor(
                     )
                 }
                 row.addView(
-                    SwStyle.text(context, 15f, SwStyle.color(context, R.color.text_hologram_hi)).apply {
+                    SwStyle.text(
+                        context, 15f,
+                        SwStyle.color(
+                            context,
+                            if (index in destructive) R.color.laser_danger
+                            else R.color.text_hologram_hi
+                        )
+                    ).apply {
                         text = label
                     },
                     LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
                 )
+                if (index in destructive) {
+                    // Same destructive language as the document-actions sheet: a red
+                    // trash glyph, never a plain text row that reads like Rename.
+                    row.addView(android.widget.ImageView(context).apply {
+                        setImageResource(R.drawable.ic_sym_delete)
+                        imageTintList = android.content.res.ColorStateList.valueOf(
+                            SwStyle.color(context, R.color.laser_danger)
+                        )
+                        importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+                        layoutParams = LinearLayout.LayoutParams(
+                            SwStyle.dp(context, 20f), SwStyle.dp(context, 20f)
+                        )
+                    })
+                }
                 if (selected[index]) {
                     row.addView(android.widget.ImageView(context).apply {
                         setImageResource(R.drawable.ic_sym_check)
@@ -531,8 +553,11 @@ class SwSheet private constructor(
             labels: List<CharSequence>,
             checked: Int = -1,
             multiChecked: BooleanArray? = null,
+            destructive: Set<Int> = emptySet(),
             onPick: (Int, Boolean) -> Unit
-        ) = apply { sheet.setOptions(labels, checked, multiChecked, onPick) }
+        ) = apply {
+            sheet.setOptions(labels, checked, multiChecked, destructive, onPick)
+        }
         fun setPrimary(text: CharSequence, onClick: (() -> Unit)? = null) = apply {
             sheet.setPrimary(text, onClick)
         }
