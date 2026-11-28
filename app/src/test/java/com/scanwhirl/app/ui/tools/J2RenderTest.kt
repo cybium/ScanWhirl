@@ -331,24 +331,26 @@ class J2RenderTest {
                 // Let the real compare/preview decode settle; no artificial product delay.
                 Thread.sleep(250)
                 idle()
-                if (scrollToBottom) {
-                    findScroll(activity.window.decorView)?.fullScroll(View.FOCUS_DOWN)
-                    idle()
-                }
                 val primary = when (primaryTag) {
                     "result-done-or-done" -> activity.findViewById<View>(R.id.rsDone)
                         ?: activity.window.decorView.findViewWithTag<View>("result-primary")
                     else -> activity.window.decorView.findViewWithTag<View>(primaryTag)
                 }
                 assertNotNull("$state: one primary action", primary)
-                render(leg, state, activity, primary!!)
+                render(leg, state, activity, primary!!, scrollToBottom)
             }
         }
     }
 
     // ---- the local RenderMatrix/UiInvariants contract ----------------------
 
-    private fun render(leg: Leg, state: String, activity: Activity, primary: View) {
+    private fun render(
+        leg: Leg,
+        state: String,
+        activity: Activity,
+        primary: View,
+        scrollToBottom: Boolean = false
+    ) {
         val dm = activity.resources.displayMetrics
         val actualDp = activity.resources.configuration.screenWidthDp
         assertEquals("${leg.name}/$state: the leg really is ${leg.widthDp} dp wide",
@@ -361,6 +363,10 @@ class J2RenderTest {
             View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.EXACTLY)
         )
         root.layout(0, 0, w, h)
+        if (scrollToBottom) {
+            // Scroll AFTER the forced layout: the pre-layout fullScroll was reset by it.
+            findScroll(root)?.scrollTo(0, Int.MAX_VALUE)
+        }
 
         val label = "${leg.name}/$state"
         assertPrimaryVisibleAndUncovered(label, root, primary)
