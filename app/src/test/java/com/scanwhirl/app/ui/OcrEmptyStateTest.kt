@@ -100,7 +100,7 @@ class OcrEmptyStateTest {
         launch(id) { a ->
             val group = a.findViewById<com.google.android.material.chip.ChipGroup>(R.id.pageTabs)
             assertTrue("every page has a tab", group.childCount == 3)
-            val root = a.findViewById<View>(android.R.id.content).getChildAt(0)
+            val root = a.findViewById<android.view.ViewGroup>(android.R.id.content).getChildAt(0)
             val dm = a.resources.displayMetrics
             root.measure(View.MeasureSpec.makeMeasureSpec(dm.widthPixels, View.MeasureSpec.EXACTLY),
                 View.MeasureSpec.makeMeasureSpec(dm.heightPixels, View.MeasureSpec.EXACTLY))
@@ -123,7 +123,7 @@ class OcrEmptyStateTest {
             val id = DocFixtures.saved(repo, app, pages = 3, name = "Invoice 0231")
             launch(id) { a ->
                 val group = a.findViewById<com.google.android.material.chip.ChipGroup>(R.id.pageTabs)
-                val root = a.findViewById<View>(android.R.id.content).getChildAt(0)
+                val root = a.findViewById<android.view.ViewGroup>(android.R.id.content).getChildAt(0)
                 val dm = a.resources.displayMetrics
                 root.measure(View.MeasureSpec.makeMeasureSpec(dm.widthPixels, View.MeasureSpec.EXACTLY),
                     View.MeasureSpec.makeMeasureSpec(dm.heightPixels, View.MeasureSpec.EXACTLY))

@@ -151,8 +151,8 @@ class J5RenderTest {
             .filter { it.isShown }
         check(visible.size >= 3, "${leg.name}: at least three actions")
         for (view in visible) {
-            check(target(view, a), "${leg.name}: ${name(a, view)} 48dp target")
-            checkLabel(view, leg, name(a, view))
+            check(target(view, a), "${leg.name}: ${name(a, view.id)} 48dp target")
+            checkLabel(view, leg, name(a, view.id))
         }
         val gap = dp(a, 8)
         for (i in visible.indices) {
@@ -162,7 +162,7 @@ class J5RenderTest {
                 val overlapY = max(0, min(visible[i].bottom, visible[j].bottom) -
                     max(visible[i].top, visible[j].top))
                 check(overlapX * overlapY == 0,
-                    "${leg.name}: ${name(a, visible[i])} and ${name(a, visible[j])} do not overlap")
+                    "${leg.name}: ${name(a, visible[i].id)} and ${name(a, visible[j].id)} do not overlap")
             }
         }
         val rows = if (bar.childCount > 0 && bar.getChildAt(0) is ViewGroup) {
@@ -179,7 +179,7 @@ class J5RenderTest {
         // One filled primary: the Save copy dock, never the selection actions.
         for (view in visible) {
             check(view.background !is android.graphics.drawable.ColorDrawable,
-                "${leg.name}: ${name(a, view)} is not painted as the primary")
+                "${leg.name}: ${name(a, view.id)} is not painted as the primary")
         }
     }
 

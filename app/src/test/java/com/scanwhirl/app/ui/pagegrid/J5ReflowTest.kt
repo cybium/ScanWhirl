@@ -128,7 +128,7 @@ class J5ReflowTest {
             }
             assertEquals("the row uses the bar's full width",
                 bar.width - bar.paddingLeft - bar.paddingRight,
-                row.width - row.paddingLeft - row.paddingRight, 1)
+                row.width - row.paddingLeft - row.paddingRight)
             if (previousBottom != Int.MIN_VALUE) {
                 assertTrue("rows are at least 8dp apart",
                     row.top - previousBottom >= minGap - 1)

@@ -200,7 +200,8 @@ class J5OrganizeIntegrityTest {
             activity.toggleSelected(0)
             layoutGrid(grid)
             val after = (number.left + number.right) / 2
-            assertEquals("the number stays centred when the check appears", before, after, 1)
+            assertTrue("the number stays centred when the check appears (was $before, now $after)",
+                kotlin.math.abs(before - after) <= 1)
             assertTrue(after > 0)
         }
     }
