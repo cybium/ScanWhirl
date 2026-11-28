@@ -1374,35 +1374,55 @@ class FormReadyActivity : BaseActivity() {
         refreshCleanupPreview()
         updateFraming()
         val hi = SwStyle.color(this, R.color.text_hologram_hi)
-        val accent = SwStyle.color(this, R.color.rv_accent)
         val soft = SwStyle.color(this, R.color.sw_cyan_soft)
+        val hair = SwStyle.color(this, R.color.sw_cyan_hair_strong)
         val surface = SwStyle.color(this, R.color.rv_surface_2)
         for ((id, chip) in presetChips) {
             val on = id == spec.id
             chip.tag = on
             chip.isSelected = on
-            chip.setTextColor(if (on) accent else hi)
-            chip.background = SwStyle.rounded(this, if (on) soft else surface, 12f)
+            chip.setTextColor(hi)
+            // J1: the CTA is the ONLY filled cyan. A selected chip is a soft tint plus a hair
+            // line, so five filled blocks no longer compete with the primary. The label keeps
+            // the high-contrast text token: accent-on-soft measured 4.49:1, under the 4.5 floor.
+            chip.background = SwStyle.rounded(
+                this, if (on) soft else surface, 12f, stroke = if (on) hair else null
+            )
         }
         for ((d, chip) in dpiChips) {
             val on = d == dpi
             chip.tag = on
             chip.isSelected = on
-            chip.setTextColor(if (on) accent else hi)
-            chip.background = SwStyle.rounded(this, if (on) soft else surface, 12f)
+            chip.setTextColor(hi)
+            // J1: the CTA is the ONLY filled cyan. A selected chip is a soft tint plus a hair
+            // line, so five filled blocks no longer compete with the primary. The label keeps
+            // the high-contrast text token: accent-on-soft measured 4.49:1, under the 4.5 floor.
+            chip.background = SwStyle.rounded(
+                this, if (on) soft else surface, 12f, stroke = if (on) hair else null
+            )
         }
         for ((u, chip) in unitChips) {
             val on = u == unit
             chip.tag = on
             chip.isSelected = on
-            chip.setTextColor(if (on) accent else hi)
-            chip.background = SwStyle.rounded(this, if (on) soft else surface, 12f)
+            chip.setTextColor(hi)
+            // J1: the CTA is the ONLY filled cyan. A selected chip is a soft tint plus a hair
+            // line, so five filled blocks no longer compete with the primary. The label keeps
+            // the high-contrast text token: accent-on-soft measured 4.49:1, under the 4.5 floor.
+            chip.background = SwStyle.rounded(
+                this, if (on) soft else surface, 12f, stroke = if (on) hair else null
+            )
         }
         for ((chip, on) in listOf(modeRangeChip to rangeMode, modeExactChip to !rangeMode)) {
             chip.tag = on
             chip.isSelected = on
-            chip.setTextColor(if (on) accent else hi)
-            chip.background = SwStyle.rounded(this, if (on) soft else surface, 12f)
+            chip.setTextColor(hi)
+            // J1: the CTA is the ONLY filled cyan. A selected chip is a soft tint plus a hair
+            // line, so five filled blocks no longer compete with the primary. The label keeps
+            // the high-contrast text token: accent-on-soft measured 4.49:1, under the 4.5 floor.
+            chip.background = SwStyle.rounded(
+                this, if (on) soft else surface, 12f, stroke = if (on) hair else null
+            )
         }
     }
 
