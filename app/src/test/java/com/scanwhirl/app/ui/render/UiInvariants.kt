@@ -55,6 +55,7 @@ object UiInvariants {
         noSlivers: List<View> = emptyList(),
         chrome: List<View> = emptyList(),
         chromeHost: View? = null,
+        contrastExempt: View? = null,
         bottomInsetPx: Int = 0,
         filledColors: List<Int> = emptyList(),
         maxFilledPrimaries: Int = 1,
@@ -77,7 +78,8 @@ object UiInvariants {
             if (result.ok) {
                 notes += "$label fully visible at first paint"
             } else if (scrollToReveal) {
-                val scrolled = revealByScroll(root, view)
+                val clearOf = chromeTopUnder(root, view, chrome, chromeHost)
+                val scrolled = revealByScroll(root, view, clearOf)
                 val after = primaryState(root, view, chrome, chromeHost, bottomInsetPx)
                 if (scrolled > 0 && after.ok) {
                     notes += "$label needed ${scrolled}px of scroll to clear the fold"
@@ -188,6 +190,7 @@ object UiInvariants {
             val skips = mutableListOf<String>()
             walk(root) { v ->
                 if (!v.isShown) return@walk
+                if (contrastExempt != null && isDescendant(v, contrastExempt)) return@walk
                 val alpha = liquidAlpha(v)
                 if (alpha < 0.99f) {
                     skips += "${idOf(v)} (alpha ${alpha.round2()})"
@@ -279,15 +282,16 @@ object UiInvariants {
         return State(true, "")
     }
 
-    /** Scrolls the nearest ScrollView just enough to show [view] again. Returns px moved. */
-    private fun revealByScroll(root: View, view: View): Int {
+    /** Scrolls the nearest ScrollView just enough to show [view] above [maxBottom]. */
+    private fun revealByScroll(root: View, view: View, maxBottom: Int? = null): Int {
         var ancestor: View? = view.parent as? View
         while (ancestor != null) {
             if (ancestor is ScrollView) {
                 val viewport = rectIn(root, ancestor)
                 val full = rectIn(root, view)
+                val limit = minOf(viewport.bottom, maxBottom ?: Int.MAX_VALUE)
                 val delta = when {
-                    full.bottom > viewport.bottom -> full.bottom - viewport.bottom
+                    full.bottom > limit -> full.bottom - limit
                     full.top < viewport.top -> full.top - viewport.top
                     else -> return 0
                 }
@@ -305,6 +309,24 @@ object UiInvariants {
             ancestor = ancestor.parent as? View
         }
         return 0
+    }
+
+    /** The top of the dock bar the action sits under, if the fold alone would not clear it. */
+    private fun chromeTopUnder(
+        root: View,
+        view: View,
+        chrome: List<View>,
+        chromeHost: View?
+    ): Int? {
+        if (chromeHost != null && isDescendant(view, chromeHost)) return null
+        val full = rectIn(root, view)
+        var top: Int? = null
+        for (bar in chrome) {
+            if (!bar.isShown || bar.width == 0) continue
+            val r = rectIn(root, bar)
+            if (Rect.intersects(full, r)) top = minOf(top ?: Int.MAX_VALUE, r.top)
+        }
+        return top
     }
 
     // ---- (b) text ---------------------------------------------------------------------------

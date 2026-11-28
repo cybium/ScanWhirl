@@ -71,13 +71,6 @@ class ProScreen(
     /** How far the dock sits below the page bottom; the pinned bar stops above it. */
     private var dockOverlap: (() -> Int)? = null
 
-    /** S2/D6: the lifted Scan disc's height; reserved at the end of the scroll content. */
-    private var scrollInset: (() -> Int)? = null
-
-    /** The zero-height tail that carries [scrollInset]; last child of the scroll content. */
-    private var tailSpacer: View? = null
-    private var appliedScrollInset = -1
-
     /**
      * B2-M4 (device sweep 2026-11-19): the decorative hero was a fixed 150dp, so at 200 % system
      * font the promise chips ("No ads / No account / Offline") were pushed under the pinned
@@ -452,20 +445,15 @@ class ProScreen(
             )
         }
         content.addView(SwStyle.spacer(context, 20f))
-        // S2/D6: at 200 % this page is taller than its viewport, and the last row used to end
-        // exactly at the scroll fold with no range left, permanently under the lifted disc.
-        // The tail measures the disc's real height on every pass, so the CTA can scroll clear
-        // even though the nav is laid out in the same pass as this page.
-        tailSpacer = object : View(context) {
-            override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-                val px = scrollInset?.invoke() ?: 0
-                setMeasuredDimension(getDefaultSize(suggestedMinimumWidth, widthMeasureSpec), px)
-            }
-        }.apply {
-            tag = "pro-scroll-tail"
-            layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, 0)
+        // S2/D6: at 200 % the disc is lifted above the pill and the last row used to end at the
+        // scroll fold with no range left, so it could never be brought out from under it. A
+        // fixed disc-height tail (the disc host is 84 dp) gives the CTA that scroll range.
+        if (largeFont) {
+            content.addView(
+                View(context),
+                LayoutParams(LayoutParams.MATCH_PARENT, SwStyle.dp(context, 84f))
+            )
         }
-        content.addView(tailSpacer)
 
         // H3: the offer itself never scrolls away. An active build has no price or Unlock row,
         // so there it is simply the scrollable page.
@@ -678,25 +666,19 @@ class ProScreen(
      * exactly above the floating dock. Passed in by the shell so a future dock that really does
      * cover the page (a non-zero overlap) lifts the bar by that amount, never by a guessed one.
      */
-    fun keepClearOfDock(overlapPx: () -> Int, scrollInsetPx: (() -> Int)? = null) {
+    fun keepClearOfDock(overlapPx: () -> Int) {
         dockOverlap = overlapPx
-        scrollInset = scrollInsetPx
         applyDockOverlap()
         addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> applyDockOverlap() }
     }
 
     private fun applyDockOverlap() {
         val px = dockOverlap?.invoke() ?: return
-        val inset = scrollInset?.invoke() ?: 0
+        if (px == paddingBottom) return
         // The dock is measured on the same pass as this screen; re-pad after it settles.
         post {
             if (px != paddingBottom) {
                 setPadding(paddingLeft, paddingTop, paddingRight, px)
-            }
-            if (inset != appliedScrollInset) {
-                // The tail measures the same provider itself; a pass is all it needs.
-                appliedScrollInset = inset
-                requestLayout()
             }
         }
     }

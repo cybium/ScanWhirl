@@ -235,6 +235,10 @@ object RenderMatrix {
             noSlivers = sliverViews,
             chrome = chrome,
             chromeHost = chromeHost,
+            // The dock's themed ink is checked in its own fresh-environment test
+            // (ScanDiscContrastTest): inside one multi-variant loop Robolectric serves the
+            // previous variant's themed ColorStateList, which would be a false red.
+            contrastExempt = disc,
             bottomInsetPx = dp(density, NAV_BAR_DP),
             filledColors = listOf(SwStyle.color(activity, com.scanwhirl.app.R.color.cyan_primary)),
             maxFilledPrimaries = maxFilledPrimaries,

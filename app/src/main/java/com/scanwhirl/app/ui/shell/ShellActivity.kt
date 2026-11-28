@@ -814,9 +814,6 @@ class ShellActivity : com.scanwhirl.app.ui.BaseActivity(), ToolHost, HomeHost {
         return (contentBottom - dockTop).coerceAtLeast(0)
     }
 
-    /** S2/D6: the lifted disc's own height, so a page can reserve a scroll tail under it. */
-    internal fun discInsetPx(): Int = findViewById<View>(R.id.swNavScan)?.height ?: 0
-
     /** How many pixels the scan disc is drawn above the page. Zero while it sits in the nav host. */
     private fun discOverlapPx(): Int {
         if (navHost.height <= 0 || contentHost.height <= 0) return 0
@@ -917,11 +914,7 @@ class ShellActivity : com.scanwhirl.app.ui.BaseActivity(), ToolHost, HomeHost {
         // H3 (device sweep 2026-11-19): the Pro screen owns its own scroll area and pins the price
         // and Unlock row above the dock, so the offer is readable on entry. It therefore replaces
         // the shell's generic scroll wrapper instead of sitting inside it.
-        screen.keepClearOfDock({ dockOverlapPx() }) {
-            // S2/D6: at 200 % the disc is lifted above the pill, so the offer page needs a
-            // scroll tail as tall as the disc to bring its last row fully clear.
-            if (resources.configuration.fontScale >= 1.6f) discInsetPx() else 0
-        }
+        screen.keepClearOfDock { dockOverlapPx() }
         setContent(screen)
         paintNav()
         com.scanwhirl.app.util.ProBilling.price(this) { price ->
