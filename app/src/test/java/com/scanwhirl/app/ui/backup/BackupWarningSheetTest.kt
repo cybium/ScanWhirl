@@ -1,5 +1,6 @@
 package com.scanwhirl.app.ui.backup
 import com.scanwhirl.app.util.ResetDialogShadowsRule
+import com.scanwhirl.app.util.WorkIdle
 import org.junit.Rule
 
 import android.app.Activity
@@ -7,7 +8,6 @@ import android.app.Application
 import android.app.Dialog
 import android.content.Intent
 import android.net.Uri
-import android.os.Looper
 import android.widget.EditText
 import android.widget.TextView
 import androidx.test.core.app.ApplicationProvider
@@ -59,6 +59,7 @@ class BackupWarningSheetTest {
 
     @Before
     fun setUp() {
+        WorkIdle.install()
         VaultSession.close()
         app = ApplicationProvider.getApplicationContext()
         cleanFiles()
@@ -70,6 +71,7 @@ class BackupWarningSheetTest {
         controller?.close()
         controller = null
         BackupActivity.vaultOverride = null
+        WorkIdle.reset()
         VaultSession.close()
         cleanFiles()
         app.getSharedPreferences("scanwhirl_prefs", 0).edit().clear().commit()
@@ -99,18 +101,10 @@ class BackupWarningSheetTest {
         File(dir, "page_000.jpg").writeBytes(ByteArray(256) { it.toByte() })
     }
 
-    private fun idle() = shadowOf(Looper.getMainLooper()).idle()
+    private fun idle() = WorkIdle.drain()
 
-    private fun await(timeoutMs: Long = 60_000, condition: () -> Boolean): Boolean {
-        val deadline = System.currentTimeMillis() + timeoutMs
-        while (System.currentTimeMillis() < deadline) {
-            idle()
-            if (condition()) return true
-            Thread.sleep(25)
-        }
-        idle()
-        return condition()
-    }
+    /** Archive/copy work is queued on the worker: drain it, then read the sheet. */
+    private fun await(condition: () -> Boolean): Boolean = WorkIdle.await(condition)
 
     private fun launch(): BackupActivity {
         controller = Robolectric.buildActivity(BackupActivity::class.java).setup()
@@ -122,9 +116,9 @@ class BackupWarningSheetTest {
         .joinToString(", ") { it.findViewById<TextView>(R.id.swSheetTitle)?.text?.toString().orEmpty() }
 
     /** The bottom sheet whose title is [title], waiting for it to be shown. */
-    private fun awaitSheet(title: String, timeoutMs: Long = 60_000): Dialog {
+    private fun awaitSheet(title: String): Dialog {
         var found: Dialog? = null
-        val ok = await(timeoutMs) {
+        val ok = await {
             found = ShadowDialog.getShownDialogs().lastOrNull {
                 it.isShowing && it.findViewById<TextView>(R.id.swSheetTitle)?.text?.toString() == title
             }

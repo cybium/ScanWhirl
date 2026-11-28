@@ -26,7 +26,7 @@ import com.scanwhirl.app.store.vault.VaultSession
 import com.scanwhirl.app.store.vault.VaultSessionPolicy
 import com.scanwhirl.app.store.vault.VaultStore
 import com.scanwhirl.app.util.Prefs
-import com.scanwhirl.app.util.VaultWorkIdle
+import com.scanwhirl.app.util.WorkIdle
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -67,7 +67,7 @@ class VaultActivityTest {
     @Before
     fun setUp() {
         VaultSession.close()
-        VaultWorkIdle.install()
+        WorkIdle.install()
         app = ApplicationProvider.getApplicationContext()
         repo = ScanRepository(app)
         keys = FakeVaultKeys()
@@ -92,7 +92,7 @@ class VaultActivityTest {
         VaultActivity.storeOverride = null
         VaultActivity.biometricStatusOverride = null
         VaultActivity.fingerprintStarter = null
-        VaultWorkIdle.reset()
+        WorkIdle.reset()
         VaultSession.close()
         Faults.resetAll()
         File(app.filesDir, "vault2").deleteRecursively()
@@ -100,7 +100,7 @@ class VaultActivityTest {
         app.getSharedPreferences("scanwhirl_prefs", 0).edit().clear().commit()
     }
 
-    private fun idle() = VaultWorkIdle.drain()
+    private fun idle() = WorkIdle.drain()
 
     /**
      * A normal, fully set-up Vault: the one-time recovery code's four-character check already
@@ -130,7 +130,7 @@ class VaultActivityTest {
      * derivation and the Main continuation that renders the banner or prompt, so the condition
      * is read after the screen has finished, not after a scheduling coincidence. No wall clock.
      */
-    private fun await(condition: () -> Boolean): Boolean = VaultWorkIdle.await(condition)
+    private fun await(condition: () -> Boolean): Boolean = WorkIdle.await(condition)
 
     /** findViewById with an exact type; the platform method is nullable on this SDK. */
     @Suppress("UNCHECKED_CAST")

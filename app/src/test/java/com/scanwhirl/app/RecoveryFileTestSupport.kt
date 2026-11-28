@@ -6,7 +6,7 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Looper
 import android.view.View
-import com.scanwhirl.app.util.VaultWorkIdle
+import com.scanwhirl.app.util.WorkIdle
 import org.junit.Assert.assertTrue
 import org.robolectric.Robolectric
 import org.robolectric.Shadows.shadowOf
@@ -16,13 +16,13 @@ import java.io.ByteArrayOutputStream
  * Drive the real SAF result before confirming, with a disposable in-memory destination.
  *
  * [settle] must finish the screen's queued save work before the proof is read. The default
- * drains the Vault's test dispatcher ([VaultWorkIdle]); a test that deliberately runs the write
+ * drains the Vault's test dispatcher ([WorkIdle]); a test that deliberately runs the write
  * on a real pool thread passes its own wait.
  */
 internal fun saveRecoveryFileForTest(
     activity: Activity,
     recovery: Dialog,
-    settle: () -> Unit = VaultWorkIdle::drain,
+    settle: () -> Unit = WorkIdle::drain,
 ) {
     val provider = Robolectric.setupContentProvider(FixCopyTest.RecordingDocumentsProvider::class.java,
         "com.scanwhirl.app.test")

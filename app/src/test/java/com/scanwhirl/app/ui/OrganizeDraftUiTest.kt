@@ -94,6 +94,9 @@ class OrganizeDraftUiTest {
 
     private fun draftChanges(id: String): Int = runBlocking { repo.draftOf(id)?.changes ?: 0 }
 
+    /** The stored draft, read on the test thread: null once the flow has really cleared it. */
+    private fun draftOf(id: String) = runBlocking { repo.draftOf(id) }
+
     @Test(timeout = 60_000)
     fun `rotating in the editor leaves the saved document byte identical until Save`() {
         val id = DocFixtures.saved(repo, app, pages = 3)
@@ -239,14 +242,22 @@ class OrganizeDraftUiTest {
             )
             primary()
 
+            // The publish renames the new document into place BEFORE the draft manifest is
+            // discarded (ScanRepository.replaceWithDraft: buildAndPublish, then drafts.discard).
+            // The old poll stopped at the rename and could read the draft that was about to go
+            // (gate 46176605263). Wait for the flow's actual end state - published AND draft
+            // gone - so the assertion below can never observe that intermediate window. Same
+            // 20 s helper, same bound; only the condition is the real one now.
             assertTrue(
-                "Replace publishes in place",
-                pollUntil { repo.getDocument(id)?.pageFiles?.size == 2 }
+                "Replace publishes in place and clears the draft",
+                pollUntil {
+                    repo.getDocument(id)?.pageFiles?.size == 2 && draftOf(id) == null
+                }
             )
             val previous = repo.listTrash().filter { it.originalId == id && it.previousToken != null }
             assertEquals("exactly one previous version", 1, previous.size)
             assertEquals(3, previous.single().document.pageFiles.size)
-            assertNull("Replace must clear the draft", runBlocking { repo.draftOf(id) })
+            assertNull("Replace must clear the draft", draftOf(id))
         }
 
         // The Trash row names the previous version.

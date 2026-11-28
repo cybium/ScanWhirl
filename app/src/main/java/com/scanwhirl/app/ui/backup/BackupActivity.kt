@@ -53,6 +53,15 @@ class BackupActivity : BaseActivity() {
         var vaultOverride: VaultStore? = null
 
         /**
+         * Test seam: where this screen's archive, copy and index work runs. Null in the app, which
+         * keeps [Dispatchers.IO]. Robolectric tests install a drainable background dispatcher (see
+         * `WorkIdle`) so a sheet is read after the work finished instead of after a sleep.
+         */
+        @JvmField
+        @androidx.annotation.VisibleForTesting
+        internal var workDispatcherOverride: kotlinx.coroutines.CoroutineDispatcher? = null
+
+        /**
          * Test seam: thrown at the start of the create coroutine to prove the explicit finally
          * clears progress on an exception or a cancellation. Always null in the app.
          */
@@ -87,6 +96,10 @@ class BackupActivity : BaseActivity() {
     private val vault: VaultStore by lazy {
         vaultOverride ?: VaultStore(this, ScanWhirlApp.from(this).repository)
     }
+
+    /** Archive/copy/index work: the real IO pool unless a test installed a dispatcher. */
+    private val work: kotlinx.coroutines.CoroutineDispatcher
+        get() = workDispatcherOverride ?: Dispatchers.IO
 
     private var pendingRestore: Pair<File, String>? = null
 
@@ -183,12 +196,12 @@ class BackupActivity : BaseActivity() {
         // result, and it is never used as proof of anything.
         val destination = displayName(uri)
         lifecycleScope.launch {
-            if (!withContext(Dispatchers.IO) { destinationIsEmpty(uri) }) {
+            if (!withContext(work) { destinationIsEmpty(uri) }) {
                 toast(R.string.backup_new_file_required)
                 offerSaving(file)
                 return@launch
             }
-            val ok = withContext(Dispatchers.IO) {
+            val ok = withContext(work) {
                 runCatching { writeDurably(file, uri) }.getOrDefault(false)
             }
             if (ok) {
@@ -555,7 +568,7 @@ class BackupActivity : BaseActivity() {
             .build()
         val input = checkNotNull(sheet.inputView)
         sheet.bindCredentialSubmit(
-            this, input, R.string.backup_continue, dispatcher = Dispatchers.IO,
+            this, input, R.string.backup_continue, dispatcher = work,
             read = {
                 val code = VaultCrypto.normalizeRecoveryCode(input.text.toString())
                 if (VaultCrypto.isRecoveryCode(code)) code else {
@@ -632,7 +645,7 @@ class BackupActivity : BaseActivity() {
                 failWorkForTest?.let { throw it }
                 // Keep the whole report: it says when part of the phone is not in the archive
                 // (a Vault whose setup is unfinished), and the person must hear that here.
-                val report = withContext(Dispatchers.IO) {
+                val report = withContext(work) {
                     gate?.await()
                     runCatching { backup.write(file, secret, wrap) }
                 }
@@ -832,7 +845,7 @@ class BackupActivity : BaseActivity() {
         lifecycleScope.launch {
             try {
                 val report = try {
-                    runCatching { kotlinx.coroutines.runInterruptible(Dispatchers.IO) { backup.restore(file, secret) } }
+                    runCatching { kotlinx.coroutines.runInterruptible(work) { backup.restore(file, secret) } }
                 } finally {
                     releaseRestoreCopy(file)
                 }
@@ -853,7 +866,7 @@ class BackupActivity : BaseActivity() {
                         .setMessage(message)
                         .setPrimary(android.R.string.ok) { }
                         .build().show()
-                    withContext(Dispatchers.IO) {
+                    withContext(work) {
                         runCatching { ScanWhirlApp.from(this@BackupActivity).indexer.resumePending() }
                     }
                 }.onFailure { error ->

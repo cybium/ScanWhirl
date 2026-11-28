@@ -25,7 +25,7 @@ import com.scanwhirl.app.store.vault.VaultPasscodeGate
 import com.scanwhirl.app.store.vault.VaultSession
 import com.scanwhirl.app.store.vault.VaultStore
 import com.scanwhirl.app.ui.vault.VaultActivity
-import com.scanwhirl.app.util.VaultWorkIdle
+import com.scanwhirl.app.util.WorkIdle
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -73,7 +73,7 @@ class FixCopyTest {
     @Before
     fun setUp() {
         VaultSession.close()
-        VaultWorkIdle.install()
+        WorkIdle.install()
         app = ApplicationProvider.getApplicationContext()
         repo = ScanRepository(app)
         store = VaultStore(
@@ -98,16 +98,16 @@ class FixCopyTest {
         VaultActivity.storeOverride = null
         VaultActivity.biometricStatusOverride = null
         VaultActivity.fingerprintStarter = null
-        VaultWorkIdle.reset()
+        WorkIdle.reset()
         VaultSession.close()
         File(app.filesDir, "vault2").deleteRecursively()
         app.getSharedPreferences("scanwhirl_prefs", 0).edit().clear().commit()
     }
 
-    private fun idle() = VaultWorkIdle.drain()
+    private fun idle() = WorkIdle.drain()
 
     /** Setup/unlock/commit work is queued on the Vault's test dispatcher: drain it, then look. */
-    private fun await(condition: () -> Boolean): Boolean = VaultWorkIdle.await(condition)
+    private fun await(condition: () -> Boolean): Boolean = WorkIdle.await(condition)
 
     @Suppress("UNCHECKED_CAST")
     private fun <T : View> View.need(id: Int): T = findViewById<View>(id) as T
