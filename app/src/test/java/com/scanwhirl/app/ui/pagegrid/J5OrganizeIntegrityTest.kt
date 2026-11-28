@@ -177,6 +177,7 @@ class J5OrganizeIntegrityTest {
             val third = grid.pageAt(2)!!
             assertTrue(grid.simulateDrag(2, 0))
             waitFor { grid.provenanceFor(third, 0) == 3 }
+            grid.refresh()
             repeat(3) { layoutGrid(grid) }
             val card = grid.findViewHolderForAdapterPosition(0)!!.itemView
             val prov = card.findViewWithTag<View>("j5-provenance")

@@ -105,13 +105,12 @@ class J5RenderTest {
             val a = controller.get()
             waitFor { a.findViewById<TextView>(R.id.pageCount).text.isNotEmpty() }
             layout(a)
-            a.reorderPages(2, 0)
-            waitForLayout(a) {
-                a.findViewById<PageGridView>(R.id.pageList)
-                    .findViewWithTag<View>("j5-provenance")?.let {
-                        (it as TextView).text.toString().startsWith("was p.")
-                    } == true
-            }
+            val grid = a.findViewById<PageGridView>(R.id.pageList)
+            val third = grid.pageAt(2) ?: return
+            assertTrue("the drag starts on a laid-out cell", grid.simulateDrag(2, 0))
+            waitForLayout(a) { grid.provenanceFor(third, 0) == 3 }
+            grid.refresh()
+            layout(a)
             layout(a)
             val grid = a.findViewById<PageGridView>(R.id.pageList)
             val card = grid.findViewHolderForAdapterPosition(0)?.itemView
@@ -155,14 +154,14 @@ class J5RenderTest {
             checkLabel(view, leg, name(a, view.id))
         }
         val gap = dp(a, 8)
-        for (i in visible.indices) {
-            for (j in i + 1 until visible.size) {
-                val overlapX = max(0, min(visible[i].right, visible[j].right) -
-                    max(visible[i].left, visible[j].left))
-                val overlapY = max(0, min(visible[i].bottom, visible[j].bottom) -
-                    max(visible[i].top, visible[j].top))
+        val rects = visible.map { boundsIn(a, it) }
+        for (i in rects.indices) {
+            for (j in i + 1 until rects.size) {
+                val overlapX = max(0, min(rects[i][2], rects[j][2]) - max(rects[i][0], rects[j][0]))
+                val overlapY = max(0, min(rects[i][3], rects[j][3]) - max(rects[i][1], rects[j][1]))
                 check(overlapX * overlapY == 0,
-                    "${leg.name}: ${name(a, visible[i].id)} and ${name(a, visible[j].id)} do not overlap")
+                    "${leg.name}: ${name(a, visible[i].id)} and " +
+                        "${name(a, visible[j].id)} do not overlap")
             }
         }
         val rows = if (bar.childCount > 0 && bar.getChildAt(0) is ViewGroup) {
@@ -171,8 +170,9 @@ class J5RenderTest {
         for (row in rows) {
             val children = (0 until row.childCount).map { row.getChildAt(it) }
                 .filter { it.visibility == View.VISIBLE && it.width > 1 }
-            for (k in 1 until children.size) {
-                val spread = children[k].left - children[k - 1].right
+            val childRects = children.map { boundsIn(a, it) }
+            for (k in 1 until childRects.size) {
+                val spread = childRects[k][0] - childRects[k - 1][2]
                 check(spread >= gap - 1, "${leg.name}: action gap ${spread}px needs ${gap}px")
             }
         }
@@ -306,20 +306,23 @@ class J5RenderTest {
 
     private fun checkFullyVisible(view: View, a: android.app.Activity, leg: Leg, what: String) {
         val root = a.findViewById<View>(android.R.id.content)
+        val rect = boundsIn(a, view)
+        check(rect[0] >= -1 && rect[1] >= -1 &&
+            rect[2] <= root.width + 1 && rect[3] <= root.height + 1,
+            "${leg.name}: $what is fully on screen")
+    }
+
+    /** Bounds of [view] in the content view's coordinate space. */
+    private fun boundsIn(a: android.app.Activity, view: View): IntArray {
         var left = view.left
         var top = view.top
-        var right = view.right
-        var bottom = view.bottom
         var parent = view.parent
-        while (parent is View && parent !== root) {
+        while (parent is View && parent.id != android.R.id.content) {
             left += parent.left - parent.scrollX
             top += parent.top - parent.scrollY
-            right = left + view.width
-            bottom = top + view.height
             parent = parent.parent
         }
-        check(left >= -1 && top >= -1 && right <= root.width + 1 && bottom <= root.height + 1,
-            "${leg.name}: $what is fully on screen")
+        return intArrayOf(left, top, left + view.width, top + view.height)
     }
 
     private fun target(view: View, a: android.app.Activity): Boolean {

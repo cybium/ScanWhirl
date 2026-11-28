@@ -94,18 +94,17 @@ class J5ReflowTest {
         assertTrue("selection bar is visible", bar.isShown)
         val visible = listOf(R.id.btnSelRotate, R.id.btnSelShare, R.id.btnSelExtract,
             R.id.btnSelDelete, R.id.btnSelMore)
-            .map { a.findViewById<TextView>(it) }
+            .mapNotNull { a.findViewById<TextView>(it) }
             .filter { it.isShown }
         assertTrue("at least three actions stay visible", visible.size >= 3)
         val minGap = 8 * density
 
-        // No two actions overlap, whatever row they are in.
-        for (i in visible.indices) {
-            for (j in i + 1 until visible.size) {
-                val x = max(0, min(visible[i].right, visible[j].right) -
-                    max(visible[i].left, visible[j].left))
-                val y = max(0, min(visible[i].bottom, visible[j].bottom) -
-                    max(visible[i].top, visible[j].top))
+        // No two actions overlap, whatever row they are in (root coordinates).
+        val rects = visible.map { rootBounds(a, it) }
+        for (i in rects.indices) {
+            for (j in i + 1 until rects.size) {
+                val x = max(0, min(rects[i][2], rects[j][2]) - max(rects[i][0], rects[j][0]))
+                val y = max(0, min(rects[i][3], rects[j][3]) - max(rects[i][1], rects[j][1]))
                 assertEquals("actions ${name(a, visible[i])} and ${name(a, visible[j])} overlap",
                     0, x * y)
             }
@@ -139,6 +138,19 @@ class J5ReflowTest {
 
     private fun name(a: DocumentViewerActivity, view: View): String =
         a.resources.getResourceEntryName(view.id)
+
+    /** Bounds of [view] in the content view's coordinate space. */
+    private fun rootBounds(a: DocumentViewerActivity, view: View): IntArray {
+        var left = view.left
+        var top = view.top
+        var parent = view.parent
+        while (parent is View && parent.id != android.R.id.content) {
+            left += parent.left - parent.scrollX
+            top += parent.top - parent.scrollY
+            parent = parent.parent
+        }
+        return intArrayOf(left, top, left + view.width, top + view.height)
+    }
 
     @Test fun `360dp keeps three legible page columns`() = check(3)
     @Test @Config(qualifiers = "w320dp-h640dp-xhdpi")
