@@ -3,15 +3,18 @@
 
 The resolve step (`:app:ciResolveTestDeps`) runs before any test exists, so retrying it can never
 mask a test outcome. But it must not retry a real error either: a compilation or configuration
-failure is deterministic, and three retries of a broken build only waste ten minutes.
+failure is deterministic, and four attempts of a broken build only waste ten minutes.
 
-Retry ONLY when this attempt's own output looks like a network / resolution problem:
-  * `Could not resolve` / `Could not GET` / `Could not download`
-  * HTTP 429 or "Too Many Requests"
-  * an HTTP 5xx status
-  * a timeout, connection reset/refused, or unknown host
-and NOT when it shows a compile/script error (`e: file://`, `Unresolved reference`,
-`Compilation error`, `Could not compile`, `Script compilation error`).
+Retry ONLY when this attempt's own output shows a *dependency-resolution* failure that is a network
+problem:
+  * a resolution line - `Could not resolve all files for configuration`, `Could not GET` or
+    `Could not download` - with 429 / Too Many Requests / an HTTP 5xx / a timeout / a connection
+    error on that line or within the next four lines (Gradle prints the status on a following line);
+and NOT when the output shows a compile/script/configuration error (`e: file://`, `error:`,
+`Unresolved reference:`, `Compilation failed`, `Could not compile`, `Script compilation error`,
+`*compile*FAILED`, `A problem occurred evaluating|configuring`, `Could not create task`,
+`Cannot add task`). A bare "429" in a source line or a message such as "(port 429 in use)" is not
+resolution evidence.
 
 Usage: python3 tools/ci/resolve_retry.py --log /tmp/resolve.log
 Exit 0 = retry, 1 = do not retry. Prints the reason.
@@ -21,21 +24,30 @@ import os
 import re
 import sys
 
-NETWORK = [
-    re.compile(r"Could not (?:resolve|GET|download)\b", re.I),
-    re.compile(r"\b429\b|Too Many Requests", re.I),
-    re.compile(r"\b(?:status code|HTTP)\s*5\d\d\b", re.I),
-    re.compile(r"\btimed out\b|\bRead timed out\b|\bconnect timed out\b", re.I),
-    re.compile(r"Connection (?:reset|refused)\b|UnknownHost|Unknown host", re.I),
-]
 COMPILE = [
     re.compile(r"^e: file://", re.M),
+    re.compile(r"^e: ", re.M),
+    re.compile(r"^error:", re.M),
     re.compile(r"Unresolved reference:", re.I),
     re.compile(r"Compilation error", re.I),
+    re.compile(r"Compilation failed", re.I),
     re.compile(r"Could not compile\b", re.I),
+    re.compile(r"\bcompile\w*\s+FAILED\b", re.I),
     re.compile(r"Script compilation error", re.I),
-    re.compile(r"^e: ", re.M),
+    re.compile(r"A problem occurred (?:evaluating|configuring)", re.I),
+    re.compile(r"Could not (?:create task|determine the dependencies)", re.I),
+    re.compile(r"Cannot (?:add|create) task", re.I),
 ]
+RESOLUTION = [
+    re.compile(r"Could not resolve all files for configuration", re.I),
+    re.compile(r"Could not GET\b", re.I),
+    re.compile(r"Could not download\b", re.I),
+]
+NETWORK = re.compile(
+    r"\b429\b|Too Many Requests|\b(?:status code|HTTP)\s*5\d\d\b|"
+    r"timed out|Read timed out|connect timed out|Connection (?:reset|refused)|Unknown ?[Hh]ost",
+    re.I,
+)
 
 
 def decide(output):
@@ -45,12 +57,16 @@ def decide(output):
     for pattern in COMPILE:
         hit = pattern.search(output)
         if hit:
-            return False, "compile/script error, not a network problem: " + hit.group(0).strip()[:120]
-    for pattern in NETWORK:
-        hit = pattern.search(output)
+            return False, "compile/script/configuration error, not a network problem: " + hit.group(0).strip()[:120]
+    lines = output.splitlines()
+    for i, line in enumerate(lines):
+        if not any(p.search(line) for p in RESOLUTION):
+            continue
+        window = " ".join(lines[i:i + 5])
+        hit = NETWORK.search(window)
         if hit:
-            return True, "network/resolution problem: " + hit.group(0).strip()[:120]
-    return False, "not a network/resolution problem"
+            return True, "dependency resolution was throttled: " + line.strip()[:140]
+    return False, "no dependency-resolution network failure in the output"
 
 
 def main(argv=None):

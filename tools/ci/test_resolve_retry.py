@@ -49,6 +49,29 @@ e: file:///src/app/Net.kt:7:9 Unresolved reference: tooManyRequests
 // the fixture mentions Could not GET for realism
 """
 
+JAVA_COMPILE_429 = """\
+> Task :app:compileDebugJavaWithJavac FAILED
+error: cannot find symbol
+  symbol:   class TooManyRequests
+  // source line: if (status == 429) throw new IOException("Could not resolve retry");
+FAILURE: Build failed with an exception.
+"""
+
+CONFIG_PORT_429 = """\
+FAILURE: Build failed with an exception.
+
+* What went wrong:
+A problem occurred configuring project ':app'.
+> Could not create task ':app:ciResolveTestDeps' (port 429 in use by the Gradle daemon)
+"""
+
+JAVA_COMPILE_NO_NETWORK = """\
+> Task :app:compileDebugJavaWithJavac FAILED
+error: cannot find symbol
+1 error
+FAILURE: Build failed with an exception.
+"""
+
 
 class TestResolveRetry(unittest.TestCase):
     def test_resolution_429_is_retried(self):
@@ -75,6 +98,24 @@ class TestResolveRetry(unittest.TestCase):
     def test_compile_error_wins_over_a_network_phrase(self):
         retry, reason = rr.decide(COMPILE_PLUS_NETWORK_WORD)
         self.assertFalse(retry, reason)
+
+    def test_java_compile_error_with_429_and_could_not_resolve_in_a_source_line(self):
+        retry, reason = rr.decide(JAVA_COMPILE_429)
+        self.assertFalse(retry, reason)
+        self.assertIn("compile", reason)
+
+    def test_java_compile_error_without_network_words(self):
+        retry, reason = rr.decide(JAVA_COMPILE_NO_NETWORK)
+        self.assertFalse(retry, reason)
+
+    def test_configuration_message_with_port_429_is_not_retried(self):
+        retry, reason = rr.decide(CONFIG_PORT_429)
+        self.assertFalse(retry, reason)
+
+    def test_bare_429_without_a_resolution_line_is_not_retried(self):
+        retry, reason = rr.decide("FAILURE: Build failed with an exception.\n\n> daemon port 429 busy\n")
+        self.assertFalse(retry, reason)
+        self.assertIn("no dependency-resolution", reason)
 
     def test_empty_output_is_not_retried(self):
         retry, reason = rr.decide("")
