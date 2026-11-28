@@ -1192,7 +1192,8 @@ class LibraryScreen(
             if (chosen.isNotEmpty()) callbacks.onShareDocs(chosen)
         }
         // v2 UI: 03_tools_hub — L4's Batch screen opens with these ids preselected.
-        action(R.id.swSelBatch, R.drawable.ic_sym_view_module, R.string.sel_batch) {
+        // W5a-2 (V099): Batch has ONE glyph across tools, results, Pro and selection.
+        action(R.id.swSelBatch, R.drawable.ic_sw_batch, R.string.sel_batch) {
             val ids = docs.filter { it.id in selected }.map { it.id }
             if (ids.isEmpty()) return@action
             requirePro {
@@ -1215,21 +1216,7 @@ class LibraryScreen(
             contentDescription = context.getString(R.string.cb_more_actions)
             minimumHeight = SwStyle.dp(context, 48f)
             minimumWidth = SwStyle.dp(context, 48f)
-            setOnClickListener {
-                com.scanwhirl.app.ui.kit.SwSheet.builder(context)
-                    .setTitle(context.getString(R.string.cb_more_actions))
-                    .setOptions(
-                        listOf(
-                            context.getString(R.string.sel_rename),
-                            context.getString(R.string.ux130_l1_move_to_trash)
-                        ),
-                        destructive = setOf(1)
-                    ) { which, _ ->
-                        if (which == 0) renameSelected() else deleteSelected()
-                    }
-                    .build()
-                    .show()
-            }
+            setOnClickListener { showSelectionMoreSheet(renameSelected, deleteSelected) }
         }
         val moreHost = if (wrapChips) chipRows[minOf(chipRows.lastIndex, chipIndex++ / chipsPerRow)] else actions
         moreHost.addView(
@@ -1336,6 +1323,67 @@ class LibraryScreen(
         if (offset <= 0) return
         if (scroll.scrollY < offset) scroll.scrollTo(0, offset)
         pinSelectionBar()
+    }
+
+    /**
+     * V018/S3: More opens a real action sheet. Rename is neutral; Move to Trash uses the same
+     * destructive language as the document-actions sheet (red label and trash glyph) instead
+     * of a plain text row that reads like a second Rename. Both rows are 48 dp.
+     */
+    private fun showSelectionMoreSheet(rename: () -> Unit, trash: () -> Unit) {
+        var sheet: SwSheet? = null
+        val rows = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
+        fun addRow(labelRes: Int, iconRes: Int?, danger: Boolean, action: () -> Unit) {
+            val ink = SwStyle.color(
+                context, if (danger) R.color.laser_danger else R.color.text_hologram_hi
+            )
+            val ripple = TypedValue().also {
+                context.theme.resolveAttribute(android.R.attr.selectableItemBackground, it, true)
+            }
+            val row = LinearLayout(context).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                isClickable = true
+                isFocusable = true
+                minimumHeight = SwStyle.dp(context, 48f)
+                setBackgroundResource(ripple.resourceId)
+                val pad = SwStyle.dp(context, 6f)
+                setPadding(pad, pad, pad, pad)
+                setOnClickListener {
+                    sheet?.dismiss()
+                    action()
+                }
+            }
+            if (iconRes != null) {
+                row.addView(
+                    ImageView(context).apply {
+                        setImageResource(iconRes)
+                        imageTintList = ColorStateList.valueOf(ink)
+                        importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+                    },
+                    LinearLayout.LayoutParams(
+                        SwStyle.dp(context, 20f), SwStyle.dp(context, 20f)
+                    ).apply { marginEnd = SwStyle.dp(context, 10f) }
+                )
+            }
+            row.addView(
+                SwStyle.text(context, 15f, ink).apply { text = context.getString(labelRes) },
+                LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+            )
+            rows.addView(
+                row,
+                LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+                )
+            )
+        }
+        addRow(R.string.sel_rename, null, false, rename)
+        addRow(R.string.ux130_l1_move_to_trash, R.drawable.ic_sym_delete, true, trash)
+        sheet = SwSheet.builder(context)
+            .setTitle(context.getString(R.string.cb_more_actions))
+            .setContent(rows)
+            .build()
+        sheet.show()
     }
 
     /**
