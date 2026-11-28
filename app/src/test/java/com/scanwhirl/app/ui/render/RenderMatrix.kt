@@ -323,11 +323,10 @@ object RenderMatrix {
                 it.name.contains("ColorStateListCache", ignoreCase = true)
             } ?: continue
             field.isAccessible = true
-            when (val cache = field.get(target)) {
-                is android.util.LongSparseLongArray -> cache.clear()
-                is android.util.LongSparseArray<*> -> cache.clear()
-                is MutableMap<*, *> -> cache.clear()
-            }
+            val cache = field.get(target) ?: continue
+            // The concrete caches are hidden types (LongSparseLongArray etc.); all of them
+            // expose clear().
+            runCatching { cache.javaClass.getMethod("clear").invoke(cache) }
         }
     }
 
