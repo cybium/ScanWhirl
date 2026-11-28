@@ -1,0 +1,194 @@
+# W7b-1 engine evidence: the resolved release dependency graph, SBOM/licences and the
+# minified release AAB/APK delta against the integration base (226dae6e, W7a included).
+# Runs only for this lane's snapshots (ci/ovh-w7b1, ci/ovh-w7b1-rel) so the shared gate
+# stays untouched. No signing key, no secrets; -PciUnsignedRelease swaps in debug signing.
+name: W7b1 engine evidence
+
+on:
+  push:
+    branches: ["ci/ovh-w7b1*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  branch-evidence:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: false
+
+      - name: Resolved release dependency graph
+        run: |
+          set -e
+          ./gradlew :app:dependencies --configuration releaseRuntimeClasspath \
+            -PciUnsignedRelease --no-daemon > release-deps.txt
+          grep -E 'pdfbox|fontbox' release-deps.txt | head -n 20
+
+      - name: Bouncy Castle must be absent from the release runtime
+        run: |
+          set -e
+          if grep -Eqi 'org\.bouncycastle|bcprov-jdk|bcpkix-jdk|bcutil-jdk' release-deps.txt; then
+            echo "::error::Bouncy Castle leaked into releaseRuntimeClasspath"
+            grep -Ei 'org\.bouncycastle|bcprov-jdk|bcpkix-jdk|bcutil-jdk' release-deps.txt
+            exit 1
+          fi
+          echo "releaseRuntimeClasspath is free of org.bouncycastle"
+
+      - name: SBOM and licence list
+        run: |
+          set -e
+          python3 tools/release/pdf_engine_sbom.py release-deps.txt \
+            --cache "$HOME/.gradle/caches/modules-2/files-2.1" --out sbom.txt
+          head -n 12 sbom.txt
+          grep -q 'com.tom-roush:pdfbox-android:2.0.27.0' sbom.txt
+          grep -q 'com.tom-roush:fontbox:2.0.27.0' sbom.txt
+
+      - name: PDFBox AAR is pure Java (the arm64 slice runs the same dex)
+        run: |
+          set -e
+          AAR=$(find "$HOME/.gradle/caches/modules-2/files-2.1/com.tom-roush/pdfbox-android/2.0.27.0" -name '*.aar' | head -n1)
+          test -n "$AAR"
+          if unzip -l "$AAR" | grep -q ' jni/'; then
+            echo "::error::PDFBox-Android unexpectedly ships native libraries"
+            exit 1
+          fi
+          echo "PDFBox-Android AAR has no jni/ directory: no arm64-specific engine code"
+
+      - name: Build minified release AAB and APK
+        run: |
+          set -e
+          ./gradlew :app:bundleRelease :app:assembleRelease -PciUnsignedRelease \
+            --no-daemon --stacktrace > r8-build.log 2>&1 || {
+              grep -n "e: " r8-build.log | head -n 40 || true
+              tail -n 80 r8-build.log
+              exit 1
+            }
+          tail -n 20 r8-build.log
+
+      - name: Record branch sizes
+        run: |
+          python3 - <<'PY' | tee size-branch.txt
+          import glob, os, struct, zipfile
+          def methods(path):
+              total = 0
+              with zipfile.ZipFile(path) as archive:
+                  for name in archive.namelist():
+                      if name.startswith("classes") and name.endswith(".dex"):
+                          total += struct.unpack_from("<I", archive.read(name), 56)[0]
+              return total
+          aab = sorted(glob.glob("app/build/outputs/bundle/release/*.aab"))[0]
+          apk = sorted(glob.glob("app/build/outputs/apk/release/*.apk"))[0]
+          print(f"aab={os.path.basename(aab)} bytes={os.path.getsize(aab)}")
+          print(f"apk={os.path.basename(apk)} bytes={os.path.getsize(apk)} dex_method_ids={methods(apk)}")
+          PY
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: w7b1-evidence
+          path: |
+            release-deps.txt
+            sbom.txt
+            size-branch.txt
+            r8-build.log
+          retention-days: 7
+
+  base-size:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 226dae6e63257c78420b39a70d3eb3fe16a60bc6
+          fetch-depth: 1
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: false
+
+      - name: Build base minified release AAB and APK
+        run: |
+          set -e
+          ./gradlew :app:bundleRelease :app:assembleRelease -PciUnsignedRelease \
+            --no-daemon --stacktrace > r8-build.log 2>&1 || {
+              grep -n "e: " r8-build.log | head -n 40 || true
+              tail -n 80 r8-build.log
+              exit 1
+            }
+
+      - name: Record base sizes
+        run: |
+          python3 - <<'PY' | tee size-base.txt
+          import glob, os, struct, zipfile
+          def methods(path):
+              total = 0
+              with zipfile.ZipFile(path) as archive:
+                  for name in archive.namelist():
+                      if name.startswith("classes") and name.endswith(".dex"):
+                          total += struct.unpack_from("<I", archive.read(name), 56)[0]
+              return total
+          aab = sorted(glob.glob("app/build/outputs/bundle/release/*.aab"))[0]
+          apk = sorted(glob.glob("app/build/outputs/apk/release/*.apk"))[0]
+          print(f"aab={os.path.basename(aab)} bytes={os.path.getsize(aab)}")
+          print(f"apk={os.path.basename(apk)} bytes={os.path.getsize(apk)} dex_method_ids={methods(apk)}")
+          PY
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: w7b1-base
+          path: size-base.txt
+          retention-days: 7
+
+  compare:
+    needs: [branch-evidence, base-size]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: sizes
+
+      - name: Compute the W7b-1 release delta
+        run: |
+          python3 - <<'PY' | tee w7b1-size-report.txt | tee "$GITHUB_STEP_SUMMARY"
+          import re
+          def rows(path):
+              out = {}
+              for line in open(path):
+                  m = re.match(r"(aab|apk)=(\S+) bytes=(\d+)(?: dex_method_ids=(\d+))?", line.strip())
+                  if m:
+                      out[m.group(1)] = (int(m.group(3)), int(m.group(4) or 0))
+              return out
+          branch = rows("sizes/w7b1-evidence/size-branch.txt")
+          base = rows("sizes/w7b1-base/size-base.txt")
+          print("### W7b-1 minified release delta (branch - base 226dae6e)")
+          print("| artifact | base bytes | branch bytes | delta bytes | base methods | branch methods | delta methods |")
+          print("|---|---:|---:|---:|---:|---:|---:|")
+          for key in ("aab", "apk"):
+              b, bm = base.get(key, (0, 0))
+              c, cm = branch.get(key, (0, 0))
+              print(f"| {key} | {b} | {c} | {c-b} | {bm} | {cm} | {cm-bm} |")
+          print()
+          print("The 5 MB lead budget was measured on the APK; the AAB row is the Play upload size.")
+          PY
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: w7b1-size-report
+          path: w7b1-size-report.txt
+          retention-days: 7

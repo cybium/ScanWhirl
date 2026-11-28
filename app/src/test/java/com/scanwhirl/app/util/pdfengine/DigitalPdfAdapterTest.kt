@@ -1,0 +1,403 @@
+package com.scanwhirl.app.util.pdfengine
+
+import android.content.Context
+import androidx.test.core.app.ApplicationProvider
+import com.scanwhirl.app.pdf.engine.PdfEngineError
+import com.scanwhirl.app.util.PdfDecryptor
+import com.scanwhirl.app.util.PdfEncryptor
+import com.tom_roush.pdfbox.pdmodel.PDDocument
+import com.tom_roush.pdfbox.pdmodel.PDPage
+import com.tom_roush.pdfbox.pdmodel.PDPageContentStream
+import com.tom_roush.pdfbox.pdmodel.common.PDRectangle
+import com.tom_roush.pdfbox.pdmodel.font.PDType1Font
+import org.apache.pdfbox.Loader
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import java.io.File
+import java.nio.charset.Charset
+
+/**
+ * Harm prevented: the digital engine adapter must keep selectable text, never let a
+ * hostile file escape as an untyped crash or an allocation, never publish after cancel,
+ * and never use a second crypto implementation or a network permission. Every PDF is
+ * fictional. The independent reader is Apache PDFBox 3.0.8 (test-only, never in the APK).
+ */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [24, 34])
+class DigitalPdfAdapterTest {
+
+    private lateinit var root: File
+    private var engine: PdfBoxDigitalEngine? = null
+
+    private val latin: Charset = Charset.forName("ISO-8859-1")
+
+    @Before
+    fun setUp() {
+        root = File(
+            File(System.getProperty("java.io.tmpdir")),
+            "w7b1-adapter-${RuntimeEnvironment.getApiLevel()}-${System.nanoTime()}"
+        )
+        root.mkdirs()
+        engine = newEngine()
+    }
+
+    @After
+    fun tearDown() {
+        engine?.close()
+        engine = null
+        root.deleteRecursively()
+    }
+
+    private fun newEngine(caps: DigitalPdfCaps = DigitalPdfCaps()): PdfBoxDigitalEngine =
+        PdfBoxDigitalEngine(
+            ApplicationProvider.getApplicationContext(),
+            DigitalPdfGate(caps),
+            File(root, "work-${System.nanoTime()}"),
+            enforceWorkerThread = false
+        )
+
+    private fun requireEngine(): PdfBoxDigitalEngine = requireNotNull(engine)
+
+    // ---------------------------------------------------------------- fixtures
+
+    /** A classic-xref digital PDF with one unique line of selectable text per page. */
+    private fun digitalPdf(name: String, pages: Int, marker: String): File {
+        val file = File(root, name)
+        PDDocument().use { doc ->
+            repeat(pages) { index ->
+                val page = PDPage(PDRectangle.A4)
+                doc.addPage(page)
+                PDPageContentStream(doc, page).use { cs ->
+                    cs.beginText()
+                    cs.setFont(PDType1Font.HELVETICA_BOLD, 14f)
+                    cs.newLineAtOffset(50f, 700f)
+                    cs.showText("$marker page ${index + 1}")
+                    cs.endText()
+                }
+            }
+            doc.save(file)
+        }
+        return file
+    }
+
+    private fun oracleText(file: File): String = Loader.loadPDF(file).use { doc ->
+        org.apache.pdfbox.text.PDFTextStripper().getText(doc)
+    }
+
+    private fun raw(file: File): String = file.readBytes().toString(latin)
+
+    private fun expectTyped(what: String, block: () -> Unit): PdfEngineError {
+        try {
+            block()
+        } catch (e: PdfEngineError) {
+            return e
+        } catch (t: Throwable) {
+            throw AssertionError("$what escaped as an untyped ${t.javaClass.name}: ${t.message}", t)
+        }
+        throw AssertionError("$what was accepted but should have been refused")
+    }
+
+    private fun expectWrongPassword(what: String, block: () -> Unit) {
+        try {
+            block()
+        } catch (e: PdfDecryptor.WrongPassword) {
+            return
+        } catch (t: Throwable) {
+            throw AssertionError("$what threw ${t.javaClass.name} instead of WrongPassword", t)
+        }
+        throw AssertionError("$what accepted the wrong password")
+    }
+
+    private fun moduleRoot(): File {
+        val candidates = listOf(File(""), File("app"), File(".."), File("../app"))
+        for (candidate in candidates) {
+            if (File(candidate, "src/main/AndroidManifest.xml").isFile) return candidate.absoluteFile
+        }
+        throw AssertionError("could not locate the app module from ${File("").absolutePath}")
+    }
+
+    // ---------------------------------------------------------------- §5 named proofs
+
+    @Test
+    fun KeepsTextAfterPageCopy() {
+        val source = digitalPdf("copy-source.pdf", 3, "W7B1-TEXT")
+        val inspection = requireEngine().inspect(source)
+        assertEquals("inspection counts verified pages", 3, inspection.pageCount)
+        assertTrue("inspection finds the selectable text", inspection.hasText)
+        assertFalse("the fixture has no form", inspection.hasAcroForm)
+        assertFalse("the fixture has no JavaScript", inspection.hasJavaScript)
+        assertFalse("the fixture is not signed", inspection.hasSignature)
+        assertTrue(
+            "the classic header is reported: ${inspection.version}",
+            Regex("1\\.[0-9]").matches(inspection.version)
+        )
+        val handle = requireEngine().open(source)
+        val output = File(root, "copy-output.pdf")
+        try {
+            val copied = requireEngine().copyPages(handle, intArrayOf(2, 0), output)
+            assertEquals("the page graph has exactly the selected pages", 2, copied.pageCount)
+            val pages = requireEngine().extractText(copied)
+            assertEquals(2, pages.size)
+            assertTrue("page 3 stays first", pages[0].text.contains("W7B1-TEXT page 3"))
+            assertTrue("page 1 stays second", pages[1].text.contains("W7B1-TEXT page 1"))
+
+            val oracle = oracleText(output)
+            assertTrue("an independent reader still sees page 3 text", oracle.contains("W7B1-TEXT page 3"))
+            assertTrue("an independent reader still sees page 1 text", oracle.contains("W7B1-TEXT page 1"))
+            assertFalse("the excluded page is gone", oracle.contains("W7B1-TEXT page 2"))
+        } finally {
+            handle.close()
+        }
+    }
+
+    @Test
+    fun RefusesMalformedWithoutCrash() {
+        val good = digitalPdf("malformed-good.pdf", 1, "W7B1-GOOD")
+        val empty = File(root, "empty.pdf").apply { writeBytes(ByteArray(0)) }
+        val junk = File(root, "junk.pdf").apply {
+            writeBytes(ByteArray(4096) { ((it * 37 + 11) % 251).toByte() })
+        }
+        val headerOnly = File(root, "header-only.pdf").apply {
+            writeText(
+                "%PDF-1.7\n1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n",
+                latin
+            )
+        }
+        val goodBytes = good.readBytes()
+        val truncated = File(root, "truncated.pdf").apply {
+            writeBytes(goodBytes.copyOf(minOf(120, goodBytes.size / 4)))
+        }
+        val noHeader = File(root, "no-header.pdf").apply {
+            writeText("This is a note, not a PDF. W7B1\n", latin)
+        }
+
+        for (fixture in listOf(empty, junk, headerOnly, truncated, noHeader)) {
+            for (entry in listOf<(File) -> Unit>(
+                { requireEngine().inspect(it) },
+                { requireEngine().open(it).close() }
+            )) {
+                val failure = expectTyped(fixture.name, { entry(fixture) })
+                assertTrue(
+                    "${fixture.name} must be a typed document refusal, was $failure",
+                    failure is PdfEngineError.MalformedDocument ||
+                        failure is PdfEngineError.LimitExceeded ||
+                        failure is PdfEngineError.UnsupportedFeature
+                )
+            }
+            assertFalse(
+                "a refused ${fixture.name} must not leave an output behind",
+                File(root, "copy-output.pdf").exists()
+            )
+        }
+
+        // The same adapter still works after all refusals: no parser state leaked.
+        requireEngine().open(good).use { handle ->
+            val text = requireEngine().extractText(handle)
+            assertEquals(1, text.size)
+            assertTrue(text[0].text.contains("W7B1-GOOD"))
+        }
+    }
+
+    @Test
+    fun RefusesOverBudgetBeforeAllocating() {
+        val good = digitalPdf("budget-good.pdf", 2, "W7B1-BUDGET")
+        val caps = DigitalPdfCaps(
+            maxInputBytes = 1_000_000,
+            maxRenderPixels = 1_000,
+            maxRenderSide = 100
+        )
+        engine?.close()
+        engine = newEngine(caps)
+
+        val oversized = File(root, "oversized.pdf").apply {
+            writeBytes(good.readBytes() + ByteArray(1_200_000) { ' '.code.toByte() })
+        }
+        var parserEntries = 0
+        requireEngine().beforeDelegateOpen = { parserEntries++ }
+        val inputFailure = expectTyped("an over-budget input") {
+            requireEngine().inspect(oversized)
+        }
+        assertTrue(inputFailure is PdfEngineError.LimitExceeded)
+        assertEquals("no parser may run for an over-budget file", 0, parserEntries)
+
+        val handle = requireEngine().open(good)
+        try {
+            var allocations = 0
+            requireEngine().beforeBitmapAllocation = { _, _ -> allocations++ }
+            val renderFailure = expectTyped("an over-budget render") {
+                requireEngine().renderPage(handle, 0, 4000, 4000)
+            }
+            assertTrue(renderFailure is PdfEngineError.LimitExceeded)
+            assertEquals("no bitmap may be allocated over the pixel cap", 0, allocations)
+        } finally {
+            handle.close()
+        }
+    }
+
+    @Test
+    fun CancelledParserCannotPublish() {
+        val source = digitalPdf("cancel-source.pdf", 3, "W7B1-CANCEL")
+        val destination = File(root, "cancel-output.pdf")
+        val previous = "PREVIOUS GOOD BYTES"
+        destination.writeText(previous, latin)
+        val handle = requireEngine().open(source)
+        try {
+            requireEngine().beforePublish = { requireEngine().cancel() }
+            val failure = expectTyped("a cancelled page copy") {
+                requireEngine().copyPages(handle, intArrayOf(0, 1), destination)
+            }
+            assertTrue("cancel is the typed refusal", failure is PdfEngineError.Cancelled)
+            assertEquals(
+                "a cancelled save must leave the previous file byte-identical",
+                previous,
+                destination.readText(latin)
+            )
+            val staging = ApplicationProvider.getApplicationContext<Context>()
+                .filesDir.listFiles { file -> file.name.startsWith("swpdf-adapter-") }
+                .orEmpty()
+            assertTrue("cancelled staging is deleted: ${staging.map { it.name }}", staging.isEmpty())
+            assertTrue(requireEngine().isCancelled)
+        } finally {
+            handle.close()
+        }
+    }
+
+    @Test
+    fun NoBouncyCastleOrNetworkInRelease() {
+        val module = moduleRoot()
+        val engineRoots = listOf(
+            File(module, "src/main/java/com/scanwhirl/app/pdf/engine"),
+            File(module, "src/main/java/com/scanwhirl/app/util/pdfengine")
+        )
+        val forbiddenImports = listOf(
+            "import org.bouncycastle",
+            "import com.tom_roush.pdfbox.pdmodel.encryption",
+            "import java.net",
+            "import android.net",
+            "import okhttp",
+            "import android.webkit"
+        )
+        val forbiddenCode = listOf(
+            "BouncyCastleProvider",
+            "Security.addProvider",
+            "HttpURLConnection"
+        )
+        for (directory in engineRoots) {
+            assertTrue("missing engine source directory $directory", directory.isDirectory)
+            directory.walkTopDown().filter { it.isFile && it.extension == "kt" }.forEach { source ->
+                source.readLines().forEachIndexed { lineNumber, line ->
+                    forbiddenImports.forEach { token ->
+                        assertFalse(
+                            "${source.name}:${lineNumber + 1} imports $token",
+                            line.trimStart().startsWith(token)
+                        )
+                    }
+                    forbiddenCode.forEach { token ->
+                        assertFalse(
+                            "${source.name}:${lineNumber + 1} uses $token",
+                            line.contains(token)
+                        )
+                    }
+                }
+            }
+        }
+
+        val build = File(module, "build.gradle.kts").readText()
+        for (artifact in listOf("bcprov-jdk15to18", "bcpkix-jdk15to18", "bcutil-jdk15to18")) {
+            assertTrue(
+                "build.gradle.kts must exclude $artifact from PDFBox",
+                build.contains("""exclude(group = "org.bouncycastle", module = "$artifact")""")
+            )
+        }
+        assertFalse(
+            "the app must not depend on Bouncy Castle directly",
+            Regex("""implementation\(\s*["']org\.bouncycastle""").containsMatchIn(build)
+        )
+
+        val proguard = File(module, "proguard-rules.pro").readText()
+        assertTrue(
+            "the BC warning must stay scoped",
+            proguard.contains("-dontwarn org.bouncycastle.**")
+        )
+        assertFalse("no blanket -dontwarn **", proguard.contains("-dontwarn **"))
+
+        val manifest = File(module, "src/main/AndroidManifest.xml").readText()
+        for (permission in listOf("INTERNET", "ACCESS_NETWORK_STATE")) {
+            assertTrue(
+                "$permission must be stripped from the merged manifest",
+                manifest.contains(
+                    "android:name=\"android.permission.$permission\" tools:node=\"remove\""
+                )
+            )
+        }
+        val releaseGate = File(module.parentFile, "tools/release/check_release_manifest.py").readText()
+        for (permission in listOf("android.permission.INTERNET", "android.permission.ACCESS_NETWORK_STATE")) {
+            assertTrue(
+                "the release manifest gate must reject $permission",
+                releaseGate.contains(permission)
+            )
+        }
+
+        assertTrue(
+            "the adapter must not expose a password-writing operation",
+            DigitalPdfEngine::class.java.methods.none { it.name.contains("Encrypt", ignoreCase = true) }
+        )
+        val adapter = File(
+            module,
+            "src/main/java/com/scanwhirl/app/util/pdfengine/PdfBoxDigitalEngine.kt"
+        ).readText()
+        assertFalse("the adapter must not call PdfEncryptor", adapter.contains("PdfEncryptor"))
+        assertFalse("the adapter must not implement saveEncrypted", adapter.contains("saveEncrypted"))
+    }
+
+    @Test
+    fun JcaRoundTripDigitalClassicXref() {
+        val password = "W7b1-Digital-Pass"
+        val source = digitalPdf("jca-source.pdf", 2, "W7B1-JCA")
+        val sourceRaw = raw(source)
+        assertTrue("the fixture uses a classic xref table", sourceRaw.contains("\nxref"))
+        assertTrue("the fixture has a classic trailer", sourceRaw.contains("trailer"))
+        assertFalse("the fixture is not an object-stream PDF", sourceRaw.contains("/ObjStm"))
+
+        val encrypted = File(root, "jca-encrypted.pdf")
+        PdfEncryptor.encrypt(source, encrypted, password)
+        assertFalse(
+            "the protected bytes do not contain the page text",
+            raw(encrypted).contains("W7B1-JCA")
+        )
+
+        val decrypted = PdfDecryptor.decrypt(encrypted.readBytes(), password)
+        assertTrue(
+            "the JCA decryptor returns the original text",
+            decrypted.toString(latin).contains("W7B1-JCA")
+        )
+
+        expectWrongPassword("the JCA decryptor") {
+            PdfDecryptor.decrypt(encrypted.readBytes(), "wrong-password")
+        }
+        requireEngine().open(encrypted, password).use { handle ->
+            assertEquals(2, handle.pageCount)
+            val text = requireEngine().extractText(handle)
+            assertTrue(text.any { it.text.contains("W7B1-JCA page 1") })
+            assertTrue(text.any { it.text.contains("W7B1-JCA page 2") })
+        }
+        val wrong = expectTyped("the adapter with a wrong password") {
+            requireEngine().open(encrypted, "wrong-password").close()
+        }
+        assertTrue("the adapter maps a wrong password to InvalidPassword", wrong is PdfEngineError.InvalidPassword)
+        val missing = expectTyped("the adapter without a password") {
+            requireEngine().open(encrypted).close()
+        }
+        assertTrue("a protected PDF without its password is InvalidPassword", missing is PdfEngineError.InvalidPassword)
+    }
+}
