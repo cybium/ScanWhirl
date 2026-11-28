@@ -3,6 +3,7 @@ package com.scanwhirl.app.util.pdfengine
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import com.scanwhirl.app.pdf.engine.PdfEngineError
+import com.scanwhirl.app.util.Durable
 import com.scanwhirl.app.util.PdfDecryptor
 import com.scanwhirl.app.util.PdfEncryptor
 import com.tom_roush.pdfbox.pdmodel.PDDocument
@@ -10,10 +11,13 @@ import com.tom_roush.pdfbox.pdmodel.PDPage
 import com.tom_roush.pdfbox.pdmodel.PDPageContentStream
 import com.tom_roush.pdfbox.pdmodel.common.PDRectangle
 import com.tom_roush.pdfbox.pdmodel.font.PDType1Font
+import com.tom_roush.pdfbox.pdmodel.interactive.action.PDActionJavaScript
 import org.apache.pdfbox.Loader
 import org.junit.After
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -23,13 +27,15 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.File
+import java.io.IOException
 import java.nio.charset.Charset
 
 /**
  * Harm prevented: the digital engine adapter must keep selectable text, never let a
  * hostile file escape as an untyped crash or an allocation, never publish after cancel,
- * and never use a second crypto implementation or a network permission. Every PDF is
- * fictional. The independent reader is Apache PDFBox 3.0.8 (test-only, never in the APK).
+ * never leave plaintext staging behind, never overwrite a read-only source, and never
+ * use a second crypto implementation or a network permission. Every PDF is fictional.
+ * The independent reader is Apache PDFBox 3.0.8 (test-only, never in the APK).
  */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -43,6 +49,7 @@ class DigitalPdfAdapterTest {
 
     @Before
     fun setUp() {
+        Durable.resetForTests()
         root = File(
             File(System.getProperty("java.io.tmpdir")),
             "w7b1-adapter-${RuntimeEnvironment.getApiLevel()}-${System.nanoTime()}"
@@ -53,6 +60,7 @@ class DigitalPdfAdapterTest {
 
     @After
     fun tearDown() {
+        Durable.resetForTests()
         engine?.close()
         engine = null
         root.deleteRecursively()
@@ -67,6 +75,12 @@ class DigitalPdfAdapterTest {
         )
 
     private fun requireEngine(): PdfBoxDigitalEngine = requireNotNull(engine)
+
+    private fun appFiles(prefix: String): List<File> =
+        ApplicationProvider.getApplicationContext<Context>().filesDir
+            .listFiles { file -> file.name.startsWith(prefix) }
+            .orEmpty()
+            .toList()
 
     // ---------------------------------------------------------------- fixtures
 
@@ -83,6 +97,28 @@ class DigitalPdfAdapterTest {
                     cs.newLineAtOffset(50f, 700f)
                     cs.showText("$marker page ${index + 1}")
                     cs.endText()
+                }
+            }
+            doc.save(file)
+        }
+        return file
+    }
+
+    /** Text only on one page (1-based), other pages blank; proves hasText does not sniff 8 pages. */
+    private fun digitalPdfTextOn(name: String, pages: Int, textPage: Int, marker: String): File {
+        val file = File(root, name)
+        PDDocument().use { doc ->
+            repeat(pages) { index ->
+                val page = PDPage(PDRectangle.A4)
+                doc.addPage(page)
+                if (index == textPage - 1) {
+                    PDPageContentStream(doc, page).use { cs ->
+                        cs.beginText()
+                        cs.setFont(PDType1Font.HELVETICA_BOLD, 14f)
+                        cs.newLineAtOffset(50f, 700f)
+                        cs.showText(marker)
+                        cs.endText()
+                    }
                 }
             }
             doc.save(file)
@@ -177,11 +213,22 @@ class DigitalPdfAdapterTest {
         val truncated = File(root, "truncated.pdf").apply {
             writeBytes(goodBytes.copyOf(minOf(120, goodBytes.size / 4)))
         }
+        val truncatedContent = File(root, "truncated-content.pdf").apply {
+            writeText(
+                "%PDF-1.7\n" +
+                    "1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n" +
+                    "2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n" +
+                    "3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] " +
+                    "/Contents 4 0 R >>\nendobj\n" +
+                    "4 0 obj\n<< /Length 100 >>\nstream\nBT (cut",
+                latin
+            )
+        }
         val noHeader = File(root, "no-header.pdf").apply {
             writeText("This is a note, not a PDF. W7B1\n", latin)
         }
 
-        for (fixture in listOf(empty, junk, headerOnly, truncated, noHeader)) {
+        for (fixture in listOf(empty, junk, headerOnly, truncated, truncatedContent, noHeader)) {
             for (entry in listOf<(File) -> Unit>(
                 { requireEngine().inspect(it) },
                 { requireEngine().open(it).close() }
@@ -194,9 +241,10 @@ class DigitalPdfAdapterTest {
                         failure is PdfEngineError.UnsupportedFeature
                 )
             }
-            assertFalse(
-                "a refused ${fixture.name} must not leave an output behind",
-                File(root, "copy-output.pdf").exists()
+            assertEquals(
+                "a refused ${fixture.name} must not leave adapter staging",
+                0,
+                requireEngine().stagedPaths().size
             )
         }
 
@@ -252,7 +300,11 @@ class DigitalPdfAdapterTest {
         destination.writeText(previous, latin)
         val handle = requireEngine().open(source)
         try {
-            requireEngine().beforePublish = { requireEngine().cancel() }
+            Durable.resetForTests()
+            // Cancel during the publish fsync, not only at the earlier seam.
+            Durable.beforeFileSync = { file ->
+                if (file.name.startsWith("stage-")) requireEngine().cancel()
+            }
             val failure = expectTyped("a cancelled page copy") {
                 requireEngine().copyPages(handle, intArrayOf(0, 1), destination)
             }
@@ -262,12 +314,10 @@ class DigitalPdfAdapterTest {
                 previous,
                 destination.readText(latin)
             )
-            val staging = ApplicationProvider.getApplicationContext<Context>()
-                .filesDir.listFiles { file -> file.name.startsWith("swpdf-adapter-") }
-                .orEmpty()
-            assertTrue("cancelled staging is deleted: ${staging.map { it.name }}", staging.isEmpty())
+            assertEquals("cancelled staging is deleted", 0, requireEngine().stagedPaths().size)
             assertTrue(requireEngine().isCancelled)
         } finally {
+            Durable.resetForTests()
             handle.close()
         }
     }
@@ -400,5 +450,202 @@ class DigitalPdfAdapterTest {
             requireEngine().open(encrypted).close()
         }
         assertTrue("a protected PDF without its password is InvalidPassword", missing is PdfEngineError.InvalidPassword)
+    }
+
+    // ------------------------------------------------------- round-2 regression proofs
+
+    @Test
+    fun EncryptedInspectAndOpenLeaveNoPlaintextTemp() {
+        val source = digitalPdf("private.pdf", 1, "W7B1-PRIVATE")
+        val encrypted = File(root, "private-enc.pdf")
+        PdfEncryptor.encrypt(source, encrypted, "w7b1-private")
+        val before = appFiles("swpdf-private-").map { it.name }.toSet()
+
+        val inspection = requireEngine().inspect(encrypted, "w7b1-private")
+        assertTrue("inspection reports the source was protected", inspection.sourceWasEncrypted)
+        assertEquals(
+            "inspect must delete its decrypted temp immediately",
+            before,
+            appFiles("swpdf-private-").map { it.name }.toSet()
+        )
+
+        val handle = requireEngine().open(encrypted, "w7b1-private")
+        assertNotEquals("a protected source is decrypted to a private temp", source.canonicalPath, handle.file.canonicalPath)
+        assertTrue("the decrypted temp exists while its handle is open", handle.file.exists())
+        handle.close()
+        assertFalse("closing the handle deletes the decrypted temp", handle.file.exists())
+        assertEquals(
+            "no decrypted temp survives the handle",
+            before,
+            appFiles("swpdf-private-").map { it.name }.toSet()
+        )
+    }
+
+    @Test
+    fun BeginEditFailureLeavesNoWorkingCopy() {
+        val corrupt = File(root, "corrupt.pdf").apply {
+            writeText("%PDF-1.7\n1 0 obj\n<< not a page tree\n", latin)
+        }
+        val handle = DigitalPdfHandle(corrupt, 1, writable = false, owned = false)
+        val before = requireEngine().stagedPaths().size
+        val failure = expectTyped("a failed beginEdit") { requireEngine().beginEdit(handle) }
+        assertTrue(
+            "a failed working copy is a typed document refusal: $failure",
+            failure is PdfEngineError.MalformedDocument || failure is PdfEngineError.LimitExceeded
+        )
+        assertEquals("the failed working copy is deleted", before, requireEngine().stagedPaths().size)
+    }
+
+    @Test
+    fun ReadOnlyHandleCannotOverwriteItsSource() {
+        val source = digitalPdf("read-only.pdf", 1, "W7B1-READONLY")
+        val bytes = source.readBytes()
+        val handle = requireEngine().open(source)
+        try {
+            val saveFailure = expectTyped("saveFull over the source") {
+                requireEngine().saveFull(handle, source)
+            }
+            assertTrue("same-path save is refused", saveFailure is PdfEngineError.UnsupportedFeature)
+            val copyFailure = expectTyped("copyPages over the source") {
+                requireEngine().copyPages(handle, intArrayOf(0), source)
+            }
+            assertTrue("same-path copy is refused", copyFailure is PdfEngineError.UnsupportedFeature)
+            assertArrayEquals("the source bytes are untouched", bytes, source.readBytes())
+        } finally {
+            handle.close()
+        }
+    }
+
+    @Test
+    fun FreeSpaceRefusalHappensBeforeStaging() {
+        val source = digitalPdf("free-space.pdf", 1, "W7B1-SPACE")
+        val destination = File(root, "no-space.pdf")
+        val handle = requireEngine().open(source)
+        try {
+            requireEngine().freeSpaceProbe = { 0L }
+            val failure = expectTyped("a no-space save") {
+                requireEngine().copyPages(handle, intArrayOf(0), destination)
+            }
+            assertTrue("no-space is a typed budget refusal", failure is PdfEngineError.LimitExceeded)
+            assertFalse(destination.exists())
+            assertEquals("no staging exists before the refusal", 0, requireEngine().stagedPaths().size)
+        } finally {
+            handle.close()
+        }
+    }
+
+    @Test
+    fun InspectPagesReportsMediaCropAndRotation() {
+        val file = File(root, "geometry.pdf")
+        PDDocument().use { doc ->
+            val page = PDPage(PDRectangle(612f, 792f))
+            doc.addPage(page)
+            page.cropBox = PDRectangle(10f, 20f, 300f, 400f)
+            page.rotation = 90
+            doc.save(file)
+        }
+        requireEngine().open(file).use { handle ->
+            val info = requireEngine().inspectPages(handle).single()
+            assertEquals(0, info.index)
+            assertEquals(10f, info.cropBox.x, 0.01f)
+            assertEquals(20f, info.cropBox.y, 0.01f)
+            assertEquals(300f, info.cropBox.width, 0.01f)
+            assertEquals(400f, info.cropBox.height, 0.01f)
+            assertEquals(612f, info.mediaBox.width, 0.01f)
+            assertEquals(792f, info.mediaBox.height, 0.01f)
+            assertEquals(90, info.rotation)
+            assertEquals("a rotated page reports display width", 400f, info.widthPoints, 0.01f)
+            assertEquals("a rotated page reports display height", 300f, info.heightPoints, 0.01f)
+        }
+    }
+
+    @Test
+    fun FeatureReadFailureIsRefused() {
+        val failure = expectTyped("a broken feature read") {
+            requireEngine().featureForTests("test feature") {
+                throw IOException("fictional broken name tree")
+            }
+        }
+        assertTrue("a broken feature read is not reported absent", failure is PdfEngineError.MalformedDocument)
+    }
+
+    @Test
+    fun TextOnPageNineIsFound() {
+        val file = digitalPdfTextOn("text-nine.pdf", 10, 9, "W7B1-PAGE-NINE")
+        val inspection = requireEngine().inspect(file)
+        assertTrue("hasText scans all pages, not only the first eight", inspection.hasText)
+    }
+
+    @Test
+    fun JavaScriptFeatureIsReported() {
+        val file = File(root, "scripted.pdf")
+        PDDocument().use { doc ->
+            doc.addPage(PDPage(PDRectangle.A4))
+            doc.documentCatalog.openAction = PDActionJavaScript("app.alert('fictional')")
+            doc.save(file)
+        }
+        assertTrue("a JavaScript open action is reported", requireEngine().inspect(file).hasJavaScript)
+    }
+
+    @Test
+    fun MainThreadGuardRefusesProductionCalls() {
+        val source = digitalPdf("guard.pdf", 1, "W7B1-GUARD")
+        val strict = PdfBoxDigitalEngine(
+            ApplicationProvider.getApplicationContext(),
+            DigitalPdfGate(),
+            File(root, "strict-work"),
+            enforceWorkerThread = true
+        )
+        try {
+            val failure = try {
+                strict.open(source)
+                null
+            } catch (e: IllegalStateException) {
+                e
+            }
+            assertTrue("the production main-thread guard fires", failure != null)
+        } finally {
+            strict.close()
+        }
+    }
+
+    @Test
+    fun OutputIoFailureIsTypedIo() {
+        val source = digitalPdf("io.pdf", 1, "W7B1-IO")
+        val handle = requireEngine().open(source)
+        try {
+            Durable.resetForTests()
+            Durable.renameSeam = { _, _ -> false }
+            val failure = expectTyped("a failed publish") {
+                requireEngine().saveFull(handle, File(root, "io-output.pdf"))
+            }
+            assertTrue("an output I/O failure is Io, not Malformed: $failure", failure is PdfEngineError.Io)
+            assertFalse(File(root, "io-output.pdf").exists())
+        } finally {
+            Durable.resetForTests()
+            handle.close()
+        }
+    }
+
+    @Test
+    fun DeadAdapterStagingIsSwept() {
+        val filesDir = ApplicationProvider.getApplicationContext<Context>().filesDir
+        val dead = File(filesDir, "pdf-engine-adapter-999999-1").apply { mkdirs() }
+        File(dead, "stage-1-dead.pdf").writeBytes(byteArrayOf(1, 2, 3))
+        val legacy = File(filesDir, "swpdf-adapter-999999-1-dead.pdf").apply {
+            writeBytes(byteArrayOf(4, 5))
+        }
+        val fresh = PdfBoxDigitalEngine(
+            ApplicationProvider.getApplicationContext(),
+            DigitalPdfGate(),
+            File(root, "sweep-work"),
+            enforceWorkerThread = false
+        )
+        try {
+            assertFalse("a dead process's adapter directory is swept", dead.exists())
+            assertFalse("old root staging is swept", legacy.exists())
+        } finally {
+            fresh.close()
+        }
     }
 }

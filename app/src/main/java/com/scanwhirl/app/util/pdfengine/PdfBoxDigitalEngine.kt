@@ -10,9 +10,9 @@ import com.scanwhirl.app.pdf.engine.PdfEngineError
 import com.scanwhirl.app.pdf.engine.PdfHandle
 import com.scanwhirl.app.pdf.engine.PdfRect
 import com.scanwhirl.app.util.Durable
-import com.scanwhirl.app.util.PdfProtection
 import com.tom_roush.pdfbox.cos.COSName
 import com.tom_roush.pdfbox.pdmodel.PDDocument
+import com.tom_roush.pdfbox.pdmodel.common.PDRectangle
 import com.tom_roush.pdfbox.pdmodel.interactive.action.PDActionJavaScript
 import com.tom_roush.pdfbox.rendering.ImageType
 import com.tom_roush.pdfbox.rendering.PDFRenderer
@@ -21,7 +21,6 @@ import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
 import java.io.OutputStream
-import java.util.Collections
 import java.util.concurrent.Callable
 import java.util.concurrent.CancellationException
 import java.util.concurrent.ExecutionException
@@ -32,25 +31,37 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
 import kotlin.math.ceil
+import kotlin.math.max
 import kotlin.math.min
+
+private const val ADAPTER_DIR_PREFIX = "pdf-engine-adapter-"
 
 /**
  * Production adapter over the W7a [PdfBoxEngine].
  *
  * Ordering is deliberate and is the security property this class adds:
- *  1. [DigitalPdfGate.screen] reads at most 1 KiB and enforces byte/page/pixel caps.
- *  2. only then does the W7a engine parse; its probe/post-load recheck own password safety.
- *  3. every output is written to a private staging file, re-opened and compared with the
- *     source text, and only then renamed over the destination (fsync + same-volume rename).
+ *  1. [DigitalPdfGate.screen] reads at most 1 KiB and enforces byte caps.
+ *  2. [DigitalPdfGate.scanStructure] runs a bounded lexical scan before PDFBox: object
+ *     count, dictionary depth, page-tree `/Count`, `/Prev` loops and a streaming Flate
+ *     decode budget/ratio.
+ *  3. the W7a engine parses (its probe/post-load recheck own password safety).
+ *  4. [DigitalPdfGate.validateDocument] re-opens the verified plain bytes, checks the
+ *     page count from the root Pages dictionary, then walks the COS graph and decodes
+ *     every stream through a counting reader (per-stream, ratio and aggregate) before
+ *     any text or render.
+ *  5. every output is written to a private staging file, re-opened and text-compared,
+ *     fsynced, cancelled-checked again, and only then renamed over the destination.
  *
- * One adapter worker serialises all work, so the repository can never run two parses at
- * once. It is a separate queue from the engine's own single worker by construction; no
- * operation is ever submitted to both at the same time.
+ * Staging lives in an adapter-owned directory and is swept at construction; a handle
+ * that owns a decrypted temp deletes it when the handle closes.
  */
 class PdfBoxDigitalEngine(
     context: Context,
-    private val gate: DigitalPdfGate = DigitalPdfGate(),
-    workDir: File = File(context.applicationContext.filesDir, "pdf-engine-adapter"),
+    internal val gate: DigitalPdfGate = DigitalPdfGate(),
+    workDir: File = File(
+        context.applicationContext.filesDir,
+        "$ADAPTER_DIR_PREFIX${android.os.Process.myPid()}-${System.nanoTime()}"
+    ),
     private val delegate: PdfEngine = PdfBoxEngine(
         context.applicationContext,
         File(workDir, "box"),
@@ -70,23 +81,27 @@ class PdfBoxDigitalEngine(
 
     private val appContext = context.applicationContext
     private val dir = workDir.apply { mkdirs() }
-    private val engineId = "${android.os.Process.myPid()}-${System.nanoTime()}"
     private val sequence = AtomicLong(0)
     private val worker: ExecutorService = Executors.newSingleThreadExecutor { runnable ->
         Thread(runnable, "scanwhirl-digital-pdf").apply { isDaemon = true }
     }
     private val cancelled = AtomicBoolean(false)
     private val closed = AtomicBoolean(false)
-    private val ownedTemps = Collections.synchronizedSet(mutableSetOf<File>())
 
     /**
      * Test seams. They run on the adapter worker at the exact boundary they name, so a
-     * test can prove "no allocation happened" and "cancel before publish" rather than
-     * infer them from timing.
+     * test can prove "no allocation happened", "cancel during fsync" and "free space
+     * refused before staging" rather than infer them from timing.
      */
     internal var beforeBitmapAllocation: (Int, Int) -> Unit = { _, _ -> }
     internal var beforePublish: (() -> Unit)? = null
     internal var beforeDelegateOpen: (() -> Unit)? = null
+    internal var freeSpaceProbe: (File) -> Long = { it.usableSpace }
+
+    init {
+        synchronized(liveAdapterDirs) { liveAdapterDirs.add(dir.absolutePath) }
+        sweepStaleAdapterDirs()
+    }
 
     override val isCancelled: Boolean get() = cancelled.get() || delegate.isCancelled
 
@@ -127,6 +142,7 @@ class PdfBoxDigitalEngine(
             PdfEngineError.MalformedDocument(t.message ?: "invalid PDF input")
         is SecurityException -> PdfEngineError.UnsupportedFeature("a security restriction")
         is InterruptedException -> PdfEngineError.Cancelled()
+        is VirtualMachineError, is ThreadDeath -> throw t
         else -> PdfEngineError.Io(t)
     }
 
@@ -136,16 +152,52 @@ class PdfBoxDigitalEngine(
 
     private fun deadline(started: Long) = gate.checkDeadline(started)
 
+    private inline fun <T> io(block: () -> T): T = try {
+        block()
+    } catch (e: PdfEngineError) {
+        throw e
+    } catch (e: IOException) {
+        throw PdfEngineError.Io(e)
+    }
+
+    private fun canonical(file: File): String = try {
+        file.canonicalPath
+    } catch (e: IOException) {
+        throw PdfEngineError.Io(e)
+    }
+
+    private fun samePath(left: File, right: File): Boolean = canonical(left) == canonical(right)
+
+    private fun requireDistinct(destination: File, sources: List<File>) {
+        val target = canonical(destination)
+        for (source in sources) {
+            if (canonical(source) == target) {
+                throw PdfEngineError.UnsupportedFeature("publishing over the source PDF")
+            }
+        }
+    }
+
     // ---------------------------------------------------------------- handles / staging
 
+    private fun sweepStaleAdapterDirs() {
+        val live = synchronized(liveAdapterDirs) { liveAdapterDirs.toSet() }
+        appContext.filesDir.listFiles { file ->
+            file.isDirectory && file.name.startsWith(ADAPTER_DIR_PREFIX) &&
+                file.absolutePath !in live
+        }?.forEach { it.deleteRecursively() }
+        // Prefix owned by the adapter before staging moved into its own directory.
+        appContext.filesDir.listFiles { file ->
+            !file.isDirectory && file.name.startsWith("swpdf-adapter-")
+        }?.forEach { it.delete() }
+    }
+
     private fun privateTemp(name: String): File {
-        val fileName = "swpdf-adapter-$engineId-${sequence.incrementAndGet()}-$name.pdf"
-        // MODE_PRIVATE creates 0600; plaintext staging never uses the default umask.
-        appContext.openFileOutput(fileName, Context.MODE_PRIVATE).use { }
-        val file = File(appContext.filesDir, fileName)
-        ownedTemps.add(file)
+        val file = File(dir, "stage-${sequence.incrementAndGet()}-$name.pdf")
+        io { FileOutputStream(file).use { } }
         return file
     }
+
+    internal fun stagedPaths(): List<File> = dir.listFiles()?.sortedBy { it.name }.orEmpty()
 
     private fun checkHandle(handle: DigitalPdfHandle) {
         if (!handle.file.isFile) {
@@ -166,11 +218,62 @@ class PdfBoxDigitalEngine(
         }
     }
 
-    private fun openVerified(screened: ScreenedPdf, password: String?): PdfHandle {
+    private fun loadPlainDocument(file: File, started: Long): PDDocument {
+        deadline(started)
+        val doc = try {
+            PDDocument.load(file)
+        } catch (e: IOException) {
+            throw PdfEngineError.MalformedDocument(e.message ?: "unreadable PDF")
+        } catch (e: OutOfMemoryError) {
+            throw PdfEngineError.LimitExceeded("memory")
+        } catch (e: StackOverflowError) {
+            throw PdfEngineError.MalformedDocument("a recursive PDF structure")
+        }
+        if (doc.isEncrypted || doc.document.trailer?.containsKey(COSName.ENCRYPT) == true) {
+            doc.close()
+            throw PdfEngineError.UnsupportedFeature("an encrypted PDF reached a plain path")
+        }
+        return doc
+    }
+
+    private class Opened(
+        val handle: PdfHandle,
+        val doc: PDDocument,
+        val decrypted: Boolean
+    )
+
+    private fun openValidated(screened: ScreenedPdf, password: String?, started: Long): Opened {
+        gate.scanStructure(screened.file, started)
         beforeDelegateOpen?.invoke()
         val handle = delegate.open(screened.file, password)
-        gate.requirePageCount(handle.pageCount)
-        return handle
+        val decrypted = !samePath(handle.file, screened.file)
+        try {
+            gate.requirePageCount(handle.pageCount)
+            val doc = gate.validateDocument(handle.file, started)
+            return Opened(handle, doc, decrypted)
+        } catch (t: Throwable) {
+            if (decrypted) handle.file.delete()
+            throw t
+        }
+    }
+
+    private fun usableSpace(destination: File): Long {
+        var parent = destination.absoluteFile.parentFile
+        while (parent != null && !parent.exists()) parent = parent.parentFile
+        return try {
+            parent?.let { freeSpaceProbe(it) } ?: 0L
+        } catch (_: Exception) {
+            0L
+        }
+    }
+
+    private fun preflight(
+        destination: File,
+        inputBytes: Long,
+        candidateCount: Int,
+        candidateBytes: Long
+    ) {
+        gate.requireWorkSpace(inputBytes, candidateCount, candidateBytes, 0L, usableSpace(destination))
     }
 
     /** Moves a verified staging file over the destination without ever deleting it first. */
@@ -191,30 +294,26 @@ class PdfBoxDigitalEngine(
         checkCancelled()
         beforePublish?.invoke()
         checkCancelled()
-        Durable.syncFile(staged)
+        io { Durable.syncFile(staged) }
+        // A cancel delivered during a long fsync must not publish.
+        checkCancelled()
         if (!Durable.renameSeam(staged, destination)) {
             throw PdfEngineError.Io(IOException("Could not replace ${destination.name} atomically"))
         }
-        destination.absoluteFile.parentFile?.let { Durable.syncDir(it) }
+        parent?.let { Durable.syncDir(it) }
         staged.absoluteFile.parentFile?.let { Durable.syncDir(it) }
     }
 
-    private fun pageCountOf(file: File, started: Long): Int {
-        deadline(started)
-        return PDDocument.load(file).use { doc ->
-            if (doc.isEncrypted) {
-                throw PdfEngineError.UnsupportedFeature("an encrypted PDF reached a plain path")
-            }
-            doc.numberOfPages
-        }
+    private fun pageCountOf(file: File, started: Long): Int = loadPlainDocument(file, started).use { doc ->
+        val count = doc.numberOfPages
+        if (count <= 0) throw PdfEngineError.MalformedDocument("the PDF has no pages")
+        if (count > caps.maxPages) throw PdfEngineError.LimitExceeded("page count")
+        count
     }
 
     private fun textPages(file: File, indices: IntArray, started: Long): List<PdfTextPage> {
         if (indices.isEmpty()) return emptyList()
-        return PDDocument.load(file).use { doc ->
-            if (doc.isEncrypted) {
-                throw PdfEngineError.UnsupportedFeature("an encrypted PDF reached a plain path")
-            }
+        return loadPlainDocument(file, started).use { doc ->
             if (indices.any { it !in 0 until doc.numberOfPages }) {
                 throw PdfEngineError.MalformedDocument("a page index is outside the document")
             }
@@ -251,58 +350,70 @@ class PdfBoxDigitalEngine(
     // ------------------------------------------------------------------------- inspect
 
     override fun inspect(source: File, password: String?): PdfInspection = execute {
+        val started = System.nanoTime()
         val screened = gate.screen(source)
-        val handle = openVerified(screened, password)
-        run {
-            val started = System.nanoTime()
-            PDDocument.load(handle.file).use { doc ->
-                if (doc.isEncrypted) {
-                    throw PdfEngineError.UnsupportedFeature("an encrypted PDF reached the plain inspector")
-                }
-                gate.requirePageCount(doc.numberOfPages)
-                deadline(started)
-                val catalog = doc.documentCatalog
-                val cos = catalog.cosObject
-                val names = runCatching { catalog.names }.getOrNull()
-                val acroForm = runCatching { catalog.acroForm }.getOrNull()
-                val openAction = runCatching { catalog.openAction }.getOrNull()
+        val opened = openValidated(screened, password, started)
+        try {
+            val doc = opened.doc
+            val catalog = doc.documentCatalog
+            val cos = catalog.cosObject
+            val names = feature("document name tree") { catalog.names }
+            val acroForm = feature("AcroForm") { catalog.acroForm }
+            val openAction = feature("open action") { catalog.openAction }
 
-                val hasXfa = runCatching {
-                    acroForm?.cosObject?.containsKey(COS_XFA) == true || cos.containsKey(COS_XFA)
-                }.getOrDefault(false)
-                val hasEmbedded = runCatching {
-                    names?.embeddedFiles != null
-                }.getOrDefault(false) || cos.containsKey(COS_COLLECTION)
-                val hasJavaScript = openAction is PDActionJavaScript ||
-                    runCatching { names?.javaScript != null }.getOrDefault(false) ||
-                    cos.containsKey(COS_AA) ||
-                    doc.pages.any { page -> page.cosObject.containsKey(COS_AA) } ||
-                    containsAsciiToken(handle.file, "/JavaScript", started)
-                val hasSignature = runCatching { doc.signatureDictionaries.isNotEmpty() }
-                    .getOrDefault(false) || cos.getDictionaryObject(COS_PERMS) != null
-                val hasText = hasText(doc, started)
-
-                PdfInspection(
-                    pageCount = doc.numberOfPages,
-                    bytes = screened.bytes,
-                    version = screened.version,
-                    hasText = hasText,
-                    hasAcroForm = acroForm != null,
-                    hasXfa = hasXfa,
-                    hasEmbeddedFiles = hasEmbedded,
-                    hasJavaScript = hasJavaScript,
-                    hasSignature = hasSignature,
-                    hasOpenAction = cos.containsKey(COS_OPEN_ACTION),
-                    sourceWasEncrypted = password != null || PdfProtection.isEncrypted(source) == true
-                )
+            val hasXfa = feature("XFA") {
+                acroForm?.cosObject?.containsKey(COS_XFA) == true || cos.containsKey(COS_XFA)
             }
+            val hasEmbedded = feature("embedded-file tree") {
+                names?.embeddedFiles != null
+            } || cos.containsKey(COS_COLLECTION)
+            val hasJavaScript = openAction is PDActionJavaScript ||
+                feature("JavaScript name tree") { names?.javaScript != null } ||
+                cos.containsKey(COS_AA) ||
+                feature("page actions") { doc.pages.any { page -> page.cosObject.containsKey(COS_AA) } } ||
+                containsAsciiToken(opened.handle.file, "/JavaScript", started)
+            val hasSignature = feature("signature list") {
+                doc.signatureDictionaries.isNotEmpty()
+            } || cos.getDictionaryObject(COS_PERMS) != null
+            val hasText = feature("text extraction") { hasText(doc, started) }
+
+            PdfInspection(
+                pageCount = doc.numberOfPages,
+                bytes = screened.bytes,
+                version = screened.version,
+                hasText = hasText,
+                hasAcroForm = acroForm != null,
+                hasXfa = hasXfa,
+                hasEmbeddedFiles = hasEmbedded,
+                hasJavaScript = hasJavaScript,
+                hasSignature = hasSignature,
+                hasOpenAction = cos.containsKey(COS_OPEN_ACTION),
+                sourceWasEncrypted = opened.decrypted
+            )
+        } finally {
+            opened.doc.close()
+            if (opened.decrypted) opened.handle.file.delete()
         }
     }
 
+    private fun <T> feature(name: String, read: () -> T): T = try {
+        read()
+    } catch (e: PdfEngineError) {
+        throw e
+    } catch (e: OutOfMemoryError) {
+        throw PdfEngineError.LimitExceeded("memory while reading the $name")
+    } catch (e: StackOverflowError) {
+        throw PdfEngineError.MalformedDocument("a recursive $name")
+    } catch (t: Throwable) {
+        throw PdfEngineError.MalformedDocument("the $name could not be inspected safely")
+    }
+
+    /** Test seam proving feature reads fail closed rather than reporting "absent". */
+    internal fun <T> featureForTests(name: String, read: () -> T): T = feature(name, read)
+
     private fun hasText(doc: PDDocument, started: Long): Boolean {
         val stripper = PDFTextStripper()
-        val last = min(doc.numberOfPages, TEXT_SNIFF_PAGES)
-        for (page in 1..last) {
+        for (page in 1..doc.numberOfPages) {
             checkCancelled()
             deadline(started)
             stripper.startPage = page
@@ -350,31 +461,47 @@ class PdfBoxDigitalEngine(
     // ------------------------------------------------------------------- open / edit
 
     override fun open(source: File, password: String?): DigitalPdfHandle = execute {
+        val started = System.nanoTime()
         val screened = gate.screen(source)
-        val handle = openVerified(screened, password)
-        DigitalPdfHandle(handle.file, handle.pageCount, writable = false, owned = false)
+        val opened = openValidated(screened, password, started)
+        opened.doc.close()
+        DigitalPdfHandle(
+            opened.handle.file,
+            opened.handle.pageCount,
+            writable = false,
+            owned = opened.decrypted
+        )
     }
 
     override fun beginEdit(source: DigitalPdfHandle): DigitalPdfHandle = execute {
         checkHandle(source)
         val started = System.nanoTime()
         val copy = privateTemp("edit")
-        Durable.copyFile(source.file, copy)
-        val count = pageCountOf(copy, started)
-        if (count > 0) gate.requirePageCount(count)
-        DigitalPdfHandle(copy, count, writable = true, owned = true)
+        var success = false
+        try {
+            io { Durable.copyFile(source.file, copy) }
+            val count = pageCountOf(copy, started)
+            if (count > 0) gate.requirePageCount(count)
+            success = true
+            DigitalPdfHandle(copy, count, writable = true, owned = true)
+        } finally {
+            if (!success) copy.delete()
+        }
     }
 
     override fun createEmpty(destination: File): DigitalPdfHandle = execute {
         val started = System.nanoTime()
+        preflight(destination, 0L, 1, MIN_CANDIDATE_BYTES)
         val staged = privateTemp("empty")
         try {
-            PDDocument().use { doc ->
-                FileOutputStream(staged).use { stream ->
-                    doc.save(BoundedOutputStream(stream, started))
+            io {
+                PDDocument().use { doc ->
+                    FileOutputStream(staged).use { stream ->
+                        doc.save(BoundedOutputStream(stream, started))
+                    }
                 }
+                Durable.syncFile(staged)
             }
-            Durable.syncFile(staged)
             publish(staged, destination)
             DigitalPdfHandle(destination.canonicalFile, 0, writable = false, owned = false)
         } finally {
@@ -394,7 +521,9 @@ class PdfBoxDigitalEngine(
             throw PdfEngineError.MalformedDocument("no pages were selected")
         }
         gate.requirePageCount(indices.size)
+        requireDistinct(destination, listOf(source.file))
         val started = System.nanoTime()
+        preflight(destination, source.file.length(), 1, min(caps.maxOutputBytes, max(source.file.length(), MIN_CANDIDATE_BYTES)))
         val staged = privateTemp("copy")
         try {
             val result = delegate.copyPages(
@@ -420,7 +549,10 @@ class PdfBoxDigitalEngine(
         sources.forEach { checkHandle(it) }
         val total = sources.sumOf { it.pageCount }
         gate.requirePageCount(total)
+        requireDistinct(destination, sources.map { it.file })
+        val inputBytes = sources.sumOf { it.file.length() }
         val started = System.nanoTime()
+        preflight(destination, inputBytes, 1, max(inputBytes, MIN_CANDIDATE_BYTES))
         val staged = privateTemp("merge")
         try {
             val result = delegate.merge(sources.map { it.file }, staged.absolutePath)
@@ -519,7 +651,14 @@ class PdfBoxDigitalEngine(
         if (boxes.isEmpty()) {
             throw PdfEngineError.MalformedDocument("no areas were selected")
         }
+        requireDistinct(destination, listOf(source.file))
         val started = System.nanoTime()
+        preflight(
+            destination,
+            source.file.length(),
+            1,
+            min(caps.maxOutputBytes, max(source.file.length(), MIN_CANDIDATE_BYTES))
+        )
         val staged = privateTemp("redacted")
         try {
             val result = delegate.redact(
@@ -548,22 +687,28 @@ class PdfBoxDigitalEngine(
 
     override fun saveFull(handle: DigitalPdfHandle, destination: File): DigitalPdfHandle = execute {
         checkHandle(handle)
+        requireDistinct(destination, listOf(handle.file))
         val started = System.nanoTime()
+        preflight(
+            destination,
+            handle.file.length(),
+            1,
+            min(caps.maxOutputBytes, max(handle.file.length(), MIN_CANDIDATE_BYTES))
+        )
         val staged = privateTemp("full")
         try {
-            PDDocument.load(handle.file).use { doc ->
-                if (doc.isEncrypted) {
-                    throw PdfEngineError.UnsupportedFeature("an encrypted PDF reached a plain save")
-                }
+            loadPlainDocument(handle.file, started).use { doc ->
                 if (doc.numberOfPages != handle.pageCount) {
                     throw PdfEngineError.VerificationFailed("the handle page count is stale")
                 }
                 deadline(started)
-                FileOutputStream(staged).use { stream ->
-                    doc.save(BoundedOutputStream(stream, started))
+                io {
+                    FileOutputStream(staged).use { stream ->
+                        doc.save(BoundedOutputStream(stream, started))
+                    }
                 }
             }
-            Durable.syncFile(staged)
+            io { Durable.syncFile(staged) }
             requireSameText(
                 textPages(handle.file, allPages(handle), started),
                 textPages(staged, allPages(handle), started),
@@ -591,19 +736,30 @@ class PdfBoxDigitalEngine(
             total += range.count()
         }
         if (total > caps.maxPages) throw PdfEngineError.LimitExceeded("page count")
+        if (!destinationDir.exists() && !destinationDir.mkdirs()) {
+            throw PdfEngineError.Io(IOException("Could not create the split folder"))
+        }
+        val targets = ranges.mapIndexed { part, _ -> File(destinationDir, "part-${part + 1}.pdf") }
+        targets.forEach { requireDistinct(it, listOf(source.file)) }
         val started = System.nanoTime()
+        preflight(
+            File(destinationDir, "part-1.pdf"),
+            source.file.length(),
+            ranges.size,
+            max(MIN_CANDIDATE_BYTES, source.file.length() / ranges.size)
+        )
         val staged = ArrayList<Pair<File, IntRange>>(ranges.size)
         try {
             for ((part, range) in ranges.withIndex()) {
                 checkCancelled()
                 deadline(started)
                 val stage = privateTemp("split-$part")
+                val indices = range.toList().toIntArray()
                 delegate.copyPages(
                     PdfHandle(source.file, source.pageCount),
-                    range.toList().toIntArray(),
+                    indices,
                     stage.absolutePath
                 )
-                val indices = range.toList().toIntArray()
                 requireSameText(
                     textPages(source.file, indices, started),
                     textPages(stage, IntArray(indices.size) { it }, started),
@@ -611,16 +767,61 @@ class PdfBoxDigitalEngine(
                 )
                 staged += stage to range
             }
-            if (!destinationDir.exists() && !destinationDir.mkdirs()) {
-                throw PdfEngineError.Io(IOException("Could not create the split folder"))
+            // Group commit with rollback: a failure or cancel at any part restores every
+            // destination and removes every new part. Crash-durable group visibility is
+            // W7b-4's transaction; this method is unwired until then.
+            val parts = staged.mapIndexed { part, (stage, range) ->
+                Triple(stage, targets[part], range.count())
             }
-            return@execute staged.mapIndexed { part, (stage, _) ->
-                val target = File(destinationDir, "part-${part + 1}.pdf")
-                publish(stage, target)
-                DigitalPdfHandle(target.canonicalFile, ranges[part].count(), false, false)
+            publishGroup(parts, destinationDir)
+            return@execute staged.mapIndexed { part, (_, range) ->
+                DigitalPdfHandle(targets[part].canonicalFile, range.count(), false, false)
             }
         } finally {
             staged.forEach { (file, _) -> if (file.exists()) file.delete() }
+        }
+    }
+
+    /** All-or-nothing publish for split parts, with backup/restore of existing targets. */
+    private fun publishGroup(parts: List<Triple<File, File, Int>>, destinationDir: File) {
+        val backups = ArrayList<Pair<File, File>>()
+        val published = ArrayList<File>()
+        try {
+            checkCancelled()
+            val total = parts.sumOf { it.first.length() }
+            gate.requireFreeSpace(total + caps.reserveBytes, usableSpace(destinationDir), "the split output")
+            for ((staged, destination, expectedPages) in parts) {
+                checkCancelled()
+                val target = destination.absoluteFile
+                if (target.exists()) {
+                    val backup = File(target.parentFile, ".${target.name}.w7b1-bak")
+                    if (backup.exists()) {
+                        throw PdfEngineError.Io(IOException("a previous split backup exists"))
+                    }
+                    if (!target.renameTo(backup)) {
+                        throw PdfEngineError.Io(IOException("Could not back up ${target.name}"))
+                    }
+                    backups += target to backup
+                }
+                io { Durable.syncFile(staged) }
+                checkCancelled()
+                if (!Durable.renameSeam(staged, target)) {
+                    throw PdfEngineError.Io(IOException("Could not publish ${target.name}"))
+                }
+                published += target
+                checkCancelled()
+                if (pageCountOf(target, System.nanoTime()) != expectedPages) {
+                    throw PdfEngineError.VerificationFailed("split part ${target.name} changed page count")
+                }
+                target.parentFile?.let { Durable.syncDir(it) }
+            }
+            backups.forEach { it.second.delete() }
+        } catch (t: Throwable) {
+            published.forEach { it.delete() }
+            backups.forEach { (destination, backup) ->
+                if (backup.exists()) backup.renameTo(destination)
+            }
+            throw t
         }
     }
 
@@ -634,6 +835,26 @@ class PdfBoxDigitalEngine(
         textPages(handle.file, indices, started)
     }
 
+    override fun inspectPages(handle: DigitalPdfHandle): List<PdfPageInfo> = execute {
+        checkHandle(handle)
+        val started = System.nanoTime()
+        loadPlainDocument(handle.file, started).use { doc ->
+            val count = doc.numberOfPages
+            gate.requirePageCount(count)
+            (0 until count).map { index ->
+                checkCancelled()
+                deadline(started)
+                val page = doc.getPage(index)
+                PdfPageInfo(
+                    index = index,
+                    mediaBox = page.mediaBox.toPdfRect(),
+                    cropBox = page.cropBox.toPdfRect(),
+                    rotation = normaliseRotation(page.rotation)
+                )
+            }
+        }
+    }
+
     override fun renderPage(
         handle: DigitalPdfHandle,
         pageIndex: Int,
@@ -645,10 +866,7 @@ class PdfBoxDigitalEngine(
             throw PdfEngineError.MalformedDocument("page index outside the document")
         }
         val started = System.nanoTime()
-        PDDocument.load(handle.file).use { doc ->
-            if (doc.isEncrypted) {
-                throw PdfEngineError.UnsupportedFeature("an encrypted PDF reached a plain render")
-            }
+        loadPlainDocument(handle.file, started).use { doc ->
             val page = doc.getPage(pageIndex)
             val box = page.cropBox
             var widthPoints = box.width.toDouble()
@@ -705,12 +923,13 @@ class PdfBoxDigitalEngine(
             Thread.currentThread().interrupt()
         }
         delegate.close()
-        synchronized(ownedTemps) {
-            ownedTemps.forEach { it.delete() }
-            ownedTemps.clear()
-        }
+        synchronized(liveAdapterDirs) { liveAdapterDirs.remove(dir.absolutePath) }
         dir.deleteRecursively()
     }
+
+    private fun PDRectangle.toPdfRect(): PdfRect = PdfRect(lowerLeftX, lowerLeftY, width, height)
+
+    private fun normaliseRotation(degrees: Int): Int = ((degrees % 360) + 360) % 360
 
     private inner class BoundedOutputStream(
         private val delegateStream: OutputStream,
@@ -740,13 +959,14 @@ class PdfBoxDigitalEngine(
     }
 
     private companion object {
-        const val TEXT_SNIFF_PAGES = 8
         const val SCAN_WINDOW = 64 * 1024
+        const val MIN_CANDIDATE_BYTES = 1L * 1024 * 1024
         val WHITESPACE = Regex("\\s+")
         val COS_XFA: COSName = COSName.getPDFName("XFA")
         val COS_COLLECTION: COSName = COSName.getPDFName("Collection")
         val COS_AA: COSName = COSName.getPDFName("AA")
         val COS_PERMS: COSName = COSName.getPDFName("Perms")
         val COS_OPEN_ACTION: COSName = COSName.getPDFName("OpenAction")
+        val liveAdapterDirs = mutableSetOf<String>()
     }
 }

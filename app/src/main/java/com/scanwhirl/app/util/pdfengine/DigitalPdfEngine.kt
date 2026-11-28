@@ -30,6 +30,24 @@ data class PdfInspection(
 data class PdfTextPage(val index: Int, val text: String)
 
 /**
+ * Geometry W7b-2's `pages.v1` manifest needs: page index, media/crop boxes in PDF
+ * points, and the normalised clockwise rotation. Boxes are the values PDFBox exposes
+ * for the page; the adapter does not re-derive them from a preview.
+ */
+data class PdfPageInfo(
+    val index: Int,
+    val mediaBox: PdfRect,
+    val cropBox: PdfRect,
+    val rotation: Int
+) {
+    val widthPoints: Float
+        get() = if (rotation % 180 == 0) cropBox.width else cropBox.height
+
+    val heightPoints: Float
+        get() = if (rotation % 180 == 0) cropBox.height else cropBox.width
+}
+
+/**
  * A verified plain-text working PDF and its page count. A handle opened from the
  * library is read-only; [DigitalPdfEngine.beginEdit] returns a writable private copy,
  * so no edit can ever mutate the authoritative canonical bytes by accident.
@@ -112,6 +130,9 @@ interface DigitalPdfEngine : Closeable {
 
     /** Production extraction; separate from the engine's QA text read. */
     fun extractText(handle: DigitalPdfHandle, pages: IntArray? = null): List<PdfTextPage>
+
+    /** Page count, media/crop boxes and normalised rotation, bounded by the page budget. */
+    fun inspectPages(handle: DigitalPdfHandle): List<PdfPageInfo>
 
     /** Renders one page within the pixel caps; the bitmap is allocated only after the check. */
     fun renderPage(

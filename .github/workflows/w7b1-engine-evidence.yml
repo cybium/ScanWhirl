@@ -52,6 +52,7 @@ jobs:
             --cache "$HOME/.gradle/caches/modules-2/files-2.1" --out sbom.txt
           head -n 12 sbom.txt
           grep -q 'com.tom-roush:pdfbox-android:2.0.27.0' sbom.txt
+          grep -q 'unknown_license=0' sbom.txt
 
       - name: Build minified release AAB and APK
         run: |

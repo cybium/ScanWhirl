@@ -1,9 +1,20 @@
 package com.scanwhirl.app.util.pdfengine
 
 import com.scanwhirl.app.pdf.engine.PdfEngineError
+import com.tom_roush.pdfbox.cos.COSArray
+import com.tom_roush.pdfbox.cos.COSBase
+import com.tom_roush.pdfbox.cos.COSDictionary
+import com.tom_roush.pdfbox.cos.COSName
+import com.tom_roush.pdfbox.cos.COSObject
+import com.tom_roush.pdfbox.cos.COSStream
+import com.tom_roush.pdfbox.pdmodel.PDDocument
 import java.io.File
 import java.io.IOException
 import java.io.RandomAccessFile
+import java.util.Collections
+import java.util.IdentityHashMap
+import kotlin.math.max
+import kotlin.math.min
 
 /** The 64 MiB proposal from DIGITAL_PDF_INTEGRATION §4, further capped at an eighth of the heap. */
 private fun defaultInputBytes(): Long =
@@ -28,10 +39,10 @@ private fun checkedMultiply(left: Long, right: Long): Long {
 }
 
 /**
- * Hard caps for the hostile-input gate. They are checked before a parser, a bitmap or an
- * output file is allocated, so an oversized file cannot turn into an OutOfMemoryError or a
- * partially written document. Values follow DIGITAL_PDF_INTEGRATION §4; they are proposals
- * until W7b-8 measures peak heap/PSS on API 24/34 and a low-end arm64 device.
+ * Hard caps for the hostile-input gate. They are enforced by a lexical pre-scan before
+ * PDFBox parses, and again by a bounded COS traversal before text/render work; see
+ * [DigitalPdfGate]. Values follow DIGITAL_PDF_INTEGRATION §4 and are revised with
+ * W7b-8's peak-heap measurements.
  */
 data class DigitalPdfCaps(
     val maxInputBytes: Long = defaultInputBytes(),
@@ -41,9 +52,11 @@ data class DigitalPdfCaps(
     val maxNesting: Int = 64,
     val maxDecodedStreamBytes: Long = 32L * 1024 * 1024,
     val maxDecodedAggregateBytes: Long = defaultAggregateBytes(),
+    val maxDecodeRatio: Int = 200,
+    val ratioFloorBytes: Long = 1L * 1024 * 1024,
     val maxRenderPixels: Long = 6_000_000,
     val maxRenderSide: Int = 3000,
-    val maxWorkBytes: Long = 256L * 1024 * 1024,
+    val maxWorkBytes: Long = 512L * 1024 * 1024,
     val reserveBytes: Long = 16L * 1024 * 1024,
     val wallTimeMs: Long = 120_000
 )
@@ -51,14 +64,42 @@ data class DigitalPdfCaps(
 /** The cheap facts the gate establishes before any PDF parser runs. */
 data class ScreenedPdf(val file: File, val bytes: Long, val version: String)
 
+/** What the bounded lexical pre-scan proved about the bytes. */
+data class PdfStructureFacts(
+    val objects: Int,
+    val maxDepth: Int,
+    val pageCountHint: Long?,
+    val decodedBytes: Long,
+    val decodedStreams: Int
+)
+
 /**
- * The explicit hostile-input gate. Every entry into the digital engine goes through
- * [screen] first; no parser, bitmap or output staging file exists before the cheap
- * bounds pass. Refusals are typed [PdfEngineError]s: [PdfEngineError.MalformedDocument]
- * for a file that is not a trustworthy PDF, [PdfEngineError.LimitExceeded] for a
- * resource cap. A source that is not a regular file is refused rather than followed.
+ * The explicit hostile-input gate.
+ *
+ * [screen] is the cheap check (existence, regular file, size, `%PDF-` header). [scanStructure]
+ * is the bounded lexical pre-scan (objects, dictionary depth, page-tree `/Count`, `/Prev`
+ * loops and a streaming Flate budget) that runs before PDFBox parses. [validateDocument]
+ * re-opens the verified plain bytes and walks the COS graph, decoding every stream through
+ * a counting reader with per-stream, ratio and aggregate caps before text extraction or
+ * rendering is allowed. Only then is a handle returned.
+ *
+ * No decoded stream is ever retained: the counters discard chunks, so a bomb is refused
+ * after at most one read chunk beyond its cap. This is a barrier, not a full PDF parser;
+ * files it cannot classify are left to PDFBox and the post-load walk, which fails closed.
  */
 class DigitalPdfGate(val caps: DigitalPdfCaps = DigitalPdfCaps()) {
+
+    private val scanner = PdfStructureScan(caps)
+
+    internal var lastFacts: PdfStructureFacts? = null
+        private set
+
+    internal var postLoadPeakDecodedBytes: Long = 0L
+        private set
+
+    /** Test visibility: the largest amount of decoded bytes a single stream produced. */
+    internal val peakDecodedBytes: Long
+        get() = max(scanner.peakDecodedBytes, postLoadPeakDecodedBytes)
 
     fun screen(file: File): ScreenedPdf {
         if (!file.exists()) {
@@ -79,7 +120,7 @@ class DigitalPdfGate(val caps: DigitalPdfCaps = DigitalPdfCaps()) {
         try {
             RandomAccessFile(file, "r").use { it.readFully(head) }
         } catch (e: IOException) {
-            throw PdfEngineError.MalformedDocument(e.message ?: "the file could not be read")
+            throw PdfEngineError.Io(e)
         }
         val marker = indexOf(head, PDF_HEADER)
         if (marker < 0) {
@@ -88,6 +129,168 @@ class DigitalPdfGate(val caps: DigitalPdfCaps = DigitalPdfCaps()) {
         val version = readVersion(head, marker + PDF_HEADER.length)
             ?: throw PdfEngineError.MalformedDocument("the PDF header has no version")
         return ScreenedPdf(file, length, version)
+    }
+
+    /** Bounded lexical scan; must run before the engine's parser. */
+    fun scanStructure(file: File, started: Long): PdfStructureFacts {
+        val facts = scanner.scan(file, started)
+        lastFacts = PdfStructureFacts(
+            facts.objects, facts.maxDepth, facts.pageCountHint, facts.decodedBytes, facts.decodedStreams
+        )
+        return lastFacts!!
+    }
+
+    /**
+     * Opens verified plain bytes, checks the page count from the root Pages dictionary
+     * before materialising the page tree, then walks the COS graph and decodes every
+     * stream through the counting budget. The caller owns (and must close) the document.
+     */
+    fun validateDocument(file: File, started: Long): PDDocument {
+        val doc = loadPlain(file)
+        try {
+            val pages = doc.pages?.cosObject
+                ?: throw PdfEngineError.MalformedDocument("the PDF has no page tree")
+            val declared = pages.getInt(COSName.COUNT, -1)
+            if (declared > caps.maxPages) {
+                throw PdfEngineError.LimitExceeded("page count")
+            }
+            if (declared < 0) {
+                throw PdfEngineError.MalformedDocument("the page tree has no /Count")
+            }
+            val count = doc.numberOfPages
+            if (count <= 0) throw PdfEngineError.MalformedDocument("the PDF has no pages")
+            if (count > caps.maxPages) throw PdfEngineError.LimitExceeded("page count")
+
+            val objects = doc.document.objects
+            if (objects.size > caps.maxObjects) {
+                throw PdfEngineError.LimitExceeded("object count")
+            }
+            val seen = Collections.newSetFromMap(IdentityHashMap<COSBase, Boolean>())
+            val counter = Counter(started)
+            walk(doc.document.trailer, 0, seen, counter)
+            postLoadPeakDecodedBytes = max(postLoadPeakDecodedBytes, counter.peak)
+            return doc
+        } catch (t: Throwable) {
+            doc.close()
+            throw t
+        }
+    }
+
+    private fun loadPlain(file: File): PDDocument {
+        val doc = try {
+            PDDocument.load(file)
+        } catch (e: PdfEngineError) {
+            throw e
+        } catch (t: Throwable) {
+            if (t is NoClassDefFoundError || t is ClassNotFoundException ||
+                t.javaClass.name.contains("encryption") ||
+                t.message?.contains("Bouncy", ignoreCase = true) == true
+            ) {
+                throw PdfEngineError.UnsupportedFeature("a password protection this build cannot read")
+            }
+            if (t is StackOverflowError) {
+                throw PdfEngineError.MalformedDocument("a recursive PDF structure")
+            }
+            if (t is OutOfMemoryError) throw PdfEngineError.LimitExceeded("memory")
+            if (t is IOException) {
+                throw PdfEngineError.MalformedDocument(t.message ?: "unreadable PDF")
+            }
+            throw PdfEngineError.Io(t)
+        }
+        if (doc.isEncrypted || doc.document.trailer?.containsKey(COSName.ENCRYPT) == true) {
+            doc.close()
+            throw PdfEngineError.UnsupportedFeature("an encrypted PDF reached the plain gate")
+        }
+        return doc
+    }
+
+    private inner class Counter(val started: Long) {
+        var containers = 0
+        var decoded = 0L
+        var peak = 0L
+    }
+
+    private fun walk(base: COSBase?, depth: Int, seen: MutableSet<COSBase>, counter: Counter) {
+        if (base == null) return
+        if (depth > caps.maxNesting) {
+            throw PdfEngineError.LimitExceeded("dictionary nesting")
+        }
+        if (!seen.add(base)) return
+        checkDeadline(counter.started)
+        when (base) {
+            is COSObject -> {
+                val resolved = try {
+                    base.getObject()
+                } catch (e: IOException) {
+                    throw PdfEngineError.MalformedDocument(e.message ?: "a dangling PDF reference")
+                }
+                walk(resolved, depth, seen, counter)
+            }
+            is COSStream -> {
+                countContainer(counter)
+                decodeStream(base, counter)
+                for (name in base.keySet()) {
+                    walk(base.getDictionaryObject(name), depth + 1, seen, counter)
+                }
+            }
+            is COSDictionary -> {
+                countContainer(counter)
+                for (name in base.keySet()) {
+                    walk(base.getDictionaryObject(name), depth + 1, seen, counter)
+                }
+            }
+            is COSArray -> {
+                countContainer(counter)
+                for (index in 0 until base.size()) {
+                    walk(base.get(index), depth + 1, seen, counter)
+                }
+            }
+            else -> Unit
+        }
+    }
+
+    private fun countContainer(counter: Counter) {
+        counter.containers += 1
+        if (counter.containers > caps.maxObjects) {
+            throw PdfEngineError.LimitExceeded("object count")
+        }
+    }
+
+    private fun decodeStream(stream: COSStream, counter: Counter) {
+        val compressed = try {
+            maxOf(1L, stream.length)
+        } catch (e: IOException) {
+            throw PdfEngineError.MalformedDocument(e.message ?: "an unreadable stream length")
+        }
+        val ratioLimit = max(compressed * caps.maxDecodeRatio, caps.ratioFloorBytes)
+        val allowed = min(caps.maxDecodedStreamBytes, ratioLimit)
+        var decoded = 0L
+        try {
+            stream.createInputStream().use { input ->
+                val buffer = ByteArray(DECODE_CHUNK)
+                while (true) {
+                    checkDeadline(counter.started)
+                    val read = input.read(buffer)
+                    if (read < 0) break
+                    decoded += read
+                    counter.peak = max(counter.peak, decoded)
+                    postLoadPeakDecodedBytes = max(postLoadPeakDecodedBytes, decoded)
+                    if (decoded > allowed) {
+                        throw PdfEngineError.LimitExceeded("decoded stream bytes")
+                    }
+                    counter.decoded += read
+                    if (counter.decoded > caps.maxDecodedAggregateBytes) {
+                        throw PdfEngineError.LimitExceeded("aggregate decoded bytes")
+                    }
+                }
+            }
+        } catch (e: PdfEngineError) {
+            throw e
+        } catch (e: IOException) {
+            // A filter this build cannot bound (for example JPX without its decoder) is
+            // refused instead of being allowed to allocate outside the budget.
+            throw PdfEngineError.UnsupportedFeature("a stream filter ScanWhirl cannot bound")
+        }
     }
 
     fun requirePageCount(pages: Int) {
@@ -134,12 +337,14 @@ class DigitalPdfGate(val caps: DigitalPdfCaps = DigitalPdfCaps()) {
     }
 
     /**
-     * Conservative preflight for a save: input + output candidates + inserted images +
-     * scratch + the 16 MiB reserve. Checked arithmetic; an overflow is a refusal.
+     * Conservative preflight for a save: 2x input + one candidate per planned output +
+     * inserted images + the 16 MiB reserve, checked against the destination's actual
+     * usable bytes. Checked arithmetic; an overflow is a refusal.
      */
     fun requireWorkSpace(
         inputBytes: Long,
         candidateCount: Int,
+        candidateBytes: Long,
         insertedBytes: Long,
         freeBytes: Long
     ) {
@@ -147,7 +352,7 @@ class DigitalPdfGate(val caps: DigitalPdfCaps = DigitalPdfCaps()) {
             throw PdfEngineError.MalformedDocument("no output candidate was planned")
         }
         var required = checkedMultiply(inputBytes, 2)
-        required = checkedAdd(required, checkedMultiply(caps.maxOutputBytes, candidateCount.toLong()))
+        required = checkedAdd(required, checkedMultiply(candidateBytes, candidateCount.toLong()))
         required = checkedAdd(required, insertedBytes)
         required = checkedAdd(required, caps.reserveBytes)
         if (required > caps.maxWorkBytes) {
@@ -185,5 +390,6 @@ class DigitalPdfGate(val caps: DigitalPdfCaps = DigitalPdfCaps()) {
     private companion object {
         const val PDF_HEADER = "%PDF-"
         const val HEADER_WINDOW = 1024
+        const val DECODE_CHUNK = 64 * 1024
     }
 }
