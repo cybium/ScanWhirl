@@ -74,21 +74,28 @@ object UiInvariants {
 
         primary.forEach { view ->
             val label = idOf(view)
-            val result = primaryState(root, view, chrome, chromeHost, bottomInsetPx)
-            if (result.ok) {
+            var state = primaryState(root, view, chrome, chromeHost, bottomInsetPx)
+            if (state.ok) {
                 notes += "$label fully visible at first paint"
             } else if (scrollToReveal) {
-                val clearOf = chromeTopUnder(root, view, chrome, chromeHost)
-                val scrolled = revealByScroll(root, view, clearOf)
-                val after = primaryState(root, view, chrome, chromeHost, bottomInsetPx)
-                if (scrolled > 0 && after.ok) {
+                var scrolled = 0
+                var attempts = 0
+                while (!state.ok && attempts < 3) {
+                    attempts++
+                    val clearOf = chromeTopUnder(root, view, chrome, chromeHost)
+                    val step = revealByScroll(root, view, clearOf)
+                    if (step <= 0) break
+                    scrolled += step
+                    state = primaryState(root, view, chrome, chromeHost, bottomInsetPx)
+                }
+                if (scrolled > 0 && state.ok) {
                     notes += "$label needed ${scrolled}px of scroll to clear the fold"
                 } else {
-                    failures += "$variant $label is not fully visible: ${after.why} " +
+                    failures += "$variant $label is not fully visible: ${state.why} " +
                         "(reveal moved ${scrolled}px; ${scrollRect(root, view)})"
                 }
             } else {
-                failures += "$variant $label is not fully visible: ${result.why}"
+                failures += "$variant $label is not fully visible: ${state.why}"
             }
         }
 
