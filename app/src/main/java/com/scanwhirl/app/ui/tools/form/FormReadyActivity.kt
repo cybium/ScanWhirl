@@ -1899,6 +1899,10 @@ class FormReadyActivity : BaseActivity() {
         cropView.setImage(bitmap)
         showCrop(true)
         updateCropAspect()
+        // Mirror a real pick: the primary that opened the picker leaves the screen, so a test
+        // that uses this seam sees the same single-primary state production shows.
+        pickButton.isVisible = false
+        errorView.isVisible = false
         refresh()
     }
 

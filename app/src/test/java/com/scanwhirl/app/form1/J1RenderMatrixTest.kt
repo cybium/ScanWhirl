@@ -188,9 +188,9 @@ class J1RenderMatrixTest {
         val foundScroll = findScroll(host)
         assertNotNull("no scroll view above $label", foundScroll)
         val scrollView = foundScroll ?: throw AssertionError("no scroll view above $label")
-        val root = a.window.decorView
         if (!isDescendant(view, scrollView)) {
             // Pinned controls are outside the scroll by design; they must be whole in the window.
+            val root = a.window.decorView
             val r = rectIn(root, view)
             assertTrue(
                 "$label must be fully visible in the window ($r in ${root.width}x${root.height})",
@@ -198,16 +198,35 @@ class J1RenderMatrixTest {
             )
             return
         }
-        scrollView.scrollTo(0, (rectIn(root, view).top - rectIn(root, scrollView).top).coerceAtLeast(0))
+        assertInViewport(a, scrollView, view, label)
+    }
+
+    /**
+     * Scrolls the content so [view] is whole inside the viewport. `getLocationOnScreen` does not
+     * subtract a ScrollView's scroll offset, so the offset is computed from the layout chain.
+     */
+    private fun assertInViewport(a: Activity, scroll: ScrollView, view: View, label: String) {
+        val top = contentTopOf(scroll, view)
+        val maxScroll = ((scroll.getChildAt(0)?.height ?: 0) - scroll.height).coerceAtLeast(0)
+        val target = (top - scroll.height / 4).coerceIn(0, maxScroll)
+        scroll.scrollTo(0, target)
         idle(); layout(a)
-        val visible = rectIn(root, view)
-        val viewport = rectIn(root, scrollView)
+        val y = top - scroll.scrollY
         assertTrue(
-            "$label must be fully inside the scroll viewport after scrolling " +
-                "(view $visible, viewport $viewport)",
-            visible.top >= viewport.top - 1 && visible.bottom <= viewport.bottom + 1 &&
-                visible.height() > 0
+            "$label must be whole inside the ${scroll.height}px viewport " +
+                "(y $y, height ${view.height}, scroll ${scroll.scrollY}/$maxScroll)",
+            y >= 0 && y + view.height <= scroll.height + 1 && view.height > 0
         )
+    }
+
+    private fun contentTopOf(scroll: ScrollView, view: View): Int {
+        var top = 0
+        var p: View? = view
+        while (p != null && p !== scroll) {
+            top += p.top
+            p = p.parent as? View
+        }
+        return top
     }
 
     private fun isDescendant(view: View, ancestor: View): Boolean {
@@ -382,14 +401,8 @@ class J1RenderMatrixTest {
                 "${variant.name}: the result dock $barRect overlaps the viewport $scrollRect",
                 barRect.top >= scrollRect.bottom - 1
             )
-            scroll.scrollTo(0, (rectIn(root, share!!).top - rectIn(root, scroll).top).coerceAtLeast(0))
-            idle(); layout(a)
-            val visible = rectIn(root, share)
-            val viewport = rectIn(root, scroll)
-            assertTrue(
-                "${variant.name}: Share must be whole after scrolling ($visible in $viewport)",
-                visible.top >= viewport.top - 1 && visible.bottom <= viewport.bottom + 1
-            )
+            // Share is in the scroll column. Scrolling to it must leave it whole, not a sliver.
+            assertInViewport(a, scroll, share!!, "Share")
             // The pinned primary is never under the system nav bar or the scroll content.
             val primary = a.window.decorView.findViewWithTag<View>("result-primary")
             assertNotNull("${variant.name}: result primary missing", primary)
@@ -413,7 +426,9 @@ class J1RenderMatrixTest {
         // lower half of the glyph and prove the hole is a single centred circle.
         var count = 0; var sx = 0; var sy = 0
         var minX = size; var maxX = -1; var minY = size; var maxY = -1
-        for (y in 40 until 87) for (x in 24 until 72) {
+        // The whole lens disc lives inside y 24..72; stay inside the camera body so the
+        // transparent corners outside the glyph cannot bias the centre.
+        for (y in 24 until 72) for (x in 24 until 72) {
             val p = bmp.getPixel(x, y)
             if (abs(Color.red(p) - Color.red(tile)) <= 6 &&
                 abs(Color.green(p) - Color.green(tile)) <= 6 &&
@@ -428,9 +443,9 @@ class J1RenderMatrixTest {
         assertTrue("the camera glyph has no lens hole", count > 150)
         val cx = sx.toDouble() / count
         val cy = sy.toDouble() / count
-        // The body path's hole is centred at (12, 17) of the 24 grid, i.e. (48, 68) at 96 px.
+        // The body path's lens hole is centred at (12, 12) of the 24 grid, i.e. (48, 48) at 96 px.
         assertTrue("lens centroid x $cx is not 48", abs(cx - 48.0) <= 2.5)
-        assertTrue("lens centroid y $cy is not 68 (detached half disc)", abs(cy - 68.0) <= 2.5)
+        assertTrue("lens centroid y $cy is not 48 (detached half disc)", abs(cy - 48.0) <= 2.5)
         assertTrue(
             "lens hole is not circular: ${maxX - minX + 1} x ${maxY - minY + 1}",
             abs((maxX - minX) - (maxY - minY)) <= 3
