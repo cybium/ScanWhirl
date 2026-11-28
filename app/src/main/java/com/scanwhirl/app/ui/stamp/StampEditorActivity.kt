@@ -522,6 +522,9 @@ class StampEditorActivity : BaseActivity() {
             SwStyle.color(this, R.color.text_hologram_hi))).apply {
             setText(label)
             gravity = Gravity.CENTER
+            // Hindi labels can measure under 48 dp at a normal font; the floor is per target.
+            minWidth = dp(SwStyle.TOUCH_MIN_DP)
+            minHeight = dp(SwStyle.TOUCH_MIN_DP)
             layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginEnd = dp(SwStyle.SPACE_2_DP) }
             setOnClickListener { if (!saving) run() }
