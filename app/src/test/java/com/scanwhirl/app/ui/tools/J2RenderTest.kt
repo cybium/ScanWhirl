@@ -383,7 +383,7 @@ class J2RenderTest {
             }
         } else if (scrollTo != null) {
             findScroll(root)?.scrollTo(
-                0, (scrollTo.top - 8 * resources.displayMetrics.density).toInt().coerceAtLeast(0)
+                0, (scrollTo.top - 8 * activity.resources.displayMetrics.density).toInt().coerceAtLeast(0)
             )
         }
 
