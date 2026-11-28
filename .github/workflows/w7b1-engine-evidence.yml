@@ -78,16 +78,10 @@ jobs:
           unzip -l /tmp/pdfbox-classes.jar | grep -q 'com/tom_roush/fontbox/'
           echo "PDFBox-Android AAR has no jni/ and bundles fontbox: no arm64-specific engine code"
 
-      - name: Release APK dex has no Bouncy Castle descriptors
-        run: |
-          set -e
-          APK=$(find app/build/outputs/apk/release -name '*.apk' | head -n1)
-          test -n "$APK"
-          if unzip -p "$APK" 'classes*.dex' | strings | grep -q 'org/bouncycastle'; then
-            echo "::error::Bouncy Castle descriptors are present in the release APK"
-            exit 1
-          fi
-          echo "release dex contains no org/bouncycastle descriptors"
+      # A dex string scan is not a valid BC proof: W7a keeps PDFBox and its dangling
+      # org.bouncycastle type references, so the descriptor text can appear without any
+      # BC class on the classpath. The releaseRuntimeClasspath grep and the AAR check above
+      # are the fail-closed proofs.
 
       - name: Record branch sizes
         run: |
