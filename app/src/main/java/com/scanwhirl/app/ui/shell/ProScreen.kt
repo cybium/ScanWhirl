@@ -313,15 +313,19 @@ class ProScreen(
             // Preserved: ProCountTest and the shell rely on this row opening the Tools hub.
             setOnClickListener { callbacks.onSeeAllProTools() }
         }
-        content.addView(
-            moreRow,
-            // S2/D6: the label wraps at 200 % on a narrow phone; a fixed 48 dp box would clip
-            // it. minimumHeight keeps the 48 dp target, WRAP_CONTENT lets the words be whole.
-            LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
-                val m = SwStyle.dp(context, 18f)
-                setMargins(m, SwStyle.dp(context, 8f), m, 0)
-            }
-        )
+        val moreParams = LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
+            val m = SwStyle.dp(context, 18f)
+            setMargins(
+                m, SwStyle.dp(context, 8f), m,
+                if (largeFont) SwStyle.dp(context, 8f) else 0
+            )
+        }
+        // S2/D6: at 200 % the lifted Scan disc sits over the bottom of this page and the CTA was
+        // the last row in the scroll, permanently under it. At large text the CTA is pinned
+        // above the dock instead (the page itself is inset by the disc height), so it is fully
+        // clear at first paint and never has to be scrolled for. At 100 % it stays in the page.
+        val pinMoreRow = largeFont
+        if (!pinMoreRow) content.addView(moreRow, moreParams)
         // PRO2: one "See all N Pro tools" link only. The counted [moreRow] above opens the Tools
         // hub; the old duplicate un-counted in-place catalogue link was removed.
 
@@ -445,15 +449,6 @@ class ProScreen(
             )
         }
         content.addView(SwStyle.spacer(context, 20f))
-        // S2/D6: at 200 % the disc is lifted above the pill and the last row used to end at the
-        // scroll fold with no range left, so it could never be brought out from under it. A
-        // fixed disc-height tail (the disc host is 84 dp) gives the CTA that scroll range.
-        if (largeFont) {
-            content.addView(
-                View(context),
-                LayoutParams(LayoutParams.MATCH_PARENT, SwStyle.dp(context, 84f))
-            )
-        }
 
         // H3: the offer itself never scrolls away. An active build has no price or Unlock row,
         // so there it is simply the scrollable page.
@@ -471,6 +466,7 @@ class ProScreen(
             },
             LayoutParams(LayoutParams.MATCH_PARENT, 0, 1f)
         )
+        if (pinMoreRow) addView(moreRow, moreParams)
         if (!active) {
             addView(
                 stickyBar(),

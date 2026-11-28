@@ -914,7 +914,11 @@ class ShellActivity : com.scanwhirl.app.ui.BaseActivity(), ToolHost, HomeHost {
         // H3 (device sweep 2026-11-19): the Pro screen owns its own scroll area and pins the price
         // and Unlock row above the dock, so the offer is readable on entry. It therefore replaces
         // the shell's generic scroll wrapper instead of sitting inside it.
-        screen.keepClearOfDock { dockOverlapPx() }
+        // S2/D6: at 200 % the disc is lifted over the page bottom, so the page (and the pinned
+        // CTA) must clear the whole dock, not just the nav host.
+        screen.keepClearOfDock {
+            if (resources.configuration.fontScale >= 1.6f) dockClearancePx() else dockOverlapPx()
+        }
         setContent(screen)
         paintNav()
         com.scanwhirl.app.util.ProBilling.price(this) { price ->
