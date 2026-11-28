@@ -13,8 +13,8 @@
     <string name="form1_preset_declaration">Declaration</string>
     <string name="form1_preset_custom">Custom</string>
     <string name="form1_example_label">Example preset</string>
-    <string name="form1_example">%1$d × %2$d px · %3$d to %4$d KB · JPG</string>
-    <string name="form1_example_range">%1$d to %2$d × %3$d to %4$d px · %5$d to %6$d KB · JPG</string>
+    <string name="form1_example">%1$d × %2$d px ·&#160;%3$d to %4$d KB ·&#160;JPG</string>
+    <string name="form1_example_range">%1$d to %2$d × %3$d to %4$d px ·&#160;%5$d to %6$d KB ·&#160;JPG</string>
     <string name="form1_photo_cm_note">Some forms ask for about 3.5 × 4.5 cm instead.</string>
 
     <!-- Lane F: persistent labels (hints vanish once a field has text). -->

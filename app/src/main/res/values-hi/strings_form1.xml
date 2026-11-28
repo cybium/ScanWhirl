@@ -13,8 +13,8 @@
     <string name="form1_preset_declaration">घोषणा</string>
     <string name="form1_preset_custom">अपना</string>
     <string name="form1_example_label">उदाहरण प्रिसेट</string>
-    <string name="form1_example">%1$d × %2$d px · %3$d से %4$d KB तक · JPG</string>
-    <string name="form1_example_range">%1$d से %2$d × %3$d से %4$d px · %5$d से %6$d KB तक · JPG</string>
+    <string name="form1_example">%1$d × %2$d px ·&#160;%3$d से %4$d KB तक ·&#160;JPG</string>
+    <string name="form1_example_range">%1$d से %2$d × %3$d से %4$d px ·&#160;%5$d से %6$d KB तक ·&#160;JPG</string>
     <string name="form1_photo_cm_note">कुछ फ़ॉर्म लगभग 3.5 × 4.5 सेमी की फ़ोटो माँगते हैं।</string>
 
     <!-- Lane F: स्थायी लेबल (संकेत लिखते ही गायब हो जाते हैं)। -->

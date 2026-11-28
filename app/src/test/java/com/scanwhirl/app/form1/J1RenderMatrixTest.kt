@@ -462,12 +462,20 @@ class J1RenderMatrixTest {
                     layout.getEllipsisCount(line) == 0
                 )
                 val room = v.width - v.totalPaddingLeft - v.totalPaddingRight
+                // getLineMax excludes trailing whitespace (a line may end in a space at a wrap
+                // point); getLineWidth counts it and would fail a line whose glyphs all fit.
                 assertTrue(
                     "$screen/${variant.name}: ${name(v)} line $line is " +
-                        "${layout.getLineWidth(line)}px in ${room}px",
-                    room <= 0 || layout.getLineWidth(line) <= room + 1f
+                        "${layout.getLineMax(line)}px in ${room}px",
+                    room <= 0 || layout.getLineMax(line) <= room + 1f
                 )
             }
+            val last = layout.lineCount - 1
+            val text = v.text.toString().trimEnd()
+            assertTrue(
+                "$screen/${variant.name}: ${name(v)} drops the end of '$text'",
+                layout.getEllipsisCount(last) > 0 || layout.getLineVisibleEnd(last) >= text.length
+            )
             val needed = layout.height + v.totalPaddingTop + v.totalPaddingBottom
             assertTrue(
                 "$screen/${variant.name}: ${name(v)} is ${v.height}px tall but needs ${needed}px",
