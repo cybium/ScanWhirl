@@ -297,6 +297,7 @@ class PdfBoxDigitalEngine(
         checkCancelled()
         beforePublish?.invoke()
         checkCancelled()
+        gate.requireFreeSpace(staged.length() + caps.reserveBytes, usableSpace(destination), "publish")
         io { Durable.syncFile(staged) }
         // A cancel delivered during a long fsync must not publish.
         checkCancelled()

@@ -78,6 +78,17 @@ jobs:
           unzip -l /tmp/pdfbox-classes.jar | grep -q 'com/tom_roush/fontbox/'
           echo "PDFBox-Android AAR has no jni/ and bundles fontbox: no arm64-specific engine code"
 
+      - name: Release APK dex has no Bouncy Castle descriptors
+        run: |
+          set -e
+          APK=$(find app/build/outputs/apk/release -name '*.apk' | head -n1)
+          test -n "$APK"
+          if unzip -p "$APK" 'classes*.dex' | strings | grep -q 'org/bouncycastle'; then
+            echo "::error::Bouncy Castle descriptors are present in the release APK"
+            exit 1
+          fi
+          echo "release dex contains no org/bouncycastle descriptors"
+
       - name: Record branch sizes
         run: |
           python3 - <<'PY' | tee size-branch.txt

@@ -628,6 +628,38 @@ class DigitalPdfAdapterTest {
     }
 
     @Test
+    fun SplitFailureRollsBackEveryPart() {
+        val source = digitalPdf("split-source.pdf", 2, "W7B1-SPLIT")
+        val directory = File(root, "split-out").apply { mkdirs() }
+        val first = File(directory, "part-1.pdf").apply { writeText("OLD PART ONE", latin) }
+        val handle = requireEngine().open(source)
+        try {
+            Durable.resetForTests()
+            Durable.renameSeam = { from, to ->
+                if (to.name == "part-2.pdf") false else from.renameTo(to)
+            }
+            val failure = expectTyped("a failed split group") {
+                requireEngine().split(handle, listOf(0..0, 1..1), directory)
+            }
+            assertTrue("a failed publish is an I/O refusal: $failure", failure is PdfEngineError.Io)
+            assertEquals(
+                "the previous part is restored",
+                "OLD PART ONE",
+                first.readText(latin)
+            )
+            assertFalse("the later part is never left visible", File(directory, "part-2.pdf").exists())
+            assertFalse(
+                "no backup is left behind",
+                File(directory, ".part-1.pdf.w7b1-bak").exists()
+            )
+            assertEquals("the split staging is deleted", 0, requireEngine().stagedPaths().size)
+        } finally {
+            Durable.resetForTests()
+            handle.close()
+        }
+    }
+
+    @Test
     fun DeadAdapterStagingIsSwept() {
         val filesDir = ApplicationProvider.getApplicationContext<Context>().filesDir
         val dead = File(filesDir, "pdf-engine-adapter-999999-1").apply { mkdirs() }
