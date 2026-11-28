@@ -453,6 +453,20 @@ class HindiLegTest(unittest.TestCase):
         self.assertFalse(atlas.hindi_active(chip))
 
 
+class SearchTypingTest(unittest.TestCase):
+    def test_keyevents_cover_every_alias_without_a_soft_ime(self):
+        # Harm prevented: the Hindi IME transliterated 'aadhaar' to आधार and
+        # autocorrected 'id', so the verified query never matched the tile.
+        for alias in atlas.TOOL_ALIASES.values():
+            codes = atlas.keycodes_for(alias)
+            self.assertTrue(codes, alias)
+            self.assertTrue(all(7 <= code <= 62 for code in codes), alias)
+
+    def test_keycodes_map_letters_digits_and_space(self):
+        self.assertEqual(atlas.keycodes_for("a z9"), [29, 62, 54, 16])
+        self.assertEqual(atlas.keycodes_for("PDF/A"), [44, 32, 34, 29])
+
+
 class ImportFocusTest(unittest.TestCase):
     def test_focused_row_text_includes_child_labels(self):
         root = ET.fromstring(

@@ -1201,6 +1201,35 @@ def type_text(text, chunked=False):
     time.sleep(0.3)
 
 
+# Hardware keycodes bypass the soft IME, which on the Hindi leg transliterates or
+# autocorrects typed text ("aadhaar" -> आधार, "id" -> "I'd", "to powerpoint" ->
+# "to power p"). Every search alias is lowercase letters, digits and spaces.
+KEYCODE_SPACE = 62
+KEYCODE_LETTERS = {chr(ord("a") + i): 29 + i for i in range(26)}
+KEYCODE_DIGITS = {str(i): 7 + i for i in range(10)}
+
+
+def keycodes_for(text):
+    codes = []
+    for char in str(text).lower():
+        if char == " ":
+            codes.append(KEYCODE_SPACE)
+        elif char in KEYCODE_LETTERS:
+            codes.append(KEYCODE_LETTERS[char])
+        elif char in KEYCODE_DIGITS:
+            codes.append(KEYCODE_DIGITS[char])
+    return codes
+
+
+def type_keys(text):
+    """Type with hardware keyevents: the soft IME cannot rewrite it."""
+    for code in keycodes_for(text):
+        adb("shell", "input", "keyevent", code)
+        invalidate_hierarchy()
+        time.sleep(0.05)
+    time.sleep(0.2)
+
+
 def scroll_node(node, up=False, horizontal=False, duration=420):
     bounds = parse_bounds(node.get("bounds")) if node is not None else None
     if not bounds:
@@ -1764,7 +1793,10 @@ def open_tool_tile(tool_id, title):
             tap({"rid": "swToolsClear"}, timeout=2)
         tap({"rid": "swToolsSearch"}, timeout=4)
         time.sleep(0.7)  # the field loses the first key events while taking focus
-        type_text(alias, chunked=attempt > 0)
+        if attempt:
+            type_keys(alias)  # retry with keyevents: the IME cannot rewrite it
+        else:
+            type_text(alias)
         back()  # keyboard only: the results stay, as in flow_driver F2
         time.sleep(0.5)
         root = hierarchy()
