@@ -371,10 +371,17 @@ object UiInvariants {
         is GradientDrawable -> drawable.color?.defaultColor ?: drawable.colors?.firstOrNull()
         // State lists (the Scan disc's face) resolve to the drawable the view is drawing now.
         is android.graphics.drawable.StateListDrawable -> drawableColor(drawable.current)
-        is LayerDrawable -> (0 until drawable.numberOfLayers)
-            .asSequence()
-            .mapNotNull { drawableColor(drawable.getDrawable(it)) }
-            .firstOrNull { Color.alpha(it) > 0 }
+        // Layers paint bottom-to-top: the topmost opaque layer is the real surface (the Scan
+        // disc is [page, dark ring, cyan disc], so taking the first layer read as the page).
+        is LayerDrawable -> {
+            var colour: Int? = null
+            for (i in 0 until drawable.numberOfLayers) {
+                val layer = drawableColor(drawable.getDrawable(i)) ?: continue
+                if (Color.alpha(layer) == 0) continue
+                colour = colour?.let { ColorUtils.compositeColors(layer, it) } ?: layer
+            }
+            colour
+        }
         else -> null
     }
 
@@ -396,12 +403,15 @@ object UiInvariants {
         var p: View? = view.parent as? View
         while (p != null) {
             // An ancestor that lets children draw outside its bounds (the lifted Scan disc at
-            // 200 %) does not clip; a ScrollView (default) does.
-            if ((p as? ViewGroup)?.clipChildren != false) rect.intersect(rectIn(root, p))
+            // 200 %) does not clip; a ScrollView (default) does. Rect.intersect leaves the
+            // rect untouched when the rectangles do not meet, so an empty result must be set.
+            if ((p as? ViewGroup)?.clipChildren != false && !rect.intersect(rectIn(root, p))) {
+                rect.setEmpty()
+            }
             if (p === root) break
             p = p.parent as? View
         }
-        rect.intersect(Rect(0, 0, root.width, root.height))
+        if (!rect.intersect(Rect(0, 0, root.width, root.height))) rect.setEmpty()
         return rect
     }
 
