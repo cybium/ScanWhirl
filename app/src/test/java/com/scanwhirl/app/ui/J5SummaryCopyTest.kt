@@ -129,6 +129,11 @@ class J5SummaryCopyTest {
         openOrganizer(6) { a, grid ->
             a.toggleSelected(1)
             a.toggleSelected(3)
+            repeat(3) {
+                grid.measure(View.MeasureSpec.makeMeasureSpec(720, View.MeasureSpec.EXACTLY),
+                    View.MeasureSpec.makeMeasureSpec(1200, View.MeasureSpec.EXACTLY))
+                grid.layout(0, 0, 720, 1200)
+            }
             assertTrue(grid.simulateDrag(1, 0))
             waitFor {
                 a.findViewById<TextView>(
