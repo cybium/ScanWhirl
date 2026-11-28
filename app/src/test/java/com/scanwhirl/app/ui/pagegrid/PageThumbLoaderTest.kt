@@ -111,4 +111,32 @@ class PageThumbLoaderTest {
         assertNotNull("cache hit should apply synchronously", second)
         assertTrue("expected cached instance reuse", first === second)
     }
+
+    @Test
+    fun `a same-request rebind never flashes the placeholder after a reorder`() {
+        // Device defect 29 Nov: every thumbnail blinked to ic_document for 100–180 ms when a
+        // drop rebound the grid. A rebind of the same page/revision must keep its bitmap.
+        val page = tempJpeg("rebind_page.jpg", Color.MAGENTA)
+        val view = ImageView(app)
+        var placeholders = 0
+        PageThumbLoader.placeholderProbe = { placeholders++ }
+        try {
+            PageThumbLoader.load(page, 160, ScanFilter.ORIGINAL, view, revision = "rev-1")
+            assertEquals("the first bind paints the placeholder", 1, placeholders)
+            drain()
+            assertNotNull((view.drawable as? android.graphics.drawable.BitmapDrawable)?.bitmap)
+
+            // Cold the cache but keep the same request (the revision does not change on reorder).
+            PageThumbLoader.invalidate(page)
+            PageThumbLoader.load(page, 160, ScanFilter.ORIGINAL, view, revision = "rev-1")
+            assertEquals("a same-request rebind must not repaint the placeholder", 1, placeholders)
+
+            // A recycled view bound for a different page still gets the placeholder.
+            val other = tempJpeg("rebind_other.jpg", Color.CYAN)
+            PageThumbLoader.load(other, 160, ScanFilter.ORIGINAL, view, revision = "rev-1")
+            assertEquals("a different page paints the placeholder", 2, placeholders)
+        } finally {
+            PageThumbLoader.placeholderProbe = null
+        }
+    }
 }

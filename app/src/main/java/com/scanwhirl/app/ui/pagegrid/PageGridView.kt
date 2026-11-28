@@ -471,6 +471,9 @@ class PageGridView @JvmOverloads constructor(
         return Integer.toHexString(hash)
     }
 
+    /** Test seam: the thumbnail revision must not change when pages are only reordered. */
+    internal fun revisionForTest(pages: List<File>): String = revisionOf(pages)
+
     /** Re-binds every cell (selection, filter or file content changed in place). */
     fun refresh() {
         gridAdapter.notifyDataSetChanged()

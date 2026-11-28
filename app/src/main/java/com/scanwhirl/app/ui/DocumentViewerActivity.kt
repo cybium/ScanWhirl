@@ -794,14 +794,15 @@ class DocumentViewerActivity : BaseActivity(), HomeHost {
         return parts.joinToString(" · ")
     }
 
-    private fun showOrganizeResult(copy: ScanDocument) {
+    private fun showOrganizeResult(copy: ScanDocument, summary: String) {
         resultShown = true
         updateDraftBar()
         startActivity(ToolResultActivity.intent(this, ResultSpec(
             toolId = "organize_pages", docIds = listOf(copy.id), mime = "application/pdf",
-            note = changeSummary(), sourceKept = true,
+            note = summary, sourceKept = true,
             facts = ResultSpec.Facts(copy.pdfFile.length(), pages = copy.pageFiles.size),
-            adjustIntent = organizeIntent(this, requireNotNull(docId))
+            // The draft is published and discarded; Adjust reopens the saved copy itself.
+            adjustIntent = organizeIntent(this, copy.id)
         )))
     }
 
@@ -2542,13 +2543,17 @@ class DocumentViewerActivity : BaseActivity(), HomeHost {
                         editBusy = true
                         updateSelectionUi()
                     }
+                    val summary = if (organize) changeSummary() else ""
                     lifecycleScope.launch {
                         try {
                             val copy = withContext(Dispatchers.IO) {
-                                // An explicit full-index copy leaves the exact workspace available
-                                // to Result Adjust; no page re-import or guessed reconstruction.
-                                repo.saveDraftAsNew(id, name,
-                                    if (organize && onSaved == null) pages.indices.toList() else null)
+                                // Device defect (29 Nov): the full-index "extract" path kept the
+                                // draft, so reopening Organize showed the old rotation as an
+                                // unsaved edit. Publish the whole draft and discard it
+                                // (indices = null: seal + discard), which also matches the
+                                // shared result's new-copy semantics. Adjust reopens the saved
+                                // copy — the exact input the person just saved.
+                                repo.saveDraftAsNew(id, name, null)
                             }
                             Toast.makeText(
                                 this@DocumentViewerActivity,
@@ -2556,7 +2561,7 @@ class DocumentViewerActivity : BaseActivity(), HomeHost {
                                 Toast.LENGTH_LONG
                             ).show()
                             if (onSaved == null) {
-                                if (organize) showOrganizeResult(copy) else finish()
+                                if (organize) showOrganizeResult(copy, summary) else finish()
                             } else {
                                 reloadDocument()
                                 continueAfterSave(onSaved, copy)
@@ -2738,7 +2743,7 @@ class DocumentViewerActivity : BaseActivity(), HomeHost {
 
     companion object {
         private const val ACTION_SAVE_PDF = "viewer_save_pdf"
-        private const val EXTRA_DOC_ID = "doc_id"
+        internal const val EXTRA_DOC_ID = "doc_id"
         private const val EXTRA_INSERT_PAGES = "insert_pages"
         private const val EXTRA_ORGANIZE = "organize"
 

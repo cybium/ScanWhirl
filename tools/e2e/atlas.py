@@ -1235,6 +1235,9 @@ def walk_j5_organize():
                 clickable_ancestor(root, was) is not clickable_ancestor(root, first)):
             raise AssertionError("J5 drop did not put page 3 first with provenance")
         capture("j5", "j5-after-drop-was-p3", path + ["Drop page 3 first"])
+        # Let the "Page moved" snackbar expire: it anchors over the selection bar and must
+        # not appear in the selection/group-stack evidence.
+        time.sleep(6.5)
         tap({"rid": "pageNum", "text": "2"}, timeout=5)
         if wait_for({"rid": "selectionActionBar"}, timeout=5) is None:
             raise AssertionError("J5 selection bar missing")

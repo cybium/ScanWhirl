@@ -271,24 +271,38 @@ class J5OrganizeIntegrityTest {
         }
     }
 
-    @Test fun `a saved copy is first in the library and Adjust keeps the draft`() {
+    @Test fun `saving publishes the copy and discards the draft so Organize reopens saved state`() {
         val id = DocFixtures.saved(repo, app, pages = 3, name = "Admission form")
         val before = actual(id)
         val original = repo.getDocument(id)!!.pdfFile.readBytes()
         open(id) { _, grid ->
             assertTrue(grid.simulateDrag(2, 0))
             waitFor { actual(id).first() == before[2] }
-            val copy = runBlocking { repo.saveDraftAsNew(id, "Admission form (organized)",
-                listOf(0, 1, 2)) }
+            val copy = runBlocking { repo.saveDraftAsNew(id, "Admission form (organized)", null) }
             assertEquals("the organized copy is the newest library document",
                 copy.id, repo.listDocuments().first().id)
             assertEquals(3, copy.pageFiles.size)
             assertArrayEquals("the copy's first page is the moved page",
                 before[2].readBytes(), copy.pageFiles[0].readBytes())
-            assertNotNull("the draft stays for Adjust", runBlocking { repo.draftOf(id) })
-            assertEquals("Adjust reopens the exact draft", before[2], actual(id).first())
+            assertNull("the published draft is discarded (no stale organizer state)",
+                runBlocking { repo.draftOf(id) })
+            // Adjust reopens the saved copy, not a stale draft under the original.
+            val adjust = DocumentViewerActivity.organizeIntent(app, copy.id)
+            assertEquals(copy.id, adjust.getStringExtra(DocumentViewerActivity.EXTRA_DOC_ID))
             assertArrayEquals("the original is untouched", original,
                 repo.getDocument(id)!!.pdfFile.readBytes())
+        }
+    }
+
+    @Test fun `thumbnail revision ignores page order so a reorder never rebinds a placeholder`() {
+        val id = DocFixtures.saved(repo, app, pages = 3)
+        val pages = actual(id)
+        open(id) { _, grid ->
+            val base = grid.revisionForTest(pages)
+            assertEquals("a reversed order keeps the same revision",
+                base, grid.revisionForTest(pages.reversed()))
+            assertEquals("a single move keeps the same revision",
+                base, grid.revisionForTest(listOf(pages[1], pages[0], pages[2])))
         }
     }
 
