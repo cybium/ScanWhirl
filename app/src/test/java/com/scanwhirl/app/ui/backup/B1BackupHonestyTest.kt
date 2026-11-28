@@ -1,5 +1,6 @@
 package com.scanwhirl.app.ui.backup
 import com.scanwhirl.app.util.ResetDialogShadowsRule
+import com.scanwhirl.app.util.WorkIdle
 import org.junit.Rule
 
 import android.app.Activity
@@ -7,7 +8,6 @@ import android.app.Application
 import android.app.Dialog
 import android.content.Intent
 import android.net.Uri
-import android.os.Looper
 import android.widget.EditText
 import android.widget.TextView
 import androidx.test.core.app.ApplicationProvider
@@ -70,6 +70,7 @@ class B1BackupHonestyTest {
 
     @Before
     fun setUp() {
+        WorkIdle.install()
         VaultSession.close()
         app = ApplicationProvider.getApplicationContext()
         cleanFiles()
@@ -85,6 +86,7 @@ class B1BackupHonestyTest {
         controller?.close()
         controller = null
         BackupActivity.vaultOverride = null
+        WorkIdle.reset()
         VaultSession.close()
         cleanFiles()
         app.getSharedPreferences("scanwhirl_prefs", 0).edit().clear().commit()
@@ -98,18 +100,10 @@ class B1BackupHonestyTest {
         File(app.cacheDir, "vault_open").deleteRecursively()
     }
 
-    private fun idle() = shadowOf(Looper.getMainLooper()).idle()
+    private fun idle() = WorkIdle.drain()
 
-    private fun await(timeoutMs: Long = 20_000, condition: () -> Boolean): Boolean {
-        val deadline = System.currentTimeMillis() + timeoutMs
-        while (System.currentTimeMillis() < deadline) {
-            idle()
-            if (condition()) return true
-            Thread.sleep(25)
-        }
-        idle()
-        return condition()
-    }
+    /** Archive/copy work is queued on the worker: drain it, then read the sheet or toast. */
+    private fun await(condition: () -> Boolean): Boolean = WorkIdle.await(condition)
 
     private fun launch(): BackupActivity {
         controller = Robolectric.buildActivity(BackupActivity::class.java).setup()
@@ -117,9 +111,9 @@ class B1BackupHonestyTest {
         return controller!!.get()
     }
 
-    private fun awaitSheet(title: String, timeoutMs: Long = 20_000): Dialog {
+    private fun awaitSheet(title: String): Dialog {
         var found: Dialog? = null
-        val ok = await(timeoutMs) {
+        val ok = await {
             found = ShadowDialog.getShownDialogs().lastOrNull {
                 it.isShowing && it.findViewById<TextView>(R.id.swSheetTitle)?.text?.toString() == title
             }
@@ -130,10 +124,10 @@ class B1BackupHonestyTest {
     }
 
     /** The result sheet, whichever honest title the fix gives it. */
-    private fun awaitResultSheet(timeoutMs: Long = 20_000): Dialog {
+    private fun awaitResultSheet(): Dialog {
         var found: Dialog? = null
         val restoreTitle = app.getString(R.string.backup_restore)
-        val ok = await(timeoutMs) {
+        val ok = await {
             found = ShadowDialog.getShownDialogs().lastOrNull {
                 it.isShowing && it.findViewById<TextView>(R.id.swSheetTitle)?.text?.toString() != restoreTitle &&
                     it.findViewById<TextView>(R.id.swSheetMessage) != null
@@ -227,7 +221,7 @@ class B1BackupHonestyTest {
 
         shadowOf(activity).receiveResult(request.intent, Activity.RESULT_CANCELED, Intent())
 
-        awaitSheet(app.getString(R.string.backup_ready), 5_000)
+        awaitSheet(app.getString(R.string.backup_ready))
         assertTrue(
             "the cached archive survives a cancel",
             File(app.cacheDir, "fullbackup").listFiles().orEmpty().any { it.name.endsWith(".swbackup") }
@@ -254,9 +248,9 @@ class B1BackupHonestyTest {
         shadowOf(activity).receiveResult(request.intent, Activity.RESULT_OK, Intent().setData(uri))
 
         var toast: String? = null
-        await(5_000) { toast = ShadowToast.getTextOfLatestToast(); toast != null }
+        await { toast = ShadowToast.getTextOfLatestToast(); toast != null }
         assertEquals("the failure is reported", app.getString(R.string.backup_failed), toast)
-        awaitSheet(app.getString(R.string.backup_ready), 5_000)
+        awaitSheet(app.getString(R.string.backup_ready))
         assertTrue(
             "the cached archive survives a failed write",
             File(app.cacheDir, "fullbackup").listFiles().orEmpty().any { it.name.endsWith(".swbackup") }
@@ -433,10 +427,10 @@ class B1BackupHonestyTest {
         val request = shadowOf(activity).nextStartedActivityForResult
         ShadowToast.reset()
         shadowOf(activity).receiveResult(request.intent, Activity.RESULT_OK, Intent().setData(uri))
-        await(5_000) { ShadowToast.getTextOfLatestToast() != null }
+        await { ShadowToast.getTextOfLatestToast() != null }
         assertEquals(app.getString(R.string.backup_new_file_required), ShadowToast.getTextOfLatestToast())
         assertEquals("existing destination is not written", 0, sink.size())
-        awaitSheet(app.getString(R.string.backup_ready), 5_000)
+        awaitSheet(app.getString(R.string.backup_ready))
     }
 
 }

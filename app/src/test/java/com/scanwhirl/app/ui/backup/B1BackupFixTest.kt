@@ -7,7 +7,6 @@ import android.content.ClipData
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
-import android.os.Looper
 import android.view.View
 import android.widget.EditText
 import android.widget.TextView
@@ -20,6 +19,7 @@ import com.scanwhirl.app.store.vault.VaultPasscodeGate
 import com.scanwhirl.app.store.vault.VaultSession
 import com.scanwhirl.app.store.vault.VaultStore
 import com.scanwhirl.app.util.ResetDialogShadowsRule
+import com.scanwhirl.app.util.WorkIdle
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -66,6 +66,7 @@ class B1BackupFixTest {
 
     @Before
     fun setUp() {
+        WorkIdle.install()
         VaultSession.close()
         app = ApplicationProvider.getApplicationContext()
         cleanFiles()
@@ -81,6 +82,7 @@ class B1BackupFixTest {
         controller?.close()
         controller = null
         BackupActivity.vaultOverride = null
+        WorkIdle.reset()
         VaultSession.close()
         cleanFiles()
         app.getSharedPreferences("scanwhirl_prefs", 0).edit().clear().commit()
@@ -94,18 +96,10 @@ class B1BackupFixTest {
         File(app.cacheDir, "vault_open").deleteRecursively()
     }
 
-    private fun idle() = shadowOf(Looper.getMainLooper()).idle()
+    private fun idle() = WorkIdle.drain()
 
-    private fun await(timeoutMs: Long = 20_000, condition: () -> Boolean): Boolean {
-        val deadline = System.currentTimeMillis() + timeoutMs
-        while (System.currentTimeMillis() < deadline) {
-            idle()
-            if (condition()) return true
-            Thread.sleep(25)
-        }
-        idle()
-        return condition()
-    }
+    /** Archive/copy work is queued on the worker: drain it, then read the sheet. */
+    private fun await(condition: () -> Boolean): Boolean = WorkIdle.await(condition)
 
     private fun launch(): BackupActivity {
         controller = Robolectric.buildActivity(BackupActivity::class.java).setup()
@@ -113,9 +107,9 @@ class B1BackupFixTest {
         return controller!!.get()
     }
 
-    private fun awaitSheet(title: String, timeoutMs: Long = 20_000): Dialog {
+    private fun awaitSheet(title: String): Dialog {
         var found: Dialog? = null
-        val ok = await(timeoutMs) {
+        val ok = await {
             found = ShadowDialog.getShownDialogs().lastOrNull {
                 it.isShowing && it.findViewById<TextView>(R.id.swSheetTitle)?.text?.toString() == title
             }

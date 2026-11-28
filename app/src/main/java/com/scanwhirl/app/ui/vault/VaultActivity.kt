@@ -109,6 +109,16 @@ class VaultActivity : BaseActivity() {
         @Volatile
         internal var fingerprintStarter: ((VaultKeyChallenge) -> Boolean)? = null
 
+        /**
+         * Test seam: where this screen's key derivation (PBKDF2, CPU) and file/provider work run.
+         * Null in the app, which keeps [Dispatchers.Default] and [Dispatchers.IO]. Robolectric
+         * tests install a test dispatcher on one scheduler, so the setup/unlock/commit
+         * continuation is drained explicitly (see `WorkIdle`) instead of racing a wall clock.
+         */
+        @JvmField
+        @androidx.annotation.VisibleForTesting
+        internal var workDispatcherOverride: kotlinx.coroutines.CoroutineDispatcher? = null
+
         /** Extra: why another screen sent the user here (shown above the passcode field). */
         const val EXTRA_REASON = "vault_reason"
 
@@ -130,6 +140,14 @@ class VaultActivity : BaseActivity() {
 
     private lateinit var repo: ScanRepository
     private lateinit var store: VaultStore
+
+    /** Key derivation and other CPU work: the real CPU pool unless a test installed a dispatcher. */
+    private val cpuWork: kotlinx.coroutines.CoroutineDispatcher
+        get() = workDispatcherOverride ?: Dispatchers.Default
+
+    /** File and provider work: the real IO pool unless a test installed a dispatcher. */
+    private val ioWork: kotlinx.coroutines.CoroutineDispatcher
+        get() = workDispatcherOverride ?: Dispatchers.IO
 
     private lateinit var statsTitle: TextView
     private lateinit var statsBody: TextView
@@ -527,7 +545,7 @@ class VaultActivity : BaseActivity() {
             id = R.id.vaultRecoveryButton
             setOnClickListener { showRecoveryInfo() }
         }
-        backupButton = outlineButton(R.string.vault_backup_button, R.drawable.ic_sym_archive).apply {
+        backupButton = outlineButton(R.string.vault_backup_button, R.drawable.ic_sw_backup).apply {
             id = R.id.vaultBackupButton
             setOnClickListener { startBackup() }
         }
@@ -898,7 +916,7 @@ class VaultActivity : BaseActivity() {
             return
         }
         keyWorkOffMain(lockButton) {
-            val replacement = withContext(Dispatchers.Default) { store.prepareRecoveryCode() }
+            val replacement = withContext(cpuWork) { store.prepareRecoveryCode() }
             recoveryFlow.replacement = replacement
             showRecoveryCode(replacement.code, migrateLegacy)
         }
@@ -1004,7 +1022,7 @@ class VaultActivity : BaseActivity() {
                     // setup() seals the SAME key under the passcode and the recovery code with two
                     // different salts/secrets, so two derivations are inherent; both now run off main.
                     val setup = try {
-                        withContext(Dispatchers.Default) { store.setup(code) }
+                        withContext(cpuWork) { store.setup(code) }
                     } catch (e: Exception) {
                         // The write can finish in another instance (rotation/death mid-setup):
                         // do not dead-end on a confusing "already set up" field error.
@@ -1211,7 +1229,7 @@ class VaultActivity : BaseActivity() {
             val proof = recoveryFlow.savedProof
             keyWorkOffMain(sheet.primaryButton) {
                 val error = runCatching {
-                    withContext(Dispatchers.Default) {
+                    withContext(cpuWork) {
                         // S3: re-check the save proof at the commit boundary, so a relock or a
                         // changed Vault between the tap and this worker cannot complete setup.
                         // (Narrows, but does not fully close, the window: full store/session
@@ -1271,6 +1289,7 @@ class VaultActivity : BaseActivity() {
         }
         sheet.bindCredentialSubmit(
             this, pin.editText, R.string.vault_legacy_continue,
+            dispatcher = cpuWork,
             read = { pin.text().trim() },
             work = { Prefs.prepareVaultPinCheck(this, it) }
         ) { checked ->
@@ -1290,7 +1309,7 @@ class VaultActivity : BaseActivity() {
     private fun migrateLegacyAsync() {
         lifecycleScope.launch {
             try {
-                val moved = withContext(Dispatchers.IO) { store.migrateLegacyVault() }
+                val moved = withContext(ioWork) { store.migrateLegacyVault() }
                 render()
                 offerFingerprintSetup()
                 if (moved > 0) Toast.makeText(
@@ -1379,7 +1398,7 @@ class VaultActivity : BaseActivity() {
         attemptedUnlock = true
         val typed = pass.text()
         keyWorkOffMain(sheet.primaryButton) {
-            val result = withContext(Dispatchers.Default) { store.unlockWithPasscode(typed) }
+            val result = withContext(cpuWork) { store.unlockWithPasscode(typed) }
             if (result.ok) {
                 pass.setError(null)
                 com.scanwhirl.app.ui.kit.SwHaptics.confirm(pass)
@@ -1452,7 +1471,7 @@ class VaultActivity : BaseActivity() {
         sheet.primaryButton.setOnClickListener {
             val typed = field.text()
             keyWorkOffMain(sheet.primaryButton) {
-                val ok = withContext(Dispatchers.Default) { store.unlockWithRecovery(typed) }
+                val ok = withContext(cpuWork) { store.unlockWithRecovery(typed) }
                 if (ok) {
                     field.setError(null)
                     unlockMethod = UnlockMethod.RECOVERY
@@ -1721,7 +1740,7 @@ class VaultActivity : BaseActivity() {
     private fun addToVault(doc: ScanDocument) {
         lifecycleScope.launch {
             try {
-                val added = withContext(Dispatchers.IO) { store.addDocumentWithResult(doc.id) }
+                val added = withContext(ioWork) { store.addDocumentWithResult(doc.id) }
                 render()
                 // SECURITY_JUDGE 1.3.0: never say "added" alone when the plaintext
                 // original is still awaiting a checked purge; promise only the retry.
@@ -1737,7 +1756,7 @@ class VaultActivity : BaseActivity() {
     private fun openEntry(entry: VaultStore.Entry) {
         lifecycleScope.launch {
             try {
-                val opened = withContext(Dispatchers.IO) { store.openDocument(entry.id) }
+                val opened = withContext(ioWork) { store.openDocument(entry.id) }
                 // H4: the Vault route is marked private for the viewer (FLAG_SECURE, always).
                 startActivity(
                     PdfViewerActivity.privateFileIntent(
@@ -1840,7 +1859,7 @@ class VaultActivity : BaseActivity() {
             var failed = false
             var removeFailed = false
             try {
-                withContext(Dispatchers.IO) {
+                withContext(ioWork) {
                     failCreateForTest?.let { throw it }
                     opened = store.openDocument(entry.id)
                     val expected = opened!!.pageFiles.size
@@ -1872,7 +1891,7 @@ class VaultActivity : BaseActivity() {
 
             var cleanupFailed = false
             if (failed && created != null) {
-                withContext(Dispatchers.IO) {
+                withContext(ioWork) {
                     // A failed move-back copy is a user-visible document: Trash is the only
                     // allowed removal route, never a direct purge.
                     runCatching { repo.moveToTrash(created!!.id) }
@@ -1919,7 +1938,7 @@ class VaultActivity : BaseActivity() {
         lifecycleScope.launch {
             val temp = File(cacheDir, "vault-backup-${System.currentTimeMillis()}.swvault")
             try {
-                withContext(Dispatchers.IO) {
+                withContext(ioWork) {
                     store.exportBackup(temp)
                     val out = contentResolver.openOutputStream(uri)
                         ?: throw IOException("The chosen file cannot be opened")
@@ -1991,7 +2010,7 @@ class VaultActivity : BaseActivity() {
             sheet.primaryButton.isEnabled = false
             restoreJob = lifecycleScope.launch {
                 try {
-                    kotlinx.coroutines.runInterruptible(Dispatchers.IO) { store.importBackup(file, code) }
+                    kotlinx.coroutines.runInterruptible(ioWork) { store.importBackup(file, code) }
                     // A restore replaces the Vault identity: a prepared code or a confirmation
                     // from before it must not survive (review MUST-FIX 1).
                     dropRetainedSecrets()
@@ -2151,7 +2170,7 @@ class VaultActivity : BaseActivity() {
                 code != again -> confirm.setError(getString(R.string.vault_passcode_mismatch))
                 else -> keyWorkOffMain(sheet.primaryButton) {
                     try {
-                        withContext(Dispatchers.Default) { store.changePasscode(code) }
+                        withContext(cpuWork) { store.changePasscode(code) }
                     } catch (e: VaultLockedException) {
                         pass.setError(getString(R.string.vault_unlock_first))
                         return@keyWorkOffMain
@@ -2271,7 +2290,7 @@ class VaultActivity : BaseActivity() {
         val code = save.code
         lifecycleScope.launch {
             try {
-                withContext(Dispatchers.IO) {
+                withContext(ioWork) {
                     val out = contentResolver.openOutputStream(uri)
                         ?: throw IOException("The chosen file cannot be opened")
                     out.use {
@@ -2306,7 +2325,7 @@ class VaultActivity : BaseActivity() {
     /** Deletes the (empty or half-written) document the picker created, then explains why. */
     private fun discardAndExplain(uri: Uri, messageRes: Int) {
         lifecycleScope.launch {
-            withContext(Dispatchers.IO) {
+            withContext(ioWork) {
                 runCatching { DocumentsContract.deleteDocument(contentResolver, uri) }
             }
             showError(getString(messageRes))
@@ -2319,7 +2338,7 @@ class VaultActivity : BaseActivity() {
      */
     private fun deleteQuietly(uri: Uri) {
         lifecycleScope.launch {
-            withContext(Dispatchers.IO) {
+            withContext(ioWork) {
                 runCatching { DocumentsContract.deleteDocument(contentResolver, uri) }
             }
         }
