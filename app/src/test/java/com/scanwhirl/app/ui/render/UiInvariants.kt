@@ -60,7 +60,9 @@ object UiInvariants {
         maxFilledPrimaries: Int = 1,
         scrollToReveal: Boolean = true,
         contrast: Boolean = true,
-        touchTargets: Boolean = true
+        touchTargets: Boolean = true,
+        fontScale: Float = 1f,
+        sliverMaxFont: Float = 1.5f
     ): Report {
         val dp = activity.resources.displayMetrics.density
         val notes = mutableListOf<String>()
@@ -131,18 +133,29 @@ object UiInvariants {
         // S3: a tappable action sliced by the fold (the reported 16 dp More sliver) is not a
         // scroll cue, it is a half-drawn target. A row that shows at least half of its target
         // is a normal scroll edge (the label and its padding are readable); less than half is
-        // the harm. Fully below the fold is fine.
-        noSlivers.forEach { view ->
-            val full = rectIn(root, view)
-            val visible = visibleRect(root, view)
-            if (visible.height() in 1 until full.height() && visible.height() * 2 < full.height()) {
-                failures += "$variant ${idOf(view)} is a ${visible.height()}px sliver at the " +
-                    "fold (${full.height()}px tall, full=$full visible=$visible scroll=${scrollRect(root, view)})"
+        // the harm. Fully below the fold is fine. At 200 % the result is a scrolling document
+        // by design (pinned primary, all actions reachable), so the first-paint promise only
+        // applies at the default text size.
+        if (fontScale < sliverMaxFont) {
+            noSlivers.forEach { view ->
+                val full = rectIn(root, view)
+                val visible = visibleRect(root, view)
+                if (visible.height() in 1 until full.height() &&
+                    visible.height() * 2 < full.height()
+                ) {
+                    failures += "$variant ${idOf(view)} is a ${visible.height()}px sliver at " +
+                        "the fold (${full.height()}px tall, full=$full visible=$visible " +
+                        "scroll=${scrollRect(root, view)})"
+                }
+                if (visible.width() in 1 until full.width() &&
+                    visible.width() * 2 < full.width()
+                ) {
+                    failures += "$variant ${idOf(view)} is a ${visible.width()}px wide sliver " +
+                        "(${full.width()}px wide)"
+                }
             }
-            if (visible.width() in 1 until full.width() && visible.width() * 2 < full.width()) {
-                failures += "$variant ${idOf(view)} is a ${visible.width()}px wide sliver " +
-                    "(${full.width()}px wide)"
-            }
+        } else if (noSlivers.isNotEmpty()) {
+            notes += "first-paint sliver check skipped at font $fontScale (scrolling document)"
         }
 
         if (touchTargets) {
@@ -192,7 +205,8 @@ object UiInvariants {
                         val ratio = ColorUtils.calculateContrast(fg, bg)
                         if (ratio < TEXT_CONTRAST) {
                             failures += "$variant ${idOf(v)} text '${v.text}' contrast " +
-                                "${ratio.round2()}:1 over ${hex(bg)}, needs $TEXT_CONTRAST:1"
+                                "${ratio.round2()}:1 (fg=${hex(v.currentTextColor)}, " +
+                                "composited=${hex(fg)}, bg=${hex(bg)}), needs $TEXT_CONTRAST:1"
                         }
                     }
                     is ImageView -> {

@@ -454,8 +454,14 @@ class ProScreen(
         content.addView(SwStyle.spacer(context, 20f))
         // S2/D6: at 200 % this page is taller than its viewport, and the last row used to end
         // exactly at the scroll fold with no range left, permanently under the lifted disc.
-        // This tail grows to the disc's height so the CTA can scroll fully clear.
-        tailSpacer = View(context).apply {
+        // The tail measures the disc's real height on every pass, so the CTA can scroll clear
+        // even though the nav is laid out in the same pass as this page.
+        tailSpacer = object : View(context) {
+            override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+                val px = scrollInset?.invoke() ?: 0
+                setMeasuredDimension(getDefaultSize(suggestedMinimumWidth, widthMeasureSpec), px)
+            }
+        }.apply {
             tag = "pro-scroll-tail"
             layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, 0)
         }
@@ -688,15 +694,9 @@ class ProScreen(
                 setPadding(paddingLeft, paddingTop, paddingRight, px)
             }
             if (inset != appliedScrollInset) {
+                // The tail measures the same provider itself; a pass is all it needs.
                 appliedScrollInset = inset
-                tailSpacer?.let { spacer ->
-                    val params = spacer.layoutParams
-                    if (params != null && params.height != inset) {
-                        params.height = inset
-                        spacer.layoutParams = params
-                        requestLayout()
-                    }
-                }
+                requestLayout()
             }
         }
     }

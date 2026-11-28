@@ -238,7 +238,8 @@ object RenderMatrix {
             bottomInsetPx = dp(density, NAV_BAR_DP),
             filledColors = listOf(SwStyle.color(activity, com.scanwhirl.app.R.color.cyan_primary)),
             maxFilledPrimaries = maxFilledPrimaries,
-            contrast = contrast
+            contrast = contrast,
+            fontScale = variant.fontScale
         )
 
         val file = File(File(roots.first(), screen), variant.name + ".png")
