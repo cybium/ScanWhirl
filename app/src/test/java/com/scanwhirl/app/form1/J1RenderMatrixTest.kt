@@ -51,9 +51,8 @@ import kotlin.math.min
 class J1RenderMatrixTest {
 
     private val app get() = ApplicationProvider.getApplicationContext<Application>()
-    private val async = FormAsyncIdle()
     private val controllers = mutableListOf<ActivityController<out Activity>>()
-    private fun idle() = async.idle()
+    private fun idle() = org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
 
     data class Variant(
         val widthDp: Int,
@@ -86,7 +85,6 @@ class J1RenderMatrixTest {
 
     @Before
     fun setUp() {
-        async.install()
         written.clear()
         outRoots().forEach { File(it, "j1").mkdirs() }
     }
@@ -97,7 +95,6 @@ class J1RenderMatrixTest {
         controllers.clear()
         RuntimeEnvironment.setFontScale(1f)
         RuntimeEnvironment.setQualifiers("en-rUS-w360dp-h800dp-notnight-xhdpi")
-        async.reset()
     }
 
     private fun photo(): Bitmap {
@@ -522,13 +519,13 @@ class J1RenderMatrixTest {
             var bg = window
             var p: View? = v
             while (p != null) {
-                val c = when (val d = p.background) {
-                    is android.graphics.drawable.ColorDrawable -> d.color
-                    is android.graphics.drawable.GradientDrawable -> d.color?.defaultColor
-                    else -> null
-                }
-                if (c != null && Color.alpha(c) > 0) {
-                    bg = androidx.core.graphics.ColorUtils.compositeColors(c, bg)
+                val drawable = p.background
+                if (drawable != null) {
+                    val c = backgroundColour(drawable)
+                    // A background this check cannot resolve (a photo, an unknown state list)
+                    // has no honest composited answer: skip it rather than invent a false pass.
+                    if (c == null) return@walk
+                    if (Color.alpha(c) > 0) bg = androidx.core.graphics.ColorUtils.compositeColors(c, bg)
                 }
                 p = p.parent as? View
             }
@@ -540,6 +537,20 @@ class J1RenderMatrixTest {
                 ratio >= 4.5
             )
         }
+    }
+
+    private fun backgroundColour(drawable: android.graphics.drawable.Drawable?): Int? = when (drawable) {
+        null -> null
+        is android.graphics.drawable.ColorDrawable -> drawable.color
+        is android.graphics.drawable.GradientDrawable -> drawable.color?.defaultColor
+        is android.graphics.drawable.RippleDrawable -> backgroundColour(drawable.getDrawable(0))
+        is android.graphics.drawable.LayerDrawable ->
+            (0 until drawable.numberOfLayers)
+                .asSequence()
+                .mapNotNull { backgroundColour(drawable.getDrawable(it)) }
+                .firstOrNull { Color.alpha(it) > 0 }
+        is android.graphics.drawable.InsetDrawable -> backgroundColour(drawable.drawable)
+        else -> null
     }
 
     private fun walk(view: View, action: (View) -> Unit) {
