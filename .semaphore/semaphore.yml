@@ -21,6 +21,7 @@ global_job_config:
       - java -version
       - export ANDROID_HOME=$HOME/android-sdk
       - export ANDROID_SDK_ROOT=$ANDROID_HOME
+      - export SDK_HIT=1; cache restore android-sdk-v1 || export SDK_HIT=0
       - bash tools/ci/android_sdk.sh
 
 blocks:
@@ -46,10 +47,8 @@ blocks:
             - export SHARD_TOTAL=4
             - export SHARD_INDEX=$((SEMAPHORE_JOB_INDEX - 1))
             - echo "shard $SHARD_INDEX of $SHARD_TOTAL (job $SEMAPHORE_JOB_INDEX/$SEMAPHORE_JOB_COUNT)"
-            - cache restore gradle-$(checksum gradle/libs.versions.toml) || true
-            - cache restore gradle- || true
-            - cache restore robolectric-m2-$(checksum gradle/libs.versions.toml app/build.gradle.kts) || true
-            - cache restore robolectric-m2- || true
+            - export GRADLE_HIT=1; cache restore gradle-$(checksum gradle/libs.versions.toml) || export GRADLE_HIT=0
+            - export ROBO_HIT=1; cache restore robolectric-m2-$(checksum gradle/libs.versions.toml app/build.gradle.kts) || export ROBO_HIT=0
             - bash tools/ci/prefetch_robolectric.sh
             - set +e
             - bash tools/ci/run_shard_tests.sh
@@ -60,8 +59,9 @@ blocks:
             - cp -r app/build/test-results/testDebugUnitTest shard-$SHARD_INDEX/app/build/test-results/ 2>/dev/null || true
             - cp shard-classes.txt shard-status.txt tests.log shard-$SHARD_INDEX/ 2>/dev/null || true
             - artifact push workflow shard-$SHARD_INDEX
-            - if [ "$SEMAPHORE_JOB_INDEX" = "1" ]; then cache store gradle-$(checksum gradle/libs.versions.toml) $HOME/.gradle || true; fi
-            - cache store robolectric-m2-$(checksum gradle/libs.versions.toml app/build.gradle.kts) $HOME/.m2/repository/org/robolectric || true
+            - if [ "$SEMAPHORE_JOB_INDEX" = "1" ] && [ "$GRADLE_HIT" = "0" ]; then cache store gradle-$(checksum gradle/libs.versions.toml) $HOME/.gradle || true; fi
+            - if [ "$SEMAPHORE_JOB_INDEX" = "1" ] && [ "$ROBO_HIT" = "0" ]; then cache store robolectric-m2-$(checksum gradle/libs.versions.toml app/build.gradle.kts) $HOME/.m2/repository/org/robolectric || true; fi
+            - if [ "$SEMAPHORE_JOB_INDEX" = "1" ] && [ "$SDK_HIT" = "0" ]; then cache store android-sdk-v1 $ANDROID_HOME || true; fi
             - echo "shard $SHARD_INDEX finished with exit $CODE (the verdict job is the authority)"
             - exit 0
 
@@ -90,22 +90,24 @@ blocks:
           commands:
             - mkdir -p privacy-result
             - set +e
+            - ./gradlew :app:processReleaseManifest :app:generateReleaseBuildConfig -PciUnsignedRelease --no-daemon --stacktrace > manifest-gate-build.log 2>&1
+            - BUILD=$?
             - |
-              ./gradlew :app:processReleaseManifest :app:generateReleaseBuildConfig -PciUnsignedRelease --no-daemon --stacktrace > manifest-gate-build.log 2>&1
-              BUILD=$?
-              if [ $BUILD -ne 0 ]; then tail -n 80 manifest-gate-build.log; echo failure > privacy-result/privacy-status.txt; artifact push workflow privacy-result; exit 1; fi
+              if [ $BUILD -ne 0 ]; then
+                tail -n 80 manifest-gate-build.log; echo failure > privacy-result/privacy-status.txt; artifact push workflow privacy-result; exit 1
+              fi
               MANIFEST=$(find app/build/intermediates -type f -path '*release*processReleaseManifest*AndroidManifest.xml' | head -n1)
               BUILDCONFIG=$(find app/build/generated -type f -path '*release*com/scanwhirl/app/BuildConfig.java' | head -n1)
               if [ -z "$MANIFEST" ] || [ -z "$BUILDCONFIG" ]; then
                 echo "merged release manifest or BuildConfig missing"; echo failure > privacy-result/privacy-status.txt; artifact push workflow privacy-result; exit 1
               fi
-            - |
-              python3 tools/release/check_release_manifest.py "$MANIFEST" --build-config "$BUILDCONFIG" \
-                && python3 -m unittest tools.release.tests.test_release -v
+              python3 tools/release/check_release_manifest.py "$MANIFEST" --build-config "$BUILDCONFIG"
               CHECK=$?
-              echo "$([ $CHECK -eq 0 ] && echo success || echo failure)" > privacy-result/privacy-status.txt
+              python3 -m unittest tools.release.tests.test_release -v
+              UNIT=$?
+              echo "$([ $CHECK -eq 0 ] && [ $UNIT -eq 0 ] && echo success || echo failure)" > privacy-result/privacy-status.txt
               artifact push workflow privacy-result
-              exit $CHECK
+              exit $([ $CHECK -eq 0 ] && [ $UNIT -eq 0 ] && echo 0 || echo 1)
 
   - name: verdict
     dependencies: [tests, lint, privacy manifest]
