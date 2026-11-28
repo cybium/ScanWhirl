@@ -84,7 +84,8 @@ object UiInvariants {
                 if (scrolled > 0 && after.ok) {
                     notes += "$label needed ${scrolled}px of scroll to clear the fold"
                 } else {
-                    failures += "$variant $label is not fully visible: ${after.why}"
+                    failures += "$variant $label is not fully visible: ${after.why} " +
+                        "(reveal moved ${scrolled}px; ${scrollRect(root, view)})"
                 }
             } else {
                 failures += "$variant $label is not fully visible: ${result.why}"
@@ -460,14 +461,18 @@ object UiInvariants {
         return false
     }
 
-    /** Diagnostic: the nearest ScrollView's viewport and scroll position. */
+    /** Diagnostic: the nearest ScrollView's viewport, scroll position and range. */
     private fun scrollRect(root: View, view: View): String {
         var p: View? = view.parent as? View
         while (p != null) {
-            if (p is ScrollView) return "${rectIn(root, p)} scrollY=${p.scrollY}"
+            if (p is ScrollView) {
+                val content = if (p.childCount > 0) p.getChildAt(0).height else 0
+                return "${rectIn(root, p)} scrollY=${p.scrollY} " +
+                    "content=$content range=${(content - p.height).coerceAtLeast(0)}"
+            }
             p = p.parent as? View
         }
-        return "none"
+        return "no scroll parent"
     }
 
     private fun liquidAlpha(view: View): Float {
