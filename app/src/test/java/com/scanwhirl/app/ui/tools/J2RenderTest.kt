@@ -51,7 +51,7 @@ import java.util.concurrent.TimeUnit
  *  - every interactive target is at least 48x48 dp;
  *  - exactly one filled primary button is visible and uncovered.
  *
- * Artifacts: gate-result/renders/j2/*.png + manifest.txt (gate.yml uploads that path).
+ * Artifacts: PNG files and manifest.txt under gate-result/renders/j2 (gate.yml uploads that path).
  * Harms prevented: a "done" screen whose CTA is behind the dock, a truncated target/hint,
  * a sub-48 dp control, or two competing filled actions.
  */
