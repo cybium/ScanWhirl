@@ -503,7 +503,10 @@ class J1RenderMatrixTest {
                 is android.graphics.drawable.GradientDrawable -> d.color?.defaultColor
                 else -> null
             }
-            if (c != null && abs(Color.red(c) - Color.red(cyan)) <= 2 &&
+            // Only an OPAQUE fill reads as a primary. Dark-theme accent-soft is the accent RGB at
+            // 14% alpha; comparing RGB alone made every selected chip look like a filled CTA.
+            if (c != null && Color.alpha(c) == 255 &&
+                abs(Color.red(c) - Color.red(cyan)) <= 2 &&
                 abs(Color.green(c) - Color.green(cyan)) <= 2 &&
                 abs(Color.blue(c) - Color.blue(cyan)) <= 2
             ) count++
