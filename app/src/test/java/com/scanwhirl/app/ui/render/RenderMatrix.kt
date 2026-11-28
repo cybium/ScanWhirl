@@ -110,7 +110,9 @@ object RenderMatrix {
             for (variant in variants) {
                 RuntimeEnvironment.setQualifiers(variant.qualifiers)
                 RuntimeEnvironment.setFontScale(variant.fontScale)
+                clearColorStateListCache(RuntimeEnvironment.getApplication())
                 val controller = launch(variant)
+                clearColorStateListCache(controller.get())
                 try {
                     val activity = controller.get()
                     prepare(activity)
@@ -299,6 +301,35 @@ object RenderMatrix {
     }
 
     private fun dp(density: Float, value: Float): Int = (value * density).toInt()
+
+    /**
+     * Robolectric keeps one Application for a whole test method, so changing the qualifiers
+     * between variants leaves the old themed ColorStateLists in `Resources`' cache: the Scan
+     * disc kept light ink on a dark (bright cyan) face. Production never changes configuration
+     * under a live process, so this is a harness artefact; clearing the cache before a variant
+     * makes every colour resolve against that variant's real configuration.
+     */
+    private fun clearColorStateListCache(context: android.content.Context) {
+        val resources = context.resources
+        val targets = mutableListOf<Any>(resources)
+        runCatching {
+            val impl = android.content.res.Resources::class.java
+                .getDeclaredField("mResourcesImpl").apply { isAccessible = true }
+                .get(resources)
+            if (impl != null) targets += impl
+        }
+        for (target in targets) {
+            val field = target.javaClass.declaredFields.firstOrNull {
+                it.name.contains("ColorStateListCache", ignoreCase = true)
+            } ?: continue
+            field.isAccessible = true
+            when (val cache = field.get(target)) {
+                is android.util.LongSparseLongArray -> cache.clear()
+                is android.util.LongSparseArray<*> -> cache.clear()
+                is MutableMap<*, *> -> cache.clear()
+            }
+        }
+    }
 
     /**
      * `build/renders` in the Gradle module (the lead's path) and `gate-result/renders` at the

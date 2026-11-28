@@ -100,7 +100,7 @@ class CompareView @JvmOverloads constructor(
      */
     private val paneHeightDp: Float = when {
         resources.configuration.screenHeightDp >= 850 -> 132f
-        resources.configuration.screenHeightDp >= 700 -> 104f
+        resources.configuration.screenHeightDp >= 700 -> 80f
         else -> 72f
     }
 
