@@ -82,7 +82,7 @@ class ScanDiscContrastTest {
                 activity = activity,
                 root = root,
                 variant = "scan-disc/font$fontScale",
-                texts = listOf(R.id.uxL1ScanCaption),
+                texts = listOf(caption),
                 primary = listOf(face),
                 contrast = true,
                 touchTargets = true
