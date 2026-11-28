@@ -5,7 +5,9 @@
 # gate except that :app:testDebugUnitTest is split into 4 class-partitions by an init script
 # (tools/ci/shard.init.gradle, map in tools/ci/shard-map.txt), lint and the privacy manifest run in
 # parallel with the tests, and tools/ci/shard_verdict.py re-merges the four result sets and hands the
-# merged XML to the unchanged tools/ci/gate_verdict.py (MIN_FULL_TESTS=1800, same lint semantics).
+# merged XML to the unchanged tools/ci/gate_verdict.py (MIN_FULL_TESTS=3800, same lint semantics).
+# Before that it checks every @Test class of app/src/test (tools/ci/test_inventory.py) ran exactly
+# once, with no skips and no extra classes.
 name: gate-sharded
 
 on:
@@ -214,7 +216,7 @@ jobs:
           SHARD_RESULTS_DIR: shards
           SHARD_MAP: tools/ci/shard-map.txt
           LINT_REQUIRED: "true"
-          MIN_FULL_TESTS: "1800"
+          MIN_FULL_TESTS: "3800"
         run: |
           cp -r lint-result/app . 2>/dev/null || true
           LINT_OUTCOME=$(cat lint-result/lint-status.txt 2>/dev/null || echo missing)

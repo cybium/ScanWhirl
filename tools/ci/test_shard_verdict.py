@@ -25,10 +25,10 @@ CLASSES = [
 MAP = {c: i % TOTAL for i, c in enumerate(CLASSES[:8])}
 
 
-def xml_for(name, tests=1, failures=0):
-    return ('<testsuite name="%s" tests="%d" skipped="0" failures="%d" errors="0" time="1.0">'
+def xml_for(name, tests=1, failures=0, skipped=0):
+    return ('<testsuite name="%s" tests="%d" skipped="%d" failures="%d" errors="0" time="1.0">'
             '<testcase classname="%s" name="t"/></testsuite>'
-            % (name, tests, failures, name))
+            % (name, tests, skipped, failures, name))
 
 
 def inproc_gate(env, merged_dir, lint_report, xml_paths):
@@ -52,12 +52,23 @@ class Base(unittest.TestCase):
         self.root = self.dir.name
         self.results = os.path.join(self.root, "shards")
         self.merged = os.path.join(self.root, "merged")
+        self.src = os.path.join(self.root, "src")
         os.makedirs(self.results)
         self.map_path = os.path.join(self.root, "shard-map.txt")
         self.write_map(MAP)
+        self.write_sources()
         self.build()
 
     # --- builders -------------------------------------------------------------
+    def write_sources(self, classes=None):
+        """One Kotlin file per inventoried class, one @Test method each (same as xml_for)."""
+        classes = CLASSES if classes is None else classes
+        for fqcn in classes:
+            pkg, simple = fqcn.rsplit(".", 1)
+            d = os.path.join(self.src, "app", "src", "test", "java", *pkg.split("."))
+            os.makedirs(d, exist_ok=True)
+            with open(os.path.join(d, simple + ".kt"), "w", encoding="utf-8") as fh:
+                fh.write("package %s\n\nclass %s {\n    @Test\n    fun a() {}\n}\n" % (pkg, simple))
     def write_map(self, mapping):
         with open(self.map_path, "w", encoding="utf-8") as fh:
             for name, shard in sorted(mapping.items()):
@@ -73,12 +84,12 @@ class Base(unittest.TestCase):
             for name, s in sorted(mapping.items()):
                 fh.write("%s\t%d\n" % (name, s))
 
-    def write_xml(self, shard, name, tests=1, failures=0, subdir=True):
+    def write_xml(self, shard, name, tests=1, failures=0, skipped=0, subdir=True):
         d = os.path.join(self.results, str(shard), "app", "build", "test-results", "testDebugUnitTest") \
             if subdir else os.path.join(self.results, str(shard))
         os.makedirs(d, exist_ok=True)
         with open(os.path.join(d, "TEST-%s.xml" % name), "w", encoding="utf-8") as fh:
-            fh.write(xml_for(name, tests, failures))
+            fh.write(xml_for(name, tests, failures, skipped))
 
     def build(self, status="success", xmls=True):
         assign = self.assignment()
@@ -97,7 +108,7 @@ class Base(unittest.TestCase):
         args = dict(total=TOTAL, results_dir=self.results, map_path=self.map_path,
                     lint_required=False, lint_outcome="", lint_report=None,
                     privacy_outcome=None, min_full_tests=0, merged_dir=self.merged,
-                    gate_fn=inproc_gate)
+                    gate_fn=inproc_gate, inventory_dir=self.src)
         args.update(kw)
         return sv.run(**args)
 
@@ -333,6 +344,53 @@ class TestShardVerdict(Base):
         self.assertTrue(ok, lines)
         xmls = sorted(os.listdir(self.merged))
         self.assertEqual(len([f for f in xmls if f.endswith(".xml")]), len(CLASSES))
+
+    # --- inventory (independent source scan) control cases --------------------
+    def test_inventory_class_with_no_result_fails(self):
+        # A test class exists in the sources but the shards never ran it.
+        self.write_sources(CLASSES + ["com.x.MMikeTest"])
+        ok, lines = self.verdict()
+        self.assertFalse(ok)
+        self.assertTrue(any("produced no result" in l for l in lines), lines)
+
+    def test_result_not_in_inventory_fails(self):
+        # A class ran but the sources do not declare it: unreviewed coverage.
+        os.remove(os.path.join(self.src, "app", "src", "test", "java", "com", "x", "LLimaTest.kt"))
+        ok, lines = self.verdict()
+        self.assertFalse(ok)
+        self.assertTrue(any("not in the source inventory" in l for l in lines), lines)
+
+    def test_fewer_cases_than_declared_fails(self):
+        # The class declares two @Test methods but only one ran (a method silently dropped).
+        p = os.path.join(self.src, "app", "src", "test", "java", "com", "x", "KKiloTest.kt")
+        with open(p, "w", encoding="utf-8") as fh:
+            fh.write("package com.x\n\nclass KKiloTest {\n    @Test\n    fun a() {}\n"
+                     "    @Test\n    fun b() {}\n}\n")
+        ok, lines = self.verdict()
+        self.assertFalse(ok)
+        self.assertTrue(any("fewer test cases than they declare" in l for l in lines), lines)
+
+    def test_empty_inventory_fails(self):
+        shutil.rmtree(self.src)
+        os.makedirs(os.path.join(self.src, "app", "src", "test"))
+        ok, lines = self.verdict()
+        self.assertFalse(ok)
+        self.assertTrue(any("no @Test classes found" in l for l in lines), lines)
+
+    def test_skipped_test_fails(self):
+        # A skipped test is a hole. Nothing is on the allowlist, so it must fail.
+        self.write_xml(0, "com.x.AAlphaTest", tests=2, skipped=1)
+        ok, lines = self.verdict()
+        self.assertFalse(ok)
+        self.assertTrue(any("skipped tests" in l for l in lines), lines)
+
+    def test_skipped_test_allowed_by_baseline_still_fails_the_merged_gate(self):
+        # Allowing a skip in the shard preflight must not turn the merged gate green: gate_verdict
+        # still requires skipped=0, so an allowlisted skip stays a FAIL.
+        self.write_xml(0, "com.x.AAlphaTest", tests=2, skipped=1)
+        ok, lines = self.verdict(allowed_skips=("com.x.AAlphaTest",))
+        self.assertFalse(ok)
+        self.assertTrue(lines[-1].startswith("GATE FAIL"), lines[-1])
 
 
 if __name__ == "__main__":

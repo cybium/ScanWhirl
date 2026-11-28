@@ -70,7 +70,12 @@ def test_verdict(tests_outcome, lint_required, lint_outcome, xml_paths, lint_rep
         reasons.append("no test results")
     if unreadable:
         reasons.append("unreadable test XML: " + ",".join(unreadable[:5]))
-    if not filtered and min_full_tests > 0 and total < min_full_tests:
+    # A filtered run (.ci/test-filter.txt, gate.ps1 -Tests) is a DIAGNOSTIC, never a gate: it can
+    # never print GATE PASS, and it never skips the floor for a full gate either. Only an unfiltered
+    # run of the whole suite can pass.
+    if filtered:
+        reasons.append("filtered run (.ci/test-filter.txt): a diagnostic subset is not a full gate")
+    if min_full_tests > 0 and total < min_full_tests:
         reasons.append(f"full suite ran only {total} tests (< floor {min_full_tests}): incomplete run")
 
     if lint_required:
@@ -144,9 +149,9 @@ def main(argv):
     mode = argv[1] if len(argv) > 1 else ""
     if mode == "test":
         try:
-            floor = int(os.environ.get("MIN_FULL_TESTS", "0"))
+            floor = int(os.environ.get("MIN_FULL_TESTS", "3800"))
         except ValueError:
-            floor = 0
+            floor = 3800
         ok, lines = test_verdict(
             tests_outcome=os.environ.get("TESTS_OUTCOME", ""),
             lint_required=os.environ.get("LINT_REQUIRED", "").lower() == "true",

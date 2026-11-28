@@ -33,6 +33,7 @@ import xml.etree.ElementTree as ET
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import gate_verdict as gv  # noqa: E402  (the existing, unmodified gate)
+import test_inventory as inv_mod  # noqa: E402  (independent inventory of @Test classes)
 
 MERGED_DIR = "app/build/test-results/testDebugUnitTest"
 
@@ -118,7 +119,7 @@ def find_xmls(shard_dir):
 
 
 def read_suites(xml_paths):
-    """[(suite, tests, failures+errors, seconds)] and the list of unreadable files."""
+    """[(suite, tests, failures+errors, skipped, seconds)] and the list of unreadable files."""
     suites, bad = [], []
     for path in xml_paths:
         try:
@@ -128,7 +129,8 @@ def read_suites(xml_paths):
             continue
         name = (root.get("name") or "").split("$")[0]
         fail = int(root.get("failures", 0) or 0) + int(root.get("errors", 0) or 0)
-        suites.append((name, int(root.get("tests", 0) or 0), fail, float(root.get("time", 0) or 0)))
+        suites.append((name, int(root.get("tests", 0) or 0), fail,
+                       int(root.get("skipped", 0) or 0), float(root.get("time", 0) or 0)))
     return suites, bad
 
 
@@ -150,7 +152,8 @@ def shard_dir_for(results_dir, index):
     return os.path.join(results_dir, str(index))
 
 
-def preflight(total, results_dir, map_path, expected_tests=None, expected_classes=None):
+def preflight(total, results_dir, map_path, expected_tests=None, expected_classes=None,
+              inventory_dir=None, allowed_skips=()):
     """Checks 1-5. Returns (ok, reasons, diagnostics, shard_dirs, sizes)."""
     reasons = []
     diag = []
@@ -195,7 +198,8 @@ def preflight(total, results_dir, map_path, expected_tests=None, expected_classe
         per_shard[i] = {"xmls": xmls, "suites": suites,
                         "tests": sum(s[1] for s in suites),
                         "failures": sum(s[2] for s in suites),
-                        "seconds": sum(s[3] for s in suites)}
+                        "skipped": sum(s[3] for s in suites),
+                        "seconds": sum(s[4] for s in suites)}
         if xmls and per_shard[i]["tests"] <= 0:
             reasons.append("shard %d: empty shard (XML present but 0 tests)" % i)
 
@@ -229,12 +233,15 @@ def preflight(total, results_dir, map_path, expected_tests=None, expected_classe
 
     # 5. results: exactly one shard per test class, only that shard's classes, nothing lost
     seen = {}
+    skipped_classes = {}
     for i in sorted(per_shard):
-        for name, tests, _fail, _sec in per_shard[i]["suites"]:
+        for name, tests, _fail, skips, _sec in per_shard[i]["suites"]:
             if name in seen:
-                reasons.append("class %s ran in shards %d and %d (partition broken)" % (name, seen[name], i))
+                reasons.append("class %s ran in shards %d and %d (partition broken)" % (name, seen[name][0], i))
                 continue
-            seen[name] = i
+            seen[name] = (i, tests)
+            if skips:
+                skipped_classes[name] = skips
             if name not in expected:
                 reasons.append("class %s ran in shard %d but is not in the candidate universe" % (name, i))
             elif expected[name] != i:
@@ -250,11 +257,43 @@ def preflight(total, results_dir, map_path, expected_tests=None, expected_classe
     if expected_classes is not None and len(seen) != expected_classes:
         reasons.append("merged class count %d != expected %d" % (len(seen), expected_classes))
 
+    # 6. skips: a skipped test is a hole unless the baseline skips exactly that class too.
+    disallowed = sorted(c for c in skipped_classes if c not in set(allowed_skips))
+    if disallowed:
+        reasons.append("%d class(es) skipped tests (%s); a sharded run may only skip what the baseline "
+                       "skips" % (len(disallowed), disallowed[:5]))
+
+    # 7. independent inventory from app/src/test: every @Test class must run, exactly once.
+    inv = {}
+    if inventory_dir is not None:
+        inv, _where = inv_mod.inventory(inventory_dir)
+        if not inv:
+            reasons.append("inventory: no @Test classes found under %s/app/src/test (cannot prove coverage)"
+                           % inventory_dir)
+        else:
+            missing = sorted(set(inv) - set(seen))
+            if missing:
+                reasons.append("%d inventoried @Test class(es) produced no result, e.g. %s"
+                               % (len(missing), missing[:5]))
+            unknown = sorted(set(seen) - set(inv))
+            if unknown:
+                reasons.append("%d class(es) ran that are not in the source inventory (unreviewed coverage "
+                               "change), e.g. %s" % (len(unknown), unknown[:5]))
+            short = []
+            for fqcn, methods in inv.items():
+                if fqcn in seen and seen[fqcn][1] < len(methods):
+                    short.append((fqcn, len(methods), seen[fqcn][1]))
+            if short:
+                reasons.append("%d class(es) ran fewer test cases than they declare @Test methods, e.g. %s"
+                               % (len(short), ["%s declares %d ran %d" % s for s in short[:3]]))
+        diag.append("SHARD inventory=%d classes %d @Test methods (source scan)"
+                    % (len(inv), sum(len(v) for v in inv.values())))
+
     total_tests = sum(v["tests"] for v in per_shard.values())
     for i in sorted(per_shard):
-        diag.append("SHARD %d status=%s classes=%d tests=%d failures=%d time=%.1fs xmls=%d"
-                    % (i, statuses.get(i), counts[i], per_shard[i]["tests"], per_shard[i]["failures"],
-                       per_shard[i]["seconds"], len(per_shard[i]["xmls"])))
+        diag.append("SHARD %d status=%s classes=%d tests=%d skipped=%d failures=%d time=%.1fs xmls=%d"
+                    % (i, statuses.get(i), counts[i], per_shard[i]["tests"], per_shard[i]["skipped"],
+                       per_shard[i]["failures"], per_shard[i]["seconds"], len(per_shard[i]["xmls"])))
     diag.append("SHARD universe=%d classes sha256=%s" % (len(universe), uhash))
     diag.append("SHARD partition=%s (classes per shard)" % counts)
     diag.append("SHARD merged tests=%d classes=%d (map timings=%d, of which present=%d)"
@@ -262,7 +301,6 @@ def preflight(total, results_dir, map_path, expected_tests=None, expected_classe
     sizes = [counts, total_tests, len(universe), len(seen)]
     ok = not reasons
     return ok, reasons, diag, shard_dirs, sizes
-
 
 def merge_into(merged_dir, shard_dirs):
     """Replace merged_dir with exactly the shards' XMLs (and their render folders)."""
@@ -295,11 +333,13 @@ def _gate_via_cli(env, merged_dir, lint_report, xml_paths):
 
 def run(total, results_dir, map_path="tools/ci/shard-map.txt", lint_required=False, lint_outcome="",
         lint_report=None, privacy_outcome=None, min_full_tests=0, merged_dir=MERGED_DIR,
-        expected_tests=None, expected_classes=None, gate_fn=None, merged_glob=None):
+        expected_tests=None, expected_classes=None, gate_fn=None, merged_glob=None,
+        inventory_dir=".", allowed_skips=()):
     """Full verdict. Returns (ok, lines) with the 'GATE PASS|FAIL ...' line last."""
     gate_fn = gate_fn or _gate_via_cli
     ok, reasons, diag, shard_dirs, sizes = preflight(total, results_dir, map_path,
-                                                     expected_tests, expected_classes)
+                                                     expected_tests, expected_classes,
+                                                     inventory_dir, allowed_skips)
     if not ok:
         lines = diag + ["SHARD REASON %s" % r for r in reasons]
         lines.append("GATE FAIL shards=%d merged=0 (shard preflight failed)" % total)
@@ -363,11 +403,14 @@ def main(argv=None):
         min_full_tests = 0
     expected_tests = int(os.environ["SHARD_EXPECTED_TESTS"]) if os.environ.get("SHARD_EXPECTED_TESTS") else None
     expected_classes = int(os.environ["SHARD_EXPECTED_CLASSES"]) if os.environ.get("SHARD_EXPECTED_CLASSES") else None
+    allowed_skips = tuple(s.strip() for s in os.environ.get("SHARD_ALLOWED_SKIPS", "").split(",") if s.strip())
+    inventory_dir = os.environ.get("SHARD_INVENTORY_ROOT", ".")
 
     ok, lines = run(total=total, results_dir=results_dir, map_path=map_path,
                     lint_required=lint_required, lint_outcome=lint_outcome,
                     privacy_outcome=privacy_outcome, min_full_tests=min_full_tests,
-                    expected_tests=expected_tests, expected_classes=expected_classes)
+                    expected_tests=expected_tests, expected_classes=expected_classes,
+                    inventory_dir=inventory_dir, allowed_skips=allowed_skips)
     text = "\n".join(lines)
     print(text)
     with open("shard-result.txt", "w", encoding="utf-8") as fh:

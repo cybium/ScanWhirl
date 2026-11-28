@@ -129,7 +129,7 @@ blocks:
             - export SHARD_RESULTS_DIR=shards
             - export SHARD_MAP=tools/ci/shard-map.txt
             - export LINT_REQUIRED=true
-            - export MIN_FULL_TESTS=1800
+            - export MIN_FULL_TESTS=3800
             - export LINT_OUTCOME=$(cat lint-result/lint-status.txt 2>/dev/null || echo missing)
             - export PRIVACY_OUTCOME=$(cat privacy-result/privacy-status.txt 2>/dev/null || echo missing)
             - echo "lint=$LINT_OUTCOME privacy=$PRIVACY_OUTCOME"

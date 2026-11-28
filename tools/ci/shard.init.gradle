@@ -159,9 +159,13 @@ if (!totalTxt || !indexTxt) {
                 List<File> xmls = (xmlDir.listFiles() ?: new File[0]).findAll { it.name.startsWith("TEST-") && it.name.endsWith(".xml") }
                 Set<String> stray = new TreeSet<String>()
                 xmls.each { File xml ->
-                    def root = new groovy.xml.XmlSlurper().parse(xml)
-                    String suite = root.@name?.toString()?.split('\\$')[0]
-                    if (suite && !keep.contains(suite)) stray.add(suite)
+                    // First line of a Gradle JUnit XML: <testsuite name="com.x.Foo" tests="3" ...>
+                    String head = xml.withReader("UTF-8") { it.readLine() }
+                    def m = (head ?: "") =~ 'name="([^"]+)"'
+                    if (m.find()) {
+                        String suite = m.group(1).split('\\$')[0]
+                        if (!keep.contains(suite)) stray.add(suite)
+                    }
                 }
                 if (!stray.isEmpty()) {
                     throw new GradleException("shard: ${t.name} ran classes that belong to other shards: ${stray.take(5)} - shard filter not applied")
