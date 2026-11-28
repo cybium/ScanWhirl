@@ -720,6 +720,11 @@ def seed():
     adb("push", fixture, "/sdcard/Download/" + FIXTURE_PDF, timeout=40)
     adb_ok("shell", "am", "broadcast", "-a", "android.intent.action.MEDIA_SCANNER_SCAN_FILE",
            "-d", "file:///sdcard/Download/" + FIXTURE_PDF)
+    # The -PtestBuild APK exposes FixtureDocumentsProvider as "ScanWhirl test fixtures". Put the
+    # same PDF in its external files dir so the picker never depends on Recent-file indexing.
+    provider_dir = "/sdcard/Android/data/com.scanwhirl.app.test/files/m07_fixtures"
+    adb_ok("shell", "mkdir", "-p", provider_dir)
+    adb("push", fixture, provider_dir + "/" + FIXTURE_PDF, timeout=40)
     for index, accent in enumerate(((40, 120, 200), (200, 90, 60)), 1):
         photo = OUT / ("atlas-photo-%d.png" % index)
         write_fictional_png(photo, 640, 480, accent)
@@ -776,7 +781,20 @@ def import_fixture():
         tap({"text": "Continue"}, timeout=4)
     wait_for({"desc": "Show roots"}, timeout=15)
     capture("import", "picker-roots", ["Library", "Create", "Import PDF"])
-    # Bounded TAB-to-row first: the picker's own focus model beats guessing a list coordinate.
+    # Deterministic route: the test-harness provider lists the seeded PDF regardless of whether
+    # DocumentsUI indexed /sdcard/Download (the empty-Recent failure on 2.0 and API 24).
+    if tap({"text": "ScanWhirl test fixtures"}, timeout=4):
+        if tap({"text": FIXTURE_PDF}, timeout=6):
+            opened = (wait_for({"rid": "ux130_l4_select_pages"}, timeout=70) is not None
+                      or wait_for({"rid": "btnMore"}, timeout=8) is not None)
+            if opened:
+                capture("viewer", "imported-document", ["Library", "Create", "Import PDF", "Viewer"],
+                        "Fictional PDF opened from the test harness provider")
+                dismiss_sheet()
+                launch()
+                return True
+        back()
+    # Bounded TAB-to-row next: the picker's own focus model beats guessing a list coordinate.
     if pick_fixture_with_tab():
         opened = (wait_for({"rid": "ux130_l4_select_pages"}, timeout=70) is not None
                   or wait_for({"rid": "btnMore"}, timeout=8) is not None)
@@ -929,7 +947,7 @@ def walk_results():
 
 def set_numeric_field(rid, text):
     """Tap a field, select its old value, and type a replacement. Best effort on a real IME."""
-    if not tap({"rid": rid}, timeout=3):
+    if not tap_reachable({"rid": rid}, swipes=4):
         return False
     adb("shell", "input", "keyevent", "KEYCODE_CTRL_LEFT", "KEYCODE_A")
     type_text(text)
@@ -956,7 +974,7 @@ def walk_j2():
     def size():
         if not open_tool("Compress"):
             return "Compress tile unavailable"
-        if not tap({"text": "Aim for a size"}, timeout=8):
+        if not tap_reachable({"text": "Aim for a size"}, swipes=4):
             capture("j2", "size-aim-missing", ["Tools", "Compress"],
                     "The Aim for a size choice was not shown")
             return "size aim unavailable"
@@ -971,7 +989,7 @@ def walk_j2():
         capture("j2", "size-invalid-blocks", ["Tools", "Compress", "Aim for a size", "Invalid"],
                 "Invalid number: one inline error and no run")
         # Fix it with the 1 MB decimal target chip and show the unit toggle.
-        if not tap({"text": "1 MB"}, timeout=4):
+        if not tap_reachable({"text": "1 MB"}, swipes=4):
             return "1 MB target chip unavailable"
         capture("j2", "size-custom", ["Tools", "Compress", "Aim for a size", "1 MB"],
                 "A valid decimal target with KB/MB choice")
@@ -982,8 +1000,10 @@ def walk_j2():
     def met():
         if not open_tool("Compress"):
             return "Compress tile unavailable"
-        if not tap({"text": "Aim for a size"}, timeout=8):
+        if not tap_reachable({"text": "Aim for a size"}, swipes=4):
             return "size aim unavailable"
+        if not tap_reachable({"text": "1 MB"}, swipes=4):
+            return "1 MB target unavailable"
         if not tap({"rid": "toolSetupRun"}, timeout=6):
             return "Compress action unavailable"
         prog = wait_for({"regex": r"Page \d+ of \d+|Compressing \d+ pages"}, timeout=25)
@@ -1010,7 +1030,7 @@ def walk_j2():
     def missed():
         if not open_tool("Compress"):
             return "Compress tile unavailable"
-        if not tap({"text": "Aim for a size"}, timeout=8):
+        if not tap_reachable({"text": "Aim for a size"}, swipes=4):
             return "size aim unavailable"
         # A 1 KB cap cannot be met without shredding the text: the engine stops and
         # reports the closest achieved size instead of claiming success.
