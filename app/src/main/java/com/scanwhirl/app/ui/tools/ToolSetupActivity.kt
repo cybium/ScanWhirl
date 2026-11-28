@@ -1078,7 +1078,10 @@ class ToolSetupActivity : BaseActivity() {
         )
         // At 2.0 four chips in one row clip the last target ("2…"). Stack them full-width
         // instead; the normal size keeps the compact one-row choice.
-        val stackTargets = resources.configuration.fontScale > 1.15f
+        // At 2.0, and at 320 dp even at 1.0, four chips in one row clip the last target.
+        // Stack them full-width; 360 dp at 1.0 keeps the compact one-row choice.
+        val stackTargets = resources.configuration.fontScale > 1.15f ||
+            resources.configuration.screenWidthDp < 360
         val chips = LinearLayout(this).apply {
             orientation = if (stackTargets) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
         }

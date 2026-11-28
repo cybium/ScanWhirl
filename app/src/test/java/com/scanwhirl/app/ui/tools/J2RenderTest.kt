@@ -11,6 +11,7 @@ import android.os.Looper
 import android.view.View
 import android.view.ViewGroup
 import android.widget.EditText
+import android.widget.ScrollView
 import android.widget.TextView
 import androidx.core.content.ContextCompat
 import androidx.core.view.isVisible
@@ -200,6 +201,9 @@ class J2RenderTest {
             idle()
             assertTrue("custom error: one inline error",
                 activity.findViewById<View>(R.id.toolSetupError).isShown)
+            // At 320 dp the chips push the field below the fold; show the field and its error.
+            activity.findViewById<ScrollView>(R.id.toolSetupScroll)?.fullScroll(View.FOCUS_DOWN)
+            idle()
             render(leg, "size-custom-error", activity, activity.findViewById(R.id.toolSetupRun))
         }
     }
