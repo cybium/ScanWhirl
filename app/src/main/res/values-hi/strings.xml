@@ -596,7 +596,7 @@
     <string name="ocr_retry">फिर कोशिश करें</string>
     <string name="ocr_page_label_unread">पन्ना %1$d · नहीं पढ़ा गया</string>
     <string name="ocr_page_not_read">नहीं पढ़ा गया</string>
-    <string name="ocr_page_not_read_hint">इस पन्ने का लिखा हुआ यहाँ लिखें।</string>
+    <string name="ocr_page_not_read_hint">लिखा हुआ बदलें दबाएँ, फिर इस पन्ने का लिखा हुआ यहाँ लिखें।</string>
     <plurals name="ocr_retry_read">
         <item quantity="one">%1$d और पन्ने पर लिखा हुआ पढ़ा गया</item>
         <item quantity="other">%1$d और पन्नों पर लिखा हुआ पढ़ा गया</item>

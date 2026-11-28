@@ -69,6 +69,8 @@ class PageGridView @JvmOverloads constructor(
     var onMoveSelected: (() -> Unit)? = null
     var onRotate: ((Int) -> Unit)? = null
     var onDelete: ((Int) -> Unit)? = null
+    /** True while a page is lifted: the host hides the dock so the preview is never clipped. */
+    var onDragActive: ((Boolean) -> Unit)? = null
     var provenanceFor: (File, Int) -> Int? = { _, _ -> null }
     var identityFor: (File) -> String = { it.path }
     internal var hapticProbe: ((Int) -> Unit)? = null
@@ -246,10 +248,9 @@ class PageGridView @JvmOverloads constructor(
         val moving = if (selected.isEmpty()) listOf(anchor) else selected.map { before[it] }
         val bitmap = Bitmap.createBitmap(cell.width, cell.height, Bitmap.Config.ARGB_8888)
         cell.draw(Canvas(bitmap))
-        // S3 acceptance: the 108% preview used the window overlay, so dragging from the
-        // lower row covered the Save copy dock. The grid is its own host: the preview is
-        // clipped to the grid and can never paint over the primary action.
-        val host: ViewGroup = this
+        // The window overlay keeps the 108 % preview whole; the host hides the dock for the
+        // duration of the lift so the preview never covers (or is clipped by) the primary.
+        val host = (rootView as? ViewGroup) ?: this
         val preview = FrameLayout(context).apply {
             clipChildren = false
             importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
@@ -305,6 +306,7 @@ class PageGridView @JvmOverloads constructor(
         }
         pulse(if (Build.VERSION.SDK_INT >= 34) HapticFeedbackConstants.DRAG_START
             else HapticFeedbackConstants.LONG_PRESS)
+        onDragActive?.invoke(true)
         parent?.requestDisallowInterceptTouchEvent(true)
         stopScroll()
         lastFrame = SystemClock.uptimeMillis()
@@ -394,6 +396,7 @@ class PageGridView @JvmOverloads constructor(
                 settlingPages = emptyList()
                 settleCleanup = null
                 hideMovingCells()
+                onDragActive?.invoke(false)
             }
         }
         settleCleanup = { done() }

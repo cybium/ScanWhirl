@@ -327,6 +327,27 @@ internal class DraftStore(filesDir: File) {
         if (doc.isLocked || doc.isVaulted) throw IOException("Protected document")
     }
 
+    /** Marks a published-but-kept draft so a fresh Organize entry can discard it. */
+    fun markPublished(id: String): Boolean = synchronized(LOCK) {
+        val dir = folder(id)
+        if (!dir.isDirectory) return@synchronized false
+        File(dir, PUBLISHED_FLAG).writeText("1")
+        true
+    }
+
+    fun isPublished(id: String): Boolean = File(folder(id), PUBLISHED_FLAG).isFile
+
+    /**
+     * The organizer keeps the just-saved arrangement as a valid draft so Result Adjust can
+     * return to the exact inputs. A *fresh* Organize entry (not Adjust) discards it, so the
+     * source document is shown in its saved state.
+     */
+    fun discardPublished(id: String): Boolean = synchronized(LOCK) {
+        if (!isPublished(id)) return@synchronized false
+        discard(id)
+        true
+    }
+
     /** Deletes one draft. The folder is renamed aside first, so recovery can finish it. */
     fun discard(id: String) {
         val dir = folder(id)
@@ -364,6 +385,7 @@ internal class DraftStore(filesDir: File) {
         private const val MANIFEST = "draft.txt"
         private const val HEADER = "scanwhirl-draft-v1"
         private const val DISCARD_PREFIX = ".discard-"
+        private const val PUBLISHED_FLAG = "published.flag"
         private val SAFE_ID = Regex("^[A-Za-z0-9_-]{1,64}$")
         private val SOURCE_NAME = Regex("^page_\\d{3}\\.jpg$")
         private val REPLICA_NAME = Regex("^r_\\d+\\.jpg$")

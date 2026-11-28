@@ -643,7 +643,11 @@ class OcrEditorActivity : BaseActivity() {
                 pageLabel(key)
             }
             val chip = Chip(this).apply {
-                text = if (compact) pageNumberOf(key).toString() else full
+                // A compact tab keeps a visible not-read marker ("1 !"), not only the
+                // contentDescription (acceptance round-2 S3).
+                text = if (compact) {
+                    pageNumberOf(key).toString() + if (key in unreadKeys) " !" else ""
+                } else full
                 contentDescription = full
                 tag = key
                 setCheckable(true)

@@ -100,8 +100,12 @@ class DocumentViewerActivity : BaseActivity(), HomeHost {
     private var draft: DraftStore.Draft? = null
     private val draftStore by lazy { DraftStore(filesDir) }
     private var organize = false
+    /** Result Adjust re-enters this workspace on the source doc with the kept arrangement. */
+    private var adjustEntry = false
+    private var discardPublishedOnLoad = false
     private var editBusy = false
     private var resultShown = false
+    private var dragDockWasVisible = true
     private var organizeName: String? = null
     private var undoButton: TextView? = null
 
@@ -319,6 +323,10 @@ class DocumentViewerActivity : BaseActivity(), HomeHost {
 
         docId = intent.getStringExtra(EXTRA_DOC_ID)
         organize = intent.getBooleanExtra(EXTRA_ORGANIZE, false)
+        // A fresh Organize entry on a source whose arrangement was already published discards
+        // the kept draft; Result Adjust (EXTRA_ADJUST) keeps it as the exact inputs.
+        adjustEntry = intent.getBooleanExtra(EXTRA_ADJUST, false)
+        discardPublishedOnLoad = organize && savedInstanceState == null && !adjustEntry
         organizeName = savedInstanceState?.getString("j5-name")
         // B2: a storage-permission answer may be re-delivered here after a rotation. The token
         // carries only the action kind and document id, never the document's bytes or text.
@@ -389,6 +397,16 @@ class DocumentViewerActivity : BaseActivity(), HomeHost {
             selected.contains(visiblePages.getOrNull(i)?.path)
         }
         binding.pageList.onDropped = { from, to -> reorderPages(from, to) }
+        // S3 (device/acceptance): the 108 % preview is never clipped and never covers Save
+        // copy — the dock is hidden for the duration of the lift and restored on drop/cancel.
+        binding.pageList.onDragActive = { active ->
+            if (active) {
+                dragDockWasVisible = binding.draftBar.isShown
+                if (organize) binding.draftBar.visibility = View.INVISIBLE
+            } else if (dragDockWasVisible && organize) {
+                binding.draftBar.visibility = View.VISIBLE
+            }
+        }
         if (organize) {
             binding.pageList.onOrderDropped = { order, moved -> commitOrganizedOrder(order, moved) }
         }
@@ -488,6 +506,7 @@ class DocumentViewerActivity : BaseActivity(), HomeHost {
         binding.btnEmptyAddPages.setOnClickListener { startInsertPages() }
         styleSelectionBars()
         reflowSelectionBarForLargeText()
+        reflowSelectionHeaderForLargeText()
         // PM-2.2c: the draft bar appears after the first edit; every action is explicit.
         styleDraftBar()
         binding.btnDraftDiscard.setOnClickListener { discardFlow() }
@@ -503,6 +522,11 @@ class DocumentViewerActivity : BaseActivity(), HomeHost {
 
         // First load (off the main thread). Opening a document writes no draft (G14).
         lifecycleScope.launch {
+            if (discardPublishedOnLoad) {
+                val id = docId
+                if (id != null) withContext(Dispatchers.IO) { draftStore.discardPublished(id) }
+                discardPublishedOnLoad = false
+            }
             if (!reloadDocument()) return@launch
             firstLoad = true
             showPendingDeleteUndo()
@@ -514,9 +538,59 @@ class DocumentViewerActivity : BaseActivity(), HomeHost {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        // Result Adjust resumes this exact workspace; the draft and its immutable pages remain.
+        handleIncomingIntent(intent)
+    }
+
+    /**
+     * Result Adjust re-enters this exact workspace on the SOURCE document. The arrangement the
+     * user just saved is kept as a valid, marked draft, so the organizer reloads it (exact
+     * inputs) and Save can publish another copy. A different document id resets the workspace
+     * instead of showing stale pages.
+     */
+    internal fun handleIncomingIntent(intent: Intent) {
+        setIntent(intent)
+        val incoming = intent.getStringExtra(EXTRA_DOC_ID)
+        val adjust = intent.getBooleanExtra(EXTRA_ADJUST, false)
+        if (incoming != null && incoming != docId) {
+            docId = incoming
+            resetWorkspace()
+            reloadWorkspace()
+            return
+        }
         resultShown = false
-        updateDraftBar()
+        when {
+            adjust -> {
+                adjustEntry = true
+                reloadWorkspace()
+            }
+            organize -> lifecycleScope.launch {
+                // A fresh Organize entry (not Adjust) drops a published arrangement.
+                withContext(Dispatchers.IO) { docId?.let { draftStore.discardPublished(it) } }
+                reloadWorkspace()
+            }
+            else -> updateDraftBar()
+        }
+    }
+
+    private fun resetWorkspace() {
+        binding.pageList.cancelDrag()
+        selected.clear()
+        selectMode = false
+        editBusy = false
+        pendingDeletes.clear()
+        pendingDeleteDeadline = 0L
+        clearPageDeleteBar()
+        organizeName = null
+    }
+
+    private fun reloadWorkspace() {
+        lifecycleScope.launch {
+            if (reloadDocument()) {
+                resultShown = false
+                updateSelectionUi()
+                updateDraftBar()
+            }
+        }
     }
 
     private fun action(label: Int, run: () -> Unit): TextView =
@@ -576,7 +650,7 @@ class DocumentViewerActivity : BaseActivity(), HomeHost {
             // S2 (acceptance): 32sp labels sat 4dp apart ("RotateMove") and the row was
             // left-packed. A weighted grid keeps an 8dp gap, fills the width and gives
             // every action its 48dp target; two columns hold whole words at 2.0.
-            fillActionGrid(bar, actions.filter { it.isVisible }, if (largeText) 2 else 3)
+            fillActionGrid(bar, actions.filter { it.isVisible }, 2)
         } else {
             val gap = dp(8f)
             actions.forEachIndexed { index, button ->
@@ -801,8 +875,9 @@ class DocumentViewerActivity : BaseActivity(), HomeHost {
             toolId = "organize_pages", docIds = listOf(copy.id), mime = "application/pdf",
             note = summary, sourceKept = true,
             facts = ResultSpec.Facts(copy.pdfFile.length(), pages = copy.pageFiles.size),
-            // The draft is published and discarded; Adjust reopens the saved copy itself.
-            adjustIntent = organizeIntent(this, copy.id)
+            // Adjust returns to this organizer on the SOURCE document; the saved arrangement
+            // is kept as a valid draft (exact inputs), so another save publishes another copy.
+            adjustIntent = organizeIntent(this, requireNotNull(docId), adjust = true)
         )))
     }
 
@@ -1245,6 +1320,34 @@ class DocumentViewerActivity : BaseActivity(), HomeHost {
                 topMargin = if (rowIndex == 0) 0 else gap
             })
         }
+    }
+
+    /**
+     * S3 (320 dp at 2.0): "1 selected" wrapped between the 48 dp close and Select all. At
+     * large type the count takes the top row and Select all gets its own full-width row.
+     */
+    private fun reflowSelectionHeaderForLargeText() {
+        if (resources.configuration.fontScale < 1.6f) return
+        if (resources.configuration.screenWidthDp > 360) return
+        val bar = binding.selectionTopBar
+        val close = binding.btnSelClose
+        val count = binding.selCount
+        val all = binding.btnSelAll
+        bar.removeAllViews()
+        bar.orientation = LinearLayout.VERTICAL
+        val top = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        top.addView(close, LinearLayout.LayoutParams(dp(48f), dp(48f)))
+        count.isSingleLine = true
+        count.maxLines = 1
+        top.addView(count, LinearLayout.LayoutParams(
+            0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = dp(8f) })
+        bar.addView(top, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        all.gravity = Gravity.CENTER
+        bar.addView(all, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(48f)))
     }
 
     /**
@@ -2547,13 +2650,13 @@ class DocumentViewerActivity : BaseActivity(), HomeHost {
                     lifecycleScope.launch {
                         try {
                             val copy = withContext(Dispatchers.IO) {
-                                // Device defect (29 Nov): the full-index "extract" path kept the
-                                // draft, so reopening Organize showed the old rotation as an
-                                // unsaved edit. Publish the whole draft and discard it
-                                // (indices = null: seal + discard), which also matches the
-                                // shared result's new-copy semantics. Adjust reopens the saved
-                                // copy — the exact input the person just saved.
-                                repo.saveDraftAsNew(id, name, null)
+                                // Keep the saved arrangement as a valid draft so Result Adjust can
+                                // return to the exact inputs on the SOURCE document; the draft is
+                                // marked published, and a fresh Organize entry discards it.
+                                val published = repo.saveDraftAsNew(id, name,
+                                    if (organize) pages.indices.toList() else null)
+                                if (organize) draftStore.markPublished(id)
+                                published
                             }
                             Toast.makeText(
                                 this@DocumentViewerActivity,
@@ -2746,6 +2849,7 @@ class DocumentViewerActivity : BaseActivity(), HomeHost {
         internal const val EXTRA_DOC_ID = "doc_id"
         private const val EXTRA_INSERT_PAGES = "insert_pages"
         private const val EXTRA_ORGANIZE = "organize"
+    private const val EXTRA_ADJUST = "adjust"
 
         /**
          * Test seam: proves which document each panel action is about to act on. Null in
@@ -2773,8 +2877,10 @@ class DocumentViewerActivity : BaseActivity(), HomeHost {
         fun intent(context: Context, docId: String): Intent =
             Intent(context, DocumentViewerActivity::class.java).putExtra(EXTRA_DOC_ID, docId)
 
-        fun organizeIntent(context: Context, docId: String): Intent =
-            intent(context, docId).putExtra(EXTRA_ORGANIZE, true)
+        fun organizeIntent(context: Context, docId: String, adjust: Boolean = false): Intent =
+            intent(context, docId)
+                .putExtra(EXTRA_ORGANIZE, true)
+                .putExtra(EXTRA_ADJUST, adjust)
 
         /** An import that just landed: Back offers Keep / Discard before anything is deleted. */
         fun intent(context: Context, docId: String, freshImport: Boolean): Intent =

@@ -129,7 +129,7 @@ class OcrEmptyStateTest {
                     View.MeasureSpec.makeMeasureSpec(dm.heightPixels, View.MeasureSpec.EXACTLY))
                 root.layout(0, 0, dm.widthPixels, dm.heightPixels)
                 val first = group.getChildAt(0) as TextView
-                assertEquals("compact tab shows the page number", "1", first.text.toString())
+                assertEquals("compact tab keeps the not-read marker", "1 !", first.text.toString())
                 assertEquals("the full label is still announced", "Page 1 · not read",
                     first.contentDescription.toString())
                 assertTrue("all three tabs share one row",

@@ -271,26 +271,82 @@ class J5OrganizeIntegrityTest {
         }
     }
 
-    @Test fun `saving publishes the copy and discards the draft so Organize reopens saved state`() {
+    @Test fun `save keeps a marked draft, a fresh entry clears it, and Adjust saves again`() {
         val id = DocFixtures.saved(repo, app, pages = 3, name = "Admission form")
         val before = actual(id)
         val original = repo.getDocument(id)!!.pdfFile.readBytes()
+        val stores = com.scanwhirl.app.store.DraftStore(app.filesDir)
+        ActivityScenario.launch<DocumentViewerActivity>(
+            DocumentViewerActivity.organizeIntent(app, id)
+        ).use { scenario ->
+            scenario.onActivity { a ->
+                waitFor { a.findViewById<TextView>(R.id.pageCount).text.isNotEmpty() }
+                val grid = a.findViewById<PageGridView>(R.id.pageList)
+                layoutGrid(grid)
+                assertTrue(grid.simulateDrag(2, 0))
+                waitFor { actual(id).first() == before[2] && a.findViewById<View>(R.id.btnDraftSave).isEnabled }
+                val saved = runBlocking { repo.saveDraftAsNew(id, "Admission form (organized)",
+                    listOf(0, 1, 2)) }
+                stores.markPublished(id)
+                assertEquals("the organized copy is the newest library document",
+                    saved.id, repo.listDocuments().first().id)
+                assertArrayEquals("the copy's first page is the moved page",
+                    before[2].readBytes(), saved.pageFiles[0].readBytes())
+                assertNotNull("the saved arrangement stays as the exact inputs",
+                    runBlocking { repo.draftOf(id) })
+                assertTrue("the kept draft is marked published", stores.isPublished(id))
+                assertEquals("the kept order is the saved order",
+                    before[2], actual(id).first())
+            }
+            // Result Adjust re-enters this workspace on the SOURCE with the kept arrangement.
+            scenario.onActivity { a -> a.handleIncomingIntent(
+                DocumentViewerActivity.organizeIntent(app, id, adjust = true)) }
+            var saveEnabled = false
+            waitFor {
+                scenario.onActivity { a ->
+                    saveEnabled = a.findViewById<View>(R.id.btnDraftSave).isEnabled
+                }
+                saveEnabled
+            }
+            scenario.onActivity { a ->
+                val grid = a.findViewById<PageGridView>(R.id.pageList)
+                layoutGrid(grid)
+                assertEquals("Adjust shows the saved order", before[2], grid.pageOrder().first())
+                // Saving again publishes another copy from the same source draft (no DraftStale).
+                a.findViewById<View>(R.id.btnDraftSave).performClick()
+                shadowOf(Looper.getMainLooper()).idle()
+                val sheet = org.robolectric.shadows.ShadowDialog.getLatestDialog()
+                assertNotNull("the name sheet opens", sheet)
+                sheet.findViewById<View>(R.id.swSheetPrimary).performClick()
+            }
+            waitFor { repo.listDocuments().count { it.name.contains("organized") } == 2 }
+            assertTrue("the saved arrangement is still marked", stores.isPublished(id))
+            stores.discardPublished(id)
+            assertNull("a fresh Organize entry drops the published arrangement",
+                runBlocking { repo.draftOf(id) })
+            assertArrayEquals("the original is untouched", original,
+                repo.getDocument(id)!!.pdfFile.readBytes())
+        }
+    }
+
+    @Test fun `a vaulted document with a residual draft cannot publish or extract`() {
+        val id = DocFixtures.saved(repo, app, pages = 3, name = "Vault draft")
+        val before = actual(id)
         open(id) { _, grid ->
             assertTrue(grid.simulateDrag(2, 0))
             waitFor { actual(id).first() == before[2] }
-            val copy = runBlocking { repo.saveDraftAsNew(id, "Admission form (organized)", null) }
-            assertEquals("the organized copy is the newest library document",
-                copy.id, repo.listDocuments().first().id)
-            assertEquals(3, copy.pageFiles.size)
-            assertArrayEquals("the copy's first page is the moved page",
-                before[2].readBytes(), copy.pageFiles[0].readBytes())
-            assertNull("the published draft is discarded (no stale organizer state)",
-                runBlocking { repo.draftOf(id) })
-            // Adjust reopens the saved copy, not a stale draft under the original.
-            val adjust = DocumentViewerActivity.organizeIntent(app, copy.id)
-            assertEquals(copy.id, adjust.getStringExtra(DocumentViewerActivity.EXTRA_DOC_ID))
-            assertArrayEquals("the original is untouched", original,
-                repo.getDocument(id)!!.pdfFile.readBytes())
+            assertEquals(1, repo.listDocuments(includeVaulted = true).size)
+            repo.setVaulted(id, true)
+            var failed = false
+            try {
+                runBlocking { repo.saveDraftAsNew(id, "leak", listOf(0, 1, 2)) }
+            } catch (e: Exception) {
+                failed = true
+            }
+            assertTrue("a vaulted document must not publish from a residual draft", failed)
+            assertEquals("nothing new in the library", 1,
+                repo.listDocuments(includeVaulted = true).size)
+            assertEquals("the vaulted document stays vaulted", true, repo.getDocument(id)!!.isVaulted)
         }
     }
 
@@ -303,6 +359,25 @@ class J5OrganizeIntegrityTest {
                 base, grid.revisionForTest(pages.reversed()))
             assertEquals("a single move keeps the same revision",
                 base, grid.revisionForTest(listOf(pages[1], pages[0], pages[2])))
+        }
+    }
+
+    @Test fun `lifting a page hides the dock so the preview is never clipped`() {
+        val id = DocFixtures.saved(repo, app, pages = 3)
+        open(id) { activity, grid ->
+            layoutGrid(grid)
+            assertTrue(grid.simulateDrag(2, 0))
+            waitFor { !grid.isSettlingForTest() &&
+                activity.findViewById<View>(R.id.btnDraftSave).isEnabled &&
+                activity.findViewById<View>(R.id.draftBar).visibility == View.VISIBLE }
+            assertEquals("the dock is shown before a lift", View.VISIBLE,
+                activity.findViewById<View>(R.id.draftBar).visibility)
+            assertTrue(grid.startDragAt(1))
+            assertEquals("the dock hides for the lift (no clipping, no cover)", View.INVISIBLE,
+                activity.findViewById<View>(R.id.draftBar).visibility)
+            grid.cancelDrag()
+            assertEquals("the dock returns after cancel", View.VISIBLE,
+                activity.findViewById<View>(R.id.draftBar).visibility)
         }
     }
 

@@ -642,7 +642,7 @@
     <string name="ocr_retry">Try again</string>
     <string name="ocr_page_label_unread">Page %1$d · not read</string>
     <string name="ocr_page_not_read">Not read</string>
-    <string name="ocr_page_not_read_hint">Type the text for this page.</string>
+    <string name="ocr_page_not_read_hint">Tap Edit text, then type the text for this page.</string>
     <plurals name="ocr_retry_read">
         <item quantity="one">Text read on %1$d more page</item>
         <item quantity="other">Text read on %1$d more pages</item>

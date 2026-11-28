@@ -81,6 +81,15 @@ class J5ReflowTest {
                 }
 
                 assertSelectionBarGaps(a, dm.density)
+                if (a.resources.configuration.screenWidthDp <= 320) {
+                    val bar = a.findViewById<LinearLayout>(R.id.selectionActionBar)
+                    assertEquals("320dp uses two even action rows (no orphaned More)",
+                        2, bar.childCount)
+                }
+                if (font >= 2f && a.resources.configuration.screenWidthDp <= 320) {
+                    val count = a.findViewById<TextView>(R.id.selCount)
+                    assertTrue("the selection count stays on one line", count.lineCount <= 1)
+                }
             }
         }
     }
