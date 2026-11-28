@@ -1,1 +1,1 @@
-com.scanwhirl.app.VaultPickerStaleResultTest,com.scanwhirl.app.FixCopyTest,com.scanwhirl.app.FixVault2FinalTest,com.scanwhirl.app.FixVault2ReworkTest,com.scanwhirl.app.FixVault2Test,com.scanwhirl.app.ui.vault.VaultActivityTest,com.scanwhirl.app.ux130.l5.L5VaultTrustTest
+com.scanwhirl.app.VaultPickerStaleResultTest
