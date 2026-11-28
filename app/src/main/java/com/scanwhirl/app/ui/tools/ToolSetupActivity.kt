@@ -1063,7 +1063,12 @@ class ToolSetupActivity : BaseActivity() {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
             ).apply { bottomMargin = SwStyle.dp(this@ToolSetupActivity, 6f) }
         )
-        val chips = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        // At 2.0 four chips in one row clip the last target ("2…"). Stack them full-width
+        // instead; the normal size keeps the compact one-row choice.
+        val stackTargets = resources.configuration.fontScale > 1.15f
+        val chips = LinearLayout(this).apply {
+            orientation = if (stackTargets) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
+        }
         CompressionPresentation.j2TargetBytes.forEachIndexed { index, bytes ->
             val label = getString(CompressionPresentation.j2TargetLabel(index))
             // The four ids stay the judged quick-chip ids; their labels and values are the
@@ -1080,9 +1085,15 @@ class ToolSetupActivity : BaseActivity() {
                 setOnClickListener { selectJ2Target(index, bytes) }
             }
             compressTargetChips += chip
-            chips.addView(chip, LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, SwStyle.dp(this@ToolSetupActivity, 48f)
-            ).apply { marginEnd = SwStyle.dp(this@ToolSetupActivity, 6f) })
+            chips.addView(chip, if (stackTargets) {
+                LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, SwStyle.dp(this@ToolSetupActivity, 48f)
+                ).apply { bottomMargin = SwStyle.dp(this@ToolSetupActivity, 6f) }
+            } else {
+                LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, SwStyle.dp(this@ToolSetupActivity, 48f)
+                ).apply { marginEnd = SwStyle.dp(this@ToolSetupActivity, 6f) }
+            })
         }
         block.addView(chips, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
@@ -1101,7 +1112,7 @@ class ToolSetupActivity : BaseActivity() {
         // The numeric field keeps the FULL row width so its hint fits at 320/360 dp;
         // the unit choice is a separate labelled row directly beneath it.
         val field = field(
-            R.string.tools_pick_custom_size, R.id.toolSetupTarget, targetText,
+            R.string.ux130_l3_compress_custom_hint, R.id.toolSetupTarget, targetText,
             inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL
         ) { text ->
             targetText = text

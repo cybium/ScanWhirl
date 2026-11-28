@@ -488,13 +488,13 @@ class ToolSetupPickerUiTest {
 
     @Test(timeout = 60_000)
     fun `the custom size hint fits its field at 360 dp in English`() {
-        assertHintFits(R.string.tools_pick_custom_size)
+        assertHintFits(R.string.ux130_l3_compress_custom_hint)
     }
 
     @Test(timeout = 60_000)
     @Config(qualifiers = "hi-w360dp-h640dp-xhdpi")
     fun `the custom size hint fits its field at 360 dp in Hindi`() {
-        assertHintFits(R.string.tools_pick_custom_size)
+        assertHintFits(R.string.ux130_l3_compress_custom_hint)
     }
 
     private fun assertHintFits(hintRes: Int) {
@@ -512,6 +512,11 @@ class ToolSetupPickerUiTest {
                 layoutScreen(activity)
                 val field = requireNotNull(activity.findViewById<EditText>(R.id.toolSetupTarget))
                 val hint = requireNotNull(field.hint).toString()
+                assertEquals(
+                    "the field shows the J2 example hint",
+                    app.getString(hintRes),
+                    hint
+                )
                 val need = field.paint.measureText(hint)
                 val available = field.width - field.totalPaddingLeft - field.totalPaddingRight
                 assertTrue(
