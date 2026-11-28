@@ -3,7 +3,6 @@ import com.scanwhirl.app.util.ResetDialogShadowsRule
 import org.junit.Rule
 
 import android.app.Application
-import android.os.Looper
 import android.view.View
 import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.TextView
@@ -18,6 +17,7 @@ import com.scanwhirl.app.store.vault.VaultStore
 import com.scanwhirl.app.ui.kit.SwStyle
 import com.scanwhirl.app.ui.vault.VaultActivity
 import com.scanwhirl.app.ui.vault.VaultCard
+import com.scanwhirl.app.util.VaultWorkIdle
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -27,7 +27,6 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
-import org.robolectric.Shadows.shadowOf
 import org.robolectric.android.controller.ActivityController
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
@@ -49,6 +48,7 @@ class L5VaultTrustTest {
     @Before
     fun setUp() {
         VaultSession.close()
+        VaultWorkIdle.install()
         app = ApplicationProvider.getApplicationContext()
         store = VaultStore(app, ScanRepository(app), FakeVaultKeys(), VaultPasscodeGate(clock = { 0L }), 2_000)
         VaultActivity.storeOverride = store
@@ -66,12 +66,13 @@ class L5VaultTrustTest {
         VaultActivity.storeOverride = null
         VaultActivity.biometricStatusOverride = null
         VaultActivity.fingerprintStarter = null
+        VaultWorkIdle.reset()
         VaultSession.close()
         File(app.filesDir, "vault2").deleteRecursively()
         app.getSharedPreferences("scanwhirl_prefs", 0).edit().clear().commit()
     }
 
-    private fun idle() = shadowOf(Looper.getMainLooper()).idle()
+    private fun idle() = VaultWorkIdle.drain()
 
     private fun launch(): VaultActivity {
         controller = Robolectric.buildActivity(VaultActivity::class.java).setup()
@@ -86,8 +87,7 @@ class L5VaultTrustTest {
         setup.findViewById<TextView>(R.id.vaultPasscodeInput)!!.text = "246810"
         setup.findViewById<TextView>(R.id.vaultPasscodeConfirm)!!.text = "246810"
         setup.findViewById<View>(R.id.swSheetPrimary)!!.performClick()
-        val deadline = System.currentTimeMillis() + 5_000
-        while (setup.isShowing && System.currentTimeMillis() < deadline) { idle(); Thread.sleep(10) }
+        // The setup derivation and its Main continuation are queued on the test dispatcher.
         idle()
         return sheet()
     }

@@ -14,7 +14,6 @@ import android.content.Intent
 import android.database.Cursor
 import android.net.Uri
 import android.os.Bundle
-import android.os.Looper
 import android.view.View
 import android.widget.EditText
 import android.widget.TextView
@@ -26,6 +25,7 @@ import com.scanwhirl.app.store.vault.VaultPasscodeGate
 import com.scanwhirl.app.store.vault.VaultSession
 import com.scanwhirl.app.store.vault.VaultStore
 import com.scanwhirl.app.ui.vault.VaultActivity
+import com.scanwhirl.app.util.VaultWorkIdle
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -73,6 +73,7 @@ class FixCopyTest {
     @Before
     fun setUp() {
         VaultSession.close()
+        VaultWorkIdle.install()
         app = ApplicationProvider.getApplicationContext()
         repo = ScanRepository(app)
         store = VaultStore(
@@ -97,25 +98,16 @@ class FixCopyTest {
         VaultActivity.storeOverride = null
         VaultActivity.biometricStatusOverride = null
         VaultActivity.fingerprintStarter = null
+        VaultWorkIdle.reset()
         VaultSession.close()
         File(app.filesDir, "vault2").deleteRecursively()
         app.getSharedPreferences("scanwhirl_prefs", 0).edit().clear().commit()
     }
 
-    private fun idle() = shadowOf(Looper.getMainLooper()).idle()
+    private fun idle() = VaultWorkIdle.drain()
 
-    private fun await(condition: () -> Boolean): Boolean {
-        val deadline = System.nanoTime() + 5_000_000_000L
-        while (true) {
-            idle()
-            if (condition()) return true
-            if (System.nanoTime() >= deadline) {
-                idle()
-                return condition()
-            }
-            Thread.sleep(10)
-        }
-    }
+    /** Setup/unlock/commit work is queued on the Vault's test dispatcher: drain it, then look. */
+    private fun await(condition: () -> Boolean): Boolean = VaultWorkIdle.await(condition)
 
     @Suppress("UNCHECKED_CAST")
     private fun <T : View> View.need(id: Int): T = findViewById<View>(id) as T
