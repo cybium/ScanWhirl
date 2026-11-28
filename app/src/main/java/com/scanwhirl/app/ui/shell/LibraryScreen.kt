@@ -1159,7 +1159,9 @@ class LibraryScreen(
         val scroll = HorizontalScrollView(context).apply { isHorizontalScrollBarEnabled = false }
         // V017/D5: at 200 % five chips cannot fit a 320 dp row. Wrap two per row so no
         // label is cut and the More chip is always on screen.
-        val wrapChips = largeFont()
+        // S3: a 320-399 dp phone cannot fit them at 100 % either, and an off-screen More chip
+        // hides Rename/Move to Trash behind a horizontal scroll nobody scrolls. Wrap there too.
+        val wrapChips = largeFont() || resources.configuration.screenWidthDp < 400
         // A wider 2.0 phone fits three chips in a row; a 320 dp phone still takes two.
         val chipsPerRow = if (resources.configuration.screenWidthDp >= 380) 3 else 2
         val chipRows = if (wrapChips) List((5 + chipsPerRow - 1) / chipsPerRow) {
