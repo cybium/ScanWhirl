@@ -320,14 +320,17 @@ object RenderMatrix {
             if (impl != null) targets += impl
         }
         for (target in targets) {
-            val field = target.javaClass.declaredFields.firstOrNull {
-                it.name.contains("ColorStateListCache", ignoreCase = true)
-            } ?: continue
-            field.isAccessible = true
-            val cache = field.get(target) ?: continue
-            // The concrete caches are hidden types (LongSparseLongArray etc.); all of them
-            // expose clear().
-            runCatching { cache.javaClass.getMethod("clear").invoke(cache) }
+            val caches = target.javaClass.declaredFields.filter {
+                it.name.contains("color", ignoreCase = true) &&
+                    it.name.endsWith("Cache", ignoreCase = true)
+            }
+            for (field in caches) {
+                field.isAccessible = true
+                val cache = field.get(target) ?: continue
+                // The concrete caches are hidden types (LongSparseLongArray etc.); all of
+                // them expose clear().
+                runCatching { cache.javaClass.getMethod("clear").invoke(cache) }
+            }
         }
     }
 
