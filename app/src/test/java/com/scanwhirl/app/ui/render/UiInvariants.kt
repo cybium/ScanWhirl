@@ -391,7 +391,9 @@ object UiInvariants {
         val rect = rectIn(root, view)
         var p: View? = view.parent as? View
         while (p != null) {
-            rect.intersect(rectIn(root, p))
+            // An ancestor that lets children draw outside its bounds (the lifted Scan disc at
+            // 200 %) does not clip; a ScrollView (default) does.
+            if (p.clipChildren) rect.intersect(rectIn(root, p))
             if (p === root) break
             p = p.parent as? View
         }
@@ -435,6 +437,7 @@ object UiInvariants {
     }
 
     private fun Double.round1(): String = String.format(java.util.Locale.US, "%.1f", this)
+    private fun Float.round1(): String = String.format(java.util.Locale.US, "%.1f", this)
     private fun Double.round2(): String = String.format(java.util.Locale.US, "%.2f", this)
     private fun Float.round2(): String = String.format(java.util.Locale.US, "%.2f", this)
     private fun hex(c: Int): String = String.format(java.util.Locale.US, "#%08X", c)
