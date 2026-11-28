@@ -152,7 +152,7 @@ class FixVault2ReworkTest {
      */
     private fun saveRecoveryFileOnPoolThread(recovery: BottomSheetDialog) {
         saveRecoveryFileForTest(controller!!.get(), recovery, settle = {
-            await { recovery.findViewById<View>(R.id.swSheetPrimary).isEnabled }
+            await { recovery.findViewById<View>(R.id.swSheetPrimary)!!.isEnabled }
         })
     }
 
