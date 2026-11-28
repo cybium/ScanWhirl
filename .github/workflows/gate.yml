@@ -93,7 +93,6 @@ jobs:
             shard-status.txt
             shard-classes.txt
             tests.log
-            tests-attempt1.log
             app/build/test-results/testDebugUnitTest/*.xml
             app/build/test-results/testDebugUnitTest/**/renders/**
             app/build/test-results/testDebugUnitTest/**/*-renders/**
@@ -222,7 +221,6 @@ jobs:
         run: |
           python3 tools/ci/test_gate_verdict.py
           python3 tools/ci/test_shard_verdict.py
-          python3 tools/ci/test_retry_decision.py
           python3 tools/ci/test_gate_overlay.py
 
       - name: Summary
@@ -275,6 +273,10 @@ jobs:
         # is accepted. This is enforced here, independently of tools/gate.ps1.
         run: |
           set -e
+          # A snapshot built by an old lane-local tools/gate.ps1 lacks the shard tooling. That is a
+          # hard FAIL (never a green): builders must always run the INTEGRATION copy of gate.ps1.
+          [ -f tools/ci/shard.init.gradle ] && [ -f tools/ci/shard_verdict.py ] || {
+            echo "snapshot missing shard tools: run the integration gate.ps1 (ScanWhirl-HQ/current), not a lane copy"; exit 1; }
           [ -f gate-result.txt ] && [ -f shard-result.txt ] || { echo "no verdict files"; exit 1; }
           [ "$(grep -cE '^(GATE|TARGETED) (PASS|FAIL) ' gate-result.txt)" = "1" ] || { echo "verdict lines: expected exactly 1"; exit 1; }
           [ "$(tail -n1 gate-result.txt)" = "$(tail -n1 shard-result.txt)" ] || { echo "gate-result/shard-result disagree"; exit 1; }
@@ -283,8 +285,8 @@ jobs:
           case "$GITHUB_REF" in
             *-t)
               case "$LINE" in
-                "TARGETED PASS "*|"GATE PASS "*) echo "targeted pass (not a gate)";;
-                *) echo "fail"; exit 1;;
+                "TARGETED PASS "*) echo "targeted pass (not a gate)";;
+                *) echo "fail: a -t ref must print TARGETED PASS"; exit 1;;
               esac
               ;;
             *)

@@ -63,7 +63,7 @@ def read_lint(report_path):
 
 
 def test_verdict(tests_outcome, lint_required, lint_outcome, xml_paths, lint_report, filtered, min_full_tests,
-                 targeted_ref=True):
+                 targeted_ref=False):
     """Return (ok, lines). lines[-1] is the verdict line.
 
     Unfiltered runs end with "GATE PASS|FAIL ..."; a filtered run (.ci/test-filter.txt, gate.ps1

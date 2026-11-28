@@ -46,6 +46,7 @@ def inproc_gate(env, merged_dir, lint_report, xml_paths):
         lint_report=lint_report,
         filtered=env.get("SHARD_FILTERED") == "1",
         min_full_tests=0,
+        targeted_ref=env.get("SHARD_FILTERED") == "1",
     )
     return ok, lines
 
@@ -425,6 +426,45 @@ class TestShardVerdict(Base):
                                  gate_ref="refs/heads/ci/rollout-shard-t")
         self.assertTrue(ok, lines)
         self.assertTrue(lines[-1].startswith("TARGETED PASS"), lines[-1])
+
+    def test_main_binds_ref_and_fails_on_a_filter_on_a_full_ref(self):
+        # main() reads SHARD_FILTERED/GATE_REF itself: a filter file on a full ref must be GATE FAIL
+        import contextlib
+        import io
+        import os
+        import shutil as sh
+        cwd = os.getcwd()
+        tmp = os.path.join(self.root, "main-case")
+        os.makedirs(tmp)
+        sh.copytree(self.results, os.path.join(tmp, "shards"))
+        sh.copy2(self.map_path, os.path.join(tmp, "shard-map.txt"))
+        sh.copytree(self.src, os.path.join(tmp, "src"))
+        os.makedirs(os.path.join(tmp, ".ci"))
+        with open(os.path.join(tmp, ".ci", "test-filter.txt"), "w") as fh:
+            fh.write("com.x.ATest\n")
+        saved = {k: os.environ.get(k) for k in
+                 ("SHARD_TOTAL", "SHARD_RESULTS_DIR", "SHARD_MAP", "GATE_REF", "SHARD_FILTERED",
+                  "SHARD_INVENTORY_ROOT", "PRIVACY_OUTCOME", "MIN_FULL_TESTS", "LINT_REQUIRED")}
+        os.environ.update({"SHARD_TOTAL": str(TOTAL), "SHARD_RESULTS_DIR": "shards",
+                           "SHARD_MAP": "shard-map.txt", "GATE_REF": "refs/heads/ci/rollout-shard",
+                           "SHARD_FILTERED": "0", "SHARD_INVENTORY_ROOT": "src",
+                           "PRIVACY_OUTCOME": "success", "MIN_FULL_TESTS": "3800",
+                           "LINT_REQUIRED": "false"})
+        try:
+            os.chdir(tmp)
+            with contextlib.redirect_stdout(io.StringIO()):
+                code = sv.main([])
+            self.assertEqual(code, 1)
+            txt = open("gate-result.txt", encoding="utf-8").read()
+            self.assertIn("filtered run on a full-gate branch", txt)
+            self.assertFalse(any(l.startswith("TARGETED PASS") for l in txt.splitlines()))
+        finally:
+            os.chdir(cwd)
+            for k, v in saved.items():
+                if v is None:
+                    os.environ.pop(k, None)
+                else:
+                    os.environ[k] = v
 
     def test_total_below_two(self):
         ok, lines = self.verdict(total=1)

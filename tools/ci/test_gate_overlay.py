@@ -87,7 +87,6 @@ def referenced_paths():
     req.add("tools/ci/shard.init.gradle")
     req.add("tools/ci/shard-map.txt")
     req.add("tools/ci/gate_verdict.py")
-    req.add("tools/ci/retry_decision.py")
     return sorted(r for r in req if r.startswith("tools/"))
 
 
@@ -168,13 +167,18 @@ def main(argv=None):
         if still_missing:
             problems.append("old lane still missing after the overlay: %s" % still_missing)
 
-        for suite in ("tools.ci.test_gate_verdict", "tools.ci.test_shard_verdict",
-                      "tools.ci.test_retry_decision"):
+        for suite in ("tools.ci.test_gate_verdict", "tools.ci.test_shard_verdict"):
             proc = subprocess.run([sys.executable, "-W", "ignore", "-m", "unittest", suite],
                                   cwd=tmp, capture_output=True, text=True)
             if proc.returncode != 0:
                 problems.append("%s fails from the overlaid snapshot:\n%s"
                                 % (suite, (proc.stderr or proc.stdout)[-1500:]))
+
+        # negative case for the unsupported path: a snapshot built by the lane's OLD gate.ps1 (no
+        # self-overlay) is incomplete, i.e. it goes RED, never green
+        if not old_missing:
+            problems.append("negative case missing: the old-runner snapshot should lack shard tools")
+        print("old-runner snapshot would be RED: %d shard tool(s) missing" % len(old_missing))
 
         print("overlay entries: %d" % len(overlay))
         print("referenced files: %d" % len(refs))

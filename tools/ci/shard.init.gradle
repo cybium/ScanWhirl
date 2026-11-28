@@ -114,6 +114,24 @@ if (!totalTxt || !indexTxt) {
     }
 
     gradle.allprojects { proj ->
+        // Dependency resolution as its own task, so a Maven 429 is retried (by run_shard_tests.sh)
+        // before any test runs; a retry there can never mask a test outcome. It resolves the same
+        // configuration the Test task uses, including Android's artifact transforms (the
+        // Robolectric nativeruntime jar), so the test task itself then resolves from the cache.
+        if (proj.name == "app") {
+            proj.tasks.register("ciResolveTestDeps") { t ->
+                t.group = "ci"
+                t.description = "Resolve :app's unit-test runtime classpath (download only, no tests)"
+                t.doLast {
+                    def cfg = proj.configurations.findByName("debugUnitTestRuntimeClasspath")
+                    if (cfg == null) {
+                        throw new GradleException("ciResolveTestDeps: :app:debugUnitTestRuntimeClasspath is missing")
+                    }
+                    def files = cfg.files
+                    t.logger.lifecycle("ciResolveTestDeps: resolved ${files.size()} files for debugUnitTestRuntimeClasspath")
+                }
+            }
+        }
         proj.tasks.withType(Test).configureEach { Test t ->
             t.doFirst {
                 TreeSet<String> universe = candidatesOf(t.testClassesDirs.files)

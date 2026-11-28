@@ -374,7 +374,9 @@ def run(total, results_dir, map_path="tools/ci/shard-map.txt", lint_required=Fal
         elif ref:
             targeted = ref.endswith("-t")
         else:
-            targeted = filter_present
+            # Fail closed for an unbound caller: a filter with no ref is treated as a FULL gate and
+            # therefore fails below, instead of silently becoming a targeted subset.
+            targeted = False
     prefix = "TARGETED" if targeted else "GATE"
     if filter_present and not targeted:
         return False, ["%s FAIL shards=%d merged=0 (filtered run on a full-gate branch: "

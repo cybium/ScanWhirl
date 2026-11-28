@@ -6,12 +6,12 @@
 #
 # Env: SHARD_TOTAL, SHARD_INDEX (0-based; Semaphore's 1-based SEMAPHORE_JOB_INDEX minus one).
 # Retries are the gate's own and nothing more:
-#   * a dependency resolution throttled by Maven (429) before any test ran -> retry the shard ONCE
-#     (tools/ci/retry_decision.py decides; a test result is never overwritten);
+#   * dependency resolution (`:app:ciResolveTestDeps`, no tests run) is retried up to 3 times with
+#     backoff - a Maven 429 belongs there and can never mask a test outcome;
 #   * Robolectric's "JniConstants: Class not found" native abort -> retry the shard ONCE;
 #   * only the known runner-sensitive classes failed -> re-run just those once.
-# A real failure is never retried, and .ci/no-retry disables all three. The first attempt's log is
-# kept as tests-attempt1.log so a retried run still leaves the original evidence.
+# The test task itself is never retried for a network error. .ci/no-retry disables the two test
+# retries (never the dependency resolution, which runs before any test).
 # A TARGETED run (.ci/test-filter.txt) whose shard contains none of the filtered classes is not a
 # failure: Gradle says "No tests found for given includes" and this script treats that as an empty
 # shard so the targeted run can still report TARGETED PASS/FAIL for the classes it did select.
@@ -42,23 +42,33 @@ run_tests() {
 }
 
 : > tests.log
+
+# 1. Resolve the unit-test runtime classpath as its own step, with backoff. A Maven Central 429 or a
+#    flaky mirror fails here - before any test exists - so retrying it cannot mask a test result.
+#    The heavy artifact (Robolectric's nativeruntime jar) is the usual 429 victim; after this step
+#    the test task resolves from the local cache.
+resolve_deps() {
+  ./gradlew :app:ciResolveTestDeps -PtestBuild -PtestHeap=4g \
+    --init-script tools/ci/shard.init.gradle \
+    --no-daemon -q 2>&1 | tee -a tests.log
+  return ${PIPESTATUS[0]}
+}
+attempt=0
+while ! resolve_deps; do
+  attempt=$((attempt + 1))
+  if [ "$attempt" -ge 3 ]; then
+    echo "::error::dependency resolution failed after 3 attempts (no test ran)"
+    exit 1
+  fi
+  echo "::warning::dependency resolution failed (attempt ${attempt}/3) - retrying in $((attempt * 20))s"
+  sleep $((attempt * 20))
+done
+echo "dependency resolution ok"
+
+# 2. The test task. Never retried for a network error: only the two known infrastructure signatures
+#    below are retried, exactly as in the unsharded gate.
 run_tests
 code=$?
-
-# A registry throttle (Maven Central answers 429 under many parallel lanes; Robolectric's
-# nativeruntime jar is the usual victim) is not a test result - but the retry is phase-gated by
-# tools/ci/retry_decision.py: only when NO test produced a result, the log is Gradle's own
-# dependency-resolution failure with a 429 on it, and .ci/no-retry is absent. A test failure whose
-# message mentions 429 is never retried, so its XML can never be overwritten.
-if [ $code -ne 0 ] && python3 tools/ci/retry_decision.py --log tests.log \
-     --xml-dir app/build/test-results/testDebugUnitTest; then
-  echo "::warning::dependency resolution was throttled (429) before any test ran - retrying shard ${SHARD_INDEX} once"
-  cp tests.log tests-attempt1.log
-  rm -rf app/build/test-results/testDebugUnitTest
-  sleep 20
-  run_tests
-  code=$?
-fi
 
 # A targeted run may legitimately have none of the filtered classes in this shard.
 if [ $code -ne 0 ] && [ -n "$FILTER" ] && grep -q "No tests found for given includes" tests.log; then
