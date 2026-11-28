@@ -35,6 +35,7 @@ import re
 import shutil
 import subprocess
 import sys
+import filecmp
 import xml.etree.ElementTree as ET
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -42,6 +43,9 @@ import gate_verdict as gv  # noqa: E402  (the gate; floor 3800, filtered => TARG
 import test_inventory as inv_mod  # noqa: E402  (independent inventory of @Test classes)
 
 MERGED_DIR = "app/build/test-results/testDebugUnitTest"
+# RenderMatrix / W5d render tests write gate-result/<name>-renders/** at the workspace root of their
+# shard job; the verdict merges those trees into one gate-result/ for the artifact.
+EVIDENCE_DIR = "gate-result"
 # Mirrors the floor in gate_verdict.py (which defaults to the same value). shard_verdict refuses to
 # run with anything lower: a typo or a missing MIN_FULL_TESTS must fail closed, never open.
 GATE_FLOOR = 3800
@@ -346,6 +350,44 @@ def merge_into(merged_dir, shard_dirs):
     return copied
 
 
+def merge_evidence(shard_dirs, dest_dir=EVIDENCE_DIR):
+    """Copy <shard>/gate-result/** into dest_dir; fail on one path with different bytes.
+
+    Identical bytes are allowed (a shared render can legitimately be produced by more than one
+    shard); a same-named file with different content means the evidence is ambiguous, so the caller
+    turns it into a GATE FAIL naming both shards.
+    """
+    problems = []
+    owners = {}
+    if os.path.isdir(dest_dir):
+        shutil.rmtree(dest_dir)
+    os.makedirs(dest_dir, exist_ok=True)
+    for idx, shard_dir in enumerate(shard_dirs):
+        src_root = os.path.join(shard_dir, EVIDENCE_DIR)
+        if not os.path.isdir(src_root):
+            continue
+        for root, _dirs, files in os.walk(src_root):
+            for name in sorted(files):
+                src = os.path.join(root, name)
+                rel = os.path.relpath(src, src_root).replace(os.sep, "/")
+                dest = os.path.join(dest_dir, rel)
+                if rel in owners:
+                    first_idx, first_src = owners[rel]
+                    if filecmp.cmp(first_src, src, shallow=False):
+                        continue
+                    problems.append(
+                        "render collision: %s differs between shard %d and shard %d "
+                        "(identical bytes are allowed, different bytes are not)"
+                        % (rel, first_idx, idx))
+                    continue
+                parent = os.path.dirname(dest)
+                if parent:
+                    os.makedirs(parent, exist_ok=True)
+                shutil.copy2(src, dest)
+                owners[rel] = (idx, src)
+    return problems, len(owners)
+
+
 def _gate_via_cli(env, merged_dir, lint_report, xml_paths):
     """Run the unchanged gate_verdict.py exactly as gate.yml does (same env, same globs)."""
     proc = subprocess.run([sys.executable, os.path.join("tools", "ci", "gate_verdict.py"), "test"],
@@ -357,7 +399,8 @@ def _gate_via_cli(env, merged_dir, lint_report, xml_paths):
 def run(total, results_dir, map_path="tools/ci/shard-map.txt", lint_required=False, lint_outcome="",
         lint_report=None, privacy_outcome=None, min_full_tests=0, merged_dir=MERGED_DIR,
         expected_tests=None, expected_classes=None, gate_fn=None, merged_glob=None,
-        inventory_dir=".", allowed_skips=(), targeted=None, gate_ref=None, filter_present=None):
+        inventory_dir=".", allowed_skips=(), targeted=None, gate_ref=None, filter_present=None,
+        evidence_dir=EVIDENCE_DIR):
     """Full verdict. Returns (ok, lines) with the 'GATE|TARGETED PASS|FAIL ...' line last.
 
     Targeted mode is bound to the ref: the workflow sets SHARD_FILTERED from endsWith(ref,'-t') and
@@ -397,6 +440,7 @@ def run(total, results_dir, map_path="tools/ci/shard-map.txt", lint_required=Fal
         return False, lines
 
     merge_into(merged_dir, shard_dirs)
+    evidence_problems, evidence_count = merge_evidence(shard_dirs, evidence_dir)
     if merged_glob is None:
         xml_paths = sorted(glob.glob(os.path.join(merged_dir, "*.xml")))
     else:  # tests inject explicit paths
@@ -415,7 +459,7 @@ def run(total, results_dir, map_path="tools/ci/shard-map.txt", lint_required=Fal
     })
     gate_ok, gate_lines = gate_fn(env, merged_dir, lint_report, xml_paths)
 
-    reasons = []
+    reasons = list(evidence_problems)
     if privacy_outcome != "success":
         reasons.append("privacy manifest step outcome=%s (not success)" % (privacy_outcome or "missing"))
     if not gate_ok:
@@ -436,6 +480,7 @@ def run(total, results_dir, map_path="tools/ci/shard-map.txt", lint_required=Fal
         merged = prefix + " FAIL" + merged[len(prefix) + len(" PASS"):]
 
     lines = [l for l in diag if l.strip()]
+    lines.append("SHARD evidence=%d file(s) merged from the shard gate-result trees" % evidence_count)
     if reasons:
         lines += ["SHARD REASON %s" % r for r in reasons]
         lines += [l for l in gate_lines if l.startswith("REASON ")]

@@ -41,16 +41,22 @@ run_tests() {
   return ${PIPESTATUS[0]}
 }
 
-: > tests.log
+# A header keeps the log useful on a green run (`-q` prints nothing when every test passes) and
+# records which shard/filter produced it.
+{
+  echo "ScanWhirl gate shard ${SHARD_INDEX}/${SHARD_TOTAL}"
+  echo "started: $(date -u '+%Y-%m-%dT%H:%M:%SZ')  filter: ${FILTER:-<none>}  commit: $(git rev-parse --short HEAD 2>/dev/null || echo unknown)"
+} > tests.log
 
-# 1. Resolve the unit-test runtime classpath as its own step, with backoff. A Maven Central 429 or a
+# 1. Resolve the unit-test runtime classpath as its own step, with backoff. A Maven 429/5xx or a
 #    flaky mirror fails here - before any test exists - so retrying it cannot mask a test result.
-#    The heavy artifact (Robolectric's nativeruntime jar) is the usual 429 victim; after this step
-#    the test task resolves from the local cache.
+#    After this step the test task resolves from the local cache.
+RESOLVE_LOG=$(mktemp)
 resolve_deps() {
+  : > "$RESOLVE_LOG"
   ./gradlew :app:ciResolveTestDeps -PtestBuild -PtestHeap=4g \
     --init-script tools/ci/shard.init.gradle \
-    --no-daemon -q 2>&1 | tee -a tests.log
+    --no-daemon -q 2>&1 | tee -a tests.log "$RESOLVE_LOG"
   return ${PIPESTATUS[0]}
 }
 attempt=0
@@ -58,13 +64,21 @@ while ! resolve_deps; do
   attempt=$((attempt + 1))
   if [ "$attempt" -ge 4 ]; then
     echo "::error::dependency resolution failed after 4 attempts (no test ran)"
+    rm -f "$RESOLVE_LOG"
+    exit 1
+  fi
+  # Retry only a network/resolution failure; a compile or configuration error is deterministic.
+  if ! python3 tools/ci/resolve_retry.py --log "$RESOLVE_LOG"; then
+    echo "::error::dependency resolution failed with a non-network error - not retrying"
+    rm -f "$RESOLVE_LOG"
     exit 1
   fi
   backoff=$((20 * attempt * attempt))
   echo "::warning::dependency resolution failed (attempt ${attempt}/4) - retrying in ${backoff}s"
   sleep "$backoff"
 done
-echo "dependency resolution ok"
+rm -f "$RESOLVE_LOG"
+echo "dependency resolution ok" | tee -a tests.log
 
 # 2. The test task. Never retried for a network error: only the two known infrastructure signatures
 #    below are retried, exactly as in the unsharded gate.

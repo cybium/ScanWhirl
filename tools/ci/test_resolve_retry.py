@@ -1,0 +1,96 @@
+"""Control cases for tools/ci/resolve_retry.py: only network/resolution failures are retried.
+
+Run: python3 tools/ci/test_resolve_retry.py
+"""
+import os
+import sys
+import tempfile
+import unittest
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import resolve_retry as rr  # noqa: E402
+
+RESOLUTION_429 = """\
+FAILURE: Build failed with an exception.
+
+* What went wrong:
+Execution failed for task ':app:ciResolveTestDeps'.
+> Could not resolve all files for configuration ':app:debugUnitTestRuntimeClasspath'.
+   > Could not GET 'https://repo.maven.apache.org/maven2/x.jar'. Received status code 429 from server: Too Many Requests
+"""
+
+RESOLUTION_503 = """\
+* What went wrong:
+> Could not resolve all files for configuration ':app:debugUnitTestRuntimeClasspath'.
+   > Could not download foo-1.0.jar: Received status code 503 from server
+"""
+
+TIMEOUT = """\
+* What went wrong:
+> Could not resolve all files for configuration ':app:debugUnitTestRuntimeClasspath'.
+   > Read timed out
+"""
+
+COMPILE_ERROR = """\
+e: file:///src/app/Foo.kt:3:1 Unresolved reference: bar
+FAILURE: Build failed with an exception.
+"""
+
+CONFIG_ERROR = """\
+FAILURE: Build failed with an exception.
+
+* What went wrong:
+A problem occurred evaluating root project 'ScanWhirl'.
+> Cannot add task 'ciResolveTestDeps' as a task with that name already exists.
+"""
+
+COMPILE_PLUS_NETWORK_WORD = """\
+e: file:///src/app/Net.kt:7:9 Unresolved reference: tooManyRequests
+// the fixture mentions Could not GET for realism
+"""
+
+
+class TestResolveRetry(unittest.TestCase):
+    def test_resolution_429_is_retried(self):
+        retry, reason = rr.decide(RESOLUTION_429)
+        self.assertTrue(retry, reason)
+
+    def test_resolution_503_is_retried(self):
+        retry, reason = rr.decide(RESOLUTION_503)
+        self.assertTrue(retry, reason)
+
+    def test_timeout_is_retried(self):
+        retry, reason = rr.decide(TIMEOUT)
+        self.assertTrue(retry, reason)
+
+    def test_compile_error_is_not_retried(self):
+        retry, reason = rr.decide(COMPILE_ERROR)
+        self.assertFalse(retry, reason)
+        self.assertIn("compile", reason)
+
+    def test_configuration_error_is_not_retried(self):
+        retry, reason = rr.decide(CONFIG_ERROR)
+        self.assertFalse(retry, reason)
+
+    def test_compile_error_wins_over_a_network_phrase(self):
+        retry, reason = rr.decide(COMPILE_PLUS_NETWORK_WORD)
+        self.assertFalse(retry, reason)
+
+    def test_empty_output_is_not_retried(self):
+        retry, reason = rr.decide("")
+        self.assertFalse(retry, reason)
+
+    def test_cli_exit_codes(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        log = os.path.join(tmp.name, "resolve.log")
+        with open(log, "w") as fh:
+            fh.write(RESOLUTION_429)
+        self.assertEqual(rr.main(["--log", log]), 0)
+        with open(log, "w") as fh:
+            fh.write(COMPILE_ERROR)
+        self.assertEqual(rr.main(["--log", log]), 1)
+
+
+if __name__ == "__main__":
+    unittest.main()

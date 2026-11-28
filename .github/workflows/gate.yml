@@ -222,6 +222,7 @@ jobs:
         run: |
           python3 tools/ci/test_gate_verdict.py
           python3 tools/ci/test_shard_verdict.py
+          python3 tools/ci/test_resolve_retry.py
           python3 tools/ci/test_gate_overlay.py
 
       - name: Summary
@@ -252,23 +253,6 @@ jobs:
           export LINT_OUTCOME PRIVACY_OUTCOME
           echo "lint outcome: $LINT_OUTCOME / privacy outcome: $PRIVACY_OUTCOME"
           python3 tools/ci/shard_verdict.py || true
-
-      - name: Merge per-shard gate-result evidence
-        if: always()
-        # RenderMatrix / W5d render tests write gate-result/<name>-renders/** at the workspace root of
-        # their shard job. W5d's contract is that those land in the gate-result artifact, so merge
-        # every shard's tree here before uploading.
-        run: |
-          mkdir -p gate-result
-          n=0
-          for d in shards/shard-*/gate-result; do
-            [ -d "$d" ] || continue
-            cp -a "$d/." gate-result/
-            n=$((n + 1))
-            echo "merged $d"
-          done
-          echo "merged gate-result evidence from $n shard(s); files: $(find gate-result -type f | wc -l)"
-          find gate-result -type f | sort | head -n 20
 
       - uses: actions/upload-artifact@v4
         if: always()

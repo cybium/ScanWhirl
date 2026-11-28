@@ -116,7 +116,8 @@ class Base(unittest.TestCase):
         args = dict(total=TOTAL, results_dir=self.results, map_path=self.map_path,
                     lint_required=False, lint_outcome="", lint_report=None,
                     privacy_outcome="success", min_full_tests=sv.GATE_FLOOR, merged_dir=self.merged,
-                    gate_fn=inproc_gate, inventory_dir=self.src, targeted=False, filter_present=False)
+                    gate_fn=inproc_gate, inventory_dir=self.src, targeted=False, filter_present=False,
+                    evidence_dir=os.path.join(self.root, "gate-result"))
         args.update(kw)
         return sv.run(**args)
 
@@ -426,6 +427,41 @@ class TestShardVerdict(Base):
                                  gate_ref="refs/heads/ci/rollout-shard-t")
         self.assertTrue(ok, lines)
         self.assertTrue(lines[-1].startswith("TARGETED PASS"), lines[-1])
+
+    # --- render evidence merge (W5d / RenderMatrix render collisions) ----------
+    def write_render(self, shard, rel, data):
+        path = os.path.join(self.results, str(shard), "gate-result", *rel.split("/"))
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "wb") as fh:
+            fh.write(data)
+
+    def test_render_collision_with_different_bytes_fails(self):
+        self.write_render(0, "w5d-renders/about.png", b"AAA")
+        self.write_render(1, "w5d-renders/about.png", b"BBB")
+        ok, lines = self.verdict()
+        self.assertFalse(ok)
+        self.assertTrue(any("render collision" in l and "w5d-renders/about.png" in l
+                            and "shard 0 and shard 1" in l for l in lines), lines)
+        self.assertTrue(lines[-1].startswith("GATE FAIL"), lines[-1])
+
+    def test_render_identical_bytes_in_two_shards_is_allowed(self):
+        self.write_render(0, "w5d-renders/about.png", b"SAME")
+        self.write_render(1, "w5d-renders/about.png", b"SAME")
+        ok, lines = self.verdict()
+        self.assertTrue(ok, lines)
+        merged = os.path.join(self.root, "gate-result", "w5d-renders", "about.png")
+        self.assertTrue(os.path.isfile(merged), merged)
+        with open(merged, "rb") as fh:
+            self.assertEqual(fh.read(), b"SAME")
+        self.assertTrue(any("SHARD evidence=1" in l for l in lines), lines)
+
+    def test_render_evidence_from_several_shards_is_merged(self):
+        self.write_render(0, "w5d-renders/a.png", b"A")
+        self.write_render(3, "w5d-renders/b.png", b"B")
+        ok, lines = self.verdict()
+        self.assertTrue(ok, lines)
+        base = os.path.join(self.root, "gate-result", "w5d-renders")
+        self.assertEqual(sorted(os.listdir(base)), ["a.png", "b.png"])
 
     def test_main_binds_ref_and_fails_on_a_filter_on_a_full_ref(self):
         # main() reads SHARD_FILTERED/GATE_REF itself: a filter file on a full ref must be GATE FAIL

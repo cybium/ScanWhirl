@@ -4,7 +4,7 @@
 gate.ps1 snapshots a lane worktree and overlays the lead's copy of the gate files, so a lane cannot
 weaken the verdict and a lane that predates a gate change still gates correctly. When the gate grew
 sharded (shard.init.gradle, run_shard_tests.sh, prefetch_robolectric.sh, shard_verdict.py,
-test_inventory.py, test_shard_verdict.py, shard-map.txt, retry_decision.py), the overlay had to grow
+test_inventory.py, test_shard_verdict.py, shard-map.txt, resolve_retry.py), the overlay had to grow
 with it: a missing entry is either a fleet-wide gate outage (the file is absent from an old snapshot)
 or a lane-editable verdict (the file exists but is the lane's own).
 
@@ -79,7 +79,7 @@ def referenced_paths():
             if hit == "tools/gate.ps1":
                 continue  # the PC driver, not part of the snapshot's run time
             req.add(hit)
-    # shard_verdict imports modules next to it; run_shard_tests.sh calls retry_decision.py
+    # shard_verdict imports modules next to it; run_shard_tests.sh calls resolve_retry.py
     for mod in IMPORT.findall(open(VERDICT, encoding="utf-8").read()):
         candidate = "tools/ci/%s.py" % mod
         if os.path.isfile(os.path.join(ROOT, candidate)):
@@ -87,6 +87,7 @@ def referenced_paths():
     req.add("tools/ci/shard.init.gradle")
     req.add("tools/ci/shard-map.txt")
     req.add("tools/ci/gate_verdict.py")
+    req.add("tools/ci/resolve_retry.py")
     return sorted(r for r in req if r.startswith("tools/"))
 
 
@@ -167,7 +168,8 @@ def main(argv=None):
         if still_missing:
             problems.append("old lane still missing after the overlay: %s" % still_missing)
 
-        for suite in ("tools.ci.test_gate_verdict", "tools.ci.test_shard_verdict"):
+        for suite in ("tools.ci.test_gate_verdict", "tools.ci.test_shard_verdict",
+                      "tools.ci.test_resolve_retry"):
             proc = subprocess.run([sys.executable, "-W", "ignore", "-m", "unittest", suite],
                                   cwd=tmp, capture_output=True, text=True)
             if proc.returncode != 0:
