@@ -731,6 +731,38 @@ def seed():
     return ok
 
 
+def pick_fixture_with_tab(max_tabs=40, max_seconds=20):
+    """Bound keyboard pick: TAB until the focused row names the fixture, then ENTER.
+
+    DocumentUI's Recent list and roots drawer differ between API 24 and 35, and coordinate taps
+    on a list row were unreliable on the CircleCI machine executor. Keyboard focus is the
+    picker's own navigation model, so it is deterministic and never guesses a coordinate.
+    """
+    deadline = time.monotonic() + max_seconds
+    try:
+        for _ in range(max_tabs):
+            if time.monotonic() > deadline:
+                break
+            adb_ok("shell", "input", "keyevent", "61")  # KEYCODE_TAB
+            time.sleep(0.12)
+            root = hierarchy()
+            if root is None:
+                continue
+            for focused in root.iter("node"):
+                if focused.get("focused") != "true":
+                    continue
+                names = []
+                for node in focused.iter("node"):
+                    names.append(node.get("text") or "")
+                    names.append(node.get("content-desc") or "")
+                if any(FIXTURE in name for name in names):
+                    adb_ok("shell", "input", "keyevent", "66")  # KEYCODE_ENTER
+                    return True
+    except Exception:  # noqa: BLE001 - a picker without TAB support falls back to taps
+        return False
+    return False
+
+
 def import_fixture():
     """Import the generated PDF through DocumentsUI, as a person would."""
     launch()
@@ -741,6 +773,16 @@ def import_fixture():
         return False
     wait_for({"desc": "Show roots"}, timeout=15)
     capture("import", "picker-roots", ["Library", "Create", "Import PDF"])
+    # Bounded TAB-to-row first: the picker's own focus model beats guessing a list coordinate.
+    if pick_fixture_with_tab():
+        opened = (wait_for({"rid": "ux130_l4_select_pages"}, timeout=70) is not None
+                  or wait_for({"rid": "btnMore"}, timeout=8) is not None)
+        if opened:
+            capture("viewer", "imported-document", ["Library", "Create", "Import PDF", "Viewer"],
+                    "Fictional PDF opened via bounded keyboard navigation")
+            dismiss_sheet()
+            launch()
+            return True
     # The seeded PDF appears in DocumentsUI "Recent files". Take it directly when it is
     # offered; navigating roots first used to leave the picker and lose the fixture.
     if tap({"text": FIXTURE_PDF}, timeout=5):

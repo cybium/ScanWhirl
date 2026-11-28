@@ -1,0 +1,503 @@
+package com.scanwhirl.app.ui.tools
+
+import android.app.Activity
+import android.app.Application
+import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Rect
+import android.graphics.drawable.GradientDrawable
+import android.os.Looper
+import android.view.View
+import android.view.ViewGroup
+import android.widget.EditText
+import android.widget.TextView
+import androidx.core.content.ContextCompat
+import androidx.core.view.isVisible
+import androidx.test.core.app.ActivityScenario
+import androidx.test.core.app.ApplicationProvider
+import com.scanwhirl.app.R
+import com.scanwhirl.app.store.DocFixtures
+import com.scanwhirl.app.store.ScanRepository
+import com.scanwhirl.app.ui.kit.SwStyle
+import com.scanwhirl.app.ui.result.ResultSpec
+import com.scanwhirl.app.util.ResetDialogShadowsRule
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import java.io.File
+import java.io.FileOutputStream
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+
+/**
+ * J2 layout evidence for independent VQA. W5b's shared RenderMatrix/UiInvariants harness is not
+ * on this base, so this is the local equivalent with the same contract:
+ *
+ *  - every J2 state is drawn from the REAL view tree in 320/360 dp, font 1.0/2.0, light/dark and
+ *    Hindi at 360/1.0 (the leg's actual screenWidthDp is asserted, never assumed from pixels);
+ *  - the primary action is visible, fully on screen and topmost at its centre (no bar covers it);
+ *  - no visible text is clipped, ellipsized or overflows its own box;
+ *  - every interactive target is at least 48x48 dp;
+ *  - exactly one filled primary button is visible and uncovered.
+ *
+ * Artifacts: gate-result/renders/j2/*.png + manifest.txt (gate.yml uploads that path).
+ * Harms prevented: a "done" screen whose CTA is behind the dock, a truncated target/hint,
+ * a sub-48 dp control, or two competing filled actions.
+ */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [35])
+class J2RenderTest {
+
+    @get:Rule val resetDialogShadows = ResetDialogShadowsRule()
+
+    private lateinit var app: Application
+    private lateinit var repo: ScanRepository
+    private lateinit var outDir: File
+    private val written = mutableListOf<Entry>()
+
+    private data class Leg(
+        val name: String,
+        val qualifiers: String,
+        val widthDp: Int,
+        val heightDp: Int,
+        val fontScale: Float
+    )
+
+    private data class Entry(
+        val file: File,
+        val leg: String,
+        val state: String,
+        val widthDp: Int,
+        val heightDp: Int,
+        val fontScale: Float
+    )
+
+    /** 320/360 dp x font 1.0/2.0 x light/dark, plus Hindi at 360/1.0. */
+    private val legs = listOf(
+        Leg("w320-light", "en-rUS-w320dp-h640dp-notnight-xhdpi", 320, 640, 1f),
+        Leg("w320-dark", "en-rUS-w320dp-h640dp-night-xhdpi", 320, 640, 1f),
+        Leg("w320-f20-light", "en-rUS-w320dp-h640dp-notnight-xhdpi", 320, 640, 2f),
+        Leg("w320-f20-dark", "en-rUS-w320dp-h640dp-night-xhdpi", 320, 640, 2f),
+        Leg("w360-light", "en-rUS-w360dp-h720dp-notnight-xhdpi", 360, 720, 1f),
+        Leg("w360-dark", "en-rUS-w360dp-h720dp-night-xhdpi", 360, 720, 1f),
+        Leg("w360-f20-light", "en-rUS-w360dp-h720dp-notnight-xhdpi", 360, 720, 2f),
+        Leg("w360-f20-dark", "en-rUS-w360dp-h720dp-night-xhdpi", 360, 720, 2f),
+        Leg("hi-w360-light", "hi-w360dp-h720dp-notnight-xhdpi", 360, 720, 1f)
+    )
+
+    private val states = listOf(
+        "quality", "size-targets", "size-custom-error", "progress", "cancel",
+        "result-met", "result-missed", "result-no-gain", "failure"
+    )
+
+    @Before
+    fun setUp() {
+        app = ApplicationProvider.getApplicationContext()
+        repo = ScanRepository(app)
+        app.getSharedPreferences("scanwhirl_prefs", 0).edit().clear().commit()
+        ToolSetupActivity.compressBeforeRunForTest = null
+        outDir = File(repoRoot(), "gate-result/renders/j2").apply {
+            mkdirs()
+            listFiles()?.forEach { it.deleteRecursively() }
+        }
+        written.clear()
+    }
+
+    @After
+    fun tearDown() {
+        ToolSetupActivity.compressBeforeRunForTest = null
+        RuntimeEnvironment.setQualifiers("")
+        RuntimeEnvironment.setFontScale(1f)
+    }
+
+    @Test(timeout = 15 * 60_000)
+    fun `everyJ2StateRendersAcrossTheMatrix`() {
+        val doc = DocFixtures.saved(repo, app, pages = 2, name = "J2 render notes")
+        val source = DocFixtures.saved(repo, app, pages = 1, name = "J2 source")
+        val measured = requireNotNull(repo.getDocument(doc)).pdfFile.length()
+        assertTrue("the fixture has real bytes", measured > 1_000L)
+
+        for (leg in legs) {
+            setupLeg(leg)
+            renderQuality(leg)
+            renderSizeTargets(leg)
+            renderCustomError(leg)
+            renderProgressAndCancel(leg)
+            renderFailure(leg)
+            renderResult(leg, "result-met", metIntent(doc, measured), "result-primary")
+            renderResult(leg, "result-missed", missedIntent(doc, source, measured), "result-primary")
+            renderResult(leg, "result-no-gain", noGainIntent(), "result-done-or-done")
+        }
+
+        val expected = legs.size * states.size
+        assertEquals("one render per state and leg", expected, written.size)
+        val manifest = buildString {
+            appendLine("J2 render matrix: real Robolectric view trees (no fabricated layouts)")
+            appendLine("legs: 320/360 dp, font 1.0/2.0, light/dark, Hindi at 360/1.0")
+            appendLine("invariants: primary visible+uncovered, no clipped/ellipsized text, >=48 dp targets, one filled primary")
+            appendLine("file\tleg\tstate\twidthDp\theightDp\tfontScale\tbytes")
+            written.sortedBy { it.file.name }.forEach {
+                appendLine("${it.file.name}\t${it.leg}\t${it.state}\t${it.widthDp}\t${it.heightDp}\t${it.fontScale}\t${it.file.length()}")
+            }
+        }
+        File(outDir, "manifest.txt").writeText(manifest)
+        assertTrue("all renders exist",
+            written.all { it.file.isFile && it.file.length() > 0 })
+        println("J2 renders written to ${outDir.absolutePath} (${written.size})")
+    }
+
+    // ---- state producers ---------------------------------------------------
+
+    private fun setupLeg(leg: Leg) {
+        RuntimeEnvironment.setQualifiers(leg.qualifiers)
+        RuntimeEnvironment.setFontScale(leg.fontScale)
+    }
+
+    private fun renderQuality(leg: Leg) {
+        withSetup { activity ->
+            val sizes = mutableListOf<TextView>()
+            walkText(activity.findViewById(R.id.toolSetupLevels)) { v ->
+                if (v.id == R.id.toolSetupLevelSize) sizes += v
+            }
+            assertTrue("quality: four estimate slots", waitUntil { sizes.size == 4 })
+            assertTrue("quality: real estimates arrive",
+                waitUntil(15_000) { sizes.size == 4 && sizes.all { it.text.startsWith("about ") } })
+            render(leg, "quality", activity, activity.findViewById(R.id.toolSetupRun))
+        }
+    }
+
+    private fun renderSizeTargets(leg: Leg) {
+        withSetup { activity ->
+            activity.window.decorView
+                .findViewWithTag<View>(ToolSetupActivity.COMPRESS_MODE_SIZE_TAG)!!.performClick()
+            idle()
+            activity.findViewById<View>(R.id.v2t_quick_100)?.performClick()
+            idle()
+            render(leg, "size-targets", activity, activity.findViewById(R.id.toolSetupRun))
+        }
+    }
+
+    private fun renderCustomError(leg: Leg) {
+        withSetup { activity ->
+            activity.window.decorView
+                .findViewWithTag<View>(ToolSetupActivity.COMPRESS_MODE_SIZE_TAG)!!.performClick()
+            idle()
+            activity.findViewById<EditText>(R.id.toolSetupTarget).setText("not a size")
+            idle()
+            activity.findViewById<View>(R.id.toolSetupRun).performClick()
+            idle()
+            assertTrue("custom error: one inline error",
+                activity.findViewById<View>(R.id.toolSetupError).isShown)
+            render(leg, "size-custom-error", activity, activity.findViewById(R.id.toolSetupRun))
+        }
+    }
+
+    private fun renderProgressAndCancel(leg: Leg) {
+        val entered = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        ToolSetupActivity.compressBeforeRunForTest = {
+            entered.countDown()
+            release.await(10, TimeUnit.SECONDS)
+            Unit
+        }
+        try {
+            withSetup { activity ->
+                val before = repo.listDocuments().size
+                activity.findViewById<View>(R.id.toolSetupRun).performClick()
+                assertTrue("progress: the engine was reached", entered.await(10, TimeUnit.SECONDS))
+                assertTrue("progress: the overlay is shown",
+                    waitUntil { activity.findViewById<View>(R.id.toolSetupProgress)?.isShown == true })
+                val cancel = activity.window.decorView
+                    .findViewWithTag<View>(ToolSetupActivity.COMPRESS_CANCEL_TAG)
+                assertNotNull("progress: one Cancel", cancel)
+                render(leg, "progress", activity, cancel!!)
+
+                cancel.performClick()
+                release.countDown()
+                assertTrue("cancel: the overlay closes",
+                    waitUntil(10_000) { activity.findViewById<View>(R.id.toolSetupProgress)?.isShown != true })
+                assertEquals("cancel publishes nothing", before, repo.listDocuments().size)
+                render(leg, "cancel", activity, activity.findViewById(R.id.toolSetupRun))
+            }
+        } finally {
+            release.countDown()
+            ToolSetupActivity.compressBeforeRunForTest = null
+        }
+    }
+
+    private fun renderFailure(leg: Leg) {
+        ToolSetupActivity.compressBeforeRunForTest = {
+            throw IllegalStateException("the pages could not be read")
+        }
+        try {
+            withSetup { activity ->
+                activity.findViewById<View>(R.id.toolSetupRun).performClick()
+                assertTrue("failure: the reason is shown",
+                    waitUntil { activity.findViewById<View>(R.id.toolSetupError)?.isShown == true })
+                val retry = activity.window.decorView
+                    .findViewWithTag<View>(ToolSetupActivity.COMPRESS_RETRY_TAG)
+                assertNotNull("failure: one Retry", retry)
+                assertTrue("failure: Retry is visible", retry!!.isShown)
+                render(leg, "failure", activity, retry)
+            }
+        } finally {
+            ToolSetupActivity.compressBeforeRunForTest = null
+        }
+    }
+
+    private fun metIntent(doc: String, measured: Long): Intent = ToolResultActivity.intent(
+        app,
+        ResultSpec(
+            toolId = "compress",
+            docIds = listOf(doc),
+            targetBytes = measured + 1_000L,
+            beforeBytes = measured + 10_000L,
+            receiptSourceId = doc,
+            outcomeClass = "SMALLER",
+            adjustIntent = Intent(app, ToolSetupActivity::class.java)
+        )
+    )
+
+    private fun missedIntent(doc: String, source: String, measured: Long): Intent = ToolResultActivity.intent(
+        app,
+        ResultSpec(
+            toolId = "compress",
+            docIds = listOf(doc),
+            targetBytes = 1_000L,
+            beforeBytes = measured + 10_000L,
+            receiptSourceId = source,
+            compressTargetMissed = true,
+            outcomeClass = "TARGET_MISSED",
+            adjustIntent = Intent(app, ToolSetupActivity::class.java)
+        )
+    )
+
+    private fun noGainIntent(): Intent = ToolResultActivity.intent(
+        app, "compress", beforeBytes = 1_000_000L, compressGrew = true,
+        outcomeClass = "NOT_SMALLER"
+    )
+
+    private fun withSetup(block: (ToolSetupActivity) -> Unit) {
+        ActivityScenario.launch<ToolSetupActivity>(
+            ToolSetupActivity.intent(app, "compress")
+        ).use { scenario ->
+            scenario.onActivity { activity ->
+                assertTrue("the library is listed before Compress is usable",
+                    waitUntil { activity.findViewById<View>(R.id.toolSetupDocName)?.isShown == true })
+                block(activity)
+                idle()
+            }
+        }
+    }
+
+    private fun renderResult(leg: Leg, state: String, intent: Intent, primaryTag: String) {
+        setupLeg(leg)
+        ActivityScenario.launch<ToolResultActivity>(intent).use { scenario ->
+            scenario.onActivity { activity ->
+                idle()
+                assertTrue("$state: the result rendered",
+                    waitUntil { activity.findViewById<TextView>(R.id.toolResultName)?.text?.isNotEmpty() == true })
+                // Let the real compare/preview decode settle; no artificial product delay.
+                Thread.sleep(250)
+                idle()
+                val primary = when (primaryTag) {
+                    "result-done-or-done" -> activity.findViewById<View>(R.id.rsDone)
+                        ?: activity.window.decorView.findViewWithTag<View>("result-primary")
+                    else -> activity.window.decorView.findViewWithTag<View>(primaryTag)
+                }
+                assertNotNull("$state: one primary action", primary)
+                render(leg, state, activity, primary!!)
+            }
+        }
+    }
+
+    // ---- the local RenderMatrix/UiInvariants contract ----------------------
+
+    private fun render(leg: Leg, state: String, activity: Activity, primary: View) {
+        val dm = activity.resources.displayMetrics
+        val actualDp = activity.resources.configuration.screenWidthDp
+        assertEquals("${leg.name}/$state: the leg really is ${leg.widthDp} dp wide",
+            leg.widthDp, actualDp)
+        val w = Math.round(leg.widthDp * dm.density)
+        val h = Math.round(leg.heightDp * dm.density)
+        val root = activity.window.decorView
+        root.measure(
+            View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.EXACTLY)
+        )
+        root.layout(0, 0, w, h)
+
+        val label = "${leg.name}/$state"
+        assertPrimaryVisibleAndUncovered(label, root, primary)
+        assertNoTextClipped(label, root)
+        assertTargets48(label, activity, root)
+        assertOneFilledPrimary(label, activity, root)
+
+        val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bmp)
+        canvas.drawColor(ContextCompat.getColor(activity, R.color.tok_bg))
+        root.draw(canvas)
+        val colors = HashSet<Int>()
+        for (y in 0 until h step 16) for (x in 0 until w step 16) colors.add(bmp.getPixel(x, y))
+        assertTrue("$label: the render is blank (${colors.size} colours)", colors.size > 4)
+
+        val file = File(outDir, "${leg.name}-$state.png")
+        FileOutputStream(file).use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        bmp.recycle()
+        written += Entry(file, leg.name, state, leg.widthDp, leg.heightDp, leg.fontScale)
+    }
+
+    private fun assertPrimaryVisibleAndUncovered(label: String, root: View, primary: View) {
+        assertTrue("$label: the primary action is shown", primary.isShown)
+        val visible = Rect()
+        assertTrue("$label: the primary has a visible rect", primary.getGlobalVisibleRect(visible))
+        assertEquals("$label: the primary is not horizontally clipped", primary.width, visible.width())
+        assertEquals("$label: the primary is not vertically clipped", primary.height, visible.height())
+        val dp48 = 48 * primary.resources.displayMetrics.density
+        assertTrue("$label: the primary is at least 48 dp tall", primary.height >= dp48 - 0.5f)
+        assertTrue("$label: no bar covers the primary", !isCovered(root, primary))
+    }
+
+    private fun assertNoTextClipped(label: String, root: View) {
+        fun check(v: View) {
+            if (v !is ViewGroup && v !is TextView) return
+            if (v is TextView && v.isShown && v.visibility == View.VISIBLE && v.text.isNotEmpty()) {
+                val layout = v.layout
+                assertNotNull("$label: '${v.text}' has no layout", layout)
+                for (line in 0 until layout!!.lineCount) {
+                    assertEquals("$label: '${v.text}' is ellipsized",
+                        0, layout.getEllipsisCount(line))
+                    val available = v.width - v.totalPaddingLeft - v.totalPaddingRight
+                    assertTrue(
+                        "$label: '${v.text}' line $line overflows ($available px): ${v.text}",
+                        layout.getLineWidth(line) <= available + 1f
+                    )
+                }
+                assertTrue(
+                    "$label: '${v.text}' is vertically clipped: ${v.text}",
+                    layout.height + v.totalPaddingTop + v.totalPaddingBottom <= v.height + 1
+                )
+            }
+            if (v is ViewGroup && v.isShown && v.visibility == View.VISIBLE) {
+                for (i in 0 until v.childCount) check(v.getChildAt(i))
+            }
+        }
+        check(root)
+    }
+
+    private fun assertTargets48(label: String, activity: Activity, root: View) {
+        val dp48 = 48 * activity.resources.displayMetrics.density
+        fun check(v: View) {
+            if (v.isShown && v.visibility == View.VISIBLE &&
+                (v.isClickable || v.isFocusable) &&
+                v.importantForAccessibility != View.IMPORTANT_FOR_ACCESSIBILITY_NO
+            ) {
+                val hasName = (v as? TextView)?.text?.isNotBlank() == true ||
+                    !v.contentDescription.isNullOrBlank()
+                if (hasName) {
+                    assertTrue("$label: target ${nameOf(v)} is ${v.width}px wide (< 48 dp)",
+                        v.width >= dp48 - 0.5f)
+                    assertTrue("$label: target ${nameOf(v)} is ${v.height}px tall (< 48 dp)",
+                        v.height >= dp48 - 0.5f)
+                }
+            }
+            if (v is ViewGroup && v.isShown && v.visibility == View.VISIBLE) {
+                for (i in 0 until v.childCount) check(v.getChildAt(i))
+            }
+        }
+        check(root)
+    }
+
+    private fun assertOneFilledPrimary(label: String, activity: Activity, root: View) {
+        val cyan = SwStyle.color(activity, R.color.cyan_primary)
+        val filled = mutableListOf<View>()
+        fun check(v: View) {
+            if (v.isShown && v.visibility == View.VISIBLE) {
+                val gd = v.background as? GradientDrawable
+                val color = gd?.color?.defaultColor
+                if (color == cyan && !isCovered(root, v)) filled += v
+                if (v is ViewGroup) for (i in 0 until v.childCount) check(v.getChildAt(i))
+            }
+        }
+        check(root)
+        assertEquals("$label: exactly one filled primary ${filled.map(::nameOf)}", 1, filled.size)
+    }
+
+    // ---- hit testing -------------------------------------------------------
+
+    /** The deepest visible view at the primary's centre; a bar or overlay returns itself. */
+    private fun isCovered(root: View, target: View): Boolean {
+        val targetLoc = IntArray(2)
+        val rootLoc = IntArray(2)
+        target.getLocationInWindow(targetLoc)
+        root.getLocationInWindow(rootLoc)
+        val x = targetLoc[0] - rootLoc[0] + target.width / 2
+        val y = targetLoc[1] - rootLoc[1] + target.height / 2
+        val hit = hitTest(root, x, y) ?: return true
+        var v: View? = hit
+        while (v != null) {
+            if (v === target) return false
+            v = v.parent as? View
+        }
+        return true
+    }
+
+    private fun hitTest(v: View, x: Int, y: Int): View? {
+        if (!v.isShown || v.visibility != View.VISIBLE) return null
+        if (x < 0 || y < 0 || x >= v.width || y >= v.height) return null
+        if (v is ViewGroup) {
+            for (i in v.childCount - 1 downTo 0) {
+                val child = v.getChildAt(i)
+                // Primaries live in pinned bars/overlays, which never scroll; child.left/top is
+                // the real offset there. A covered primary is exactly what this check prevents.
+                hitTest(child, x - child.left, y - child.top)?.let { return it }
+            }
+        }
+        return v
+    }
+
+    // ---- small helpers -----------------------------------------------------
+
+    private fun idle() = shadowOf(Looper.getMainLooper()).idle()
+
+    private fun waitUntil(timeoutMs: Long = 10_000, condition: () -> Boolean): Boolean {
+        val deadline = System.currentTimeMillis() + timeoutMs
+        while (System.currentTimeMillis() < deadline) {
+            idle()
+            if (condition()) return true
+            Thread.sleep(20)
+        }
+        idle()
+        return condition()
+    }
+
+    private fun walkText(root: View, block: (TextView) -> Unit) {
+        if (root is TextView) block(root)
+        if (root is ViewGroup) for (i in 0 until root.childCount) walkText(root.getChildAt(i), block)
+    }
+
+    private fun nameOf(v: View): String =
+        ((v as? TextView)?.text?.toString() ?: v.contentDescription?.toString() ?: v.javaClass.simpleName)
+            .take(40)
+
+    private fun repoRoot(): File {
+        var dir = File(System.getProperty("user.dir")).absoluteFile
+        while (dir.parentFile != null) {
+            if (File(dir, "settings.gradle.kts").isFile) return dir
+            dir = dir.parentFile
+        }
+        error("could not locate the repository root from ${System.getProperty("user.dir")}")
+    }
+}

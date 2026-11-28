@@ -490,9 +490,11 @@ class ToolResultActivity : BaseActivity() {
         bar.addView(textAction(getString(R.string.tools_result_done)).apply {
             tag = "result-done"
             // J2: a miss keeps Back -> library and hides the duplicate Done, so the decision
-            // screen and its forty-word receipt stay within budget.
+            // screen and its forty-word receipt stay within budget. At 2.0 the title row
+            // cannot also hold Done at 320 dp without clipping "Compress", so Back/More carry it.
             isVisible = !alreadyCompact && !idCardFlow &&
-                !(isCompressResult && outcomeClass == OutcomeClass.TARGET_MISSED)
+                !(isCompressResult && (outcomeClass == OutcomeClass.TARGET_MISSED ||
+                    stacksActionsAtLargeFont()))
             minimumWidth = SwStyle.dp(this@ToolResultActivity, SwStyle.TOUCH_MIN_DP)
             setOnClickListener { showInLibrary() }
         })

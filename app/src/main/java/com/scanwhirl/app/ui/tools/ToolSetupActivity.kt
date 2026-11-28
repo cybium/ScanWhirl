@@ -332,7 +332,7 @@ class ToolSetupActivity : BaseActivity() {
         ))
         // J2: Retry appears only after a failure, next to the error, so the exact inputs the
         // person typed stay on screen and one tap repeats the same run.
-        compressRetry = actionButton(getString(R.string.ux130_l3_compress_retry), primary = false).apply {
+        compressRetry = actionButton(getString(R.string.ux130_l3_compress_retry), primary = true).apply {
             tag = COMPRESS_RETRY_TAG
             isVisible = false
             minimumHeight = SwStyle.dp(this@ToolSetupActivity, 48f)
@@ -389,7 +389,7 @@ class ToolSetupActivity : BaseActivity() {
                 // J2: one safe Cancel while the work is still in staging. Cancelling the job
                 // stops the staged encode; no document is published and the inputs stay put.
                 compressProgressCancel = actionButton(
-                    getString(R.string.sheet_cancel), primary = false
+                    getString(R.string.sheet_cancel), primary = true
                 ).apply {
                     id = View.generateViewId()
                     tag = COMPRESS_CANCEL_TAG
@@ -507,7 +507,7 @@ class ToolSetupActivity : BaseActivity() {
             }
         )
         // V2T T1: the durable result can always be reopened from setup.
-        bar.addView(SwStyle.text(this, 13f, SwStyle.color(this, R.color.rv_accent), bold = true).apply {
+        val lastResult = SwStyle.text(this, 13f, SwStyle.color(this, R.color.rv_accent), bold = true).apply {
             text = getString(R.string.v2t_last_result)
             contentDescription = text
             minimumHeight = SwStyle.dp(this@ToolSetupActivity, 48f)
@@ -515,7 +515,20 @@ class ToolSetupActivity : BaseActivity() {
             isClickable = true
             isFocusable = true
             setOnClickListener { startActivity(ToolResultActivity.intentLastResult(this@ToolSetupActivity)) }
-        }, LinearLayout.LayoutParams(
+        }
+        // J2: at 2.0 the 320/360 dp title row cannot hold both "Compress" and "Last result"
+        // without clipping one of them; the secondary action moves to its own row.
+        if (tool.id == "compress" && resources.configuration.fontScale > 1.15f) {
+            val outer = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+            outer.addView(bar, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ))
+            outer.addView(lastResult, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { gravity = Gravity.END })
+            return outer
+        }
+        bar.addView(lastResult, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
         ))
         if (tool.pro) {
