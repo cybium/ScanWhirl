@@ -6,13 +6,24 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Looper
 import android.view.View
+import com.scanwhirl.app.util.VaultWorkIdle
 import org.junit.Assert.assertTrue
 import org.robolectric.Robolectric
 import org.robolectric.Shadows.shadowOf
 import java.io.ByteArrayOutputStream
 
-/** Drive the real SAF result before confirming, with a disposable in-memory destination. */
-internal fun saveRecoveryFileForTest(activity: Activity, recovery: Dialog) {
+/**
+ * Drive the real SAF result before confirming, with a disposable in-memory destination.
+ *
+ * [settle] must finish the screen's queued save work before the proof is read. The default
+ * drains the Vault's test dispatcher ([VaultWorkIdle]); a test that deliberately runs the write
+ * on a real pool thread passes its own wait.
+ */
+internal fun saveRecoveryFileForTest(
+    activity: Activity,
+    recovery: Dialog,
+    settle: () -> Unit = VaultWorkIdle::drain,
+) {
     val provider = Robolectric.setupContentProvider(FixCopyTest.RecordingDocumentsProvider::class.java,
         "com.scanwhirl.app.test")
     val uri = Uri.parse("content://com.scanwhirl.app.test/recovery-confirm.txt")
@@ -31,12 +42,7 @@ internal fun saveRecoveryFileForTest(activity: Activity, recovery: Dialog) {
         plain != null && plain.action == Intent.ACTION_CREATE_DOCUMENT)
     shadowOf(activity).callOnActivityResult(started.requestCode, Activity.RESULT_OK, Intent().setData(uri))
     val primary = recovery.findViewById<View>(R.id.swSheetPrimary)
-    val deadline = System.nanoTime() + 8_000_000_000L
-    while (!primary.isEnabled && System.nanoTime() < deadline) {
-        main.idle()
-        Thread.sleep(10)
-    }
-    main.idle()
+    settle()
     assertTrue("a completed recovery file enables confirmation", primary.isEnabled)
     assertTrue("recovery file has bytes", output.size() > 0)
 }

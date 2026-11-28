@@ -6,7 +6,6 @@ import android.app.Activity
 import android.app.Application
 import android.content.Intent
 import android.net.Uri
-import android.os.Looper
 import android.view.View
 import android.widget.EditText
 import android.widget.TextView
@@ -18,6 +17,7 @@ import com.scanwhirl.app.store.vault.VaultPasscodeGate
 import com.scanwhirl.app.store.vault.VaultSession
 import com.scanwhirl.app.store.vault.VaultStore
 import com.scanwhirl.app.ui.vault.VaultActivity
+import com.scanwhirl.app.util.VaultWorkIdle
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -58,6 +58,7 @@ class VaultPickerStaleResultTest {
     @Before
     fun setUp() {
         VaultSession.close()
+        VaultWorkIdle.install()
         app = ApplicationProvider.getApplicationContext()
         store = VaultStore(
             context = app,
@@ -81,25 +82,20 @@ class VaultPickerStaleResultTest {
         VaultActivity.storeOverride = null
         VaultActivity.biometricStatusOverride = null
         VaultActivity.fingerprintStarter = null
+        VaultWorkIdle.reset()
         VaultSession.close()
         File(app.filesDir, "vault2").deleteRecursively()
         app.getSharedPreferences("scanwhirl_prefs", 0).edit().clear().commit()
     }
 
-    private fun idle() = shadowOf(Looper.getMainLooper()).idle()
+    private fun idle() = VaultWorkIdle.drain()
 
-    private fun await(condition: () -> Boolean): Boolean {
-        val deadline = System.nanoTime() + 5_000_000_000L
-        while (true) {
-            idle()
-            if (condition()) return true
-            if (System.nanoTime() >= deadline) {
-                idle()
-                return condition()
-            }
-            Thread.sleep(10)
-        }
-    }
+    /**
+     * The setup/unlock/commit continuation is queued on the Vault's test dispatcher, not on a
+     * pool thread: [VaultWorkIdle.drain] runs it to completion, so the condition is read only
+     * after the work is done. No wall-clock bound is involved.
+     */
+    private fun await(condition: () -> Boolean): Boolean = VaultWorkIdle.await(condition)
 
     @Suppress("UNCHECKED_CAST")
     private fun <T : View> View.need(id: Int): T = findViewById<View>(id) as T

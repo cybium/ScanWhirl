@@ -123,6 +123,18 @@ class FixVault2Test {
         }
     }
 
+    /**
+     * This class keeps the real pool threads: one test drives a restore through
+     * [com.scanwhirl.app.util.BoundedCopy], which refuses to run on the main thread, so it cannot
+     * install the deterministic test dispatcher. The save proof therefore arrives from a real
+     * worker and is waited for here.
+     */
+    private fun saveRecoveryFileOnPoolThread(recovery: BottomSheetDialog) {
+        saveRecoveryFileForTest(controller!!.get(), recovery, settle = {
+            await { recovery.findViewById<View>(R.id.swSheetPrimary).isEnabled }
+        })
+    }
+
     @Suppress("UNCHECKED_CAST")
     private fun <T : View> View.need(id: Int): T = findViewById<View>(id) as T
 
@@ -209,7 +221,7 @@ class FixVault2Test {
 
         val recovery = reachRecoveryCode()
         val code = recovery.need<TextView>(R.id.vaultRecoveryCode).text.toString()
-        saveRecoveryFileForTest(controller!!.get(), recovery)
+        saveRecoveryFileOnPoolThread(recovery)
         recovery.need<View>(R.id.swSheetPrimary).performClick()
         idle()
         assertEquals("Type 4 characters", titleOf(sheet()))
@@ -438,7 +450,7 @@ class FixVault2Test {
         val recovery = reachRecoveryCode()
         assertSecure(recovery, "the recovery-code display sheet")
 
-        saveRecoveryFileForTest(controller!!.get(), recovery)
+        saveRecoveryFileOnPoolThread(recovery)
 
         recovery.need<View>(R.id.swSheetPrimary).performClick()
         idle()

@@ -144,6 +144,18 @@ class FixVault2ReworkTest {
         }
     }
 
+    /**
+     * This class drives the real pool threads on purpose (a rotation while the setup write is in
+     * flight, gated by a latch), so it does not install the deterministic test dispatcher the
+     * other Vault tests use: the save proof arrives from a real worker, and waiting for it here
+     * is the only honest settle.
+     */
+    private fun saveRecoveryFileOnPoolThread(recovery: BottomSheetDialog) {
+        saveRecoveryFileForTest(controller!!.get(), recovery, settle = {
+            await { recovery.findViewById<View>(R.id.swSheetPrimary).isEnabled }
+        })
+    }
+
     @Suppress("UNCHECKED_CAST")
     private fun <T : View> View.need(id: Int): T = findViewById<View>(id) as T
 
@@ -216,7 +228,7 @@ class FixVault2ReworkTest {
         val recovery = sheet()
         assertEquals(codeTitle, titleOf(recovery))
         val code = recovery.need<TextView>(R.id.vaultRecoveryCode).text.toString()
-        saveRecoveryFileForTest(controller!!.get(), recovery)
+        saveRecoveryFileOnPoolThread(recovery)
         recovery.need<View>(R.id.swSheetPrimary).performClick()
         idle()
         val confirm = sheet()
@@ -277,7 +289,7 @@ class FixVault2ReworkTest {
 
         // The user can still finish: confirm the new code, and the normal Vault comes back.
         val before2 = shownCount()
-        saveRecoveryFileForTest(controller!!.get(), codeSheet)
+        saveRecoveryFileOnPoolThread(codeSheet)
         codeSheet.need<View>(R.id.swSheetPrimary).performClick()
         idle()
         val confirm = awaitNewSheetSince(before2, confirmTitle)
@@ -406,7 +418,7 @@ class FixVault2ReworkTest {
         val codeSheet = awaitNewSheetSince(before, codeTitle)
         assertNotNull("a new code is prepared", codeSheet)
         val newCode = codeSheet!!.need<TextView>(R.id.vaultRecoveryCode).text.toString()
-        saveRecoveryFileForTest(controller!!.get(), codeSheet)
+        saveRecoveryFileOnPoolThread(codeSheet)
         codeSheet.need<View>(R.id.swSheetPrimary).performClick()
         idle()
         val confirm = sheet()
