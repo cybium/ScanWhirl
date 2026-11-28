@@ -201,8 +201,12 @@ class DocCard(context: Context) : LinearLayout(context) {
         selectionBadge = ImageView(context).apply {
             id = R.id.swDocSelected
             setImageResource(R.drawable.ic_sym_check_circle_filled)
-            imageTintList = ColorStateList.valueOf(SwStyle.color(context, R.color.cyan_primary))
-            background = SwStyle.rounded(context, 0xCC0E1316.toInt(), radiusDp = 999f)
+            // Contrast: a dark-teal check on a near-black pill measured 2.1:1 in light mode.
+            // A filled accent badge with the on-accent ink reads in both themes (>= 4.5:1).
+            imageTintList = ColorStateList.valueOf(SwStyle.color(context, R.color.sw_disc_ink))
+            background = SwStyle.rounded(
+                context, SwStyle.color(context, R.color.cyan_primary), radiusDp = 999f
+            )
             setPadding((2 * d).toInt(), (2 * d).toInt(), (2 * d).toInt(), (2 * d).toInt())
             isVisible = false
         }

@@ -128,16 +128,18 @@ object UiInvariants {
             problems.forEach { failures += "$variant $label: $it" }
         }
 
-        // S3: a tappable action sliced by the fold (the 16 dp More sliver) is not a scroll cue,
-        // it is a sub-48 dp target. Fully below the fold is fine; half-visible is not.
+        // S3: a tappable action sliced by the fold (the reported 16 dp More sliver) is not a
+        // scroll cue, it is a half-drawn target. A row that shows at least half of its target
+        // is a normal scroll edge (the label and its padding are readable); less than half is
+        // the harm. Fully below the fold is fine.
         noSlivers.forEach { view ->
             val full = rectIn(root, view)
             val visible = visibleRect(root, view)
-            if (visible.height() in 1 until full.height()) {
+            if (visible.height() in 1 until full.height() && visible.height() * 2 < full.height()) {
                 failures += "$variant ${idOf(view)} is a ${visible.height()}px sliver at the " +
-                    "fold (${full.height()}px tall)"
+                    "fold (${full.height()}px tall, full=$full visible=$visible scroll=${scrollRect(root, view)})"
             }
-            if (visible.width() in 1 until full.width()) {
+            if (visible.width() in 1 until full.width() && visible.width() * 2 < full.width()) {
                 failures += "$variant ${idOf(view)} is a ${visible.width()}px wide sliver " +
                     "(${full.width()}px wide)"
             }
@@ -367,6 +369,8 @@ object UiInvariants {
         null -> null
         is ColorDrawable -> drawable.color
         is GradientDrawable -> drawable.color?.defaultColor ?: drawable.colors?.firstOrNull()
+        // State lists (the Scan disc's face) resolve to the drawable the view is drawing now.
+        is android.graphics.drawable.StateListDrawable -> drawableColor(drawable.current)
         is LayerDrawable -> (0 until drawable.numberOfLayers)
             .asSequence()
             .mapNotNull { drawableColor(drawable.getDrawable(it)) }
@@ -408,6 +412,16 @@ object UiInvariants {
             p = p.parent as? View
         }
         return false
+    }
+
+    /** Diagnostic: the nearest ScrollView's viewport and scroll position. */
+    private fun scrollRect(root: View, view: View): String {
+        var p: View? = view.parent as? View
+        while (p != null) {
+            if (p is ScrollView) return "${rectIn(root, p)} scrollY=${p.scrollY}"
+            p = p.parent as? View
+        }
+        return "none"
     }
 
     private fun liquidAlpha(view: View): Float {

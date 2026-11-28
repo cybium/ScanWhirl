@@ -101,7 +101,7 @@ class CompareView @JvmOverloads constructor(
     private val paneHeightDp: Float = when {
         resources.configuration.screenHeightDp >= 850 -> 132f
         resources.configuration.screenHeightDp >= 700 -> 104f
-        else -> 88f
+        else -> 72f
     }
 
     /** The one in-flight decode; cancelled on a new bind and on detach. */
@@ -186,7 +186,8 @@ class CompareView @JvmOverloads constructor(
         addView(detail, LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = SwStyle.dp(context, 2f) })
 
         zoomCaption = SwStyle.text(
-            context, 14f, ContextCompat.getColor(context, R.color.sw_text_secondary), metadata = true
+            // 14 sp metadata needs 4.5:1 on the canvas; the secondary ink measured 4.33:1.
+            context, 14f, ContextCompat.getColor(context, R.color.sw_text_primary), metadata = true
         ).apply {
             id = R.id.rsZoomCaption
             text = context.getString(R.string.rs_zoom_caption)

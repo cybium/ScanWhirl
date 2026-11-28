@@ -760,13 +760,11 @@ class ToolResultActivity : BaseActivity() {
                 radiusDp = 16f, stroke = SwStyle.color(this@ToolResultActivity, R.color.sw_cyan_hair)
             )
         }
-        // S3: one icon-less shape for every secondary action, so no row draws a glyph at the
-        // far left while its neighbours centre their label.
-        val open = button(getString(R.string.tools_result_open), R.id.toolResultOpen) { open() }
+        val open = button(getString(R.string.tools_result_open), R.id.toolResultOpen,
+            icon = R.drawable.ic_sym_folder_open) { open() }
         val share = button(getString(R.string.tools_result_share), R.id.toolResultShare,
             primary = resultSpec.primary == ResultSpec.Action.SHARE,
-            icon = if (resultSpec.primary == ResultSpec.Action.SHARE) R.drawable.ic_sym_share
-            else null) { share() }
+            icon = R.drawable.ic_sym_share) { share() }
         val more = button(getString(R.string.rs_more), R.id.toolResultMore) {
             val opening = morePanel.visibility != View.VISIBLE
             morePanel.visibility = if (opening) View.VISIBLE else View.GONE
@@ -799,6 +797,17 @@ class ToolResultActivity : BaseActivity() {
                 )
             }
             secondary.addView(action, params)
+        }
+        if (secondary.orientation == LinearLayout.HORIZONTAL) {
+            // A 94 dp cell on a 320 dp phone holds a 24 dp glyph + label only with a tighter
+            // inner padding; the 48 dp target height is untouched.
+            val pad = SwStyle.dp(this@ToolResultActivity, 8f)
+            actions.forEach { action ->
+                action.setPadding(pad, action.paddingTop, pad, action.paddingBottom)
+                if (action.compoundDrawablesRelative[0] != null) {
+                    action.compoundDrawablePadding = SwStyle.dp(this@ToolResultActivity, 8f)
+                }
+            }
         }
         column.addView(secondary)
         listOf(R.id.v2t_compress_copy, R.id.v2t_protect_copy).forEach { id ->
