@@ -365,7 +365,9 @@ class J2RenderTest {
         root.layout(0, 0, w, h)
         if (scrollToBottom) {
             // Scroll AFTER the forced layout: the pre-layout fullScroll was reset by it.
-            findScroll(root)?.scrollTo(0, Int.MAX_VALUE)
+            findScroll(root)?.let { scroll ->
+                scroll.getChildAt(0)?.let { child -> scroll.scrollTo(0, child.bottom) }
+            }
         }
 
         val label = "${leg.name}/$state"
