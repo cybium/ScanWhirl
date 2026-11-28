@@ -55,12 +55,47 @@ SECURE_ACTIVITIES = ("VaultActivity", "BackupActivity")
 DEEP_TOOLS = ("form_ready", "compress", "sign", "redact", "organize_pages")
 # English search aliases live in ToolRegistry.keywords, so the same query finds
 # the same tile in the English and Hindi legs (resource ids are locale-free).
+# Every tile has one: a title is translated in values-hi, so falling back to the
+# English title only works while the title happens to be in the English keywords
+# ("Add pages" and "PDF to JPG" silently found nothing in the Hindi leg).
 TOOL_ALIASES = {
-    "form_ready": "form ready",
-    "compress": "compress smaller",
-    "sign": "sign signature ink",
-    "redact": "confidential",
+    "scan": "camera",
+    "id_card": "id card front",
+    "import_pdf": "import",
+    "passport": "passport crop",
+    "qr_code": "wifi",
+    "merge": "merge",
+    "split": "split",
+    "extract": "extract",
     "organize_pages": "organize pages reorder",
+    "insert_pages": "insert",
+    "folders": "folders",
+    "batch_tools": "batch tools",
+    "compress": "compress smaller",
+    "resize": "resize",
+    "form_ready": "form ready",
+    "pdf_to_images": "pdf to images",
+    "long_image": "long image",
+    "to_word": "to word",
+    "to_powerpoint": "to powerpoint",
+    "to_excel": "to excel",
+    "zip": "zip export",
+    "searchable_pdf": "searchable pdf",
+    "pdfa": "pdfa",
+    "sign": "sign signature ink",
+    "add_text": "add text type",
+    "draw": "freehand",
+    "highlight": "highlight marker",
+    "watermark": "watermark diagonal",
+    "page_numbers": "page numbers footer",
+    "stamp": "stamp paid",
+    "redact": "confidential",
+    "protect": "protect pdf password",
+    "unlock": "unlock pdf password",
+    "vault": "vault private",
+    "remove_metadata": "clear metadata",
+    "read_text": "ocr extract text",
+    "link_index": "link index contents",
 }
 
 # Positive tool-opened gate (ATLAS2 review §2): a tile only counts as reached when
@@ -1466,11 +1501,16 @@ def walk_tools():
                 return detail
             gate = wait_for_tool_screen(tool_id)
             if (tool_id == "scan" and gate["failure"] is not None):
-                # One bounded retry: a cold Play services module download can fail
-                # once and succeed after the app restarts.
+                # One bounded retry: the Play services module installer may settle
+                # after its first attempt. Tap the same Scan row again before a
+                # full relaunch, then give the gate its normal wait.
                 back()
                 time.sleep(2.0)
-                retried, _detail = open_tool_tile(tool_id, title)
+                retry_root = hierarchy()
+                retry_row = find(retry_root, rid="swToolLabel") if retry_root else None
+                retried = tap_node(retry_root, retry_row) if retry_row is not None else False
+                if not retried:
+                    retried, _detail = open_tool_tile(tool_id, title)
                 if retried:
                     gate = wait_for_tool_screen(tool_id)
             picker = gate["screen"] in ("picker", "system picker")

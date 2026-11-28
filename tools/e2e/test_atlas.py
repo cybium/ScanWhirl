@@ -236,6 +236,15 @@ class DeepCoverageTest(unittest.TestCase):
             self.assertIn(tool_id, atlas.TOOL_ALIASES)
             self.assertTrue(atlas.TOOL_ALIASES[tool_id].isascii())
 
+    def test_every_tool_tile_has_a_unique_locale_free_alias(self):
+        # Harm prevented: a translated Hindi title has no English keyword, so
+        # "Add pages" / "PDF to JPG" found nothing in the Hindi leg; duplicate
+        # aliases would tap another tile's row.
+        self.assertEqual(set(atlas.TOOL_ALIASES), {tool_id for tool_id, _ in atlas.TOOLS})
+        aliases = list(atlas.TOOL_ALIASES.values())
+        self.assertEqual(len(aliases), len(set(aliases)))
+        self.assertTrue(all(alias.isascii() for alias in aliases))
+
     def test_confirm_picker_prefers_add_over_selected_checkbox(self):
         # Harm prevented: the picker's "Selected" tick was tapped instead of
         # "Add (2)", so neither fictional photo was ever imported.
