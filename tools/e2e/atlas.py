@@ -983,6 +983,16 @@ def walk_j34(suffix=""):
         box((.25,.28),(.65,.34))
         box((.25,.40),(.70,.46))
         shot("many-hide-boxes")
+        # At font 2.0 the rail is wider than the window; bring More into view first.
+        row = find(hierarchy(), rid="stampToolRow")
+        if row is not None:
+            l, t, r, b = parse_bounds(row.get("bounds"))
+            adb("shell", "input", "swipe", int(WIDTH * 0.85), (t + b) // 2,
+                int(WIDTH * 0.15), (t + b) // 2, 300)
+            time.sleep(.4)
+        require(tap({"regex": r"^More$|^और विकल्प$"}), "More sheet")
+        shot("more-sheet")
+        dismiss_sheet()
         require(tap({"rid": "nextPage"}), "page 2")
         require(tap({"rid": "nextPage"}), "page 3")
         box((.3,.3),(.65,.37))

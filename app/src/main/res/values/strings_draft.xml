@@ -81,7 +81,7 @@
     <string name="a11y_mark_picture">Picture</string>
     <string name="a11y_mark_highlight">Highlight</string>
     <string name="a11y_mark_badge">Badge</string>
-    <string name="a11y_mark_redact">Redaction</string>
+    <string name="a11y_mark_redact">Hidden area</string>
     <string name="a11y_mark_ink">Ink</string>
     <string name="a11y_mark_watermark">Watermark</string>
     <string name="a11y_mark_page_number">Page number</string>

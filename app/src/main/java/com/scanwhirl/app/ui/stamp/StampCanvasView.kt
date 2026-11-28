@@ -3,7 +3,6 @@ package com.scanwhirl.app.ui.stamp
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
-import android.graphics.Color
 import android.graphics.DashPathEffect
 import android.graphics.Paint
 import android.graphics.Path
@@ -194,6 +193,11 @@ class StampCanvasView @JvmOverloads constructor(
         strokeCap = Paint.Cap.ROUND
         strokeJoin = Paint.Join.ROUND
         color = cyan
+    }
+    /** A hide box being dragged: translucent, so it never passes for the committed black mark. */
+    private val redactPreviewFill = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.FILL
+        color = (voidInk and 0x00FFFFFF) or 0x99000000
     }
     private val dimPaint = Paint().apply { color = (voidInk and 0x00FFFFFF) or 0x66000000 }
 
@@ -414,7 +418,9 @@ class StampCanvasView @JvmOverloads constructor(
         }
         if (page.isEmpty) return
         drawPreview(canvas, page)
-        if (tool == Tool.SELECT) drawSelection(canvas, page)
+        // The selected mark keeps its outline even while a tool is armed: a committed box must
+        // look different from the translucent box still being dragged.
+        drawSelection(canvas, page)
     }
 
     private fun drawPreview(canvas: Canvas, page: RectF) {
@@ -428,9 +434,17 @@ class StampCanvasView @JvmOverloads constructor(
             canvas.drawPath(path, inkPreviewPaint)
         }
         previewBox?.let { box ->
+            val rect = toView(box, page)
             if (tool == Tool.REDACT && !originalReview) {
-                canvas.drawRect(toView(box, page), Paint().apply { color = Color.BLACK })
-            } else canvas.drawRect(toView(box, page), previewPaint)
+                // In progress: translucent fill, dashed edge and handles. The committed mark is
+                // the only opaque black box, so the drag is always distinguishable from the result.
+                canvas.drawRect(rect, redactPreviewFill)
+                canvas.drawRect(rect, previewPaint)
+                corners(rect).forEach { corner ->
+                    canvas.drawCircle(corner.x, corner.y, handleRadius, handlePaint)
+                    canvas.drawCircle(corner.x, corner.y, handleRadius, handleRing)
+                }
+            } else canvas.drawRect(rect, previewPaint)
         }
         snapY?.let { y ->
             canvas.drawLine(page.left, page.top + y * page.height(),

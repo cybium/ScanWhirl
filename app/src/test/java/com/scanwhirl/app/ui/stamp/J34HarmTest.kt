@@ -63,6 +63,7 @@ class J34HarmTest {
         val s = screen(1)
         val c = canvas(s)
         c.layout(0,0,600,900)
+        c.pageBitmap = Bitmap.createBitmap(600,900,Bitmap.Config.ARGB_8888)
         fun event(action: Int, points: List<Pair<Float,Float>>) {
             val properties = points.indices.map { i -> MotionEvent.PointerProperties().apply { id = i; toolType = MotionEvent.TOOL_TYPE_FINGER } }.toTypedArray()
             val coords = points.map { p -> MotionEvent.PointerCoords().apply { x = p.first; y = p.second; pressure = 1f; size = 1f } }.toTypedArray()
@@ -70,6 +71,9 @@ class J34HarmTest {
                 0,0,1f,1f,0,0,android.view.InputDevice.SOURCE_TOUCHSCREEN,0)
             c.onTouchEvent(e); e.recycle()
         }
+        // A committed box is already on the page: only the unfinished second mark may vanish.
+        c.listener!!.onBox(StampCanvasView.Tool.REDACT, PageStamp.Box(.1f,.1f,.4f,.2f))
+        val committed = s.editor.marks()
         event(MotionEvent.ACTION_DOWN, listOf(200f to 300f))
         event(MotionEvent.ACTION_MOVE, listOf(300f to 350f))
         event(MotionEvent.ACTION_POINTER_DOWN or (1 shl MotionEvent.ACTION_POINTER_INDEX_SHIFT),
@@ -78,9 +82,12 @@ class J34HarmTest {
         event(MotionEvent.ACTION_POINTER_UP or (1 shl MotionEvent.ACTION_POINTER_INDEX_SHIFT),
             listOf(100f to 200f, 500f to 600f))
         event(MotionEvent.ACTION_UP, listOf(100f to 200f))
+        assertEquals("the second finger rolls back only the unfinished mark", committed, s.editor.marks())
+        assertFalse("the cancelled gesture left no open state", c.cancelActiveGesture())
+        assertTrue("exactly one undo entry: the committed box", s.editor.undo())
         assertTrue(s.editor.isEmpty())
         assertFalse(s.editor.canUndo)
-        assertTrue(c.zoom > 1f)
+        assertTrue("two fingers still zoom", c.zoom > 1f)
         assertEquals(StampCanvasView.Tool.REDACT, c.tool)
     }
 

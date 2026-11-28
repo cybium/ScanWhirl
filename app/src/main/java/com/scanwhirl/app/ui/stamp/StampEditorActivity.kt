@@ -91,6 +91,8 @@ class StampEditorActivity : BaseActivity() {
         const val TOOL_MASK_AADHAAR = "mask_aadhaar"
 
         private const val DISABLED_ALPHA = 0.38f
+        /** Largest viewport the More sheet gives its rows; the window scales it down. */
+        private const val MORE_VIEWPORT_DP = 420f
 
         /** C1 item 4: Back is held only this long during a Save, then the person may leave. */
         internal var saveTimeoutMs: Long = 60_000L
@@ -534,7 +536,7 @@ class StampEditorActivity : BaseActivity() {
         val content = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         lateinit var sheet: SwSheet
         fun entry(label: Int, run: () -> Unit) {
-            content.addView(action(label) { sheet.dismiss(); run() })
+            content.addView(fullRow(action(label) { sheet.dismiss(); run() }))
         }
         if (editor.canUndo) entry(R.string.stamp_undo) { if (editor.undo()) refresh() }
         if (editor.canRedo) entry(R.string.stamp_redo) { if (editor.redo()) refresh() }
@@ -562,11 +564,32 @@ class StampEditorActivity : BaseActivity() {
         advancedTools?.let { tools ->
             for (i in 0 until tools.childCount) {
                 val tool = tools.getChildAt(i)
-                if (tool is ToolTile) content.addView(action(tool.titleResForEditor()) { tool.performClick() })
+                if (tool is ToolTile) content.addView(fullRow(action(tool.titleResForEditor()) { tool.performClick() }))
             }
         }
-        sheet = SwSheet.builder(this).setTitle(R.string.j34_more).setContent(content).build()
+        // The sheet itself must never grow past the window: rows scroll inside a bounded viewport
+        // so the last entry is reachable at 320 dp and at font 2.0.
+        val viewport = android.widget.ScrollView(this).apply {
+            isFillViewport = false
+            overScrollMode = View.OVER_SCROLL_IF_CONTENT_SCROLLS
+            addView(content, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                minOf(dp(MORE_VIEWPORT_DP), (resources.displayMetrics.heightPixels * 0.62f).toInt())
+            )
+        }
+        sheet = SwSheet.builder(this).setTitle(R.string.j34_more).setContent(viewport).build()
         sheet.show()
+    }
+
+    /** One consistent, full-width action row inside a sheet (never a ragged text pill). */
+    private fun fullRow(view: TextView): TextView = view.apply {
+        layoutParams = LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { topMargin = dp(2f) }
+        minHeight = dp(SwStyle.TOUCH_MIN_DP)
+        gravity = Gravity.CENTER_VERTICAL
+        setPadding(dp(12f), 0, dp(12f), 0)
     }
 
     private fun View.titleResForEditor(): Int = when (id) {
