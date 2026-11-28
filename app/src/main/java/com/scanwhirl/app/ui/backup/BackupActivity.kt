@@ -98,7 +98,7 @@ class BackupActivity : BaseActivity() {
     }
 
     /** Archive/copy/index work: the real IO pool unless a test installed a dispatcher. */
-    private val work: kotlinx.coroutines.CoroutineDispatcher
+    private val ioWork: kotlinx.coroutines.CoroutineDispatcher
         get() = workDispatcherOverride ?: Dispatchers.IO
 
     private var pendingRestore: Pair<File, String>? = null
@@ -196,12 +196,12 @@ class BackupActivity : BaseActivity() {
         // result, and it is never used as proof of anything.
         val destination = displayName(uri)
         lifecycleScope.launch {
-            if (!withContext(work) { destinationIsEmpty(uri) }) {
+            if (!withContext(ioWork) { destinationIsEmpty(uri) }) {
                 toast(R.string.backup_new_file_required)
                 offerSaving(file)
                 return@launch
             }
-            val ok = withContext(work) {
+            val ok = withContext(ioWork) {
                 runCatching { writeDurably(file, uri) }.getOrDefault(false)
             }
             if (ok) {
@@ -568,7 +568,7 @@ class BackupActivity : BaseActivity() {
             .build()
         val input = checkNotNull(sheet.inputView)
         sheet.bindCredentialSubmit(
-            this, input, R.string.backup_continue, dispatcher = work,
+            this, input, R.string.backup_continue, dispatcher = ioWork,
             read = {
                 val code = VaultCrypto.normalizeRecoveryCode(input.text.toString())
                 if (VaultCrypto.isRecoveryCode(code)) code else {
@@ -645,7 +645,7 @@ class BackupActivity : BaseActivity() {
                 failWorkForTest?.let { throw it }
                 // Keep the whole report: it says when part of the phone is not in the archive
                 // (a Vault whose setup is unfinished), and the person must hear that here.
-                val report = withContext(work) {
+                val report = withContext(ioWork) {
                     gate?.await()
                     runCatching { backup.write(file, secret, wrap) }
                 }
@@ -845,7 +845,7 @@ class BackupActivity : BaseActivity() {
         lifecycleScope.launch {
             try {
                 val report = try {
-                    runCatching { kotlinx.coroutines.runInterruptible(work) { backup.restore(file, secret) } }
+                    runCatching { kotlinx.coroutines.runInterruptible(ioWork) { backup.restore(file, secret) } }
                 } finally {
                     releaseRestoreCopy(file)
                 }
@@ -866,7 +866,7 @@ class BackupActivity : BaseActivity() {
                         .setMessage(message)
                         .setPrimary(android.R.string.ok) { }
                         .build().show()
-                    withContext(work) {
+                    withContext(ioWork) {
                         runCatching { ScanWhirlApp.from(this@BackupActivity).indexer.resumePending() }
                     }
                 }.onFailure { error ->
