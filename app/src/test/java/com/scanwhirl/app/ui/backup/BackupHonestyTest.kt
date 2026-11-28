@@ -1,5 +1,6 @@
 package com.scanwhirl.app.ui.backup
 import com.scanwhirl.app.util.ResetDialogShadowsRule
+import com.scanwhirl.app.util.WorkIdle
 import org.junit.Rule
 
 import android.app.Activity
@@ -7,7 +8,6 @@ import android.app.Application
 import android.app.Dialog
 import android.content.Intent
 import android.net.Uri
-import android.os.Looper
 import android.view.View
 import android.view.ViewGroup
 import android.widget.EditText
@@ -61,6 +61,7 @@ class BackupHonestyTest {
 
     @Before
     fun setUp() {
+        WorkIdle.install()
         VaultSession.close()
         app = ApplicationProvider.getApplicationContext()
         cleanFiles()
@@ -79,6 +80,7 @@ class BackupHonestyTest {
         controller?.close()
         controller = null
         BackupActivity.vaultOverride = null
+        WorkIdle.reset()
         VaultSession.close()
         cleanFiles()
         app.getSharedPreferences("scanwhirl_prefs", 0).edit().clear().commit()
@@ -92,18 +94,10 @@ class BackupHonestyTest {
         File(app.cacheDir, "vault_open").deleteRecursively()
     }
 
-    private fun idle() = shadowOf(Looper.getMainLooper()).idle()
+    private fun idle() = WorkIdle.drain()
 
-    private fun await(timeoutMs: Long = 60_000, condition: () -> Boolean): Boolean {
-        val deadline = System.currentTimeMillis() + timeoutMs
-        while (System.currentTimeMillis() < deadline) {
-            idle()
-            if (condition()) return true
-            Thread.sleep(25)
-        }
-        idle()
-        return condition()
-    }
+    /** Archive/copy work is queued on the worker: drain it, then read the sheet or toast. */
+    private fun await(condition: () -> Boolean): Boolean = WorkIdle.await(condition)
 
     private fun launch(): BackupActivity {
         controller = Robolectric.buildActivity(BackupActivity::class.java).setup()
@@ -111,9 +105,9 @@ class BackupHonestyTest {
         return controller!!.get()
     }
 
-    private fun awaitSheet(title: String, timeoutMs: Long = 60_000): Dialog {
+    private fun awaitSheet(title: String): Dialog {
         var found: Dialog? = null
-        val ok = await(timeoutMs) {
+        val ok = await {
             found = ShadowDialog.getShownDialogs().lastOrNull {
                 it.isShowing && it.findViewById<TextView>(R.id.swSheetTitle)?.text?.toString() == title
             }
@@ -140,9 +134,9 @@ class BackupHonestyTest {
         app.getSharedPreferences("scanwhirl_prefs", 0)
             .getLong(FullBackup.PREF_LAST_BACKUP, 0L)
 
-    private fun awaitToast(timeoutMs: Long = 20_000): String? {
+    private fun awaitToast(): String? {
         var text: String? = null
-        await(timeoutMs) {
+        await {
             text = ShadowToast.getTextOfLatestToast()
             text != null
         }
