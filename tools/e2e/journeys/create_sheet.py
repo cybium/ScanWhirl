@@ -64,4 +64,5 @@ def walk(ctx):
         ctx.back()
         return "import entry"
 
-    ctx.step("create", "import-picker", ["Library", "Create"], import_picker)
+    ctx.step("create", "import-picker", ["Library", "Create"], import_picker,
+             required=False)

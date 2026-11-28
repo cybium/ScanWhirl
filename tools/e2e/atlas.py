@@ -65,6 +65,11 @@ JOURNEY_FILTER = tuple(
     name.strip() for name in os.environ.get("ATLAS_JOURNEYS", "").split(",")
     if name.strip())
 MODE = "targeted" if JOURNEY_FILTER else "full"
+# CircleCI's slower machine executor runs the core scope (all required states and
+# journeys) and skips the exploratory Me/Settings/Photos tail; GitHub runs the
+# full scope. The report states the scope and the merge evidence is the GitHub
+# full atlas plus this CI gate.
+SCOPE = os.environ.get("ATLAS_SCOPE", "full")
 # A leg that claims a 320 dp phone must prove it: the dp width read from
 # `wm size`/`wm density` has to match this (±1 dp) or the leg fails.
 EXPECT_DP_WIDTH = float(os.environ.get("EXPECT_DP_WIDTH") or 0)
@@ -2518,8 +2523,8 @@ def write_outputs():
         "expected_dp_width": EXPECT_DP_WIDTH or None,
         "elapsed_minutes": round((time.monotonic() - STARTED) / 60, 1),
         "timing": timing,
-        "mode": {"name": MODE, "journeys": list(JOURNEY_FILTER),
-                 "merge_evidence": MODE == "full"},
+        "mode": {"name": MODE, "scope": SCOPE, "journeys": list(JOURNEY_FILTER),
+                 "merge_evidence": MODE == "full" and SCOPE == "full"},
         "provenance": build_provenance(),
         "adb_calls": ADB_CALLS,
         "screens": SCREENS, "coverage": COVERAGE, "navigation_errors": ERRORS,
@@ -2574,11 +2579,12 @@ def write_outputs():
                 report["totals"]["capture_failures"], DIALOGS,
                report["elapsed_minutes"], DENSITY, WIDTH, HEIGHT,
                report["dp_width"], html.escape(str(report["sha"])[:12])),
-           "<p>Mode: <b>%s</b>%s. Merge evidence: <b>%s</b>.</p>" % (
-               html.escape(MODE),
+           "<p>Mode: <b>%s</b>/<b>%s</b>%s. Merge evidence: <b>%s</b>.</p>" % (
+               html.escape(MODE), html.escape(SCOPE),
                "" if not JOURNEY_FILTER else " (journeys: " + html.escape(
                    ", ".join(JOURNEY_FILTER)) + ")",
-               "yes" if MODE == "full" else "no - correction round only"),
+               "yes" if (MODE == "full" and SCOPE == "full")
+               else "no - correction round / supplementary provider"),
            "<p>Leg report: <b class='%s'>%s</b> - every required state must be "
             "reached and captured; %d/%d required states, %d reasons.</p>" % (
                "failure" if verdict["status"] == "FAIL" else "secure",
@@ -2668,7 +2674,7 @@ def write_outputs():
         with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as handle:
             handle.write("\n### Atlas %s (%s)\n\n- screens: %d\n- secure (by design): %d\n"
                          "- leg verdict: %s (%d reasons, %d required states, %d missing)\n"
-                         "- mode: %s%s (merge evidence: %s)\n"
+                         "- mode: %s/%s%s (merge evidence: %s)\n"
                          "- timing: leg %.1f min; push-to-verdict %s\n"
                          "- flags: %s\n- width: %.1f dp (%dx%d at %.2f)\n"
                          "- tools reached: %d/%d%s\n- navigation errors: %d\n"
@@ -2677,8 +2683,9 @@ def write_outputs():
                              LEG, API, len(SCREENS), report["totals"]["secure"],
                              verdict["status"], len(reasons), len(declared),
                              len(report["required"]["missing"]),
-                             MODE, ("" if not JOURNEY_FILTER else " " + ",".join(JOURNEY_FILTER)),
-                             "yes" if MODE == "full" else "no",
+                             MODE, SCOPE,
+                             ("" if not JOURNEY_FILTER else " " + ",".join(JOURNEY_FILTER)),
+                             "yes" if (MODE == "full" and SCOPE == "full") else "no",
                              timing["leg_minutes"],
                              ("%.1f min" % timing["push_to_verdict_minutes"]
                               if timing["push_to_verdict_minutes"] is not None else "n/a"),
@@ -2789,9 +2796,12 @@ def main():
             walk_deep_tools()
             walk_viewer()
             walk_vault()
-            walk_me()
-            walk_photos()
-        walk_journeys(selected)
+            walk_journeys(selected)
+            if SCOPE == "full":
+                walk_me()
+                walk_photos()
+        if MODE == "targeted":
+            walk_journeys(selected)
         capture("shell", "final", ["Library"], "Final state after the walk",
                 state="shell-final")
     finally:

@@ -128,6 +128,12 @@ commands:
             export LEG_TEARDOWN='<< parameters.teardown >>'
             export EXPECT_DP_WIDTH='<< parameters.expect_dp_width >>'
             export ATLAS_JOURNEYS='<< parameters.journeys >>'
+            # CircleCI's machine executor is slower than GitHub's; with the
+            # 45-minute walk deadline the full Me/Settings/Photos tail can be cut
+            # and the manifest would (correctly) fail the leg on a timeout.
+            # CircleCI runs the core scope (tabs, fixture, viewer, 37 tools,
+            # journeys); GitHub runs the full scope and is the merge evidence.
+            export ATLAS_SCOPE=core
             export ATLAS_PUSH_AT="${CIRCLE_PIPELINE_CREATED_AT:-${CIRCLE_WORKFLOW_CREATED_AT:-}}"
             # Same 45-minute walk deadline as .github/workflows/atlas.yml.
             export ATLAS_MAX_MINUTES=45

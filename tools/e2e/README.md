@@ -157,6 +157,12 @@ correction-round evidence only: `merge_evidence: false`; the full atlas stays
 mandatory for merge candidates and releases. Goal: ≤15 min per leg (J5 measured
 below).
 
+**Scope.** GitHub runs `ATLAS_SCOPE=full`. CircleCI sets `ATLAS_SCOPE=core`
+(every required state plus the journeys, without the exploratory Me/Settings/
+Photos tail) because its machine executor is slower: with the 45-minute deadline
+the tail could be cut, and a timeout correctly fails the leg. A core-scope report
+has `merge_evidence: false`; the GitHub full atlas is the merge evidence.
+
 **Hierarchy reuse.** One uiautomator dump is reused while no tap, scroll, key or
 transition has happened since, and never for more than 0.4 s; every input
 invalidates it. `report.json`'s `adb_calls` records the leg's adb call count.
