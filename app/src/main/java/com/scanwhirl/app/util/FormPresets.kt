@@ -26,9 +26,18 @@ object FormPresets {
 
     const val BYTES_PER_KB = 1_024L
 
-    /** The rounded KB shown to the person, always derived from the SAVED file's byte length. */
-    fun formatKb(bytes: Long): String =
-        String.format(Locale.ROOT, "%.0f KB", bytes / BYTES_PER_KB.toDouble())
+    /** The KB shown to the person, always derived from the SAVED file's byte length. */
+    fun formatKb(bytes: Long): String {
+        val kb = bytes / BYTES_PER_KB.toDouble()
+        val nearest = kotlin.math.round(kb)
+        // One decimal only where it changes the truth (18.6 KB, not 19 KB). The result summary
+        // and this note must read the same number for the same file.
+        return if (kotlin.math.abs(kb - nearest) < 0.05) {
+            String.format(Locale.ROOT, "%.0f KB", kb)
+        } else {
+            String.format(Locale.ROOT, "%.1f KB", kb)
+        }
+    }
 
     const val DPI_100 = 100
     const val DPI_200 = 200

@@ -1201,7 +1201,7 @@ class ToolResultActivity : BaseActivity() {
                 resultSpec = resultSpec.copy(facts = ResultSpec.Facts(bytes,
                     width = measured.second, height = measured.third))
                 val size = if (toolId == "form_ready")
-                    String.format(java.util.Locale.getDefault(), "%.1f KB", bytes / 1024.0)
+                    com.scanwhirl.app.util.FormPresets.formatKb(bytes)
                 else StatusLine.formatBytes(bytes)
                 summary.text = getString(R.string.rs_image_facts, measured.second, measured.third,
                     files.firstOrNull()?.extension?.uppercase(java.util.Locale.ROOT).orEmpty(), size)

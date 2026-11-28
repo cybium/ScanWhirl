@@ -102,8 +102,15 @@ class FormFx2PhoneEvidenceTest {
 
     private fun decodeFile(file: java.io.File): Bitmap = BitmapFactory.decodeFile(file.path)!!
 
-    private fun formatKb(bytes: Long): String =
-        String.format(Locale.ROOT, "%.0f KB", bytes / 1024.0)
+    private fun formatKb(bytes: Long): String {
+        val kb = bytes / 1024.0
+        val nearest = kotlin.math.round(kb)
+        return if (kotlin.math.abs(kb - nearest) < 0.05) {
+            String.format(Locale.ROOT, "%.0f KB", kb)
+        } else {
+            String.format(Locale.ROOT, "%.1f KB", kb)
+        }
+    }
 
     /** Ground-truth face box, display-normalised (3000 x 4000 after EXIF 6). */
     private val faceNorm = floatArrayOf(0.6303f, 0.5905f, 0.7697f, 0.7629f)
