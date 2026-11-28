@@ -906,9 +906,17 @@ def editor_scroll_to(want, backwards=False, attempts=8):
         node = find(root, **want) if root is not None else None
         if node is not None:
             l, t, r, b = parse_bounds(node.get("bounds"))
-            if 0 <= (t + b) // 2 <= HEIGHT - 1 and 0 <= (l + r) // 2 <= WIDTH - 1:
-                if tap_node(root, node):
-                    return True
+            cx, cy = (l + r) // 2, (t + b) // 2
+            visible = 0 <= cx <= WIDTH - 1 and 0 <= cy <= HEIGHT - 1
+            parents = parent_map(root)
+            cur = node
+            while visible and cur is not None:
+                if cur.get("scrollable") == "true":
+                    sl, st, sr, sb = parse_bounds(cur.get("bounds"))
+                    visible = sl <= cx <= sr and st <= cy <= sb
+                cur = parents.get(cur)
+            if visible and tap_node(root, node):
+                return True
         containers = [n for n in root.iter("node")
                       if n.get("scrollable") == "true"] if root is not None else []
         if not containers:

@@ -18,7 +18,7 @@ import android.view.inputmethod.InputMethodManager
 import android.widget.Button
 import android.widget.CheckBox
 import android.widget.EditText
-import android.widget.ScrollView
+import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -26,6 +26,7 @@ import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.FileProvider
+import androidx.core.widget.NestedScrollView
 import androidx.lifecycle.lifecycleScope
 import com.google.android.material.snackbar.Snackbar
 import com.scanwhirl.app.R
@@ -91,8 +92,6 @@ class StampEditorActivity : BaseActivity() {
         const val TOOL_MASK_AADHAAR = "mask_aadhaar"
 
         private const val DISABLED_ALPHA = 0.38f
-        /** Largest viewport the More sheet gives its rows; the window scales it down. */
-        private const val MORE_VIEWPORT_DP = 420f
 
         /** C1 item 4: Back is held only this long during a Save, then the person may leave. */
         internal var saveTimeoutMs: Long = 60_000L
@@ -569,17 +568,27 @@ class StampEditorActivity : BaseActivity() {
         }
         // The sheet itself must never grow past the window: rows scroll inside a bounded viewport
         // so the last entry is reachable at 320 dp and at font 2.0.
-        val viewport = android.widget.ScrollView(this).apply {
+        sheet = SwSheet.builder(this).setTitle(R.string.j34_more)
+            .setContent(boundedViewport(content, 420f, 0.62f)).build()
+        sheet.show()
+    }
+
+    /**
+     * A body that stays inside the window yet still scrolls in a bottom sheet. A plain ScrollView
+     * loses the drag to BottomSheetBehavior; SwSheet re-hosts a bare NestedScrollView, so the
+     * nested child is wrapped in a plain frame to keep both the bounded height and the scroll.
+     */
+    private fun boundedViewport(content: View, maxDp: Float, fraction: Float): View {
+        val height = minOf(dp(maxDp), (resources.displayMetrics.heightPixels * fraction).toInt())
+        val scroll = NestedScrollView(this).apply {
+            tag = "bounded-body"
             isFillViewport = false
             overScrollMode = View.OVER_SCROLL_IF_CONTENT_SCROLLS
             addView(content, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
-            layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                minOf(dp(MORE_VIEWPORT_DP), (resources.displayMetrics.heightPixels * 0.62f).toInt())
-            )
         }
-        sheet = SwSheet.builder(this).setTitle(R.string.j34_more).setContent(viewport).build()
-        sheet.show()
+        return FrameLayout(this).apply {
+            addView(scroll, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, height))
+        }
     }
 
     /** One consistent, full-width action row inside a sheet (never a ragged text pill). */
@@ -1348,18 +1357,10 @@ class StampEditorActivity : BaseActivity() {
         val next = action(R.string.stamp_next_page) { }
         content.addView(prev); content.addView(next); content.addView(check)
         // The review body must never push the footer off the window at 320 dp; it scrolls in a
-        // bounded viewport, which also leaves exactly one scrollable for the atlas and TalkBack.
-        val viewport = android.widget.ScrollView(this).apply {
-            isFillViewport = false
-            overScrollMode = View.OVER_SCROLL_IF_CONTENT_SCROLLS
-            addView(content, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
-            layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                minOf(dp(520f), (resources.displayMetrics.heightPixels * 0.52f).toInt())
-            )
-        }
+        // bounded viewport that still participates in nested scrolling inside the bottom sheet.
         val sheet = SwSheet.builder(this).setTitle(R.string.j34_check_title)
-            .setContent(viewport).setPrimary(R.string.j34_save_hidden).build()
+            .setContent(boundedViewport(content, 520f, 0.52f))
+            .setPrimary(R.string.j34_save_hidden).build()
         sheet.keepOpenOnPrimary()
         reviewSaveButton = sheet.primaryButton
         sheet.setOnDismissListener { reviewSaveButton = null }

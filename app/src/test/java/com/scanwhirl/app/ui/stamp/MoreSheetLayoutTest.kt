@@ -60,7 +60,7 @@ class MoreSheetLayoutTest {
         )
         root.layout(0, 0, root.measuredWidth, root.measuredHeight)
         val viewport = J34TestFlow.all(root).filterIsInstance<ScrollView>()
-            .first { it !is androidx.core.widget.NestedScrollView }
+            .first { it.tag == "bounded-body" }
         return root to viewport
     }
 
@@ -119,7 +119,7 @@ class MoreSheetLayoutTest {
     fun `review body is bounded at 320 dp font 2`() {
         val (root, _) = openReview(2f)
         val viewport = J34TestFlow.all(root).filterIsInstance<ScrollView>()
-            .first { it !is androidx.core.widget.NestedScrollView }
+            .first { it.tag == "bounded-body" }
         assertTrue(
             "the review body is bounded (${viewport.height} of ${app.resources.displayMetrics.heightPixels})",
             viewport.height < app.resources.displayMetrics.heightPixels
