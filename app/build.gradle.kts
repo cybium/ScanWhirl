@@ -31,6 +31,11 @@ val configuredPlayLicensingKey = providers.fileContents(layout.projectDirectory.
 // Debug can run entirely offline. Only encode parsed key material into Java source.
 val playLicensingKey = runCatching { requirePlayLicensingKey(configuredPlayLicensingKey) }.getOrDefault("")
 
+// PUBLIC PDF CORPUS HARNESS (tools/pdfcorpus): dormant unless -PpdfCorpus=<dir> names a
+// verified corpus cache. It generates one JUnit class per manifest row so the dedicated
+// test task can fork a fresh -Xmx-bounded JVM for every hostile input.
+val pdfCorpusDir: String? = project.findProperty("pdfCorpus")?.toString()
+
 val verifyReleasePlayLicensingKey by tasks.registering {
     inputs.property("playLicenseKey", configuredPlayLicensingKey)
     doLast { requirePlayLicensingKey(configuredPlayLicensingKey) }
@@ -219,6 +224,11 @@ android {
                 } else {
                     it.filter { excludeTestsMatching("com.scanwhirl.app.corpus.*") }
                 }
+                if (pdfCorpusDir == null) {
+                    // The corpus runner is generated only for -PpdfCorpus; never let a
+                    // stale generated tree take part in the regular gate.
+                    it.filter { excludeTestsMatching("com.scanwhirl.app.pdfcorpus.*") }
+                }
             }
         }
     }
@@ -247,6 +257,70 @@ android {
                     manifest.srcFile("src/testHarness/AndroidManifest.xml")
                 }
             }
+        }
+    }
+}
+
+// ---- PUBLIC PDF CORPUS HARNESS (opt-in; never part of the gate) -------------
+// One manifest row -> one generated JUnit class -> one forked JVM, so a hostile
+// parser crash or OOM cannot take the rest of the corpus down and each file gets
+// a hard heap cap. The flag is absent everywhere except .github/workflows/pdfcorpus.yml.
+if (pdfCorpusDir != null) {
+    val corpusRoot: String = pdfCorpusDir
+    val corpusManifest = rootProject.file("tools/pdfcorpus/manifest.tsv")
+    val corpusGenDir = layout.buildDirectory.dir("generated/pdfcorpusCases").get().asFile
+    val corpusOutDir = layout.buildDirectory.dir("pdfcorpus").get().asFile
+
+    val generatePdfCorpusCases = tasks.register("generatePdfCorpusCases") {
+        inputs.file(corpusManifest)
+        outputs.dir(corpusGenDir)
+        doLast {
+            val rows = corpusManifest.readLines(Charsets.UTF_8).drop(1).count { it.isNotBlank() }
+            check(rows in 1..1000) { "pdfcorpus: unexpected manifest row count $rows" }
+            val pkg = File(corpusGenDir, "com/scanwhirl/app/pdfcorpus/generated")
+            pkg.deleteRecursively()
+            check(pkg.mkdirs()) { "pdfcorpus: cannot create $pkg" }
+            for (i in 0 until rows) {
+                val id = "%04d".format(i)
+                File(pkg, "Case$id.kt").writeText(
+                    """
+                    |package com.scanwhirl.app.pdfcorpus.generated
+                    |
+                    |import com.scanwhirl.app.pdfcorpus.PdfCorpusCase
+                    |import org.junit.Test
+                    |import org.junit.runner.RunWith
+                    |import org.robolectric.RobolectricTestRunner
+                    |import org.robolectric.annotation.Config
+                    |
+                    |/** Generated from tools/pdfcorpus/manifest.tsv; do not edit. */
+                    |@RunWith(RobolectricTestRunner::class)
+                    |@Config(sdk = [35], application = android.app.Application::class)
+                    |class Case$id : PdfCorpusCase() {
+                    |    @Test
+                    |    fun case$id() = runCase($i)
+                    |}
+                    |""".trimMargin()
+                )
+            }
+        }
+    }
+
+    android.sourceSets.getByName("test").java.srcDir(corpusGenDir)
+
+    tasks.matching {
+        it.name == "compileDebugUnitTestKotlin" || it.name == "compileDebugUnitTestJavaWithJavac"
+    }.configureEach { dependsOn(generatePdfCorpusCases) }
+
+    tasks.withType<Test>().configureEach {
+        if (name == "testDebugUnitTest") {
+            dependsOn(generatePdfCorpusCases)
+            forkEvery = 1L
+            maxParallelForks = 1
+            maxHeapSize = "900m"
+            systemProperty("scanwhirl.pdfcorpus", corpusRoot)
+            systemProperty("scanwhirl.pdfcorpus.out", corpusOutDir.absolutePath)
+            filter { includeTestsMatching("com.scanwhirl.app.pdfcorpus.generated.*") }
+            outputs.upToDateWhen { false }
         }
     }
 }

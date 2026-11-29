@@ -22,6 +22,18 @@ object BoundedCopy {
     private const val CHUNK = 64 * 1024
     private val owned = mutableSetOf<String>()
 
+    /**
+     * Test seam: where the blocking read/write below runs. Null in the app, which keeps
+     * [Dispatchers.IO]. A test installs a real background dispatcher so the copy can be joined
+     * deterministically; the off-main check in [copy] still applies to whatever is installed.
+     */
+    @JvmField
+    @androidx.annotation.VisibleForTesting
+    internal var dispatcherOverride: kotlinx.coroutines.CoroutineDispatcher? = null
+
+    private val io: kotlinx.coroutines.CoroutineDispatcher
+        get() = dispatcherOverride ?: Dispatchers.IO
+
     // Used by the cold-start sweep too: a later sweep must not unlink a live reader.
     @Synchronized internal fun retain(file: File) { owned.add(file.absolutePath) }
     @Synchronized internal fun isOwned(file: File): Boolean = file.absolutePath in owned
@@ -49,7 +61,7 @@ object BoundedCopy {
         require(cap > 0)
         retain(target)
         val result = try {
-            withContext(Dispatchers.IO) {
+            withContext(io) {
                 val jobContext = currentCoroutineContext()
                 runInterruptible {
                     check(Looper.myLooper() != Looper.getMainLooper()) { "Copy must run off main" }

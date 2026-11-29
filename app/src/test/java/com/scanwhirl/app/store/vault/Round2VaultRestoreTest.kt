@@ -4,7 +4,6 @@ import android.app.Activity
 import android.app.Application
 import android.content.Intent
 import android.net.Uri
-import android.os.Looper
 import android.view.View
 import android.view.ViewGroup
 import android.widget.EditText
@@ -20,6 +19,7 @@ import com.scanwhirl.app.store.backup.FullBackup
 import com.scanwhirl.app.ui.vault.VaultActivity
 import com.scanwhirl.app.util.Prefs
 import com.scanwhirl.app.util.ResetDialogShadowsRule
+import com.scanwhirl.app.util.WorkIdle
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -69,6 +69,7 @@ class Round2VaultRestoreTest {
 
     @Before
     fun setUp() {
+        WorkIdle.install()
         VaultSession.close()
         app = ApplicationProvider.getApplicationContext()
         repo = ScanRepository(app)
@@ -91,6 +92,7 @@ class Round2VaultRestoreTest {
         VaultActivity.storeOverride = null
         VaultActivity.biometricStatusOverride = null
         VaultActivity.fingerprintStarter = null
+        WorkIdle.reset()
         Faults.resetAll()
         VaultSession.close()
         listOf("documents", "vault2", "signatures", "stamps", "drafts").forEach {
@@ -137,20 +139,10 @@ class Round2VaultRestoreTest {
         return OtherVault(file, setup.recoveryCode, id)
     }
 
-    private fun idle() = shadowOf(Looper.getMainLooper()).idle()
+    private fun idle() = WorkIdle.drain()
 
-    private fun await(condition: () -> Boolean): Boolean {
-        val deadline = System.nanoTime() + 8_000_000_000L
-        while (true) {
-            idle()
-            if (condition()) return true
-            if (System.nanoTime() >= deadline) {
-                idle()
-                return condition()
-            }
-            Thread.sleep(10)
-        }
-    }
+    /** Restore/copy work is queued on the test dispatcher and one worker: drain it, then look. */
+    private fun await(condition: () -> Boolean): Boolean = WorkIdle.await(condition)
 
     @Suppress("UNCHECKED_CAST")
     private fun <T : View> BottomSheetDialog.need(id: Int): T = findViewById<View>(id) as T

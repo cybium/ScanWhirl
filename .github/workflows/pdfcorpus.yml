@@ -1,0 +1,116 @@
+# Public PDF corpus harness for the digital-PDF engine (tools/pdfcorpus).
+#
+# Owned by the pdfcorpus lane. This workflow is deliberately SEPARATE from gate.yml:
+# it never runs as part of the gate verdict, never edits gate.yml and never weakens a
+# gate assertion. It downloads an allowlisted, SHA-256-pinned corpus from
+# github.com/pdf-association/pdf-corpora sources, verifies every byte, then runs the
+# merged W7a PdfBoxEngine over every file in a fresh forked JVM (one file per JVM,
+# 900 MiB process cap, 256 MiB per-file heap budget, 30 s wall budget).
+#
+# The job fails closed on: an untyped crash, an OOM, a >30 s timeout, a plaintext
+# open of an encrypted fixture without its password, a per-file heap over budget, or
+# a manifest row with no result.
+name: pdfcorpus
+
+on:
+  push:
+    branches: ["ci/pdfcorpus*"]
+  workflow_dispatch:
+
+concurrency:
+  group: pdfcorpus-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  corpus:
+    name: Engine over public PDF corpus
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: false
+
+      # Robolectric downloads its android-all jar from Maven Central at test time;
+      # reuse the gate's cache and retrying prefetch (read-only use of tools/ci).
+      - name: Cache Robolectric android-all jars
+        uses: actions/cache@v4
+        with:
+          path: ~/.m2/repository/org/robolectric
+          key: robolectric-m2-${{ hashFiles('gradle/libs.versions.toml', 'app/build.gradle.kts') }}
+          restore-keys: robolectric-m2-
+
+      - name: Prefetch Robolectric android-all jars (retry)
+        run: bash tools/ci/prefetch_robolectric.sh
+
+      # The corpus is content-addressed by the manifest: any pin change starts a
+      # fresh download, and fetch.py re-verifies the cache on every run anyway.
+      - name: Cache verified PDF corpus
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/scanwhirl-pdfcorpus
+          key: pdfcorpus-${{ hashFiles('tools/pdfcorpus/manifest.tsv') }}
+
+      - name: Fetch and verify the corpus (fail closed on any sha256/size mismatch)
+        run: |
+          set -euo pipefail
+          python3 -I tools/pdfcorpus/fetch.py \
+            --manifest tools/pdfcorpus/manifest.tsv \
+            --cache "$HOME/.cache/scanwhirl-pdfcorpus" | tee fetch.log
+
+      - name: Run the engine over every file (fresh JVM per file)
+        id: engine
+        run: |
+          set -o pipefail
+          ./gradlew :app:testDebugUnitTest \
+            -PpdfCorpus="$HOME/.cache/scanwhirl-pdfcorpus" \
+            --no-daemon --stacktrace 2>&1 | tee gradle-pdfcorpus.log
+
+      - name: Summarise and enforce the hostile-input verdict
+        id: summary
+        # Runs on red runs too: the TSV is appended per file, so a JVM that died
+        # still leaves every earlier row and the summariser names the missing one.
+        if: always()
+        run: |
+          set +e
+          python3 -I tools/pdfcorpus/summarize.py \
+            --manifest tools/pdfcorpus/manifest.tsv \
+            --results app/build/pdfcorpus/corpus-result.tsv \
+            --out app/build/pdfcorpus/summary.txt | tee summary.log
+          status=${PIPESTATUS[0]}
+          if [ -f app/build/pdfcorpus/summary.txt ]; then
+            {
+              echo "### PDF corpus result"
+              echo '```'
+              cat app/build/pdfcorpus/summary.txt
+              echo '```'
+            } >> "$GITHUB_STEP_SUMMARY"
+          fi
+          exit "$status"
+
+      - name: Upload corpus evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pdfcorpus-${{ github.sha }}
+          if-no-files-found: warn
+          path: |
+            app/build/pdfcorpus/corpus-result.tsv
+            app/build/pdfcorpus/summary.txt
+            fetch.log
+            gradle-pdfcorpus.log
+            summary.log
