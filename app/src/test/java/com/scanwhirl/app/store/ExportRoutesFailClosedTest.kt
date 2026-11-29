@@ -106,6 +106,27 @@ class ExportRoutesFailClosedTest {
     }
 
     @Test
+    fun `a library page from another locked document is refused by file authority`() {
+        val locked = locked()
+        val page = locked.pageFiles.first()
+        val decision = ExportAuthorization.authorizeFile(page, ExportAuthorization.Route.SHARE)
+        assertTrue("a raw Library page has no document revision proof",
+            decision is ExportAuthorization.Decision.Refused)
+        val controller = Robolectric.buildActivity(Activity::class.java).setup()
+        try {
+            ShareUtils.shareFile(controller.get(), page, "image/jpeg")
+            WorkIdle.drain()
+            assertNull(
+                "no chooser for a plaintext page of a locked document",
+                shadowOf(controller.get()).nextStartedActivity
+            )
+            noSharePayload()
+        } finally {
+            controller.pause().stop().destroy()
+        }
+    }
+
+    @Test
     fun `zip documents and office exports refuse before writing`() {
         val doc = vaulted()
         val zip = File(app.cacheDir, "refused-${System.nanoTime()}.zip")

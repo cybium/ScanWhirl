@@ -98,6 +98,62 @@ class ProtectedPdfExportTest {
         assertNull("no chooser and no page JPEG fallback", share(fresh))
     }
 
+    /** 1.2.x wrote RC4 V2/R3 with the handler inline in the trailer. 1.3.0 shared it. */
+    @Test
+    fun `a legacy rc4 lock still shares its verified encrypted bytes`() {
+        val doc = requireNotNull(repo.getDocument(DocFixtures.saved(repo, app, pages = 1, name = "Legacy lock")))
+        val trailer = StringBuilder()
+            .append(" /Encrypt << /Filter /Standard /V 2 /R 3 /Length 128 ")
+            .append("/O <").append("a".repeat(32)).append("> ")
+            .append("/U <").append("b".repeat(32)).append("> /P -3392 >> ")
+            .append("/ID [<").append("c".repeat(16)).append("> <").append("c".repeat(16)).append(">] ")
+        patchTrailer(doc.pdfFile, trailer.toString())
+        com.scanwhirl.app.util.Durable.atomicWriteText(
+            File(doc.pdfFile.parentFile, PdfProtection.LOCK_FILE), "legacy-record"
+        )
+        val locked = requireNotNull(repo.getDocument(doc.id))
+        assertEquals(PdfProtection.State.LOCKED, repo.protectionState(locked.id))
+
+        val chooser = share(locked)
+        assertNotNull("a legacy lock is still a shareable protected PDF", chooser)
+        @Suppress("DEPRECATION")
+        val send = chooser!!.getParcelableExtra<Intent>(Intent.EXTRA_INTENT)!!
+        @Suppress("DEPRECATION")
+        val uri = send.getParcelableExtra<Uri>(Intent.EXTRA_STREAM)!!
+        val outgoing = app.contentResolver.openInputStream(uri)!!.use { it.readBytes() }
+        assertArrayEquals(locked.pdfFile.readBytes(), outgoing)
+        assertTrue(PdfEncryptionProof.verify(locked.pdfFile))
+    }
+
+    @Test
+    fun `a fake encrypt token in a plain pdf is refused`() {
+        val doc = requireNotNull(repo.getDocument(DocFixtures.saved(repo, app, pages = 1, name = "Fake lock")))
+        patchTrailer(doc.pdfFile, " /Encrypt << >> ")
+        com.scanwhirl.app.util.Durable.atomicWriteText(
+            File(doc.pdfFile.parentFile, PdfProtection.LOCK_FILE), "fake-record"
+        )
+        val fake = requireNotNull(repo.getDocument(doc.id))
+        assertTrue("the tail token alone looks encrypted", PdfProtection.isEncrypted(fake.pdfFile) == true)
+        assertFalse("but it is not a complete envelope", PdfEncryptionProof.verify(fake.pdfFile))
+        val decision = ExportAuthorization.authorize(
+            fake, fake.revision, ExportAuthorization.Route.SHARE
+        )
+        assertTrue(decision is ExportAuthorization.Decision.Refused)
+        assertEquals(
+            ExportAuthorization.Refusal.UNVERIFIABLE,
+            (decision as ExportAuthorization.Decision.Refused).reason
+        )
+    }
+
+    private fun patchTrailer(pdf: File, addition: String) {
+        val raw = String(pdf.readBytes(), Charsets.ISO_8859_1)
+        val close = raw.indexOf(">>\nstartxref", raw.lastIndexOf("\ntrailer\n<<"))
+        require(close > 0) { "fixture has a trailer" }
+        pdf.writeBytes(
+            (raw.substring(0, close) + addition + raw.substring(close)).toByteArray(Charsets.ISO_8859_1)
+        )
+    }
+
     @Test
     fun `a scratch encrypted pdf still needs an owned path`() {
         val doc = requireNotNull(

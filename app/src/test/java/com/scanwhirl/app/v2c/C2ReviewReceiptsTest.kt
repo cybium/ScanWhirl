@@ -171,10 +171,19 @@ class C2ReviewReceiptsTest {
                 ScanReviewActivity.intent(app, dir.path, null, "Docs")
             ).create(state).start().resume().visible()
             idle()
+            // The receipt is painted by the screen's own reload, which runs off main after the
+            // recreate finishes (integration gate 46232643618: the assert fired before it). Wait
+            // for the reloaded end state, then keep every assertion.
+            val screen = requireNotNull(recreated).get()
+            val receipt = R.string.v2c_receipt_retake
+            await {
+                screen.findViewById<TextView>(R.id.v2cReceipt).text.toString()
+                    .contains(app.getString(receipt))
+            }
             assertEquals(175, ImageTools.imageSize(File(dir, "page_000.jpg").readBytes())!!.first)
             assertTrue(
-                recreated.get().findViewById<TextView>(R.id.v2cReceipt).text.toString()
-                    .contains(app.getString(R.string.v2c_receipt_retake))
+                screen.findViewById<TextView>(R.id.v2cReceipt).text.toString()
+                    .contains(app.getString(receipt))
             )
         } finally {
             recreated?.close()

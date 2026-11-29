@@ -104,19 +104,32 @@ object ShareUtils {
             val dir = newShareDirectory(context)
             val names = ExportNames.Allocator()
             val uris = ArrayList<Uri>(usable.size)
-            for (item in usable) {
-                val out = File(dir, names.file(shareFileName(item.displayName)))
-                val uri = runCatching {
-                    namedShareCopy(item.file, out)
-                    // The recipient must receive exactly the bytes the gate proved.
-                    check(out.length() == item.size) { "Incomplete share copy" }
-                    check(Sha256.of(out).equals(item.sha256, ignoreCase = true)) {
-                        "Share copy does not match its authorization"
+            try {
+                for (item in usable) {
+                    val out = File(dir, names.file(shareFileName(item.displayName)))
+                    val uri = try {
+                        namedShareCopy(item.file, out)
+                        // The recipient must receive exactly the bytes the gate proved.
+                        check(out.length() == item.size) { "Incomplete share copy" }
+                        check(Sha256.of(out).equals(item.sha256, ignoreCase = true)) {
+                            "Share copy does not match its authorization"
+                        }
+                        FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", out)
+                    } catch (cancelled: CancellationException) {
+                        out.delete()
+                        throw cancelled
+                    } catch (_: Exception) {
+                        out.delete()
+                        null
                     }
-                    FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", out)
-                }.getOrNull()
-                if (uri != null) uris += uri else out.delete()
+                    if (uri != null) uris += uri else out.delete()
+                }
+            } catch (cancelled: CancellationException) {
+                // A cancelled share is never issued: remove the whole unissued folder now.
+                dir.deleteRecursively()
+                throw cancelled
             }
+            if (uris.isEmpty()) dir.deleteRecursively()
             uris
         }
 
@@ -160,6 +173,10 @@ object ShareUtils {
             }
             val uris = namedUris(context, items)
             onMain {
+                if (context is Activity && (context.isFinishing || context.isDestroyed)) {
+                    uris.forEach { uri -> File(uri.path.orEmpty()).parentFile?.deleteRecursively() }
+                    return@onMain
+                }
                 if (uris.isEmpty()) {
                     Toast.makeText(context, R.string.nothing_to_share, Toast.LENGTH_SHORT).show()
                 } else {

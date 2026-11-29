@@ -67,6 +67,14 @@ class ScanLauncher(
         @Volatile
         internal var offerDispatcherForTest: kotlinx.coroutines.CoroutineDispatcher? = null
 
+        /**
+         * Test seam: dispatcher for the unfinished-scan lookups (Dispatchers.IO in production).
+         * Null keeps the real pool: tests install a drainable worker through WorkIdle, so the
+         * lookup is joined instead of racing the sheet it must show.
+         */
+        @Volatile
+        internal var workDispatcherForTest: kotlinx.coroutines.CoroutineDispatcher? = null
+
         /** Test seams: block the lookup to exercise cancellation, and observe the guard. */
         @Volatile
         internal var beforeResumeLookupForTest: (() -> Unit)? = null
@@ -134,7 +142,7 @@ class ScanLauncher(
      */
     fun offerUnfinishedScan() {
         activity.lifecycleScope.launch(offerDispatcherForTest ?: Dispatchers.Main.immediate) {
-            val found = withContext(Dispatchers.IO) { findUnfinished() } ?: return@launch
+            val found = withContext(workDispatcherForTest ?: Dispatchers.IO) { findUnfinished() } ?: return@launch
             show(found)
         }
     }
@@ -186,7 +194,7 @@ class ScanLauncher(
         val job = activity.lifecycleScope.launch {
             var sheetShown = false
             try {
-                val found = withContext(Dispatchers.IO) {
+                val found = withContext(workDispatcherForTest ?: Dispatchers.IO) {
                     beforeResumeLookupForTest?.invoke()
                     findUnfinished()
                 }
@@ -386,12 +394,14 @@ class ScanLauncher(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                Log.w(PERF_TAG, "direct save failed", e)
+                // Audit item 14: a Throwable's message/stack can carry provider URIs, file names
+                // and document paths. The class alone is enough to diagnose the branch.
+                Log.w(PERF_TAG, "direct save failed (${e.javaClass.simpleName})")
                 reportSaveFailure(e, ((e as? PartialStaging)?.dir ?: staging))
             } catch (e: OutOfMemoryError) {
                 // S1 defect 7: an Error is not an Exception. Without this the process died
                 // with no explanation. Staged pages are offered back for review, never lost.
-                Log.w(PERF_TAG, "direct save ran out of memory", e)
+                Log.w(PERF_TAG, "direct save ran out of memory (${e.javaClass.simpleName})")
                 reportSaveFailure(e, staging, tooLarge = true)
             } finally {
                 progress.dismiss()

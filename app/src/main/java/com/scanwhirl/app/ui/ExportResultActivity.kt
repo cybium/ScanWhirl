@@ -371,15 +371,51 @@ class ExportResultActivity : BaseActivity() {
         withStoragePermission(ACTION_SAVE, outputPath.orEmpty()) { saveExport() }
     }
 
-    /** B2: the save itself, separate from the permission gate so a recreated screen can re-run it. */
+    /**
+     * B2/P2: the deferred or recreated save re-reads the document and re-authorizes at the
+     * handoff. A whole-document PDF goes through the doc-bound saver; a derived output is
+     * checked against the current document state and its own byte proof.
+     */
     private fun saveExport() {
         val file = outputPath?.let { File(it) } ?: return
+        val repo = ScanRepository(this)
+        val doc = docId?.let { id -> runCatching { repo.getDocument(id) }.getOrNull() }
+        if (docId != null && doc == null) {
+            Toast.makeText(this, R.string.sharegate_refused_unreadable, Toast.LENGTH_LONG).show()
+            return
+        }
+        val whole = doc != null && runCatching {
+            file.canonicalFile == doc.pdfFile.canonicalFile
+        }.getOrDefault(false)
+        if (doc != null) {
+            val route = if (whole) {
+                ExportAuthorization.Route.SAVE_COPY
+            } else {
+                ExportAuthorization.Route.EXPORT_DERIVED
+            }
+            val decision = ExportAuthorization.authorize(doc, doc.revision, route)
+            if (decision is ExportAuthorization.Decision.Refused) {
+                Toast.makeText(
+                    this, ExportAuthorization.message(this, decision.reason), Toast.LENGTH_LONG
+                ).show()
+                return
+            }
+        } else if (docId == null && outputPath != null) {
+            val decision = ExportAuthorization.authorizeFile(file, ExportAuthorization.Route.SAVE_COPY)
+            if (decision is ExportAuthorization.Decision.Refused) {
+                Toast.makeText(
+                    this, ExportAuthorization.message(this, decision.reason), Toast.LENGTH_LONG
+                ).show()
+                return
+            }
+        }
         lifecycleScope.launch {
             try {
                 if (isPdf) {
                     val saved = withContext(Dispatchers.IO) {
                         DownloadSaver.savePdfFile(
-                            this@ExportResultActivity, file, displayName
+                            this@ExportResultActivity, file, displayName,
+                            if (whole) doc else null
                         ).also {
                             docId?.let { id ->
                                 try {

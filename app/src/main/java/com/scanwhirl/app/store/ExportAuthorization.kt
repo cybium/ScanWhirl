@@ -577,7 +577,7 @@ object ExportAuthorization {
         val cacheDir = File(root, "cache")
         if (!under(canonical, filesDir) && !under(canonical, cacheDir)) return null
         if (isPrivateScratch(canonical)) return null
-        if (isLibraryPdf(canonical, filesDir)) return null
+        if (isLibraryFile(canonical, filesDir)) return null
         if (file.name.startsWith("preview_") || file.name.startsWith("decrypted-") ||
             file.name.endsWith(".fp")
         ) {
@@ -689,13 +689,18 @@ object ExportAuthorization {
         return dir.name.startsWith("decrypted-")
     }
 
-    /** A canonical Library PDF must use the document gate, not the scratch path. */
-    private fun isLibraryPdf(file: File, filesDir: File): Boolean {
+    /**
+     * Any member of a Library document directory (PDF, page JPEG, manifest, OCR file)
+     * must go through the document gate with its revision. A bare file proof has no
+     * right to hand out a page of a locked document.
+     */
+    private fun isLibraryFile(file: File, filesDir: File): Boolean {
         val documents = File(filesDir, "documents")
         val digital = File(filesDir, "digital_documents_v1")
-        if (file.name != PdfProtection.PDF_FILE) return false
-        return (under(file, documents) && file.parentFile?.parentFile?.canonicalFile == documents.canonicalFile) ||
-            (under(file, digital) && file.parentFile?.parentFile?.canonicalFile == digital.canonicalFile)
+        return (under(file, documents) &&
+            file.parentFile?.parentFile?.canonicalFile == documents.canonicalFile) ||
+            (under(file, digital) &&
+                file.parentFile?.parentFile?.canonicalFile == digital.canonicalFile)
     }
 
     private fun hasPendingProtection(filesDir: File, id: String): Boolean {
@@ -795,10 +800,10 @@ internal object PdfEncryptionProof {
             val root = Regex("/Root[ \\t]+(\\d+)[ \\t]+(\\d+)[ \\t]+R").find(trailer)
                 ?: return false
             val encrypt = Regex("/Encrypt[ \\t]+(\\d+)[ \\t]+(\\d+)[ \\t]+R").find(trailer)
-                ?: return false
-            val encryptNumber = encrypt.groupValues[1].toInt()
-            val encryptGeneration = encrypt.groupValues[2].toInt()
-            if (encryptNumber !in 1 until size) return false
+            val encryptNumber = encrypt?.groupValues?.get(1)?.toIntOrNull()
+            val encryptGeneration = encrypt?.groupValues?.get(2)?.toIntOrNull()
+            val encryptAt = trailer.indexOf("/Encrypt")
+            if (encryptAt < 0) return false
             val rootNumber = root.groupValues[1].toIntOrNull() ?: return false
             if (rootNumber !in 1 until size) return false
             val id = Regex("/ID[ \\t]*\\[[ \\t]*<([0-9A-Fa-f]+)>[ \\t]*<([0-9A-Fa-f]+)>[ \\t]*]")
@@ -840,10 +845,16 @@ internal object PdfEncryptionProof {
                     return false
                 }
             }
-            if (!inUse[encryptNumber]) return false
             val liveOffsets = offsets.withIndex().filter { it.value > 0 }.map { it.value }
             if (liveOffsets.toSet().size != liveOffsets.size) return false
 
+            if (encryptNumber == null || encryptGeneration == null) {
+                // Pre-1.3.0 wrote the RC4 handler inline in the trailer. A plain PDF with
+                // a fake `/Encrypt` string has no complete V/R/O/U dictionary there.
+                return legacyDictionary(trailer.substring(encryptAt))
+            }
+            if (encryptNumber !in 1 until size) return false
+            if (!inUse[encryptNumber]) return false
             raf.seek(offsets[encryptNumber])
             val objectLength = minOf(4096L, length - offsets[encryptNumber]).toInt()
             if (objectLength < 32) return false
@@ -854,26 +865,53 @@ internal object PdfEncryptionProof {
             val end = obj.indexOf("endobj")
             if (end < 0) return false
             val dictionary = obj.substring(0, end)
-            if (!dictionary.contains("/Filter /Standard")) return false
-            if (!Regex("/V[ \\t]+5\\b").containsMatchIn(dictionary)) return false
-            if (!Regex("/R[ \\t]+6\\b").containsMatchIn(dictionary)) return false
-            if (!Regex("/Length[ \\t]+256\\b").containsMatchIn(dictionary)) return false
-            if (!Regex("/CFM[ \\t]*/AESV3\\b").containsMatchIn(dictionary)) return false
-            if (!Regex("/StmF[ \\t]*/StdCF\\b").containsMatchIn(dictionary)) return false
-            if (!Regex("/StrF[ \\t]*/StdCF\\b").containsMatchIn(dictionary)) return false
-            if (hexLength(dictionary, "U") != 96 ||
-                hexLength(dictionary, "O") != 96 ||
-                hexLength(dictionary, "UE") != 64 ||
-                hexLength(dictionary, "OE") != 64 ||
-                hexLength(dictionary, "Perms") != 32
-            ) {
-                return false
-            }
-            true
+            aesV3Dictionary(dictionary) || legacyDictionary(dictionary)
         }
     } catch (_: Exception) {
         false
     }
+    }
+
+    /** 1.3.0 AES-256 V5/R6, the format this app writes today. */
+    private fun aesV3Dictionary(dictionary: String): Boolean {
+        if (!dictionary.contains("/Filter /Standard")) return false
+        if (!Regex("/V[ \\t]+5\\b").containsMatchIn(dictionary)) return false
+        if (!Regex("/R[ \\t]+6\\b").containsMatchIn(dictionary)) return false
+        if (!Regex("/Length[ \\t]+256\\b").containsMatchIn(dictionary)) return false
+        if (!Regex("/CFM[ \\t]*/AESV3\\b").containsMatchIn(dictionary)) return false
+        if (!Regex("/StmF[ \\t]*/StdCF\\b").containsMatchIn(dictionary)) return false
+        if (!Regex("/StrF[ \\t]*/StdCF\\b").containsMatchIn(dictionary)) return false
+        return hexLength(dictionary, "U") == 96 &&
+            hexLength(dictionary, "O") == 96 &&
+            hexLength(dictionary, "UE") == 64 &&
+            hexLength(dictionary, "OE") == 64 &&
+            hexLength(dictionary, "Perms") == 32
+    }
+
+    /**
+     * Pre-1.3.0 RC4 standard-security handler. 1.2.x wrote `/V 2 /R 3 /Length 128`
+     * with 32-byte `/O` and `/U` inline in the trailer; older readers also accept
+     * V1/R2 and V4/R4. The dictionary must be complete; a fake `/Encrypt` token or
+     * an empty `<< >>` is not an encryption envelope.
+     */
+    private fun legacyDictionary(dictionary: String): Boolean {
+        if (!dictionary.contains("/Filter /Standard")) return false
+        val version = Regex("/V[ \\t]+(\\d+)\\b").find(dictionary)?.groupValues?.get(1)?.toIntOrNull()
+            ?: return false
+        val revision = Regex("/R[ \\t]+(\\d+)\\b").find(dictionary)?.groupValues?.get(1)?.toIntOrNull()
+            ?: return false
+        val supported = when (version to revision) {
+            1 to 2, 2 to 3, 4 to 4 -> true
+            else -> false
+        }
+        if (!supported) return false
+        val length = Regex("/Length[ \\t]+(\\d+)\\b").find(dictionary)
+            ?.groupValues?.get(1)?.toIntOrNull() ?: return false
+        if (length !in 40..256) return false
+        if (hexLength(dictionary, "O") != 32 || hexLength(dictionary, "U") != 32) return false
+        if (!Regex("/P[ \\t]+-?\\d+\\b").containsMatchIn(dictionary)) return false
+        if (version == 4 && !Regex("/CFM[ \\t]*/(V2|AESV2)\\b").containsMatchIn(dictionary)) return false
+        return true
     }
 
     private fun hexLength(dictionary: String, key: String): Int {

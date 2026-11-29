@@ -55,6 +55,18 @@ Live-lane one-line hooks (smallest possible; each calls the gate before the exis
 | `tools/LockFlow.kt` | both protected-copy Share calls guard `SHARE` | W7b-7 |
 | `ui/ProtectionDialogs.kt` | `guardExport` lets a vanished/unreadable document reach its caller's own message or page fallback; the gate refuses the bytes | W7b-7 |
 
+## Out of scope: non-document raw outgoing sites
+
+This gate authorizes **documents and their derived share/export output**. The following raw
+sites are explicitly out of scope and remain owned by their lanes:
+
+| Site | Why out of scope |
+|---|---|
+| `ui/backup/BackupActivity.kt` full-backup archive share | Encrypted library archive, not a document revision; W7b-7 destination/SAF policy owns it |
+| `ui/vault/VaultActivity.kt` Vault backup and recovery-code export | Vault control/credential payload, not Library document authority; W7b-7 owns it |
+| `ui/qr/QrActivity.kt` QR text share | A text encoding the user entered, not a document member; W5b owns it |
+| `ui/tools/BusinessCardActivity.kt` vCard | Contact result, gated as a scratch file through `shareFile`; not a Library revision |
+
 ## Print and public receipts
 
 - **Print: N/A at this base.** There is no `PrintManager`/`PrintDocumentAdapter`
