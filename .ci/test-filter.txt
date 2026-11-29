@@ -1,0 +1,1 @@
+com.scanwhirl.app.util.pdfengine.*,com.scanwhirl.app.store.DigitalStampStoreTest,com.scanwhirl.app.store.SafePublishTest,com.scanwhirl.app.store.DerivedDataTest
