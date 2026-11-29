@@ -471,9 +471,20 @@ class J2RenderTest {
                     assertEquals("$label: '${v.text}' is ellipsized",
                         0, layout.getEllipsisCount(line))
                     val available = v.width - v.totalPaddingLeft - v.totalPaddingRight
+                    // A wrapped line keeps its trailing space in getLineWidth(); that space is
+                    // invisible, so measure only what is actually painted. A clipped word still
+                    // fails because the visible part itself would exceed the box.
+                    val raw = v.text.subSequence(
+                        layout.getLineStart(line), layout.getLineEnd(line)
+                    ).toString()
+                    val visible = raw.trimEnd()
+                    var painted = layout.getLineWidth(line)
+                    if (visible.length < raw.length) {
+                        painted -= v.paint.measureText(raw, visible.length, raw.length)
+                    }
                     assertTrue(
                         "$label: '${v.text}' line $line overflows ($available px): ${v.text}",
-                        layout.getLineWidth(line) <= available + 1f
+                        painted <= available + 1f
                     )
                 }
                 assertTrue(
