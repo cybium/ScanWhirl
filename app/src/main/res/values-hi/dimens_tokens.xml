@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Hindi floors from the design direction: metadata, warnings and helper copy are at least
+     14sp so Devanagari matras keep their base glyphs. Latin keeps the 12sp metadata token. -->
+<resources>
+    <dimen name="sw_text_meta">14sp</dimen>
+    <dimen name="sw_text_caption">14sp</dimen>
+</resources>
