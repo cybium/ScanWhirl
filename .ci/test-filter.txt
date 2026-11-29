@@ -1,0 +1,1 @@
+com.scanwhirl.app.form1.*,com.scanwhirl.app.ui.tools.J1ResultHonestyTest,com.scanwhirl.app.wc.WordBudgetGateTest
