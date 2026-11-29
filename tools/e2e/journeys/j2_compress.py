@@ -101,12 +101,13 @@ def _set_custom(ctx, value):
     still settling. Verify the field's own text and retry once, rather than starting a
     run on an empty field (which shows the required-size error, not the invalid one).
     """
-    for _ in range(2):
+    for _ in range(3):
         if not _tap_anywhere(ctx, rid="toolSetupTarget"):
             return False
-        ctx.tap(rid="toolSetupTarget", timeout=2)
+        # ONE tap focuses the field and opens the IME. A second tap at the same
+        # bounds can land on the keyboard once the window has resized (320/2.0).
         ctx.type_text(value)
-        if _field_text(ctx) == value:
+        if _field_text(ctx).strip() == value:
             ctx.back()  # the pinned action is under the IME at 2.0/320
             return True
         ctx.back()
