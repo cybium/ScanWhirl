@@ -37,6 +37,7 @@ import com.scanwhirl.app.R
 import com.scanwhirl.app.ScanWhirlApp
 import com.scanwhirl.app.databinding.ActivityDocumentViewerBinding
 import com.scanwhirl.app.model.ScanDocument
+import com.scanwhirl.app.store.DerivedData
 import com.scanwhirl.app.store.DraftStore
 import com.scanwhirl.app.store.ScanRepository
 import com.scanwhirl.app.tools.CompressFlow
@@ -107,6 +108,7 @@ class DocumentViewerActivity : BaseActivity(), HomeHost {
     private var editBusy = false
     private var resultShown = false
     private var dragDockWasVisible = true
+    private var selectionRail: com.scanwhirl.app.ui.kit.SwEditorToolRail? = null
     private var organizeName: String? = null
     private var undoButton: TextView? = null
 
@@ -636,50 +638,73 @@ class DocumentViewerActivity : BaseActivity(), HomeHost {
         binding.btnDraftDiscard.isVisible = false
         binding.btnDraftReplace.isVisible = false
         binding.draftHeader.isVisible = false
-        binding.btnDraftSave.textSize = SwType.BODY_SP
-        binding.btnDraftSave.maxLines = Int.MAX_VALUE
-        binding.btnDraftSave.typeface = SwType.bold(this)
-        binding.btnSelShare.setText(R.string.j5_move)
-        binding.btnSelShare.setCompoundDrawablesRelativeWithIntrinsicBounds(
-            0, R.drawable.ic_sw_move_page, 0, 0)
-        binding.btnSelShare.setOnClickListener { promptGroupMove() }
-        binding.btnSelShare.contentDescription = getString(R.string.j5_move_selected)
+        // kit2 C1: the one Save copy action is the shared primary bar. The legacy TextView
+        // gives up its id so the tests and state code resolve the kit's primary button.
+        val oldSave = binding.btnDraftSave
+        oldSave.id = View.NO_ID
+        (oldSave.parent as? View)?.isVisible = false
+        val saveBar = com.scanwhirl.app.ui.kit.SwPrimaryBar(this).apply {
+            setPrimary(getString(R.string.draft_bar_save), R.drawable.ic_sym_download) {
+                saveDraftFlow()
+            }
+            primaryButton.id = R.id.btnDraftSave
+        }
+        binding.draftBar.addView(saveBar, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+            topMargin = dp(6f)
+        })
+        binding.btnSelAll.isVisible = true
         val bar = binding.selectionActionBar
-        val actions = listOf(binding.btnSelRotate, binding.btnSelShare,
+        // kit2 C2: one shared editor tool rail replaces the forked action row. Priority order:
+        // Rotate, Move, then Extract/Delete; the rail pins More and overflows what cannot fit.
+        val legacy = listOf(binding.btnSelRotate, binding.btnSelShare,
             binding.btnSelExtract, binding.btnSelDelete, binding.btnSelMore)
-        actions.forEach { (it.parent as? ViewGroup)?.removeView(it) }
+        legacy.forEach { (it.parent as? ViewGroup)?.removeView(it) }
         bar.removeAllViews()
         bar.orientation = LinearLayout.HORIZONTAL
-        val largeText = resources.configuration.fontScale >= 1.6f
-        val hindi = com.scanwhirl.app.util.AppLanguage.showingHindi(this)
-        val compactRail = largeText || hindi || resources.configuration.screenWidthDp < 360
-        // #14: one compact contextual rail ABOVE the persistent Save dock, so the grid keeps a
-        // real viewport. At 2.0/Hindi only Rotate/Move/More stay; Extract/Delete move to More.
-        actions.forEach { button ->
-            button.textSize = SwType.BODY_SP
-            button.typeface = SwType.medium(this)
-            button.maxLines = Int.MAX_VALUE
-            button.minHeight = dp(SwStyle.TOUCH_MIN_DP)
-            button.minimumWidth = dp(SwStyle.TOUCH_MIN_DP)
-            button.isVisible = !(compactRail &&
-                (button == binding.btnSelExtract || button == binding.btnSelDelete))
+        val rail = com.scanwhirl.app.ui.kit.SwEditorToolRail(this).apply {
+            setTools(listOf(
+                com.scanwhirl.app.ui.kit.SwEditorToolRail.EditorTool(
+                    "rotate", getString(R.string.action_rotate), R.drawable.ic_sw_rotate),
+                com.scanwhirl.app.ui.kit.SwEditorToolRail.EditorTool(
+                    "move", getString(R.string.j5_move), R.drawable.ic_sw_move_page),
+                com.scanwhirl.app.ui.kit.SwEditorToolRail.EditorTool(
+                    "extract", getString(R.string.extract), R.drawable.ic_sym_content_cut),
+                com.scanwhirl.app.ui.kit.SwEditorToolRail.EditorTool(
+                    "delete", getString(R.string.delete), R.drawable.ic_sw_delete)
+            ))
+            onTool = { tool ->
+                when (tool.id) {
+                    "rotate" -> rotateSelected(true)
+                    "move" -> promptGroupMove()
+                    "extract" -> extractSelected()
+                    "delete" -> confirmDeleteSelected()
+                }
+            }
+            onMore = { showSelectionMore() }
         }
-        binding.btnSelAll.isVisible = !compactRail
+        selectionRail = rail
+        bar.addView(rail, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        // Keep the established ids on the shared cells so the behaviour tests' pins hold.
+        val labelToId = mapOf(
+            getString(R.string.action_rotate) to R.id.btnSelRotate,
+            getString(R.string.j5_move) to R.id.btnSelShare,
+            getString(R.string.extract) to R.id.btnSelExtract,
+            getString(R.string.delete) to R.id.btnSelDelete)
+        for (i in 0 until rail.childCount) {
+            val child = rail.getChildAt(i)
+            if (child is com.scanwhirl.app.ui.kit.SwToolCell) {
+                labelToId[child.labelView.text.toString()]?.let { child.id = it }
+            }
+        }
+        rail.moreButton?.id = R.id.btnSelMore
         (bar.parent as? ViewGroup)?.let { parent ->
             val at = parent.indexOfChild(binding.draftBar)
             if (at >= 0) {
                 parent.removeView(bar)
                 parent.addView(bar, at)
             }
-        }
-        bar.orientation = LinearLayout.HORIZONTAL
-        val shown = actions.filter { it.isVisible }
-        val gap = dp(8f)
-        shown.forEachIndexed { index, button ->
-            bar.addView(button, LinearLayout.LayoutParams(
-                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
-                marginStart = if (index == 0) 0 else gap
-            })
         }
         binding.pageList.spanCount = if (resources.configuration.screenWidthDp <= 320 ||
             resources.configuration.fontScale >= 2f) 2 else 3
@@ -706,8 +731,10 @@ class DocumentViewerActivity : BaseActivity(), HomeHost {
         }
         binding.pageList.dragEnabled = !editBusy && document?.let(::protectedReason) == null
         if (organize) {
-            binding.btnDraftSave.isEnabled = (draft?.changes ?: 0) > 0 && !editBusy && !resultShown
-            binding.btnDraftSave.alpha = if (binding.btnDraftSave.isEnabled) 1f else 0.45f
+            findViewById<View>(R.id.btnDraftSave)?.let { save ->
+                save.isEnabled = (draft?.changes ?: 0) > 0 && !editBusy && !resultShown
+                save.alpha = if (save.isEnabled) 1f else 0.45f
+            }
         }
     }
 
@@ -971,7 +998,10 @@ class DocumentViewerActivity : BaseActivity(), HomeHost {
         val doc = state.document
         if (doc == null) {
             // #7 (audit): a deleted document's draft must not survive the screen.
-            withContext(Dispatchers.IO) { draftStore.discard(id) }
+            withContext(Dispatchers.IO) {
+                draftStore.discard(id)
+                DerivedData.purge(id)
+            }
             PageThumbLoader.clear()
             Toast.makeText(this, R.string.doc_not_found, Toast.LENGTH_SHORT).show()
             finish()
@@ -979,9 +1009,11 @@ class DocumentViewerActivity : BaseActivity(), HomeHost {
         }
         document = doc
         // #7 (audit): protecting/vaulting a document revokes its drafts and thumbnails.
-        // TODO(safeprim): replace with DerivedData.purge / dropDigitalDerivedCaches when merged.
         if (doc.isLocked || doc.isVaulted) {
-            withContext(Dispatchers.IO) { draftStore.discard(doc.id) }
+            withContext(Dispatchers.IO) {
+                draftStore.discard(doc.id)
+                DerivedData.purge(doc.id)
+            }
             PageThumbLoader.clear()
         }
         // SECURITY_AUDIT 2026-11-15: protected/Vault documents never appear in a
@@ -1299,18 +1331,21 @@ class DocumentViewerActivity : BaseActivity(), HomeHost {
             R.string.j5_deselect_all else R.string.draft_select_all)
         val reason = document?.let(::protectedReason)
         if (reason != null) binding.selCount.append("\n" + reason)
-        val allActions = listOf(binding.btnSelRotate, binding.btnSelDelete,
-            binding.btnSelShare, binding.btnSelExtract, binding.btnSelMore)
-        for (button in allActions) {
+        val actionIds = listOf(R.id.btnSelRotate, R.id.btnSelDelete,
+            R.id.btnSelShare, R.id.btnSelExtract, R.id.btnSelMore)
+        for (id in actionIds) {
+            val button = findViewById<View>(id) ?: continue
             button.isEnabled = count > 0 && !editBusy && document != null &&
-                (reason == null || button == binding.btnSelMore) &&
-                (button != binding.btnSelDelete || count < visiblePages.size) &&
-                (!organize || button != binding.btnSelShare || count < visiblePages.size)
+                (reason == null || id == R.id.btnSelMore) &&
+                (id != R.id.btnSelDelete || count < visiblePages.size) &&
+                (!organize || id != R.id.btnSelShare || count < visiblePages.size)
             button.alpha = if (button.isEnabled) 1f else 0.45f
-            button.contentDescription = listOfNotNull(button.text.toString(),
-                reason.takeIf { !button.isEnabled }).joinToString(". ")
-            button.compoundDrawableTintList = android.content.res.ColorStateList.valueOf(
-                SwStyle.color(this, R.color.text_hologram_mid))
+            if (button is TextView) {
+                button.contentDescription = listOfNotNull(button.text.toString(),
+                    reason.takeIf { !button.isEnabled }).joinToString(". ")
+                button.compoundDrawableTintList = android.content.res.ColorStateList.valueOf(
+                    SwStyle.color(this, R.color.text_hologram_mid))
+            }
         }
         binding.pageList.checkboxesVisible = selectMode
         // The entry control is redundant (and costs height) once selection is open.
@@ -2587,8 +2622,10 @@ class DocumentViewerActivity : BaseActivity(), HomeHost {
         val changes = draft?.changes ?: 0
         binding.draftBar.isVisible = organize || (!selectMode && changes > 0)
         if (organize) {
-            binding.btnDraftSave.isEnabled = changes > 0 && !editBusy && !resultShown
-            binding.btnDraftSave.alpha = if (binding.btnDraftSave.isEnabled) 1f else 0.45f
+            findViewById<View>(R.id.btnDraftSave)?.let { save ->
+                save.isEnabled = changes > 0 && !editBusy && !resultShown
+                save.alpha = if (save.isEnabled) 1f else 0.45f
+            }
         }
         updateUndoAvailability()
         val pagesText = resources.getQuantityString(R.plurals.draft_pages, pages.size, pages.size)

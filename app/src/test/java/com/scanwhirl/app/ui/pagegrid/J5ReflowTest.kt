@@ -65,13 +65,15 @@ class J5ReflowTest {
                 val actionIds = listOf(R.id.btnSelRotate, R.id.btnSelShare, R.id.btnSelExtract,
                     R.id.btnSelDelete, R.id.btnSelMore, R.id.btnDraftSave)
                 for (rid in actionIds) {
-                    val text = a.findViewById<TextView>(rid) ?: continue
-                    if (!text.isShown) continue // Narrow modes intentionally move Extract into More.
-                    assertTrue("action keeps its 48dp target", text.height >= 48 * dm.density)
-                    assertTrue("action keeps its 48dp width", text.width >= 48 * dm.density)
+                    val cell = a.findViewById<View>(rid) ?: continue
+                    if (!cell.isShown) continue // Narrow modes intentionally move Extract into More.
+                    assertTrue("action keeps its 48dp target", cell.height >= 48 * dm.density)
+                    assertTrue("action keeps its 48dp width", cell.width >= 48 * dm.density)
+                    val text = (cell as? com.scanwhirl.app.ui.kit.SwToolCell)?.labelView
+                        ?: (cell as? TextView) ?: continue
                     val layout = text.layout
                     assertNotNull(layout)
-                    for (line in 0 until layout.lineCount) {
+                    for (line in 0 until layout!!.lineCount) {
                         assertEquals(0, layout.getEllipsisCount(line))
                         assertTrue("the complete label fits",
                             layout.getLineMax(line) <= text.width - text.totalPaddingLeft -
@@ -105,7 +107,7 @@ class J5ReflowTest {
         assertTrue("selection bar is visible", bar.isShown)
         val visible = listOf(R.id.btnSelRotate, R.id.btnSelShare, R.id.btnSelExtract,
             R.id.btnSelDelete, R.id.btnSelMore)
-            .mapNotNull { a.findViewById<TextView>(it) }
+            .mapNotNull { a.findViewById<View>(it) }
             .filter { it.isShown }
         assertTrue("at least three actions stay visible", visible.size >= 3)
         val minGap = 8 * density

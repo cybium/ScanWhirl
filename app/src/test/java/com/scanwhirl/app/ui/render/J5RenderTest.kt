@@ -149,12 +149,14 @@ class J5RenderTest {
         checkFullyVisible(bar, a, leg, "selection bar")
         val visible = listOf(R.id.btnSelRotate, R.id.btnSelShare, R.id.btnSelExtract,
             R.id.btnSelDelete, R.id.btnSelMore)
-            .mapNotNull { a.findViewById<TextView>(it) }
+            .mapNotNull { a.findViewById<View>(it) }
             .filter { it.isShown }
         check(visible.size >= 3, "${leg.name}: at least three actions")
         for (view in visible) {
             check(target(view, a), "${leg.name}: ${name(a, view.id)} 48dp target")
-            checkLabel(view, leg, name(a, view.id))
+            val label = (view as? com.scanwhirl.app.ui.kit.SwToolCell)?.labelView
+                ?: (view as? TextView)
+            if (label != null) checkLabel(label, leg, name(a, view.id))
         }
         val gap = dp(a, 8)
         val rects = visible.map { boundsIn(a, it) }
