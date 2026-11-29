@@ -49,6 +49,13 @@ class SelectionActionBarFitTest {
             try {
                 shadowOf(Looper.getMainLooper()).idle()
                 val activity = controller.get()
+                assertTrue(
+                    "the phone's 200 % is capped",
+                    kotlin.math.abs(
+                        activity.resources.configuration.fontScale -
+                            com.scanwhirl.app.util.FontScaleCap.MAX_FONT_SCALE
+                    ) < 0.001f
+                )
                 // The reader loads its pages off main. Before that load, "Select pages" has
                 // nothing to select and toggleSelected() returns at `visiblePages.getOrNull(0)`
                 // without ever showing the bar — the gate 46235830055 flake ("selection action bar
@@ -70,11 +77,7 @@ class SelectionActionBarFitTest {
                     root.measure(w, h)
                     root.layout(0, 0, dm.widthPixels, dm.heightPixels)
                 }
-                // Read sp from the capped configuration. Robolectric can hand back a
-                // DisplayMetrics whose scaledDensity still carries the phone's 2.0 even
-                // after the Activity's Resources were capped; fontScale × density is the
-                // scale the XML sp values were actually inflated with.
-                val sp = dm.density * activity.resources.configuration.fontScale
+                val sp = dm.scaledDensity
                 for (actionId in actionIds) {
                     val cell = activity.findViewById<View>(actionId) ?: continue
                     if (!cell.isShown) continue

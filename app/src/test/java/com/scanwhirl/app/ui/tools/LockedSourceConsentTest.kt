@@ -480,9 +480,7 @@ class LockedSourceConsentTest {
                     if (layout != null) {
                         val avail = v.width - v.totalPaddingLeft - v.totalPaddingRight
                         for (line in 0 until layout.lineCount) {
-                            // A fractional fontScale can round the shaped line up by a
-                            // pixel; the same 1 px tolerance the other fit checks use.
-                            if (layout.getLineWidth(line) > avail + 1f) {
+                            if (layout.getLineWidth(line) > avail + 0.5f) {
                                 problems += "$label: \"${v.text}\" line $line is wider than $avail px"
                             }
                             if (layout.getEllipsisCount(line) > 0) {

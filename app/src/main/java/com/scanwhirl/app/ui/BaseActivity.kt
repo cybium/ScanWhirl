@@ -2,7 +2,6 @@ package com.scanwhirl.app.ui
 
 import android.content.Context
 import android.content.res.Configuration
-import android.content.res.Resources
 import android.os.Bundle
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.WindowCompat
@@ -16,9 +15,6 @@ import com.scanwhirl.app.util.TextSizePrefs
  * document screen and the editors look like a different app).
  */
 abstract class BaseActivity : AppCompatActivity() {
-
-    /** The capped scale this instance applied in [attachBaseContext]. */
-    private var appliedFontScale = 1f
 
     /**
      * Lane Z (council §8): apply the in-app text-size multiplier before the
@@ -41,16 +37,8 @@ abstract class BaseActivity : AppCompatActivity() {
         } else {
             val config = Configuration(newBase.resources.configuration)
             config.fontScale = effective
-            val wrapped = newBase.createConfigurationContext(config)
-            // Keep DisplayMetrics in lockstep with the Configuration. Some Resources copies
-            // retain the base scaledDensity after only fontScale changes; text would then
-            // still be measured at the phone's 200 % while layouts read the capped 130 %.
-            // Only scaledDensity (density × fontScale) is derived here; density is untouched.
-            wrapped.resources.displayMetrics.scaledDensity =
-                wrapped.resources.displayMetrics.density * effective
-            wrapped
+            newBase.createConfigurationContext(config)
         }
-        appliedFontScale = effective
         super.attachBaseContext(base)
     }
 
@@ -89,11 +77,6 @@ abstract class BaseActivity : AppCompatActivity() {
             Prefs.FONT_MONO -> setTheme(R.style.Theme_ScanWhirl_Mono)
         }
         super.onCreate(savedInstanceState)
-        // AppCompat may wrap the base context again for theme/locale, so sync the derived
-        // scaledDensity on the Activity's own Resources after that wrapper exists. Views
-        // inflated from here on (and every sheet/dialog built from this Activity) then see
-        // the same 130 % the layouts read from configuration.fontScale.
-        resources.displayMetrics.scaledDensity = resources.displayMetrics.density * appliedFontScale
         com.scanwhirl.app.tools.GalleryCrop.register(
             this,
             com.scanwhirl.app.tools.GalleryCrop.Host(
@@ -112,21 +95,6 @@ abstract class BaseActivity : AppCompatActivity() {
         // View.applySystemBarsPadding() so the result is identical everywhere.
         WindowCompat.setDecorFitsSystemWindows(window, false)
         window.setBackgroundDrawableResource(R.color.rv_bg)
-    }
-
-    /**
-     * 1.3.1 fontcap: every consumer of this Activity's resources (views, sheets, dialogs)
-     * must use the same scaledDensity the capped Configuration promises. Resources copies
-     * can retain the phone's 200 % metric even after fontScale is 1.3; syncing on access
-     * keeps text measurement and layout in lockstep without touching density.
-     */
-    override fun getResources(): Resources {
-        val resources = super.getResources()
-        val expected = resources.displayMetrics.density * appliedFontScale
-        if (kotlin.math.abs(resources.displayMetrics.scaledDensity - expected) > 0.01f) {
-            resources.displayMetrics.scaledDensity = expected
-        }
-        return resources
     }
 
     /** S1 defect 2: keep the pending gallery-crop request across a configuration change. */
