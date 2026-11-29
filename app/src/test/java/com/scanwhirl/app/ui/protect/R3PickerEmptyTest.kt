@@ -74,8 +74,11 @@ class R3PickerEmptyTest(private val language: String) {
             assertEquals(app.getString(R.string.lock_from_pdf),
                 dialog.findViewById<TextView>(R.id.docPickerExtra)?.text.toString())
             assertFalse(visible(dialog, R.id.docPickerClear))
-            assertTrue("the no-eligible state explains itself",
-                dialog.findViewById<TextView>(R.id.docPickerEmptyBody)?.text.toString().isNotBlank())
+            assertEquals(
+                "the no-eligible state says what to choose",
+                app.getString(R.string.lock_no_locked_body),
+                dialog.findViewById<TextView>(R.id.docPickerEmptyBody)?.text.toString()
+            )
         }
     }
 
@@ -110,6 +113,11 @@ class R3PickerEmptyTest(private val language: String) {
             )
             assertTrue("that one action is the explicit PDF file action",
                 visible(dialog, R.id.docPickerExtra))
+            assertEquals(
+                "Unlock says which PDF to choose, not Scan/Import",
+                app.getString(R.string.lock_no_locked_body),
+                dialog.findViewById<TextView>(R.id.docPickerEmptyBody)?.text.toString()
+            )
         }
     }
 

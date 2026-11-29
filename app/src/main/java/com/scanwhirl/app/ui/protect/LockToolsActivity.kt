@@ -152,6 +152,7 @@ class LockToolsActivity : BaseActivity(), HomeHost {
                 title = getString(R.string.lock_choose_document),
                 docs = locked,
                 noEligibleTitle = R.string.r3fit_no_locked.takeIf { locked.isEmpty() },
+                noEligibleBody = R.string.lock_no_locked_body.takeIf { locked.isEmpty() },
                 extraAction = DocumentPicker.ExtraAction(getString(R.string.lock_from_pdf)) {
                     moveOn { pickPdf.launch("application/pdf") }
                 },

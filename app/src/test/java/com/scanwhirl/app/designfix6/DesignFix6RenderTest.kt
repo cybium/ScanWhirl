@@ -122,12 +122,14 @@ class DesignFix6RenderTest {
         val density = root.resources.displayMetrics.density
         val w = (widthDp * density).toInt()
         val h = (800 * density).toInt()
-        val margin = (12 * density).toInt()
+        // The real sheet is full width in the dialog window. Measuring it narrower and then
+        // drawing at the origin (parent translation is not applied here) made the harness's
+        // frame look left-aligned with a gap on the right; it is a harness artefact, not the app.
         root.measure(
-            View.MeasureSpec.makeMeasureSpec(w - margin * 2, View.MeasureSpec.EXACTLY),
-            View.MeasureSpec.makeMeasureSpec(h - margin * 2, View.MeasureSpec.AT_MOST)
+            View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.AT_MOST)
         )
-        root.layout(margin, margin, margin + root.measuredWidth, margin + root.measuredHeight)
+        root.layout(0, 0, root.measuredWidth, root.measuredHeight)
         idle()
         val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bmp)

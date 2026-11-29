@@ -38,8 +38,10 @@ by `DesignFix6RenderTest` to `gate-result/designfix6-renders/`, shipped in the g
   Hindi). `co_new_copy_receipt` is unchanged and no longer used before a run in these two screens.
 - **Unlock** `LockToolsActivity`: the Unlock caller passes no Scan/Import empty callbacks, always
   offers the single explicit "From a PDF file" action, uses the truthful `r3fit_no_locked` title
-  when no protected document exists, and hides the shared picker's duplicate "From this phone"
-  link. Protect is unchanged.
+  and its own truthful body ("Choose a password-protected PDF from your phone." / Hindi) when no
+  protected document exists, and hides the shared picker's duplicate "From this phone" link.
+  `DocumentPicker.show` gained an optional `noEligibleBody` so a host can state that truth; Protect
+  is unchanged.
 - **Selected chips** `ToolSetupActivity.paintChip()`: the compound `ic_sym_check` gets a
   `PorterDuffColorFilter` of the same selected ink as the label (`cyan_primary`); the outlined
   selected surface and the tick both stay.
