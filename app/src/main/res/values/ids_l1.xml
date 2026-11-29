@@ -116,6 +116,7 @@
     <item name="swHomeDocs" type="id" />
     <item name="swToolsSearch" type="id" />
     <item name="swToolsBody" type="id" />
+    <item name="swToolsJobRows" type="id" />
     <item name="swProBuy" type="id" />
     <item name="swProClose" type="id" />
     <item name="swTabContent" type="id" />

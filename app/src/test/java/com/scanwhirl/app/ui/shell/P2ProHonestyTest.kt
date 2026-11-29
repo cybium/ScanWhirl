@@ -227,7 +227,7 @@ class P2ProHonestyTest {
     private fun openToolPicker(activity: ShellActivity, toolId: String): ViewGroup {
         activity.findViewById<View>(R.id.swNavTools).performClick()
         idle()
-        val tile = ToolsHubScreen.tiles(activity.findViewById(R.id.swToolsBody))
+        val tile = ToolsHubScreen.rows(activity.findViewById(R.id.swToolsBody))
             .firstOrNull { it.tool?.id == toolId }
         assertNotNull("$toolId tile is missing", tile)
         tile!!.performClick()
@@ -268,7 +268,7 @@ class P2ProHonestyTest {
         launch { activity ->
             activity.findViewById<View>(R.id.swNavTools).performClick()
             idle()
-            ToolsHubScreen.tiles(activity.findViewById(R.id.swToolsBody))
+            ToolsHubScreen.rows(activity.findViewById(R.id.swToolsBody))
                 .first { it.tool?.id == "read_text" }
                 .performClick()
             idle()

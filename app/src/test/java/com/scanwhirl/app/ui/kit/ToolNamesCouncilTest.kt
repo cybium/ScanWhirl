@@ -289,7 +289,7 @@ abstract class ToolTileNameFitBase {
                 val h = View.MeasureSpec.makeMeasureSpec(dm.heightPixels, View.MeasureSpec.EXACTLY)
                 repeat(2) { root.measure(w, h); root.layout(0, 0, dm.widthPixels, dm.heightPixels) }
 
-                val tiles = ToolsHubScreen.tiles(activity.findViewById(R.id.swToolsBody))
+                val tiles = ToolsHubScreen.rows(activity.findViewById(R.id.swToolsBody))
                 assertTrue("the hub draws tiles", tiles.isNotEmpty())
                 val problems = mutableListOf<String>()
                 for (tile in tiles) {

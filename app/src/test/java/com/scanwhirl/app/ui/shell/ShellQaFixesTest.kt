@@ -187,7 +187,7 @@ class ShellQaFixesTest {
             activity.findViewById<View>(R.id.swNavTools).performClick()
             idle()
             // T2 owner 2026-11-21: icon grid
-            val tile = ToolsHubScreen.tiles(activity.findViewById(R.id.swToolsBody))
+            val tile = ToolsHubScreen.rows(activity.findViewById(R.id.swToolsBody))
                 .first { it.tool?.id == "searchable_pdf" }
             tile.performClick()
             idle()
@@ -228,7 +228,7 @@ class ShellQaFixesTest {
             idle()
             // fixui removed Enhance; council lane N merged To text into OCR, so the OCR
             // tile now opens the same document chooser this search-sheet test covers.
-            ToolsHubScreen.tiles(activity.findViewById(R.id.swToolsBody))
+            ToolsHubScreen.rows(activity.findViewById(R.id.swToolsBody))
                 .first { it.tool?.id == "read_text" }
                 .performClick()
             idle()
@@ -380,7 +380,7 @@ class ShellQaFixesTest {
             }
             var checked = 0
             // T2 owner 2026-11-21: icon grid
-            for (row in ToolsHubScreen.tiles(body)) {
+            for (row in ToolsHubScreen.rows(body)) {
                 val tag = row.proTag
                 if (!tag.isVisible) continue
                 // ATLAS-F2 (002): the Pro chip shares the tool's line, right after the name.
@@ -420,7 +420,7 @@ class ShellQaFixesTest {
                 return r.left
             }
             // T2 owner 2026-11-21: icon grid
-            val rows = ToolsHubScreen.tiles(body)
+            val rows = ToolsHubScreen.rows(body)
             val tagged = rows.count { it.proTag.isVisible }
             assertTrue("the hub mixes tagged and untagged rows", tagged in 1 until rows.size)
             val iconLefts = rows.map { left(it.iconBox) - left(it) }.toSet()

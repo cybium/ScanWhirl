@@ -203,7 +203,7 @@ abstract class ToolsJobsBase {
                 assertNotEquals("a Soon note survives in the hub", app.getString(R.string.tool_coming_soon_note), text)
             }
             // T2 owner 2026-11-21: icon grid
-            val rows = ToolsHubScreen.tiles(body)
+            val rows = ToolsHubScreen.rows(body)
             assertTrue("the hub draws tool tiles", rows.isNotEmpty())
             assertTrue(
                 "no Coming soon row: ${rows.map { it.tool?.id }}",
@@ -226,7 +226,7 @@ abstract class ToolsJobsBase {
             val header = (card.getChildAt(0) as ViewGroup).getChildAt(0) as TextView
             assertEquals(app.getString(R.string.tools_job_smaller), header.text.toString())
 
-            val compress = ToolsHubScreen.tiles(body).firstOrNull { it.tool?.id == "compress" }
+            val compress = ToolsHubScreen.rows(body).firstOrNull { it.tool?.id == "compress" }
             assertNotNull("Compress is not a tile in the first job", compress)
             assertEquals(
                 "the tile says the real tool name",
@@ -266,7 +266,7 @@ abstract class ToolsJobsBase {
     @Test
     fun `every Pro tool shows the gold Pro word`() {
         toolsTab { _, body ->
-            val rows = ToolsHubScreen.tiles(body)
+            val rows = ToolsHubScreen.rows(body)
             for (tool in ToolRegistry.all.filter { it.pro && it.status != ToolStatus.SOON }) {
                 val row = rows.firstOrNull { it.tool?.id == tool.id }
                 assertNotNull("Pro tool ${tool.id} has no row", row)
@@ -303,7 +303,7 @@ abstract class ToolsJobsBase {
         toolsTab { _, body ->
             val organises = ToolRegistry.jobs().first { it.first == ToolJob.ORGANISE }.second
             assertTrue("Combine and organise stays a long job", organises.size > 3)
-            val ids = ToolsHubScreen.tiles(body).mapNotNull { it.tool?.id }
+            val ids = ToolsHubScreen.rows(body).mapNotNull { it.tool?.id }
             for ((job, tools) in ToolRegistry.jobs()) {
                 for (tool in tools) {
                     assertTrue("${tool.id} is not visible in job $job", tool.id in ids)
@@ -401,7 +401,7 @@ abstract class ToolsJobsBase {
             assertEquals(
                 "no search hit survives: every shipping tool of every job shows",
                 ToolRegistry.all.count { it.status != ToolStatus.SOON },
-                ToolsHubScreen.tiles(body).size
+                ToolsHubScreen.rows(body).size
             )
         }
     }
@@ -470,7 +470,7 @@ abstract class ToolsJobsBase {
         RuntimeEnvironment.setFontScale(2.0f)
         toolsTab { activity, body ->
             // T2 owner 2026-11-21: icon grid
-            val rows = ToolsHubScreen.tiles(body)
+            val rows = ToolsHubScreen.rows(body)
             assertEquals(
                 "at 200% every shipping tool keeps its tile",
                 ToolRegistry.all.count { it.status != ToolStatus.SOON },

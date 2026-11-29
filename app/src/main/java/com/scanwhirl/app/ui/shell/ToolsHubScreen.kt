@@ -419,10 +419,22 @@ class ToolsHubScreen(
         card.tag = job
         card.addView(jobHeader(context.getString(job.title), job.pro))
         card.addView(headRule())
-        card.addView(ToolGrid().apply {
-            for (tool in tools) addView(tile(tool))
-        }, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
+        // Design #13 / C7: grouped destinations are full-width rows, the same grammar as
+        // search results, not a per-job tile grid. One group card, one row per tool.
+        val list = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            id = R.id.swToolsJobRows
+        }
+        for (tool in tools) {
+            list.addView(row(tool), LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
+        }
+        card.addView(list, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
         return card
+    }
+
+    private fun row(tool: SwTool): ToolRow = ToolRow(context).apply {
+        host = this@ToolsHubScreen.host
+        bind(tool)
     }
 
     private fun tile(tool: SwTool): ToolTile = ToolTile(context).apply {
@@ -696,6 +708,17 @@ class ToolsHubScreen(
             val found = mutableListOf<ToolTile>()
             fun walk(view: View) {
                 if (view is ToolTile) found += view
+                if (view is ViewGroup) for (i in 0 until view.childCount) walk(view.getChildAt(i))
+            }
+            walk(root)
+            return found
+        }
+
+        /** Grouped destinations (design #13: full-width C7 rows) in reading order. */
+        fun destinations(root: View): List<ToolRow> {
+            val found = mutableListOf<ToolRow>()
+            fun walk(view: View) {
+                if (view is ToolRow) found += view
                 if (view is ViewGroup) for (i in 0 until view.childCount) walk(view.getChildAt(i))
             }
             walk(root)
