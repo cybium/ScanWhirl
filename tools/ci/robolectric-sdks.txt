@@ -14,4 +14,5 @@
 # 32 is not named by an explicit @Config today; it stays pinned because classes without their own
 # @Config resolve Robolectric's default SDK, and an offline miss there is a hard test failure.
 32	12.1-robolectric-8229987-i7
+34	14-robolectric-10818077-i7
 35	15-robolectric-12650502-i7
