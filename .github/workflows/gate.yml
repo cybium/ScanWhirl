@@ -65,11 +65,15 @@ jobs:
       - name: Cache Robolectric android-all jars
         uses: actions/cache@v4
         with:
-          path: ~/.m2/repository/org/robolectric
+          path: |
+            ~/.m2/repository/org/robolectric
+            ~/.robolectric-deps
           key: robolectric-m2-${{ hashFiles('gradle/libs.versions.toml', 'app/build.gradle.kts') }}
           restore-keys: robolectric-m2-
 
       # Fetch the android-all jars up front with retry/backoff so a Maven 429 cannot fail 3,000 tests.
+      # The list is derived from every @Config(sdk = ...) in app/src/test; the shard init script then
+      # runs Robolectric offline from ~/.robolectric-deps.
       - name: Prefetch Robolectric android-all jars (retry)
         run: bash tools/ci/prefetch_robolectric.sh
 
@@ -237,6 +241,7 @@ jobs:
           python3 tools/ci/test_gate_verdict.py
           python3 tools/ci/test_shard_verdict.py
           python3 tools/ci/test_resolve_retry.py
+          python3 tools/ci/test_robolectric_sdks.py
           python3 tools/ci/test_gate_overlay.py
 
       - name: Summary
