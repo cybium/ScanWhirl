@@ -2,6 +2,7 @@ package com.scanwhirl.app.store.resultauthority
 
 import android.content.Context
 import com.scanwhirl.app.store.ScanRepository
+import com.scanwhirl.app.util.BoundedReads
 import com.scanwhirl.app.util.Sha256
 import com.scanwhirl.app.util.Durable
 import java.io.File
@@ -22,6 +23,14 @@ internal object ResultOutputAuthority {
     private const val FILE_LEDGER_SUBDIR = "result_authority_v1/files"
     private const val FILE_LEDGER_MAX_AGE_MS = 7L * 24L * 60L * 60L * 1000L
     private const val FILE_LEDGER_MAX_ENTRIES = 512
+
+    /**
+     * Audit item 14: these are app-authored, so they should be a few hundred bytes. A restored or
+     * tampered file must not become an unbounded allocation, and an oversized one proves nothing:
+     * the ledger entry is simply invalid and the destructive path fails closed.
+     */
+    private const val MAX_LEDGER_BYTES = 4L * 1024
+    private const val MAX_META_BYTES = 1L * 1024 * 1024
     private val UUID_RUN =
         Regex("[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}")
 
@@ -32,8 +41,10 @@ internal object ResultOutputAuthority {
         File(fileLedgerDir(context), Sha256.of(identity.toByteArray(Charsets.UTF_8)) + ".txt")
 
     private fun ledgerCreated(file: File): Long? = try {
-        Regex("^created=(\\d+)$", RegexOption.MULTILINE)
-            .find(file.readText())?.groupValues?.get(1)?.toLongOrNull()
+        BoundedReads.readTextOrNull(file, MAX_LEDGER_BYTES, "result ledger")?.let { text ->
+            Regex("^created=(\\d+)$", RegexOption.MULTILINE)
+                .find(text)?.groupValues?.get(1)?.toLongOrNull()
+        }
     } catch (_: Exception) {
         null
     }
@@ -84,9 +95,9 @@ internal object ResultOutputAuthority {
     /** An entry is usable only when it is fresh and its length/hash match the exact identity. */
     fun fileLedgerEntryValid(context: Context, identity: String): Boolean {
         val file = fileLedgerFile(context, identity)
-        if (!file.isFile) return false
+        if (!file.isFile || !BoundedReads.fits(file, MAX_LEDGER_BYTES)) return false
         return try {
-            val text = file.readText()
+            val text = BoundedReads.readText(file, MAX_LEDGER_BYTES, "result ledger")
             val created = Regex("^created=(\\d+)$", RegexOption.MULTILINE).find(text)
                 ?.groupValues?.get(1)?.toLongOrNull() ?: return false
             val len = Regex("^len=(\\d+)$", RegexOption.MULTILINE).find(text)
@@ -117,7 +128,7 @@ internal object ResultOutputAuthority {
     private fun revision(context: Context, id: String, create: Boolean): String? {
         val file = revisionFile(context, id)
         if (!file.isFile && create) rotateRevision(context, id)
-        val value = file.takeIf { it.isFile }?.readText()?.trim()
+        val value = BoundedReads.readTextOrNull(file, MAX_LEDGER_BYTES, "result revision")?.trim()
         return value?.takeIf { it.matches(Regex("[0-9a-f]{32}")) }
     }
 
@@ -166,11 +177,12 @@ internal object ResultOutputAuthority {
                     // Every other metadata line (title, tags, category, timestamps) remains
                     // part of the destructive identity, so a renamed/organised doc is kept.
                     val hash = if (file.name == "meta.txt") {
-                        val stable = file.readLines().filterNot { line ->
-                            line.startsWith("exports=") ||
-                                line.startsWith("exportsigs=") ||
-                                line.startsWith("exportmade=")
-                        }.joinToString("\n", postfix = "\n")
+                        val stable = BoundedReads.readText(file, MAX_META_BYTES, "document meta")
+                            .lines().filterNot { line ->
+                                line.startsWith("exports=") ||
+                                    line.startsWith("exportsigs=") ||
+                                    line.startsWith("exportmade=")
+                            }.joinToString("\n", postfix = "\n")
                         Sha256.of(stable.toByteArray(Charsets.UTF_8))
                     } else {
                         Sha256.of(file)

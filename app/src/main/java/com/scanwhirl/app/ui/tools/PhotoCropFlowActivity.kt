@@ -18,6 +18,7 @@ import com.scanwhirl.app.ui.BaseActivity
 import com.scanwhirl.app.ui.CropView
 import com.scanwhirl.app.ui.applySystemBarsPadding
 import com.scanwhirl.app.ui.kit.SwStyle
+import com.scanwhirl.app.util.BoundedReads
 import com.scanwhirl.app.util.Durable
 import com.scanwhirl.app.util.ImageTools
 import com.scanwhirl.app.util.PhotoAutoCrop
@@ -141,7 +142,11 @@ class PhotoCropFlowActivity : BaseActivity() {
         lifecycleScope.launch {
             val prepared = withContext(Dispatchers.IO) {
                 prepareGate?.invoke(index)
-                val raw = runCatching { sources[index].readBytes() }.getOrNull()
+                // Audit item 14: these are user photos picked from the gallery; cap the whole-file
+                // read before the crop/decode, exactly like the scan ingress cap.
+                val raw = runCatching {
+                    BoundedReads.readBytes(sources[index], IMAGE_CAP, "crop photo")
+                }.getOrNull()
                 if (raw == null) null else runCatching { PhotoAutoCrop.crop(raw) }
                     .getOrDefault(PhotoAutoCrop.Result(raw, false))
             }
@@ -490,6 +495,9 @@ class PhotoCropFlowActivity : BaseActivity() {
 
         /** Display/crop copy cap; the prepared page is never larger than the deskew warp. */
         private const val PREVIEW_DIM = 2400
+
+        /** Audit item 14: a picked gallery photo is capped like a scanned page. */
+        private val IMAGE_CAP = ImageTools.MAX_PAGE_BYTES.toLong()
 
         /** The corner screen for these picked copies (from `cacheDir/insert_<id>`). */
         fun intent(context: Context, sources: List<File>): Intent = Intent(
