@@ -16,6 +16,7 @@ The exit status is the CI verdict:
 from __future__ import annotations
 
 import argparse
+import os
 import sys
 from collections import Counter
 
@@ -151,6 +152,13 @@ def main() -> int:
     for r in mismatches:
         out.append("  #%s expected=%-24s actual=%-24s %s"
                    % (r["index"], r["expected"], r["result"], r["file"]))
+    out.append("")
+    out.append("Encrypted fixtures (%d) — empty password must be refused, published password must open"
+               % sum(1 for r in results if r["expected"] == "encrypted-needs-password"))
+    for r in results:
+        if r["expected"] == "encrypted-needs-password":
+            out.append("  #%s %-18s %s :: %s"
+                       % (r["index"], r["result"], r["file"], r["detail"].strip()))
     out.append("")
 
     hard_fail = bool(crashes or ooms or timeouts or leaks or over_heap or missing or failed or extra)

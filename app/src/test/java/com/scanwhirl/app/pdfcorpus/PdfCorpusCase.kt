@@ -135,9 +135,11 @@ abstract class PdfCorpusCase {
 
         // Encrypted fixture: the empty password must never produce plaintext.
         if (row.expected == "encrypted-needs-password") {
+            var emptyPasswordRefused = false
             val noPassword = try {
                 engine.open(source, null)
             } catch (e: PdfEngineError.InvalidPassword) {
+                emptyPasswordRefused = true
                 null
             } catch (e: PdfEngineError) {
                 detail.append("no-password-check=typed:${kind(e)} ")
@@ -153,7 +155,7 @@ abstract class PdfCorpusCase {
                 return Outcome("open", noPassword.pageCount, "n/a", millis(started), 0L, "fail",
                     "plaintext-leak: encrypted file opened with no password")
             }
-            detail.append("no-password-check=passed ")
+            if (emptyPasswordRefused) detail.append("no-password-check=passed ")
         }
 
         val password = row.password.ifEmpty { null }
