@@ -501,11 +501,14 @@ class StampEditorActivity : BaseActivity() {
         )
         tools.forEachIndexed { i, tool -> kitRail.getChildAt(i)?.id = cellIds[tool.id] ?: 0 }
         kitRail.moreButton?.id = R.id.toolMore
-        // ST1: the rail is the same full-width surface as the footer below it. Left as
-        // wrap-content it painted a raised slab that stopped after More; match_parent makes the
-        // rail's own background span the whole strip, and the toolScroll background (same
-        // token) keeps the remaining end padding continuous. The kit rail never scrolls
-        // sideways, so a full-width child is the intended host layout.
+        // ST1/S2-1: 1.3.0's full-width, 16 dp-inset, rounded rail bar. The row is the one
+        // surface (tok_surface + cyan hairline); the kit rail's own square fill is dropped so
+        // nothing paints a slab that stops after More.
+        row.background = SwStyle.rounded(this,
+            SwStyle.color(this, R.color.tok_surface), radiusDp = 16f,
+            stroke = SwStyle.color(this, R.color.sw_cyan_hair))
+        row.clipToOutline = true
+        kitRail.background = null
         row.addView(kitRail, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
         ))
@@ -600,27 +603,24 @@ class StampEditorActivity : BaseActivity() {
         // The sheet itself must never grow past the window: rows scroll inside a bounded viewport
         // so the last entry is reachable at 320 dp and at font 2.0.
         sheet = SwSheet.builder(this).setTitle(R.string.j34_more)
-            .setContent(boundedViewport(content, 420f, 0.62f)).build()
+            .setContent(boundedViewport(content)).build()
         sheet.show()
     }
 
     /**
-     * A body that stays inside the window yet still scrolls in a bottom sheet. A plain ScrollView
-     * loses the drag to BottomSheetBehavior; SwSheet re-hosts a bare NestedScrollView, so the
-     * nested child is wrapped in a plain frame to keep both the bounded height and the scroll.
+     * S2-8: a bare, normally intercepting viewport for the command list. The old fixed frame
+     * inside the sheet's body scroll left the last row sliced at the edge; this scrolls whole
+     * rows with a 16 dp bottom inset, and SwSheet keeps the title/actions pinned.
      */
-    private fun boundedViewport(content: View, maxDp: Float, fraction: Float): View {
-        val height = minOf(dp(maxDp), (resources.displayMetrics.heightPixels * fraction).toInt())
-        val scroll = NestedScrollView(this).apply {
+    private fun boundedViewport(content: View): View =
+        NestedScrollView(this).apply {
             tag = "bounded-body"
             isFillViewport = false
+            clipToPadding = false
+            setPadding(0, 0, 0, dp(16f))
             overScrollMode = View.OVER_SCROLL_IF_CONTENT_SCROLLS
             addView(content, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
         }
-        return FrameLayout(this).apply {
-            addView(scroll, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, height))
-        }
-    }
 
     /** The rail and its More overflow share one action map. */
     private fun handleRailTool(id: String) {
@@ -1374,7 +1374,6 @@ class StampEditorActivity : BaseActivity() {
         binding.undo.alpha = if (editor.canUndo) 1f else DISABLED_ALPHA
         binding.redo.alpha = if (editor.canRedo) 1f else DISABLED_ALPHA
         binding.deleteMark.alpha = if (editor.selected != null) 1f else DISABLED_ALPHA
-        binding.saveCopy.alpha = if (dirty && !saving) 1f else DISABLED_ALPHA
         binding.selectionHint.setText(
             if (editor.selected != null) R.string.cdf1_stamp_hint_select else R.string.stamp_no_selection
         )
@@ -1419,10 +1418,24 @@ class StampEditorActivity : BaseActivity() {
             // Review mode must be inspectable: the page is full width and can be pinched/panned.
             isEnabled = true
             allowParentScrollAtOneX = true
+            layoutParams = ViewGroup.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
+            )
+        }
+        // S2-7: a white page on a white sheet loses its edges. The review preview sits on the
+        // same backdrop/page-edge as the result proof, so the page shape survives in light mode.
+        val previewHost = FrameLayout(this).apply {
+            tag = "review-page-host"
+            background = SwStyle.rounded(this@StampEditorActivity,
+                SwStyle.color(this@StampEditorActivity, R.color.tok_preview_backdrop), 16f,
+                stroke = SwStyle.color(this@StampEditorActivity, R.color.sw_cc_page_edge))
+            clipToOutline = true
+            setPadding(dp(8f), dp(8f), dp(8f), dp(8f))
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 minOf(dp(360f), (resources.displayMetrics.heightPixels * 0.45f).toInt())
             )
+            addView(preview)
         }
         val hidden = action(R.string.j34_hidden) { }
         hidden.tag = "review-hidden"
@@ -1435,12 +1448,26 @@ class StampEditorActivity : BaseActivity() {
             SwStyle.color(this, R.color.glass_surface_raised),
             SwStyle.color(this, R.color.glass_surface), 16f,
             SwStyle.color(this, R.color.cyan_primary))
-        val check = CheckBox(this).apply {
+        val check = com.google.android.material.checkbox.MaterialCheckBox(this).apply {
             setText(R.string.j34_checked)
             tag = "review-checked"
             minHeight = dp(SwStyle.TOUCH_MIN_DP)
             setTextColor(SwStyle.color(this@StampEditorActivity, R.color.text_hologram_hi))
             typeface = SwType.regular(this@StampEditorActivity)
+            // S2-10: checked is the accent box with its tick read from the surface (ink on
+            // accent: 4.9:1 light / 9:1 dark); unchecked and disabled keep a >=3:1 outline.
+            buttonTintList = android.content.res.ColorStateList(
+                arrayOf(
+                    intArrayOf(-android.R.attr.state_enabled),
+                    intArrayOf(android.R.attr.state_checked),
+                    intArrayOf()
+                ),
+                intArrayOf(
+                    SwStyle.color(this@StampEditorActivity, R.color.tok_chevron),
+                    SwStyle.color(this@StampEditorActivity, R.color.tok_accent),
+                    SwStyle.color(this@StampEditorActivity, R.color.tok_chevron)
+                )
+            )
         }
         // A real two-state switch: equal joined cells, not two unrelated outlines.
         val modeRow = LinearLayout(this).apply {
@@ -1468,7 +1495,7 @@ class StampEditorActivity : BaseActivity() {
                     .apply { marginStart = dp(SwStyle.SPACE_2_DP) })
         }
         content.addView(zoomRow)
-        content.addView(preview)
+        content.addView(previewHost)
         val prev = action(R.string.stamp_prev_page) { }
         val next = action(R.string.stamp_next_page) { }
         // One shared affected-page pager row, not two stacked outlines.
@@ -1543,7 +1570,6 @@ class StampEditorActivity : BaseActivity() {
                     check.isEnabled = gate.hidden && gate.allVisited()
                     val canSave = gate.canSave(editor.revision)
                     sheet.primaryButton.isEnabled = canSave
-                    sheet.primaryButton.alpha = if (canSave) 1f else DISABLED_ALPHA
                 } else {
                     handler.postDelayed(tick, 50)
                 }
@@ -1573,8 +1599,6 @@ class StampEditorActivity : BaseActivity() {
             next.isEnabled = cursor < affected.lastIndex
             val canSave = gate.canSave(editor.revision)
             sheet.primaryButton.isEnabled = canSave
-            // A flat kit button does not dim itself: make Saving disabled visible in Original.
-            sheet.primaryButton.alpha = if (canSave) 1f else DISABLED_ALPHA
             scheduleVisit(page)
         }
         // A page's dwell clock only starts when its Hidden preview is really on screen. With one
@@ -1593,7 +1617,6 @@ class StampEditorActivity : BaseActivity() {
             gate.acknowledged = value
             val canSave = gate.canSave(editor.revision)
             sheet.primaryButton.isEnabled = canSave
-            sheet.primaryButton.alpha = if (canSave) 1f else DISABLED_ALPHA
         }
         sheet.primaryButton.setOnClickListener {
             if (gate.canSave(editor.revision)) { sheet.dismiss(); nameSheet() }
@@ -2097,6 +2120,12 @@ class StampEditorActivity : BaseActivity() {
             null,
             radiusMedium
         )
+        // S2-6: the kit owns the disabled language (neutral fill + secondary ink). A manual
+        // 0.38 alpha over flat cyan made the only commit look active and illegible.
+        binding.saveCopy.background = SwStyle.commitBackground(this)
+        binding.saveCopy.setTextColor(androidx.core.content.ContextCompat.getColorStateList(
+            this, R.color.sel_kit_primary_text
+        ))
         paint(
             binding.undo,
             SwStyle.color(this, R.color.glass_surface_raised),

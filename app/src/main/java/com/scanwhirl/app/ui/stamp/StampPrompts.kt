@@ -182,6 +182,19 @@ object StampPrompts {
         // stroke; it closes only through its X or Save.
         sheet.lockDrag()
         sheet.keepOpenOnPrimary()
+        // S2-9: an empty pad cannot Clear, Undo or Save. Bind the kit's own disabled state and
+        // re-evaluate after every stroke; the click-time guard stays as the last resort.
+        fun refreshInkActions() {
+            val hasInk = !pad.isEmpty()
+            clear.isEnabled = hasInk
+            clear.alpha = if (hasInk) 1f else 0.38f
+            val canUndo = pad.canUndo()
+            undo.isEnabled = canUndo
+            undo.alpha = if (canUndo) 1f else 0.38f
+            sheet.primaryButton.isEnabled = hasInk
+        }
+        pad.onInkChanged = { refreshInkActions() }
+        refreshInkActions()
         sheet.primaryButton.setOnClickListener {
             if (pad.isEmpty()) {
                 Toast.makeText(activity, R.string.stamp_signature_empty, Toast.LENGTH_SHORT).show()

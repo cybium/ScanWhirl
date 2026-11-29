@@ -71,7 +71,7 @@
         android:id="@+id/stampToolRow"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:background="@color/tok_surface"
+        android:layout_marginHorizontal="@dimen/sw_space_4"
         android:orientation="horizontal"
         android:paddingVertical="@dimen/sw_space_1" />
 

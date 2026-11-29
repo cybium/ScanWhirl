@@ -64,27 +64,24 @@ class StampChromeLayoutTest {
         val surface = SwStyle.color(activity, R.color.tok_surface)
 
         assertEquals(
-            "the rail row is painted with the rail surface",
-            surface, (row.background as ColorDrawable).color
+            "the rail bar is one tok_surface container",
+            surface,
+            (row.background as android.graphics.drawable.GradientDrawable).color?.defaultColor
         )
+        assertNull("the rail itself must not paint a second slab", rail.background)
         assertEquals(
-            "the rail paints the same surface as its container",
-            surface, (rail.background as ColorDrawable).color
-        )
-        assertEquals(
-            "the rail spans the strip instead of stopping after More " +
+            "the rail spans the bar instead of stopping after More " +
                 "(${rail.width} of ${row.width})",
             row.width, rail.width
         )
-        // The first rail cell and the full-width commit share one content gutter.
-        val cell = rail.getChildAt(0)
-        val cellAt = IntArray(2)
+        // The rail bar and the full-width commit share one 16 dp gutter.
+        val barAt = IntArray(2)
         val saveAt = IntArray(2)
-        cell.getLocationInWindow(cellAt)
+        row.getLocationInWindow(barAt)
         save.getLocationInWindow(saveAt)
         assertEquals(
-            "the rail and the commit share one gutter",
-            saveAt[0].toFloat(), cellAt[0].toFloat(), 1f
+            "the rail bar and the commit share one gutter",
+            saveAt[0].toFloat(), barAt[0].toFloat(), 1f
         )
         assertTrue("the commit is the full-width footer", save.width > rail.width / 2)
     }

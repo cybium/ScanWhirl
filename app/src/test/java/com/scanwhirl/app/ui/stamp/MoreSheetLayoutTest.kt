@@ -62,7 +62,9 @@ class MoreSheetLayoutTest {
 
     private fun assertMore(fontScale: Float) {
         val (root, viewport) = openMore(fontScale)
-        val content = viewport.getChildAt(0) as ViewGroup
+        // S2-8: SwSheet re-hosts the bare viewport as its body, so the rows now live under
+        // swSheetContent; the viewport's direct child is the sheet body column.
+        val content = (viewport.findViewById<ViewGroup>(R.id.swSheetContent)).getChildAt(0) as ViewGroup
         val rows = (0 until content.childCount).map { content.getChildAt(it) }
             .filter { it is android.widget.LinearLayout }
         val density = app.resources.displayMetrics.density
@@ -77,9 +79,24 @@ class MoreSheetLayoutTest {
             root.measuredHeight <= app.resources.displayMetrics.heightPixels
         )
         assertTrue("the rows scroll inside the window", viewport.height < app.resources.displayMetrics.heightPixels)
+        val body = viewport.getChildAt(0)
         assertTrue(
             "content taller than the viewport is reachable",
-            content.height > viewport.height - viewport.paddingTop - viewport.paddingBottom
+            body.height > viewport.height - viewport.paddingTop - viewport.paddingBottom
+        )
+        // S2-8: the last row must be whole at the end of the scroll, not sliced at the edge.
+        viewport.scrollTo(0, body.height)
+        val last = content.getChildAt(content.childCount - 1)
+        val lastAt = IntArray(2)
+        val viewportAt = IntArray(2)
+        last.getLocationOnScreen(lastAt)
+        viewport.getLocationOnScreen(viewportAt)
+        assertTrue(
+            "the last row is fully inside the viewport when scrolled to the end " +
+                "(row ${lastAt[1]}..${lastAt[1] + last.height}, viewport " +
+                "${viewportAt[1]}..${viewportAt[1] + viewport.height})",
+            lastAt[1] >= viewportAt[1] &&
+                lastAt[1] + last.height <= viewportAt[1] + viewport.height
         )
     }
 
