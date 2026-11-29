@@ -625,6 +625,7 @@ class FullBackupTest {
         listOf("fullbackup:raster_before_publish", "fullbackup:raster_after_publish").forEach { step ->
             File(docsDir, id).deleteRecursively()
             doc(id, "Fictional restore")
+            out.delete()
             backup.write(out, password, FullBackup.Wrap.PASSWORD)
             File(docsDir, id).deleteRecursively()
 
