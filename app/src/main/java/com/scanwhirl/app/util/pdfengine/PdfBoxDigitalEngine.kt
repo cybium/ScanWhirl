@@ -334,7 +334,9 @@ class PdfBoxDigitalEngine(
             // touching the page tree, so a lenient parse cannot smuggle encrypted bytes
             // or a page bomb into text/render work.
             val validated = gate.validateDocument(handle.file, started)
-            gate.requirePageCount(validated.pageCount)
+            if (validated.pageCount > caps.maxPages) {
+                throw PdfEngineError.LimitExceeded("page count")
+            }
             val digest = fileDigest(handle.file)
             return Opened(
                 handle,

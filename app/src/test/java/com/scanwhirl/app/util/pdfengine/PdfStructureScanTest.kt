@@ -9,6 +9,7 @@ import com.tom_roush.pdfbox.pdmodel.common.PDRectangle
 import com.tom_roush.pdfbox.pdmodel.font.PDType1Font
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -198,7 +199,7 @@ class PdfStructureScanTest {
     }
 
     @Test
-    fun HugePageCountIsRefusedBeforeTheParser() {
+    fun HugePageCountDeclarationIsBoundedByTheActualTree() {
         val adapter = newEngine(DigitalPdfCaps(maxPages = 10))
         val huge = raw(
             "huge-pages.pdf",
@@ -209,10 +210,14 @@ class PdfStructureScanTest {
         )
         var parserEntries = 0
         adapter.beforeDelegateOpen = { parserEntries++ }
-        val failure = expectTyped("a huge /Count page tree") { adapter.inspect(huge) }
-        assertTrue("the page tree is a budget refusal: $failure", failure is PdfEngineError.LimitExceeded)
-        assertEquals(0, parserEntries)
-        assertNull(adapter.gate.lastFacts)
+        // The declared /Count is a stale hint; the actual tree has no leaves, so this is
+        // an empty document, not a page bomb. The post-load actual-count cap still owns
+        // the 10-page budget.
+        adapter.open(huge).use { handle ->
+            assertEquals(0, handle.pageCount)
+        }
+        assertEquals(1, parserEntries)
+        assertNotNull(adapter.gate.lastFacts)
     }
 
     @Test

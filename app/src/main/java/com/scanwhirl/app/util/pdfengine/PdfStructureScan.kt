@@ -54,7 +54,10 @@ internal class PdfStructureScan(private val caps: DigitalPdfCaps) {
         }
         val state = ScanState(raw, started)
         state.run()
-        if (!state.encrypted) {
+        // A document without a declared page tree has no text/render work that can use
+        // a decoded stream; decoding an unreachable payload here would only refuse an
+        // empty document (W7a opens these). Page-bearing files keep the full Flate budget.
+        if (!state.encrypted && (state.pageHint ?: 0L) > 0L) {
             for (range in state.flateRanges) {
                 checkDeadline(started)
                 val (decoded, peak) = decodeFlate(raw, range[0], range[1], started, state.aggregate)
@@ -258,7 +261,6 @@ internal class PdfStructureScan(private val caps: DigitalPdfCaps) {
                         if (ctx.isPages && ctx.pageCount != null) {
                             val count = ctx.pageCount ?: 0L
                             if (count < 0) throw PdfEngineError.MalformedDocument("a negative page count")
-                            if (count > caps.maxPages) throw PdfEngineError.LimitExceeded("page count")
                             pageHint = max(pageHint ?: 0L, count)
                         }
                         if (ctx.isObjStm && ctx.objStmCount != null) {
