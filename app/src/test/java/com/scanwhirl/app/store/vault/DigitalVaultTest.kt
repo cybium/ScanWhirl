@@ -310,6 +310,8 @@ class DigitalVaultTest {
         assertFalse(File(app.filesDir, "vault2/directImport2").exists())
     }
 
+    @Test
+    fun DigitalVaultBacksUpAndRestoresEncrypted() {
         val vault = DigitalVaultFixture.setUp(app, repo, confirm = true)
         val doc = publishDigital(marker = "W7B7-VAULT-BACKUP")
         DigitalProtection.protect(app, repo, doc.id, "W7b7-vault-pass")
