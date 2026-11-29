@@ -12,6 +12,7 @@ import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
 import java.io.IOException
+import java.util.UUID
 
 /**
  * The `.swvault` backup container: the Vault key wrapped by the recovery code plus every
@@ -118,7 +119,9 @@ object VaultBackup {
             val check = File(dest.parentFile, "${dest.name}.check-${UUID.randomUUID().toString().take(8)}")
             try {
                 val contents = extract(part, check)
-                if (contents.entryIds.size != dirs.size) throw IOException("The backup could not be verified")
+                if (contents.entryIds.size != entryDirs.count { it.isDirectory }) {
+                    throw IOException("The backup could not be verified")
+                }
             } finally {
                 check.deleteRecursively()
             }

@@ -864,6 +864,8 @@ class FullBackup(
                     target.deleteRecursively()
                     false
                 }
+            } catch (_: Exception) {
+                false
             }
             }
             if (placed) {
