@@ -120,7 +120,7 @@ abstract class ToolsJobsBase {
                     "Combine",
                     "Sign & mark",
                     "Privacy",
-                    "OCR & search",
+                    "Read & search",
                     "Convert",
                     "Scan & import"
                 ),

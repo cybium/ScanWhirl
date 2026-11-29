@@ -50,23 +50,25 @@ class TilesFixUiTest {
         for ((group, tools) in ToolRegistry.grouped()) {
             assertTrue("$group is empty", tools.isNotEmpty())
         }
-        assertTrue(ToolRegistry.byGroup(ToolGroup.CREATE).size >= 5)
-        assertTrue(ToolRegistry.byGroup(ToolGroup.ORGANIZE).size >= 8)
+        // LAUNCH DECISION 29 Nov: Create keeps 4 tiles (Passport is a Form photo preset);
+        // Organize keeps 5 (Pages by range, Folders, Batch tools, Merge, Reorder); Add pages
+        // is an Organize action and Batch rename is held off.
+        assertTrue(ToolRegistry.byGroup(ToolGroup.CREATE).size >= 4)
+        assertTrue(ToolRegistry.byGroup(ToolGroup.ORGANIZE).size >= 5)
         assertEquals(3, ToolRegistry.byGroup(ToolGroup.OPTIMIZE).size)
     }
 
     @Test
     fun `the derived counts match the shipped catalogue`() {
-        // Owner F6/F7/F20 removed six tiles; FORM1 added form_ready; council lane N
-        // merged to_text into OCR, so one fewer tile ships.
-        // LX added link_index: Pro, READY, one free use (old -> new: 37->38, 36->37,
-        // 15->16 on sale, 16->17 pro).
-        assertEquals(38, ToolRegistry.all.size)
-        assertEquals(37, ToolRegistry.all.count { it.status == ToolStatus.READY })
-        assertEquals("one tile is still Coming soon", 1, ToolRegistry.all.count { it.status == ToolStatus.SOON })
+        // LAUNCH DECISION 29 Nov: 34 visible entries, all shipping: batch rename is held
+        // off, Split + Extract are one "Pages by range", Passport is a Form photo preset,
+        // and Add pages is an Organize action. 15 Pro tools remain on sale.
+        assertEquals(34, ToolRegistry.all.size)
+        assertEquals(34, ToolRegistry.all.count { it.status == ToolStatus.READY })
+        assertEquals("no tile is Coming soon", 0, ToolRegistry.all.count { it.status == ToolStatus.SOON })
         // PRO_PLAN line 10-11 (accepted): folder creation and move-to-folder are FREE;
         // only tags and the other Pro tools stay on sale. Link index is Pro with one free use.
-        assertEquals("the Pro catalogue drives the See all count", 16, ToolRegistry.proCount())
-        assertEquals(17, ToolRegistry.all.count { it.pro })
+        assertEquals("the Pro catalogue drives the See all count", 15, ToolRegistry.proCount())
+        assertEquals(15, ToolRegistry.all.count { it.pro })
     }
 }

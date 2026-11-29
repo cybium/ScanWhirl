@@ -10,6 +10,7 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Looper
 import android.view.View
+import android.view.ViewGroup
 import android.widget.EditText
 import android.widget.TextView
 import androidx.core.view.isVisible
@@ -251,6 +252,49 @@ class ToolsUiTest {
             }
         } finally {
             org.robolectric.RuntimeEnvironment.setFontScale(1f)
+        }
+    }
+
+    @Test(timeout = 60_000)
+    fun `pages by range offers separate files and one new PDF`() {
+        ActivityScenario.launch<ToolSetupActivity>(ToolSetupActivity.intent(app, "pages_by_range")).use { scenario ->
+            scenario.onActivity { activity ->
+                idle()
+                val separate = activity.findViewById<View>(R.id.toolSetupRangeSeparate)
+                val one = activity.findViewById<View>(R.id.toolSetupRangeOne)
+                assertNotNull("Pages by range needs the separate-files outcome", separate)
+                assertNotNull("Pages by range needs the one-PDF outcome", one)
+                assertTrue("the default is the one-PDF outcome", one.isSelected)
+                assertFalse("only one outcome is selected", separate.isSelected)
+                separate.performClick()
+                idle()
+                assertTrue("choosing separate files selects it", separate.isSelected)
+                assertFalse("and clears the other outcome", one.isSelected)
+                one.performClick()
+                idle()
+                assertTrue("choosing one PDF selects it back", one.isSelected)
+            }
+        }
+    }
+
+    @Test(timeout = 60_000)
+    fun `the old Split door opens Pages by range in separate mode`() {
+        ActivityScenario.launch<ToolSetupActivity>(ToolSetupActivity.intent(app, "split")).use { scenario ->
+            scenario.onActivity { activity ->
+                idle()
+                assertTrue(
+                    "the Split door preselects separate files",
+                    activity.findViewById<View>(R.id.toolSetupRangeSeparate).isSelected
+                )
+                val title = activity.getString(R.string.tool_pages_by_range)
+                val texts = mutableListOf<String>()
+                fun walk(v: View) {
+                    if (v is TextView && v.text?.isNotBlank() == true) texts += v.text.toString()
+                    if (v is ViewGroup) for (i in 0 until v.childCount) walk(v.getChildAt(i))
+                }
+                walk(activity.window!!.decorView)
+                assertTrue("both doors show the one merged title", texts.contains(title))
+            }
         }
     }
 

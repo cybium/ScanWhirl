@@ -141,8 +141,6 @@ class WordBudgetGateTest {
             "Tool setup - read_text" to 15,
             "Tool setup - resize" to 15,
             "Tool setup - scan" to 15,
-            "Tool setup - split" to 15,
-            "Tool setup - extract" to 14,
             "Tool setup - protect" to 14,
             "Tool setup - qr_code" to 14,
             "Document viewer" to 12,

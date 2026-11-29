@@ -286,7 +286,9 @@ class ToolsHubScreen(
      * drops an id this build no longer ships (never a dead row) and keeps the list short.
      */
     private fun recentTools(): List<SwTool> = Prefs.recentTools(context)
-        .mapNotNull { ToolRegistry.byId(it) }
+        // LAUNCH DECISION 29 Nov: only visible catalogue entries may appear. A legacy id
+        // for a merged/held-off tool is not a second tile (byId would still resolve it).
+        .mapNotNull { id -> ToolRegistry.all.firstOrNull { it.id == id } }
         .filter { it.status == ToolStatus.READY }
         .take(Prefs.MAX_RECENT_TOOLS)
 

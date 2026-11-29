@@ -62,7 +62,7 @@
     <string name="tools_job_organise">जोड़ें</string>
     <string name="tools_job_markup">हस्ताक्षर और निशान</string>
     <string name="tools_job_private">निजता</string>
-    <string name="tools_job_text">OCR और खोजें</string>
+    <string name="tools_job_text">पढ़ें और खोजें</string>
     <string name="tools_job_format">फ़ॉर्मैट बदलें</string>
     <string name="tools_job_new">स्कैन और आयात</string>
     <string name="tools_job_all">सभी %1$d काम</string>
@@ -84,6 +84,9 @@
     <string name="tool_business_card">नाम-पते वाला कागज़</string>
     <string name="tool_split">बाँटें</string>
     <string name="tool_extract">पन्ने निकालें</string>
+    <string name="tool_pages_by_range">पन्नों की रेंज</string>
+    <string name="range_mode_separate">अलग फ़ाइलें</string>
+    <string name="range_mode_one">एक नई PDF</string>
     <string name="tool_organize_pages">क्रम बदलें</string>
     <string name="tool_insert_pages">पन्ने जोड़ें</string>
     <string name="tool_duplicate">दूसरी प्रति बनाएँ</string>
@@ -97,7 +100,7 @@
     <string name="tool_to_excel">Excel</string>
     <string name="tool_to_text">.txt सहेजें</string>
     <string name="tool_zip">ZIP</string>
-    <string name="tool_searchable_pdf">OCR PDF</string>
+    <string name="tool_searchable_pdf">खोजी PDF</string>
     <string name="tool_pdfa">PDF/A</string>
     <string name="tool_sign">हस्ताक्षर करें</string>
     <string name="tool_add_text">लिखें</string>
@@ -111,7 +114,7 @@
     <string name="tool_unlock">ताला खोलें</string>
     <string name="tool_vault">तिजोरी</string>
     <string name="tool_remove_metadata">मेटाडेटा हटाएँ</string>
-    <string name="tool_read_text">OCR</string>
+    <string name="tool_read_text">पाठ पढ़ें</string>
     <string name="tool_hindi_text">हिंदी</string>
 
     <string name="tool_coming_soon_title">जल्द आ रहा है</string>

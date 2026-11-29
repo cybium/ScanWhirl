@@ -214,8 +214,8 @@ abstract class ToolsHubB3Base {
     @Test
     fun `no tool became unreachable`() {
         val shipping = ToolRegistry.all.filter { it.status == ToolStatus.READY }
-        assertEquals("38 catalogue entries: 37 working tools and one Coming soon", 38, ToolRegistry.all.size)
-        assertEquals("the B3 spec's usual 37 tools all ship", 37, ToolRegistry.shippingCount())
+        assertEquals("34 catalogue entries, all shipping", 34, ToolRegistry.all.size)
+        assertEquals("the merged launch catalogue ships 34 tools", 34, ToolRegistry.shippingCount())
         toolsTab { activity, body ->
             assertEquals(
                 "every working tool still has a tile in the grouped catalogue",
@@ -347,7 +347,7 @@ class ToolsHubB3Small24Test : ToolsHubB3Base() {
     fun `API 24 small phone keeps a whole label under every tile including Folders and Batch`() {
         toolsTab { activity, body ->
             val tiles = ToolsHubScreen.tiles(body)
-            assertEquals("every working tool still has a tile", 37, tiles.size)
+            assertEquals("every working tool still has a tile", 34, tiles.size)
             for (tile in tiles) {
                 val label = tile.labelView
                 val layout = label.layout

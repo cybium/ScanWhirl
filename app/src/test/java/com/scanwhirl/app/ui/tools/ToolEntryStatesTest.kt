@@ -12,6 +12,7 @@ import androidx.test.core.app.ApplicationProvider
 import com.scanwhirl.app.R
 import com.scanwhirl.app.ui.kit.ToolRegistry
 import com.scanwhirl.app.ui.kit.ToolStatus
+import com.scanwhirl.app.ui.kit.launchTool
 import com.scanwhirl.app.util.ProGate
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -85,24 +86,81 @@ class ToolEntryStatesTest {
     }
 
     /**
-     * B3 count reconciliation: the registry has 38 entries, one of which is still Coming soon.
-     * The spec's "usual 37 tools" are the working ones. A SOON entry must never be offered as
-     * a working entry point — not even when someone searches its old name.
+     * LAUNCH DECISION 29 Nov: old doors keep working after the merge.
+     *  - "split" and "extract" open the one Pages by range screen, in the matching mode.
+     *  - "passport" opens Form photo with the passport preset extra.
      */
     @Test
-    fun `Coming soon entry is not one of the 37 working tool entry points`() {
-        assertEquals(38, ToolRegistry.all.size)
-        assertEquals(37, ToolRegistry.shippingCount())
-        val soon = ToolRegistry.all.filter { it.status == ToolStatus.SOON }
-        assertEquals(listOf("batch_rename"), soon.map { it.id })
-        val entry = soon.single()
+    fun `old tool doors route to the merged screens`() {
+        Robolectric.buildActivity(com.scanwhirl.app.ui.shell.ShellActivity::class.java).setup().use { controller ->
+            val activity = controller.get()
+            fun lastStarted(): android.content.Intent? =
+                org.robolectric.Shadows.shadowOf(activity).nextStartedActivity
+
+            activity.launchTool(ToolRegistry.byId("split")!!)
+            val split = lastStarted()
+            assertEquals(
+                "the old Split door opens the merged setup screen",
+                ToolSetupActivity::class.java.name, split?.component?.className
+            )
+            assertEquals("split", split?.let { ToolSetupActivity.toolIdOf(it) })
+
+            activity.launchTool(ToolRegistry.byId("extract")!!)
+            val extract = lastStarted()
+            assertEquals(
+                "the old Extract door opens the same merged setup screen",
+                ToolSetupActivity::class.java.name, extract?.component?.className
+            )
+            assertEquals("extract", extract?.let { ToolSetupActivity.toolIdOf(it) })
+
+            activity.launchTool(ToolRegistry.byId("passport")!!)
+            val passport = lastStarted()
+            assertEquals(
+                "the old Passport door opens Form photo",
+                com.scanwhirl.app.ui.tools.form.FormReadyActivity::class.java.name,
+                passport?.component?.className
+            )
+            assertEquals(
+                "and asks for the passport preset",
+                "passport", passport?.getStringExtra("EXTRA_PRESET")
+            )
+        }
+    }
+
+    /**
+     * LAUNCH DECISION 29 Nov: Batch rename is NOT in this launch. It must not appear as a
+     * tile, a "Soon" badge or a disabled entry, so it is absent from the catalogue, the
+     * grouped hub, the job rows and search. Its code stays defined and flagged off.
+     */
+    @Test
+    fun `Batch rename is hidden from every visible list`() {
+        assertEquals(34, ToolRegistry.all.size)
+        assertEquals(34, ToolRegistry.shippingCount())
         assertTrue(
-            "a Coming-soon entry is never a search result",
-            ToolRegistry.search(app, app.getString(entry.title)).none { it.id == entry.id }
+            "Batch rename has no catalogue entry",
+            ToolRegistry.all.none { it.id == "batch_rename" }
+        )
+        assertEquals(
+            "the dormant code is still defined and flagged off",
+            ToolStatus.SOON,
+            ToolRegistry.dormant.single { it.id == "batch_rename" }.status
         )
         assertTrue(
-            "a Coming-soon entry is never a search alias hit",
-            ToolRegistry.search(app, "rename").none { it.id == entry.id }
+            "no hub group can render it",
+            ToolRegistry.grouped().flatMap { it.second }.none { it.id == "batch_rename" }
+        )
+        assertTrue(
+            "no job row can render it",
+            ToolRegistry.jobs().flatMap { it.second }.none { it.id == "batch_rename" }
+        )
+        assertTrue(
+            "a hidden entry is never a title search result",
+            ToolRegistry.search(app, app.getString(R.string.tool_batch_rename))
+                .none { it.id == "batch_rename" }
+        )
+        assertTrue(
+            "a hidden entry is never a synonym hit",
+            ToolRegistry.search(app, "rename").none { it.id == "batch_rename" }
         )
     }
 

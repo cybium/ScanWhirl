@@ -96,6 +96,8 @@ class ToolSetupActivity : BaseActivity() {
     private var targetText = ""
     private var wordPictures = false
     private var excelTablesOnly = true
+    /** Merged "Pages by range" (LAUNCH DECISION 29 Nov): true = separate files. */
+    private var rangeSeparate = true
     private var compressEstimates: List<Long>? = null
     private var estimatesFor: String? = null
 
@@ -138,6 +140,9 @@ class ToolSetupActivity : BaseActivity() {
         }
         tool = found
         toolId = id
+        // The merged tool starts on the non-destructive one-PDF outcome; the old Split door
+        // preselects separate files, and the old Extract door preselects one PDF.
+        rangeSeparate = id == "split"
         nameText = ""
         autoName = ""
         // H5-2: a recreation (rotation, dark mode, font size, language) must come back on the
@@ -168,6 +173,7 @@ class ToolSetupActivity : BaseActivity() {
         outState.putString(KEY_TARGET, targetText)
         outState.putBoolean(KEY_WORD_PICTURES, wordPictures)
         outState.putBoolean(KEY_EXCEL_TABLES, excelTablesOnly)
+        outState.putBoolean(KEY_RANGE_SEPARATE, rangeSeparate)
     }
 
     private fun restoreSetupState(saved: Bundle) {
@@ -185,6 +191,7 @@ class ToolSetupActivity : BaseActivity() {
         targetText = saved.getString(KEY_TARGET).orEmpty()
         wordPictures = saved.getBoolean(KEY_WORD_PICTURES, false)
         excelTablesOnly = saved.getBoolean(KEY_EXCEL_TABLES, true)
+        rangeSeparate = saved.getBoolean(KEY_RANGE_SEPARATE, rangeSeparate)
     }
 
     override fun onResume() {
@@ -661,7 +668,7 @@ class ToolSetupActivity : BaseActivity() {
 
     private fun buildOptions() {
         when (tool.id) {
-            "split", "extract" -> buildRangesOption()
+            "pages_by_range", "split", "extract" -> buildRangesOption()
             "pdf_to_images" -> buildPdfToImagesOptions()
             "compress" -> buildCompressOptions()
             "duplicate" -> buildNameOption()
@@ -677,6 +684,34 @@ class ToolSetupActivity : BaseActivity() {
     }
 
     private fun buildRangesOption() {
+        // LAUNCH DECISION 29 Nov: Split + Extract are one screen with one mode choice. The
+        // two outcomes share this range parser and only differ in the run step.
+        val separate = chip(getString(R.string.range_mode_separate), R.id.toolSetupRangeSeparate)
+        val one = chip(getString(R.string.range_mode_one), R.id.toolSetupRangeOne)
+        fun paintModes() {
+            paintChip(separate, rangeSeparate)
+            paintChip(one, !rangeSeparate)
+        }
+        separate.setOnClickListener {
+            rangeSeparate = true
+            paintModes()
+            optionsHost.findViewById<TextView>(R.id.toolSetupRangePreview)?.let { updateRangePreview(it) }
+        }
+        one.setOnClickListener {
+            rangeSeparate = false
+            paintModes()
+            optionsHost.findViewById<TextView>(R.id.toolSetupRangePreview)?.let { updateRangePreview(it) }
+        }
+        // Full-width rows: at 2.0 two half-width labels cannot both stay whole.
+        val modes = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        modes.addView(separate, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, SwStyle.dp(this, 48f)
+        ).apply { bottomMargin = SwStyle.dp(this@ToolSetupActivity, 8f) })
+        modes.addView(one, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, SwStyle.dp(this, 48f)
+        ))
+        optionsHost.addView(modes)
+        paintModes()
         optionsHost.addView(field(R.string.tools_setup_ranges_hint, R.id.toolSetupRanges, rangesText) { rangesText = it })
         val preview = SwStyle.text(this, 14f, SwStyle.color(this, R.color.text_hologram_hi)).apply {
             id = R.id.toolSetupRangePreview
@@ -700,7 +735,7 @@ class ToolSetupActivity : BaseActivity() {
         try {
             val spans = PageRanges.parse(rangesText, doc.pageCount)
             val labels = spans.joinToString(", ") { PageRanges.label(it) }
-            preview.text = if (tool.id == "split") {
+            preview.text = if (rangeSeparate && (toolId == "split" || toolId == "pages_by_range")) {
                 resources.getQuantityString(
                     R.plurals.tools_setup_split_preview, spans.size, spans.size, labels
                 )
@@ -1242,7 +1277,9 @@ class ToolSetupActivity : BaseActivity() {
             override fun afterTextChanged(s: Editable?) {
                 onChange(s?.toString().orEmpty())
                 this@ToolSetupActivity.refreshNameError()
-                if (this@ToolSetupActivity.tool.id == "split" || this@ToolSetupActivity.tool.id == "extract") {
+                if (this@ToolSetupActivity.tool.id == "split" || this@ToolSetupActivity.tool.id == "extract" ||
+                    this@ToolSetupActivity.tool.id == "pages_by_range"
+                ) {
                     optionsHost.findViewById<TextView>(R.id.toolSetupRangePreview)
                         ?.let { updateRangePreview(it) }
                 }
@@ -1433,44 +1470,51 @@ class ToolSetupActivity : BaseActivity() {
         ) { runTool() }
     }
 
+    /** Pages by range: one new file per range span (the old Split outcome). */
+    private fun runSeparateFiles(docId: String?) {
+        val doc = docId?.let { id -> docs.firstOrNull { it.id == id } }
+            ?: return fail(getString(R.string.tools_setup_pick_one))
+        val spans = try {
+            PageRanges.parse(rangesText, doc.pageCount)
+        } catch (e: IllegalArgumentException) {
+            return fail(
+                if (e is PageRanges.InvalidPageRange)
+                    getString(e.messageRes, *e.formatArgs.toTypedArray())
+                else getString(R.string.tools_setup_bad_ranges)
+            )
+        }
+        execute({
+            val ids = repo.splitByRange(doc.id, spans).map { it.id }
+            ids to captureDocs(ids)
+        }) { (ids, identity) -> openDocs(ids, outputIdentity = identity) }
+    }
+
+    /** Pages by range: every selected page in one new PDF (the old Extract outcome). */
+    private fun runOneNewPdf(docId: String?) {
+        val doc = docId?.let { id -> docs.firstOrNull { it.id == id } }
+            ?: return fail(getString(R.string.tools_setup_pick_one))
+        val spans = try {
+            PageRanges.parse(rangesText, doc.pageCount)
+        } catch (e: IllegalArgumentException) {
+            return fail(
+                if (e is PageRanges.InvalidPageRange)
+                    getString(e.messageRes, *e.formatArgs.toTypedArray())
+                else getString(R.string.tools_setup_bad_ranges)
+            )
+        }
+        val indices = spans.flatMap { it.indices().toList() }.distinct().sorted()
+        execute({
+            val ids = listOf(repo.extractPages(doc.id, indices).id)
+            ids to captureDocs(ids)
+        }) { (ids, identity) -> openDocs(ids, outputIdentity = identity) }
+    }
+
     private fun runTool() {
         val docId = selected.firstOrNull()
         when (tool.id) {
-            "split" -> {
-                val doc = docId?.let { id -> docs.firstOrNull { it.id == id } }
-                    ?: return fail(getString(R.string.tools_setup_pick_one))
-                val spans = try {
-                    PageRanges.parse(rangesText, doc.pageCount)
-                } catch (e: IllegalArgumentException) {
-                    return fail(
-                        if (e is PageRanges.InvalidPageRange)
-                            getString(e.messageRes, *e.formatArgs.toTypedArray())
-                        else getString(R.string.tools_setup_bad_ranges)
-                    )
-                }
-                execute({
-                    val ids = repo.splitByRange(doc.id, spans).map { it.id }
-                    ids to captureDocs(ids)
-                }) { (ids, identity) -> openDocs(ids, outputIdentity = identity) }
-            }
-            "extract" -> {
-                val doc = docId?.let { id -> docs.firstOrNull { it.id == id } }
-                    ?: return fail(getString(R.string.tools_setup_pick_one))
-                val spans = try {
-                    PageRanges.parse(rangesText, doc.pageCount)
-                } catch (e: IllegalArgumentException) {
-                    return fail(
-                        if (e is PageRanges.InvalidPageRange)
-                            getString(e.messageRes, *e.formatArgs.toTypedArray())
-                        else getString(R.string.tools_setup_bad_ranges)
-                    )
-                }
-                val indices = spans.flatMap { it.indices().toList() }.distinct().sorted()
-                execute({
-                    val ids = listOf(repo.extractPages(doc.id, indices).id)
-                    ids to captureDocs(ids)
-                }) { (ids, identity) -> openDocs(ids, outputIdentity = identity) }
-            }
+            "pages_by_range" -> if (rangeSeparate) runSeparateFiles(docId) else runOneNewPdf(docId)
+            "split" -> runSeparateFiles(docId)
+            "extract" -> runOneNewPdf(docId)
             "duplicate" -> {
                 val doc = docId?.let { id -> docs.firstOrNull { it.id == id } }
                     ?: return fail(getString(R.string.tools_setup_pick_one))
@@ -1833,6 +1877,7 @@ class ToolSetupActivity : BaseActivity() {
         private const val KEY_TARGET = "com.scanwhirl.app.ui.tools.TARGET"
         private const val KEY_WORD_PICTURES = "com.scanwhirl.app.ui.tools.WORD_PICTURES"
         private const val KEY_EXCEL_TABLES = "com.scanwhirl.app.ui.tools.EXCEL_TABLES"
+        private const val KEY_RANGE_SEPARATE = "com.scanwhirl.app.ui.tools.RANGE_SEPARATE"
         private const val DOCX_MIME =
             "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
         private const val PPTX_MIME =

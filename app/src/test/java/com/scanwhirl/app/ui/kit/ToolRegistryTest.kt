@@ -25,15 +25,54 @@ import org.robolectric.annotation.GraphicsMode
 class ToolRegistryTest {
 
     @Test
-    fun `organize pages routes to its real viewer while batch rename is still coming soon`() {
-        // V2L: Organize pages now opens the existing selectable document viewer (page ticks,
-        // reorder, duplicate, move). Batch rename still has no reachable rename action.
+    fun `organize pages routes to its real viewer and the merged pages tool is live`() {
+        // LAUNCH DECISION 29 Nov: Batch rename is not in this launch. It stays in the code
+        // (ToolRegistry.dormant) but has no tile, no Soon badge and no search result.
+        assertTrue(
+            "batch rename must not be a visible catalogue entry",
+            ToolRegistry.all.none { it.id == "batch_rename" }
+        )
+        assertEquals(
+            "the dormant batch rename code is still defined and still flagged off",
+            ToolStatus.SOON,
+            ToolRegistry.dormant.single { it.id == "batch_rename" }.status
+        )
         assertEquals(ToolStatus.READY, ToolRegistry.byId("organize_pages")?.status)
-        assertEquals(ToolStatus.SOON, ToolRegistry.byId("batch_rename")?.status)
+        // LAUNCH DECISION 29 Nov: Split + Extract are one visible tool with two outcomes.
+        assertEquals(ToolStatus.READY, ToolRegistry.byId("pages_by_range")?.status)
+        for (id in listOf("pages_by_range", "split", "extract")) {
+            assertNotNull("the old $id door still resolves for old intents", ToolRegistry.byId(id))
+        }
         assertEquals(ToolStatus.READY, ToolRegistry.byId("insert_pages")?.status)
         assertNull("Mask Aadhaar folded into Redact's Find", ToolRegistry.byId("mask_aadhaar"))
         assertNull("Hindi is a language choice, not a tile", ToolRegistry.byId("hindi_text"))
         assertEquals(ToolStatus.READY, ToolRegistry.byId("redact")?.status)
+    }
+
+    @Test
+    fun `old names and synonyms find the merged tools`() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        fun ids(query: String) = ToolRegistry.search(app, query).map { it.id }
+        assertEquals(
+            "searching Split still finds the one Pages by range tool",
+            listOf("pages_by_range"), ids("split")
+        )
+        assertEquals(
+            "searching Extract still finds the one Pages by range tool",
+            listOf("pages_by_range"), ids("extract")
+        )
+        assertEquals(
+            "searching Passport finds Form photo, where the preset now lives",
+            "form_ready", ids("passport").single()
+        )
+        assertTrue(
+            "searching Add pages finds the Organize screen's own action",
+            ids("add pages").contains("organize_pages")
+        )
+        assertTrue(
+            "the held-off batch rename is never a synonym hit",
+            ids("rename").none { it == "batch_rename" }
+        )
     }
 
     @Test
@@ -45,19 +84,19 @@ class ToolRegistryTest {
         )
         assertEquals(
             "folder creation and move are FREE (PRO_PLAN line 10-11); LX adds link index Pro with one free use",
-            16,
+            15,
             ToolRegistry.proCount()
         )
     }
 
-    // fixui removed six dead tiles (43 - 6 = 37); FORM1 added form_ready (= 38); council
-    // lane N merged to_text into OCR (37), and LX added link_index: 38 tools ship
-    // (37 READY, 1 Coming soon). Old -> new: 37->38, 36->37.
+    // LAUNCH DECISION 29 Nov: the visible catalogue is 34 entries: Batch rename is held off,
+    // Split + Extract are one "Pages by range" tool, Passport is a Form photo preset and Add
+    // pages is an Organize action. Every capability stays; the duplicate entries do not.
     @Test
     fun `catalogue holds every tool once`() {
-        assertEquals(38, ToolRegistry.all.size)
-        assertEquals(37, ToolRegistry.all.count { it.status == ToolStatus.READY })
-        assertEquals(1, ToolRegistry.all.count { it.status == ToolStatus.SOON })
+        assertEquals(34, ToolRegistry.all.size)
+        assertEquals(34, ToolRegistry.all.count { it.status == ToolStatus.READY })
+        assertEquals(0, ToolRegistry.all.count { it.status == ToolStatus.SOON })
         assertEquals(
             "duplicate tool ids",
             ToolRegistry.all.size,
@@ -66,9 +105,9 @@ class ToolRegistryTest {
     }
 
     @Test
-    fun `seventeen tools are Pro`() {
-        // Old -> new: 16 -> 17 (LX link_index).
-        assertEquals(17, ToolRegistry.all.count { it.pro })
+    fun `fifteen tools are Pro`() {
+        // Old -> new: 17 -> 15 (batch rename held off, Split merged into free Pages by range).
+        assertEquals(15, ToolRegistry.all.count { it.pro })
     }
 
     @Test
