@@ -27,7 +27,7 @@ REQUIRED = [
     {"name": "j5-group-stack", "activity": "DocumentViewerActivity"},
     {"name": "j5-save-sheet", "activity": "DocumentViewerActivity", "root": "swSheetInput"},
     {"name": "j5-result", "activity": "ToolResultActivity", "root": "toolResultShare"},
-    {"name": "j5-library-first", "activity": "ShellActivity",
+    {"name": "j5-library-first", "activity": "ShellActivityCyan",
      "text": r"\(organized\)|\(क्रम बदला\)"},
 ]
 OPTIONAL = []
