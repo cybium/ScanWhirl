@@ -319,10 +319,10 @@ class RemoteDigitalPdfEngineTest {
     }
 
     @Test
-    fun NullBindingDoesNotDeadlock() {
+    fun BindDeathDoesNotDeadlock() {
         val transport = ServicePdfEngineTransport(ApplicationProvider.getApplicationContext())
         transport.bindForTests = { _, connection ->
-            Thread { connection.onNullBinding(null) }.start()
+            Thread { connection.onServiceDisconnected(null) }.start()
             true
         }
         try {
@@ -334,7 +334,7 @@ class RemoteDigitalPdfEngineTest {
                 e
             }
             val elapsedMs = (System.nanoTime() - started) / 1_000_000L
-            assertTrue("a null binding is a typed bind failure: $failure", failure is TransportException.Crashed)
+            assertTrue("a bind death is a typed bind failure: $failure", failure is TransportException.Crashed)
             assertTrue("the bind callback did not deadlock for the 10 s timeout", elapsedMs < 5_000)
         } finally {
             transport.close()

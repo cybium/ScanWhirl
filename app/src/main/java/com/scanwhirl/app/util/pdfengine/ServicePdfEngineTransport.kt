@@ -215,6 +215,7 @@ internal class ServicePdfEngineTransport(private val context: Context) : PdfEngi
         synchronized(lock) {
             messenger = null
             binderRef = null
+            bindingLatch?.countDown()
             bindingLatch = null
             connection?.let { runCatching { context.unbindService(it) } }
             connection = null
