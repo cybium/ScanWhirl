@@ -2,7 +2,9 @@ package com.scanwhirl.app.store.backup
 
 import android.app.Application
 import androidx.test.core.app.ApplicationProvider
+import com.scanwhirl.app.store.OpFaults
 import com.scanwhirl.app.store.ScanRepository
+import com.scanwhirl.app.store.SimulatedProcessDeath
 import com.scanwhirl.app.store.vault.FakeVaultKeys
 import com.scanwhirl.app.store.vault.VaultAuthException
 import com.scanwhirl.app.store.vault.VaultCrypto
@@ -17,6 +19,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Before
@@ -60,6 +63,7 @@ class FullBackupTest {
     @After
     fun tearDown() {
         VaultSession.close()
+        OpFaults.reset()
         out.delete()
         listOf("documents", "vault2", "signatures", "stamps", "drafts").forEach {
             File(app.filesDir, it).deleteRecursively()
@@ -613,5 +617,29 @@ class FullBackupTest {
         assertNull(backup.daysSinceLastBackup())
         backup.markBackedUp(System.currentTimeMillis() - 3 * 86_400_000L)
         assertEquals(3L, backup.daysSinceLastBackup())
+    }
+
+    @Test
+    fun `a kill before the restore rename leaves no live partial and retry restores`() {
+        doc("raster_restore_kill", "Fictional restore")
+        backup.write(out, password, FullBackup.Wrap.PASSWORD)
+        File(docsDir, "raster_restore_kill").deleteRecursively()
+
+        OpFaults.hook = {
+            if (it == "fullbackup:raster_before_publish") throw SimulatedProcessDeath(it)
+        }
+        try {
+            assertThrows(SimulatedProcessDeath::class.java) { backup.restore(out, password) }
+        } finally {
+            OpFaults.reset()
+        }
+        assertFalse(
+            "a kill must not leave a partial document in the live Library",
+            File(docsDir, "raster_restore_kill").exists()
+        )
+
+        val report = backup.restore(out, password)
+        assertEquals("the retry restores the whole document", 1, report.documents)
+        assertTrue(File(docsDir, "raster_restore_kill/scan.pdf").isFile)
     }
 }
