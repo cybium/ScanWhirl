@@ -106,11 +106,17 @@ abstract class ToolResultCompareBase {
                 idle()
                 val view = compare(activity)
                 assertEquals(View.VISIBLE, view.visibility)
-                assertTrue(view.pageChipText().contains(app.getString(R.string.cc_page, 1)))
+                // R25: a one-pane proof does not leave a lone "Page 1" chip next to headings.
+                assertEquals(
+                    View.GONE,
+                    view.findViewById<View>(com.scanwhirl.app.R.id.ccPageChip).visibility
+                )
                 assertEquals(View.GONE, view.beforeButton().visibility)
                 assertEquals(app.getString(R.string.cc_mark_added), view.outcomeText())
-                val a11y = view.afterButton().contentDescription.toString()
-                assertTrue("mark count is spoken: $a11y", a11y.contains(app.getString(R.string.cc_mark_added)))
+                assertTrue(
+                    "the After label is the pane heading: ${view.afterButton().text}",
+                    androidx.core.view.ViewCompat.isAccessibilityHeading(view.afterButton())
+                )
             }
         }
     }

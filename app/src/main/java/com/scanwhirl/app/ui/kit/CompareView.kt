@@ -126,8 +126,8 @@ class CompareView @JvmOverloads constructor(
         )
         // R1: the stroke belongs to this outer card only. Inset the children horizontally and
         // clip to the same 16dp shape so no Before/After canvas or label paints over the edge.
-        val inset = SwStyle.dp(context, 10f)
-        setPadding(inset, 0, inset, 0)
+        val inset = SwStyle.dp(context, 16f)
+        setPadding(inset, 0, inset, SwStyle.dp(context, 12f))
         clipToOutline = true
         contentDescription = context.getString(R.string.cc_compare_label)
 
@@ -141,7 +141,7 @@ class CompareView @JvmOverloads constructor(
         }
         addView(outcomeView, LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
 
-        beforeLabel = newLabel(R.string.rs_before_size_label, R.string.cc_show_before).apply { id = R.id.ccBeforeTab }
+        beforeLabel = newLabel(R.string.rs_before_size_label).apply { id = R.id.ccBeforeTab }
         addView(beforeLabel, LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
 
         beforeFrame = newCanvasFrame().apply { id = R.id.ccBeforeFrame }
@@ -150,7 +150,7 @@ class CompareView @JvmOverloads constructor(
         beforeImage = beforePair.second
         addView(beforeFrame, LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, SwStyle.dp(context, paneHeightDp)).apply { topMargin = SwStyle.dp(context, 4f) })
 
-        afterLabel = newLabel(R.string.rs_after_size_label, R.string.cc_show_after).apply { id = R.id.ccAfterTab }
+        afterLabel = newLabel(R.string.rs_after_size_label).apply { id = R.id.ccAfterTab }
         addView(afterLabel, LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = SwStyle.dp(context, 8f) })
 
         afterFrame = newCanvasFrame().apply { id = R.id.ccPageFrame }
@@ -166,6 +166,10 @@ class CompareView @JvmOverloads constructor(
             id = R.id.ccPageChip
             gravity = Gravity.CENTER
             visibility = GONE
+            setPadding(0, 0, 0, SwStyle.dp(context, 12f))
+            androidx.core.widget.TextViewCompat.setAutoSizeTextTypeUniformWithConfiguration(
+                this, 12, 16, 1, android.util.TypedValue.COMPLEX_UNIT_SP
+            )
         }
         addView(pageChip, LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
 
@@ -203,18 +207,24 @@ class CompareView @JvmOverloads constructor(
 
     private fun canvasColor(): Int = ContextCompat.getColor(context, R.color.sw_cc_canvas)
 
-    private fun newLabel(captionRes: Int, a11yRes: Int): TextView =
-        SwStyle.asButton(
-            SwStyle.text(
-                context, 14f, ContextCompat.getColor(context, R.color.sw_text_primary),
-                bold = true, metadata = true
-            ).apply {
-                text = context.getString(captionRes)
-                contentDescription = context.getString(a11yRes)
-                minimumHeight = SwStyle.dp(context, 48f)
-                gravity = Gravity.CENTER_VERTICAL
-            }
-        )
+    private fun newLabel(captionRes: Int): TextView =
+        SwStyle.text(
+            context, 14f, ContextCompat.getColor(context, R.color.sw_text_primary),
+            bold = true, metadata = true
+        ).apply {
+            text = context.getString(captionRes)
+            // R24: a pane label is a heading, not a dead button. R12: cap the chrome label so
+            // it cannot grow to ~28sp and dominate the evidence at 200%.
+            androidx.core.view.ViewCompat.setAccessibilityHeading(this, true)
+            minimumHeight = SwStyle.dp(context, 32f)
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(
+                SwStyle.dp(context, 16f), 0, SwStyle.dp(context, 16f), 0
+            )
+            androidx.core.widget.TextViewCompat.setAutoSizeTextTypeUniformWithConfiguration(
+                this, 12, 16, 1, android.util.TypedValue.COMPLEX_UNIT_SP
+            )
+        }
 
     private fun newCanvasFrame(): FrameLayout = FrameLayout(context).apply {
         background = ColorDrawable(canvasColor())
@@ -333,7 +343,8 @@ class CompareView @JvmOverloads constructor(
         this.model = model
         outcomeView.text = model.outcome
         pageChip.text = model.pageLabel
-        pageChip.visibility = if (model.pageLabel.isNullOrBlank()) GONE else VISIBLE
+        pageChip.visibility =
+            if (model.mode == CompareMode.AFTER_ONLY || model.pageLabel.isNullOrBlank()) GONE else VISIBLE
 
         when (model.mode) {
             CompareMode.NONE -> {
@@ -348,6 +359,10 @@ class CompareView @JvmOverloads constructor(
                 afterLabel.visibility = VISIBLE
                 afterFrame.visibility = VISIBLE
                 zoomCaption.visibility = GONE
+                // S2-3/R15: a Sign/Redact proof is a portrait page card, not a 104 dp strip.
+                afterFrame.layoutParams = LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, SwStyle.dp(context, 220f)
+                ).apply { topMargin = SwStyle.dp(context, 4f) }
             }
             CompareMode.ZOOM_STACKED -> {
                 visibility = VISIBLE
@@ -356,6 +371,9 @@ class CompareView @JvmOverloads constructor(
                 afterLabel.visibility = VISIBLE
                 afterFrame.visibility = VISIBLE
                 zoomCaption.visibility = VISIBLE
+                afterFrame.layoutParams = LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, SwStyle.dp(context, paneHeightDp)
+                ).apply { topMargin = SwStyle.dp(context, 4f) }
             }
         }
 
@@ -485,6 +503,20 @@ class CompareView @JvmOverloads constructor(
         afterImage.visibility = GONE
         beforeImage.setImageDrawable(null)
         afterImage.setImageDrawable(null)
+
+        // S2-3/R15: size the portrait proof card to the page's own aspect ratio at 220 dp tall.
+        if (current.mode == CompareMode.AFTER_ONLY) {
+            val page = afterBitmap
+            if (page != null && page.height > 0) {
+                val span = (width - paddingLeft - paddingRight).coerceAtLeast(1)
+                val h = SwStyle.dp(context, 220f)
+                val w = (h.toFloat() * page.width / page.height).toInt().coerceIn(1, span)
+                afterFrame.layoutParams = LayoutParams(w, h).apply {
+                    gravity = Gravity.CENTER_HORIZONTAL
+                    topMargin = SwStyle.dp(context, 4f)
+                }
+            }
+        }
 
         beforeBitmap?.let {
             beforeImage.visibility = VISIBLE

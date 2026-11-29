@@ -288,6 +288,13 @@ class J1RenderMatrixTest {
             val foundScroll = findScroll(a.window.decorView)
             assertNotNull("form has no ScrollView", foundScroll)
             val scroll = foundScroll ?: throw AssertionError("form has no ScrollView")
+            // F1: no pinned dock before a source; Choose photo is one in-flow primary.
+            assertEquals("${variant.name}: the setup dock must be hidden", View.GONE, bar.visibility)
+            assertTrue(
+                "${variant.name}: Choose photo must be inside the setup scroll",
+                isDescendant(a.findViewById<View>(R.id.formReadyPick), scroll)
+            )
+            assertReachable(a, R.id.formReadyPick, "Choose photo")
             // One primary on the rules screen; selected chips must never share the filled cyan.
             assertEquals("${variant.name}: rules must offer one Choose photo", View.VISIBLE,
                 a.findViewById<View>(R.id.formReadyPick).visibility)
@@ -298,6 +305,7 @@ class J1RenderMatrixTest {
             layout(a)
             assertEquals("${variant.name}: a picked photo must show the honest preview", View.VISIBLE,
                 a.findViewById<View>(R.id.formReadyFitPreview).visibility)
+            assertEquals("${variant.name}: the picked dock returns", View.VISIBLE, bar.visibility)
             // The viewport and the bar are siblings: the bar can never sit on a row.
             val scrollRect = rectIn(a.window.decorView, scroll)
             val barRect = rectIn(a.window.decorView, bar)
@@ -308,6 +316,10 @@ class J1RenderMatrixTest {
             assertEquals(
                 "${variant.name}: the bar must take its height out of the viewport",
                 scrollRect.bottom, barRect.top
+            )
+            assertTrue(
+                "${variant.name}: the pinned title bar must not scroll away",
+                !isDescendant(a.findViewById<View>(R.id.formReadyTitle), scroll)
             )
             assertNoClipping(a, variant, "picked")
             assertTouchTargets(a, variant, "picked")

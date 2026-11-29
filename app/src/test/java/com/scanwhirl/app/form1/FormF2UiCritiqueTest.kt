@@ -107,17 +107,16 @@ class FormF2UiCritiqueTest {
             val column = a.findViewById<View>(R.id.formReadyPresetRow3).parent as ViewGroup
             val pick = a.findViewById<View>(R.id.formReadyPick)
             val dock = a.findViewById<View>(R.id.formReadyApplyBar)
-            // J1 spec: rules first, then ONE docked primary. Choose photo used to sit in the
-            // scroll flow and fell below the fold at 2.0 font (atlas "rules-missing"); the dock
-            // now owns it, so the ordering lives in the scroll column and the primary does not.
-            assertTrue("Choose photo must live in the one dock", pick.parent === dock)
+            // F1: 1.3.0 pattern — the setup primary is one in-flow Choose photo; the dock is
+            // only for the picked/crop states. The ordering lives in the scroll column.
+            assertTrue("Choose photo must live in the setup column", pick.parent === column)
             assertTrue(
                 "the rules stay in the scroll column before the preview",
                 column.indexOfChild(a.findViewById(R.id.formReadyKbInfo)) >= 0 &&
                     column.indexOfChild(a.findViewById(R.id.formReadyFitPreview)) >
                     column.indexOfChild(a.findViewById(R.id.formReadyKbInfo))
             )
-            assertEquals(View.VISIBLE, dock.visibility)
+            assertEquals("no dock before a source", View.GONE, dock.visibility)
             assertEquals(View.VISIBLE, pick.visibility)
             assertEquals("Make file only after a photo", View.GONE,
                 a.findViewById<View>(R.id.formReadyApply).visibility)
@@ -316,8 +315,8 @@ class FormF2UiCritiqueTest {
             val a = c.get()
             idle()
             val bar = a.findViewById<View>(R.id.formReadyApplyBar)
-            assertEquals("the dock is always present", View.VISIBLE, bar.visibility)
-            assertEquals("before a photo the dock offers Choose photo", View.VISIBLE,
+            assertEquals("F1: no dock before a source exists", View.GONE, bar.visibility)
+            assertEquals("before a photo the setup column offers Choose photo", View.VISIBLE,
                 a.findViewById<View>(R.id.formReadyPick).visibility)
             assertEquals(View.GONE, a.findViewById<View>(R.id.formReadyApply).visibility)
 
@@ -327,6 +326,7 @@ class FormF2UiCritiqueTest {
             setBand(a, "20", "50")
             a.acceptPickedBytes(jpeg())
             assertTrue("photo never loaded", waitUntil { a.hasImageForTest() })
+            assertEquals("F1: the picked dock returns", View.VISIBLE, bar.visibility)
             assertEquals("picked photo hands the dock to Make file", View.VISIBLE,
                 a.findViewById<View>(R.id.formReadyApply).visibility)
             assertTrue("a valid form enables Make file", a.findViewById<View>(R.id.formReadyApply).isEnabled)

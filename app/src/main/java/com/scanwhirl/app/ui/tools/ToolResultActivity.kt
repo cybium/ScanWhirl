@@ -459,16 +459,13 @@ class ToolResultActivity : BaseActivity() {
             applySystemBarsPadding()
         }
 
-        // 1. Top bar: the tool name, never a sentence (except the honest outcome override).
-        // R1: Done is an independent >=48dp cell with an explicit 8dp gap from the title. The
-        // title wraps instead of auto-shrinking, and at 2x the header stacks so a long honest
-        // title (or a long Hindi tool name) can never be read as one phrase with Done.
-        val header = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        val headerRow = LinearLayout(this).apply {
+        // 1. Top bar: 1.3.0 grammar — back + tool name. The back arrow already returns to the
+        // Library for every non-ID result; there is no second top-right exit.
+        val bar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
-        headerRow.addView(SwStyle.iconButton(
+        bar.addView(SwStyle.iconButton(
             this, R.drawable.ic_sym_arrow_back, hi
         ).apply {
             id = R.id.rsBack
@@ -488,48 +485,17 @@ class ToolResultActivity : BaseActivity() {
                     getString(R.string.cp1_compress_header_missed)
                 else -> toolName
             }
-            // R1: wrap on word boundaries. The old one-line autosize shrank the title to 11sp
-            // and still rendered "CompressDone" against the action.
             maxLines = Int.MAX_VALUE
             ellipsize = null
             setLineSpacing(0f, 1.1f)
         }
-        headerRow.addView(
+        bar.addView(
             title,
             LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
                 marginStart = SwStyle.dp(this@ToolResultActivity, 8f)
             }
         )
-        val done = textAction(getString(R.string.tools_result_done)).apply {
-            tag = "result-done"
-            isVisible = !alreadyCompact && !idCardFlow
-            minimumWidth = SwStyle.dp(this@ToolResultActivity, SwStyle.TOUCH_MIN_DP)
-            minimumHeight = SwStyle.dp(this@ToolResultActivity, SwStyle.TOUCH_MIN_DP)
-            setPadding(
-                SwStyle.dp(this@ToolResultActivity, 8f), 0,
-                SwStyle.dp(this@ToolResultActivity, 8f), 0
-            )
-            setOnClickListener { showInLibrary() }
-        }
-        if (stacksResultHeader()) {
-            header.addView(headerRow, LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-            ))
-            header.addView(done, LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply {
-                gravity = Gravity.END
-                topMargin = SwStyle.dp(this@ToolResultActivity, 8f)
-            })
-        } else {
-            headerRow.addView(done, LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply { marginStart = SwStyle.dp(this@ToolResultActivity, 8f) })
-            header.addView(headerRow, LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-            ))
-        }
-        root.addView(header)
+        root.addView(bar)
 
         val scroll = ScrollView(this)
         val column = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
@@ -653,20 +619,27 @@ class ToolResultActivity : BaseActivity() {
         visualHost.addView(previewHost, FrameLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT,
             if (idCardFlow) SwStyle.dp(this@ToolResultActivity, 200f)
-            else SwStyle.dp(this@ToolResultActivity, SwStyle.SPACE_6_DP * 9)
+            else ViewGroup.LayoutParams.MATCH_PARENT
         ))
         compareView = CompareView(this).apply {
             id = R.id.ccCompare
             visibility = View.GONE
         }
         previewHint = SwStyle.text(
-            this, 13f, SwStyle.color(this, R.color.sw_text_secondary), metadata = true
+            this, 12f, android.graphics.Color.WHITE, metadata = true
         ).apply {
             id = R.id.rsPreviewHint
-            // Non-visible affordance text: it names the tap action for TalkBack only, so it
-            // adds no visible words to the result's copy budget.
-            text = ""
+            // R4: the compact proof is a real control; say so on screen, not only to TalkBack.
+            text = getString(R.string.rs_preview_expand)
             isVisible = false
+            gravity = Gravity.CENTER
+            setPadding(
+                SwStyle.dp(this@ToolResultActivity, 12f), SwStyle.dp(this@ToolResultActivity, 4f),
+                SwStyle.dp(this@ToolResultActivity, 12f), SwStyle.dp(this@ToolResultActivity, 4f)
+            )
+            background = SwStyle.rounded(
+                this@ToolResultActivity, 0xCC000000.toInt(), radiusDp = 8f
+            )
         }
         visualHost.addView(compareView, FrameLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
@@ -853,10 +826,20 @@ class ToolResultActivity : BaseActivity() {
             if (idCardFlow) ViewGroup.LayoutParams.WRAP_CONTENT
             else SwStyle.dp(this@ToolResultActivity, PREVIEW_COMPACT_DP)
         ).apply { topMargin = SwStyle.dp(this@ToolResultActivity, 12f) })
-        val more = button(getString(R.string.rs_more), R.id.toolResultMore,
-            icon = R.drawable.ic_sym_more_horiz) {
-            val opening = morePanel.visibility != View.VISIBLE
-            morePanel.visibility = if (opening) View.VISIBLE else View.GONE
+        val more = textAction(getString(R.string.tools_result_more_options)).apply {
+            id = R.id.toolResultMore
+            tag = "result-more"
+            setTextColor(SwStyle.color(this@ToolResultActivity, R.color.text_hologram_mid))
+            setOnClickListener {
+                val opening = morePanel.visibility != View.VISIBLE
+                morePanel.visibility = if (opening) View.VISIBLE else View.GONE
+                text = getString(
+                    if (opening) R.string.tools_result_fewer_options
+                    else R.string.tools_result_more_options
+                )
+                contentDescription = text
+                isSelected = opening
+            }
         }
         // The disclosed commands are full-width rows inside the panel, in one grammar.
         val adjustRow = if (resultSpec.adjustIntent != null)
@@ -874,16 +857,11 @@ class ToolResultActivity : BaseActivity() {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
             ).apply { topMargin = SwStyle.dp(this@ToolResultActivity, 8f) })
         }
-        if (stacksActionsAtLargeFont() || com.scanwhirl.app.util.AppLanguage.showingHindi(this)) {
-            // At 200 % the disclosure is part of the dock: never a sliver at the scroll fold.
-            bottomBar.addView(more, LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-            ))
-        } else {
-            column.addView(more, LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply { topMargin = SwStyle.dp(this@ToolResultActivity, 8f) })
-        }
+        // 1.3.0 disclosure: a quiet 50 dp text row in the scroll column, never a second pill
+        // and never jumping into the dock at large type or in Hindi.
+        column.addView(more, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { topMargin = SwStyle.dp(this@ToolResultActivity, 8f) })
         // The panel is the disclosed group the older tests look for by tag.
         morePanel.tag = "result-secondary"
         column.addView(morePanel, LinearLayout.LayoutParams(
@@ -904,12 +882,10 @@ class ToolResultActivity : BaseActivity() {
         val primary = com.scanwhirl.app.ui.kit.SwPrimaryBar(this).apply {
             primaryButton.id = primaryContent.id
             primaryButton.tag = primaryContent.tag
-            primaryButton.text = primaryContent.text
-            val glyph = primaryContent.compoundDrawablesRelative.firstOrNull { it != null }
-                ?: primaryContent.compoundDrawables.firstOrNull { it != null }
-            if (glyph != null) {
-                primaryButton.setCompoundDrawablesRelativeWithIntrinsicBounds(glyph, null, null, null)
-            }
+            // R10: the glyph is an inline span in the same centred text run, not a compound
+            // drawable at the view's left edge. Icon and label travel together.
+            primaryButton.text = primaryLabel(primaryContent.text)
+            primaryButton.setCompoundDrawablesRelative(null, null, null, null)
             primaryButton.setTextColor(SwStyle.color(this@ToolResultActivity, R.color.sw_disc_ink))
             primaryButton.background = SwStyle.rounded(
                 this@ToolResultActivity,
@@ -937,10 +913,6 @@ class ToolResultActivity : BaseActivity() {
     private fun stacksActionsAtLargeFont(): Boolean =
         resources.configuration.fontScale > 1.15f
 
-    /** R1: at 2x the Done cell moves to its own 8dp-gapped row inside the header. */
-    private fun stacksResultHeader(): Boolean =
-        resources.configuration.fontScale >= 1.5f
-
     /** L3-02: pair Open/Share only where both labels and icons fit side by side. */
     private fun pairPrimaryActions(): Boolean =
         !stacksActionsAtLargeFont() && resources.configuration.screenWidthDp >= 320
@@ -957,6 +929,26 @@ class ToolResultActivity : BaseActivity() {
             isClickable = true
             isFocusable = true
         }
+
+    /** R10: one centred text run — 20 dp glyph, two spaces, label — for the footer commit. */
+    private fun primaryLabel(label: CharSequence): CharSequence {
+        val iconRes = if (resultSpec.primary == ResultSpec.Action.SHARE) {
+            R.drawable.ic_sym_share
+        } else {
+            R.drawable.ic_sym_download
+        }
+        val glyph = androidx.appcompat.content.res.AppCompatResources
+            .getDrawable(this, iconRes)?.mutate() ?: return label
+        val size = SwStyle.dp(this, 20f)
+        glyph.setBounds(0, 0, size, size)
+        glyph.setTint(SwStyle.color(this, R.color.sw_disc_ink))
+        val text = SpannableString("  $label")
+        text.setSpan(
+            android.text.style.ImageSpan(glyph, android.text.style.ImageSpan.ALIGN_CENTER),
+            0, 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
+        )
+        return text
+    }
 
     private fun button(
         text: String,
@@ -1239,6 +1231,7 @@ class ToolResultActivity : BaseActivity() {
         visualHost.isFocusable = canExpand
         visualHost.contentDescription =
             if (canExpand) getString(R.string.rs_preview_expand) else null
+        previewHint.isVisible = canExpand
         if (!idCardFlow && visualHost.layoutParams is LinearLayout.LayoutParams) {
             visualHost.layoutParams = (visualHost.layoutParams as LinearLayout.LayoutParams).apply {
                 height = if (proofIsCompare || expanded) ViewGroup.LayoutParams.WRAP_CONTENT
@@ -1306,14 +1299,14 @@ class ToolResultActivity : BaseActivity() {
         compareView?.visibility = View.GONE
     }
 
-    /** The one receipt row: a tappable name between a prefix and an honest original suffix. */
+    /** The one receipt row: a quiet status, a loud file name, and an honest original suffix. */
     private fun renderSavedLine(name: String) {
         if (name.isBlank()) {
             savedLine.isVisible = false
             return
         }
         savedLine.isVisible = true
-        val where = when {
+        val where = (when {
             docIds.any { repo.getDocument(it) != null } -> getString(R.string.rs_library_as, name) +
                 when {
                     receiptSourceId?.let { it in docIds } == true -> ""
@@ -1325,11 +1318,46 @@ class ToolResultActivity : BaseActivity() {
             savedCopy != null -> getString(R.string.rs_where_documents) + "\n" + savedCopy!!.name
             documentsExistingName != null -> getString(R.string.rs_where_documents_existing) + "\n" + documentsExistingName
             else -> getString(R.string.rs_not_saved_yet) + "\n" + name
+        }).replace(" · ", "\u00A0· ")
+        // R5: 1.3.0's hierarchy — 14 sp secondary status, 18 sp bold primary name, quiet suffix.
+        val styled = SpannableString(where)
+        val at = where.indexOf(name)
+        if (at >= 0) {
+            val secondary = SwStyle.color(this, R.color.sw_text_secondary)
+            val primary = SwStyle.color(this, R.color.sw_text_primary)
+            styled.setSpan(
+                android.text.style.ForegroundColorSpan(secondary), 0, at, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
+            )
+            styled.setSpan(
+                android.text.style.RelativeSizeSpan(0.875f), 0, at, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
+            )
+            styled.setSpan(
+                StyleSpan(Typeface.NORMAL), 0, at, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
+            )
+            val end = at + name.length
+            styled.setSpan(
+                android.text.style.ForegroundColorSpan(primary), at, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
+            )
+            styled.setSpan(
+                android.text.style.RelativeSizeSpan(1.125f), at, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
+            )
+            styled.setSpan(StyleSpan(Typeface.BOLD), at, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            if (end < where.length) {
+                styled.setSpan(
+                    android.text.style.ForegroundColorSpan(secondary), end, where.length,
+                    Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
+                )
+                styled.setSpan(
+                    android.text.style.RelativeSizeSpan(0.875f), end, where.length,
+                    Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
+                )
+                styled.setSpan(
+                    StyleSpan(Typeface.NORMAL), end, where.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
+                )
+            }
         }
-        if (savedLine.text.toString() != where) {
-            savedLine.text = where
-            savedLine.contentDescription = where
-        }
+        savedLine.text = styled
+        savedLine.contentDescription = where
     }
 
     /** Decode only actual output bytes, with library protection rechecked on IO. */

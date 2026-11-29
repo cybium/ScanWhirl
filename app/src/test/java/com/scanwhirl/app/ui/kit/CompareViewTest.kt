@@ -121,16 +121,22 @@ abstract class CompareViewBase {
     }
 
     @Test
-    fun `TalkBack names both panes and keeps 48dp label targets`() {
+    fun `pane labels are headings, not dead buttons`() {
         val view = CompareView(app)
         bindAndWait(view, model())
-        assertTrue("before pane announces the outcome",
-            view.beforeButton().contentDescription.toString().contains("Compressed · 113 KB"))
-        assertTrue("after pane announces the outcome",
-            view.afterButton().contentDescription.toString().contains("Compressed · 113 KB"))
-        val target = 48f * app.resources.displayMetrics.density - 1
-        assertTrue("Before is a 48dp target", view.beforeButton().minimumHeight >= target)
-        assertTrue("After is a 48dp target", view.afterButton().minimumHeight >= target)
+        // R24: these labels never had a click listener; announcing them as buttons was a lie.
+        assertTrue(
+            "before pane is a heading",
+            androidx.core.view.ViewCompat.isAccessibilityHeading(view.beforeButton())
+        )
+        assertTrue(
+            "after pane is a heading",
+            androidx.core.view.ViewCompat.isAccessibilityHeading(view.afterButton())
+        )
+        assertFalse("before pane is not a button", view.beforeButton().isClickable)
+        assertFalse("after pane is not a button", view.afterButton().isClickable)
+        assertEquals(app.getString(R.string.cc_before), view.beforeButton().text.toString())
+        assertEquals(app.getString(R.string.rs_after_label), view.afterButton().text.toString())
     }
 
     @Test
@@ -224,8 +230,11 @@ abstract class CompareViewBase {
                 bindAndWait(view, model())
                 assertEquals(app.getString(R.string.cc_before), view.beforeCaptionText())
                 assertEquals(app.getString(R.string.rs_after_label), view.captionText())
-                assertTrue("48dp targets survive $scale", view.beforeButton().minimumHeight >=
-                    48f * app.resources.displayMetrics.density - 1)
+                assertTrue(
+                    "the chrome label stays capped at $scale",
+                    view.beforeButton().textSize <=
+                        16f * app.resources.displayMetrics.scaledDensity + 1f
+                )
                 assertTrue("outcome still present at $scale", view.outcomeText().isNotBlank())
             } finally {
                 RuntimeEnvironment.setFontScale(1.0f)
