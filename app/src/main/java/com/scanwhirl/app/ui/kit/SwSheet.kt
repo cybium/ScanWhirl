@@ -131,6 +131,14 @@ class SwSheet private constructor(
         ).apply {
             id = R.id.swSheetMessage
             setLineSpacing(0f, 1.25f)
+            // 1.3.1 fontcap: resolve body sp from the (capped) configuration explicitly so
+            // the sheet cannot inherit a stale 200 % density and overflow its column.
+            val fontScale = context.resources.configuration.fontScale
+                .takeIf { it.isFinite() && it > 0f } ?: 1f
+            setTextSize(
+                android.util.TypedValue.COMPLEX_UNIT_PX,
+                SwType.BODY_SP * density * fontScale
+            )
             isVisible = false
         }
         bodyColumn.addView(

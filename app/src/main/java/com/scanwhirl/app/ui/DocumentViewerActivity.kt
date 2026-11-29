@@ -1466,6 +1466,10 @@ class DocumentViewerActivity : BaseActivity(), HomeHost {
             .forEach { view ->
                 view.typeface = Typeface.create("sans-serif", Typeface.BOLD)
                 view.minHeight = dp(64f)
+                // TYPE12: keep the 12sp readable floor explicit. Re-applying SP here resolves
+                // it against this Activity's capped configuration (1.3), not a stale XML
+                // density, and the same value at 100-130 % is unchanged.
+                view.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 12f)
             }
         binding.selCount.setTextColor(SwStyle.color(this, R.color.text_hologram_hi))
         binding.selCount.typeface = Typeface.create("sans-serif", Typeface.BOLD)
