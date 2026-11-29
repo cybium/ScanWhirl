@@ -1206,13 +1206,13 @@ class FormReadyActivity : BaseActivity() {
                 val note = buildNote(file, targetW, targetH, dpiNow, minNow, maxNow)
                 lastNoteForTest = note
                 startActivity(ToolResultActivity.intent(
-                    this@FormReadyActivity, com.scanwhirl.app.ui.result.ResultSpec(TOOL_ID,
+                    this@FormReadyActivity, TOOL_ID,
                     files = listOf(file), mime = "image/jpeg", note = note,
-                    outputIdentity = identity, adjustIntent = android.content.Intent(intent)
-                )))
+                    outputIdentity = identity
+                ))
                 // SEC2 N3: ownership moves to the result screen before this exits.
                 outputHandedOff = true
-                // Keep this exact source, rules and framing alive for Adjust.
+                finish()
             } catch (e: CancellationException) {
                 throw e
             } catch (e: OutOfMemoryError) {
