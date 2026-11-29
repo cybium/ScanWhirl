@@ -9,4 +9,8 @@
     <string name="ck_picker_import_msg">ScanWhirl %1$s की प्रति आपके कागज़ात में रखेगा, फिर उसी प्रति पर काम करेगा। आपके फ़ोन की मूल फ़ाइल वैसी ही रहेगी।</string>
     <string name="ck_picker_import_failed_title">यह फ़ाइल आयात नहीं हो सकी</string>
     <string name="ck_picker_import_failed_msg">फ़ाइल पढ़ी नहीं जा सकी। फ़ाइल जाँचें और फिर कोशिश करें।</string>
+    <string name="ck_picker_import_cancelled">आयात रद्द हुआ। कुछ नहीं जोड़ा गया।</string>
+    <string name="ck_picker_import_late_title">पहले ही जोड़ा गया</string>
+    <string name="ck_picker_import_late_msg">रद्द करने में देर हो गई। यह फ़ाइल आपके कागज़ात में पहले ही जुड़ चुकी है।</string>
+    <string name="ck_picker_import_late_open">खोलें</string>
 </resources>
