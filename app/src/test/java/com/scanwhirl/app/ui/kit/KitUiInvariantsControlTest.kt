@@ -71,9 +71,14 @@ class KitUiInvariantsControlTest {
             isClickable = true
             setBackgroundColor(android.graphics.Color.LTGRAY)
         }
-        layout(tap, 32, 32)
+        val box = FrameLayout(activity).apply {
+            addView(tap, FrameLayout.LayoutParams(
+                SwStyle.dp(activity, 32f), SwStyle.dp(activity, 32f)
+            ))
+        }
+        layout(box, 32, 32)
         assertTrue("the helper sees the small target", KitUiInvariants.targetTooSmall(tap))
-        val root = FrameLayout(activity).apply { addView(tap) }
+        val root = FrameLayout(activity).apply { addView(box) }
         attach(activity, root)
         layout(root, 320, 200)
         val error = assertThrows(AssertionError::class.java) {

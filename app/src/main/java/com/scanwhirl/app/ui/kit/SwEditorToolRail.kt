@@ -312,7 +312,7 @@ class SwToolCell internal constructor(context: Context, private val checkable: B
         }
         addView(
             labelView,
-            LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
+            LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT).apply {
                 topMargin = SwStyle.dp(context, 4f)
             }
         )

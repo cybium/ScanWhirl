@@ -151,7 +151,7 @@ class KitComponentContractTest {
         assertEquals("More is labelled", "और", (rail.moreButton as SwToolCell).labelView.text.toString())
         val widths = (0 until rail.childCount)
             .map { rail.getChildAt(it) }
-            .filter { it.isShown }
+            .filter { it.visibility == View.VISIBLE }
             .map { it.width }
             .distinct()
         assertEquals("one equal cell width per rail: $widths", 1, widths.size)
