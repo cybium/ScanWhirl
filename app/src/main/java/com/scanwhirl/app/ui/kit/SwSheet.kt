@@ -152,9 +152,7 @@ class SwSheet private constructor(
             gravity = Gravity.CENTER
             setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, SwType.BODY_SP)
             typeface = SwType.bold(context)
-            setTextColor(androidx.core.content.ContextCompat.getColorStateList(
-                context, R.color.sel_kit_primary_text
-            ))
+            setTextColor(commitInkColors(context))
             background = SwStyle.commitBackground(context)
             foreground = SwStyle.pressRipple(context, 16f)
             minHeight = (56 * density).toInt()
@@ -452,6 +450,12 @@ class SwSheet private constructor(
 
     fun setSecondary(res: Int, onClick: (() -> Unit)? = null): SwSheet =
         setSecondary(view.context.getString(res), onClick)
+
+    /** Bind the one commit's enabled look to a form that validates itself. */
+    fun setPrimaryEnabled(enabled: Boolean): SwSheet = apply {
+        primaryButton.isEnabled = enabled
+        primaryButton.isClickable = enabled
+    }
 
     fun setSecondary(res: Int, iconRes: Int?, onClick: (() -> Unit)? = null): SwSheet =
         setSecondary(view.context.getString(res), iconRes, onClick)

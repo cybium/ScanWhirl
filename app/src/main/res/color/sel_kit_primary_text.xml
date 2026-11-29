@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- C1 ink. Resolve both states from the SAME host theme that resolves the accent
+     (colorPrimary/colorOnPrimary), never from a colour that can outlive a uiMode change. -->
 <selector xmlns:android="http://schemas.android.com/apk/res/android">
-    <item android:color="@color/tok_text_2" android:state_enabled="false" />
-    <item android:color="@color/tok_on_accent" />
+    <item android:color="?attr/colorOnSurfaceVariant" android:state_enabled="false" />
+    <item android:color="?attr/colorOnPrimary" />
 </selector>

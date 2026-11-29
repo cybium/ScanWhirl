@@ -14,6 +14,7 @@ import android.widget.ScrollView
 import android.widget.TextView
 import androidx.core.view.doOnPreDraw
 import com.scanwhirl.app.R
+import com.scanwhirl.app.ui.kit.SwFlowLayout
 import com.scanwhirl.app.ui.kit.SwStyle
 import com.scanwhirl.app.ui.kit.SwType
 import com.scanwhirl.app.ui.kit.ToolRegistry
@@ -62,6 +63,8 @@ class ProScreen(
     private lateinit var priceStatus: TextView
     private lateinit var retryButton: TextView
     private lateinit var moreRow: TextView
+    private lateinit var page: ScrollView
+    private lateinit var offer: View
     private var entrancePlayed = false
 
     /** True only when Play has actually returned a price. Get Pro is purchasable only then. */
@@ -199,12 +202,10 @@ class ProScreen(
                 .apply { topMargin = SwStyle.dp(context, 6f) }
         )
 
-        val trustRow = LinearLayout(context).apply {
+        val trustRow = SwFlowLayout(context).apply {
             id = R.id.swProTrust
-            // At 200 % three pills cannot share one line on a 320 dp phone; stacking them gives
-            // every promise the full width, so none is ellipsized or broken inside a word.
-            orientation = if (largeFont) VERTICAL else HORIZONTAL
-            gravity = Gravity.CENTER
+            // PR1: pills keep their natural width and wrap to the next line instead of
+            // being squeezed into an ellipsis at 320dp / 200% / Hindi.
         }
         val pills = listOf(
             TrustPill.noAds(context),
@@ -215,14 +216,6 @@ class ProScreen(
             trustRow.addView(
                 pill,
                 LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT)
-                    .apply {
-                        marginStart = SwStyle.dp(context, 4f)
-                        marginEnd = SwStyle.dp(context, 4f)
-                        if (largeFont) {
-                            topMargin = SwStyle.dp(context, 4f)
-                            bottomMargin = SwStyle.dp(context, 4f)
-                        }
-                    }
             )
         }
         content.addView(
@@ -428,9 +421,8 @@ class ProScreen(
                 )
             )
         }
-        // Fail closed: no amount until Play answers, never a built-in number. Must run after the
-        // buy button exists — the status also drives its purchasable (enabled) state.
-        showPrice(null)
+        // Fail closed: no amount until Play answers, never a built-in number. Called after the
+        // page and the measured offer exist; it attaches the offer only for a real price.
 
         if (!active) {
             // UX5-1: Restore is no longer buried below the feature grid. It and Continue free
@@ -495,14 +487,14 @@ class ProScreen(
                 )
             )
         }
+        this.page = page
         addView(page, LayoutParams(LayoutParams.MATCH_PARENT, 0, 1f))
         if (pinMoreRow) addView(moreRow, moreParams)
         if (!active) {
-            val offer = stickyBar().apply {
+            offer = stickyBar().apply {
                 id = R.id.swProOffer
                 // S2 (round 6): the page content ENDS ABOVE the pinned offer, measured from the
-                // offer's own laid-out height, so the trust pills, the price status and Continue
-                // free are whole and reachable instead of being clipped by it.
+                // offer's own laid-out height.
                 addOnLayoutChangeListener { _, _, top, _, bottom, _, _, _, _ ->
                     val height = bottom - top
                     if (page.paddingBottom != height) {
@@ -510,9 +502,11 @@ class ProScreen(
                     }
                 }
             }
-            addView(offer, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
             applyDockOverlap()
         }
+        // PR1: the pinned offer is attached only when Play has returned a real price. An unknown
+        // price leaves Price unavailable/Retry and free/Restore in normal page flow.
+        showPrice(null)
 
         // Every animated part starts in its start state before the first frame.
         // the pinned bar is left alone so it is at the bottom from frame 1.
@@ -615,6 +609,17 @@ class ProScreen(
         val showError = !known && !active
         priceStatus.visibility = if (showError) View.VISIBLE else View.GONE
         retryButton.visibility = if (showError) View.VISIBLE else View.GONE
+        // PR1: no pinned offer without a real Play price. A loaded price attaches it once; an
+        // unknown answer removes it and gives the page back the footer space.
+        if (!active && ::page.isInitialized && ::offer.isInitialized) {
+            val attached = offer.parent != null
+            if (known && !attached) {
+                addView(offer, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
+            } else if (!known && attached) {
+                removeView(offer)
+                page.setPadding(page.paddingLeft, page.paddingTop, page.paddingRight, 0)
+            }
+        }
         refreshBuyAvailability()
     }
 
