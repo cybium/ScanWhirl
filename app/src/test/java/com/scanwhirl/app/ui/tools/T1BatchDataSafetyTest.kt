@@ -2,6 +2,7 @@ package com.scanwhirl.app.ui.tools
 
 import android.app.Application
 import android.os.Looper
+import android.view.ViewGroup
 import android.widget.EditText
 import android.widget.TextView
 import androidx.test.core.app.ActivityScenario
@@ -34,6 +35,23 @@ class T1BatchDataSafetyTest {
     private val repo get() = ScanRepository(app)
     private fun idle() = shadowOf(Looper.getMainLooper()).idle()
 
+    /**
+     * The chooser renders before the library responds, and after a rotation it re-reads the
+     * library off main (BatchActivity.onCreate): until that finishes the count says "… of 0"
+     * (gate 46218334364: "3 of 0 selected"). Wait for the real end state — every row loaded —
+     * then read the count. Test-only; the batch UI itself is unchanged.
+     */
+    private fun awaitListed(activity: BatchActivity, rows: Int) {
+        val deadline = System.currentTimeMillis() + 5_000
+        while (System.currentTimeMillis() < deadline) {
+            idle()
+            if (activity.findViewById<ViewGroup>(R.id.batchList).childCount == rows) return
+        }
+        idle()
+        assertEquals("the batch list must load", rows,
+            activity.findViewById<ViewGroup>(R.id.batchList).childCount)
+    }
+
     @Before
     fun setUp() {
         ProGate.setTestOverride(app, true)
@@ -64,6 +82,7 @@ class T1BatchDataSafetyTest {
             scenario.recreate()
             idle()
             scenario.onActivity { activity ->
+                awaitListed(activity, 10)
                 assertEquals("three selected documents survive rotation",
                     activity.getString(R.string.tools_batch_count, 3, 10),
                     activity.findViewById<TextView>(R.id.batchCount).text.toString())

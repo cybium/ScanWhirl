@@ -144,13 +144,20 @@ object Prefs {
      * (`pbkdf2$<iterations>$<saltB64>$<hashB64>`), never the PIN itself and never plain SHA-256
      * (a 4-digit PIN is only 10,000 guesses for a bare digest). Security audit finding M-3.
      */
-    fun setVaultPin(c: Context, pin: String) = savePreparedVaultPin(c, prepareVaultPin(pin))
+    fun setVaultPin(c: Context, pin: String) = savePreparedVaultPin(c, prepareVaultPin(pin.toCharArray()))
 
     internal class PreparedVaultPin internal constructor(internal val hash: String)
 
-    internal fun prepareVaultPin(pin: String): PreparedVaultPin {
-        require(pin.length == 4 && pin.all { it.isDigit() }) { "PIN must be 4 digits" }
-        return PreparedVaultPin(VaultPinHash.create(pin))
+    internal fun prepareVaultPin(pin: String): PreparedVaultPin = prepareVaultPin(pin.toCharArray())
+
+    /** Audit item 14: consumes and wipes the caller's PIN buffer. */
+    internal fun prepareVaultPin(pin: CharArray): PreparedVaultPin {
+        try {
+            require(pin.size == 4 && pin.all { it.isDigit() }) { "PIN must be 4 digits" }
+            return PreparedVaultPin(VaultPinHash.create(pin))
+        } finally {
+            com.scanwhirl.app.util.SecretBuffers.wipe(pin)
+        }
     }
 
     private val vaultPinLock = Any()
@@ -166,9 +173,16 @@ object Prefs {
      * PIN against that format is upgraded to the salted hash in place, so the weak digest does
      * not survive the first successful check.
      */
-    fun verifyVaultPin(c: Context, pin: String): Boolean {
-        val checked = prepareVaultPinCheck(c, pin) ?: return false
-        return acceptVaultPinCheck(c, checked)
+    fun verifyVaultPin(c: Context, pin: String): Boolean = verifyVaultPin(c, pin.toCharArray())
+
+    /** Audit item 14: consumes and wipes the caller's PIN buffer on every exit. */
+    fun verifyVaultPin(c: Context, pin: CharArray): Boolean {
+        try {
+            val checked = prepareVaultPinCheck(c, pin) ?: return false
+            return acceptVaultPinCheck(c, checked)
+        } finally {
+            com.scanwhirl.app.util.SecretBuffers.wipe(pin)
+        }
     }
 
     internal class VaultPinCheck internal constructor(
@@ -177,10 +191,22 @@ object Prefs {
     )
 
     /** Derive and prepare any upgrade without writing until the caller accepts the result. */
-    internal fun prepareVaultPinCheck(c: Context, pin: String): VaultPinCheck? {
-        val stored = sp(c).getString(KEY_VAULT_PIN, null) ?: return null
-        if (!VaultPinHash.verify(stored, pin)) return null
-        return VaultPinCheck(stored, if (VaultPinHash.isLegacy(stored)) VaultPinHash.create(pin) else null)
+    internal fun prepareVaultPinCheck(c: Context, pin: String): VaultPinCheck? =
+        prepareVaultPinCheck(c, pin.toCharArray())
+
+    /** Audit item 14: consumes and wipes the caller's PIN buffer. */
+    internal fun prepareVaultPinCheck(c: Context, pin: CharArray): VaultPinCheck? {
+        try {
+            val stored = sp(c).getString(KEY_VAULT_PIN, null) ?: return null
+            val legacy = VaultPinHash.isLegacy(stored)
+            // verify() consumes the buffer it is given, so the upgrade derivation gets its own
+            // copy instead of deriving from an already-zeroed PIN.
+            val forVerify = pin.copyOf()
+            if (!VaultPinHash.verify(stored, forVerify)) return null
+            return VaultPinCheck(stored, if (legacy) VaultPinHash.create(pin) else null)
+        } finally {
+            com.scanwhirl.app.util.SecretBuffers.wipe(pin)
+        }
     }
 
     internal fun acceptVaultPinCheck(c: Context, checked: VaultPinCheck): Boolean = synchronized(vaultPinLock) {

@@ -90,6 +90,10 @@ class IdCardFixFlowTest {
 
     private fun latestDialog() = requireNotNull(ShadowDialog.getLatestDialog()) { "no sheet is open" }
 
+    /** Null while the restored step is still loading, so a wait can poll without throwing. */
+    private fun sheetTitle(): String? = ShadowDialog.getLatestDialog()
+        ?.findViewById<TextView>(R.id.swSheetTitle)?.text?.toString()
+
     private fun clickSheet(id: Int) {
         idle()
         requireNotNull(latestDialog().findViewById<TextView>(id)).performClick()
@@ -266,7 +270,12 @@ class IdCardFixFlowTest {
                 idle()
             }
             scenario.recreate()
-            idle()
+            // The restored photos are read off the main thread now, so the step sheet follows
+            // the loaded side; the assertion itself is unchanged.
+            assertTrue(
+                "after recreation the flow continues at the back step",
+                waitUntil { sheetTitle() == app.getString(R.string.tools_id_back_title) }
+            )
             scenario.onActivity { activity ->
                 assertEquals(
                     "after recreation the flow continues at the back step, not the front",
@@ -295,7 +304,12 @@ class IdCardFixFlowTest {
                 idle()
             }
             scenario.recreate()
-            idle()
+            // Both restored sides load on IO; Layout appears once they are readable, so a tap
+            // can never start the card from a half-restored pair. The assertion is unchanged.
+            assertTrue(
+                "after recreation the flow continues at Layout with both sides",
+                waitUntil { sheetTitle() == app.getString(R.string.tools_id_layout_title) }
+            )
             scenario.onActivity { activity ->
                 assertEquals(
                     "after recreation the flow continues at Layout with both sides",
