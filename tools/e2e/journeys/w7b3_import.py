@@ -80,6 +80,19 @@ def _import_digital(ctx):
         row = ctx.find(picker, text=FIXTURE) if picker is not None else None
         if row is None or not ctx.tap_node(picker, row):
             raise RuntimeError("fixture row could not be activated")
+    # On API 24 the first tap can land while DocumentsUI is still settling; verify the
+    # picker closed and activate the focused row again if it did not.
+    ctx.sleep(1.2)
+    if "documentsui" in ctx.current_window().lower():
+        if not ctx.tab_to_fixture(name=FIXTURE):
+            raise RuntimeError("fixture focus lost in DocumentsUI")
+        picker = ctx.hierarchy()
+        row = ctx.find(picker, text=FIXTURE) if picker is not None else None
+        if row is None or not ctx.tap_node(picker, row):
+            raise RuntimeError("fixture row could not be activated after focus")
+        ctx.sleep(1.2)
+    if "documentsui" in ctx.current_window().lower():
+        raise RuntimeError("fixture did not open from DocumentsUI")
 
     # The plan sheet is the digital import consent; it must appear for the eligible
     # source instead of the D1 raster warning.
