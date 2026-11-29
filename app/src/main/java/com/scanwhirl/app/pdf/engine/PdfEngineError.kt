@@ -4,7 +4,7 @@ package com.scanwhirl.app.pdf.engine
 sealed class PdfEngineError(message: String, cause: Throwable? = null) : Exception(message, cause) {
     class InvalidPassword : PdfEngineError("Wrong or missing password")
 
-    class MalformedDocument(detail: String) :
+    class MalformedDocument(detail: String, val repairable: Boolean = false) :
         PdfEngineError("This PDF cannot be read safely: $detail")
 
     class UnsupportedFeature(feature: String) :
