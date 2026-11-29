@@ -76,6 +76,7 @@ class C1RedactionFindTest {
     private fun activity(id: String): StampEditorActivity {
         val intent = Intent(app, StampEditorActivity::class.java)
             .putExtra(StampEditorActivity.EXTRA_DOC_ID, id)
+            .putExtra(StampEditorActivity.EXTRA_TOOL, StampEditorActivity.TOOL_REDACT)
         return Robolectric.buildActivity(StampEditorActivity::class.java, intent).setup().get()
     }
 
@@ -100,7 +101,7 @@ class C1RedactionFindTest {
         val screen = activity(id)
         screen.findViewById<View>(R.id.toolRedact).performClick()
         idle()
-        screen.findViewById<View>(R.id.findRedactions).performClick()
+        screen.findViewById<View>(R.id.toolFind).performClick()
         idle()
         val find = requireNotNull(ShadowDialog.getLatestDialog()) { "Find sheet" }
         assertFalse(
@@ -131,7 +132,7 @@ class C1RedactionFindTest {
         }
         screen.findViewById<View>(R.id.toolRedact).performClick()
         idle()
-        screen.findViewById<View>(R.id.findRedactions).performClick()
+        screen.findViewById<View>(R.id.toolFind).performClick()
         idle()
         ShadowDialog.getLatestDialog()!!.findViewById<View>(R.id.swSheetPrimary).performClick()
         assertTrue("find results appear", waitFor("find results") { resultsSheet() != null })
@@ -143,7 +144,8 @@ class C1RedactionFindTest {
 
         screen.findViewById<View>(R.id.saveCopy).performClick()
         idle()
-        ShadowDialog.getLatestDialog()!!.findViewById<View>(R.id.swSheetPrimary).performClick()
+        J34TestFlow.completeReview()
+        J34TestFlow.confirmName()
         assertTrue(
             "a neutral new copy is saved",
             waitFor("the saved copy") {
@@ -169,7 +171,7 @@ class C1RedactionFindTest {
         // First Find hides one category -> "private info hidden" label is set.
         screen.findViewById<View>(R.id.toolRedact).performClick()
         idle()
-        screen.findViewById<View>(R.id.findRedactions).performClick()
+        screen.findViewById<View>(R.id.toolFind).performClick()
         idle()
         ShadowDialog.getLatestDialog()!!.findViewById<View>(R.id.swSheetPrimary).performClick()
         assertTrue("results appear", waitFor("results") { resultsSheet() != null })
@@ -184,7 +186,7 @@ class C1RedactionFindTest {
         screen.findScanner = {
             StampEditorActivity.FindOutcome(listOf(0 to hit(SensitiveScan.Kind.CARD)))
         }
-        screen.findViewById<View>(R.id.findRedactions).performClick()
+        screen.findViewById<View>(R.id.toolFind).performClick()
         idle()
         ShadowDialog.getLatestDialog()!!.findViewById<View>(R.id.swSheetPrimary).performClick()
         assertTrue("results appear again", waitFor("results") { resultsSheet() != null })
@@ -197,6 +199,7 @@ class C1RedactionFindTest {
         screen.editor.add(PageStamp.Mark.Text("note", PageStamp.Box(0.1f, 0.1f, 0.3f, 0.12f)))
         screen.refresh()
         screen.findViewById<View>(R.id.saveCopy).performClick()
+        J34TestFlow.confirmName()
         assertTrue(
             "the copy is saved without a hide warning",
             waitFor("the saved copy") { repo.listDocuments(includeVaulted = true).size > 1 }

@@ -2223,9 +2223,9 @@ class ScanRepository(private val context: Context) {
             throw IOException(context.getString(R.string.op_no_space))
         }
         val staging = OpStaging.create(context.filesDir)
-        OpFaults.at("op:staged")
         var id: String
         try {
+            OpFaults.at("op:staged")
             build(staging)
             currentCoroutineContext().ensureActive()
 
@@ -5128,11 +5128,14 @@ class ScanRepository(private val context: Context) {
     suspend fun stampDocument(
         id: String,
         edits: List<PageStamp.PageEdits>,
-        suggestedName: String?
+        suggestedName: String?,
+        /** Reviewed page identity: name -> sha256, in page order. Empty only for a plain edit. */
+        expectedPages: Map<String, String> = emptyMap()
     ): ScanDocument = withContext(Dispatchers.IO) {
         val source = loadDocument(rasterDir(id))
             ?: throw IllegalStateException(context.getString(R.string.stamp_not_found))
         refuseLockedSources(listOf(source))
+        if (source.isVaulted) throw IOException(context.getString(R.string.doc_actions_vault_reason))
 
         val effective = edits.mapNotNull { edit ->
             val marks = edit.marks.filterNot { mark ->
@@ -5149,45 +5152,60 @@ class ScanRepository(private val context: Context) {
 
         val marks = effective.flatMap { it.marks }
         val existingNames = listDocuments(includeVaulted = true).map { it.name }
-        val copy = duplicateDocument(
-            id,
-            suggestedName?.trim()?.takeIf { it.isNotBlank() }
-                ?: OutputNames.forTool(source.name, PageStamp.outputLabel(marks), existingNames)
-        )
-        val copyDir = File(docsDir, copy.id)
-        try {
-            val pages = pageFilesIn(copyDir)
-            val sizes = sourcePageSizes(pages)
-            effective.groupBy { it.pageIndex }.toSortedMap().forEach { (index, pageEdits) ->
-                val page = pages[index]
-                val marks = pageEdits.flatMap { it.marks }
-                PageStamp.applyPage(page, marks, index + 1, pages.size)
-                // H3-3: any burned-in mark makes the kept `.orig` stale. Leaving it beside a
-                // marked page let a later filter (even Original) rebuild the page from pixels
-                // that never had the signature/watermark. Redaction additionally drops the
-                // recognised text, because the old text described the hidden pixels.
-                File(page.parentFile, page.nameWithoutExtension + ".orig").delete()
-                if (marks.any { it is PageStamp.Mark.Redact }) {
-                    // I9/E10: no unredacted pixels and no recognised text survive in the copy.
-                    ocrStore.invalidate(copy.id, page.name)
+        val name = suggestedName?.trim()?.takeIf { it.isNotBlank() }
+            ?: OutputNames.forTool(source.name, PageStamp.outputLabel(marks), existingNames)
+        val inherited = File(rasterDir(id), "meta.txt").readLines().getOrNull(2)
+            ?.takeIf { CategoryRules.isValid(it) }
+        // S1: the copy exists privately until every affected page is burned, the PDF is regenerated
+        // from those pixels, the images are verified and the OCR of hidden pages is dropped.
+        // buildAndPublish renames the verified staging folder into the library atomically, so a
+        // crash, timeout or failed verification can never expose an unredacted copy.
+        buildAndPublish(
+            name,
+            inherited,
+            source.pageFiles.sumOf { it.length() },
+            copyPdf = false
+        ) { staging ->
+            // S1: the burn and the copy are bound to the reviewed bytes. PDF_LOCK is the same lock
+            // rotate/crop/delete hold, so no page can change between verification and read.
+            synchronized(PDF_LOCK) {
+                if (expectedPages.isNotEmpty()) {
+                    if (source.pageFiles.map { it.name } != expectedPages.keys.toList()) {
+                        throw IOException(context.getString(R.string.j34_page_changed))
+                    }
+                    source.pageFiles.forEach { page ->
+                        if (Sha256.of(page) != expectedPages[page.name]) {
+                            throw IOException(context.getString(R.string.j34_page_changed))
+                        }
+                    }
                 }
+                val pageMap = LinkedHashMap<String, String>()
+                val redacted = HashSet<String>()
+                val editsByPage = effective.groupBy { it.pageIndex }
+                source.pageFiles.forEachIndexed { i, page ->
+                    val pageEdits = editsByPage[i]
+                    if (pageEdits == null) {
+                        // Untouched pages are copied verbatim (no hidden content).
+                        Durable.copyFile(page, File(staging, page.name))
+                    } else {
+                        // Affected pages are burned from the source straight to the staged page:
+                        // their raw pixels are never written to staging.
+                        val pageMarks = pageEdits.flatMap { it.marks }
+                        PageStamp.applyPageFromSource(
+                            page, File(staging, page.name), pageMarks, i + 1, source.pageFiles.size
+                        )
+                        if (pageMarks.any { it is PageStamp.Mark.Redact }) redacted += page.name
+                        OpFaults.at("stamp:burn:$i")
+                    }
+                    pageMap[page.name] = page.name
+                    OpFaults.at("stamp:page:$i")
+                }
+                writePageSizes(staging, sourcePageSizes(source.pageFiles))
+                // Search text survives only on pages whose visible text did not change.
+                val keep = pageMap.filterKeys { it !in redacted }
+                carryOcr(id, staging, keep, keep.keys, emptyMap())
+                OpFaults.at("stamp:prepared")
             }
-            writePageSizes(copyDir, sizes)
-            regeneratePdf(copyDir)
-            PdfVerifier.verify(
-                File(copyDir, PdfProtection.PDF_FILE),
-                expectedImages = pageFilesIn(copyDir)
-            )
-            loadDocument(copyDir)
-                ?: throw IOException(context.getString(R.string.stamp_copy_failed))
-        } catch (t: Throwable) {
-            try {
-                deleteDocument(copy.id)
-            } catch (_: Exception) {
-                // The error below is the one worth showing; an incomplete copy is recovered by
-                // the existing trash sweep, and it is never offered as a finished document.
-            }
-            throw t
         }
     }
 
