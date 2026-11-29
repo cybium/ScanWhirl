@@ -100,7 +100,7 @@
     <string name="tool_to_excel">Excel</string>
     <string name="tool_to_text">.txt सहेजें</string>
     <string name="tool_zip">ZIP</string>
-    <string name="tool_searchable_pdf">खोजी PDF</string>
+    <string name="tool_searchable_pdf">शब्द खोजने वाली PDF बनाएँ</string>
     <string name="tool_pdfa">PDF/A</string>
     <string name="tool_sign">हस्ताक्षर करें</string>
     <string name="tool_add_text">लिखें</string>
@@ -114,7 +114,7 @@
     <string name="tool_unlock">ताला खोलें</string>
     <string name="tool_vault">तिजोरी</string>
     <string name="tool_remove_metadata">मेटाडेटा हटाएँ</string>
-    <string name="tool_read_text">लिखावट पढ़ें</string>
+    <string name="tool_read_text">लिखा हुआ पढ़ें</string>
     <string name="tool_hindi_text">हिंदी</string>
 
     <string name="tool_coming_soon_title">जल्द आ रहा है</string>

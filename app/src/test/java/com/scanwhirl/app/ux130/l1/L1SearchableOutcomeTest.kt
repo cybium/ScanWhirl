@@ -75,7 +75,7 @@ class L1SearchableOutcomeTest {
         activity.findViewById<View>(R.id.swNavTools).performClick()
         idle()
         val hub = activity.findViewById<ViewGroup>(R.id.swToolsBody)
-        ToolsHubScreen.tiles(hub).first { it.tool?.id == "searchable_pdf" }.performClick()
+        ToolsHubScreen.rows(hub).first { it.tool?.id == "searchable_pdf" }.performClick()
         idle()
         val picker = ShadowDialog.getLatestDialog()
         assertNotNull("document chooser opens", picker)

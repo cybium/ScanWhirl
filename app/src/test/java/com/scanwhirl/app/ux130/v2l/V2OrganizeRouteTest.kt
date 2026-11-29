@@ -64,7 +64,7 @@ class V2OrganizeRouteTest {
             activity.findViewById<View>(R.id.swNavTools).performClick()
             idle()
             val body = activity.findViewById<ViewGroup>(R.id.swToolsBody)
-            val tile = ToolsHubScreen.tiles(body).first { it.tool?.id == "organize_pages" }
+            val tile = ToolsHubScreen.rows(body).first { it.tool?.id == "organize_pages" }
             tile.performClick()
             idle()
             val picker = ShadowDialog.getLatestDialog()

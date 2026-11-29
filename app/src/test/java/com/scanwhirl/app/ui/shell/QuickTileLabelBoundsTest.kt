@@ -148,7 +148,7 @@ abstract class QuickTileLabelBoundsBase {
                     layoutRoot(activity)
                     val body = activity.findViewById<ViewGroup>(R.id.swToolsBody)
                     // T2 owner 2026-11-21: icon grid
-                    for (row in ToolsHubScreen.tiles(body)) {
+                    for (row in ToolsHubScreen.rows(body)) {
                         val label = row.findViewById<TextView>(R.id.swToolLabel)
                             ?: run { problems += "@$scale hub: a row has no label"; continue }
                         val l = label.layout

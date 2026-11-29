@@ -175,19 +175,19 @@ abstract class ToolsLookBase {
     fun `the tools tab renders no Coming soon tile and every row has an action`() {
         toolsTab { _, body ->
             // T2 owner 2026-11-21: icon grid
-            val rows = ToolsHubScreen.tiles(body)
+            val rows = ToolsHubScreen.rows(body)
             assertTrue("the hub renders rows", rows.isNotEmpty())
             val soon = rows.filter { it.tool?.status == ToolStatus.SOON }
             assertTrue("no Coming soon row in the hub: ${soon.map { it.tool?.id }}", soon.isEmpty())
             for (row in rows) {
                 assertTrue("${row.tool?.id} must do something", row.hasOnClickListeners())
             }
-            // T2 owner 2026-11-21: icon grid
+            // Design #13: one full-width C7 row per grouped destination.
             for (row in rows) {
                 val card = row.parent as View
                 assertEquals(
-                    "tile ${row.tool?.id} fills one of five columns",
-                    (card.width - card.paddingLeft - card.paddingRight) / 5,
+                    "row ${row.tool?.id} fills the group card",
+                    card.width - card.paddingLeft - card.paddingRight,
                     row.width
                 )
             }
@@ -221,7 +221,7 @@ abstract class ToolsLookBase {
             RuntimeEnvironment.setFontScale(scale)
             toolsTab { _, body ->
                 val bad = mutableListOf<String>()
-                for (row in ToolsHubScreen.tiles(body)) {
+                for (row in ToolsHubScreen.rows(body)) {
                     val label = row.labelView
                     val layout = label.layout
                     if (layout == null) {
@@ -244,11 +244,8 @@ abstract class ToolsLookBase {
                         bad += "${label.text}: clipped (${layout.height}px in ${label.height}px)"
                     }
                     val sp = label.textSize / scaledDensity
-                    // T2 owner 2026-11-21: icon grid
-                    val expectedPx = android.util.TypedValue.applyDimension(
-                        android.util.TypedValue.COMPLEX_UNIT_SP, 12.5f, label.resources.displayMetrics
-                    )
-                    if (abs(label.textSize - expectedPx) > 1f) bad += "${label.text}: label ${sp}sp"
+                    // Design #13 / C7: destinations are rows with a 15sp row label.
+                    if (sp < 14.5f || sp > 15.5f) bad += "${label.text}: label ${sp}sp"
                 }
                 assertTrue(
                     "row labels at ${scale}x on 360dp: ${bad.joinToString(" | ")}",
@@ -335,7 +332,7 @@ class ToolsDensityTest {
                     scrollParent = scrollParent.parent
                 }
                 val scroll = scrollParent as android.widget.ScrollView
-                val compress = ToolsHubScreen.tiles(body).first { it.tool?.id == "compress" }
+                val compress = ToolsHubScreen.rows(body).first { it.tool?.id == "compress" }
                 val start = Rect(0, 0, compress.width, compress.height)
                 (root as ViewGroup).offsetDescendantRectToMyCoords(compress, start)
                 scroll.scrollTo(0, scroll.scrollY + start.top - content.top - 24)
@@ -344,7 +341,7 @@ class ToolsDensityTest {
 
                 val visible = mutableListOf<String>()
                 val bad = mutableListOf<String>()
-                for (row in ToolsHubScreen.tiles(body)) {
+                for (row in ToolsHubScreen.rows(body)) {
                     val rect = Rect(0, 0, row.width, row.height)
                     (root as ViewGroup).offsetDescendantRectToMyCoords(row, rect)
                     if (rect.top >= content.top && rect.bottom <= content.bottom) {

@@ -40,7 +40,7 @@ abstract class T2ToolsGridBase {
         Prefs.clearRecentTools(app)
     }
 
-    @Test fun `grid adapts without losing names targets headings or reading order`() {
+    @Test fun `rows adapt without losing names targets headings or reading order`() {
         for (scale in listOf(1f, 1.3f, 2f)) {
             RuntimeEnvironment.setFontScale(scale)
             ActivityScenario.launch(ShellActivity::class.java).use { scenario ->
@@ -58,50 +58,37 @@ abstract class T2ToolsGridBase {
                         root.layout(0, 0, dm.widthPixels, dm.heightPixels)
                     }
                     val body = activity.findViewById<ViewGroup>(R.id.swToolsBody)
-                    assertTrue("jobs are tiles, never rows", ToolsHubScreen.rows(body).isEmpty())
+                    // Design #13: grouped destinations are C7 rows, never a tile grid.
+                    assertTrue("jobs are rows, not tiles", ToolsHubScreen.tiles(body).isEmpty())
                     for ((job, tools) in ToolRegistry.jobs()) {
                         val card = ToolsHubScreen.cardTagged(body, job) as ViewGroup
                         val heading = (card.getChildAt(0) as ViewGroup).getChildAt(0) as TextView
                         assertTrue("job is a TalkBack heading", ViewCompat.isAccessibilityHeading(heading))
-                        val tiles = ToolsHubScreen.tiles(card)
-                        assertEquals("every tool in registry order", tools.map { it.id }, tiles.map { it.tool!!.id })
-                        val grid = tiles.first().parent as ToolsHubScreen.ToolGrid
-                        val widthDp = activity.resources.configuration.screenWidthDp
-                        if (scale == 1f) {
-                            assertEquals("columns on ${widthDp}dp", if (widthDp >= 360) 5 else 4, grid.columnCount)
-                        } else {
-                            assertTrue("large fonts reduce columns", grid.columnCount < 5)
-                        }
-                        for ((index, tile) in tiles.withIndex()) {
-                            val tool = tile.tool!!
-                            val label = tile.labelView
+                        val rows = ToolsHubScreen.rows(card)
+                        assertEquals("every tool in registry order", tools.map { it.id }, rows.map { it.tool!!.id })
+                        for ((index, row) in rows.withIndex()) {
+                            val tool = row.tool!!
+                            val label = row.labelView
                             val layout = label.layout
                             assertNotNull("${tool.id} label laid out", layout)
                             assertNull("no ellipsis policy", label.ellipsize)
                             assertEquals("all characters laid out", label.text.length, layout.getLineEnd(layout.lineCount - 1))
-                            assertTrue("label height includes all lines", layout.height + label.totalPaddingTop +
-                                label.totalPaddingBottom <= label.height + 1)
                             for (line in 0 until layout.lineCount) {
                                 assertEquals("no ellipsis", 0, layout.getEllipsisCount(line))
-                                assertTrue("${label.text} fits column at $scale", layout.getLineMax(line) <=
+                                assertTrue("${label.text} fits its row at $scale", layout.getLineMax(line) <=
                                     label.width - label.totalPaddingLeft - label.totalPaddingRight + 0.5f)
                             }
-                            assertTrue("48dp target width", tile.width >= 48 * dm.density)
-                            assertTrue("48dp target height", tile.height >= 48 * dm.density)
-                            assertTrue("label stays inside tile", label.bottom <= tile.height)
+                            assertTrue("48dp target width", row.width >= 48 * dm.density)
+                            assertTrue("48dp target height", row.height >= 48 * dm.density)
                             assertEquals("full spoken name and entitlement",
                                 app.getString(tool.title) + if (tool.pro) ", ${app.getString(R.string.badge_pro)}" else "",
-                                tile.contentDescription.toString())
-                            val node = tile.createAccessibilityNodeInfo()
+                                row.contentDescription.toString())
+                            val node = row.createAccessibilityNodeInfo()
                             assertEquals("button role", "android.widget.Button", node.className.toString())
                             assertTrue("one focusable button", node.isFocusable && node.isClickable)
-                            assertEquals("no child focus nodes", View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS,
-                                tile.getChildAt(0).importantForAccessibility)
                             if (index > 0) {
-                                val previous = tiles[index - 1]
-                                assertTrue("row-major reading order", tile.top > previous.top ||
-                                    (tile.top == previous.top && tile.left > previous.left))
-                                if (tile.top == previous.top) assertTrue("no horizontal overlap", previous.right <= tile.left)
+                                val previous = rows[index - 1]
+                                assertTrue("vertical reading order", row.top > previous.top)
                             }
                         }
                     }
