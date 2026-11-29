@@ -117,7 +117,7 @@ object RenderMatrix {
             for (variant in variants) {
                 RuntimeEnvironment.setQualifiers(variant.qualifiers)
                 RuntimeEnvironment.setFontScale(variant.fontScale)
-                clearColourCaches(RuntimeEnvironment.getApplication())
+                resetSharedState(RuntimeEnvironment.getApplication())
                 val controller = launch(variant)
                 try {
                     val activity = controller.get()
@@ -323,12 +323,22 @@ object RenderMatrix {
     private fun dp(density: Float, value: Float): Int = (value * density).toInt()
 
     /**
-     * Robolectric keeps one Application for a whole test method, so changing the qualifiers
-     * between variants leaves the old themed colours in `Resources`' caches. Production never
-     * changes configuration under a live process, so this is a harness artefact; clearing the
-     * caches before a variant makes every colour resolve against that variant's configuration.
+     * Robolectric keeps one Application for a whole test method, so a variant inherits whatever
+     * the previous test (or variant) left behind: a night-mode delegate, themed colour caches and
+     * cached/mutated drawables all leak. Production never changes configuration under a live
+     * process, so this is a harness artefact — but it made the same commit render differently.
+     * Reset all of it before every variant; the determinism test pins the result.
      */
-    private fun clearColourCaches(context: android.content.Context) {
+    private fun resetSharedState(context: android.content.Context) {
+        runCatching {
+            androidx.appcompat.app.AppCompatDelegate.setDefaultNightMode(
+                androidx.appcompat.app.AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM
+            )
+        }
+        clearResourceCaches(context)
+    }
+
+    private fun clearResourceCaches(context: android.content.Context) {
         val resources = context.resources
         val targets = mutableListOf<Any>(resources)
         runCatching {
@@ -338,14 +348,15 @@ object RenderMatrix {
             if (impl != null) targets += impl
         }
         for (target in targets) {
-            val caches = target.javaClass.declaredFields.filter {
-                it.name.contains("color", ignoreCase = true) &&
-                    it.name.endsWith("Cache", ignoreCase = true)
+            val caches = target.javaClass.declaredFields.filter { field ->
+                val name = field.name.lowercase()
+                (name.contains("color") || name.contains("drawable")) && name.endsWith("cache")
             }
             for (field in caches) {
                 field.isAccessible = true
                 val cache = field.get(target) ?: continue
                 runCatching { cache.javaClass.getMethod("clear").invoke(cache) }
+                    .recoverCatching { cache.javaClass.getMethod("evictAll").invoke(cache) }
             }
         }
     }

@@ -649,10 +649,17 @@ class ShellActivity : com.scanwhirl.app.ui.BaseActivity(), ToolHost, HomeHost {
     private fun buildDisc(): View {
         val ctx = this@ShellActivity
         val hindi = com.scanwhirl.app.util.AppLanguage.showingHindi(ctx)
-        // A plain themed colour, not a ColorStateList: the disc is never disabled, and a
-        // cached state list is what made the dark render keep light ink. The selector file
-        // stays for the disabled face documented in ScanDiscWinnerTest.
-        val foreground = SwStyle.color(ctx, R.color.sw_on_scan)
+        // The ink must pair with the face the disc actually draws. Resolve the themed on-accent
+        // token, verify it against the real face, and fall back to plain white/black only when a
+        // stale resource cache served the other theme's token (the round-3 renders flipped
+        // between white and near-black). Contrast is guaranteed, never assumed.
+        val face = SwStyle.color(ctx, R.color.sw_scan)
+        val onAccent = SwStyle.color(ctx, R.color.sw_on_scan)
+        val foreground = when {
+            androidx.core.graphics.ColorUtils.calculateContrast(onAccent, face) >= 4.5 -> onAccent
+            androidx.core.graphics.ColorUtils.calculateLuminance(face) > 0.45 -> android.graphics.Color.BLACK
+            else -> android.graphics.Color.WHITE
+        }
         val disc = FrameLayout(ctx).apply {
             id = R.id.swNavScan
             isClickable = true
@@ -661,7 +668,10 @@ class ShellActivity : com.scanwhirl.app.ui.BaseActivity(), ToolHost, HomeHost {
             // return to it even on a touch-mode phone (the focus ring never shows on touch).
             isFocusableInTouchMode = true
             contentDescription = getString(R.string.scan_capture_desc)
-            setBackgroundResource(R.drawable.bg_scan_disc)
+            // A private copy: a resource state-list drawable is shared between every live
+            // instance, so one disc changing state (pressed/disabled) must never repaint another.
+            background = androidx.core.content.ContextCompat
+                .getDrawable(ctx, R.drawable.bg_scan_disc)?.mutate()
             // Background layer-list provides a fixed 2dp contact shadow.
             elevation = 0f
             com.scanwhirl.app.ui.kit.SwStyle.asButton(this)

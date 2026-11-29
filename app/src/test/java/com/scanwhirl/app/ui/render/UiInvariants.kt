@@ -284,6 +284,13 @@ object UiInvariants {
         var visible = visibleRect(root, tv)
         if (sameSize(visible, full) && window.contains(visible)) return null
         if (visible.isEmpty) return null // fully outside the viewport is not "clipped"
+        // A horizontal scroll strip (the Quick tools row) clips its last label at the right
+        // edge on purpose; that is a scroll cue, not a broken line.
+        if (ancestorOf<android.widget.HorizontalScrollView>(tv) != null &&
+            visible.height() + 2 >= full.height()
+        ) {
+            return null
+        }
         val scroll = scrollParentOf(tv)
         val before = scroll?.scrollY
         var moved = 0
@@ -298,6 +305,15 @@ object UiInvariants {
         if (reachable) return null
         return "is cut by an ancestor or the fold " +
             "(full=$full visible=$visible, ${scrollInfo(root, tv)})"
+    }
+
+    private inline fun <reified T : View> ancestorOf(view: View): T? {
+        var p: View? = view.parent as? View
+        while (p != null) {
+            if (p is T) return p
+            p = p.parent as? View
+        }
+        return null
     }
 
     private fun scrollParentOf(view: View): ScrollView? {
