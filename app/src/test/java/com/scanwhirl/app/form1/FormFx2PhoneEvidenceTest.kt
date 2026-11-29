@@ -102,8 +102,15 @@ class FormFx2PhoneEvidenceTest {
 
     private fun decodeFile(file: java.io.File): Bitmap = BitmapFactory.decodeFile(file.path)!!
 
-    private fun formatKb(bytes: Long): String =
-        String.format(Locale.ROOT, "%.0f KB", bytes / 1024.0)
+    private fun formatKb(bytes: Long): String {
+        val kb = bytes / 1000.0
+        val nearest = kotlin.math.round(kb)
+        return if (kotlin.math.abs(kb - nearest) < 0.05) {
+            String.format(Locale.ROOT, "%.0f KB", kb)
+        } else {
+            String.format(Locale.ROOT, "%.1f KB", kb)
+        }
+    }
 
     /** Ground-truth face box, display-normalised (3000 x 4000 after EXIF 6). */
     private val faceNorm = floatArrayOf(0.6303f, 0.5905f, 0.7697f, 0.7629f)
@@ -337,9 +344,9 @@ class FormFx2PhoneEvidenceTest {
     @Test(timeout = 30_000)
     fun `form presets use 1024 byte KB so a 20 KB band survives the portal verifier`() {
         assertEquals(20L * 1024, FormPresets.PHOTO.minBytes)
-        assertEquals(50L * 1024, FormPresets.PHOTO.maxBytes)
+        assertEquals(50L * 1000, FormPresets.PHOTO.maxBytes)
         assertEquals(10L * 1024, FormPresets.SIGNATURE.minBytes)
-        assertEquals(20L * 1024, FormPresets.SIGNATURE.maxBytes)
+        assertEquals(20L * 1000, FormPresets.SIGNATURE.maxBytes)
     }
 
     @Test(timeout = 30_000)
@@ -389,6 +396,10 @@ class FormFx2PhoneEvidenceTest {
         }
         val plain = apply(false)
         val plainRect = plain.first.cropRectForTest()
+        // J1: whole photo is now the default, so both renditions must use the SAME explicit frame
+        // before their ink is compared. Previously both were cropped implicitly.
+        plain.first.setCropRectForTest(plainRect)
+        idle()
         plain.first.findViewById<View>(R.id.formReadyApply).performClick()
         assertTrue("plain file never made", waitUntil { plain.first.lastOutputForTest() != null })
         val plainOut = decodeFile(plain.first.lastOutputForTest()!!)

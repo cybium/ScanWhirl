@@ -10,6 +10,7 @@
     <item name="formReadyPresetThumb" type="id" />
     <item name="formReadyPresetDeclaration" type="id" />
     <item name="formReadyPresetCustom" type="id" />
+    <item name="formReadyPresetPassport" type="id" />
     <item name="formReadyPresetRow1" type="id" />
     <item name="formReadyPresetRow2" type="id" />
     <item name="formReadyPresetRow3" type="id" />
@@ -23,6 +24,8 @@
     <item name="formReadyMinKb" type="id" />
     <item name="formReadyMaxKb" type="id" />
     <item name="formReadyBandError" type="id" />
+    <item name="formReadyRangeError" type="id" />
+    <item name="formReadyPixelLimits" type="id" />
     <item name="formReadyUnitPx" type="id" />
     <item name="formReadyUnitCm" type="id" />
     <item name="formReadyUnitMm" type="id" />
@@ -46,4 +49,18 @@
     <item name="formReadyApply" type="id" />
     <item name="formReadyError" type="id" />
     <item name="formReadyProgress" type="id" />
+
+    <!-- J1: rules mode, whole-photo fit preview and explicit framing. -->
+    <item name="formReadyModeRange" type="id" />
+    <item name="formReadyModeExact" type="id" />
+    <item name="formReadyMinWidth" type="id" />
+    <item name="formReadyMaxWidth" type="id" />
+    <item name="formReadyMinHeight" type="id" />
+    <item name="formReadyMaxHeight" type="id" />
+    <item name="formReadyKbInfo" type="id" />
+    <item name="formReadyFitPreview" type="id" />
+    <item name="formReadyCropButton" type="id" />
+    <item name="formReadyCropApply" type="id" />
+    <item name="formReadyCropCancel" type="id" />
+    <item name="formReadyFramingNote" type="id" />
 </resources>

@@ -2,7 +2,7 @@
 <resources>
     <!-- FORM1 / lane F: COPY_DIET 1.3.0 form table. Every entry has an EN + HI pair. -->
     <string name="form1_title">Form photo</string>
-    <string name="form1_notice">Check your form\'s pixel, KB and DPI limits</string>
+    <string name="form1_notice">Check your form\'s limits</string>
     <string name="form1_about_requirements">About form requirements</string>
     <string name="form1_notice_details">Presets are examples only. Some portals also ask for a live photo step that cannot be done offline.</string>
     <string name="form1_expanded">Expanded</string>
@@ -12,8 +12,10 @@
     <string name="form1_preset_thumb">Thumb impression</string>
     <string name="form1_preset_declaration">Declaration</string>
     <string name="form1_preset_custom">Custom</string>
+    <string name="form1_preset_passport">Passport photo</string>
     <string name="form1_example_label">Example preset</string>
-    <string name="form1_example">%1$d × %2$d px · %3$d to %4$d KB · JPG</string>
+    <string name="form1_example">%1$d×%2$d px ·&#160;%3$d-%4$d KB ·&#160;JPG</string>
+    <string name="form1_example_range">%1$d-%2$d × %3$d-%4$d px ·&#160;%5$d-%6$d KB ·&#160;JPG</string>
     <string name="form1_photo_cm_note">Some forms ask for about 3.5 × 4.5 cm instead.</string>
 
     <!-- Lane F: persistent labels (hints vanish once a field has text). -->
@@ -82,6 +84,38 @@
     <string name="form1_out_of_memory">Photo too large. Choose a smaller one.</string>
     <string name="form1_selected">Selected</string>
     <string name="form1_not_selected">Not selected</string>
+
+    <!-- J1: rules first, whole photo by default, explicit framing. Fictional examples only. -->
+    <string name="form1_mode_range">Range</string>
+    <string name="form1_mode_exact">Exact</string>
+    <string name="form1_min_width">Min width</string>
+    <string name="form1_max_width">Max width</string>
+    <string name="form1_min_height">Min height</string>
+    <string name="form1_max_height">Max height</string>
+    <string name="form1_pixel_limits">Pixel limits</string>
+    <string name="form1_range_blank">Enter all four pixel limits.</string>
+    <string name="form1_range_number">Use whole pixel numbers.</string>
+    <string name="form1_range_positive">Pixel limits must be at least 1.</string>
+    <string name="form1_range_reversed">Maximum must be at least the minimum.</string>
+    <string name="form1_range_too_big">Use up to %1$d px.</string>
+    <string name="form1_kb_info">KB = 1000 bytes</string>
+    <string name="form1_kb_info_title">What KB means here</string>
+    <string name="form1_kb_info_body">Sizes are shown in decimal KB (1 KB = 1000 bytes), like your Files app. A form limit is met for both readings: a maximum of N KB means at most N × 1000 bytes, and a minimum of N KB means at least N × 1024 bytes.</string>
+    <string name="form1_crop_to_fit">Crop to fit</string>
+    <string name="form1_apply_crop">Apply crop</string>
+    <string name="form1_cancel_crop">Cancel crop</string>
+    <string name="form1_crop_hint">Drag the corners to crop.</string>
+    <string name="form1_passport_crop_hint">Drag the corners to the edges of the passport photo.</string>
+    <string name="form1_bars_note">Bars added. Check that your form allows them.</string>
+    <string name="form1_whole_kept">Whole photo kept</string>
+    <string name="form1_fitting_summary">Output %1$d × %2$d px · %3$s</string>
+    <string name="form1_doesnt_fit">This photo’s shape doesn’t fit these limits. Change the limits or crop explicitly.</string>
+    <string name="form1_result_over">Closest: %1$s. A smaller file may blur the photo.</string>
+    <string name="form1_result_under">Only %1$s.</string>
+    <string name="form1_result_title_over">Photo is above the size limit</string>
+    <string name="form1_result_limits">%1$s · %2$d DPI asked</string>
+    <string name="form1_result_under_face">Only %1$s · %2$s asked · %3$d DPI</string>
+    <string name="form1_result_over_face">%1$s · %2$s asked · %3$d DPI. Try fewer pixels.</string>
     <!-- Tools tile (Free): form photo. Title and registry share this label. -->
     <string name="tool_form_ready">Form photo</string>
 </resources>

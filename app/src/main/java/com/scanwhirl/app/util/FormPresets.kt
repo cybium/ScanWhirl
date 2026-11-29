@@ -26,9 +26,24 @@ object FormPresets {
 
     const val BYTES_PER_KB = 1_024L
 
-    /** The rounded KB shown to the person, always derived from the SAVED file's byte length. */
-    fun formatKb(bytes: Long): String =
-        String.format(Locale.ROOT, "%.0f KB", bytes / BYTES_PER_KB.toDouble())
+    /**
+     * DISPLAY sizes use decimal KB (1000 bytes), matching Android's own Files app. TARGETS must
+     * satisfy both readings: a maximum of N KB means at most N*1000 bytes, a minimum of N KB
+     * means at least N*1024 bytes. So a 20-50 KB band is 20,480..50,000 bytes.
+     */
+    const val DISPLAY_BYTES_PER_KB = 1_000L
+
+    /** The KB shown to the person, from the SAVED file's byte length, in decimal KB. */
+    fun formatKb(bytes: Long): String {
+        val kb = bytes / DISPLAY_BYTES_PER_KB.toDouble()
+        val nearest = kotlin.math.round(kb)
+        // One decimal only where it changes the truth (18.6 KB, not 19 KB).
+        return if (kotlin.math.abs(kb - nearest) < 0.05) {
+            String.format(Locale.ROOT, "%.0f KB", kb)
+        } else {
+            String.format(Locale.ROOT, "%.1f KB", kb)
+        }
+    }
 
     const val DPI_100 = 100
     const val DPI_200 = 200
@@ -122,22 +137,48 @@ object FormPresets {
         val dpi: Int,
         val minKb: Int,
         val maxKb: Int,
-        val signatureCleanup: Boolean = false
+        val signatureCleanup: Boolean = false,
+        /**
+         * J1: the pixel window Range mode searches for a whole-photo size. It is part of the
+         * preset so switching preset never keeps another preset's bounds (Signature 140x60
+         * must not inherit Photo's 450x800 window). Bounds are always pixels.
+         */
+        val minW: Int = widthPx,
+        val maxW: Int = widthPx,
+        val minH: Int = heightPx,
+        val maxH: Int = heightPx
     ) {
         val minBytes: Long get() = minKb * BYTES_PER_KB
-        val maxBytes: Long get() = maxKb * BYTES_PER_KB
+        val maxBytes: Long get() = maxKb * DISPLAY_BYTES_PER_KB
         val aspect: Float get() = widthPx.toFloat() / heightPx.coerceAtLeast(1)
     }
 
-    val PHOTO = Spec("photo", 200, 230, DPI_200, 20, 50)
+    // The Range window is deliberately wider than the example size: a camera portrait is taller
+    // than the example, and Range exists to keep that whole portrait inside the form's limits.
+    val PHOTO = Spec("photo", 200, 230, DPI_200, 20, 50, minW = 350, maxW = 600, minH = 450, maxH = 800)
     // FX2: cleanup is opt-in. The threshold must never be the default, because a bad threshold
     // destroyed the ink and painted paper shadow black on the owner's phone.
-    val SIGNATURE = Spec("signature", 140, 60, DPI_200, 10, 20, signatureCleanup = false)
-    val THUMB = Spec("thumb", 240, 240, DPI_200, 20, 50)
-    val DECLARATION = Spec("declaration", 800, 400, DPI_200, 50, 100)
-    val CUSTOM = Spec("custom", 200, 230, DPI_200, 20, 50)
+    val SIGNATURE = Spec(
+        "signature", 140, 60, DPI_200, 10, 20, signatureCleanup = false,
+        minW = 100, maxW = 200, minH = 40, maxH = 80
+    )
+    val THUMB = Spec("thumb", 240, 240, DPI_200, 20, 50, minW = 150, maxW = 300, minH = 150, maxH = 300)
+    /**
+     * Passport photo, merged into Form photo (lead decision 29 Nov). 35 x 45 mm is the exact rule
+     * the Passport tool has always used; at 300 DPI that is 413 x 531 px, which is also the
+     * commonly requested digital passport size.
+     */
+    val PASSPORT = Spec(
+        "passport", 413, 531, DPI_300, 20, 50,
+        minW = 300, maxW = 600, minH = 400, maxH = 800
+    )
+    val DECLARATION = Spec(
+        "declaration", 800, 400, DPI_200, 50, 100,
+        minW = 500, maxW = 1000, minH = 250, maxH = 500
+    )
+    val CUSTOM = Spec("custom", 200, 230, DPI_200, 20, 50, minW = 100, maxW = 800, minH = 100, maxH = 800)
 
-    val ALL = listOf(PHOTO, SIGNATURE, THUMB, DECLARATION, CUSTOM)
+    val ALL = listOf(PHOTO, PASSPORT, SIGNATURE, THUMB, DECLARATION, CUSTOM)
 
     fun byId(id: String): Spec = ALL.firstOrNull { it.id == id } ?: CUSTOM
 
