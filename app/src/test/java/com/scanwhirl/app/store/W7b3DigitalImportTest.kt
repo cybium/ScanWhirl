@@ -537,6 +537,26 @@ class W7b3DigitalImportTest {
         assertFalse(zip.exists())
     }
 
+    @Test
+    fun AtlasFixtureIsEligibleDigital() {
+        val bytes = android.util.Base64.decode(
+            "JVBERi0xLjQKJeLjz9MKMSAwIG9iago8PCAvVHlwZSAvQ2F0YWxvZyAvUGFnZXMgMiAwIFIgPj4KZW5kb2JqCjIgMCBvYmoKPDwgL1R5cGUgL1BhZ2VzIC9LaWRzIFs0IDAgUiA2IDAgUiA4IDAgUl0gL0NvdW50IDMgPj4KZW5kb2JqCjMgMCBvYmoKPDwgL1R5cGUgL0ZvbnQgL1N1YnR5cGUgL1R5cGUxIC9CYXNlRm9udCAvSGVsdmV0aWNhID4+CmVuZG9iago0IDAgb2JqCjw8IC9UeXBlIC9QYWdlIC9QYXJlbnQgMiAwIFIgL01lZGlhQm94IFswIDAgNTk1IDg0Ml0gL1Jlc291cmNlcyA8PCAvRm9udCA8PCAvRjEgMyAwIFIgPj4gPj4gL0NvbnRlbnRzIDUgMCBSID4+CmVuZG9iago1IDAgb2JqCjw8IC9MZW5ndGggMTM1ID4+CnN0cmVhbQpCVAovRjEgMjIgVGYKNjAgNzYwIFRkCihhdGxhcy1xYS1maXh0dXJlIC8gZmljdGlvbmFsIHBhZ2UgMSkgVGoKMCAtMzQgVGQKKFNlbGYtYXV0aG9yZWQgU2NhbldoaXJsIGF0bGFzIGZpeHR1cmUsIG5vIHJlYWwgY29udGVudCkgVGoKRVQKZW5kc3RyZWFtCmVuZG9iago2IDAgb2JqCjw8IC9UeXBlIC9QYWdlIC9QYXJlbnQgMiAwIFIgL01lZGlhQm94IFswIDAgNTk1IDg0Ml0gL1Jlc291cmNlcyA8PCAvRm9udCA8PCAvRjEgMyAwIFIgPj4gPj4gL0NvbnRlbnRzIDcgMCBSID4+CmVuZG9iago3IDAgb2JqCjw8IC9MZW5ndGggMTM1ID4+CnN0cmVhbQpCVAovRjEgMjIgVGYKNjAgNzYwIFRkCihhdGxhcy1xYS1maXh0dXJlIC8gZmljdGlvbmFsIHBhZ2UgMikgVGoKMCAtMzQgVGQKKFNlbGYtYXV0aG9yZWQgU2NhbldoaXJsIGF0bGFzIGZpeHR1cmUsIG5vIHJlYWwgY29udGVudCkgVGoKRVQKZW5kc3RyZWFtCmVuZG9iago4IDAgb2JqCjw8IC9UeXBlIC9QYWdlIC9QYXJlbnQgMiAwIFIgL01lZGlhQm94IFswIDAgNTk1IDg0Ml0gL1Jlc291cmNlcyA8PCAvRm9udCA8PCAvRjEgMyAwIFIgPj4gPj4gL0NvbnRlbnRzIDkgMCBSID4+CmVuZG9iago5IDAgb2JqCjw8IC9MZW5ndGggMTM1ID4+CnN0cmVhbQpCVAovRjEgMjIgVGYKNjAgNzYwIFRkCihhdGxhcy1xYS1maXh0dXJlIC8gZmljdGlvbmFsIHBhZ2UgMykgVGoKMCAtMzQgVGQKKFNlbGYtYXV0aG9yZWQgU2NhbldoaXJsIGF0bGFzIGZpeHR1cmUsIG5vIHJlYWwgY29udGVudCkgVGoKRVQKZW5kc3RyZWFtCmVuZG9iagp4cmVmCjAgMTAKMDAwMDAwMDAwMCA2NTUzNSBmIAowMDAwMDAwMDE1IDAwMDAwIG4gCjAwMDAwMDAwNjQgMDAwMDAgbiAKMDAwMDAwMDEzMyAwMDAwMCBuIAowMDAwMDAwMjAzIDAwMDAwIG4gCjAwMDAwMDAzMjkgMDAwMDAgbiAKMDAwMDAwMDUxNSAwMDAwMCBuIAowMDAwMDAwNjQxIDAwMDAwIG4gCjAwMDAwMDA4MjcgMDAwMDAgbiAKMDAwMDAwMDk1MyAwMDAwMCBuIAp0cmFpbGVyCjw8IC9TaXplIDEwIC9Sb290IDEgMCBSID4+CnN0YXJ0eHJlZgoxMTM5CiUlRU9GCg==",
+            android.util.Base64.NO_WRAP
+        )
+        val file = File(app.cacheDir, "atlas-fixture-.pdf").apply { writeBytes(bytes) }
+        val engine = DigitalEngineProvider.create(app)
+        try {
+            val inspection = engine.inspect(file)
+            assertEquals(3, inspection.pageCount)
+            assertTrue("the fixture has text", inspection.hasText)
+        } catch (e: com.scanwhirl.app.pdf.engine.PdfEngineError) {
+            throw AssertionError(
+                "atlas fixture refused: {e.javaClass.simpleName}: {e.message}", e
+            )
+        } finally {
+            engine.close()
+        }
+    }
     // ---------------------------------------------------------------- utility
 
     private fun assertDerivedGone(id: String) {
