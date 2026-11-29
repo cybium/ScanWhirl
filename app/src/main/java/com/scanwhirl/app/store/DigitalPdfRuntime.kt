@@ -80,7 +80,7 @@ internal class DigitalImport(private val repo: ScanRepository) {
         if (!DigitalCapabilities.writesEnabled(context)) return Probe.Unavailable
         val copy = File(copyDir(context), "probe-${UUID.randomUUID()}.pdf")
         var keep = false
-        try {
+        return try {
             val bytes = copyBounded(context, uri, copy)
             val engine = DigitalEngineProvider.create(context)
             try {
