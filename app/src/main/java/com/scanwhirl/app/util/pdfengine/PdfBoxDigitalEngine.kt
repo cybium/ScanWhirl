@@ -22,6 +22,7 @@ import com.tom_roush.pdfbox.pdmodel.common.PDRectangle
 import com.tom_roush.pdfbox.rendering.ImageType
 import com.tom_roush.pdfbox.rendering.PDFRenderer
 import com.tom_roush.pdfbox.text.PDFTextStripper
+import com.tom_roush.pdfbox.text.TextPosition
 import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
@@ -144,6 +145,7 @@ class PdfBoxDigitalEngine(
                 maxTextContentBytes = gate.caps.maxTextContentBytes,
                 maxTextPageBytes = gate.caps.maxTextPageBytes,
                 maxTextBytes = gate.caps.maxTextBytes,
+                maxTextGlyphs = gate.caps.maxTextGlyphs,
                 wallTimeMs = gate.caps.wallTimeMs
             ),
             enforceWorkerThread = false,
@@ -401,7 +403,6 @@ class PdfBoxDigitalEngine(
             if (indices.any { it !in 0 until doc.numberOfPages }) {
                 throw PdfEngineError.MalformedDocument("a page index is outside the document")
             }
-            val stripper = PDFTextStripper()
             var totalBytes = 0L
             indices.map { index ->
                 checkCancelled()
@@ -409,6 +410,9 @@ class PdfBoxDigitalEngine(
                 if (pageContentBytes(doc, index, started) > caps.maxTextContentBytes) {
                     throw PdfEngineError.LimitExceeded("text content bytes")
                 }
+                // A fresh stripper per page releases the previous page's TextPosition
+                // list; reusing one lets PDFBox 2 hold every glyph of a long document.
+                val stripper = BoundedTextStripper(caps.maxTextGlyphs, started)
                 stripper.startPage = index + 1
                 stripper.endPage = index + 1
                 val text = stripper.getText(doc)
@@ -443,6 +447,22 @@ class PdfBoxDigitalEngine(
             }
         }
         return total
+    }
+
+    /** One page of text, refusing before PDFTextStripper retains an unbounded glyph list. */
+    private inner class BoundedTextStripper(
+        private val maxGlyphs: Long,
+        private val started: Long
+    ) : PDFTextStripper() {
+        private var glyphs = 0L
+        override fun processTextPosition(text: TextPosition) {
+            glyphs += 1
+            if (glyphs > maxGlyphs) {
+                throw PdfEngineError.LimitExceeded("text glyphs")
+            }
+            if (glyphs % 1024L == 0L) deadline(started)
+            super.processTextPosition(text)
+        }
     }
 
     private fun allPages(handle: DigitalPdfHandle): IntArray = IntArray(handle.pageCount) { it }
@@ -583,10 +603,10 @@ class PdfBoxDigitalEngine(
     }
 
     private fun hasText(doc: PDDocument, pageCount: Int, started: Long): Boolean {
-        val stripper = PDFTextStripper()
         for (page in 1..pageCount) {
             checkCancelled()
             deadline(started)
+            val stripper = BoundedTextStripper(caps.maxTextGlyphs, started)
             stripper.startPage = page
             stripper.endPage = page
             if (pageContentBytes(doc, page - 1, started) > caps.maxTextContentBytes) {

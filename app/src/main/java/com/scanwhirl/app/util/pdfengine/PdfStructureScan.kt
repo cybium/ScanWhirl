@@ -46,6 +46,12 @@ internal class PdfStructureScan(private val caps: DigitalPdfCaps) {
         } catch (e: IOException) {
             throw PdfEngineError.Io(e)
         }
+        // A huge xref table is paid for before the scanner sees a single object. Count
+        // xref-like rows and /Size values first, so a 65k-row table never reaches PDFBox.
+        val preParseRows = countXrefRows(raw, started)
+        if (preParseRows > caps.maxParseXrefRows) {
+            throw PdfEngineError.LimitExceeded("parse xref rows")
+        }
         val state = ScanState(raw, started)
         state.run()
         if (!state.encrypted) {
@@ -70,6 +76,92 @@ internal class PdfStructureScan(private val caps: DigitalPdfCaps) {
             state.streams
         )
     }
+
+    /**
+     * Pre-parse xref bound. A classic table contributes one row per
+     * `10-digit generation digit n|f` line; an xref stream contributes its /Size.
+     * This is deliberately lexical and fail-closed: an over-count is only a refusal
+     * before the parser, never an acceptance.
+     */
+    private fun countXrefRows(raw: ByteArray, started: Long): Long {
+        var rows = 0L
+        var lineStart = -1
+        var index = 0
+        while (index <= raw.size) {
+            val atEnd = index == raw.size
+            val byte = if (atEnd) 0 else raw[index].toInt() and 0xFF
+            if (atEnd || byte == 0x0A || byte == 0x0D) {
+                if (lineStart >= 0 && isXrefEntryLine(raw, lineStart, index)) rows++
+                lineStart = -1
+                if (byte == 0x0D && index + 1 < raw.size && raw[index + 1] == 0x0A.toByte()) index++
+            } else if (lineStart < 0) {
+                lineStart = index
+            }
+            index++
+            if ((index and 0xFFFF) == 0) checkDeadline(started)
+            if (rows > caps.maxParseXrefRows) return rows
+        }
+
+        var declaredSize = 0L
+        index = 0
+        while (index + 5 < raw.size) {
+            if (raw[index] == '/'.code.toByte() &&
+                raw[index + 1] == 'S'.code.toByte() &&
+                raw[index + 2] == 'i'.code.toByte() &&
+                raw[index + 3] == 'z'.code.toByte() &&
+                raw[index + 4] == 'e'.code.toByte() &&
+                isXrefDelimiter(raw[index + 5])
+            ) {
+                var cursor = index + 5
+                while (cursor < raw.size && isPdfSpace(raw[cursor])) cursor++
+                var value = 0L
+                var digits = 0
+                while (cursor < raw.size) {
+                    val digit = (raw[cursor].toInt() and 0xFF) - '0'.code
+                    if (digit !in 0..9 || digits >= 10) break
+                    value = value * 10 + digit
+                    digits++
+                    cursor++
+                }
+                if (digits > 0) declaredSize = max(declaredSize, value)
+            }
+            index++
+            if ((index and 0xFFFF) == 0) checkDeadline(started)
+            if (declaredSize > caps.maxParseXrefRows) return declaredSize
+        }
+        return max(rows, declaredSize)
+    }
+
+    private fun isXrefEntryLine(raw: ByteArray, start: Int, end: Int): Boolean {
+        var cursor = start
+        while (cursor < end && isPdfSpace(raw[cursor])) cursor++
+        val firstStart = cursor
+        while (cursor < end && raw[cursor] in '0'.code.toByte()..'9'.code.toByte()) cursor++
+        val firstDigits = cursor - firstStart
+        if (firstDigits !in 1..10) return false
+        if (cursor >= end || !isPdfSpace(raw[cursor])) return false
+        while (cursor < end && isPdfSpace(raw[cursor])) cursor++
+        val secondStart = cursor
+        while (cursor < end && raw[cursor] in '0'.code.toByte()..'9'.code.toByte()) cursor++
+        val secondDigits = cursor - secondStart
+        if (secondDigits !in 1..5) return false
+        if (cursor >= end || !isPdfSpace(raw[cursor])) return false
+        while (cursor < end && isPdfSpace(raw[cursor])) cursor++
+        if (cursor >= end) return false
+        val kind = raw[cursor].toInt() and 0xFF
+        if (kind != 'n'.code && kind != 'f'.code) return false
+        cursor++
+        while (cursor < end && isPdfSpace(raw[cursor])) cursor++
+        return cursor == end
+    }
+
+    private fun isPdfSpace(byte: Byte): Boolean =
+        byte == 0.toByte() || byte == 9.toByte() || byte == 10.toByte() ||
+            byte == 12.toByte() || byte == 13.toByte() || byte == 32.toByte()
+
+    private fun isXrefDelimiter(byte: Byte): Boolean =
+        isPdfSpace(byte) || byte == '/'.code.toByte() || byte == '<'.code.toByte() ||
+            byte == '>'.code.toByte() || byte == '['.code.toByte() || byte == ']'.code.toByte()
 
     private inner class ScanState(val raw: ByteArray, val started: Long) {
         val c = Cursor(raw)
@@ -173,8 +265,8 @@ internal class PdfStructureScan(private val caps: DigitalPdfCaps) {
                         when (word) {
                             "obj" -> {
                                 objects += 1
-                                if (objects > caps.maxObjects) {
-                                    throw PdfEngineError.LimitExceeded("object count")
+                                if (objects > minOf(caps.maxObjects, caps.maxParseObjects)) {
+                                    throw PdfEngineError.LimitExceeded("parse object count")
                                 }
                             }
                             "stream" -> {
@@ -183,7 +275,10 @@ internal class PdfStructureScan(private val caps: DigitalPdfCaps) {
                                 if (bodyStart < 0) throw PdfEngineError.MalformedDocument("a stream has no body", repairable = true)
                                 val bodyEnd = findStreamEndRaw(bodyStart, dict?.length, started)
                                 if (bodyEnd < 0) throw PdfEngineError.MalformedDocument("a stream has no endstream", repairable = true)
-                                if (dict?.flateFirst == true) {
+                                // Image payloads are bounded by their declared pixels in
+                                // the post-load gate; a high-ratio image stream is not a
+                                // text bomb and must not be refused here.
+                                if (dict?.flateFirst == true && dict.isImage != true) {
                                     flateRanges += intArrayOf(bodyStart, bodyEnd)
                                 }
                                 c.pos = bodyEnd
@@ -222,6 +317,7 @@ internal class PdfStructureScan(private val caps: DigitalPdfCaps) {
                     if (name == "Pages") ctx.isPages = true
                     if (name == "ObjStm") ctx.isObjStm = true
                 }
+                "Subtype" -> if (name == "Image") ctx.isImage = true
                 "Filter" -> addFilter(ctx, name)
             }
             ctx.pending = null
@@ -328,6 +424,7 @@ internal class PdfStructureScan(private val caps: DigitalPdfCaps) {
         var inFilterArray = false
         var length: Long? = null
         var hasEncrypt = false
+        var isImage = false
         val flateFirst: Boolean
             get() = filters.isNotEmpty() &&
                 (filters[0] == "FlateDecode" || filters[0] == "Fl")

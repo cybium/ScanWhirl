@@ -873,18 +873,19 @@ class DigitalPdfAdapterTest {
     }
 
     @Test
-    fun LyingPageCountIsRefused() {
+    fun LyingPageCountUsesTheActualTree() {
         val source = digitalPdf("count-lie-source.pdf", 2, "W7B1-COUNT")
         val text = raw(source)
         assertTrue("the fixture has a two-page /Count", text.contains("/Count 2"))
         val lying = File(root, "count-lie.pdf").apply {
             writeText(text.replace("/Count 2", "/Count 1"), latin)
         }
-        val failure = expectTyped("a lying page /Count") { requireEngine().open(lying) }
-        assertTrue(
-            "the bounded page walk cross-checks /Count: $failure",
-            failure is PdfEngineError.MalformedDocument || failure is PdfEngineError.LimitExceeded
-        )
+
+        // Real-world repair cases carry a stale /Count. The actual, bounded tree walk is
+        // the authority; a declared count can neither hide nor inflate the page budget.
+        requireEngine().open(lying).use { handle ->
+            assertEquals(2, handle.pageCount)
+        }
     }
 
     @Test
