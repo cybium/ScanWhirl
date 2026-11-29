@@ -572,6 +572,10 @@ class DigitalStampStore @JvmOverloads constructor(
         return result.failed.isEmpty() && !index.exists() && !previews.exists()
     }
 
+    // The licensed Manrope TTF lives in res/font (the design system owns it); reading its
+    // bytes to embed them in the stamp is intentional. Lint's ResourceType check expects
+    // openRawResource() only for res/raw, so this single call is suppressed with the reason.
+    @android.annotation.SuppressLint("ResourceType")
     private fun loadBundledFont(): ByteArray? = try {
         appContext.resources.openRawResource(com.scanwhirl.app.R.font.manrope_regular)
             .use { it.readBytes() }
