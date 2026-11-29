@@ -554,9 +554,12 @@ class ToolResultActivity : BaseActivity() {
             ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
         ).apply { topMargin = SwStyle.dp(this@ToolResultActivity, 6f) })
 
-        savedLine = SwStyle.text(this, SwType.SMALL_SP, hi, bold = true).apply {
+        savedLine = SwStyle.text(this, SwType.BODY_SP, hi, bold = true).apply {
             id = R.id.toolResultName
-            // Metadata role: BODY_SP at 130 % overflowed the line by 7 px (a11y audit).
+            // P14 role size stays BODY_SP; a pathological unbreakable name ellipsizes on the
+            // second line instead of overflowing the line box by 7 px (a11y audit at 1.3x).
+            maxLines = 2
+            ellipsize = TextUtils.TruncateAt.END
             hyphenationFrequency = android.text.Layout.HYPHENATION_FREQUENCY_NONE
             breakStrategy = android.text.Layout.BREAK_STRATEGY_SIMPLE
             accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
@@ -835,7 +838,7 @@ class ToolResultActivity : BaseActivity() {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
             ).apply { topMargin = SwStyle.dp(this@ToolResultActivity, 8f) })
         }
-        if (stacksActionsAtLargeFont()) {
+        if (stacksActionsAtLargeFont() || com.scanwhirl.app.util.AppLanguage.showingHindi(this)) {
             // At 200 % the disclosure is part of the dock: never a sliver at the scroll fold.
             bottomBar.addView(more, LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT

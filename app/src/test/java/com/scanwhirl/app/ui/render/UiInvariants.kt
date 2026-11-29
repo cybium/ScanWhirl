@@ -245,7 +245,10 @@ object UiInvariants {
         val safeSurface = backgroundWindowColor(activity)
         val filled = mutableListOf<String>()
         val filledViews = mutableListOf<View>()
-        val maxControlHeight = (80 * dp).toInt()
+        // A one/two-line commit grows with the type scale: at 200 % the C1 primary is ~112 dp
+        // tall, and the old flat 80 dp cap silently excluded it ("0 filled primaries").
+        val maxControlHeight =
+            (80 * dp * maxOf(1f, activity.resources.configuration.fontScale)).toInt()
         walk(root) { v ->
             if (!v.isShown || !v.isClickable) return@walk
             if (options.chromeHost != null && isDescendant(v, options.chromeHost)) return@walk
@@ -524,6 +527,14 @@ object UiInvariants {
         }
 
         val ink = expectedInk?.takeIf { it ushr 24 != 0 }?.let { it or 0xFF000000.toInt() }
+        val spanInks = if (view is TextView) {
+            val text = view.text
+            if (text is android.text.Spanned) {
+                text.getSpans(0, text.length, android.text.style.ForegroundColorSpan::class.java)
+                    .map { it.foregroundColor or 0xFF000000.toInt() }
+                    .toSet()
+            } else emptySet()
+        } else emptySet()
         if (ink != null) {
             // Nine local tiles over the sampled band: the MODE of each tile is the background
             // behind those letters (a tile is far bigger than a stroke, so fringes cannot win),
@@ -551,6 +562,8 @@ object UiInvariants {
                     if (glyphs < 2 || cells == 0) continue
                     val bg = counts.maxByOrNull { it.value }!!.key
                     if (bg == ink) continue
+                    // A span colour is a second ink (e.g. the gold "Pro"), never a surface.
+                    if (spanInks.any { colourDistance(bg, it) < 24 }) continue
                     val ratio = ColorUtils.calculateContrast(
                         ColorUtils.compositeColors(ink, bg), bg
                     )
