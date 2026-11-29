@@ -426,13 +426,13 @@ class ToolsHubScreen(
             id = R.id.swToolsJobRows
         }
         for (tool in tools) {
-            list.addView(row(tool), LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
+            list.addView(jobRow(tool), LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
         }
         card.addView(list, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
         return card
     }
 
-    private fun row(tool: SwTool): ToolRow = ToolRow(context).apply {
+    private fun jobRow(tool: SwTool): ToolRow = ToolRow(context).apply {
         host = this@ToolsHubScreen.host
         bind(tool)
     }
