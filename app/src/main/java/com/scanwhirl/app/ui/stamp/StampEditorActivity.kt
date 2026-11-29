@@ -595,7 +595,7 @@ class StampEditorActivity : BaseActivity() {
     private fun fullRow(view: TextView): TextView = view.apply {
         layoutParams = LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-        ).apply { topMargin = dp(2f) }
+        ).apply { topMargin = dp(SwStyle.SPACE_2_DP) }
         minHeight = dp(SwStyle.TOUCH_MIN_DP)
         gravity = Gravity.CENTER_VERTICAL
         setPadding(dp(12f), 0, dp(12f), 0)
