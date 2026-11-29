@@ -319,6 +319,7 @@ class ToolResultActivity : BaseActivity() {
         // already-undone result never offers the actions again as if nothing happened.
         savedInstanceState?.let { state ->
             undone = state.getBoolean(KEY_UNDONE)
+            missKept = state.getBoolean("j2_miss_kept", false)
             savedCopy = readSavedCopy(state)
             chosenLocationName = state.getString(KEY_CHOSEN_NAME)
             documentsExistingName = state.getString(KEY_EXISTING_NAME)
