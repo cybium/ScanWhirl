@@ -458,7 +458,8 @@ class ToolResultActivity : BaseActivity() {
             applySystemBarsPadding()
         }
 
-        // 1. Top bar: the tool name, never a sentence (except the honest outcome override).
+        // 1. Top bar: 1.3.0 grammar — back + tool name. The back arrow already returns to the
+        // Library for every non-ID result; there is no second top-right exit.
         val bar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -483,14 +484,9 @@ class ToolResultActivity : BaseActivity() {
                     getString(R.string.cp1_compress_header_missed)
                 else -> toolName
             }
-            // S1: at 320 dp and 200 % the title was wider than the bar and broke inside a word
-            // ("Compres" / "s"). One line, auto-sized between 11 and 22 sp, so a long tool name
-            // shrinks instead of breaking.
-            maxLines = 1
+            maxLines = Int.MAX_VALUE
             ellipsize = null
-            androidx.core.widget.TextViewCompat.setAutoSizeTextTypeUniformWithConfiguration(
-                this, 11, SwType.TITLE_SP.toInt(), 1, android.util.TypedValue.COMPLEX_UNIT_SP
-            )
+            setLineSpacing(0f, 1.1f)
         }
         bar.addView(
             title,
@@ -498,12 +494,6 @@ class ToolResultActivity : BaseActivity() {
                 marginStart = SwStyle.dp(this@ToolResultActivity, 8f)
             }
         )
-        bar.addView(textAction(getString(R.string.tools_result_done)).apply {
-            tag = "result-done"
-            isVisible = !alreadyCompact && !idCardFlow
-            minimumWidth = SwStyle.dp(this@ToolResultActivity, SwStyle.TOUCH_MIN_DP)
-            setOnClickListener { showInLibrary() }
-        })
         root.addView(bar)
 
         val scroll = ScrollView(this)
@@ -616,20 +606,27 @@ class ToolResultActivity : BaseActivity() {
         visualHost.addView(previewHost, FrameLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT,
             if (idCardFlow) SwStyle.dp(this@ToolResultActivity, 200f)
-            else SwStyle.dp(this@ToolResultActivity, SwStyle.SPACE_6_DP * 9)
+            else ViewGroup.LayoutParams.MATCH_PARENT
         ))
         compareView = CompareView(this).apply {
             id = R.id.ccCompare
             visibility = View.GONE
         }
         previewHint = SwStyle.text(
-            this, 13f, SwStyle.color(this, R.color.sw_text_secondary), metadata = true
+            this, 12f, android.graphics.Color.WHITE, metadata = true
         ).apply {
             id = R.id.rsPreviewHint
-            // Non-visible affordance text: it names the tap action for TalkBack only, so it
-            // adds no visible words to the result's copy budget.
-            text = ""
+            // R4: the compact proof is a real control; say so on screen, not only to TalkBack.
+            text = getString(R.string.rs_preview_expand)
             isVisible = false
+            gravity = Gravity.CENTER
+            setPadding(
+                SwStyle.dp(this@ToolResultActivity, 12f), SwStyle.dp(this@ToolResultActivity, 4f),
+                SwStyle.dp(this@ToolResultActivity, 12f), SwStyle.dp(this@ToolResultActivity, 4f)
+            )
+            background = SwStyle.rounded(
+                this@ToolResultActivity, 0xCC000000.toInt(), radiusDp = 8f
+            )
         }
         visualHost.addView(compareView, FrameLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
@@ -798,13 +795,12 @@ class ToolResultActivity : BaseActivity() {
 
         // 4. One primary. Secondary actions live behind ONE More disclosure (design
         // direction #6); the dock keeps a single filled action.
+        // R1: the footer is ONE surface — the kit's SwPrimaryBar (flat tok_surface + its 1dp
+        // separator). The host no longer paints a second rounded outline around it.
         bottomBar = LinearLayout(this).apply {
             id = R.id.rsBottomBar
             orientation = LinearLayout.VERTICAL
-            background = SwStyle.rounded(
-                this@ToolResultActivity, SwStyle.color(this@ToolResultActivity, R.color.glass_surface),
-                radiusDp = 16f, stroke = SwStyle.color(this@ToolResultActivity, R.color.sw_cyan_hair)
-            )
+            background = null
         }
         val open = button(getString(R.string.tools_result_open), R.id.toolResultOpen,
             icon = R.drawable.ic_sym_folder_open) { open() }
@@ -817,10 +813,20 @@ class ToolResultActivity : BaseActivity() {
             if (idCardFlow) ViewGroup.LayoutParams.WRAP_CONTENT
             else SwStyle.dp(this@ToolResultActivity, PREVIEW_COMPACT_DP)
         ).apply { topMargin = SwStyle.dp(this@ToolResultActivity, 12f) })
-        val more = button(getString(R.string.rs_more), R.id.toolResultMore,
-            icon = R.drawable.ic_sym_more_horiz) {
-            val opening = morePanel.visibility != View.VISIBLE
-            morePanel.visibility = if (opening) View.VISIBLE else View.GONE
+        val more = textAction(getString(R.string.tools_result_more_options)).apply {
+            id = R.id.toolResultMore
+            tag = "result-more"
+            setTextColor(SwStyle.color(this@ToolResultActivity, R.color.text_hologram_mid))
+            setOnClickListener {
+                val opening = morePanel.visibility != View.VISIBLE
+                morePanel.visibility = if (opening) View.VISIBLE else View.GONE
+                text = getString(
+                    if (opening) R.string.tools_result_fewer_options
+                    else R.string.tools_result_more_options
+                )
+                contentDescription = text
+                isSelected = opening
+            }
         }
         // The disclosed commands are full-width rows inside the panel, in one grammar.
         val adjustRow = if (resultSpec.adjustIntent != null)
@@ -838,16 +844,11 @@ class ToolResultActivity : BaseActivity() {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
             ).apply { topMargin = SwStyle.dp(this@ToolResultActivity, 8f) })
         }
-        if (stacksActionsAtLargeFont() || com.scanwhirl.app.util.AppLanguage.showingHindi(this)) {
-            // At 200 % the disclosure is part of the dock: never a sliver at the scroll fold.
-            bottomBar.addView(more, LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-            ))
-        } else {
-            column.addView(more, LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply { topMargin = SwStyle.dp(this@ToolResultActivity, 8f) })
-        }
+        // 1.3.0 disclosure: a quiet 50 dp text row in the scroll column, never a second pill
+        // and never jumping into the dock at large type or in Hindi.
+        column.addView(more, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { topMargin = SwStyle.dp(this@ToolResultActivity, 8f) })
         // The panel is the disclosed group the older tests look for by tag.
         morePanel.tag = "result-secondary"
         column.addView(morePanel, LinearLayout.LayoutParams(
@@ -868,12 +869,10 @@ class ToolResultActivity : BaseActivity() {
         val primary = com.scanwhirl.app.ui.kit.SwPrimaryBar(this).apply {
             primaryButton.id = primaryContent.id
             primaryButton.tag = primaryContent.tag
-            primaryButton.text = primaryContent.text
-            val glyph = primaryContent.compoundDrawablesRelative.firstOrNull { it != null }
-                ?: primaryContent.compoundDrawables.firstOrNull { it != null }
-            if (glyph != null) {
-                primaryButton.setCompoundDrawablesRelativeWithIntrinsicBounds(glyph, null, null, null)
-            }
+            // R10: the glyph is an inline span in the same centred text run, not a compound
+            // drawable at the view's left edge. Icon and label travel together.
+            primaryButton.text = primaryLabel(primaryContent.text)
+            primaryButton.setCompoundDrawablesRelative(null, null, null, null)
             primaryButton.setTextColor(SwStyle.color(this@ToolResultActivity, R.color.sw_disc_ink))
             primaryButton.background = SwStyle.rounded(
                 this@ToolResultActivity,
@@ -917,6 +916,26 @@ class ToolResultActivity : BaseActivity() {
             isClickable = true
             isFocusable = true
         }
+
+    /** R10: one centred text run — 20 dp glyph, two spaces, label — for the footer commit. */
+    private fun primaryLabel(label: CharSequence): CharSequence {
+        val iconRes = if (resultSpec.primary == ResultSpec.Action.SHARE) {
+            R.drawable.ic_sym_share
+        } else {
+            R.drawable.ic_sym_download
+        }
+        val glyph = androidx.appcompat.content.res.AppCompatResources
+            .getDrawable(this, iconRes)?.mutate() ?: return label
+        val size = SwStyle.dp(this, 20f)
+        glyph.setBounds(0, 0, size, size)
+        glyph.setTint(SwStyle.color(this, R.color.sw_disc_ink))
+        val text = SpannableString("  $label")
+        text.setSpan(
+            android.text.style.ImageSpan(glyph, android.text.style.ImageSpan.ALIGN_CENTER),
+            0, 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
+        )
+        return text
+    }
 
     private fun button(
         text: String,
@@ -1043,6 +1062,7 @@ class ToolResultActivity : BaseActivity() {
             renderAlreadyCompact()
             return
         }
+        // R3: only a real image decode fills this line; a PDF/file/state result never inherits it.
         val docs = docIds.mapNotNull { runCatching { repo.getDocument(it) }.getOrNull() }
         val measured = when {
             docs.isNotEmpty() -> docs.sumOf { if (it.pdfFile.isFile) it.pdfFile.length() else 0L }
@@ -1197,10 +1217,16 @@ class ToolResultActivity : BaseActivity() {
         visualHost.isFocusable = canExpand
         visualHost.contentDescription =
             if (canExpand) getString(R.string.rs_preview_expand) else null
+        previewHint.isVisible = canExpand
         if (!idCardFlow && visualHost.layoutParams is LinearLayout.LayoutParams) {
             visualHost.layoutParams = (visualHost.layoutParams as LinearLayout.LayoutParams).apply {
                 height = if (proofIsCompare || expanded) ViewGroup.LayoutParams.WRAP_CONTENT
-                else SwStyle.dp(this@ToolResultActivity, PREVIEW_COMPACT_DP)
+                // R14/R3: at 200% the whole-page image card gives 20 dp back to the fold; the
+                // page stays whole (MATCH_PARENT), it is just drawn smaller.
+                else SwStyle.dp(
+                    this@ToolResultActivity,
+                    if (resources.configuration.fontScale >= 1.8f) 130f else PREVIEW_COMPACT_DP
+                )
             }
         }
     }
@@ -1263,14 +1289,14 @@ class ToolResultActivity : BaseActivity() {
         compareView?.visibility = View.GONE
     }
 
-    /** The one receipt row: a tappable name between a prefix and an honest original suffix. */
+    /** The one receipt row: a quiet status, a loud file name, and an honest original suffix. */
     private fun renderSavedLine(name: String) {
         if (name.isBlank()) {
             savedLine.isVisible = false
             return
         }
         savedLine.isVisible = true
-        val where = when {
+        val where = (when {
             docIds.any { repo.getDocument(it) != null } -> getString(R.string.rs_library_as, name) +
                 when {
                     receiptSourceId?.let { it in docIds } == true -> ""
@@ -1282,11 +1308,46 @@ class ToolResultActivity : BaseActivity() {
             savedCopy != null -> getString(R.string.rs_where_documents) + "\n" + savedCopy!!.name
             documentsExistingName != null -> getString(R.string.rs_where_documents_existing) + "\n" + documentsExistingName
             else -> getString(R.string.rs_not_saved_yet) + "\n" + name
+        }).replace(" · ", "\u00A0· ")
+        // R5: 1.3.0's hierarchy — 14 sp secondary status, 18 sp bold primary name, quiet suffix.
+        val styled = SpannableString(where)
+        val at = where.indexOf(name)
+        if (at >= 0) {
+            val secondary = SwStyle.color(this, R.color.sw_text_secondary)
+            val primary = SwStyle.color(this, R.color.sw_text_primary)
+            styled.setSpan(
+                android.text.style.ForegroundColorSpan(secondary), 0, at, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
+            )
+            styled.setSpan(
+                android.text.style.RelativeSizeSpan(0.875f), 0, at, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
+            )
+            styled.setSpan(
+                StyleSpan(Typeface.NORMAL), 0, at, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
+            )
+            val end = at + name.length
+            styled.setSpan(
+                android.text.style.ForegroundColorSpan(primary), at, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
+            )
+            styled.setSpan(
+                android.text.style.RelativeSizeSpan(1.125f), at, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
+            )
+            styled.setSpan(StyleSpan(Typeface.BOLD), at, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            if (end < where.length) {
+                styled.setSpan(
+                    android.text.style.ForegroundColorSpan(secondary), end, where.length,
+                    Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
+                )
+                styled.setSpan(
+                    android.text.style.RelativeSizeSpan(0.875f), end, where.length,
+                    Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
+                )
+                styled.setSpan(
+                    StyleSpan(Typeface.NORMAL), end, where.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
+                )
+            }
         }
-        if (savedLine.text.toString() != where) {
-            savedLine.text = where
-            savedLine.contentDescription = where
-        }
+        savedLine.text = styled
+        savedLine.contentDescription = where
     }
 
     /** Decode only actual output bytes, with library protection rechecked on IO. */
@@ -1332,8 +1393,12 @@ class ToolResultActivity : BaseActivity() {
                 val size = if (toolId == "form_ready")
                     String.format(java.util.Locale.getDefault(), "%.1f KB", bytes / 1024.0)
                 else StatusLine.formatBytes(bytes)
-                summary.text = getString(R.string.rs_image_facts, measured.second, measured.third,
+                val full = getString(R.string.rs_image_facts, measured.second, measured.third,
                     files.firstOrNull()?.extension?.uppercase(java.util.Locale.ROOT).orEmpty(), size)
+                // R3/R19: NBSP before every middle dot, so a wrapped facts line can only break
+                // after the separator; the KB token never starts a line with "·".
+                summary.text = keepUnits(full).replace(" · ", "\u00A0· ")
+                summary.contentDescription = summary.text
             }
         }
     }
@@ -1715,7 +1780,7 @@ class ToolResultActivity : BaseActivity() {
         for (doc in docs) {
             val refusal = ExportAuthorization.quickRefusal(doc, doc.revision, route)
             if (refusal != null) {
-                fail(ExportAuthorization.message(this, refusal.reason))
+                fail(refusalText(route, refusal.reason))
                 return false
             }
         }
@@ -1723,12 +1788,71 @@ class ToolResultActivity : BaseActivity() {
             for (file in files) {
                 val refusal = ExportAuthorization.quickFileRefusal(file, route)
                 if (refusal != null) {
-                    fail(ExportAuthorization.message(this, refusal.reason))
+                    fail(refusalText(route, refusal.reason))
                     return false
                 }
             }
         }
         return true
+    }
+
+    /**
+     * R2: a Documents refusal is named as a save failure, so it can never read as if the Library
+     * copy above it also failed. Share/Open/Print keep their own uninterrupted wording.
+     */
+    private fun refusalText(route: ExportAuthorization.Route, reason: ExportAuthorization.Refusal): String {
+        val message = ExportAuthorization.message(this, reason)
+        return if (route == ExportAuthorization.Route.SAVE_COPY) {
+            getString(R.string.tools_result_save_failed, message)
+        } else {
+            message
+        }
+    }
+
+    /**
+     * R2: the exact producer-bound output the checked Documents writer receives. The full gate
+     * (not just the cheap state check) hashes these bytes against the doc's revision, so a
+     * replaced output is refused instead of copied. Multi-entry results keep the already fully
+     * authorized ZIP from [sourceForSave].
+     */
+    private fun verifiedSaveSource(fallback: File): File {
+        val doc = docIds.singleOrNull()?.let { runCatching { repo.getDocument(it) }.getOrNull() }
+        if (doc != null) {
+            val proof = when (val decision = ExportAuthorization.authorize(
+                doc, doc.revision, ExportAuthorization.Route.SAVE_COPY
+            )) {
+                is ExportAuthorization.Decision.Allowed -> decision.proof
+                is ExportAuthorization.Decision.Refused ->
+                    throw ExportAuthorization.RefusedException(
+                        decision, ExportAuthorization.message(this, decision.reason)
+                    )
+            }
+            return when (proof) {
+                is ExportAuthorization.Proof.Pdf -> proof.file
+                is ExportAuthorization.Proof.Bytes -> proof.file
+                else -> throw ExportAuthorization.RefusedException(
+                    ExportAuthorization.Decision.Refused(
+                        ExportAuthorization.Refusal.UNVERIFIABLE,
+                        ExportAuthorization.Route.SAVE_COPY,
+                        doc.id
+                    ),
+                    getString(R.string.sharegate_refused_unverifiable)
+                )
+            }
+        }
+        if (docIds.isEmpty() && files.size == 1) {
+            return when (val decision = ExportAuthorization.authorizeFile(
+                files.single(), ExportAuthorization.Route.SAVE_COPY
+            )) {
+                is ExportAuthorization.Decision.Allowed ->
+                    (decision.proof as ExportAuthorization.Proof.Bytes).file
+                is ExportAuthorization.Decision.Refused ->
+                    throw ExportAuthorization.RefusedException(
+                        decision, ExportAuthorization.message(this, decision.reason)
+                    )
+            }
+        }
+        return fallback
     }
 
     private fun open() {
@@ -1838,7 +1962,8 @@ class ToolResultActivity : BaseActivity() {
         lifecycleScope.launch {
             try {
                 val saved = withContext(Dispatchers.IO) {
-                    DownloadSaver.saveFile(this@ToolResultActivity, source, name, type).also { copy ->
+                    val checked = verifiedSaveSource(source)
+                    DownloadSaver.saveFile(this@ToolResultActivity, checked, name, type).also { copy ->
                         if (docId != null) {
                             try {
                                 repo.addExport(docId, copy)
@@ -1876,6 +2001,9 @@ class ToolResultActivity : BaseActivity() {
                 }
             } catch (e: CancellationException) {
                 throw e
+            } catch (e: ExportAuthorization.RefusedException) {
+                // R2: name the Documents refusal separately from the Library copy already shown.
+                fail(getString(R.string.tools_result_save_failed, e.message ?: ""))
             } catch (e: Exception) {
                 fail(getString(R.string.tools_result_save_failed, e.message ?: ""))
             } finally {

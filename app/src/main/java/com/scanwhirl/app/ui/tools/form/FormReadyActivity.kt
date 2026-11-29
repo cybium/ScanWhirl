@@ -94,7 +94,7 @@ class FormReadyActivity : BaseActivity() {
     private lateinit var aboutToggle: TextView
     private lateinit var aboutDetails: View
     private lateinit var presetStatusView: TextView
-    private lateinit var applyBar: FrameLayout
+    private lateinit var applyBar: LinearLayout
     private lateinit var scrollView: ScrollView
     private lateinit var rangeErrorView: TextView
     private lateinit var dimLabelsRow: LinearLayout
@@ -276,7 +276,7 @@ class FormReadyActivity : BaseActivity() {
             orientation = LinearLayout.VERTICAL
             setPadding(
                 SwStyle.dp(this@FormReadyActivity, 18f), SwStyle.dp(this@FormReadyActivity, 10f),
-                SwStyle.dp(this@FormReadyActivity, 18f), SwStyle.dp(this@FormReadyActivity, 18f)
+                SwStyle.dp(this@FormReadyActivity, 18f), SwStyle.dp(this@FormReadyActivity, 24f)
             )
         }
         scrollView.addView(column, FrameLayout.LayoutParams(
@@ -286,7 +286,14 @@ class FormReadyActivity : BaseActivity() {
             ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f
         ))
 
-        val bar = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        val bar = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(
+                SwStyle.dp(this@FormReadyActivity, 18f), SwStyle.dp(this@FormReadyActivity, 10f),
+                SwStyle.dp(this@FormReadyActivity, 18f), 0
+            )
+        }
         bar.addView(SwStyle.iconButton(
             this, R.drawable.ic_sym_arrow_back, SwStyle.color(this, R.color.text_hologram_hi)
         ).apply {
@@ -300,7 +307,9 @@ class FormReadyActivity : BaseActivity() {
         }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
             marginStart = SwStyle.dp(this@FormReadyActivity, 10f)
         })
-        column.addView(bar)
+        host.addView(bar, 0, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ))
 
         // COPY_DIET: one S14 summary, no cyan preamble. The odd live-photo and cm caveats live
         // behind the About control below; validation and measured results stay on screen.
@@ -359,7 +368,7 @@ class FormReadyActivity : BaseActivity() {
                 if (index < rowIds.size) id = rowIds[index]
             }
             for ((id, spec, labelRes) in defs) {
-                val chip = SwStyle.text(this, 13f, SwStyle.color(this, R.color.text_hologram_hi), bold = true).apply {
+                val chip = SwStyle.text(this, 14f, SwStyle.color(this, R.color.text_hologram_hi), bold = true).apply {
                     this.id = id
                     text = getString(labelRes)
                     gravity = Gravity.CENTER
@@ -375,7 +384,13 @@ class FormReadyActivity : BaseActivity() {
                     if (id != defs.last().first) marginEnd = SwStyle.dp(this@FormReadyActivity, 8f)
                 })
             }
-            column.addView(row)
+            // FP1: the same 8dp gap the two chips in a row get also separates consecutive rows,
+            // so a preset group reads as one grid instead of two touching bands.
+            column.addView(row, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply {
+                if (index > 0) topMargin = SwStyle.dp(this@FormReadyActivity, 8f)
+            })
         }
 
         val exampleLabel = SwStyle.text(this, 14f, SwStyle.color(this, R.color.f2_text_secondary)).apply {
@@ -457,9 +472,9 @@ class FormReadyActivity : BaseActivity() {
             LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 val labelView = fieldLabel(0, label)
-                // Equal label heights keep a paired Min/Max on one baseline; when a label still
-                // needs a third line the two fields stack instead (see stackRange).
-                labelView.minLines = 2
+                // Equal label heights keep a paired Min/Max on one baseline; when the pair is
+                // stacked (F4) a blank second line would detach the label from its own field.
+                labelView.minLines = if (stackRange) 1 else 2
                 addView(labelView)
                 addView(field, LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
@@ -718,35 +733,29 @@ class FormReadyActivity : BaseActivity() {
         }
         column.addView(framingNote)
 
-        // One framing action per state: "Crop to fit" only while whole, "Cancel crop" only while
-        // cropping. Two controls that both returned to the whole photo were a duplicate, and
-        // "Crop to fit" no-opped while crop was already on. Each fills the row, so a long Hindi
-        // label at 2.0 font wraps as one full-width button instead of a ragged three-up row.
+        // One framing action per state: "Crop to fit" is the entry action in the content.
+        // The crop commit pair lives in the fixed footer (see the dock below): while the handles
+        // are on screen the footer is Apply crop (the single primary) + Cancel crop (secondary),
+        // and Make file is hidden until crop exits. A framing control can never scroll away.
         val framingRow = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         cropButton = action(getString(R.string.form1_crop_to_fit), R.id.formReadyCropButton, false) {
             setCropExplicit(true)
         }
-        cropApplyButton = action(getString(R.string.form1_apply_crop), R.id.formReadyCropApply, false) {
-            applyCrop()
-        }
-        cropCancelButton = action(getString(R.string.form1_cancel_crop), R.id.formReadyCropCancel, false) {
-            setCropExplicit(false)
-        }
         framingRow.addView(cropButton, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
         ).apply { topMargin = SwStyle.dp(this@FormReadyActivity, 6f) })
-        framingRow.addView(cropApplyButton, LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-        ).apply { topMargin = SwStyle.dp(this@FormReadyActivity, 6f) })
-        framingRow.addView(cropCancelButton, LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-        ).apply { topMargin = SwStyle.dp(this@FormReadyActivity, 6f) })
         column.addView(framingRow)
+        // F1: 1.3.0 setup pattern — the one primary ("Choose photo") is in flow at the end of the
+        // setup column until a source exists, so the pinned dock can never slice a rules row.
+        column.addView(pickButton, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { topMargin = SwStyle.dp(this@FormReadyActivity, 16f) })
 
         // Critique: Make file is pinned to the bottom of the screen only when the form is
         // actionable. It lives outside the ScrollView, so it can never scroll out of reach.
-        applyBar = FrameLayout(this).apply {
+        applyBar = LinearLayout(this).apply {
             id = R.id.formReadyApplyBar
+            orientation = LinearLayout.VERTICAL
             isVisible = false
             setBackgroundColor(SwStyle.color(this@FormReadyActivity, R.color.void_abyss))
             setPadding(
@@ -755,12 +764,26 @@ class FormReadyActivity : BaseActivity() {
             )
         }
         applyButton = action(getString(R.string.form1_apply), R.id.formReadyApply, true) { apply() }
-        applyBar.addView(applyButton, FrameLayout.LayoutParams(
+        applyBar.addView(applyButton, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
         ))
-        // The same dock hosts Choose photo before a source exists. Both are the same single
-        // filled primary; only one is visible in any state.
-        applyBar.addView(pickButton, FrameLayout.LayoutParams(
+        // The dock appears only after a source exists; Choose photo is in the setup column.
+        // While crop handles are live, these two take the dock: Apply crop is the one filled
+        // commit and Cancel crop is the quiet dismissal. Both stay above the fold at 2x/Hindi.
+        cropApplyButton = action(getString(R.string.form1_apply_crop), R.id.formReadyCropApply, true) {
+            applyCrop()
+        }
+        cropCancelButton = action(getString(R.string.form1_cancel_crop), R.id.formReadyCropCancel, false) {
+            setCropExplicit(false)
+        }
+        val cropDock = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        cropDock.addView(cropApplyButton, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ))
+        cropDock.addView(cropCancelButton, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { topMargin = SwStyle.dp(this@FormReadyActivity, 6f) })
+        applyBar.addView(cropDock, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
         ))
         // The bar is a sibling in the layout column, not an overlay: the ScrollView loses exactly
@@ -934,6 +957,16 @@ class FormReadyActivity : BaseActivity() {
             val vw = width.toFloat()
             val vh = height.toFloat()
             if (vw <= 0f || vh <= 0f) return
+            // F10: clip the page to the card's own 14dp rounded shape, not only its children.
+            val rounded = android.graphics.Path().apply {
+                addRoundRect(
+                    RectF(0f, 0f, vw, vh),
+                    SwStyle.dp(this@FormReadyActivity, 14f).toFloat(),
+                    SwStyle.dp(this@FormReadyActivity, 14f).toFloat(),
+                    android.graphics.Path.Direction.CW
+                )
+            }
+            canvas.clipPath(rounded)
             // J1: draw the SAVED frame exactly as ExactKbEncoder builds it: a white JPEG page
             // with the photo centred inside, so a bar is white paper, not a near-black overlay.
             // White-on-#162024 (dark) and white-on-#E0F1F3 (light) are both >= 3:1 composited.
@@ -1008,6 +1041,12 @@ class FormReadyActivity : BaseActivity() {
         cropEditorOpen = false
         updateCropAspect()
         refresh()
+        // F9: switching to Range grows the rule block; bring the framing preview back on screen.
+        if (hasImageForTest()) {
+            scrollView.post {
+                scrollView.smoothScrollTo(0, fitPreview.top - SwStyle.dp(this, 16f))
+            }
+        }
     }
 
     /** Enter the crop step, or leave it and discard the frame (cancel/keep whole). */
@@ -1041,9 +1080,8 @@ class FormReadyActivity : BaseActivity() {
         val live = cropVisible
         fitPreview.isVisible = live && !cropEditorOpen
         cropView.isVisible = live && cropEditorOpen
-        cropButton.isVisible = live && !cropExplicit
-        cropApplyButton.isVisible = live && cropEditorOpen
-        cropCancelButton.isVisible = live && cropExplicit
+        cropButton.isVisible = live && !cropEditorOpen
+        updateDock()
         // After Apply crop the preview shows the saved region, not the whole source again.
         fitPreview.setSourceRect(
             if (cropExplicit && !cropEditorOpen) cropView.getCropRect().takeUnless { it.isEmpty } else null
@@ -1066,6 +1104,9 @@ class FormReadyActivity : BaseActivity() {
                 if (spec.id == FormPresets.PASSPORT.id) R.string.form1_passport_crop_hint
                 else R.string.form1_crop_hint
             )
+            // F8: an applied crop is not the whole photo. State the confirmed frame.
+            cropExplicit -> getString(R.string.form1_crop_to_fit) + "\u00A0· " +
+                getString(R.string.form1_readout, w, h)
             bars -> getString(R.string.form1_bars_note)
             else -> getString(R.string.form1_whole_kept)
         }
@@ -1134,16 +1175,28 @@ class FormReadyActivity : BaseActivity() {
         })
     }
 
-    /** One owner for the dock: Choose photo before a source, Make file after it. */
+    /** One owner for the dock: Make file only after a source exists, and the crop pair in crop. */
     private fun setApplyEnabled(enabled: Boolean) {
         applyButton.isEnabled = enabled
         applyButton.alpha = if (enabled) 1f else 0.5f
+        updateDock()
+    }
+
+    /**
+     * FP1: the fixed footer has three mutually exclusive states.
+     * - no source: Choose photo;
+     * - source, crop closed: Make file (plus Cancel crop when a confirmed crop can be undone);
+     * - crop handles live: Apply crop (the single primary) + Cancel crop, with Make file hidden.
+     */
+    private fun updateDock() {
+        if (!this::cropApplyButton.isInitialized) return
         val hasImage = hasImageForTest()
+        val editingCrop = cropVisible && cropEditorOpen
+        applyBar.isVisible = hasImage
+        applyButton.isVisible = hasImage && !editingCrop
         pickButton.isVisible = !hasImage
-        applyButton.isVisible = hasImage
-        // The dock itself never disappears: with an image and a broken rule it shows the disabled
-        // Make file, which names the state instead of hiding the only action.
-        applyBar.isVisible = true
+        cropApplyButton.isVisible = editingCrop
+        cropCancelButton.isVisible = cropVisible && cropExplicit
     }
 
     private fun isSignatureMode(): Boolean = spec.id == "signature"

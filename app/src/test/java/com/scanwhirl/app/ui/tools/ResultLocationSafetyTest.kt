@@ -145,7 +145,10 @@ class ResultLocationSafetyTest {
             assertTrue(activity.findViewById<TextView>(R.id.toolResultName).text.toString()
                 .startsWith(app.getString(R.string.rs_not_saved_yet)))
             val primary = activity.window.decorView.findViewWithTag<TextView>("result-primary")
-            assertEquals(app.getString(R.string.rs_save_to_phone), primary.text.toString())
+            assertEquals(
+                app.getString(R.string.rs_save_to_phone),
+                primary.text.toString().trim()
+            )
             assertTrue(primary.isEnabled)
             assertFalse(activity.findViewById<TextView>(R.id.toolResultName).isClickable)
         } finally { controller.destroy() }

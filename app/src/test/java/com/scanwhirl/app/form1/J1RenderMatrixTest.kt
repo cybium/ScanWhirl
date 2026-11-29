@@ -273,10 +273,28 @@ class J1RenderMatrixTest {
             idle()
             layout(a)
 
+            // FP1: consecutive preset rows carry the same 8dp gap the chips in a row get.
+            val row1 = a.findViewById<View>(R.id.formReadyPresetRow1)
+            val row2 = a.findViewById<View>(R.id.formReadyPresetRow2)
+            assertNotNull("${variant.name}: preset row 1 is missing", row1)
+            assertNotNull("${variant.name}: preset row 2 is missing", row2)
+            val rowGap = rectIn(a.window.decorView, row2).top - rectIn(a.window.decorView, row1).bottom
+            assertTrue(
+                "${variant.name}: consecutive preset rows need the 8dp gap, got ${rowGap}px",
+                rowGap >= dp(8f) - 1
+            )
+
             val bar = a.findViewById<View>(R.id.formReadyApplyBar)
             val foundScroll = findScroll(a.window.decorView)
             assertNotNull("form has no ScrollView", foundScroll)
             val scroll = foundScroll ?: throw AssertionError("form has no ScrollView")
+            // F1: no pinned dock before a source; Choose photo is one in-flow primary.
+            assertEquals("${variant.name}: the setup dock must be hidden", View.GONE, bar.visibility)
+            assertTrue(
+                "${variant.name}: Choose photo must be inside the setup scroll",
+                isDescendant(a.findViewById<View>(R.id.formReadyPick), scroll)
+            )
+            assertReachable(a, R.id.formReadyPick, "Choose photo")
             // One primary on the rules screen; selected chips must never share the filled cyan.
             assertEquals("${variant.name}: rules must offer one Choose photo", View.VISIBLE,
                 a.findViewById<View>(R.id.formReadyPick).visibility)
@@ -287,6 +305,7 @@ class J1RenderMatrixTest {
             layout(a)
             assertEquals("${variant.name}: a picked photo must show the honest preview", View.VISIBLE,
                 a.findViewById<View>(R.id.formReadyFitPreview).visibility)
+            assertEquals("${variant.name}: the picked dock returns", View.VISIBLE, bar.visibility)
             // The viewport and the bar are siblings: the bar can never sit on a row.
             val scrollRect = rectIn(a.window.decorView, scroll)
             val barRect = rectIn(a.window.decorView, bar)
@@ -297,6 +316,10 @@ class J1RenderMatrixTest {
             assertEquals(
                 "${variant.name}: the bar must take its height out of the viewport",
                 scrollRect.bottom, barRect.top
+            )
+            assertTrue(
+                "${variant.name}: the pinned title bar must not scroll away",
+                !isDescendant(a.findViewById<View>(R.id.formReadyTitle), scroll)
             )
             assertNoClipping(a, variant, "picked")
             assertTouchTargets(a, variant, "picked")
@@ -358,6 +381,13 @@ class J1RenderMatrixTest {
                 a.findViewById<View>(R.id.formReadyCropApply).visibility)
             assertEquals("${variant.name}: crop must show one dismissal", View.VISIBLE,
                 a.findViewById<View>(R.id.formReadyCropCancel).visibility)
+            assertEquals("${variant.name}: Make file is hidden while crop is live", View.GONE,
+                a.findViewById<View>(R.id.formReadyApply).visibility)
+            assertTrue(
+                "${variant.name}: the crop commit belongs to the fixed footer",
+                a.findViewById<View>(R.id.formReadyApplyBar)
+                    .findViewById<View>(R.id.formReadyCropApply) != null
+            )
             assertNoClipping(a, variant, "crop")
             assertTouchTargets(a, variant, "crop")
             assertInViewport(a, scroll, a.findViewById(R.id.formReadyCrop), "crop editor")
@@ -367,6 +397,8 @@ class J1RenderMatrixTest {
             idle(); layout(a)
             assertEquals("${variant.name}: Apply crop must close the editor", View.GONE,
                 a.findViewById<View>(R.id.formReadyCrop).visibility)
+            assertEquals("${variant.name}: Make file returns when crop exits", View.VISIBLE,
+                a.findViewById<View>(R.id.formReadyApply).visibility)
             assertEquals("${variant.name}: the applied crop must show the preview", View.VISIBLE,
                 a.findViewById<View>(R.id.formReadyFitPreview).visibility)
             assertEquals("${variant.name}: an applied crop can still be cancelled", View.VISIBLE,

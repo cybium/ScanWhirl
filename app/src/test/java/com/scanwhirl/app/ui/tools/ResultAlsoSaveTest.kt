@@ -19,6 +19,7 @@ import com.scanwhirl.app.store.ScanRepository
 import com.scanwhirl.app.util.DownloadSaver
 import com.scanwhirl.app.util.FakeMediaStore
 import com.scanwhirl.app.util.StatusLine
+import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -757,6 +758,48 @@ class ResultAlsoSaveTest {
                 "the Hindi action takes the same (empty) argument list as English",
                 app.getString(res).contains("%")
             )
+        }
+    }
+
+    // ---- 11. R2: a real compress output saves to Documents ------------------
+
+    @Test(timeout = 120_000)
+    fun `a real compress output reaches Documents with its exact bytes`() {
+        val sourceId = DocFixtures.saved(repo, app, pages = 2, name = "R2 source")
+        val output = runBlocking { repo.compressScanForResult(sourceId, 40, 1000) }
+        assertNotNull("the real compress produced a new document", output)
+        val produced = requireNotNull(output)
+        val bytes = produced.pdfFile.readBytes()
+        val identity = requireNotNull(
+            ToolResultActivity.captureOutputIdentityBlocking(app, listOf(produced.id), emptyList())
+        )
+        ActivityScenario.launch<ToolResultActivity>(
+            ToolResultActivity.intent(
+                app, "compress", docIds = listOf(produced.id),
+                receiptSourceId = sourceId, outputIdentity = identity
+            )
+        ).use { scenario ->
+            scenario.onActivity { activity ->
+                idle()
+                val receipt = activity.findViewById<TextView>(R.id.toolResultName).text.toString()
+                assertTrue(
+                    "R2: the Library copy is still stated on its own line: $receipt",
+                    receipt.contains("R2 source")
+                )
+                activity.findViewById<View>(R.id.toolResultAlsoSave).performClick()
+                assertTrue(
+                    "R2: a normal compress result must save to Documents",
+                    pollUntil { media.scanwhirlPdfs().size == 1 }
+                )
+                val row = media.scanwhirlPdfs().single()
+                assertArrayEquals(
+                    "R2: Documents holds the producer's exact output bytes", bytes, row.bytes()
+                )
+                assertEquals(
+                    "R2: a successful Documents save shows no refusal",
+                    "", activity.findViewById<TextView>(R.id.toolResultError).text.toString()
+                )
+            }
         }
     }
 
