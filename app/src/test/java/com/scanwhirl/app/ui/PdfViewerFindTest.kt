@@ -161,6 +161,30 @@ class PdfViewerFindTest {
     /** A row may not exist yet while a search is still running. */
     private fun safely(condition: () -> Boolean) = try { condition() } catch (_: NullPointerException) { false }
 
+    /**
+     * `afterOpen()` — which creates ReaderFind, inflates the Find menu and restores/opens the
+     * panel — runs inside the document's off-main load coroutine. Everything below that load is
+     * therefore late on a loaded runner: an immediate assert could read the empty screen, and
+     * `performIdentifierAction(action_find)` was a silent no-op when the menu did not exist yet
+     * (gate 46196731313: "no match, partial text and pending text are said plainly" typed before
+     * the text watcher existed, so nothing was searched and its whole 8 s poll ran on "").
+     * The menu item exists only once `afterOpen` has run, so it is the screen's loaded signal.
+     */
+    private fun loaded(a: PdfViewerActivity): Boolean =
+        a.findViewById<androidx.appcompat.widget.Toolbar>(R.id.toolbar)
+            .menu.findItem(R.id.action_find) != null
+
+    private fun waitLoaded(a: PdfViewerActivity) =
+        assertTrue("the reader finishes loading the document", pollUntil { loaded(a) })
+
+    /** The menu's Find action once the reader is loaded, plus the panel that must open. */
+    private fun openFind(a: PdfViewerActivity) {
+        waitLoaded(a)
+        a.findViewById<androidx.appcompat.widget.Toolbar>(R.id.toolbar).menu
+            .performIdentifierAction(R.id.action_find, 0)
+        assertTrue("the Find panel opens", pollUntil { a.findViewById<View>(R.id.findPanel).isVisible })
+    }
+
     private fun snapshotLibrary(): Map<String, String> =
         repo.docsDir.walkTopDown().filter { it.isFile }.associate { f ->
             f.relativeTo(repo.docsDir).path to
@@ -190,6 +214,7 @@ class PdfViewerFindTest {
         val intent = PdfViewerActivity.pageIntent(app, doc.id, doc.name, 1, "page_001.jpg", "zephyrquill")
         ActivityScenario.launch<PdfViewerActivity>(intent).use { scenario ->
             scenario.onActivity { a ->
+                waitLoaded(a)
                 assertEquals(1, shownPage(a))
                 assertEquals("2 / 5", indicator(a))
                 assertTrue(a.findViewById<View>(R.id.findPanel).isVisible)
@@ -214,6 +239,7 @@ class PdfViewerFindTest {
             val intent = PdfViewerActivity.pageIntent(app, doc.id, doc.name, page, key, null)
             ActivityScenario.launch<PdfViewerActivity>(intent).use { scenario ->
                 scenario.onActivity { a ->
+                    waitLoaded(a)
                     assertEquals("start $page/$key", 0, shownPage(a))
                     if (page >= 0) {
                         assertEquals(app.getString(R.string.v3_reader_start_changed), ShadowToast.getTextOfLatestToast())
@@ -237,6 +263,7 @@ class PdfViewerFindTest {
         val intent = PdfViewerActivity.pageIntent(app, doc.id, doc.name, 1, "page_001.jpg", "zephyrquill")
         ActivityScenario.launch<PdfViewerActivity>(intent).use { scenario ->
             scenario.onActivity { a ->
+                waitLoaded(a)
                 assertEquals(0, shownPage(a))
                 assertTrue(pollUntil { status(a) == app.getString(R.string.v3_reader_find_out_of_step) })
             }
@@ -251,6 +278,7 @@ class PdfViewerFindTest {
         val doc = fixture("Plain", 3, text(3))
         ActivityScenario.launch<PdfViewerActivity>(PdfViewerActivity.intent(app, doc.id, doc.name)).use { scenario ->
             scenario.onActivity { a ->
+                waitLoaded(a)
                 assertEquals(0, shownPage(a))
                 assertTrue(pollUntil { indicator(a) == "1 / 3" })
                 assertFalse(a.findViewById<View>(R.id.findPanel).isVisible)
@@ -265,8 +293,7 @@ class PdfViewerFindTest {
         val doc = fixture("Thirty", 30, text(30, mapOf(2 to "alpha", 9 to "alpha and alpha", 24 to "ALPHA")))
         ActivityScenario.launch<PdfViewerActivity>(PdfViewerActivity.intent(app, doc.id, doc.name)).use { scenario ->
             scenario.onActivity { a ->
-                a.findViewById<androidx.appcompat.widget.Toolbar>(R.id.toolbar).menu
-                    .performIdentifierAction(R.id.action_find, 0)
+                openFind(a)
                 assertTrue(a.findViewById<View>(R.id.findPanel).isVisible)
                 assertTrue(pollUntil { status(a).isNotEmpty() })
                 assertEquals(app.getString(R.string.reader_find_type), status(a))
@@ -302,8 +329,7 @@ class PdfViewerFindTest {
         val doc = fixture("Partial", 5, mapOf(0 to "invoice total", 3 to "invoice"), pending = true)
         ActivityScenario.launch<PdfViewerActivity>(PdfViewerActivity.intent(app, doc.id, doc.name)).use { scenario ->
             scenario.onActivity { a ->
-                a.findViewById<androidx.appcompat.widget.Toolbar>(R.id.toolbar).menu
-                    .performIdentifierAction(R.id.action_find, 0)
+                openFind(a)
                 a.findViewById<EditText>(R.id.findInput).setText("platypus")
                 assertTrue(pollUntil { status(a).startsWith("No match") })
                 assertTrue(status(a).contains(app.getString(R.string.v3_reader_find_pending)))
@@ -314,8 +340,7 @@ class PdfViewerFindTest {
         File(File(repo.docsDir, doc.id), "ocr_pending").delete()
         ActivityScenario.launch<PdfViewerActivity>(PdfViewerActivity.intent(app, doc.id, doc.name)).use { scenario ->
             scenario.onActivity { a ->
-                a.findViewById<androidx.appcompat.widget.Toolbar>(R.id.toolbar).menu
-                    .performIdentifierAction(R.id.action_find, 0)
+                openFind(a)
                 a.findViewById<EditText>(R.id.findInput).setText("invoice")
                 assertTrue(pollUntil { status(a).startsWith("Match 1 of 2") })
                 assertTrue(status(a).contains(app.getString(R.string.v3_reader_find_partial, 2, 5)))
@@ -328,8 +353,7 @@ class PdfViewerFindTest {
         val doc = fixture("Unread", 2, ocr = null)
         ActivityScenario.launch<PdfViewerActivity>(PdfViewerActivity.intent(app, doc.id, doc.name)).use { scenario ->
             scenario.onActivity { a ->
-                a.findViewById<androidx.appcompat.widget.Toolbar>(R.id.toolbar).menu
-                    .performIdentifierAction(R.id.action_find, 0)
+                openFind(a)
                 assertTrue(pollUntil { status(a) == app.getString(R.string.v3_reader_find_no_text) })
             }
         }
@@ -337,8 +361,7 @@ class PdfViewerFindTest {
         openedPages = 3
         ActivityScenario.launch<PdfViewerActivity>(PdfViewerActivity.fileIntent(app, external.path, "Outside")).use { scenario ->
             scenario.onActivity { a ->
-                a.findViewById<androidx.appcompat.widget.Toolbar>(R.id.toolbar).menu
-                    .performIdentifierAction(R.id.action_find, 0)
+                openFind(a)
                 assertEquals(app.getString(R.string.v3_reader_find_external), status(a))
                 assertFalse(a.findViewById<EditText>(R.id.findInput).isEnabled)
                 assertFalse(a.findViewById<View>(R.id.findNav).isVisible)
@@ -351,8 +374,7 @@ class PdfViewerFindTest {
         val doc = fixture("Edited", 3, text(3, mapOf(1 to "Recieved")))
         ActivityScenario.launch<PdfViewerActivity>(PdfViewerActivity.intent(app, doc.id, doc.name)).use { scenario ->
             scenario.onActivity { a ->
-                a.findViewById<androidx.appcompat.widget.Toolbar>(R.id.toolbar).menu
-                    .performIdentifierAction(R.id.action_find, 0)
+                openFind(a)
                 a.findViewById<EditText>(R.id.findInput).setText("received")
                 assertTrue(pollUntil { status(a).startsWith("No match") })
                 repo.updateOcrPage(doc.id, "page_002.jpg", "Received in full")
@@ -367,13 +389,13 @@ class PdfViewerFindTest {
         val doc = fixture("Ordinary", 4, text(4, mapOf(3 to "heron")))
         ActivityScenario.launch<PdfViewerActivity>(PdfViewerActivity.intent(app, doc.id, doc.name)).use { scenario ->
             scenario.onActivity { a ->
-                a.findViewById<androidx.appcompat.widget.Toolbar>(R.id.toolbar).menu
-                    .performIdentifierAction(R.id.action_find, 0)
+                openFind(a)
                 a.findViewById<EditText>(R.id.findInput).setText("heron")
                 assertTrue(pollUntil { status(a) == "Match 1 of 1 · Page 4" })
             }
             scenario.recreate()
             scenario.onActivity { a ->
+                waitLoaded(a)
                 assertTrue(a.findViewById<View>(R.id.findPanel).isVisible)
                 assertEquals("heron", a.findViewById<EditText>(R.id.findInput).text.toString())
                 assertTrue(pollUntil { status(a) == "Match 1 of 1 · Page 4" })
@@ -385,6 +407,7 @@ class PdfViewerFindTest {
             scenario.onActivity { a -> assertTrue(pollUntil { status(a) == "Match 1 of 1 · Page 2" }) }
             scenario.recreate()
             scenario.onActivity { a ->
+                waitLoaded(a)
                 assertEquals("", a.findViewById<EditText>(R.id.findInput).text.toString())
             }
         }
@@ -395,8 +418,7 @@ class PdfViewerFindTest {
         val doc = fixture("Backable", 2, text(2, mapOf(0 to "egret")))
         ActivityScenario.launch<PdfViewerActivity>(PdfViewerActivity.intent(app, doc.id, doc.name)).use { scenario ->
             scenario.onActivity { a ->
-                a.findViewById<androidx.appcompat.widget.Toolbar>(R.id.toolbar).menu
-                    .performIdentifierAction(R.id.action_find, 0)
+                openFind(a)
                 a.findViewById<EditText>(R.id.findInput).setText("egret")
                 assertTrue(pollUntil { status(a).startsWith("Match 1") })
                 layout(pager(a), 1080, 1600)

@@ -1,0 +1,21 @@
+# Robolectric android-all-instrumented jars the gate pins, keyed by the API level a test asks for
+# with @Config(sdk = ...). Robolectric fetches these at TEST RUNTIME through its own resolver, not
+# through Gradle, so they must be prefetched and served offline (robolectric.offline=true).
+#
+# Format: <api><TAB><artifact version>   (org.robolectric:android-all-instrumented:<version>)
+# tools/ci/robolectric_sdks.py --check fails when app/src/test uses an API that is not listed here,
+# and tools/ci/prefetch_robolectric.sh downloads exactly this list.
+#
+# API 24 and 26 were missing until they failed 8 tests with a Maven 429 (deflake4, run 46201954968).
+24	7.0.0_r1-robolectric-r1-i7
+26	8.0.0_r4-robolectric-r1-i7
+27	8.1.0-robolectric-4611349-i7
+28	9-robolectric-4913185-2-i7
+# 32 is not named by an explicit @Config today; it stays pinned because classes without their own
+# @Config resolve Robolectric's default SDK, and an offline miss there is a hard test failure.
+32	12.1-robolectric-8229987-i7
+# 34 is used by the W7b-1/W7b-7/W7b-3 lanes (@Config(sdk = [24, 34])); without it those shards fail
+# to fetch the jar at test runtime. sha512 (Google mirror and repo1 agree):
+# 7cdc0b1306e7865f1acd25a363073149654caee5b8e278c5ae37ff4724185724eff39f0b0111800b521e640bb28698d9d2e655134a801569a0f07470e7b5f455
+34	14-robolectric-10818077-i7
+35	15-robolectric-12650502-i7

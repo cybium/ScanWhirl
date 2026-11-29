@@ -88,6 +88,9 @@ def referenced_paths():
     req.add("tools/ci/shard-map.txt")
     req.add("tools/ci/gate_verdict.py")
     req.add("tools/ci/resolve_retry.py")
+    # called by tools/ci/prefetch_robolectric.sh (the pinned table it reads is data, not a script)
+    req.add("tools/ci/robolectric_sdks.py")
+    req.add("tools/ci/robolectric-sdks.txt")
     return sorted(r for r in req if r.startswith("tools/"))
 
 
