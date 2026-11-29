@@ -235,13 +235,13 @@ class DocumentViewerReaderUiTest {
                     val item = row.getChildAt(index)
                     assertEquals("item $rowIndex/$index is weighted equally", 1f, weight(item), 0f)
                     assertEquals(
-                        "item $rowIndex/$index keeps the 56 dp DockItem minimum",
-                        dp(56f),
+                        "item $rowIndex/$index keeps the 64 dp C2 cell minimum",
+                        dp(64f),
                         (item as TextView).minimumHeight
                     )
                     assertTrue(
-                        "item $rowIndex/$index is at least 56 dp tall, was ${item.height}px",
-                        item.height >= dp(56f)
+                        "item $rowIndex/$index is at least 64 dp tall, was ${item.height}px",
+                        item.height >= dp(64f)
                     )
                 }
             }
