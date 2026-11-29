@@ -319,23 +319,9 @@ object DocumentActionsSheet {
             id = R.id.rowMoreRename,
             onRun = { dismissThen(Action.RENAME) { rename(activity, repo, doc, onChange) } }
         ))
-        rows.addView(row(
-            activity = activity,
-            icon = R.drawable.ic_sym_folder_open,
-            label = activity.getString(R.string.v3_set_category),
-            key = "move",
-            id = R.id.rowMoreMove,
-            onRun = {
-                dismissThen(Action.MOVE) {
-                    CategoryPickerSheet.show(activity, doc.category) { category ->
-                        activity.lifecycleScope.launch {
-                            withContext(Dispatchers.IO) { repo.setCategory(doc.id, category) }
-                            onChange()
-                        }
-                    }
-                }
-            }
-        ))
+        // V111 (lead decision): folders are the one visible organisation system. The old
+        // "Set category" row is gone — categories are legacy data, shown read-only in the
+        // Library's folder chooser only when a document actually carries one.
         rows.addView(row(
             activity = activity,
             icon = R.drawable.ic_sym_content_copy,

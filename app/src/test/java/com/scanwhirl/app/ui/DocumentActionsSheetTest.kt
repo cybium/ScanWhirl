@@ -137,7 +137,6 @@ class DocumentActionsSheetTest {
     private fun rowIds(): Map<String, Int> = mapOf(
         "compress" to R.id.rowMoreCompress,
         "rename" to R.id.rowMoreRename,
-        "move" to R.id.rowMoreMove,
         "duplicate" to R.id.rowMoreDuplicate,
         "lock" to R.id.rowMoreLock,
         "vault" to R.id.rowMoreVault,

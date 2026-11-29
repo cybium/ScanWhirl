@@ -160,8 +160,10 @@ class LibraryScreen(
     // v2 UI: 03_tools_hub — folders, tags and selection mode.
     /** Council §7: folder rows live in the shared folder/category chooser sheet. */
     private lateinit var folderRow: LinearLayout
-    /** Council §7: category rows live in the same shared chooser sheet. */
+    /** Council §7: category rows live in the same shared chooser sheet (legacy data only). */
     private lateinit var categoryRow: LinearLayout
+    /** V111: the legacy-category caption, hidden entirely for a user with no category data. */
+    private var categoryHeading: View? = null
     private lateinit var selectionBar: LinearLayout
     private lateinit var selectionCount: TextView
     /** T32: the scroll hook that keeps the selection bar pinned in the viewport. */
@@ -1036,9 +1038,11 @@ class LibraryScreen(
             )
         }
 
-        // V111: say plainly that categories are a second, separate way to organise, so
-        // "All folders", "Manage folders" and "Set category" do not read as one system.
-        list.addView(sheetHeading(context.getString(R.string.rs_categories_separate)))
+        // V111 (lead decision): folders are the ONE visible organisation system. Categories are
+        // legacy data: the filter chips appear only when a document actually carries one, and
+        // nothing here (or in the document actions sheet) can create or change a category.
+        categoryHeading = sheetHeading(context.getString(R.string.rs_categories_legacy))
+        list.addView(categoryHeading)
         categoryRow = LinearLayout(context).apply {
             id = R.id.swChipRow
             orientation = VERTICAL
@@ -2362,6 +2366,10 @@ class LibraryScreen(
         if (!::categoryRow.isInitialized) return
         categoryRow.removeAllViews()
         val counts = docs.groupingBy { it.category }.eachCount()
+        val legacy = CategoryRules.ALL.filter { (counts[it] ?: 0) > 0 }
+        // V111: a new user sees folders only. The legacy chips are read-only filters.
+        categoryHeading?.isVisible = legacy.isNotEmpty()
+        if (legacy.isEmpty()) return
         categoryRow.addView(
             sheetChoice(context.getString(R.string.home_filter_all_documents), category == null) {
                 chooserSheet?.dismiss()
@@ -2370,9 +2378,8 @@ class LibraryScreen(
                 renderDocs()
             }
         )
-        for (cat in CategoryRules.ALL) {
+        for (cat in legacy) {
             val count = counts[cat] ?: 0
-            if (count == 0) continue
             val label = context.getString(
                 R.string.home_chip_category, CategoryLabels.display(context, cat), count
             )
