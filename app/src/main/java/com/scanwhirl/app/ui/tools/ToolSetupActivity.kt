@@ -39,6 +39,7 @@ import com.scanwhirl.app.ui.DocumentActionDispatcher
 import com.scanwhirl.app.ui.DocumentViewerActivity
 import com.scanwhirl.app.ui.MergePdfActivity
 import com.scanwhirl.app.ui.applySystemBarsPadding
+import com.scanwhirl.app.ui.kit.SwPrimaryBar
 import com.scanwhirl.app.ui.kit.SwSegmentedControl
 import com.scanwhirl.app.ui.kit.SwSheet
 import com.scanwhirl.app.ui.kit.SwStyle
@@ -293,8 +294,9 @@ class ToolSetupActivity : BaseActivity() {
 
     private fun buildRoot(): View {
         val root = FrameLayout(this)
-        // The source list can be longer than the screen: keep its scrollbar visible instead of
-        // letting it fade out, so a long library is obviously scrollable (owner screenshot).
+        // C1: the commit bar is a sibling BELOW the scroll viewport, never an overlay.
+        // The viewport ends where the bar begins, so no row can sit underneath it.
+        val content = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         val scroll = ScrollView(this).apply {
             id = R.id.toolSetupScroll
             isFillViewport = true
@@ -307,58 +309,55 @@ class ToolSetupActivity : BaseActivity() {
             val pad = SwStyle.dp(this@ToolSetupActivity, 18f)
             setPadding(pad, SwStyle.dp(this@ToolSetupActivity, 10f), pad, 0)
         }
-        // Clearance is a real, scrollable child rather than bottom padding: Android does not
-        // always count a LinearLayout's bottom padding in a fillViewport ScrollView's scroll
-        // range, which is how the Split range field ended up under Continue on the phone.
         bottomSpacer = View(this).apply { tag = BOTTOM_SPACER_TAG }
         scroll.addView(column)
-        root.addView(scroll, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        content.addView(scroll, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, 0
+        ).apply { weight = 1f })
 
-        // Pinned action bar: Continue / the tool's action never scrolls away with the list.
-        val bar = LinearLayout(this).apply {
+        // The error/retry rows stay above the one commit; the commit itself is the kit's
+        // C1 SwPrimaryBar (56 dp, one filled action, own layout space).
+        val barHost = LinearLayout(this).apply {
             id = R.id.toolSetupBar
             orientation = LinearLayout.VERTICAL
-            val side = SwStyle.dp(this@ToolSetupActivity, 18f)
-            setPadding(side, SwStyle.dp(this@ToolSetupActivity, 10f), side, SwStyle.dp(this@ToolSetupActivity, 12f))
             setBackgroundColor(SwStyle.color(this@ToolSetupActivity, R.color.tok_surface))
-            addView(View(this@ToolSetupActivity).apply {
-                setBackgroundColor(SwStyle.color(this@ToolSetupActivity, R.color.sw_cyan_hair))
-            }, LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, SwStyle.dp(this@ToolSetupActivity, 1f)
-            ).apply { bottomMargin = SwStyle.dp(this@ToolSetupActivity, 10f) })
+            val side = SwStyle.dp(this@ToolSetupActivity, 16f)
+            setPadding(side, SwStyle.dp(this@ToolSetupActivity, 8f), side, 0)
         }
         errorView = SwStyle.text(this, 13f, SwStyle.color(this, R.color.laser_danger)).apply {
             id = R.id.toolSetupError
             isVisible = false
         }
-        bar.addView(errorView, LinearLayout.LayoutParams(
+        barHost.addView(errorView, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
         ).apply { bottomMargin = SwStyle.dp(this@ToolSetupActivity, 8f) })
-        val runLabel = if (tool.id == "compress") getString(R.string.tool_compress) else getString(R.string.tools_setup_run)
-        runButton = actionButton(runLabel, primary = true).apply {
-            id = R.id.toolSetupRun
-            setOnClickListener { run() }
-        }
-        bar.addView(runButton, LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, SwStyle.dp(this@ToolSetupActivity, 56f)
-        ))
-        // J2: Retry appears only after a failure, next to the error, so the exact inputs the
-        // person typed stay on screen and one tap repeats the same run.
         compressRetry = actionButton(getString(R.string.ux130_l3_compress_retry), primary = true).apply {
             tag = COMPRESS_RETRY_TAG
             isVisible = false
             minimumHeight = SwStyle.dp(this@ToolSetupActivity, 48f)
             setOnClickListener { run() }
         }
-        bar.addView(compressRetry, LinearLayout.LayoutParams(
+        barHost.addView(compressRetry, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, SwStyle.dp(this@ToolSetupActivity, 48f)
-        ).apply { topMargin = SwStyle.dp(this@ToolSetupActivity, 6f) })
-        root.addView(bar, FrameLayout.LayoutParams(
+        ).apply { bottomMargin = SwStyle.dp(this@ToolSetupActivity, 8f) })
+
+        val runLabel = if (tool.id == "compress") getString(R.string.tool_compress)
+            else getString(R.string.tools_setup_run)
+        val primaryBar = SwPrimaryBar(this).apply {
+            setPrimary(runLabel) { run() }
+            primaryButton.id = R.id.toolSetupRun
+        }
+        runButton = primaryBar.primaryButton
+        barHost.addView(primaryBar, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-        ).apply { gravity = Gravity.BOTTOM })
-        // The spacer follows the real bar height (it grows while an error line is shown), so the
-        // last input can always be scrolled clear of Continue at 100% font, 360 and 411 dp.
-        bar.addOnLayoutChangeListener { v, _, _, _, _, _, _, _, _ ->
+        ))
+        content.addView(barHost, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ))
+        root.addView(content, FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
+        ))
+        barHost.addOnLayoutChangeListener { v, _, _, _, _, _, _, _, _ ->
             val h = v.height
             if (h > 0 && pinnedBarHeight != h) {
                 pinnedBarHeight = h
@@ -367,7 +366,9 @@ class ToolSetupActivity : BaseActivity() {
         }
 
         progressOverlay = buildProgress()
-        root.addView(progressOverlay, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        root.addView(progressOverlay, FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
+        ))
         root.applySystemBarsPadding()
         return root
     }
