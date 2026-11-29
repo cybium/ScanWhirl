@@ -502,6 +502,103 @@ class VaultStoreTest {
     }
 
     @Test
+    fun `move-in kill matrix keeps at least one copy and retries every stage`() {
+        val steps = listOf(
+            "vault:add:marker",
+            "vault:published",
+            "vault:add:source_moved",
+            "vault:trashed",
+            "vault:add:purged"
+        )
+        var current = store()
+        current.setupConfirmed("246810")
+        steps.forEach { step ->
+            val id = DocFixtures.saved(repo, app, pages = 1, name = "Fictional move-in $step")
+            Faults.dieAtOp(step)
+            try {
+                assertThrows(SimulatedProcessDeath::class.java) { current.addDocument(id) }
+            } finally {
+                Faults.resetAll()
+            }
+            VaultSession.close()
+            val freshRepo = ScanRepository(app)
+            val fresh = VaultStore(
+                app, freshRepo, FakeVaultKeys(), VaultPasscodeGate(clock = { now }), 2_000
+            )
+            assertTrue("unlock/recover after $step", fresh.unlockWithPasscode("246810").ok)
+            assertTrue(
+                "at least one copy survives $step",
+                fresh.hasEntry(id) || freshRepo.getDocument(id) != null
+            )
+            if (!fresh.hasEntry(id)) {
+                fresh.addDocument(id)
+            }
+            assertTrue("the entry exists after retry at $step", fresh.hasEntry(id))
+            fresh.openDocument(id)
+            assertEquals(
+                "no duplicate entry at $step",
+                1,
+                fresh.listEntries().count { it.id == id }
+            )
+            current = fresh
+        }
+    }
+
+    @Test
+    fun `a stale removal receipt never deletes an entry restored under the same id`() {
+        val id = DocFixtures.saved(repo, app, pages = 1, name = "Fictional removal receipt")
+        val vault = store()
+        val setup = vault.setupConfirmed("246810")
+        val backup = File(app.cacheDir, "removal-receipt-${System.nanoTime()}.swvault")
+        ScanRepository.vaultPendingDelete = { false }
+        try {
+            vault.addDocument(id)
+            vault.exportBackup(backup)
+            vault.removeFromVault(id)
+        } finally {
+            ScanRepository.resetTestSeams()
+        }
+        assertFalse("the old entry is gone", vault.hasEntry(id))
+        assertTrue("the stale receipt survived", File(app.filesDir, "vault2/.removing-$id").isFile)
+
+        vault.importBackup(backup, setup.recoveryCode)
+        assertTrue("the restored entry has the same id", vault.hasEntry(id))
+        vault.recover()
+        assertTrue("the stale receipt must not delete the new entry", vault.hasEntry(id))
+        vault.openDocument(id)
+        assertFalse(
+            "the stale receipt is discarded, not acted on",
+            File(app.filesDir, "vault2/.removing-$id").exists()
+        )
+        backup.delete()
+    }
+
+    @Test
+    fun `a pending plaintext folder with a different revision is never purged`() {
+        val id = DocFixtures.saved(repo, app, pages = 1, name = "Fictional pending revision")
+        val vault = store()
+        vault.setupConfirmed("246810")
+        ScanRepository.vaultPendingDelete = { false }
+        try {
+            vault.addDocument(id)
+        } finally {
+            ScanRepository.resetTestSeams()
+        }
+        val pending = File(repo.vaultPendingPurgeDir, id)
+        assertTrue("the fixture waits in the private purge area", pending.isDirectory)
+        val page = pending.listFiles()!!.first { it.name.startsWith("page_") }
+        val changed = page.readBytes()
+        changed[changed.size / 2] = (changed[changed.size / 2].toInt() xor 0x33).toByte()
+        page.writeBytes(changed)
+        val before = snapshot(pending)
+
+        vault.lock()
+        assertTrue(vault.unlockWithPasscode("246810").ok)
+        assertEquals("the different pending revision is kept", before, snapshot(pending))
+        assertTrue("the authenticated entry is still there", vault.hasEntry(id))
+    }
+
+    @Test
     fun `unmarked vault entries never delete matching library or trash documents`() {
         val libraryId = DocFixtures.saved(repo, app, pages = 1, name = "Fictional library collision")
         val trashId = DocFixtures.saved(repo, app, pages = 1, name = "Fictional trash collision")

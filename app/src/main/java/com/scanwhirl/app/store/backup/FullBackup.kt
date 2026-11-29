@@ -791,13 +791,15 @@ class FullBackup(
                 // locked source, provider refusal), skip this item and report it; NEVER copy into
                 // the live Library, where a kill could leave a partial document that blocks retry.
                 OpFaults.at("fullbackup:raster_before_publish")
-                try {
+                val renamed = try {
                     dir.renameTo(target)
                 } catch (_: SecurityException) {
                     false
                 } catch (_: Exception) {
                     false
                 }
+                if (renamed) OpFaults.at("fullbackup:raster_after_publish")
+                renamed
             }
             if (placed) {
                 c.documents++

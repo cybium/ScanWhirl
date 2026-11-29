@@ -1876,22 +1876,35 @@ class VaultActivity : BaseActivity() {
                     // These are this app's own decrypted cache files; the save path reads one
                     // page at a time through the resolver, so no page-byte list is held in memory.
                     val uris = opened!!.pageFiles.map { Uri.fromFile(it) }
-                    created = repo.saveScan(uris, null, suggestedName = entry.name)
+                    // A stable journal makes a retry after a kill replay the same target instead
+                    // of creating a second Library document.
+                    val reviewDir = store.rasterMoveReviewDir(entry.id)
+                    if (!reviewDir.mkdirs() && !reviewDir.isDirectory) {
+                        throw IOException("Could not prepare the move-out")
+                    }
+                    created = repo.saveScan(uris, null, suggestedName = entry.name, reviewDir = reviewDir)
                     val doc = created!!
                     val verified = !failVerifyForTest && doc.name.isNotBlank() &&
                         doc.pageCount == expected && doc.pageFiles.size == expected &&
                         doc.pageFiles.all { decodablePage(it) }
                     if (!verified) throw IllegalStateException("Library copy did not verify")
+                    store.recordRasterMove(entry.id, doc.id, expected)
+                    com.scanwhirl.app.store.OpFaults.at("vault:moveback:published")
                     try {
                         failRemoveForTest?.let { throw it }
                         store.removeFromVault(entry.id)
+                        store.clearRasterMove(entry.id)
+                        com.scanwhirl.app.store.OpFaults.at("vault:moveback:removed")
                     } catch (t: Throwable) {
                         // Keep BOTH copies and say so; never claim the Vault is unchanged here.
+                        // The receipt and review journal stay for the startup/retry path.
                         removeFailed = true
                     }
                 }
             } catch (t: Throwable) {
                 if (t is kotlinx.coroutines.CancellationException) throw t
+                // A simulated process kill runs no cleanup: the receipt/journal must survive.
+                if (t is com.scanwhirl.app.store.SimulatedProcessDeath) throw t
                 failed = true
             } finally {
                 opened?.dir?.deleteRecursively()
@@ -1904,7 +1917,10 @@ class VaultActivity : BaseActivity() {
                     // allowed removal route, never a direct purge.
                     runCatching { repo.moveToTrash(created!!.id) }
                     cleanupFailed = repo.getDocument(created!!.id) != null
+                    if (!cleanupFailed) store.clearRasterMove(entry.id)
                 }
+            } else if (failed) {
+                withContext(ioWork) { store.clearRasterMove(entry.id) }
             }
             render()
             val body = when {

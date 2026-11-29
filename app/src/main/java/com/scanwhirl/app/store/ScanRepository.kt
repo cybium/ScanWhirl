@@ -317,6 +317,8 @@ class ScanRepository(private val context: Context) {
          * nor [trashDir], so no Trash screen or restore path can list them.
          */
         private const val VAULT_PENDING_PURGE_DIR = ".vault_pending_purge"
+    internal const val VAULT_SOURCE_MARKER = ".vault-source"
+    private val PENDING_HASH = Regex("[a-f0-9]{64}")
 
         /** Separates an id from its counter when two Trash entries share an id. */
         private const val TRASH_KEY_SEP = "~"
@@ -1678,7 +1680,15 @@ class ScanRepository(private val context: Context) {
                     } else {
                         Durable.syncDir(docsDir)
                         dest.parentFile?.let { Durable.syncDir(it) }
-                        true
+                        // Bind the private plaintext to the exact revision. Without this marker a
+                        // later purge cannot prove the folder is the one the Vault entry replaced.
+                        runCatching {
+                            Durable.atomicWriteText(
+                                File(dest, VAULT_SOURCE_MARKER),
+                                "v1\n${vaultPendingTreeHash(dest)}\n"
+                            )
+                            Durable.syncDir(dest)
+                        }.isSuccess
                     }
                 }
             }
@@ -1708,18 +1718,38 @@ class ScanRepository(private val context: Context) {
         vaultPendingPurgeDir.listFiles { f -> f.isDirectory }?.map { it.name }.orEmpty()
 
     /**
-     * Purges a private Vault original. Returns true only when every file is gone;
-     * a partial delete leaves the folder in place for the durable-marker retry.
+     * Purges a private Vault original only when its `.vault-source` marker proves it is still the
+     * exact revision that was moved. A missing, unreadable or mismatched marker keeps the folder:
+     * a newer revision may have reused the id, and deleting it would lose the only copy.
      */
     fun purgeVaultPendingOriginal(id: String): Boolean = synchronized(TRASH_LOCK) {
         val dir = File(vaultPendingPurgeDir, id)
         if (!dir.exists()) return@synchronized true
+        val marker = File(dir, VAULT_SOURCE_MARKER)
+        if (!marker.isFile) return@synchronized false
+        val expected = runCatching { marker.readLines().getOrNull(1) }.getOrNull()
+        if (expected == null || !PENDING_HASH.matches(expected)) return@synchronized false
+        if (vaultPendingTreeHash(dir) != expected) return@synchronized false
         val removed = vaultPendingDelete(dir)
         if (removed) {
             Durable.syncDir(vaultPendingPurgeDir)
             dropDerivedCaches(id)
         }
         removed
+    }
+
+    private fun vaultPendingTreeHash(dir: File): String {
+        val text = buildString {
+            dir.walkTopDown()
+                .filter { it.isFile && it.name != VAULT_SOURCE_MARKER }
+                .sortedBy { it.relativeTo(dir).invariantSeparatorsPath }
+                .forEach { file ->
+                    append(file.relativeTo(dir).invariantSeparatorsPath).append('\t')
+                        .append(file.length()).append('\t')
+                        .append(Sha256.of(file)).append('\n')
+                }
+        }
+        return Sha256.of(text.toByteArray(Charsets.UTF_8))
     }
 
     /** Proven exported copies of a trashed document (see [provenExportsOf]). */

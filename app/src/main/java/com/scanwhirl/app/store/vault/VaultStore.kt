@@ -63,6 +63,8 @@ class VaultStore(
         private const val RESTORE_PREFIX = ".restore-"
         private const val ADDING_PREFIX = ".adding-"
         private const val REMOVING_PREFIX = ".removing-"
+        private const val REMOVING_ENTRY_PREFIX = ".removing-entry-"
+        private const val MOVING_RASTER_PREFIX = ".moving-raster-"
         private const val MANIFEST_VERSION = "v1"
         // VaultBackup allows 10,000 files per entry, one of which is the manifest.
         internal const val MAX_ENTRY_RECORDS = 9_999
@@ -537,6 +539,7 @@ class VaultStore(
             }
             Durable.atomicWriteText(File(vaultDir, "$ADDING_PREFIX$docId"), pending)
             Durable.syncDir(vaultDir)
+            OpFaults.at("vault:add:marker")
             if (!staging.renameTo(target)) throw IOException("Could not add this document to the Vault")
             published = true
             Durable.syncDir(vaultDir)
@@ -554,11 +557,13 @@ class VaultStore(
             ) {
                 return@synchronized AddResult(manifest.toEntry(), false)
             }
+            OpFaults.at("vault:add:source_moved")
             // Fault name kept so existing process-death recovery tests still
             // exercise the window between the move and the purge.
             OpFaults.at("vault:trashed")
             val purgeComplete = repo.purgeVaultPendingOriginal(docId)
             if (purgeComplete) clearCompletedAdd(docId)
+            OpFaults.at("vault:add:purged")
             AddResult(manifest.toEntry(), purgeComplete)
         } catch (e: Exception) {
             if (!published) {
@@ -621,18 +626,33 @@ class VaultStore(
     fun removeFromVault(id: String) = synchronized(LOCK) {
         requireKey()
         requireCompleted()
-        // A user-authorized removal that cannot finish its purge keeps a durable receipt, so a
-        // partial delete is retried on the next start instead of stranding plaintext.
+        // A user-authorized removal moves the exact entry into a hidden, uniquely named folder
+        // first. The receipt names that folder, so a later restore of the same id can never be
+        // the thing recovery deletes.
+        val entry = entryDir(id)
+        val hidden = File(vaultDir, "$REMOVING_ENTRY_PREFIX$id-${UUID.randomUUID().toString().take(12)}")
         val receipt = File(vaultDir, "$REMOVING_PREFIX$id")
-        Durable.atomicWriteText(receipt, "v1\n$id\n")
+        Durable.atomicWriteText(receipt, "v2\n$id\n${hidden.name}\n")
         Durable.syncDir(vaultDir)
-        entryDir(id).deleteRecursively()
+        OpFaults.at("vault:remove:receipt")
+        if (entry.exists() && !entry.renameTo(hidden)) {
+            receipt.delete()
+            Durable.syncDir(vaultDir)
+            throw IOException("Could not remove the Vault entry")
+        }
+        Durable.syncDir(vaultDir)
+        OpFaults.at("vault:remove:hidden")
         File(openDir, id).deleteRecursively()
+        val hiddenGone = !hidden.exists() || hidden.deleteRecursively()
+        OpFaults.at("vault:remove:hidden_deleted")
         val purged = repo.purgeVaultPendingOriginal(id)
-        if (purged) {
+        OpFaults.at("vault:remove:purged")
+        if (hiddenGone && purged) {
             File(vaultDir, "$ADDING_PREFIX$id").delete()
             receipt.delete()
             Durable.syncDir(vaultDir)
+        } else if (!hiddenGone) {
+            throw IOException("Could not remove the Vault entry")
         }
     }
 
@@ -803,13 +823,23 @@ class VaultStore(
         // one pending-purge path that does not need the encrypted entry (it is intentionally
         // gone); a partial delete or a kill after the entry removal finishes here.
         vaultDir.listFiles { f -> f.isFile && f.name.startsWith(REMOVING_PREFIX) }?.forEach { receipt ->
+            val lines = runCatching { receipt.readLines() }.getOrNull().orEmpty()
             val id = receipt.name.removePrefix(REMOVING_PREFIX)
-            if (!isSafeEntryId(id)) {
+            if (lines.size != 3 || lines[0] != "v2" || lines[1] != id || !isSafeEntryId(id)) {
+                // A legacy/unbound receipt is never deletion authority.
                 receipt.delete()
                 return@forEach
             }
-            val entry = File(vaultDir, id)
-            if (entry.exists() && !entry.deleteRecursively()) return@forEach
+            val hiddenName = lines[2]
+            if (!hiddenName.startsWith(REMOVING_ENTRY_PREFIX) ||
+                hiddenName.none { it == '/' || it == '\\' }
+            ) {
+                receipt.delete()
+                return@forEach
+            }
+            val hidden = File(vaultDir, hiddenName)
+            // Never touch `vaultDir/<id>` here: it may be a NEW entry restored after the removal.
+            if (hidden.exists() && !hidden.deleteRecursively()) return@forEach
             File(openDir, id).deleteRecursively()
             if (repo.purgeVaultPendingOriginal(id)) {
                 File(vaultDir, "$ADDING_PREFIX$id").delete()
@@ -837,6 +867,7 @@ class VaultStore(
                 val manifest = readManifest(entry, key)
                 if (manifest.id != id) return@forEach
                 verifyEntry(entry, manifest, key, adopting = true)
+                OpFaults.at("vault:recover:verified")
                 // SEC1 1.3.0: an original still in the Library goes straight to the private
                 // purge area, never into the ordinary Trash. The move is a CAS on the exact
                 // file set/digests the entry was built from.
@@ -847,6 +878,7 @@ class VaultStore(
                         id, manifest.files.associate { it.rel to (it.size to it.sha) }
                     )
                     if (!moved) return@forEach
+                    OpFaults.at("vault:recover:source_moved")
                 }
                 // Delete only a Trash copy that is byte-identical to the verified entry. A
                 // newer/different version in Trash is data and is never removed by recovery.
@@ -859,8 +891,25 @@ class VaultStore(
                 // Only a completed purge clears the durable marker; a partial delete
                 // leaves it for the next open to retry.
                 if (repo.purgeVaultPendingOriginal(id)) clearCompletedAdd(id)
+                OpFaults.at("vault:recover:purged")
             } catch (_: Exception) {
                 // Keep the local marker so an interrupted purge can be retried.
+            }
+        }
+
+        // Finish an interrupted raster move-back. The receipt names the published Library id;
+        // the Vault entry is removed only while that document still matches.
+        vaultDir.listFiles { f -> f.isFile && f.name.startsWith(MOVING_RASTER_PREFIX) }?.forEach { receipt ->
+            val move = readRasterMoveMarker(receipt)
+            val target = move?.let { repo.getDocument(it.newId) }
+            if (move == null) {
+                receipt.delete()
+            } else if (target != null && target.pageCount == move.pageCount) {
+                runCatching { removeFromVault(move.oldId) }
+                receipt.delete()
+                rasterReviewDir(move.oldId).deleteRecursively()
+            } else if (!File(repo.docsDir, move.oldId).isDirectory || target != null) {
+                receipt.delete()
             }
         }
 
@@ -868,6 +917,43 @@ class VaultStore(
         // startup can finish cleanup after the marker loop.
         sweepPendingPurges()
     }
+
+    /** The UI writes this durable receipt after a raster move-back copy is verified. */
+    internal fun recordRasterMove(oldId: String, newId: String, pageCount: Int) {
+        synchronized(LOCK) {
+            Durable.atomicWriteText(
+                File(vaultDir, "$MOVING_RASTER_PREFIX$oldId"),
+                "v1\n$oldId\n$newId\n$pageCount\n"
+            )
+            Durable.syncDir(vaultDir)
+        }
+    }
+
+    internal fun clearRasterMove(oldId: String) {
+        synchronized(LOCK) {
+            File(vaultDir, "$MOVING_RASTER_PREFIX$oldId").delete()
+            Durable.syncDir(vaultDir)
+            rasterReviewDir(oldId).deleteRecursively()
+        }
+    }
+
+    internal fun rasterMoveReviewDir(oldId: String): File = rasterReviewDir(oldId)
+
+    private data class RasterMoveMarker(val oldId: String, val newId: String, val pageCount: Int)
+
+    private fun readRasterMoveMarker(marker: File): RasterMoveMarker? = runCatching {
+        if (!marker.isFile || marker.length() !in 1..512L) return@runCatching null
+        val lines = marker.readLines()
+        if (lines.size != 4 || lines[0] != "v1") return@runCatching null
+        val oldId = lines[1]
+        val newId = lines[2]
+        val pages = lines[3].toIntOrNull()?.takeIf { it > 0 } ?: return@runCatching null
+        if (!isSafeEntryId(oldId) || !isSafeEntryId(newId)) return@runCatching null
+        RasterMoveMarker(oldId, newId, pages)
+    }.getOrNull()
+
+    private fun rasterReviewDir(oldId: String): File =
+        File(File(context.cacheDir, "vault_move_review"), oldId)
 
     /**
      * SEC2 N1/R3: pending plaintext is locally owned. Removing an encrypted
@@ -936,13 +1022,8 @@ class VaultStore(
         VaultSession.close()
         // SEC2 R3 LOW: removing the whole Vault identity must not strand the
         // private pending-purge plaintext from an earlier interrupted add.
-        var allPendingPurged = true
-        repo.vaultPendingPurgeIds().forEach { id ->
-            if (!runCatching { repo.purgeVaultPendingOriginal(id) }.getOrDefault(false)) {
-                allPendingPurged = false
-            }
-        }
-        if (allPendingPurged) repo.vaultPendingPurgeDir.deleteRecursively()
+        // An explicit "remove all" is user authority; it does not need per-folder proof.
+        repo.vaultPendingPurgeDir.deleteRecursively()
         vaultDir.deleteRecursively()
         openDir.deleteRecursively()
         File(context.cacheDir, "vault_verify").deleteRecursively()

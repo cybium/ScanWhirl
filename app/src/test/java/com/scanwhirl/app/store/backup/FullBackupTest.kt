@@ -620,26 +620,33 @@ class FullBackupTest {
     }
 
     @Test
-    fun `a kill before the restore rename leaves no live partial and retry restores`() {
-        doc("raster_restore_kill", "Fictional restore")
-        backup.write(out, password, FullBackup.Wrap.PASSWORD)
-        File(docsDir, "raster_restore_kill").deleteRecursively()
+    fun `restore kill matrix publishes only complete documents and retries every stage`() {
+        val id = "raster_restore_kill"
+        listOf("fullbackup:raster_before_publish", "fullbackup:raster_after_publish").forEach { step ->
+            File(docsDir, id).deleteRecursively()
+            doc(id, "Fictional restore")
+            backup.write(out, password, FullBackup.Wrap.PASSWORD)
+            File(docsDir, id).deleteRecursively()
 
-        OpFaults.hook = {
-            if (it == "fullbackup:raster_before_publish") throw SimulatedProcessDeath(it)
-        }
-        try {
-            assertThrows(SimulatedProcessDeath::class.java) { backup.restore(out, password) }
-        } finally {
-            OpFaults.reset()
-        }
-        assertFalse(
-            "a kill must not leave a partial document in the live Library",
-            File(docsDir, "raster_restore_kill").exists()
-        )
+            OpFaults.hook = { if (it == step) throw SimulatedProcessDeath(it) }
+            try {
+                assertThrows(SimulatedProcessDeath::class.java) { backup.restore(out, password) }
+            } finally {
+                OpFaults.reset()
+            }
+            assertTrue(
+                "a kill at $step leaves either nothing or only a complete document",
+                !File(docsDir, id).exists() || File(docsDir, id, "scan.pdf").isFile
+            )
 
-        val report = backup.restore(out, password)
-        assertEquals("the retry restores the whole document", 1, report.documents)
-        assertTrue(File(docsDir, "raster_restore_kill/scan.pdf").isFile)
+            val report = backup.restore(out, password)
+            assertTrue("the retry has the complete document at $step", File(docsDir, id, "scan.pdf").isFile)
+            assertTrue("the retry reports success or already-here at $step", report.documents + report.docsAlreadyHere >= 1)
+            assertEquals(
+                "no duplicate document at $step",
+                1,
+                docsDir.listFiles().orEmpty().count { it.name == id }
+            )
+        }
     }
 }
