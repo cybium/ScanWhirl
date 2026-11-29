@@ -809,8 +809,13 @@ class FullBackup(
             }
         }
 
-        // Digital authorities remain isolated even on restore with import disabled.
-        staging.resolve(DigitalStorage.LIVE).listFiles().orEmpty().sortedBy { it.name }.forEach { input ->
+        val digitalEntries = staging.resolve(DigitalStorage.LIVE).listFiles().orEmpty()
+        val restoreDigital = digital.writesEnabled()
+        if (!restoreDigital && digitalEntries.isNotEmpty()) {
+            c.warnings.add(quantity(R.plurals.backup_restore_digital_skipped, digitalEntries.size))
+        }
+        digitalEntries.sortedBy { it.name }.forEach { input ->
+            if (!restoreDigital) return@forEach
             restoreLimits.checkCancelled()
             val id = input.name
             if (!DigitalStorage.safeId(id)) {

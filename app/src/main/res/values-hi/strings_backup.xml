@@ -80,5 +80,9 @@
         <item quantity="other">%1$d दस्तावेज़ वापस नहीं लाए जा सके।</item>
     </plurals>
     <string name="b1_restore_doc_failed">एक दस्तावेज़ वापस नहीं लाया जा सका।</string>
+    <plurals name="backup_restore_digital_skipped">
+        <item quantity="one">%d डिजिटल PDF वापस नहीं लाई गई। इस संस्करण में डिजिटल PDF वापस लाने की सुविधा नहीं है।</item>
+        <item quantity="other">%d डिजिटल PDF वापस नहीं लाई गईं। इस संस्करण में डिजिटल PDF वापस लाने की सुविधा नहीं है।</item>
+    </plurals>
     <string name="b1_restore_partial">वापस लाना बीच में रुक गया। केवल ऊपर गिनी गई चीज़ें ही वापस लाई गईं।</string>
 </resources>

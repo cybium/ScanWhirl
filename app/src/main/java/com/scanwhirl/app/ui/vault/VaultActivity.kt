@@ -1803,17 +1803,13 @@ class VaultActivity : BaseActivity() {
         sheet.view.applySystemBarsPadding(top = false)
     }
 
-    /**
-     * V2R R1 (phone finding a): removing a Vault entry used to be a one-tap permanent delete.
-     * The library copy was already removed when the file was added, so that lost the document.
-     * Move-back is now the primary safe action; permanent deletion is separate and names the file.
-     */
+    /** Keep permanent deletion behind its own named confirmation, with Cancel as the safe default. */
     private fun showRemovalChoices(entry: VaultStore.Entry) {
         val sheet = SwSheet.builder(this)
             .setTitle(entry.name)
             .setMessage(R.string.v2r_vault_remove_choices_note)
-            .setPrimary(R.string.v2r_vault_move_back) { moveBackToLibrary(entry) }
-            .setSecondary(R.string.sheet_cancel) { }
+            // Do not expose Move back until it can preserve the canonical PDF and corrected OCR.
+            .setPrimary(R.string.sheet_cancel) { }
             .build()
         val delete = SwStyle.text(this, 14f, SwStyle.color(this, R.color.laser_danger), bold = true).apply {
             id = R.id.v2rVaultDeleteRow
