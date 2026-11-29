@@ -690,7 +690,8 @@ class CompressFlow(
                 devicePages = when (decision) {
                     ScanRepository.ImportDecision.All -> (0 until plan.pageCount).toList()
                     is ScanRepository.ImportDecision.Pages -> decision.indices
-                    ScanRepository.ImportDecision.Cancel -> return@launch
+                    ScanRepository.ImportDecision.Cancel,
+                    ScanRepository.ImportDecision.ChooseAnother -> return@launch
                 }
                 val pages = devicePages.orEmpty()
                 val name = withContext(Dispatchers.IO) { FlowUtil.devicePdfName(repo, uri) }
