@@ -23,6 +23,7 @@ HIDDEN = r"^Hidden$|^छिपाया हुआ$"
 ORIGINAL = r"^Original$|^मूल$"
 CHECKED = r"^I checked every page$|^मैंने हर पन्ना जाँच लिया है$"
 ZOOM_IN = r"^Zoom in$|^बड़ा करके देखें$"
+ZOOM_OUT = r"^Zoom out$|^छोटा करके देखें$"
 FIND = r"^Find$|^खोजें$"
 SIGN_TITLE = r"Sign or fill a form|हस्ताक्षर.*फ़ॉर्म|फ़ॉर्म.*हस्ताक्षर"
 HIDE_TITLE = r"Hide private info|निजी जानकारी छिपाएँ"
@@ -216,6 +217,8 @@ def hide(ctx):
     if reach(ctx, ZOOM_IN):
         ctx.capture("journeys", "j34-review-zoomed", ["Hide", "Review", "Zoomed"],
                     state="j34-review-zoomed")
+        # Back to 1x so an empty-page drag scrolls the sheet body instead of panning.
+        reach(ctx, ZOOM_OUT)
     # Capture both modes before scrolling down: the pager only scrolls forward.
     reach(ctx, ORIGINAL, up=False)
     ctx.capture("journeys", "j34-review-original", ["Hide", "Review", "Original"],
