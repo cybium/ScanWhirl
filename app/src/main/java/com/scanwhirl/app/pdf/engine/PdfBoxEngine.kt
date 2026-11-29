@@ -642,6 +642,7 @@ class PdfBoxEngine @JvmOverloads constructor(
      */
     private fun scanTolerantEncryptionDictionaries(raw: ByteArray): Boolean {
         var index = 0
+        var examined = 0
         while (index + 1 < raw.size) {
             val ch = raw[index].toInt() and 0xFF
             when {
@@ -666,6 +667,7 @@ class PdfBoxEngine @JvmOverloads constructor(
                     }
                 }
                 ch == '<'.code && raw[index + 1] == '<'.code.toByte() -> {
+                    if (++examined > MAX_PROBE_DICTIONARIES) return false
                     if (tolerantEncryptionDictionary(raw, index)) return true
                     index += 2
                 }
@@ -956,11 +958,11 @@ class PdfBoxEngine @JvmOverloads constructor(
      * it, and a genuinely unsupported scheme is a typed refusal before PDFBox sees bytes.
      */
     /**
-     * Verified standard-handler fallback for a structurally protected layout the classic
-     * JCA rewriter cannot reproduce (xref streams, object streams, incremental xrefs).
-     * The password is authenticated by PDFBox's JCA standard handler; a wrong password
-     * never reaches the save, and a repaired plain document is refused rather than
-     * classified as unprotected.
+     * Verified standard-handler fallback for a structurally protected layout the app's JCA
+     * rewriter still refuses (for example an encrypted attachment with a per-stream `/Crypt`
+     * filter, or a filter/predictor outside the rewriter). The password is authenticated by
+     * PDFBox's standard handler; a wrong password never reaches the save, and a repaired plain
+     * document is refused rather than classified as unprotected.
      */
     private fun standardDecryptToTemp(source: File, password: String?, started: Long): File? {
         if (containsBytes(source, PUBLIC_KEY_FILTER, started)) {

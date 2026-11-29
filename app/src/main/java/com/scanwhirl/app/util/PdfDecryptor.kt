@@ -413,6 +413,8 @@ object PdfDecryptor {
         var end: Int = 0
         /** Where the section that indexed this object starts; used to bound its copied span. */
         var sectionOffset: Int = 0
+        /** The next live object in the same section, or -1; keeps a span inside its revision. */
+        var sectionNext: Int = -1
         /** The object-stream container for a type-2 entry, or -1 for a top-level object. */
         var inStream: Int = -1
         var indexInStream: Int = -1
@@ -623,10 +625,18 @@ object PdfDecryptor {
             mergedFree = HashSet(free).also { it.addAll(stream.free) }
             xrefObjects = stream.xrefObjects
         }
+        assignSectionNeighbours(entries)
         return XrefSection(
             entries, mergedCompressed, mergedFree, trailer, offset, xrefObjects,
             intValue(trailerMap["Prev"])
         )
+    }
+
+    private fun assignSectionNeighbours(entries: List<Entry>) {
+        val sorted = entries.sortedBy { it.offset }
+        for (i in 0 until sorted.size - 1) {
+            sorted[i].sectionNext = sorted[i + 1].offset
+        }
     }
 
     private fun readXrefStreamSection(raw: ByteArray, offset: Int): XrefSection {
@@ -738,6 +748,7 @@ object PdfDecryptor {
                 }
             }
         }
+        assignSectionNeighbours(entries)
         return XrefSection(
             entries, compressed, free, value, offset, setOf(number), intValue(dict["Prev"])
         )
@@ -909,10 +920,12 @@ object PdfDecryptor {
         }
         val byNumber = sorted.associateBy { it.number }
         for ((i, entry) in sorted.withIndex()) {
-            val next = sorted.getOrNull(i + 1)?.offset ?: raw.size
-            // An incremental section lies after its objects, so it bounds the last one. A
-            // linearized first-page section lies before its objects; the next indexed object is
-            // then the safe bound.
+            val globalNext = sorted.getOrNull(i + 1)?.offset ?: raw.size
+            // Prefer the next object in the same revision: an older object may have been
+            // deleted or updated, so the global next object can sit past unindexed revision
+            // bytes. An incremental section lies after its objects, so it bounds the last one;
+            // a linearized first-page section lies before its objects and uses the next object.
+            val next = if (entry.sectionNext > entry.offset) entry.sectionNext else globalNext
             entry.end = if (entry.sectionOffset > entry.offset) {
                 minOf(next, entry.sectionOffset)
             } else {
