@@ -347,7 +347,7 @@
     <string name="settings_searchable_pdf">Searchable PDFs</string>
     <string name="settings_searchable_pdf_summary">Adds invisible text so other apps can search your PDFs.</string>
     <string name="settings_auto_copy_to_documents">Also save to Documents</string>
-    <string name="settings_auto_copy_to_documents_summary">Saved in your Documents</string>
+    <string name="settings_auto_copy_to_documents_summary">Documents</string>
     <string name="settings_pro_message">ScanWhirl Pro is not available yet.</string>
     <string name="settings_language_section">Language</string>
     <string name="settings_language">App language</string>
