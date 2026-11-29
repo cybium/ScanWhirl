@@ -1000,7 +1000,7 @@ class DocumentViewerActivity : BaseActivity(), HomeHost {
             // #7 (audit): a deleted document's draft must not survive the screen.
             withContext(Dispatchers.IO) {
                 draftStore.discard(id)
-                DerivedData.purge(id)
+                DerivedData(this@DocumentViewerActivity).purge(id)
             }
             PageThumbLoader.clear()
             Toast.makeText(this, R.string.doc_not_found, Toast.LENGTH_SHORT).show()
@@ -1012,7 +1012,7 @@ class DocumentViewerActivity : BaseActivity(), HomeHost {
         if (doc.isLocked || doc.isVaulted) {
             withContext(Dispatchers.IO) {
                 draftStore.discard(doc.id)
-                DerivedData.purge(doc.id)
+                DerivedData(this@DocumentViewerActivity).purge(doc.id)
             }
             PageThumbLoader.clear()
         }
