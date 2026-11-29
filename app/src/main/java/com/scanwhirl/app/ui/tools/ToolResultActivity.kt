@@ -1131,6 +1131,13 @@ class ToolResultActivity : BaseActivity() {
         // No proof surface for state-only tools: no empty band, no dead tap.
         val proofIsCompare = compareView?.isVisible == true
         visualHost.isVisible = proofIsCompare || previewHost.isVisible
+        // The expand affordance belongs to the compact single-image preview only; a compare
+        // stack is already full and a hidden host is not a control (no dead button).
+        val canExpand = !idCardFlow && !proofIsCompare && previewHost.isVisible
+        visualHost.isClickable = canExpand
+        visualHost.isFocusable = canExpand
+        visualHost.contentDescription =
+            if (canExpand) getString(R.string.rs_preview_expand) else null
         // #6: a compare stack is already the proof and must never be squeezed by the compact
         // frame; the single image preview is the one that starts compact and expands on tap.
         if (!idCardFlow && visualHost.layoutParams is LinearLayout.LayoutParams) {
