@@ -1,0 +1,210 @@
+// tools/ci/shard.init.gradle — run :app:testDebugUnitTest as one shard of N, without
+// touching app/build.gradle.kts.
+//
+// Loaded by tools/ci/run_shard_tests.sh, which .github/workflows/gate.yml (and the benchmark
+// pipelines on sem/**) call with --init-script. An unsharded run never loads it.
+//
+// Env:
+//   SHARD_TOTAL   N  (>= 2)
+//   SHARD_INDEX   i  (0 .. N-1)      GitHub matrix is already 0-based; Semaphore's
+//                                    SEMAPHORE_JOB_INDEX is 1-based, so subtract one.
+//   SHARD_MAP            tools/ci/shard-map.txt   lines "fqcn<TAB>shard"
+//   SHARD_CLASSES_OUT    shard-classes.txt        "<fqcn>\t<shard>" for the WHOLE universe
+//   SHARD_TASK           testDebugUnitTest        the task that writes shard-classes.txt
+//
+// Rules (fail closed — a misconfiguration stops the build instead of running the whole suite):
+//   * candidate = every top-level class file in the Test task's testClassesDirs (inner classes
+//     "$..." are never separate test classes in Gradle);
+//   * a candidate's shard is the map value when present, else (name.hashCode() & 0x7fffffff) % N;
+//   * this shard KEEPS candidates whose shard == SHARD_INDEX and excludes the rest by class file
+//     pattern and by name filter (both, so a Gradle behaviour change cannot silently un-shard a job);
+//   * every shard writes the SAME universe+assignment list, so shard_verdict.py can prove that all
+//     shards saw one universe and that the assignment is an exact partition;
+//   * an empty shard is a configuration error, not a pass.
+// The per-class result checks (right shard, exactly once, inventory) live in shard_verdict.py; this
+// script only produces the results and the universe file.
+import org.gradle.api.GradleException
+import org.gradle.api.tasks.testing.Test
+
+import java.nio.charset.StandardCharsets
+
+// Prefer Google's Maven Central mirror as an extra repository. Maven Central (repo1) answers 429
+// under many parallel lanes; the gate's Robolectric prefetch already uses this mirror, and the
+// plugin/dependency resolution inside Gradle needs it too. Gradle tries repositories in order and
+// falls through on an error, so appending it turns a throttle into a slower-but-successful resolve
+// instead of a failed shard.
+def MAVEN_MIRROR = "https://maven-central.storage-download.googleapis.com/maven2"
+gradle.settingsEvaluated { settings ->
+    try {
+        settings.pluginManagement.repositories.maven { repo ->
+            repo.name = "googleMavenCentralMirror"
+            repo.url = MAVEN_MIRROR
+        }
+    } catch (Throwable ignored) {
+        logger.lifecycle("shard.init.gradle: could not add the Maven Central mirror to pluginManagement (${ignored.message})")
+    }
+    try {
+        settings.dependencyResolutionManagement.repositories.maven { repo ->
+            repo.name = "googleMavenCentralMirror"
+            repo.url = MAVEN_MIRROR
+        }
+    } catch (Throwable ignored) {
+        logger.lifecycle("shard.init.gradle: could not add the Maven Central mirror to dependencyResolutionManagement (${ignored.message})")
+    }
+}
+
+def totalTxt = System.getenv("SHARD_TOTAL")?.trim()
+def indexTxt = System.getenv("SHARD_INDEX")?.trim()
+
+if (!totalTxt || !indexTxt) {
+    logger.lifecycle("shard.init.gradle: SHARD_TOTAL/SHARD_INDEX not set, running the full suite")
+} else {
+    int total
+    int index
+    try {
+        total = Integer.parseInt(totalTxt)
+        index = Integer.parseInt(indexTxt)
+    } catch (NumberFormatException ignored) {
+        throw new GradleException("shard: SHARD_TOTAL/SHARD_INDEX must be integers (got '${totalTxt}'/'${indexTxt}')")
+    }
+    if (total < 2) {
+        throw new GradleException("shard: SHARD_TOTAL must be >= 2 (got ${total}); an unsharded run must not load this script")
+    }
+    if (index < 0 || index >= total) {
+        throw new GradleException("shard: SHARD_INDEX must be 0..${total - 1} (got ${index})")
+    }
+
+    File repoRoot = gradle.startParameter.currentDir
+    File mapFile = new File(repoRoot, System.getenv("SHARD_MAP")?.trim() ?: "tools/ci/shard-map.txt")
+    String classesOut = System.getenv("SHARD_CLASSES_OUT")?.trim() ?: "shard-classes.txt"
+    String primaryTask = System.getenv("SHARD_TASK")?.trim() ?: "testDebugUnitTest"
+
+    if (!mapFile.isFile()) {
+        throw new GradleException("shard: map file missing: ${mapFile} (run tools/ci/make_shard_map.py)")
+    }
+
+    // fqcn -> shard, from tools/ci/shard-map.txt
+    Map<String, Integer> mapped = new HashMap<String, Integer>()
+    mapFile.eachLine(StandardCharsets.UTF_8.name()) { String raw ->
+        String line = raw.trim()
+        if (line.isEmpty() || line.startsWith("#")) return
+        String[] parts = raw.split("\t", -1)
+        if (parts.length != 2) {
+            throw new GradleException("shard: bad line in ${mapFile}: '${raw}' (want 'fqcn<TAB>shard')")
+        }
+        String fqcn = parts[0].trim()
+        int shard
+        try {
+            shard = Integer.parseInt(parts[1].trim())
+        } catch (NumberFormatException ignored) {
+            throw new GradleException("shard: bad shard number in ${mapFile}: '${raw}'")
+        }
+        if (!(fqcn ==~ /[A-Za-z_$][\w$]*(\.[A-Za-z_$][\w$]*)*/)) {
+            throw new GradleException("shard: bad class name in ${mapFile}: '${fqcn}'")
+        }
+        if (shard < 0 || shard >= total) {
+            throw new GradleException("shard: ${fqcn} maps to shard ${shard}, outside 0..${total - 1} (stale map for N=${total}?)")
+        }
+        if (mapped.put(fqcn, shard) != null) {
+            throw new GradleException("shard: duplicate entry for ${fqcn} in ${mapFile}")
+        }
+    }
+    if (mapped.isEmpty()) {
+        throw new GradleException("shard: map file ${mapFile} has no assignments")
+    }
+
+    // Fallback rule shared with tools/ci/shard_verdict.py (String.hashCode, 31-based, 32-bit wrap).
+    def shardOf = { String fqcn ->
+        Integer s = mapped.get(fqcn)
+        return s != null ? s : ((fqcn.hashCode() & 0x7fffffff) % total)
+    }
+
+    // Top-level classes in the compiled test class dirs. Kotlin and Java outputs are separate dirs;
+    // the relative path under each is the package path, so both give the same FQCN for one class.
+    def candidatesOf = { Iterable<File> dirs ->
+        TreeSet<String> out = new TreeSet<String>()
+        dirs.each { File dir ->
+            if (dir == null || !dir.isDirectory()) return
+            dir.eachFileRecurse { File f ->
+                if (!f.isFile() || !f.name.endsWith(".class")) return
+                String simple = f.name.substring(0, f.name.length() - 6)
+                if (simple == "module-info" || simple.contains('$')) return
+                if (!(simple ==~ /[A-Za-z_$][\w$]*/)) return
+                String rel = dir.toPath().relativize(f.toPath()).toString()
+                if (File.separatorChar != ('/' as char)) rel = rel.replace(File.separatorChar, '/' as char)
+                out.add(rel.substring(0, rel.length() - 6).replace('/', '.'))
+            }
+        }
+        return out
+    }
+
+    gradle.allprojects { proj ->
+        // Robolectric fetches its android-all-instrumented jar at TEST RUNTIME with its own resolver,
+        // so Gradle's repositories/mirror do not apply to it. Point it at the flat dir that
+        // tools/ci/prefetch_robolectric.sh fills (sha512-checked, mirror-first) and forbid the
+        // network: a shard can then never fail on a Maven 429 for a missing SDK jar.
+        def robolectricDeps = System.getenv("ROBOLECTRIC_DEPS_DIR")?.trim()
+        if (!robolectricDeps) {
+            robolectricDeps = new File(System.getProperty("user.home"), ".robolectric-deps").absolutePath
+        }
+        def robolectricDepsDir = robolectricDeps
+        // Dependency resolution as its own task, so a Maven 429 is retried (by run_shard_tests.sh)
+        // before any test runs; a retry there can never mask a test outcome. It resolves the same
+        // configuration the Test task uses, including Android's artifact transforms (the
+        // Robolectric nativeruntime jar), so the test task itself then resolves from the cache.
+        if (proj.name == "app") {
+            proj.tasks.register("ciResolveTestDeps") { t ->
+                t.group = "ci"
+                t.description = "Resolve :app's unit-test runtime classpath (download only, no tests)"
+                t.doLast {
+                    def cfg = proj.configurations.findByName("debugUnitTestRuntimeClasspath")
+                    if (cfg == null) {
+                        throw new GradleException("ciResolveTestDeps: :app:debugUnitTestRuntimeClasspath is missing")
+                    }
+                    def files = cfg.files
+                    t.logger.lifecycle("ciResolveTestDeps: resolved ${files.size()} files for debugUnitTestRuntimeClasspath")
+                }
+            }
+        }
+        proj.tasks.withType(Test).configureEach { Test t ->
+            // Robolectric offline: a runtime fetch is impossible (see the comment above).
+            t.systemProperty("robolectric.offline", "true")
+            t.systemProperty("robolectric.dependency.dir", robolectricDepsDir)
+            t.doFirst {
+                TreeSet<String> universe = candidatesOf(t.testClassesDirs.files)
+                if (universe.isEmpty()) {
+                    if (t.name == primaryTask) {
+                        throw new GradleException("shard: ${t.name} has no candidate test classes - did the test compile run?")
+                    }
+                    return
+                }
+
+                List<String> keep = new ArrayList<String>()
+                List<String> drop = new ArrayList<String>()
+                universe.each { String fqcn ->
+                    if (shardOf(fqcn) == index) keep.add(fqcn) else drop.add(fqcn)
+                }
+                if (keep.isEmpty()) {
+                    throw new GradleException("shard: shard ${index}/${total} would run 0 of ${universe.size()} classes - empty shard")
+                }
+
+                if (t.name == primaryTask) {
+                    StringBuilder sb = new StringBuilder()
+                    universe.each { String fqcn -> sb.append(fqcn).append('\t').append(shardOf(fqcn)).append('\n') }
+                    File out = new File(repoRoot, classesOut)
+                    if (out.getParentFile() != null) out.getParentFile().mkdirs()
+                    out.setText(sb.toString(), StandardCharsets.UTF_8.name())
+                    t.logger.lifecycle("shard: wrote ${out} (${universe.size()} candidate classes, ${mapped.size()} timings in ${mapFile.name})")
+                }
+
+                // Belt and braces: class-file pattern AND name filter. Both are exact paths, never a
+                // bare simple name, so two same-named classes in different packages cannot collide.
+                drop.each { String fqcn ->
+                    t.exclude("**/" + fqcn.replace('.', '/') + ".class")
+                    t.filter.excludeTestsMatching(fqcn)
+                }
+                t.logger.lifecycle("shard ${index}/${total}: universe=${universe.size()} keep=${keep.size()} exclude=${drop.size()}")
+            }
+        }
+    }
+}

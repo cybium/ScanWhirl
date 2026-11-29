@@ -995,18 +995,53 @@ class ShellActivity : com.scanwhirl.app.ui.BaseActivity(), ToolHost, HomeHost {
         // is the existing trust string, now stated on About and on the empty Library).
         // C1 (2026-11-20 owner): about_message carries the complete short privacy line too;
         // this last line keeps the shared trust pill on About.
-        val message = getString(R.string.about_message, versionName()) +
-            "\n\n" + getString(R.string.trust_offline_no_ads)
+        // W5d V068 (minimal hunk, owner W5b): the About body already carries the privacy
+        // promise; the old trailing "Private · No ads" pill text was an orphaned fragment
+        // above Privacy policy / Licences. The pill itself is unchanged elsewhere.
+        val message = getString(R.string.about_message, versionName())
+        // W5d round 4: these are navigation, not a choice. The kit's setOptions drew an
+        // empty radio, so build two named rows with a chevron instead.
+        val destination = android.widget.LinearLayout(this).apply {
+            orientation = android.widget.LinearLayout.VERTICAL
+        }
+        fun navRow(labelRes: Int, onClick: () -> Unit) {
+            val row = android.widget.LinearLayout(this).apply {
+                orientation = android.widget.LinearLayout.HORIZONTAL
+                gravity = android.view.Gravity.CENTER_VERTICAL
+                minimumHeight = SwStyle.dp(this@ShellActivity, 48f)
+                isClickable = true
+                isFocusable = true
+                setBackgroundResource(android.R.drawable.list_selector_background)
+                setPadding(0, 0, 0, 0)
+                contentDescription = getString(labelRes)
+                setOnClickListener { onClick() }
+            }
+            row.addView(
+                SwStyle.text(this@ShellActivity, 15f, SwStyle.color(this@ShellActivity, R.color.text_hologram_hi))
+                    .apply { text = getString(labelRes) },
+                android.widget.LinearLayout.LayoutParams(0, android.view.ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+            )
+            row.addView(
+                android.widget.ImageView(this@ShellActivity).apply {
+                    setImageResource(R.drawable.ic_chevron_right)
+                    imageTintList = android.content.res.ColorStateList.valueOf(
+                        SwStyle.color(this@ShellActivity, R.color.sf_outline)
+                    )
+                    importantForAccessibility = android.view.View.IMPORTANT_FOR_ACCESSIBILITY_NO
+                },
+                android.widget.LinearLayout.LayoutParams(
+                    SwStyle.dp(this@ShellActivity, 20f), SwStyle.dp(this@ShellActivity, 20f)
+                )
+            )
+            destination.addView(row)
+        }
+        navRow(R.string.settings_privacy) { openPrivacyPolicy() }
+        navRow(R.string.about_licences) { showLicences() }
         SwSheet.builder(this)
             .setTitle(getString(R.string.about_title))
             .setMessage(message)
-            .setOptions(
-                listOf(getString(R.string.settings_privacy), getString(R.string.about_licences)),
-                -1
-            ) { which, _ ->
-                if (which == 0) openPrivacyPolicy() else showLicences()
-            }
-            .setPrimary(R.string.sheet_got_it)
+            .setContent(destination)
+            // D5: the header X is the one dismissal.
             .build()
             .show()
     }
@@ -1028,7 +1063,7 @@ class ShellActivity : com.scanwhirl.app.ui.BaseActivity(), ToolHost, HomeHost {
         SwSheet.builder(this)
             .setTitle(R.string.about_licences)
             .setMessage(R.string.about_licences_body)
-            .setPrimary(R.string.sheet_got_it)
+            // D5: the header X is the one dismissal (no duplicate "Got it").
             .build()
             .show()
     }

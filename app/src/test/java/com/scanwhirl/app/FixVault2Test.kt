@@ -7,7 +7,6 @@ import android.app.Application
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
-import android.os.Looper
 import android.view.View
 import android.view.ViewGroup
 import android.widget.EditText
@@ -25,6 +24,7 @@ import com.scanwhirl.app.store.vault.VaultStore
 import com.scanwhirl.app.ui.vault.VaultActivity
 import com.scanwhirl.app.util.Prefs
 import com.scanwhirl.app.util.SecureView
+import com.scanwhirl.app.util.WorkIdle
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -74,6 +74,7 @@ class FixVault2Test {
 
     @Before
     fun setUp() {
+        WorkIdle.install()
         VaultSession.close()
         app = ApplicationProvider.getApplicationContext()
         repo = ScanRepository(app)
@@ -99,6 +100,7 @@ class FixVault2Test {
         VaultActivity.storeOverride = null
         VaultActivity.biometricStatusOverride = null
         VaultActivity.fingerprintStarter = null
+        WorkIdle.reset()
         VaultSession.close()
         File(app.filesDir, "vault2").deleteRecursively()
         app.getSharedPreferences("scanwhirl_prefs", 0).edit().clear().commit()
@@ -108,20 +110,10 @@ class FixVault2Test {
     // Harness
     // ------------------------------------------------------------------
 
-    private fun idle() = shadowOf(Looper.getMainLooper()).idle()
+    private fun idle() = WorkIdle.drain()
 
-    private fun await(condition: () -> Boolean): Boolean {
-        val deadline = System.nanoTime() + 5_000_000_000L
-        while (true) {
-            idle()
-            if (condition()) return true
-            if (System.nanoTime() >= deadline) {
-                idle()
-                return condition()
-            }
-            Thread.sleep(10)
-        }
-    }
+    /** Setup/restore work is queued on the test dispatcher and worker: drain it, then look. */
+    private fun await(condition: () -> Boolean): Boolean = WorkIdle.await(condition)
 
     @Suppress("UNCHECKED_CAST")
     private fun <T : View> View.need(id: Int): T = findViewById<View>(id) as T

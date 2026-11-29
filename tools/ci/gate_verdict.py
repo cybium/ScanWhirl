@@ -10,6 +10,8 @@ is a FAIL. Unknown or missing inputs are a FAIL (fail closed).
 Usage (in CI):  python3 tools/ci/gate_verdict.py test     -> gate-result.txt
                 python3 tools/ci/gate_verdict.py release  -> release-result.txt
 Inputs come from environment variables set by the workflow (see main()).
+A filtered run (gate.ps1 -Tests / ci/<lane>-t) ends with "TARGETED PASS|FAIL" and never with
+"GATE PASS": a diagnostic subset can never count as a full gate.
 Self-test:      python3 -m unittest tools/ci/test_gate_verdict.py
 """
 import glob
@@ -60,8 +62,16 @@ def read_lint(report_path):
     return (lines[-1] if lines else "empty report"), errors
 
 
-def test_verdict(tests_outcome, lint_required, lint_outcome, xml_paths, lint_report, filtered, min_full_tests):
-    """Return (ok, lines). lines[-1] is the 'GATE PASS|FAIL ...' verdict (format parsed by tools/gate.ps1)."""
+def test_verdict(tests_outcome, lint_required, lint_outcome, xml_paths, lint_report, filtered, min_full_tests,
+                 targeted_ref=False):
+    """Return (ok, lines). lines[-1] is the verdict line.
+
+    Unfiltered runs end with "GATE PASS|FAIL ..."; a filtered run (.ci/test-filter.txt, gate.ps1
+    -Tests / ci/<lane>-t) is a diagnostic subset and ends with "TARGETED PASS|FAIL ..." instead. A
+    targeted run NEVER prints GATE PASS, and it is never subject to the full-suite floor.
+    `targeted_ref` binds that to the branch: a filter on a ref that is not a -t ref is a hard FAIL
+    ("filtered run on a full-gate branch"), so a stray filter can never turn a gate into a subset.
+    """
     total, fail, skip, failed, unreadable = read_tests(xml_paths)
     reasons = []
     if tests_outcome != "success":
@@ -70,6 +80,9 @@ def test_verdict(tests_outcome, lint_required, lint_outcome, xml_paths, lint_rep
         reasons.append("no test results")
     if unreadable:
         reasons.append("unreadable test XML: " + ",".join(unreadable[:5]))
+    if filtered and not targeted_ref:
+        reasons.append("filtered run on a full-gate branch (.ci/test-filter.txt on a non -t ref)")
+        filtered = False  # the line must be GATE FAIL, never TARGETED
     if not filtered and min_full_tests > 0 and total < min_full_tests:
         reasons.append(f"full suite ran only {total} tests (< floor {min_full_tests}): incomplete run")
 
@@ -87,7 +100,8 @@ def test_verdict(tests_outcome, lint_required, lint_outcome, xml_paths, lint_rep
         lint = "skipped"
 
     ok = not reasons and fail == 0 and skip == 0
-    verdict = f"GATE {'PASS' if ok else 'FAIL'} tests={total} failures={fail} skipped={skip} lint=[{lint}]"
+    prefix = "TARGETED" if filtered else "GATE"
+    verdict = f"{prefix} {'PASS' if ok else 'FAIL'} tests={total} failures={fail} skipped={skip} lint=[{lint}]"
     lines = failed[:60] + [f"REASON {r}" for r in reasons] + [verdict]
     return ok, lines
 
@@ -144,17 +158,23 @@ def main(argv):
     mode = argv[1] if len(argv) > 1 else ""
     if mode == "test":
         try:
-            floor = int(os.environ.get("MIN_FULL_TESTS", "0"))
+            floor = int(os.environ.get("MIN_FULL_TESTS", "3800"))
         except ValueError:
-            floor = 0
+            floor = 3800
+        filtered = os.path.exists(".ci/test-filter.txt")
+        # Bound to the ref: only a ci/<lane>-t run may be a targeted subset. SHARD_FILTERED is set by
+        # the workflow from the ref; unset means "not sharded", where a filter is still not a gate.
+        shard_filtered = os.environ.get("SHARD_FILTERED")
+        targeted_ref = (shard_filtered == "1") if shard_filtered is not None else not filtered
         ok, lines = test_verdict(
             tests_outcome=os.environ.get("TESTS_OUTCOME", ""),
             lint_required=os.environ.get("LINT_REQUIRED", "").lower() == "true",
             lint_outcome=os.environ.get("LINT_OUTCOME", ""),
             xml_paths=glob.glob(TEST_XML_GLOB),
             lint_report=_first(LINT_REPORT_GLOBS),
-            filtered=os.path.exists(".ci/test-filter.txt"),
+            filtered=filtered,
             min_full_tests=floor,
+            targeted_ref=targeted_ref,
         )
         out = "gate-result.txt"
     elif mode == "release":
