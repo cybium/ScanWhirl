@@ -1,6 +1,7 @@
 package com.scanwhirl.app.util.pdfengine
 
 import android.graphics.Bitmap
+import com.scanwhirl.app.pdf.engine.PdfPermissions
 import com.scanwhirl.app.pdf.engine.PdfRect
 import java.io.Closeable
 import java.io.File
@@ -23,7 +24,9 @@ data class PdfInspection(
     val hasSignature: Boolean,
     val hasOpenAction: Boolean,
     /** True when the source bytes looked password-protected; the adapter already opened it. */
-    val sourceWasEncrypted: Boolean
+    val sourceWasEncrypted: Boolean,
+    /** Permissions of the authenticated role; owner authentication grants all. */
+    val permissions: PdfPermissions = PdfPermissions.ALL
 )
 
 /** One page of production text extraction; the actual glyph text is kept, not normalised. */
@@ -48,19 +51,29 @@ data class PdfPageInfo(
 }
 
 /**
- * A verified plain-text working PDF and its page count. A handle opened from the
- * library is read-only; [DigitalPdfEngine.beginEdit] returns a writable private copy,
- * so no edit can ever mutate the authoritative canonical bytes by accident.
+ * A verified PDF session. A read handle names only its original input, and a writable
+ * handle is opaque. In particular [file] never names a decrypted working copy.
  */
 class DigitalPdfHandle internal constructor(
-    val file: File,
+    /** Original input or verified published output; null for a private edit session. */
+    val file: File?,
     pageCount: Int,
     val writable: Boolean,
     internal val owned: Boolean,
     digest: String = "",
     internal var remoteToken: String? = null,
-    internal var release: (() -> Unit)? = null
+    internal var release: (() -> Unit)? = null,
+    private val backingFile: File? = file,
+    internal val sourceIdentity: File? = file,
+    /** Authenticated role permissions, retained for the whole handle lifetime. */
+    val permissions: PdfPermissions = PdfPermissions.ALL,
+    val sourceWasEncrypted: Boolean = false
 ) : Closeable {
+
+    /** Only the service engine can use this; remote sessions do not contain a backing file. */
+    internal val workingFile: File get() = checkNotNull(backingFile)
+    private val closed = java.util.concurrent.atomic.AtomicBoolean()
+    internal val isClosed: Boolean get() = closed.get()
 
     var pageCount: Int = pageCount
         internal set
@@ -69,8 +82,12 @@ class DigitalPdfHandle internal constructor(
         internal set
 
     override fun close() {
-        release?.invoke()
-        if (owned) file.delete()
+        if (!closed.compareAndSet(false, true)) return
+        try {
+            release?.invoke()
+        } finally {
+            if (owned) backingFile?.delete()
+        }
     }
 }
 
@@ -89,7 +106,7 @@ interface DigitalPdfEngine : Closeable {
     /** Cheap bounds, then a full plain open; feature flags come from the verified document. */
     fun inspect(source: File, password: String? = null): PdfInspection
 
-    /** Opens a verified plain handle. A protected source is decrypted by the app JCA path. */
+    /** Opens a verified read session. JCA-decrypted bytes stay in the service. */
     fun open(source: File, password: String? = null): DigitalPdfHandle
 
     /** Copies verified canonical bytes into a private writable handle; the source is untouched. */
@@ -138,19 +155,23 @@ interface DigitalPdfEngine : Closeable {
      */
     fun split(source: DigitalPdfHandle, ranges: List<IntRange>, destinationDir: File): List<DigitalPdfHandle>
 
-    /** Production extraction; separate from the engine's QA text read. */
-    fun extractText(handle: DigitalPdfHandle, pages: IntArray? = null): List<PdfTextPage>
+    /**
+     * Production extraction as a lazy, one-page-at-a-time cursor. The main process holds
+     * at most [DigitalPdfCaps.maxTextCharsPage] characters for the page it just read;
+     * close the cursor to delete the bounded result file.
+     */
+    fun extractText(handle: DigitalPdfHandle, pages: IntArray? = null): PdfTextCursor
 
     /** Page count, media/crop boxes and normalised rotation, bounded by the page budget. */
     fun inspectPages(handle: DigitalPdfHandle): List<PdfPageInfo>
 
-    /** Renders one page within the pixel caps; the bitmap is allocated only after the check. */
+    /** Renders one page within the pixel caps. Close the result to recycle it and return its budget. */
     fun renderPage(
         handle: DigitalPdfHandle,
         pageIndex: Int,
         maxWidthPx: Int,
         maxHeightPx: Int
-    ): Bitmap
+    ): PdfRenderedPage
 
     /**
      * Digital image compression is not enabled in this build; W7b-6 owns the pass and
@@ -162,4 +183,21 @@ interface DigitalPdfEngine : Closeable {
     fun cancel()
 
     val isCancelled: Boolean
+}
+
+/** A scoped bitmap; retaining or using [bitmap] after close is not supported. */
+class PdfRenderedPage internal constructor(
+    val bitmap: Bitmap,
+    private val release: () -> Unit = {}
+) : Closeable {
+    private val closed = java.util.concurrent.atomic.AtomicBoolean()
+
+    override fun close() {
+        if (!closed.compareAndSet(false, true)) return
+        try {
+            bitmap.recycle()
+        } finally {
+            release()
+        }
+    }
 }

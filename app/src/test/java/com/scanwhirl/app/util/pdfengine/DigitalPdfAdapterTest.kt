@@ -189,10 +189,12 @@ class DigitalPdfAdapterTest {
         try {
             val copied = requireEngine().copyPages(handle, intArrayOf(2, 0), output)
             assertEquals("the page graph has exactly the selected pages", 2, copied.pageCount)
-            val pages = requireEngine().extractText(copied)
-            assertEquals(2, pages.size)
-            assertTrue("page 3 stays first", pages[0].text.contains("W7B1-TEXT page 3"))
-            assertTrue("page 1 stays second", pages[1].text.contains("W7B1-TEXT page 1"))
+            requireEngine().extractText(copied).use { cursor ->
+                assertEquals(2, cursor.pageCount)
+                assertTrue("page 3 stays first", checkNotNull(cursor.next()).text.contains("W7B1-TEXT page 3"))
+                assertTrue("page 1 stays second", checkNotNull(cursor.next()).text.contains("W7B1-TEXT page 1"))
+                assertEquals(null, cursor.next())
+            }
 
             val oracle = oracleText(output)
             assertTrue("an independent reader still sees page 3 text", oracle.contains("W7B1-TEXT page 3"))
@@ -246,9 +248,10 @@ class DigitalPdfAdapterTest {
 
         // The same adapter still works after all refusals: no parser state leaked.
         requireEngine().open(good).use { handle ->
-            val text = requireEngine().extractText(handle)
-            assertEquals(1, text.size)
-            assertTrue(text[0].text.contains("W7B1-GOOD"))
+            requireEngine().extractText(handle).use { cursor ->
+                assertEquals(1, cursor.pageCount)
+                assertTrue(checkNotNull(cursor.next()).text.contains("W7B1-GOOD"))
+            }
         }
     }
 
@@ -272,7 +275,7 @@ class DigitalPdfAdapterTest {
         val inspection = requireEngine().inspect(truncatedContent)
         assertEquals(1, inspection.pageCount)
         requireEngine().open(truncatedContent).use { handle ->
-            assertEquals(1, requireEngine().extractText(handle).size)
+            requireEngine().extractText(handle).use { assertEquals(1, it.pageCount) }
         }
     }
 
@@ -489,9 +492,21 @@ class DigitalPdfAdapterTest {
         }
         requireEngine().open(encrypted, password).use { handle ->
             assertEquals(2, handle.pageCount)
-            val text = requireEngine().extractText(handle)
-            assertTrue(text.any { it.text.contains("W7B1-JCA page 1") })
-            assertTrue(text.any { it.text.contains("W7B1-JCA page 2") })
+            assertTrue(handle.sourceWasEncrypted)
+            assertFalse("the app-generated user credential cannot copy text", handle.permissions.canExtract)
+            val forbidden = expectTyped("extracting from the restricted encrypted handle") {
+                requireEngine().extractText(handle).close()
+            }
+            assertTrue(forbidden is PdfEngineError.UnsupportedFeature)
+        }
+        // Preserve the adapter's original page-text parity assertions, but run them on
+        // the explicit app-JCA decrypted fixture rather than bypassing its /P bits.
+        requireEngine().open(decryptedFile).use { handle ->
+            requireEngine().extractText(handle).use { cursor ->
+                assertTrue(checkNotNull(cursor.next()).text.contains("W7B1-JCA page 1"))
+                assertTrue(checkNotNull(cursor.next()).text.contains("W7B1-JCA page 2"))
+                assertEquals(null, cursor.next())
+            }
         }
         val wrong = expectTyped("the adapter with a wrong password") {
             requireEngine().open(encrypted, "wrong-password").close()
@@ -531,12 +546,51 @@ class DigitalPdfAdapterTest {
             assertEquals(
                 "a plain repaired PDF keeps its source as the handle",
                 broken.canonicalPath,
-                handle.file.canonicalPath
+                handle.file?.canonicalPath
             )
-            assertTrue(
-                requireEngine().extractText(handle).single().text.contains("W7B1-REPAIR")
-            )
+            requireEngine().extractText(handle).use { cursor ->
+                assertTrue(checkNotNull(cursor.next()).text.contains("W7B1-REPAIR"))
+                assertEquals(null, cursor.next())
+            }
         }
+    }
+
+    @Test
+    fun TrailerRepairCannotForgetOriginalEncryption() {
+        val source = digitalPdf("lost-trailer-source.pdf", 1, "W7B1-PROTECTED")
+        val encrypted = File(root, "lost-trailer-encrypted.pdf")
+        val password = "fictional-trailer-password"
+        PdfEncryptor.encrypt(source, encrypted, password)
+        val original = raw(encrypted)
+        val xref = original.lastIndexOf("\nxref\n")
+        assertTrue("the encrypted fixture has a classic xref", xref > 0)
+        assertTrue("the intact trailer carries protection", original.substring(xref).contains("/Encrypt"))
+        requireEngine().open(encrypted, password).use { assertTrue(it.sourceWasEncrypted) }
+
+        val damaged = listOf(
+            // Repair must rediscover the catalog: neither a usable xref nor trailer survives,
+            // but the objects (including the detached Standard handler) are unchanged.
+            original.substring(0, xref),
+            // Keep the original protection entry, including PDF name escaping, in an unusable trailer.
+            original.substring(0, xref) + original.substringAfter("\ntrailer\n")
+                .substringBefore("startxref").replace("/Encrypt ", "/#45ncrypt ").let { "\ntrailxr\n$it" }
+        )
+        val before = appFiles("swpdf-private-").map { it.name }.toSet()
+        for ((index, bytes) in damaged.withIndex()) {
+            val broken = File(root, "lost-trailer-$index.pdf").apply { writeText(bytes, latin) }
+            for (credential in listOf(null, password)) {
+                val open = expectTyped("the damaged encrypted source") {
+                    requireEngine().open(broken, credential).close()
+                }
+                assertTrue("unverifiable protection is typed: $open", open is PdfEngineError.UnsupportedFeature)
+                val inspect = expectTyped("the damaged encrypted inspection") {
+                    requireEngine().inspect(broken, credential)
+                }
+                assertTrue("inspection cannot report this as plain", inspect is PdfEngineError.UnsupportedFeature)
+            }
+        }
+        assertEquals("no plaintext residue after refusal", before, appFiles("swpdf-private-").map { it.name }.toSet())
+        requireEngine().open(source).use { assertFalse(it.sourceWasEncrypted) }
     }
 
     @Test
@@ -561,11 +615,12 @@ class DigitalPdfAdapterTest {
             assertEquals(
                 "a plain xref-stream PDF keeps its source as the handle",
                 compressed.canonicalPath,
-                handle.file.canonicalPath
+                handle.file?.canonicalPath
             )
-            assertTrue(
-                requireEngine().extractText(handle).single().text.contains("W7B1-XREFSTREAM")
-            )
+            requireEngine().extractText(handle).use { cursor ->
+                assertTrue(checkNotNull(cursor.next()).text.contains("W7B1-XREFSTREAM"))
+                assertEquals(null, cursor.next())
+            }
         }
     }
 
@@ -607,10 +662,12 @@ class DigitalPdfAdapterTest {
         )
 
         val handle = requireEngine().open(encrypted, "w7b1-private")
-        assertNotEquals("a protected source is decrypted to a private temp", source.canonicalPath, handle.file.canonicalPath)
-        assertTrue("the decrypted temp exists while its handle is open", handle.file.exists())
+        val working = handle.workingFile
+        assertEquals("opening exposes only the original encrypted file", encrypted.canonicalPath, handle.file?.canonicalPath)
+        assertNotEquals("a protected source is decrypted to a private temp", encrypted.canonicalPath, working.canonicalPath)
+        assertTrue("the decrypted temp exists while its handle is open", working.exists())
         handle.close()
-        assertFalse("closing the handle deletes the decrypted temp", handle.file.exists())
+        assertFalse("closing the handle deletes the decrypted temp", working.exists())
         assertEquals(
             "no decrypted temp survives the handle",
             before,
@@ -975,9 +1032,10 @@ class DigitalPdfAdapterTest {
             out.writeInt(1)
             out.writeInt(0)
             out.writeInt(700)
+            out.writeInt(700)
         }
         val readFailure = expectTyped("an over-page text read") {
-            PdfTextFile.read(file, caps)
+            PdfTextCursor(file, caps).close()
         }
         assertTrue(readFailure is PdfEngineError.LimitExceeded)
 
@@ -986,7 +1044,7 @@ class DigitalPdfAdapterTest {
             it.setLength(caps.maxTextBytes + 16L * 1024 * 1024 + 1L)
         }
         val hugeFailure = expectTyped("an oversized text file") {
-            PdfTextFile.read(huge, caps)
+            PdfTextCursor(huge, caps).close()
         }
         assertTrue(hugeFailure is PdfEngineError.LimitExceeded)
     }
@@ -1028,10 +1086,10 @@ class DigitalPdfAdapterTest {
         val second = secondRef.get() ?: throw AssertionError("second adapter did not construct")
         try {
             first.open(source).use { handle ->
-                assertEquals(1, first.extractText(handle).size)
+                first.extractText(handle).use { assertEquals(1, it.pageCount) }
             }
             second.open(source).use { handle ->
-                assertEquals(1, second.extractText(handle).size)
+                second.extractText(handle).use { assertEquals(1, it.pageCount) }
             }
         } finally {
             first.close()

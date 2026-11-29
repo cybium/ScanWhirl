@@ -1,7 +1,6 @@
 package com.scanwhirl.app.util.pdfengine
 
 import android.content.Context
-import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.os.Looper
 import android.os.SystemClock
@@ -24,7 +23,7 @@ import kotlin.jvm.Throws
 import kotlin.math.max
 import kotlin.math.min
 
-private const val REMOTE_DIR_PREFIX = "pdf-engine-adapter-remote-"
+internal const val REMOTE_DIR_PREFIX = "pdf-engine-adapter-remote-"
 private val REMOTE_PROCESS_START: Long = SystemClock.elapsedRealtime()
 
 /**
@@ -41,13 +40,14 @@ class RemoteDigitalPdfEngine internal constructor(
         context.applicationContext.filesDir,
         "$REMOTE_DIR_PREFIX${android.os.Process.myPid()}-$REMOTE_PROCESS_START-${System.nanoTime()}"
     ),
-    private val enforceWorkerThread: Boolean = true
+    private val enforceWorkerThread: Boolean = true,
+    private val memory: MainPdfMemory = MAIN_MEMORY
 ) : DigitalPdfEngine {
 
     override val caps: DigitalPdfCaps get() = gate.caps
 
     private val appContext = context.applicationContext
-    private val dir = workDir
+    private val dir = workDir.canonicalFile
     private val sequence = AtomicLong(0)
     private val worker: ExecutorService = Executors.newSingleThreadExecutor { runnable ->
         Thread(runnable, "scanwhirl-digital-pdf-remote").apply { isDaemon = true }
@@ -56,6 +56,7 @@ class RemoteDigitalPdfEngine internal constructor(
     private val activeGeneration = AtomicLong(0)
     private val active = AtomicBoolean(false)
     private val closed = AtomicBoolean(false)
+    @Volatile private var textCursor: PdfTextCursor? = null
 
     internal var freeSpaceProbe: (File) -> Long = { it.usableSpace }
     internal var beforePublish: (() -> Unit)? = null
@@ -136,6 +137,7 @@ class RemoteDigitalPdfEngine internal constructor(
     }
 
     private fun <T> withPassword(password: String?, block: (ByteArray?) -> T): T {
+        if (password != null && password.length > 1024) throw PdfEngineError.LimitExceeded("password length")
         val bytes = password?.toByteArray(Charsets.UTF_8)
         try {
             return block(bytes)
@@ -160,16 +162,21 @@ class RemoteDigitalPdfEngine internal constructor(
             .orEmpty()
 
     private fun checkHandle(handle: DigitalPdfHandle) {
-        if (!handle.file.isFile) {
-            throw PdfEngineError.MalformedDocument("the PDF handle is no longer available")
-        }
-        if (handle.file.length() > caps.maxOutputBytes) {
-            throw PdfEngineError.LimitExceeded("output bytes")
-        }
+        // A remote handle is an opaque token: main must never read or hash the service's
+        // working file. Only published output handles have a local file to verify.
+        if (handle.isClosed) throw PdfEngineError.MalformedDocument("the PDF handle is closed")
         if (handle.pageCount < 0 || handle.pageCount > caps.maxPages) {
             throw PdfEngineError.LimitExceeded("page count")
         }
-        if (handle.digest.isNotEmpty() && fileDigest(handle.file) != handle.digest) {
+        if (handle.remoteToken != null) return
+        val file = handle.file
+        if (file == null || !file.isFile) {
+            throw PdfEngineError.MalformedDocument("the PDF handle is no longer available")
+        }
+        if (file.length() > caps.maxOutputBytes) {
+            throw PdfEngineError.LimitExceeded("output bytes")
+        }
+        if (handle.digest.isNotEmpty() && fileDigest(file, caps.maxOutputBytes) != handle.digest) {
             throw PdfEngineError.MalformedDocument("the PDF changed after it was opened")
         }
     }
@@ -203,20 +210,16 @@ class RemoteDigitalPdfEngine internal constructor(
         gate.requireWorkSpace(inputBytes, candidates, candidateBytes, 0L, usableSpace(destination))
     }
 
-    private fun verifyReceipt(receipt: TransportHandle, expectedPages: Int, staged: File) {
-        if (canonical(receipt.file) != canonical(staged)) {
-            throw PdfEngineError.VerificationFailed("the engine receipt names a different staged file")
-        }
+    private fun verifyReceipt(receipt: PdfArtifactReceipt, staged: File, limit: Long) {
         if (!staged.isFile) {
             throw PdfEngineError.VerificationFailed("the engine returned no output")
         }
-        if (staged.length() <= 0L || staged.length() > caps.maxOutputBytes) {
-            throw PdfEngineError.LimitExceeded("output bytes")
+        val length = staged.length()
+        if (length > limit || receipt.bytes > limit) throw PdfEngineError.LimitExceeded("artifact bytes")
+        if (length <= 0L || length != receipt.bytes) {
+            throw PdfEngineError.VerificationFailed("the engine output length did not verify")
         }
-        if (receipt.pageCount != expectedPages) {
-            throw PdfEngineError.VerificationFailed("the engine output page count changed")
-        }
-        if (receipt.digest.isEmpty() || fileDigest(staged) != receipt.digest) {
+        if (receipt.digest.length != 64 || fileDigest(staged, limit) != receipt.digest) {
             throw PdfEngineError.VerificationFailed("the engine output digest did not verify")
         }
     }
@@ -249,15 +252,14 @@ class RemoteDigitalPdfEngine internal constructor(
         staged.absoluteFile.parentFile?.let { Durable.syncDir(it) }
     }
 
-    private inline fun <T> withReceipt(receipt: TransportHandle, block: () -> T): T = try {
-        block()
-    } catch (t: Throwable) {
-        transport.release(receipt)
-        throw t
-    }
-
-    private fun localHandle(receipt: TransportHandle, destination: File): DigitalPdfHandle {
-        transport.release(receipt)
+    private fun finishPdf(
+        receipt: PdfArtifactReceipt, pages: Int, staged: File, destination: File
+    ): DigitalPdfHandle {
+        verifyReceipt(receipt, staged, caps.maxOutputBytes)
+        if (receipt.pageCount != pages) {
+            throw PdfEngineError.VerificationFailed("the engine output page count changed")
+        }
+        publish(staged, destination)
         return DigitalPdfHandle(
             destination,
             receipt.pageCount,
@@ -276,28 +278,26 @@ class RemoteDigitalPdfEngine internal constructor(
     override fun open(source: File, password: String?): DigitalPdfHandle = execute {
         gate.screen(source)
         val receipt = withPassword(password) { transport.open(source, it) }
-        DigitalPdfHandle(
-            receipt.file,
-            receipt.pageCount,
-            writable = false,
-            owned = false,
-            digest = receipt.digest,
-            remoteToken = receipt.token,
-            release = { transport.release(receipt) }
-        )
+        remoteHandle(receipt, source, source, writable = false)
     }
 
     override fun beginEdit(source: DigitalPdfHandle): DigitalPdfHandle = execute {
         checkHandle(source)
         val receipt = transport.beginEdit(toTransport(source))
-        DigitalPdfHandle(
-            receipt.file,
-            receipt.pageCount,
-            writable = true,
-            owned = false,
-            digest = receipt.digest,
-            remoteToken = receipt.token,
-            release = { transport.release(receipt) }
+        remoteHandle(receipt, null, source.sourceIdentity, writable = true)
+    }
+
+    private fun remoteHandle(
+        receipt: TransportHandle, file: File?, identity: File?, writable: Boolean
+    ): DigitalPdfHandle {
+        if (receipt.pageCount !in 0..caps.maxPages || receipt.writable != writable) {
+            transport.release(receipt)
+            throw PdfEngineError.VerificationFailed("unexpected engine handle metadata")
+        }
+        return DigitalPdfHandle(
+            file, receipt.pageCount, writable, owned = false, remoteToken = receipt.token,
+            release = { transport.release(receipt) }, backingFile = null, sourceIdentity = identity,
+            permissions = receipt.permissions, sourceWasEncrypted = receipt.sourceWasEncrypted
         )
     }
 
@@ -305,12 +305,7 @@ class RemoteDigitalPdfEngine internal constructor(
         preflight(destination, 0L, 1, MIN_CANDIDATE)
         val staged = staging("empty.pdf")
         try {
-            val receipt = transport.createEmpty(staged)
-            withReceipt(receipt) {
-                verifyReceipt(receipt, 0, staged)
-                publish(staged, destination)
-                localHandle(receipt, destination)
-            }
+            finishPdf(transport.createEmpty(staged), 0, staged, destination)
         } finally {
             if (staged.exists()) staged.delete()
         }
@@ -324,16 +319,12 @@ class RemoteDigitalPdfEngine internal constructor(
         checkHandle(source)
         if (indices.isEmpty()) throw PdfEngineError.MalformedDocument("no pages were selected")
         gate.requirePageCount(indices.size)
-        requireDistinct(destination, listOf(source.file))
-        preflight(destination, source.file.length(), 1, min(caps.maxOutputBytes, max(source.file.length(), MIN_CANDIDATE)))
+        requireDistinct(destination, listOfNotNull(source.sourceIdentity))
+        val bytes = source.sourceIdentity?.length() ?: 0L
+        preflight(destination, bytes, 1, min(caps.maxOutputBytes, max(bytes, MIN_CANDIDATE)))
         val staged = staging("copy.pdf")
         try {
-            val receipt = transport.copyPages(toTransport(source), indices, staged)
-            withReceipt(receipt) {
-                verifyReceipt(receipt, indices.size, staged)
-                publish(staged, destination)
-                localHandle(receipt, destination)
-            }
+            finishPdf(transport.copyPages(toTransport(source), indices, staged), indices.size, staged, destination)
         } finally {
             if (staged.exists()) staged.delete()
         }
@@ -341,20 +332,16 @@ class RemoteDigitalPdfEngine internal constructor(
 
     override fun merge(sources: List<DigitalPdfHandle>, destination: File): DigitalPdfHandle = execute {
         if (sources.size < 2) throw PdfEngineError.MalformedDocument("merge needs at least two files")
+        if (sources.size > caps.maxPages) throw PdfEngineError.LimitExceeded("merge sources")
         sources.forEach { checkHandle(it) }
         val total = sources.sumOf { it.pageCount }
         gate.requirePageCount(total)
-        requireDistinct(destination, sources.map { it.file })
-        val input = sources.sumOf { it.file.length() }
+        requireDistinct(destination, sources.mapNotNull { it.sourceIdentity })
+        val input = sources.sumOf { it.sourceIdentity?.length() ?: 0L }
         preflight(destination, input, 1, max(input, MIN_CANDIDATE))
         val staged = staging("merge.pdf")
         try {
-            val receipt = transport.merge(sources.map { toTransport(it) }, staged)
-            withReceipt(receipt) {
-                verifyReceipt(receipt, total, staged)
-                publish(staged, destination)
-                localHandle(receipt, destination)
-            }
+            finishPdf(transport.merge(sources.map { toTransport(it) }, staged), total, staged, destination)
         } finally {
             if (staged.exists()) staged.delete()
         }
@@ -362,24 +349,21 @@ class RemoteDigitalPdfEngine internal constructor(
 
     override fun reorder(handle: DigitalPdfHandle, order: IntArray) = execute {
         checkHandle(handle)
+        if (order.size > caps.maxPages) throw PdfEngineError.LimitExceeded("page order")
         transport.reorder(toTransport(handle), order)
-        handle.digest = fileDigest(handle.file)
-        Unit
     }
 
     override fun rotate(handle: DigitalPdfHandle, pageIndex: Int, degrees: Int) = execute {
         checkHandle(handle)
         transport.rotate(toTransport(handle), pageIndex, degrees)
-        handle.digest = fileDigest(handle.file)
-        Unit
     }
 
     override fun delete(handle: DigitalPdfHandle, indices: IntArray) = execute {
         checkHandle(handle)
+        if (indices.size > caps.maxPages) throw PdfEngineError.LimitExceeded("page selection")
         val count = transport.delete(toTransport(handle), indices)
+        if (count !in 0..caps.maxPages) throw PdfEngineError.VerificationFailed("unexpected page count")
         handle.pageCount = count
-        handle.digest = fileDigest(handle.file)
-        Unit
     }
 
     override fun overlay(
@@ -395,8 +379,6 @@ class RemoteDigitalPdfEngine internal constructor(
         try {
             PdfOverlayFile.write(payload, pageIndex, signaturePng, rect, text, date, caps)
             transport.overlay(toTransport(handle), payload)
-            handle.digest = fileDigest(handle.file)
-            Unit
         } finally {
             if (payload.exists()) payload.delete()
         }
@@ -410,16 +392,13 @@ class RemoteDigitalPdfEngine internal constructor(
     ): DigitalPdfHandle = execute {
         checkHandle(source)
         if (boxes.isEmpty()) throw PdfEngineError.MalformedDocument("no areas were selected")
-        requireDistinct(destination, listOf(source.file))
-        preflight(destination, source.file.length(), 1, min(caps.maxOutputBytes, max(source.file.length(), MIN_CANDIDATE)))
+        if (boxes.size > caps.maxPages) throw PdfEngineError.LimitExceeded("redaction areas")
+        requireDistinct(destination, listOfNotNull(source.sourceIdentity))
+        val bytes = source.sourceIdentity?.length() ?: 0L
+        preflight(destination, bytes, 1, min(caps.maxOutputBytes, max(bytes, MIN_CANDIDATE)))
         val staged = staging("redacted.pdf")
         try {
-            val receipt = transport.redact(toTransport(source), pageIndex, boxes, staged)
-            withReceipt(receipt) {
-                verifyReceipt(receipt, source.pageCount, staged)
-                publish(staged, destination)
-                localHandle(receipt, destination)
-            }
+            finishPdf(transport.redact(toTransport(source), pageIndex, boxes, staged), source.pageCount, staged, destination)
         } finally {
             if (staged.exists()) staged.delete()
         }
@@ -427,16 +406,12 @@ class RemoteDigitalPdfEngine internal constructor(
 
     override fun saveFull(handle: DigitalPdfHandle, destination: File): DigitalPdfHandle = execute {
         checkHandle(handle)
-        requireDistinct(destination, listOf(handle.file))
-        preflight(destination, handle.file.length(), 1, min(caps.maxOutputBytes, max(handle.file.length(), MIN_CANDIDATE)))
+        requireDistinct(destination, listOfNotNull(handle.sourceIdentity))
+        val bytes = handle.sourceIdentity?.length() ?: 0L
+        preflight(destination, bytes, 1, min(caps.maxOutputBytes, max(bytes, MIN_CANDIDATE)))
         val staged = staging("full.pdf")
         try {
-            val receipt = transport.saveFull(toTransport(handle), staged)
-            withReceipt(receipt) {
-                verifyReceipt(receipt, handle.pageCount, staged)
-                publish(staged, destination)
-                localHandle(receipt, destination)
-            }
+            finishPdf(transport.saveFull(toTransport(handle), staged), handle.pageCount, staged, destination)
         } finally {
             if (staged.exists()) staged.delete()
         }
@@ -450,14 +425,24 @@ class RemoteDigitalPdfEngine internal constructor(
         throw PdfEngineError.UnsupportedFeature("split group publishing, which W7b-4 owns")
     }
 
-    override fun extractText(handle: DigitalPdfHandle, pages: IntArray?): List<PdfTextPage> = execute {
+    @Throws(PdfEngineError::class)
+    override fun extractText(handle: DigitalPdfHandle, pages: IntArray?): PdfTextCursor = execute {
         checkHandle(handle)
-        val staged = staging("text.bin")
+        if (pages != null && pages.size > caps.maxPages) throw PdfEngineError.LimitExceeded("page selection")
+        val selection = pages?.copyOf() ?: IntArray(handle.pageCount) { it }
+        val lease = memory.openCursor()
+        var staged: File? = null
         try {
-            transport.extractText(toTransport(handle), pages, staged)
-            PdfTextFile.read(staged, caps)
-        } finally {
-            if (staged.exists()) staged.delete()
+            val file = staging("text.bin")
+            staged = file
+            val receipt = transport.extractText(toTransport(handle), selection, file)
+            checkCancelled()
+            verifyReceipt(receipt, file, caps.textFileLimit())
+            PdfTextCursor(file, caps, memory, lease, enforceWorkerThread, selection).also { textCursor = it }
+        } catch (t: Throwable) {
+            staged?.delete()
+            lease.close()
+            throw t
         }
     }
 
@@ -471,17 +456,24 @@ class RemoteDigitalPdfEngine internal constructor(
         pageIndex: Int,
         maxWidthPx: Int,
         maxHeightPx: Int
-    ): Bitmap = execute {
+    ): PdfRenderedPage = execute {
         checkHandle(handle)
         val staged = staging("render.png")
         try {
-            transport.renderPage(toTransport(handle), pageIndex, maxWidthPx, maxHeightPx, staged)
+            val receipt = transport.renderPage(toTransport(handle), pageIndex, maxWidthPx, maxHeightPx, staged)
+            checkCancelled()
+            verifyReceipt(receipt, staged, caps.renderFileLimit())
             val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
             BitmapFactory.decodeFile(staged.absolutePath, options)
             gate.requireRenderPixels(options.outWidth, options.outHeight)
-            val bitmap = BitmapFactory.decodeFile(staged.absolutePath)
-                ?: throw PdfEngineError.VerificationFailed("the rendered page could not be read")
-            bitmap
+            if (options.outWidth > maxWidthPx || options.outHeight > maxHeightPx) {
+                throw PdfEngineError.VerificationFailed("the rendered page exceeded the requested dimensions")
+            }
+            memory.render(options.outWidth.toLong() * options.outHeight * 4L) {
+                BitmapFactory.decodeFile(staged.absolutePath, BitmapFactory.Options().apply {
+                    inPreferredConfig = android.graphics.Bitmap.Config.ARGB_8888
+                }) ?: throw PdfEngineError.VerificationFailed("the rendered page could not be read")
+            }
         } finally {
             if (staged.exists()) staged.delete()
         }
@@ -548,25 +540,38 @@ class RemoteDigitalPdfEngine internal constructor(
             Thread.currentThread().interrupt()
         }
         transport.close()
+        textCursor?.close()
         synchronized(REMOTE_LIVE) { REMOTE_LIVE.remove(dir.absolutePath) }
         dir.deleteRecursively()
     }
 
     private fun toTransport(handle: DigitalPdfHandle): TransportHandle {
         val token = handle.remoteToken ?: run {
-            val opened = transport.open(handle.file, null)
+            val file = handle.file ?: throw PdfEngineError.MalformedDocument("the PDF handle is unavailable")
+            val opened = transport.open(file, null)
+            if (opened.writable || opened.sourceWasEncrypted || opened.pageCount != handle.pageCount) {
+                transport.release(opened)
+                throw PdfEngineError.VerificationFailed("the published PDF did not reopen as expected")
+            }
             handle.remoteToken = opened.token
             if (handle.release == null) {
                 handle.release = { transport.release(opened) }
             }
             opened.token
         }
-        return TransportHandle(token, handle.file, handle.pageCount, handle.writable, handle.digest)
+        return TransportHandle(
+            token,
+            handle.pageCount,
+            handle.writable,
+            handle.permissions,
+            handle.sourceWasEncrypted
+        )
     }
 
     companion object {
         private const val MIN_CANDIDATE = 1L * 1024 * 1024
         private val REMOTE_LIVE = mutableSetOf<String>()
+        private val MAIN_MEMORY = MainPdfMemory()
 
         /** Production factory: a main-process facade bound to the `:pdfengine` service. */
         @JvmStatic

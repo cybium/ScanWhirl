@@ -19,6 +19,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import java.io.File
+import java.io.DataOutputStream
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
@@ -75,14 +76,19 @@ class RemoteDigitalPdfEngineTest {
         return file
     }
 
-    private fun remoteWith(transport: PdfEngineTransport): RemoteDigitalPdfEngine {
-        val gate = DigitalPdfGate()
+    private fun remoteWith(
+        transport: PdfEngineTransport,
+        memory: MainPdfMemory = MainPdfMemory(),
+        caps: DigitalPdfCaps = DigitalPdfCaps()
+    ): RemoteDigitalPdfEngine {
+        val gate = DigitalPdfGate(caps)
         val created = RemoteDigitalPdfEngine(
             ApplicationProvider.getApplicationContext(),
             gate,
             transport,
             File(root, "remote-${System.nanoTime()}"),
-            enforceWorkerThread = false
+            enforceWorkerThread = false,
+            memory = memory
         )
         remote = created
         return created
@@ -121,9 +127,11 @@ class RemoteDigitalPdfEngineTest {
             val output = File(root, "remote-copy.pdf")
             val copied = engine.copyPages(handle, intArrayOf(1, 0), output)
             assertEquals(2, copied.pageCount)
-            val text = engine.extractText(copied, null)
-            assertTrue(text[0].text.contains("page 2"))
-            assertTrue(text[1].text.contains("page 1"))
+            engine.extractText(copied, null).use { cursor ->
+                assertTrue(checkNotNull(cursor.next()).text.contains("page 2"))
+                assertTrue(checkNotNull(cursor.next()).text.contains("page 1"))
+                assertEquals(null, cursor.next())
+            }
             copied.close()
         }
         assertTrue(File(root, "remote-copy.pdf").isFile)
@@ -137,7 +145,7 @@ class RemoteDigitalPdfEngineTest {
                 handle: TransportHandle,
                 indices: IntArray,
                 destination: File
-            ): TransportHandle = throw TransportException.Crashed(IllegalStateException("fictional death"))
+            ): PdfArtifactReceipt = throw TransportException.Crashed(IllegalStateException("fictional death"))
         }
         val engine = remoteWith(dying)
         val pdf = source("remote-death.pdf", 1)
@@ -207,7 +215,7 @@ class RemoteDigitalPdfEngineTest {
                 handle: TransportHandle,
                 indices: IntArray,
                 destination: File
-            ): TransportHandle {
+            ): PdfArtifactReceipt {
                 called = true
                 return delegate.copyPages(handle, indices, destination)
             }
@@ -235,7 +243,7 @@ class RemoteDigitalPdfEngineTest {
                 handle: TransportHandle,
                 indices: IntArray,
                 destination: File
-            ): TransportHandle {
+            ): PdfArtifactReceipt {
                 started.countDown()
                 if (!release.await(10, TimeUnit.SECONDS)) {
                     throw AssertionError("the cancel never reached the transport")
@@ -287,7 +295,7 @@ class RemoteDigitalPdfEngineTest {
         val source = engine.open(pdf)
         val copied = engine.copyPages(source, intArrayOf(0), output)
         repeat(5) {
-            assertEquals(1, engine.extractText(copied, null).size)
+            engine.extractText(copied, null).use { assertEquals(1, it.pageCount) }
             assertEquals(1, engine.inspectPages(copied).size)
         }
         copied.close()
@@ -296,7 +304,7 @@ class RemoteDigitalPdfEngineTest {
     }
 
     @Test
-    fun MismatchedReceiptPathIsRefused() {
+    fun ReceiptForDifferentBytesOfSameLengthCannotPublish() {
         val base = InProcessTransport(core())
         val wrong = File(root, "wrong-receipt.pdf")
         val fake = object : PdfEngineTransport by base {
@@ -304,7 +312,12 @@ class RemoteDigitalPdfEngineTest {
                 handle: TransportHandle,
                 indices: IntArray,
                 destination: File
-            ): TransportHandle = base.copyPages(handle, indices, destination).copy(file = wrong)
+            ): PdfArtifactReceipt {
+                val good = base.copyPages(handle, indices, destination)
+                destination.copyTo(wrong)
+                java.io.RandomAccessFile(wrong, "rw").use { it.writeByte('!'.code) }
+                return good.copy(digest = fileDigest(wrong))
+            }
         }
         val engine = remoteWith(fake)
         val pdf = source("receipt.pdf", 1)
@@ -315,6 +328,91 @@ class RemoteDigitalPdfEngineTest {
             }
             assertTrue("a mismatched receipt is VerificationFailed", failure is PdfEngineError.VerificationFailed)
             assertFalse("nothing is published from a mismatched receipt", destination.exists())
+        }
+    }
+
+    @Test
+    fun MainTextAllocationDependsOnOnePageNotTheAcceptedDocumentSize() {
+        val caps = DigitalPdfCaps()
+        val memory = MainPdfMemory(maxHeap = { 64L shl 20 }, headroom = { 24L shl 20 })
+        val base = InProcessTransport(core())
+        var excess = 0
+        val fromService = object : PdfEngineTransport by base {
+            override fun extractText(handle: TransportHandle, pages: IntArray?, destination: File): PdfArtifactReceipt {
+                val chunk = ByteArray(caps.maxTextCharsPage) { 'A'.code.toByte() }
+                val requested = checkNotNull(pages)
+                var remaining = caps.maxTextChars + excess
+                DataOutputStream(destination.outputStream().buffered()).use { out ->
+                    out.writeInt(requested.size)
+                    for (index in requested) {
+                        val size = minOf(remaining, chunk.size.toLong()).toInt()
+                        out.writeInt(index)
+                        out.writeInt(size)
+                        out.writeInt(size)
+                        out.write(chunk, 0, size)
+                        remaining -= size
+                    }
+                }
+                assertEquals(0L, remaining)
+                return PdfArtifactReceipt.seal(destination, caps.textFileLimit())
+            }
+        }
+        val engine = remoteWith(fromService, memory, caps)
+        val pages = (caps.maxTextChars / caps.maxTextCharsPage).toInt() + 1
+        engine.open(source("maximum-text.pdf", pages)).use { handle ->
+            engine.extractText(handle).use { cursor ->
+                assertEquals("no page has been allocated when the cursor opens", 0L, memory.peakTextDecodeBytes)
+                val concurrent = expectTyped("a second staged text result") { engine.extractText(handle).close() }
+                assertTrue(concurrent is PdfEngineError.LimitExceeded)
+                var total = 0L
+                var index = 0
+                while (true) {
+                    val page = cursor.next() ?: break
+                    assertEquals(index++, page.index)
+                    total += page.text.length
+                }
+                assertEquals(caps.maxTextChars, total)
+                assertEquals(pages, index)
+                assertEquals(5L * caps.maxTextCharsPage + 64 * 1024, memory.peakTextDecodeBytes)
+                assertTrue("the peak is below even the accepted result's character count", memory.peakTextDecodeBytes < total)
+            }
+            assertTrue("end of cursor deletes staged text", engine.stagedPaths().isEmpty())
+            excess = 1
+            val oversized = expectTyped("a sealed result over the aggregate character cap") {
+                engine.extractText(handle).close()
+            }
+            assertTrue(oversized is PdfEngineError.LimitExceeded)
+            assertTrue("there is no partial result", engine.stagedPaths().isEmpty())
+        }
+    }
+
+    @Test
+    fun MainHeapAdmissionAndTextReceiptRefuseBeforePageAllocation() {
+        val memory = MainPdfMemory(maxHeap = { 64L shl 20 }, headroom = { 8L shl 20 })
+        val base = InProcessTransport(core())
+        var tamper = true
+        val fromService = object : PdfEngineTransport by base {
+            override fun extractText(handle: TransportHandle, pages: IntArray?, destination: File): PdfArtifactReceipt {
+                val receipt = base.extractText(handle, pages, destination)
+                if (tamper) java.io.RandomAccessFile(destination, "rw").use {
+                    it.seek(it.length() - 1)
+                    it.writeByte('!'.code)
+                }
+                return receipt
+            }
+        }
+        val engine = remoteWith(fromService, memory)
+        engine.open(source("low-main-heap.pdf", 1)).use { handle ->
+            val mismatch = expectTyped("changed text after service receipt") { engine.extractText(handle).close() }
+            assertTrue(mismatch is PdfEngineError.VerificationFailed)
+            assertTrue(engine.stagedPaths().isEmpty())
+            tamper = false
+            engine.extractText(handle).use { cursor ->
+                val refusal = expectTyped("not enough current main heap for one page") { cursor.next() }
+                assertTrue(refusal is PdfEngineError.LimitExceeded)
+                assertEquals("no payload decode started", 0L, memory.peakTextDecodeBytes)
+            }
+            assertTrue(engine.stagedPaths().isEmpty())
         }
     }
 

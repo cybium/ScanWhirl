@@ -2,7 +2,6 @@ package com.scanwhirl.app.util.pdfengine
 
 import android.app.Service
 import android.content.Intent
-import android.graphics.Bitmap
 import android.os.Bundle
 import android.os.Handler
 import android.os.HandlerThread
@@ -16,7 +15,6 @@ import com.scanwhirl.app.BuildConfig
 import com.scanwhirl.app.pdf.engine.PdfEngineError
 import com.scanwhirl.app.pdf.engine.PdfRect
 import java.io.File
-import java.io.FileOutputStream
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
@@ -136,9 +134,9 @@ class PdfEngineService : Service() {
                     PdfEngineProtocol.OP_INSPECT -> replyInspection(replyTo, data, password)
                     PdfEngineProtocol.OP_OPEN -> replyHandle(replyTo, data, openHandle(data, password))
                     PdfEngineProtocol.OP_BEGIN_EDIT -> replyHandle(replyTo, data, beginEdit(data))
-                    PdfEngineProtocol.OP_CREATE_EMPTY -> replyHandle(replyTo, data, createEmpty(data))
-                    PdfEngineProtocol.OP_COPY -> replyHandle(replyTo, data, copy(data))
-                    PdfEngineProtocol.OP_MERGE -> replyHandle(replyTo, data, merge(data))
+                    PdfEngineProtocol.OP_CREATE_EMPTY -> replyPdf(replyTo, data) { engine.createEmpty(it) }
+                    PdfEngineProtocol.OP_COPY -> replyPdf(replyTo, data) { copy(data, it) }
+                    PdfEngineProtocol.OP_MERGE -> replyPdf(replyTo, data) { merge(data, it) }
                     PdfEngineProtocol.OP_REORDER -> {
                         val handle = resolve(data)
                         engine.reorder(handle, data.getIntArray(PdfEngineProtocol.K_ORDER) ?: IntArray(0))
@@ -159,14 +157,13 @@ class PdfEngineService : Service() {
                         val reply = Bundle().apply {
                             putBoolean(PdfEngineProtocol.K_OK, true)
                             putInt(PdfEngineProtocol.K_PAGE_COUNT, handle.pageCount)
-                            putString(PdfEngineProtocol.K_DIGEST, handle.digest)
                         }
                         send(replyTo, data, reply)
                     }
                     PdfEngineProtocol.OP_OVERLAY_FILE -> {
                         val handle = resolve(data)
                         val payload = PdfOverlayFile.read(
-                            File(requirePath(data.getString(PdfEngineProtocol.K_OVERLAY_FILE))),
+                            requireStage(data.getString(PdfEngineProtocol.K_OVERLAY_FILE)),
                             engine.caps
                         )
                         engine.overlay(
@@ -179,8 +176,8 @@ class PdfEngineService : Service() {
                         )
                         replyOk(replyTo, data)
                     }
-                    PdfEngineProtocol.OP_REDACT -> replyHandle(replyTo, data, redact(data))
-                    PdfEngineProtocol.OP_SAVE_FULL -> replyHandle(replyTo, data, saveFull(data))
+                    PdfEngineProtocol.OP_REDACT -> replyPdf(replyTo, data) { redact(data, it) }
+                    PdfEngineProtocol.OP_SAVE_FULL -> replyPdf(replyTo, data) { engine.saveFull(resolve(data), it) }
                     PdfEngineProtocol.OP_EXTRACT_TEXT -> replyText(replyTo, data)
                     PdfEngineProtocol.OP_INSPECT_PAGES -> replyPages(replyTo, data)
                     PdfEngineProtocol.OP_RENDER -> replyRender(replyTo, data)
@@ -191,11 +188,12 @@ class PdfEngineService : Service() {
                 data.remove(PdfEngineProtocol.K_PASSWORD)
             }
         } catch (e: PdfEngineError) {
-            replyError(replyTo, data, e.javaClass.simpleName, e.message ?: "the engine refused")
+            // Parser and I/O details can contain service-private paths or source data.
+            replyError(replyTo, data, e.javaClass.simpleName, "the PDF engine refused the operation")
         } catch (e: OutOfMemoryError) {
             replyError(replyTo, data, "LimitExceeded", "memory")
-        } catch (e: Throwable) {
-            replyError(replyTo, data, "Io", e.message ?: "the engine failed")
+        } catch (_: Exception) {
+            replyError(replyTo, data, "Io", "the PDF engine could not complete the operation")
         } finally {
             active.set(false)
             if (engine.isCancelled) engine.resetCancellation()
@@ -209,24 +207,21 @@ class PdfEngineService : Service() {
 
     private fun beginEdit(data: Bundle): DigitalPdfHandle = engine.beginEdit(resolve(data))
 
-    private fun createEmpty(data: Bundle): DigitalPdfHandle =
-        engine.createEmpty(File(requirePath(data.getString(PdfEngineProtocol.K_DEST))))
-
-    private fun copy(data: Bundle): DigitalPdfHandle = engine.copyPages(
+    private fun copy(data: Bundle, destination: File): DigitalPdfHandle = engine.copyPages(
         resolve(data),
         data.getIntArray(PdfEngineProtocol.K_INDICES) ?: IntArray(0),
-        File(requirePath(data.getString(PdfEngineProtocol.K_DEST)))
+        destination
     )
 
-    private fun merge(data: Bundle): DigitalPdfHandle {
+    private fun merge(data: Bundle, destination: File): DigitalPdfHandle {
         val tokens = data.getStringArray(PdfEngineProtocol.K_HANDLES) ?: emptyArray()
         val sources = tokens.map { token ->
             handles[token] ?: throw PdfEngineError.Crashed(IllegalStateException("a handle is gone"))
         }
-        return engine.merge(sources, File(requirePath(data.getString(PdfEngineProtocol.K_DEST))))
+        return engine.merge(sources, destination)
     }
 
-    private fun redact(data: Bundle): DigitalPdfHandle {
+    private fun redact(data: Bundle, destination: File): DigitalPdfHandle {
         val boxes = data.getFloatArray(PdfEngineProtocol.K_BOXES) ?: FloatArray(0)
         val list = (0 until boxes.size / 4).map { index ->
             PdfRect(
@@ -240,12 +235,25 @@ class PdfEngineService : Service() {
             resolve(data),
             data.getInt(PdfEngineProtocol.K_PAGE),
             list,
-            File(requirePath(data.getString(PdfEngineProtocol.K_DEST)))
+            destination
         )
     }
 
-    private fun saveFull(data: Bundle): DigitalPdfHandle =
-        engine.saveFull(resolve(data), File(requirePath(data.getString(PdfEngineProtocol.K_DEST))))
+    private fun replyPdf(replyTo: Messenger?, data: Bundle, operation: (File) -> DigitalPdfHandle) {
+        val destination = requireStage(data.getString(PdfEngineProtocol.K_DEST))
+        operation(destination).use {
+            replyArtifact(replyTo, data, PdfArtifactReceipt.seal(destination, engine.caps.maxOutputBytes, it.pageCount))
+        }
+    }
+
+    private fun replyArtifact(replyTo: Messenger?, data: Bundle, receipt: PdfArtifactReceipt) {
+        send(replyTo, data, Bundle().apply {
+            putBoolean(PdfEngineProtocol.K_OK, true)
+            putLong(PdfEngineProtocol.K_ARTIFACT_BYTES, receipt.bytes)
+            putString(PdfEngineProtocol.K_DIGEST, receipt.digest)
+            putInt(PdfEngineProtocol.K_PAGE_COUNT, receipt.pageCount)
+        })
+    }
 
     private fun replyInspection(replyTo: Messenger?, data: Bundle, password: ByteArray?) {
         val inspection = engine.inspectBytes(
@@ -265,6 +273,10 @@ class PdfEngineService : Service() {
             putBoolean(PdfEngineProtocol.K_INSPECT_SIGNATURE, inspection.hasSignature)
             putBoolean(PdfEngineProtocol.K_INSPECT_OPEN_ACTION, inspection.hasOpenAction)
             putBoolean(PdfEngineProtocol.K_INSPECT_ENCRYPTED, inspection.sourceWasEncrypted)
+            putBoolean(PdfEngineProtocol.K_PERM_OWNER, inspection.permissions.owner)
+            putBoolean(PdfEngineProtocol.K_PERM_EXTRACT, inspection.permissions.canExtract)
+            putBoolean(PdfEngineProtocol.K_PERM_PRINT, inspection.permissions.canPrint)
+            putBoolean(PdfEngineProtocol.K_PERM_MODIFY, inspection.permissions.canModify)
         }
         send(replyTo, data, reply)
     }
@@ -279,20 +291,23 @@ class PdfEngineService : Service() {
         val reply = Bundle().apply {
             putBoolean(PdfEngineProtocol.K_OK, true)
             putString(PdfEngineProtocol.K_TOKEN, token)
-            putString(PdfEngineProtocol.K_FILE, handle.file.absolutePath)
             putInt(PdfEngineProtocol.K_PAGE_COUNT, handle.pageCount)
             putBoolean(PdfEngineProtocol.K_WRITABLE, handle.writable)
-            putString(PdfEngineProtocol.K_DIGEST, handle.digest)
+            putBoolean(PdfEngineProtocol.K_HANDLE_ENCRYPTED, handle.sourceWasEncrypted)
+            putBoolean(PdfEngineProtocol.K_PERM_OWNER, handle.permissions.owner)
+            putBoolean(PdfEngineProtocol.K_PERM_EXTRACT, handle.permissions.canExtract)
+            putBoolean(PdfEngineProtocol.K_PERM_PRINT, handle.permissions.canPrint)
+            putBoolean(PdfEngineProtocol.K_PERM_MODIFY, handle.permissions.canModify)
         }
-        send(replyTo, data, reply)
+        if (!send(replyTo, data, reply)) handles.remove(token)?.close()
     }
 
     private fun replyText(replyTo: Messenger?, data: Bundle) {
         val handle = resolve(data)
-        val destination = File(requirePath(data.getString(PdfEngineProtocol.K_DEST)))
+        val destination = requireStage(data.getString(PdfEngineProtocol.K_DEST))
         val pages = data.getIntArray(PdfEngineProtocol.K_PAGES)
-        PdfTextFile.write(destination, engine.extractText(handle, pages), engine.caps)
-        replyOk(replyTo, data)
+        engine.writeText(handle, pages, destination)
+        replyArtifact(replyTo, data, PdfArtifactReceipt.seal(destination, engine.caps.textFileLimit()))
     }
 
     private fun replyPages(replyTo: Messenger?, data: Bundle) {
@@ -325,19 +340,16 @@ class PdfEngineService : Service() {
 
     private fun replyRender(replyTo: Messenger?, data: Bundle) {
         val handle = resolve(data)
-        val destination = File(requirePath(data.getString(PdfEngineProtocol.K_DEST)))
-        val bitmap: Bitmap = engine.renderPage(
+        val destination = requireStage(data.getString(PdfEngineProtocol.K_DEST))
+        engine.renderPage(
             handle,
             data.getInt(PdfEngineProtocol.K_PAGE),
             data.getInt("maxWidth"),
             data.getInt("maxHeight")
-        )
-        try {
-            FileOutputStream(destination).use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
-        } finally {
-            bitmap.recycle()
+        ).use { rendered ->
+            writeRender(rendered, destination)
         }
-        replyOk(replyTo, data)
+        replyArtifact(replyTo, data, PdfArtifactReceipt.seal(destination, engine.caps.renderFileLimit()))
     }
 
     private fun resolve(data: Bundle): DigitalPdfHandle {
@@ -358,16 +370,30 @@ class PdfEngineService : Service() {
         })
     }
 
-    private fun send(replyTo: Messenger?, request: Bundle, reply: Bundle) {
-        val target = replyTo ?: return
+    private fun send(replyTo: Messenger?, request: Bundle, reply: Bundle): Boolean {
+        val target = replyTo ?: return false
         reply.putLong(PdfEngineProtocol.K_REQUEST, request.getLong(PdfEngineProtocol.K_REQUEST))
         try {
             target.send(Message.obtain(null, PdfEngineProtocol.MSG_REPLY).apply { data = reply })
+            return true
         } catch (_: android.os.TransactionTooLargeException) {
             // The reply is capped; a platform binder failure must not escape the executor.
         } catch (_: RemoteException) {
             // The caller is gone; nothing to report.
         }
+        return false
+    }
+
+    private fun requireStage(path: String?): File {
+        val file = File(requirePath(path))
+        val parent = file.parentFile
+        if (file.path != path || parent == null || parent.parentFile != filesDir.canonicalFile ||
+            !parent.name.startsWith(REMOTE_DIR_PREFIX) || !file.name.startsWith("stage-") ||
+            !file.isFile
+        ) {
+            throw PdfEngineError.UnsupportedFeature("the engine can write only to caller staging")
+        }
+        return file
     }
 
     private fun requirePath(path: String?): String {
