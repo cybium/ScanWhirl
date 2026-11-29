@@ -3,6 +3,7 @@ package com.scanwhirl.app.ui.tools
 import android.app.Activity
 import android.content.Context
 import android.content.Intent
+import android.graphics.Bitmap
 import android.graphics.Color
 import android.graphics.Typeface
 import android.os.Bundle
@@ -23,6 +24,8 @@ import android.widget.ProgressBar
 import android.widget.ScrollView
 import android.widget.SeekBar
 import android.widget.TextView
+import android.widget.Toast
+import androidx.annotation.VisibleForTesting
 import androidx.core.view.isVisible
 import androidx.lifecycle.lifecycleScope
 import com.scanwhirl.app.R
@@ -36,6 +39,8 @@ import com.scanwhirl.app.ui.DocumentActionDispatcher
 import com.scanwhirl.app.ui.DocumentViewerActivity
 import com.scanwhirl.app.ui.MergePdfActivity
 import com.scanwhirl.app.ui.applySystemBarsPadding
+import com.scanwhirl.app.ui.kit.SwPrimaryBar
+import com.scanwhirl.app.ui.kit.SwSegmentedControl
 import com.scanwhirl.app.ui.kit.SwSheet
 import com.scanwhirl.app.ui.kit.SwStyle
 import com.scanwhirl.app.ui.kit.SwTool
@@ -52,6 +57,9 @@ import com.scanwhirl.app.util.StatusLine
 import com.scanwhirl.app.util.ZipExporter
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -96,10 +104,30 @@ class ToolSetupActivity : BaseActivity() {
     private var targetText = ""
     private var wordPictures = false
     private var excelTablesOnly = true
+    private var compressEstimates: List<Long?>? = null
     /** Merged "Pages by range" (LAUNCH DECISION 29 Nov): true = separate files. */
     private var rangeSeparate = true
-    private var compressEstimates: List<Long>? = null
     private var estimatesFor: String? = null
+
+    /** J2: only one of the two compress aims is on screen; each keeps its own choice. */
+    private var compressMode: String = MODE_QUALITY
+    /** J2: the unit chosen for the custom numeric size (decimal KB / MB). */
+    private var compressUnit: String = UNIT_KB
+    /** J2: which of the four target chips is selected, if any. */
+    private var compressTargetIndex: Int? = null
+    /** J2: the four target chips, repainted after a chip, a unit or a typed value changes. */
+    private val compressTargetChips = mutableListOf<TextView>()
+    /** J2: setting the field from a chip is not the same as the person typing over it. */
+    private var compressSuppressFieldChange = false
+    /** J2: the live run, so Cancel can stop it before the engine publishes anything. */
+    private var compressJob: Job? = null
+    /** J2: both option trees are built once; only the active aim is visible. */
+    private lateinit var compressQualityBlock: View
+    private lateinit var compressSizeBlock: View
+    private lateinit var compressSizeError: TextView
+    private lateinit var compressModes: SwSegmentedControl
+    /** J2 #16: a picked file is a one-line summary until Change expands the chooser. */
+    private var docPickerExpanded = false
 
     /** V2T T2: a caller may hand us one verified output document to act on. */
     private var preselectedDocId: String? = null
@@ -109,6 +137,11 @@ class ToolSetupActivity : BaseActivity() {
     private lateinit var errorView: TextView
     private lateinit var runButton: TextView
     private lateinit var progressOverlay: View
+    /** J2: real page counts and the one safe Cancel, inside the progress overlay. */
+    private lateinit var compressProgressText: TextView
+    private lateinit var compressProgressCancel: TextView
+    /** J2: shown only after a compress failure, beside the inline error. */
+    private lateinit var compressRetry: TextView
     /** Scrollable spacer below the last option: the pinned Continue can never cover an input. */
     private lateinit var bottomSpacer: View
     private var pinnedBarHeight = 0
@@ -173,6 +206,9 @@ class ToolSetupActivity : BaseActivity() {
         outState.putString(KEY_TARGET, targetText)
         outState.putBoolean(KEY_WORD_PICTURES, wordPictures)
         outState.putBoolean(KEY_EXCEL_TABLES, excelTablesOnly)
+        // J2: a rotation keeps each compress aim and its own unit, never a reset to quality.
+        outState.putString(KEY_COMPRESS_MODE, compressMode)
+        outState.putString(KEY_COMPRESS_UNIT, compressUnit)
         outState.putBoolean(KEY_RANGE_SEPARATE, rangeSeparate)
     }
 
@@ -191,6 +227,12 @@ class ToolSetupActivity : BaseActivity() {
         targetText = saved.getString(KEY_TARGET).orEmpty()
         wordPictures = saved.getBoolean(KEY_WORD_PICTURES, false)
         excelTablesOnly = saved.getBoolean(KEY_EXCEL_TABLES, true)
+        compressMode = saved.getString(KEY_COMPRESS_MODE)?.takeIf {
+            it == MODE_QUALITY || it == MODE_SIZE
+        } ?: MODE_QUALITY
+        compressUnit = saved.getString(KEY_COMPRESS_UNIT)?.takeIf {
+            it == UNIT_KB || it == UNIT_MB
+        } ?: UNIT_KB
         rangeSeparate = saved.getBoolean(KEY_RANGE_SEPARATE, rangeSeparate)
     }
 
@@ -252,8 +294,9 @@ class ToolSetupActivity : BaseActivity() {
 
     private fun buildRoot(): View {
         val root = FrameLayout(this)
-        // The source list can be longer than the screen: keep its scrollbar visible instead of
-        // letting it fade out, so a long library is obviously scrollable (owner screenshot).
+        // C1: the commit bar is a sibling BELOW the scroll viewport, never an overlay.
+        // The viewport ends where the bar begins, so no row can sit underneath it.
+        val content = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         val scroll = ScrollView(this).apply {
             id = R.id.toolSetupScroll
             isFillViewport = true
@@ -266,46 +309,55 @@ class ToolSetupActivity : BaseActivity() {
             val pad = SwStyle.dp(this@ToolSetupActivity, 18f)
             setPadding(pad, SwStyle.dp(this@ToolSetupActivity, 10f), pad, 0)
         }
-        // Clearance is a real, scrollable child rather than bottom padding: Android does not
-        // always count a LinearLayout's bottom padding in a fillViewport ScrollView's scroll
-        // range, which is how the Split range field ended up under Continue on the phone.
         bottomSpacer = View(this).apply { tag = BOTTOM_SPACER_TAG }
         scroll.addView(column)
-        root.addView(scroll, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        content.addView(scroll, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, 0
+        ).apply { weight = 1f })
 
-        // Pinned action bar: Continue / the tool's action never scrolls away with the list.
-        val bar = LinearLayout(this).apply {
+        // The error/retry rows stay above the one commit; the commit itself is the kit's
+        // C1 SwPrimaryBar (56 dp, one filled action, own layout space).
+        val barHost = LinearLayout(this).apply {
             id = R.id.toolSetupBar
             orientation = LinearLayout.VERTICAL
-            val side = SwStyle.dp(this@ToolSetupActivity, 18f)
-            setPadding(side, SwStyle.dp(this@ToolSetupActivity, 10f), side, SwStyle.dp(this@ToolSetupActivity, 12f))
             setBackgroundColor(SwStyle.color(this@ToolSetupActivity, R.color.tok_surface))
-            addView(View(this@ToolSetupActivity).apply {
-                setBackgroundColor(SwStyle.color(this@ToolSetupActivity, R.color.sw_cyan_hair))
-            }, LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, SwStyle.dp(this@ToolSetupActivity, 1f)
-            ).apply { bottomMargin = SwStyle.dp(this@ToolSetupActivity, 10f) })
+            val side = SwStyle.dp(this@ToolSetupActivity, 16f)
+            setPadding(side, SwStyle.dp(this@ToolSetupActivity, 8f), side, 0)
         }
         errorView = SwStyle.text(this, 13f, SwStyle.color(this, R.color.laser_danger)).apply {
             id = R.id.toolSetupError
             isVisible = false
         }
-        bar.addView(errorView, LinearLayout.LayoutParams(
+        barHost.addView(errorView, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
         ).apply { bottomMargin = SwStyle.dp(this@ToolSetupActivity, 8f) })
-        runButton = actionButton(getString(R.string.tools_setup_run), primary = true).apply {
-            id = R.id.toolSetupRun
+        compressRetry = actionButton(getString(R.string.ux130_l3_compress_retry), primary = true).apply {
+            tag = COMPRESS_RETRY_TAG
+            isVisible = false
+            minimumHeight = SwStyle.dp(this@ToolSetupActivity, 48f)
             setOnClickListener { run() }
         }
-        bar.addView(runButton, LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, SwStyle.dp(this@ToolSetupActivity, 56f)
-        ))
-        root.addView(bar, FrameLayout.LayoutParams(
+        barHost.addView(compressRetry, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, SwStyle.dp(this@ToolSetupActivity, 48f)
+        ).apply { bottomMargin = SwStyle.dp(this@ToolSetupActivity, 8f) })
+
+        val runLabel = if (tool.id == "compress") getString(R.string.tool_compress)
+            else getString(R.string.tools_setup_run)
+        val primaryBar = SwPrimaryBar(this).apply {
+            setPrimary(runLabel) { run() }
+            primaryButton.id = R.id.toolSetupRun
+        }
+        runButton = primaryBar.primaryButton
+        barHost.addView(primaryBar, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-        ).apply { gravity = Gravity.BOTTOM })
-        // The spacer follows the real bar height (it grows while an error line is shown), so the
-        // last input can always be scrolled clear of Continue at 100% font, 360 and 411 dp.
-        bar.addOnLayoutChangeListener { v, _, _, _, _, _, _, _, _ ->
+        ))
+        content.addView(barHost, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ))
+        root.addView(content, FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
+        ))
+        barHost.addOnLayoutChangeListener { v, _, _, _, _, _, _, _, _ ->
             val h = v.height
             if (h > 0 && pinnedBarHeight != h) {
                 pinnedBarHeight = h
@@ -314,34 +366,93 @@ class ToolSetupActivity : BaseActivity() {
         }
 
         progressOverlay = buildProgress()
-        root.addView(progressOverlay, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        root.addView(progressOverlay, FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
+        ))
         root.applySystemBarsPadding()
         return root
     }
 
+    /**
+     * #21: an opaque, legible progress surface - a titled panel with the real page count and
+     * Cancel inside it, not a dim scrim with a floating button. The surface covers the form so
+     * a busy run cannot be tapped through; the Cancel stops staging before publish.
+     */
     private fun buildProgress(): View = FrameLayout(this).apply {
         id = R.id.toolSetupProgress
         isVisible = false
-        setBackgroundColor(0xCC0E1316.toInt())
+        setBackgroundColor(SwStyle.color(this@ToolSetupActivity, R.color.tok_surface))
         isClickable = true
         addView(
             LinearLayout(this@ToolSetupActivity).apply {
                 orientation = LinearLayout.VERTICAL
-                gravity = Gravity.CENTER
-                addView(ProgressBar(this@ToolSetupActivity))
+                gravity = Gravity.CENTER_HORIZONTAL
+                val pad = SwStyle.dp(this@ToolSetupActivity, 20f)
+                setPadding(pad, pad, pad, pad)
+                background = SwStyle.card(this@ToolSetupActivity, 20f)
                 addView(
-                    SwStyle.text(this@ToolSetupActivity, 14f, SwStyle.color(this@ToolSetupActivity, R.color.text_hologram_mid)).apply {
-                        text = getString(R.string.tools_setup_working)
-                        gravity = Gravity.CENTER
+                    SwStyle.text(
+                        this@ToolSetupActivity, 20f,
+                        SwStyle.color(this@ToolSetupActivity, R.color.text_hologram_hi), bold = true
+                    ).apply {
+                        text = getString(R.string.ux130_l3_compress_progress_title)
+                        gravity = Gravity.CENTER_HORIZONTAL
+                        maxLines = Int.MAX_VALUE
+                    }
+                )
+                addView(
+                    ProgressBar(this@ToolSetupActivity, null, android.R.attr.progressBarStyleHorizontal).apply {
+                        isIndeterminate = true
+                        max = 100
                     },
                     LinearLayout.LayoutParams(
-                        ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
+                        ViewGroup.LayoutParams.MATCH_PARENT, SwStyle.dp(this@ToolSetupActivity, 4f)
+                    ).apply { topMargin = SwStyle.dp(this@ToolSetupActivity, 16f) }
+                )
+                // This label carries REAL page numbers only. The quality aim keeps the honest
+                // "N pages" count; the size aim is updated by the engine's onPage callback.
+                compressProgressText = SwStyle.text(
+                    this@ToolSetupActivity, 15f,
+                    SwStyle.color(this@ToolSetupActivity, R.color.text_hologram_mid)
+                ).apply {
+                    tag = COMPRESS_PROGRESS_TAG
+                    text = getString(R.string.tools_setup_working)
+                    gravity = Gravity.CENTER_HORIZONTAL
+                    maxLines = Int.MAX_VALUE
+                }
+                addView(
+                    compressProgressText,
+                    LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
                     ).apply { topMargin = SwStyle.dp(this@ToolSetupActivity, 12f) }
+                )
+                // One safe Cancel while the work is still in staging. Cancelling the job stops
+                // the staged encode; no document is published and the inputs stay put.
+                compressProgressCancel = actionButton(
+                    getString(R.string.sheet_cancel), primary = true
+                ).apply {
+                    id = View.generateViewId()
+                    tag = COMPRESS_CANCEL_TAG
+                    minimumHeight = SwStyle.dp(this@ToolSetupActivity, 56f)
+                    isVisible = false
+                    setOnClickListener { cancelCompress() }
+                }
+                addView(
+                    compressProgressCancel,
+                    LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        SwStyle.dp(this@ToolSetupActivity, 56f)
+                    ).apply { topMargin = SwStyle.dp(this@ToolSetupActivity, 20f) }
                 )
             },
             FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply { gravity = Gravity.CENTER }
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply {
+                gravity = Gravity.CENTER
+                marginStart = SwStyle.dp(this@ToolSetupActivity, 24f)
+                marginEnd = SwStyle.dp(this@ToolSetupActivity, 24f)
+            }
         )
     }
 
@@ -365,7 +476,10 @@ class ToolSetupActivity : BaseActivity() {
                 )
             )
         }
-        column.addView(sectionLabel(getString(R.string.tools_pick_choose_doc)))
+        column.addView(sectionLabel(getString(
+            if (tool.id == "compress") R.string.ux130_l3_compress_document
+            else R.string.tools_pick_choose_doc
+        )))
         column.addView(documentSource())
         // R2: the merged Pages screen names its two outcomes in place of the generic
         // "Options" label, so the choice adds no scroll height (the field keeps its proven
@@ -548,6 +662,11 @@ class ToolSetupActivity : BaseActivity() {
             })
             return list
         }
+        if (tool.id == "compress" && selected.size == 1 && !docPickerExpanded) {
+            val picked = docs.firstOrNull { it.id in selected } ?: docs.first()
+            list.addView(pickedFileRow(picked))
+            return list
+        }
         for (doc in docs) {
             list.addView(documentRow(doc), LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
@@ -582,6 +701,69 @@ class ToolSetupActivity : BaseActivity() {
         stroke = Color.parseColor("#3DFFFFFF"),
         strokeDp = 1f
     )
+
+    /**
+     * #16: after a file is picked, one line (name · pages · size) plus Change. The chooser
+     * only expands when the person asks to change it, so the Options start above the fold.
+     */
+    private fun pickedFileRow(doc: ScanDocument): LinearLayout {
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            id = R.id.toolSetupDocRow
+            tag = doc.id
+            minimumHeight = SwStyle.dp(this@ToolSetupActivity, 56f)
+            val pad = SwStyle.dp(this@ToolSetupActivity, 12f)
+            setPadding(pad, 0, pad, 0)
+            background = SwStyle.card(this@ToolSetupActivity, 16f)
+            isClickable = true
+            isFocusable = true
+            setOnClickListener {
+                docPickerExpanded = true
+                render()
+            }
+        }
+        val info = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(0, SwStyle.dp(this@ToolSetupActivity, 8f), 0, SwStyle.dp(this@ToolSetupActivity, 8f))
+        }
+        val name = SwStyle.text(this, 15f, SwStyle.color(this, R.color.text_hologram_hi), bold = true).apply {
+            id = R.id.toolSetupDocName
+            text = doc.name
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
+        }
+        val meta = SwStyle.text(this, 13f, SwStyle.color(this, R.color.text_hologram_dim)).apply {
+            id = R.id.toolSetupDocMeta
+            text = resources.getQuantityString(
+                R.plurals.tools_setup_doc_meta, doc.pageCount, doc.pageCount,
+                StatusLine.formatBytes(doc.pdfFile.length())
+            )
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
+        }
+        info.addView(name)
+        info.addView(meta)
+        row.addView(info, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        val change = SwStyle.text(this, 14f, SwStyle.color(this, R.color.cyan_primary), bold = true).apply {
+            tag = DOC_CHANGE_TAG
+            text = getString(R.string.ux130_l3_compress_change)
+            gravity = Gravity.CENTER
+            isClickable = true
+            isFocusable = true
+            minimumWidth = SwStyle.dp(this@ToolSetupActivity, 48f)
+            minimumHeight = SwStyle.dp(this@ToolSetupActivity, 48f)
+            setPadding(SwStyle.dp(this@ToolSetupActivity, 12f), 0, 0, 0)
+            setOnClickListener {
+                docPickerExpanded = true
+                render()
+            }
+        }
+        row.addView(change, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.WRAP_CONTENT, SwStyle.dp(this@ToolSetupActivity, 48f)
+        ))
+        return row
+    }
 
     private fun documentRow(doc: ScanDocument): LinearLayout {
         val selectedHere = doc.id in selected
@@ -869,25 +1051,116 @@ class ToolSetupActivity : BaseActivity() {
         optionsHost.addView(note(getString(R.string.cdf1_setup_images_note)))
     }
 
+    /**
+     * J2 — the Compress setup is TWO screens, never one page with both aims. Switching only
+     * rebuilds this tool's options; the level on one side and the numeric target + unit on the
+     * other are Activity state, so each aim keeps its own choice across a switch or a rotation.
+     */
     private fun buildCompressOptions() {
-        // The document's compress sheet wording, in the same order: quality first, smallest last.
-        // L3-03: the same ordered labels as the Compress sheet, from one shared table.
-        val levels = listOf(
-            CompressLevel(CompressionPresentation.levelLabels[0], 0, R.id.toolSetupLevelBest),
-            CompressLevel(CompressionPresentation.levelLabels[1], 1, R.id.toolSetupLevelBalanced),
-            CompressLevel(CompressionPresentation.levelLabels[2], 2, R.id.toolSetupLevelSmaller),
-            CompressLevel(CompressionPresentation.levelLabels[3], 3, R.id.toolSetupLevelSmallest)
-        )
         levelRows.clear()
         levelSizes.clear()
+        compressTargetChips.clear()
+        errorView.isVisible = false
+
+        // #16: one grouped choice (kit2 C5), not two disconnected pills. The control
+        // stacks its peer labels itself when 320 dp / 2.0 cannot share one line.
+        compressModes = SwSegmentedControl(this).apply {
+            tag = COMPRESS_MODES_TAG
+            setSegments(
+                listOf(
+                    SwSegmentedControl.Segment(
+                        COMPRESS_MODE_QUALITY_TAG,
+                        getString(R.string.ux130_l3_compress_choose_quality)
+                    ),
+                    SwSegmentedControl.Segment(
+                        COMPRESS_MODE_SIZE_TAG,
+                        getString(CompressionPresentation.aimForSize)
+                    )
+                ),
+                if (compressMode == MODE_SIZE) COMPRESS_MODE_SIZE_TAG else COMPRESS_MODE_QUALITY_TAG
+            ) { id ->
+                val next = if (id == COMPRESS_MODE_SIZE_TAG) MODE_SIZE else MODE_QUALITY
+                if (next != compressMode) {
+                    compressMode = next
+                    applyCompressMode()
+                }
+            }
+        }
+        optionsHost.addView(compressModes, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { bottomMargin = SwStyle.dp(this@ToolSetupActivity, 12f) })
+
+        // Both trees exist (as the storyboard's hidden panels do), but exactly one is shown.
+        // Keeping both rows lets estimates keep arriving in place while the other aim is open,
+        // and keeps a typed target when the person switches back.
+        buildCompressQualityRows()
+        buildCompressSizeRows()
+        applyCompressMode()
+        compressRetry.isVisible = false
+        startEstimate()
+        // A re-render (selection change, onResume) rebuilds the size labels: show the
+        // estimates already measured instead of a fresh empty row.
+        updateEstimateLines()
+    }
+
+    /** One aim on screen: the other tree is GONE, not merely greyed out. */
+    private fun applyCompressMode() {
+        if (!::compressQualityBlock.isInitialized || !::compressSizeBlock.isInitialized) return
+        if (::compressSizeError.isInitialized) compressSizeError.isVisible = false
+        compressQualityBlock.isVisible = compressMode == MODE_QUALITY
+        compressSizeBlock.isVisible = compressMode == MODE_SIZE
+        if (::compressModes.isInitialized) {
+            compressModes.setSelected(
+                if (compressMode == MODE_SIZE) COMPRESS_MODE_SIZE_TAG else COMPRESS_MODE_QUALITY_TAG
+            )
+        }
+        errorView.isVisible = false
+        compressRetry.isVisible = false
+    }
+
+    /** A labelled 48dp aim button. The tag is the stable handle for tests and the atlas. */
+    private fun compressModeButton(label: String, mode: String, tag: String): TextView =
+        SwStyle.text(this, 14f, SwStyle.color(this, R.color.text_hologram_dim), bold = true).apply {
+            text = label
+            this.tag = tag
+            contentDescription = label
+            isClickable = true
+            isFocusable = true
+            maxLines = Int.MAX_VALUE
+            gravity = Gravity.CENTER
+            minimumHeight = SwStyle.dp(this@ToolSetupActivity, 48f)
+            setPadding(
+                SwStyle.dp(this@ToolSetupActivity, 8f), SwStyle.dp(this@ToolSetupActivity, 8f),
+                SwStyle.dp(this@ToolSetupActivity, 8f), SwStyle.dp(this@ToolSetupActivity, 8f)
+            )
+            setOnClickListener {
+                if (compressMode == mode) return@setOnClickListener
+                compressMode = mode
+                // The other aim's choice is state on this Activity: switching never clears it.
+                applyCompressMode()
+            }
+        }
+
+    /** The four labelled levels with their own in-place estimate, Balanced first among equals. */
+    private fun buildCompressQualityRows() {
+        // L3-03: the same ordered labels as the Compress sheet, from one shared table.
+        val levels = listOf(
+            CompressLevel(CompressionPresentation.levelLabels[0], 0, R.id.toolSetupLevelBest,
+                R.string.ux130_l3_compress_level_best_sub),
+            CompressLevel(CompressionPresentation.levelLabels[1], 1, R.id.toolSetupLevelBalanced,
+                R.string.ux130_l3_compress_level_balanced_sub),
+            CompressLevel(CompressionPresentation.levelLabels[2], 2, R.id.toolSetupLevelSmaller,
+                R.string.ux130_l3_compress_level_smaller_sub),
+            CompressLevel(CompressionPresentation.levelLabels[3], 3, R.id.toolSetupLevelSmallest,
+                R.string.ux130_l3_compress_level_smallest_sub)
+        )
         // L3-03: at larger fonts the measured size drops below its label instead of being
         // squeezed beside it. Engine parameters are untouched (see CompressionPresentation).
         val stackEstimate = resources.configuration.fontScale > 1.15f
-        // Full-width rows, one level per line: Hindi labels ("सबसे अच्छी क्वालिटी") never fit a
-        // three-up chip row at 360 dp, which is what clipped "Mediu / m" on the owner's phone.
         val stack = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             id = R.id.toolSetupLevels
+            tag = COMPRESS_QUALITY_BLOCK_TAG
         }
         for (level in levels) {
             val check = ImageView(this).apply {
@@ -913,6 +1186,8 @@ class ToolSetupActivity : BaseActivity() {
                 id = R.id.toolSetupLevelSize
                 maxLines = 1
                 gravity = Gravity.CENTER_VERTICAL or Gravity.END
+                // An honest placeholder: until the engine measures, no number is shown.
+                text = getString(R.string.ux130_l3_compress_estimate_pending)
             }
             val row = LinearLayout(this).apply {
                 id = level.id
@@ -920,17 +1195,16 @@ class ToolSetupActivity : BaseActivity() {
                 gravity = Gravity.CENTER_VERTICAL
                 isClickable = true
                 isFocusable = true
-                // L3-03: wrap height with a 48dp floor, never a fixed clipped row.
                 minimumHeight = SwStyle.dp(this@ToolSetupActivity, 48f)
                 val pad = SwStyle.dp(this@ToolSetupActivity, 12f)
                 val padV = SwStyle.dp(this@ToolSetupActivity, if (stackEstimate) 8f else 0f)
                 setPadding(pad, padV, pad, padV)
                 background = chipBackground(false)
+                contentDescription = getString(level.titleRes)
                 setOnClickListener {
+                    // J2: choosing a level changes ONLY the quality aim. The size aim's
+                    // typed value and unit survive so switching back is not a reset.
                     this@ToolSetupActivity.level = level.index
-                    target = null
-                    targetText = ""
-                    optionsHost.findViewById<EditText>(R.id.toolSetupTarget)?.setText("")
                     paintLevels()
                 }
             }
@@ -940,10 +1214,41 @@ class ToolSetupActivity : BaseActivity() {
                 marginEnd = SwStyle.dp(this@ToolSetupActivity, 8f)
                 if (stackEstimate) bottomMargin = SwStyle.dp(this@ToolSetupActivity, 4f)
             })
-            // L3-03 P1: in a vertical row, width 0 + weight 1 measures to zero
-            // and the label disappears. A stacked label must fill the row.
-            row.addView(
+            // The recommended badge sits BELOW its label: beside it would steal the width
+            // "Balanced" needs and made the label wrap at 320 dp in the fit test.
+            val labelWrap = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+            labelWrap.addView(
                 label,
+                LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+                )
+            )
+            if (level.index == 1) {
+                labelWrap.addView(
+                    SwStyle.text(
+                        this, 12f, SwStyle.color(this, R.color.cyan_primary), bold = true
+                    ).apply {
+                        tag = COMPRESS_RECOMMENDED_TAG
+                        text = getString(R.string.ux130_l3_compress_recommended)
+                        maxLines = Int.MAX_VALUE
+                    },
+                    LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
+                    )
+                )
+            }
+            labelWrap.addView(
+                SwStyle.text(this, 12f, SwStyle.color(this, R.color.text_hologram_mid)).apply {
+                    text = getString(level.descRes)
+                    maxLines = Int.MAX_VALUE
+                    setLineSpacing(0f, 1.15f)
+                },
+                LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+                )
+            )
+            row.addView(
+                labelWrap,
                 if (stackEstimate) {
                     LinearLayout.LayoutParams(
                         ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
@@ -963,67 +1268,213 @@ class ToolSetupActivity : BaseActivity() {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
             ).apply { bottomMargin = SwStyle.dp(this@ToolSetupActivity, 8f) })
         }
+        compressQualityBlock = stack
         optionsHost.addView(stack)
-        // L3-03: an explicit aim label; the field's own judged hint stays unchanged so
-        // existing parity and fit checks still describe the same field.
-        optionsHost.addView(
-            SwStyle.text(this, 16f, SwStyle.color(this, R.color.text_hologram_hi), bold = true).apply {
-                text = getString(CompressionPresentation.aimForSize)
+        paintLevels()
+    }
+
+    /** Four decimal targets plus a Custom numeric field and its KB/MB choice. */
+    private fun buildCompressSizeRows() {
+        val block = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            tag = COMPRESS_SIZE_BLOCK_TAG
+        }
+        block.addView(
+            SwStyle.text(this, 14f, SwStyle.color(this, R.color.text_hologram_mid)).apply {
+                text = getString(R.string.ux130_l3_compress_size_help)
                 maxLines = Int.MAX_VALUE
             },
             LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply { topMargin = SwStyle.dp(this@ToolSetupActivity, 8f) }
+            ).apply { bottomMargin = SwStyle.dp(this@ToolSetupActivity, 6f) }
         )
-        // V2T T2: the same free decimal-KB chips as the Compress sheet. A typed
-        // target always wins; the checked chip is the TalkBack-selected state.
-        var suppressChip = false
-        val quickGroup = com.google.android.material.chip.ChipGroup(this).apply {
-            id = R.id.v2t_quick_group
-            isSingleSelection = true
+        // At 2.0 four chips in one row clip the last target ("2…"). Stack them full-width
+        // instead; the normal size keeps the compact one-row choice.
+        // At 2.0, and at 320 dp even at 1.0, four chips in one row clip the last target.
+        // Stack them full-width; 360 dp at 1.0 keeps the compact one-row choice.
+        val stackTargets = resources.configuration.fontScale > 1.15f ||
+            resources.configuration.screenWidthDp < 360
+        val chips = LinearLayout(this).apply {
+            orientation = if (stackTargets) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
         }
-        CompressionPresentation.quickTargetKb.forEach { kb ->
-            val label = getString(CompressionPresentation.quickTargetLabel(kb))
-            val chip = com.google.android.material.chip.Chip(this).apply {
-                id = when (kb) {
-                    20 -> R.id.v2t_quick_20
-                    50 -> R.id.v2t_quick_50
-                    100 -> R.id.v2t_quick_100
-                    else -> R.id.v2t_quick_200
-                }
-                text = label
-                isCheckable = true
-                isCheckedIconVisible = false
-                setOnClickListener {
-                    suppressChip = true
-                    targetText = label
-                    optionsHost.findViewById<EditText>(R.id.toolSetupTarget)?.setText(label)
-                    suppressChip = false
-                }
+        CompressionPresentation.j2TargetBytes.forEachIndexed { index, bytes ->
+            val label = getString(CompressionPresentation.j2TargetLabel(index))
+            // The four ids stay the judged quick-chip ids; their labels and values are the
+            // J2 decimal targets. One chip group, one selected value.
+            val id = when (index) {
+                0 -> R.id.v2t_quick_20
+                1 -> R.id.v2t_quick_50
+                2 -> R.id.v2t_quick_100
+                else -> R.id.v2t_quick_200
             }
-            quickGroup.addView(chip)
+            val chip = chip(label, id).apply {
+                tag = COMPRESS_TARGET_TAG
+                contentDescription = label
+                setOnClickListener { selectJ2Target(index, bytes) }
+            }
+            compressTargetChips += chip
+            chips.addView(chip, if (stackTargets) {
+                LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, SwStyle.dp(this@ToolSetupActivity, 48f)
+                ).apply { bottomMargin = SwStyle.dp(this@ToolSetupActivity, 6f) }
+            } else {
+                LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, SwStyle.dp(this@ToolSetupActivity, 48f)
+                ).apply { marginEnd = SwStyle.dp(this@ToolSetupActivity, 6f) }
+            })
         }
-        optionsHost.addView(quickGroup, LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
-        ).apply { topMargin = SwStyle.dp(this@ToolSetupActivity, 6f) })
-        // The sheet ends with "Custom size"; the setup page does the same.
-        optionsHost.addView(field(
-            R.string.tools_pick_custom_size, R.id.toolSetupTarget, targetText,
-            inputType = InputType.TYPE_CLASS_TEXT
+        // Full-width parent so the stacked chips are not a narrow left column at 320/2.0.
+        block.addView(chips, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ))
+        paintCompressTargets()
+
+        block.addView(
+            SwStyle.text(this, 16f, SwStyle.color(this, R.color.text_hologram_hi), bold = true).apply {
+                text = getString(R.string.ux130_l3_compress_custom)
+                maxLines = Int.MAX_VALUE
+            },
+            LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = SwStyle.dp(this@ToolSetupActivity, 12f) }
+        )
+        // The numeric field keeps the FULL row width so its hint fits at 320/360 dp;
+        // the unit choice is a separate labelled row directly beneath it.
+        val field = field(
+            customHintRes(compressUnit), R.id.toolSetupTarget, targetText,
+            inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL
         ) { text ->
             targetText = text
-            if (!suppressChip) quickGroup.clearCheck()
-        }, LinearLayout.LayoutParams(
+            if (!compressSuppressFieldChange) {
+                compressTargetIndex = null
+                paintCompressTargets()
+                errorView.isVisible = false
+                if (::compressSizeError.isInitialized) compressSizeError.isVisible = false
+                compressRetry.isVisible = false
+            }
+        }
+        block.addView(field, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-        ).apply { topMargin = SwStyle.dp(this@ToolSetupActivity, 4f) })
-        paintLevels()
-        startEstimate()
-        // A re-render (selection change, onResume) rebuilds the size labels: show the estimates
-        // that are already known instead of waiting for a job that is skipped.
-        updateEstimateLines()
+        ))
+        val unitRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        val unitKb = compressModeButton(
+            getString(R.string.ux130_l3_compress_unit_kb), UNIT_KB, COMPRESS_UNIT_KB_TAG
+        )
+        val unitMb = compressModeButton(
+            getString(R.string.ux130_l3_compress_unit_mb), UNIT_MB, COMPRESS_UNIT_MB_TAG
+        )
+        listOf(unitKb, unitMb).forEach { unit ->
+            unit.minimumWidth = SwStyle.dp(this@ToolSetupActivity, 56f)
+            unit.minimumHeight = SwStyle.dp(this@ToolSetupActivity, 48f)
+        }
+        unitKb.setOnClickListener { switchCompressUnit(UNIT_KB, unitKb, unitMb) }
+        unitMb.setOnClickListener { switchCompressUnit(UNIT_MB, unitKb, unitMb) }
+        unitRow.addView(unitKb, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ))
+        unitRow.addView(unitMb, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { marginStart = SwStyle.dp(this@ToolSetupActivity, 4f) })
+        paintCompressUnits(unitKb, unitMb)
+        block.addView(unitRow, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { topMargin = SwStyle.dp(this@ToolSetupActivity, 6f) })
+        compressSizeError = SwStyle.text(
+            this, 13f, SwStyle.color(this, R.color.laser_danger)
+        ).apply {
+            tag = COMPRESS_SIZE_ERROR_TAG
+            isVisible = false
+            maxLines = Int.MAX_VALUE
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
+            accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
+        }
+        block.addView(compressSizeError, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { topMargin = SwStyle.dp(this@ToolSetupActivity, 6f) })
+        compressSizeBlock = block
+        optionsHost.addView(block)
     }
 
-    private data class CompressLevel(val titleRes: Int, val index: Int, val id: Int)
+    private fun customHintRes(unit: String): Int =
+        if (unit == UNIT_MB) R.string.ux130_l3_compress_custom_hint_mb
+        else R.string.ux130_l3_compress_custom_hint_kb
+
+    private fun formatUnitNumber(value: Double): String =
+        java.math.BigDecimal.valueOf(value).stripTrailingZeros().toPlainString()
+
+    private fun switchCompressUnit(newUnit: String, kb: TextView, mb: TextView) {
+        if (compressUnit == newUnit) return
+        val value = targetText.trim().toDoubleOrNull()
+        if (value != null && value > 0) {
+            val from = if (compressUnit == UNIT_MB) 1_000_000.0 else 1_000.0
+            val to = if (newUnit == UNIT_MB) 1_000_000.0 else 1_000.0
+            targetText = formatUnitNumber(value * from / to)
+            compressSuppressFieldChange = true
+            optionsHost.findViewById<EditText>(R.id.toolSetupTarget)?.apply {
+                setText(targetText)
+                hint = getString(customHintRes(newUnit))
+            }
+            compressSuppressFieldChange = false
+        } else {
+            optionsHost.findViewById<EditText>(R.id.toolSetupTarget)?.hint =
+                getString(customHintRes(newUnit))
+        }
+        compressUnit = newUnit
+        compressTargetIndex = null
+        paintCompressUnits(kb, mb)
+        paintCompressTargets()
+        errorView.isVisible = false
+        if (::compressSizeError.isInitialized) compressSizeError.isVisible = false
+    }
+
+    private fun compressSizeFail(message: String) {
+        errorView.isVisible = false
+        compressRetry.isVisible = false
+        if (!::compressSizeError.isInitialized) return
+        compressSizeError.text = message
+        compressSizeError.contentDescription = message
+        compressSizeError.isVisible = true
+    }
+
+    @VisibleForTesting
+    internal fun compressTargetForTest(): Long? {
+        if (compressMode != MODE_SIZE) return null
+        val raw = targetText.trim()
+        if (raw.isEmpty()) return null
+        val parsed = CompressTarget.parse("$raw $compressUnit")
+        return (parsed as? CompressTarget.Result.Bytes)?.value
+    }
+
+    private fun selectJ2Target(index: Int, bytes: Long) {
+        compressTargetIndex = index
+        // Decimal KB/MB: the chip label and the field always agree.
+        compressUnit = if (bytes >= 1_000_000L) UNIT_MB else UNIT_KB
+        if (::compressSizeError.isInitialized) compressSizeError.isVisible = false
+        // The numeric field holds the number in the chosen unit ("200" KB, "1" MB), so the
+        // decimal parser multiplies it once — never "200000 KB" (a 200 MB mistake).
+        targetText = getString(CompressionPresentation.j2TargetLabel(index))
+            .substringBefore(' ').trim()
+        compressSuppressFieldChange = true
+        optionsHost.findViewById<EditText>(R.id.toolSetupTarget)?.setText(targetText)
+        compressSuppressFieldChange = false
+        paintCompressTargets()
+        optionsHost.findViewWithTag<TextView>(COMPRESS_UNIT_KB_TAG)?.let { kb ->
+            paintCompressUnits(kb, optionsHost.findViewWithTag<TextView>(COMPRESS_UNIT_MB_TAG) ?: kb)
+        }
+        errorView.isVisible = false
+        compressRetry.isVisible = false
+    }
+
+    private fun paintCompressTargets() {
+        compressTargetChips.forEachIndexed { index, view -> paintChip(view, index == compressTargetIndex) }
+    }
+
+    private fun paintCompressUnits(kb: TextView, mb: TextView) {
+        paintChip(kb, compressUnit == UNIT_KB)
+        paintChip(mb, compressUnit == UNIT_MB)
+    }
+
+    private data class CompressLevel(val titleRes: Int, val index: Int, val id: Int, val descRes: Int)
 
     /** The selected level: soft cyan fill, cyan border and a check, never colour alone. */
     private fun paintLevels() {
@@ -1040,8 +1491,12 @@ class ToolSetupActivity : BaseActivity() {
             } else {
                 chipBackground(false)
             }
-            row.findViewById<View>(R.id.toolSetupLevelCheck).visibility =
-                if (on) View.VISIBLE else View.INVISIBLE
+            val check = row.findViewById<ImageView>(R.id.toolSetupLevelCheck)
+            check.visibility = View.VISIBLE
+            check.setImageResource(if (on) R.drawable.ic_sym_check else R.drawable.ic_radio_off)
+            check.imageTintList = android.content.res.ColorStateList.valueOf(
+                SwStyle.color(this, if (on) R.color.cyan_primary else R.color.text_hologram_dim)
+            )
             row.findViewById<TextView>(R.id.toolSetupLevelLabel).setTextColor(
                 SwStyle.color(this, if (on) R.color.cyan_primary else R.color.text_hologram_dim)
             )
@@ -1070,46 +1525,100 @@ class ToolSetupActivity : BaseActivity() {
         chipView.setCompoundDrawablesRelativeWithIntrinsicBounds(
             if (selected) R.drawable.ic_sym_check else 0, 0, 0, 0
         )
+        chipView.compoundDrawablesRelative.firstOrNull()?.setTint(
+            SwStyle.color(this, R.color.cyan_primary)
+        )
         chipView.compoundDrawablePadding = SwStyle.dp(this, 6f)
     }
 
-    /** Estimates each level on two sample pages (the same extrapolation as CompressFlow). */
+    /**
+     * Estimates each level from ONE sample page and publishes each number the moment it is
+     * computed. The old cold open recompressed two full sample pages for all four levels before
+     * showing anything (>=12 s on the device); now the recommended Balanced row fills first, then
+     * the others, with the work on [Dispatchers.IO]. The rows are visible immediately and each
+     * keeps "Estimating..." until its own value lands.
+     */
     private fun startEstimate() {
         val doc = selected.firstOrNull()?.let { id -> docs.firstOrNull { it.id == id } } ?: return
         if (estimatesFor == doc.id) return
         estimatesFor = doc.id
-        compressEstimates = null
+        compressEstimates = MutableList<Long?>(4) { null }
+        compressEstimateRecompressionsForTest = 0
         updateEstimateLines()
+        val started = System.nanoTime()
         lifecycleScope.launch {
-            val estimates = withContext(Dispatchers.IO) {
+            val samples = withContext(Dispatchers.IO) {
                 runCatching {
-                    val samples = listOfNotNull(
-                        doc.pageFiles.firstOrNull(),
-                        doc.pageFiles.getOrNull(doc.pageFiles.size / 2)
-                    ).distinct().map { it.readBytes() }
-                    compressLevels().map { (quality, maxDim) ->
-                        val average = samples.map {
-                            ImageTools.recompressJpeg(it, quality, maxDim).size.toLong()
-                        }.average()
-                        // CP1: the same "about" estimate and measured PDF overhead as CompressFlow.
-                        SizeUnits.estimateJpegPages(average, doc.pageCount, doc.pageFiles.size)
-                    }
-                }.getOrNull()
+                    listOfNotNull(doc.pageFiles.firstOrNull()).map { it.readBytes() }
+                }.getOrDefault(emptyList())
             }
-            if (estimates != null && selected.firstOrNull() == doc.id) {
-                compressEstimates = estimates
-                updateEstimateLines()
+            compressEstimateSamplePagesForTest = samples.size
+            if (samples.isEmpty()) return@launch
+            // Decode the one sample ONCE and reuse it for all four encodings. The old path
+            // decoded the same page four times (twice over two pages); this is the avoidable
+            // cold work behind the device's 12 s first open.
+            val base = withContext(Dispatchers.IO) {
+                runCatching {
+                    ImageTools.decodeSampled(samples.first(), ESTIMATE_SAMPLE_DIM)
+                }.getOrNull()
+            } ?: return@launch
+            try {
+                // Balanced is the default and most useful number, so it is computed first.
+                for (index in listOf(1, 2, 3, 0)) {
+                    val (quality, maxDim) = compressLevels()[index]
+                    val estimate = withContext(Dispatchers.IO) {
+                        runCatching {
+                            val target = if (maxDim != null &&
+                                (base.width > maxDim || base.height > maxDim)
+                            ) {
+                                val scale = maxDim.toFloat() / maxOf(base.width, base.height)
+                                Bitmap.createScaledBitmap(
+                                    base,
+                                    (base.width * scale).toInt().coerceAtLeast(1),
+                                    (base.height * scale).toInt().coerceAtLeast(1),
+                                    true
+                                )
+                            } else {
+                                base
+                            }
+                            try {
+                                compressEstimateRecompressionsForTest++
+                                val bytes = ImageTools.encodeJpeg(target, quality)
+                                // CP1: the same "about" estimate and PDF overhead as CompressFlow.
+                                SizeUnits.estimateJpegPages(
+                                    bytes.size.toDouble(), doc.pageCount, doc.pageFiles.size
+                                )
+                            } finally {
+                                if (target !== base) target.recycle()
+                            }
+                        }.getOrNull()
+                    } ?: continue
+                    if (selected.firstOrNull() != doc.id) return@launch
+                    val current = compressEstimates?.toMutableList() ?: MutableList<Long?>(4) { null }
+                    current[index] = estimate
+                    compressEstimates = current
+                    updateEstimateLines()
+                    compressEstimateObserverForTest?.invoke(
+                        index, estimate, (System.nanoTime() - started) / 1_000_000
+                    )
+                }
+            } finally {
+                base.recycle()
             }
         }
     }
 
-    /** Each level's own estimate sits on its row, like the compress sheet's radio list. */
+    /**
+     * Each estimate sits on its own row. "about" (cp1_est_only) is deliberate: an estimate is
+     * never a guaranteed result, and the placeholder says so until a number is actually measured.
+     */
     private fun updateEstimateLines() {
         val estimates = compressEstimates
         levelSizes.forEachIndexed { index, view ->
-            view.text = estimates?.getOrNull(index)?.let {
+            val measured = estimates?.getOrNull(index)
+            view.text = measured?.let {
                 getString(R.string.cp1_est_only, SizeUnits.format(it))
-            }.orEmpty()
+            } ?: getString(R.string.ux130_l3_compress_estimate_pending)
         }
     }
 
@@ -1420,6 +1929,7 @@ class ToolSetupActivity : BaseActivity() {
         } else {
             selected.clear()
             selected += docId
+            if (tool.id == "compress") docPickerExpanded = false
         }
         // A new source gets a new prefill, but only while the field still shows our own default;
         // a name the person typed is never silently replaced.
@@ -1586,39 +2096,27 @@ class ToolSetupActivity : BaseActivity() {
             "compress" -> {
                 val doc = docId?.let { id -> docs.firstOrNull { it.id == id } }
                     ?: return fail(getString(R.string.tools_setup_pick_one))
-                val size = targetText.trim()
-                val targetBytes = when (val parsed = if (size.isEmpty()) null else CompressTarget.parse(size)) {
-                    null, CompressTarget.Result.Blank -> null
-                    is CompressTarget.Result.Bytes -> parsed.value
-                    // H3-7: name the ceiling instead of silently chasing a saturated 2 GiB.
-                    CompressTarget.Result.TooLarge ->
-                        return fail(getString(R.string.compress_target_too_large))
-                    else -> return fail(getString(R.string.tools_setup_bad_target))
-                }
+                // J2: only the aim on screen is parsed. The other aim's saved choice is never
+                // read, so a stale value cannot silently start a job the person did not ask for.
+                val targetBytes = if (compressMode == MODE_SIZE) {
+                    val raw = targetText.trim()
+                    if (raw.isEmpty()) { compressSizeFail(getString(R.string.compress_target_required)); return }
+                    val number = raw.toDoubleOrNull()
+                    if (number == null || !number.isFinite() || number <= 0.0) {
+                        // One clear error tied to the field: an invalid number blocks the start.
+                        compressSizeFail(getString(R.string.ux130_l3_compress_invalid_custom)); return
+                    }
+                    // The same decimal-KB parser as the sheet keeps the 2 GiB safety ceiling.
+                    when (val parsed = CompressTarget.parse("$raw $compressUnit")) {
+                        is CompressTarget.Result.Bytes -> parsed.value
+                        CompressTarget.Result.TooLarge -> {
+                            compressSizeFail(getString(R.string.compress_target_too_large)); return
+                        }
+                        else -> { compressSizeFail(getString(R.string.ux130_l3_compress_invalid_custom)); return }
+                    }
+                } else null
                 target = targetBytes
-                execute({
-                    val out = if (targetBytes != null) {
-                        repo.compressScanToTargetForResult(doc.id, targetBytes)?.id
-                    } else {
-                        val (quality, maxDim) = compressLevel()
-                        repo.compressScanForResult(doc.id, quality, maxDim)?.id
-                    }
-                    val ids = listOfNotNull(out)
-                    // L3-02 P1: this block runs on Dispatchers.IO, so hashing here
-                    // never blocks the main thread.
-                    val identity = ToolResultActivity.captureOutputIdentityBlocking(
-                        this@ToolSetupActivity, ids, emptyList()
-                    )
-                    Pair(ids, identity)
-                }) { (ids, identity) ->
-                    if (ids.isEmpty()) {
-                        startActivity(ToolResultActivity.intentLastResult(this))
-                        finish()
-                        return@execute
-                    }
-                    openDocs(ids, targetBytes = targetBytes,
-                        receiptSourceId = doc.id, outputIdentity = identity)
-                }
+                runCompressJ2(doc, targetBytes)
             }
             "pdf_to_images" -> {
                 val doc = docId?.let { id -> docs.firstOrNull { it.id == id } }
@@ -1755,6 +2253,106 @@ class ToolSetupActivity : BaseActivity() {
     }
 
     /**
+     * J2 — one Compress run. The progress shows REAL page numbers from the target engine's
+     * onPage callback; the quality engine has no such callback, so it reports the honest total
+     * instead of an invented counter. Cancel stops the job while its output is still in staging.
+     */
+    private fun runCompressJ2(doc: ScanDocument, targetBytes: Long?) {
+        compressJob?.cancel()
+        errorView.isVisible = false
+        compressRetry.isVisible = false
+        runButton.isVisible = true
+        runButton.isEnabled = false
+        progressOverlay.isVisible = true
+        compressProgressCancel.isVisible = true
+        val total = doc.pageCount.coerceAtLeast(1)
+        compressProgressText.text = resources.getQuantityString(R.plurals.ux130_l3_compress_progress_pages, total, total)
+        val before = doc.pdfFile.takeIf { it.isFile }?.length()
+        val job = lifecycleScope.launch {
+            try {
+                val outcome = withContext(Dispatchers.IO) {
+                    compressBeforeRunForTest?.invoke()
+                    currentCoroutineContext().ensureActive()
+                    val out = if (targetBytes != null) {
+                        repo.compressScanToTargetForResult(doc.id, targetBytes) { done, pages ->
+                            this@ToolSetupActivity.runOnUiThread {
+                                compressProgressText.text = getString(
+                                    R.string.ux130_l3_compress_progress_page, done, pages
+                                )
+                            }
+                        }
+                    } else {
+                        val (quality, maxDim) = compressLevel()
+                        repo.compressScanForResult(doc.id, quality, maxDim) { done, pages ->
+                            this@ToolSetupActivity.runOnUiThread {
+                                compressProgressText.text = getString(
+                                    R.string.ux130_l3_compress_progress_page, done, pages
+                                )
+                            }
+                        }
+                    }
+                    val ids = listOfNotNull(out?.id)
+                    // L3-02 P1: hashing happens on IO, never on the Main thread.
+                    val identity = ToolResultActivity.captureOutputIdentityBlocking(
+                        this@ToolSetupActivity, ids, emptyList()
+                    )
+                    Triple(ids, out?.pdfFile?.takeIf { it.isFile }?.length() ?: 0L, identity)
+                }
+                progressOverlay.isVisible = false
+                runButton.isEnabled = true
+                val (ids, after, identity) = outcome
+                if (ids.isEmpty()) {
+                    // No gain: the engine discarded the grown output and persisted the
+                    // NOT_SMALLER receipt. There is no document to name in a result.
+                    startActivity(ToolResultActivity.intentLastResult(this@ToolSetupActivity))
+                    finish()
+                    return@launch
+                }
+                // A target is met only when the measured file is at or below the cap. A miss
+                // names the closest achieved size and is never titled a success.
+                val missed = targetBytes != null && after > targetBytes
+                val note = if (missed) getString(
+                    R.string.cp1_compress_floor_miss,
+                    StatusLine.formatBytes(targetBytes!!), StatusLine.formatBytes(after)
+                ) else null
+                openDocs(ids, targetBytes = targetBytes, receiptSourceId = doc.id,
+                    outputIdentity = identity, beforeBytes = before,
+                    outcomeClass = if (missed) J2_OUTCOME_MISSED else null,
+                    compressTargetMissed = missed, note = note)
+            } catch (e: CancellationException) {
+                // Cancel: staging stops before publish, so no result and no new file exist.
+                progressOverlay.isVisible = false
+                compressProgressCancel.isVisible = false
+                runButton.isVisible = true
+                runButton.isEnabled = true
+                Toast.makeText(
+                    this@ToolSetupActivity, getString(R.string.cp1_compress_cancelled), Toast.LENGTH_SHORT
+                ).show()
+            } catch (e: Throwable) {
+                progressOverlay.isVisible = false
+                compressProgressCancel.isVisible = false
+                runButton.isEnabled = true
+                compressFail(getString(R.string.compress_failed, setupFailureReason(e)))
+            }
+        }
+        compressJob = job
+        job.invokeOnCompletion { compressJob = null }
+    }
+
+    private fun cancelCompress() {
+        compressJob?.cancel()
+        compressJob = null
+    }
+
+    /** Failure keeps every input on screen and replaces Continue with one Retry action. */
+    private fun compressFail(message: String) {
+        errorView.text = message
+        errorView.isVisible = true
+        runButton.isVisible = false
+        compressRetry.isVisible = true
+    }
+
+    /**
      * Opens the result for new library documents. [targetBytes] is Compress's wanted size, so the
      * result can say honestly when that size was not reached (T05).
      */
@@ -1762,13 +2360,19 @@ class ToolSetupActivity : BaseActivity() {
         ids: List<String>,
         targetBytes: Long? = null,
         receiptSourceId: String? = null,
-        outputIdentity: String? = null
+        outputIdentity: String? = null,
+        beforeBytes: Long? = null,
+        outcomeClass: String? = null,
+        compressTargetMissed: Boolean = false,
+        note: String? = null
     ) {
         if (ids.isEmpty()) return fail(getString(R.string.tools_result_nothing))
         startActivity(
             ToolResultActivity.intent(
                 this, tool.id, docIds = ids, targetBytes = targetBytes,
-                receiptSourceId = receiptSourceId, outputIdentity = outputIdentity
+                receiptSourceId = receiptSourceId, outputIdentity = outputIdentity,
+                beforeBytes = beforeBytes, note = note, outcomeClass = outcomeClass,
+                compressTargetMissed = compressTargetMissed
             )
         )
     }
@@ -1780,8 +2384,10 @@ class ToolSetupActivity : BaseActivity() {
         outputIdentity: String? = null
     ) {
         if (files.isEmpty()) return fail(getString(R.string.tools_result_nothing))
-        startActivity(ToolResultActivity.intent(this, tool.id, files = files,
-            mime = mime, note = note, outputIdentity = outputIdentity))
+        startActivity(ToolResultActivity.intent(
+            this, tool.id, files = files, mime = mime, note = note,
+            outputIdentity = outputIdentity
+        ))
     }
 
     /** Blocking helpers: called only inside execute()'s Dispatchers.IO block. */
@@ -1916,8 +2522,44 @@ class ToolSetupActivity : BaseActivity() {
         const val BOTTOM_SPACER_TAG = "co_bottom_spacer"
         /** Inline required-name error under the editable field. */
         const val NAME_ERROR_TAG = "co_name_required"
+        /** J2: tags let tests and the atlas find the two-mode setup without new shared ids. */
+        const val COMPRESS_MODES_TAG = "j2:compress-modes"
+        const val DOC_CHANGE_TAG = "j2:doc-change"
+        const val COMPRESS_QUALITY_BLOCK_TAG = "j2:compress-quality-block"
+        const val COMPRESS_SIZE_BLOCK_TAG = "j2:compress-size-block"
+        const val COMPRESS_MODE_QUALITY_TAG = "j2:compress-mode-quality"
+        const val COMPRESS_MODE_SIZE_TAG = "j2:compress-mode-size"
+        const val COMPRESS_RECOMMENDED_TAG = "j2:compress-recommended"
+        const val COMPRESS_TARGET_TAG = "j2:compress-target"
+        const val COMPRESS_UNIT_KB_TAG = "j2:compress-unit-kb"
+        const val COMPRESS_UNIT_MB_TAG = "j2:compress-unit-mb"
+        const val COMPRESS_PROGRESS_TAG = "j2:compress-progress"
+        const val COMPRESS_CANCEL_TAG = "j2:compress-cancel"
+        const val COMPRESS_RETRY_TAG = "j2:compress-retry"
+        const val COMPRESS_SIZE_ERROR_TAG = "j2:compress-size-error"
+        const val MODE_QUALITY = "quality"
+        const val MODE_SIZE = "size"
+        const val UNIT_KB = "KB"
+        const val UNIT_MB = "MB"
+        /** The shared result's persisted miss class; a miss is never titled a success. */
+        const val J2_OUTCOME_MISSED = "TARGET_MISSED"
+
+        /** Test seam: hold the run just before the engine, so Cancel can be proven deterministic. */
+        @VisibleForTesting
+        internal var compressBeforeRunForTest: (() -> Unit)? = null
+        /** J2: observes each estimate as it reaches the UI (index, bytes, elapsed ms). */
+        @VisibleForTesting
+        internal var compressEstimateObserverForTest: ((Int, Long, Long) -> Unit)? = null
+        /** J2: how many sample pages the last estimate run decoded. */
+        @VisibleForTesting
+        internal var compressEstimateSamplePagesForTest: Int = 0
+        /** J2: how many JPEG recompressions the last estimate run performed. */
+        @VisibleForTesting
+        internal var compressEstimateRecompressionsForTest: Int = 0
         /** Material's disabled alpha: a disabled button at full alpha still looks tappable. */
         private const val DISABLED_ALPHA = 0.38f
+        /** J2: the one estimate sample is decoded at this bound, then scaled per level. */
+        private const val ESTIMATE_SAMPLE_DIM = 3000
 
         // H5-2: recreation state, so the screen keeps its document and typed values.
         private const val KEY_SELECTED = "com.scanwhirl.app.ui.tools.SELECTED"
@@ -1929,6 +2571,8 @@ class ToolSetupActivity : BaseActivity() {
         private const val KEY_TARGET = "com.scanwhirl.app.ui.tools.TARGET"
         private const val KEY_WORD_PICTURES = "com.scanwhirl.app.ui.tools.WORD_PICTURES"
         private const val KEY_EXCEL_TABLES = "com.scanwhirl.app.ui.tools.EXCEL_TABLES"
+        private const val KEY_COMPRESS_MODE = "com.scanwhirl.app.ui.tools.J2_COMPRESS_MODE"
+        private const val KEY_COMPRESS_UNIT = "com.scanwhirl.app.ui.tools.J2_COMPRESS_UNIT"
         private const val KEY_RANGE_SEPARATE = "com.scanwhirl.app.ui.tools.RANGE_SEPARATE"
         private const val DOCX_MIME =
             "application/vnd.openxmlformats-officedocument.wordprocessingml.document"

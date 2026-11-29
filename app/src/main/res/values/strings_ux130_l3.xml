@@ -11,6 +11,45 @@
     <string name="ux130_l3_compress_aim_size">Aim for a size</string>
     <string name="ux130_l3_compress_from_phone_storage">From phone storage</string>
 
+    <!-- J2: the two setups are separate screens; each keeps its own choice. -->
+    <string name="ux130_l3_compress_choose_quality">Choose quality</string>
+    <string name="ux130_l3_compress_estimate_pending">Estimating…</string>
+    <string name="ux130_l3_compress_recommended">Recommended</string>
+    <!-- J2: decimal targets (KB = 1000 bytes), plus a custom numeric field with a unit. -->
+    <string name="ux130_l3_compress_target_200kb">200 KB</string>
+    <string name="ux130_l3_compress_target_500kb">500 KB</string>
+    <string name="ux130_l3_compress_target_1mb">1 MB</string>
+    <string name="ux130_l3_compress_target_2mb">2 MB</string>
+    <string name="ux130_l3_compress_custom">Custom</string>
+    <string name="ux130_l3_compress_document">Document</string>
+    <string name="ux130_l3_compress_custom_hint">e.g. 500 KB</string>
+    <string name="ux130_l3_compress_custom_hint_kb">e.g. 500 KB</string>
+    <string name="ux130_l3_compress_custom_hint_mb">e.g. 1 MB</string>
+    <string name="ux130_l3_compress_unit_kb">KB</string>
+    <string name="ux130_l3_compress_unit_mb">MB</string>
+    <string name="ux130_l3_compress_size_help">Enter a size and choose KB or MB.</string>
+    <string name="ux130_l3_compress_invalid_custom">Enter a size in KB or MB.</string>
+    <!-- J2: real page counts and a cancel that publishes nothing. -->
+    <string name="ux130_l3_compress_progress_page">Page %1$d of %2$d</string>
+    <plurals name="ux130_l3_compress_progress_pages">
+        <item quantity="one">Compressing %1$d page</item>
+        <item quantity="other">Compressing %1$d pages</item>
+    </plurals>
+    <string name="ux130_l3_compress_level_best_sub">Sharpest pages</string>
+    <string name="ux130_l3_compress_level_balanced_sub">Good for most uploads</string>
+    <string name="ux130_l3_compress_level_smaller_sub">Fine for reading on a phone</string>
+    <string name="ux130_l3_compress_level_smallest_sub">May blur small text</string>
+    <string name="ux130_l3_compress_failed_title">Couldn’t compress</string>
+    <string name="ux130_l3_compress_retry">Try again</string>
+    <!-- J2: a missed target leaves the usable copy with the person, not a false success. -->
+    <string name="ux130_l3_compress_keep_copy">Keep this copy</string>
+    <string name="ux130_l3_result_percent">%1$d%% smaller</string>
+    <string name="ux130_l3_result_fact_target">Target \u00b7 %1$s \u2192 %2$s</string>
+    <string name="ux130_l3_result_fact_quality">Quality</string>
+    <string name="ux130_l3_result_fact_pages">Pages \u00b7 %1$d of %2$d</string>
+    <string name="ux130_l3_result_fact_original">Original \u00b7 Unchanged</string>
+    <string name="ux130_l3_compress_choose_another">Choose another size</string>
+
     <!-- L3-04: accessible external merge reorder. -->
     <string name="ux130_l3_merge_move_earlier">Move earlier</string>
     <string name="ux130_l3_merge_move_later">Move later</string>
@@ -20,4 +59,6 @@
     <string name="ux130_l3_failure_unreadable">Could not read this PDF. Choose another file.</string>
     <string name="ux130_l3_failure_no_space">Could not save the copy. Free some space and try again.</string>
     <string name="ux130_l3_failure_generic">Could not create the copy. Try again.</string>
+    <string name="ux130_l3_compress_change">Change</string>
+    <string name="ux130_l3_compress_progress_title">Compressing</string>
 </resources>

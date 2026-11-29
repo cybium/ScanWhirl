@@ -193,6 +193,20 @@ class OpPublishTest {
     }
 
     @Test
+    fun `cancel exactly before the publish rename leaves nothing behind`() {
+        val f = fixture()
+        var job: Job? = null
+        OpFaults.hook = { step -> if (step == "op:before_rename") job?.cancel() }
+        runBlocking {
+            job = async(Dispatchers.IO) { repo.mergeDocuments(listOf(f.a, f.b), "Merge") }
+            runCatching { job!!.await() }
+        }
+        assertEquals("no new document", 2, repo.listDocuments().size)
+        assertTrue("cancel must leave staging empty, found ${stagingEntries()}", stagingEntries().isEmpty())
+        PdfInvariants.assertClean(app, repo)
+    }
+
+    @Test
     fun `cancel during merge leaves nothing behind`() {
         val f = fixture()
         var job: Job? = null

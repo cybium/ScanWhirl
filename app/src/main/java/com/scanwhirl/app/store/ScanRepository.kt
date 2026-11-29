@@ -2305,6 +2305,9 @@ class ScanRepository(private val context: Context) {
                 OpFaults.at("op:sealed")
             }
 
+            // Capture the context before the non-suspending critical sections: a cancel must be
+            // observed at the rename without suspending inside synchronized().
+            val publishCtx = currentCoroutineContext()
             if (seal?.replaces != null) {
                 // Replace: two renames under PDF → OCR → Trash (F6). Recovery rolls forward a death
                 // between them; a user-deleted base is never resurrected (no `previous` marker).
@@ -2322,6 +2325,7 @@ class ScanRepository(private val context: Context) {
                             if (SaveFormat.pagesDigest(baseDoc.pageFiles) != seal.basePages) {
                                 throw DraftStore.DraftStale(context.getString(R.string.draft_stale))
                             }
+                            publishCtx.ensureActive()
                             val key = trashUnderLocks(base, seal.replaces, staging.name)
                             OpFaults.at("replace:base_trashed")
                             if (!staging.renameTo(base)) {
@@ -2344,6 +2348,9 @@ class ScanRepository(private val context: Context) {
                 id = synchronized(TRASH_LOCK) {
                     val newId = freeLibraryId()
                     OpFaults.at("op:before_rename")
+                    // S1: a cancel that lands after verification/meta/sync but before the rename
+                    // must not publish. Check immediately before the irreversible rename.
+                    publishCtx.ensureActive()
                     resolveNameBeforePublish(staging)
                     if (!staging.renameTo(File(docsDir, newId))) {
                         throw IOException(context.getString(R.string.op_publish_failed))
@@ -2710,7 +2717,8 @@ class ScanRepository(private val context: Context) {
         id: String,
         quality: Int,
         maxDim: Int?,
-        rejectNotSmaller: Boolean = false
+        rejectNotSmaller: Boolean = false,
+        onPage: (done: Int, total: Int) -> Unit = { _, _ -> }
     ): ScanDocument = withContext(Dispatchers.IO) {
         val doc = loadDocument(rasterDir(id)) ?: throw IllegalStateException("Scan not found")
         refuseLockedSources(listOf(doc))
@@ -2719,7 +2727,7 @@ class ScanRepository(private val context: Context) {
             validateOutput = { if (rejectNotSmaller) rejectGrownStagedPdf(doc, it, null) }) { staging ->
             // H3-5: the words survive compression; text and rescaled geometry are carried to the
             // copy so it is searchable right away (CP1).
-            stageCompressedPages(id, doc, staging) { _, file ->
+            stageCompressedPages(id, doc, staging, onPage = onPage) { _, file ->
                 ImageTools.recompressJpeg(
                     file.readBytes(), quality, maxDim, isCancelled = { !ctx.isActive }
                 )
@@ -2762,8 +2770,13 @@ class ScanRepository(private val context: Context) {
         }
 
     /** Result producers use these paths: a rejected file never becomes a library document. */
-    suspend fun compressScanForResult(id: String, quality: Int, maxDim: Int?): ScanDocument? =
-        try { compressScan(id, quality, maxDim, rejectNotSmaller = true) }
+    suspend fun compressScanForResult(
+        id: String,
+        quality: Int,
+        maxDim: Int?,
+        onPage: (Int, Int) -> Unit = { _, _ -> }
+    ): ScanDocument? =
+        try { compressScan(id, quality, maxDim, rejectNotSmaller = true, onPage = onPage) }
         catch (_: NotSmaller) { null }
 
     suspend fun compressScanToTargetForResult(

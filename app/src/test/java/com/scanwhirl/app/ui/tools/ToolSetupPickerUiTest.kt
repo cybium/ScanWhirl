@@ -268,8 +268,10 @@ class ToolSetupPickerUiTest {
                     sizes.size == 4 && sizes.all { it.contains("B") }
                 })
                 assertEquals(
-                    "the custom size field kept its wording",
-                    app.getString(R.string.tools_pick_custom_size),
+                    // J2: the long shared hint clipped at font 2.0; the field shows the short
+                    // example instead (the "Custom" label and KB/MB row carry the rest).
+                    "the custom size field keeps a short example hint",
+                    app.getString(R.string.ux130_l3_compress_custom_hint_kb),
                     activity.findViewById<EditText>(R.id.toolSetupTarget).hint.toString()
                 )
             }
@@ -500,21 +502,35 @@ class ToolSetupPickerUiTest {
 
     @Test(timeout = 60_000)
     fun `the custom size hint fits its field at 360 dp in English`() {
-        assertHintFits(R.string.tools_pick_custom_size)
+        assertHintFits(R.string.ux130_l3_compress_custom_hint_kb)
     }
 
     @Test(timeout = 60_000)
     @Config(qualifiers = "hi-w360dp-h640dp-xhdpi")
     fun `the custom size hint fits its field at 360 dp in Hindi`() {
-        assertHintFits(R.string.tools_pick_custom_size)
+        assertHintFits(R.string.ux130_l3_compress_custom_hint_kb)
     }
 
     private fun assertHintFits(hintRes: Int) {
         ActivityScenario.launch<ToolSetupActivity>(ToolSetupActivity.intent(app, "compress")).use { scenario ->
             scenario.onActivity { activity ->
+                assertTrue(
+                    "the library is listed before the size aim",
+                    waitUntil { activity.findViewById<View>(R.id.toolSetupDocName)?.isShown == true }
+                )
+                // J2: the custom field lives on the Aim-for-a-size page; measuring it while
+                // its parent is GONE would report a zero width, not the field's real width.
+                activity.window.decorView
+                    .findViewWithTag<View>(ToolSetupActivity.COMPRESS_MODE_SIZE_TAG)!!.performClick()
+                idle()
                 layoutScreen(activity)
                 val field = requireNotNull(activity.findViewById<EditText>(R.id.toolSetupTarget))
                 val hint = requireNotNull(field.hint).toString()
+                assertEquals(
+                    "the field shows the J2 example hint",
+                    app.getString(hintRes),
+                    hint
+                )
                 val need = field.paint.measureText(hint)
                 val available = field.width - field.totalPaddingLeft - field.totalPaddingRight
                 assertTrue(
