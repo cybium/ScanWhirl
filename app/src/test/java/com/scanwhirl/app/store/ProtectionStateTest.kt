@@ -226,22 +226,40 @@ class ProtectionStateTest {
         return condition()
     }
 
+    /**
+     * True once the screen has really loaded the document: `reloadDocument()` sets `document`
+     * and then paints the name, so a matching name means Save/Share have something to act on.
+     *
+     * [R.id.btnShare] is VISIBLE in the layout before any load (no `visibility` attribute), so
+     * "the share button is visible" is not a readiness signal: on a loaded shard runner the
+     * click could land while `document` was still null, `savePdfToDocuments()` returned at
+     * `document ?: return`, and no sheet was ever raised (gate 46199161219, shard 1).
+     */
+    private fun documentLoaded(scenario: ActivityScenario<DocumentViewerActivity>, name: String): Boolean {
+        var loaded = false
+        scenario.onActivity {
+            loaded = it.findViewById<TextView>(R.id.docName)?.text?.toString() == name
+        }
+        return loaded
+    }
+
     // Pins ProtectionDialogs.guardExport on the reader's Share button.
     @Test fun `share of a document that needs repair shows the dialog and shares nothing`() {
         val id = repairable()
+        val name = repo.getDocument(id)!!.name
         ActivityScenario.launch<DocumentViewerActivity>(DocumentViewerActivity.intent(app, id)).use { scenario ->
-            var shown = false
-            assertTrue("share button appears", pollUntil {
-                scenario.onActivity { shown = it.findViewById<View>(R.id.btnShare).visibility == View.VISIBLE }
-                shown
-            })
+            assertTrue("the document is loaded", pollUntil { documentLoaded(scenario, name) })
+            scenario.onActivity { it.findViewById<View>(R.id.btnShare).performClick() }
+            assertTrue(
+                "the repair dialog is shown",
+                pollUntil { latestTitle() == app.getString(R.string.protection_repair_title) }
+            )
+            assertNotNull("a dialog is shown", ShadowDialog.getLatestDialog())
+            assertEquals(
+                "expected dialog 'Protection needs repair'",
+                app.getString(R.string.protection_repair_title), latestTitle()
+            )
             scenario.onActivity { activity ->
-                activity.findViewById<View>(R.id.btnShare).performClick()
-                shadowOf(android.os.Looper.getMainLooper()).idle()
-                assertEquals(
-                    "expected dialog 'Protection needs repair'",
-                    app.getString(R.string.protection_repair_title), latestTitle()
-                )
                 assertNull("nothing may be shared", shadowOf(activity).nextStartedActivity)
             }
         }
@@ -250,21 +268,20 @@ class ProtectionStateTest {
     // Pins ProtectionDialogs.guardExport around DocumentViewerActivity.savePdfToDocuments.
     @Test fun `save to documents of a document that needs repair writes nothing`() {
         val id = repairable()
+        val name = repo.getDocument(id)!!.name
         ActivityScenario.launch<DocumentViewerActivity>(DocumentViewerActivity.intent(app, id)).use { scenario ->
-            var shown = false
-            assertTrue("share button appears", pollUntil {
-                scenario.onActivity { shown = it.findViewById<View>(R.id.btnShare).visibility == View.VISIBLE }
-                shown
-            })
-            scenario.onActivity { activity ->
-                activity.findViewById<android.view.View>(R.id.btnSavePdf).performClick()
-                shadowOf(android.os.Looper.getMainLooper()).idle()
-                assertNotNull("a dialog is shown", ShadowDialog.getLatestDialog())
-                assertEquals(
-                    "expected dialog 'Protection needs repair'",
-                    app.getString(R.string.protection_repair_title), latestTitle()
-                )
-            }
+            assertTrue("the document is loaded", pollUntil { documentLoaded(scenario, name) })
+            scenario.onActivity { it.findViewById<View>(R.id.btnSavePdf).performClick() }
+            // The guard raises the repair sheet: wait for that end state instead of one idle.
+            assertTrue(
+                "the repair dialog is shown",
+                pollUntil { latestTitle() == app.getString(R.string.protection_repair_title) }
+            )
+            assertNotNull("a dialog is shown", ShadowDialog.getLatestDialog())
+            assertEquals(
+                "expected dialog 'Protection needs repair'",
+                app.getString(R.string.protection_repair_title), latestTitle()
+            )
         }
         assertTrue("nothing may be written to Documents", repo.exportsOf(id).isEmpty())
     }

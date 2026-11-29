@@ -66,3 +66,33 @@
 # those unresolved references; nothing calls them at runtime.
 -dontwarn com.google.mlkit.**
 -dontwarn com.google.android.gms.**
+
+# ---- PDFBox-Android (W7a) ------------------------------------------------
+
+# The AAR's POM declares Bouncy Castle, but the dependency is excluded and the
+# encryption paths are never called (the app's pure-JCA PdfEncryptor/PdfDecryptor
+# handle all passwords). R8 still sees those dangling references and must not
+# fail the build on them.
+-dontwarn org.bouncycastle.**
+-dontwarn com.tom_roush.pdfbox.pdmodel.encryption.**
+
+# W7a engine is not yet called from any screen (W7b wiring is deferred), so R8
+# would remove the whole package from the minified APK. Keep it for the
+# instrumented runtime check and the later UI integration.
+-keep class com.scanwhirl.app.pdf.engine.** { *; }
+
+# The AAR resolves fonts, filters and the resource loader from asset names and
+# service-style reflection. Keeping only the two reflective entry points is not
+# enough: R8 strips PDDocument and the smoke crashes with NoClassDefFoundError.
+# Keep the library intact; the size workflow re-measures this cost on every push.
+-keep class com.tom_roush.pdfbox.** { *; }
+-keep class com.tom_roush.fontbox.** { *; }
+
+# Kotlin runtime helpers used by the engine's compiled Kotlin classes.
+-keep class kotlin.jvm.internal.Intrinsics { *; }
+-keep class kotlin.jvm.internal.Lambda { *; }
+
+# PDFBox-Android's JPX filter references the optional Gemalto JP2 decoder, which
+# is deliberately not shipped (no INTERNET/JCenter dependency). JPX input fails
+# closed at runtime; R8 must not fail the build on those unresolved references.
+-dontwarn com.gemalto.jp2.**
