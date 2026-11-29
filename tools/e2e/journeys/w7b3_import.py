@@ -100,6 +100,12 @@ def _import_digital(ctx):
 
 
 def walk(ctx):
-    ctx.step("w7b3", "enable-digital", ["Library", "Me", "Settings"], _enable_digital)
+    def enable_digital():
+        return _enable_digital(ctx)
+
+    def import_digital():
+        return _import_digital(ctx)
+
+    ctx.step("w7b3", "enable-digital", ["Library", "Me", "Settings"], enable_digital)
     ctx.step("w7b3", "import-digital", ["Library", "Create", "Import PDF"],
-             _import_digital)
+             import_digital)
