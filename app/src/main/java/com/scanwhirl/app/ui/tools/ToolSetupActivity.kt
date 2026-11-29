@@ -367,7 +367,14 @@ class ToolSetupActivity : BaseActivity() {
         }
         column.addView(sectionLabel(getString(R.string.tools_pick_choose_doc)))
         column.addView(documentSource())
-        column.addView(sectionLabel(getString(R.string.tools_setup_options)))
+        // R2: the merged Pages screen names its two outcomes in place of the generic
+        // "Options" label, so the choice adds no scroll height (the field keeps its proven
+        // position above the pinned Continue).
+        if (tool.id == "pages_by_range" || tool.id == "split" || tool.id == "extract") {
+            column.addView(rangeModeRow())
+        } else {
+            column.addView(sectionLabel(getString(R.string.tools_setup_options)))
+        }
         optionsHost = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             id = R.id.toolSetupOptions
@@ -683,47 +690,58 @@ class ToolSetupActivity : BaseActivity() {
         }
     }
 
-    private fun buildRangesOption() {
-        // LAUNCH DECISION 29 Nov: Split + Extract are one screen with one outcome choice.
-        // Two named chips (C5) sit in one 48 dp row above the range field, so the field keeps
-        // its full width (hint fits at 2.0) and its proven position above Continue.
+    /** The merged tool's two named outcomes (C5 chips): no extra height over the section label. */
+    private fun rangeModeRow(): View {
         val separateChip = chip(getString(R.string.range_mode_separate), R.id.toolSetupRangeSeparate)
         val oneChip = chip(getString(R.string.range_mode_one), R.id.toolSetupRangeOne)
-        fun paintModes() {
+        fun paint() {
             paintChip(separateChip, rangeSeparate)
             paintChip(oneChip, !rangeSeparate)
         }
-        fun choose(separate: Boolean) {
-            rangeSeparate = separate
-            paintModes()
-            optionsHost.findViewById<TextView>(R.id.toolSetupRangePreview)?.let { updateRangePreview(it) }
+        separateChip.setOnClickListener {
+            rangeSeparate = true
+            paint()
+            syncRangePreview()
         }
-        separateChip.setOnClickListener { choose(true) }
-        oneChip.setOnClickListener { choose(false) }
-        // Two named outcomes. Side by side at normal text; stacked at large text so neither
-        // label is ever ellipsized (measured words, not width alone).
-        val stack = resources.configuration.fontScale >= 1.6f
-        val modes = LinearLayout(this).apply {
+        oneChip.setOnClickListener {
+            rangeSeparate = false
+            paint()
+            syncRangePreview()
+        }
+        // Side by side at normal text; stacked when the measured label needs the width.
+        val stack = resources.configuration.fontScale >= 1.3f ||
+            resources.configuration.screenWidthDp < 360
+        val row = LinearLayout(this).apply {
             orientation = if (stack) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
         if (stack) {
-            modes.addView(separateChip, LinearLayout.LayoutParams(
+            row.addView(separateChip, LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, SwStyle.dp(this, 48f)
-            ).apply { bottomMargin = SwStyle.dp(this@ToolSetupActivity, 8f) })
-            modes.addView(oneChip, LinearLayout.LayoutParams(
+            ))
+            row.addView(oneChip, LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, SwStyle.dp(this, 48f)
             ))
         } else {
-            modes.addView(separateChip, LinearLayout.LayoutParams(
+            row.addView(separateChip, LinearLayout.LayoutParams(
                 0, SwStyle.dp(this, 48f), 1f
             ))
-            modes.addView(oneChip, LinearLayout.LayoutParams(
+            row.addView(oneChip, LinearLayout.LayoutParams(
                 0, SwStyle.dp(this, 48f), 1f
             ).apply { marginStart = SwStyle.dp(this@ToolSetupActivity, 8f) })
         }
-        paintModes()
-        optionsHost.addView(modes)
+        paint()
+        return row
+    }
+
+    private fun syncRangePreview() {
+        if (!::optionsHost.isInitialized) return
+        optionsHost.findViewById<TextView>(R.id.toolSetupRangePreview)?.let { updateRangePreview(it) }
+    }
+
+    private fun buildRangesOption() {
+        // R2: both outcomes are named in [rangeModeRow] above. Here the range field keeps
+        // the exact shape the real-phone overlap fix proved.
         optionsHost.addView(
             field(R.string.tools_setup_ranges_hint, R.id.toolSetupRanges, rangesText) { rangesText = it }
         )

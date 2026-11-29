@@ -85,10 +85,12 @@ class ToolSetupPagesByRangeOutcomeTest {
 
                 val separateChip = activity.findViewById<View>(R.id.toolSetupRangeSeparate)
                 val oneChip = activity.findViewById<View>(R.id.toolSetupRangeOne)
-                // The door only preselects; both outcomes are visible choices.
+                // The door only preselects; the merged entry defaults to one PDF, Split to
+                // separate files, Extract to one PDF.
+                val preset = door == "split"
                 assertEquals(
                     "$door preselects its historical outcome",
-                    separate, separateChip.isSelected
+                    preset, separateChip.isSelected
                 )
                 // The person can choose the other one; the run must honour it.
                 (if (separate) separateChip else oneChip).performClick()
