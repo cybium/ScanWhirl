@@ -1040,6 +1040,31 @@ class PdfBoxEngine @JvmOverloads constructor(
         return probeTrailerChain(raw, first) == EncryptionProbe.Present
     }
 
+    /**
+     * The standard-handler fallback is allowed only when the protected structure has a
+     * trailer/xref `/Encrypt` entry. A standalone encryption dictionary in a document
+     * with no usable xref stays a hard refusal (the damaged-trailer regression).
+     */
+    private fun standardFallbackEligible(raw: ByteArray): Boolean {
+        if (trailerChainProtected(raw)) return true
+        if (scanMalformedTrailers(raw) == EncryptionProbe.Present) return true
+        if (!hasXrefStreamDictionary(raw)) return false
+        return encryptionProbe(raw) == EncryptionProbe.Present
+    }
+
+    private fun hasXrefStreamDictionary(raw: ByteArray): Boolean {
+        var index = 0
+        while (index + 6 < raw.size) {
+            if (matchesAt(raw, index, "/Type")) {
+                var cursor = index + 5
+                while (cursor < raw.size && isPdfWhitespace(raw[cursor])) cursor++
+                if (matchesAt(raw, cursor, "/XRef")) return true
+            }
+            index++
+        }
+        return false
+    }
+
     /** Replace without deleting the old file first; sync file and both directory entries. */
     private fun atomicReplace(from: File, to: File) {
         checkOutput(from)
@@ -1216,7 +1241,7 @@ class PdfBoxEngine @JvmOverloads constructor(
                         it.contains("security handler", ignoreCase = true) ||
                         it.contains("standard password format", ignoreCase = true)
                 }
-            if (sourceSawEncrypt && trailerChainProtected(raw) && !handlerRefusal &&
+            if (sourceSawEncrypt && standardFallbackEligible(raw) && !handlerRefusal &&
                 (e is PdfEngineError.UnsupportedFeature || e is PdfEngineError.MalformedDocument)
             ) {
                 standardDecryptToTemp(input, password, started) ?: throw e
