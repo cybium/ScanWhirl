@@ -67,13 +67,14 @@ object RenderMatrix {
     val STANDARD: List<Variant> = buildList {
         for (width in listOf(320, 360)) {
             val height = if (width == 320) 640 else 800
-            for (font in listOf(1f, 2f)) {
-                for (dark in listOf(false, true)) add(Variant(width, height, font, dark))
-            }
+            // EN at 1.0 / 1.3 / 2.0 light and 1.0 / 2.0 dark.
+            for (font in listOf(1f, 1.3f, 2f)) add(Variant(width, height, font, false))
+            for (font in listOf(1f, 2f)) add(Variant(width, height, font, true))
         }
         for (width in listOf(320, 360)) {
             val height = if (width == 320) 640 else 800
-            for (font in listOf(1f, 2f)) add(Variant(width, height, font, false, "hi-rIN"))
+            // Hindi at 1.0 / 1.3 / 2.0: the U5 nav proof.
+            for (font in listOf(1f, 1.3f, 2f)) add(Variant(width, height, font, false, "hi-rIN"))
         }
     }
 

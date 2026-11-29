@@ -487,14 +487,6 @@ class ProScreen(
         val page = ScrollView(context).apply {
             isFillViewport = true
             clipToPadding = false
-            // S2 (round 6): the page content must END ABOVE the pinned offer, measured, so the
-            // last trust pill, price status and Continue free can always sit whole above it.
-            addOnLayoutChangeListener { v, _, _, _, _, _, _, _, _ ->
-                val offerHeight = (getTag(R.id.swProOffer) as? Int) ?: 0
-                if (v.paddingBottom != offerHeight) {
-                    v.setPadding(v.paddingLeft, v.paddingTop, v.paddingRight, offerHeight)
-                }
-            }
             addView(
                 content,
                 ViewGroup.LayoutParams(
@@ -508,9 +500,14 @@ class ProScreen(
         if (!active) {
             val offer = stickyBar().apply {
                 id = R.id.swProOffer
+                // S2 (round 6): the page content ENDS ABOVE the pinned offer, measured from the
+                // offer's own laid-out height, so the trust pills, the price status and Continue
+                // free are whole and reachable instead of being clipped by it.
                 addOnLayoutChangeListener { _, _, _, _, _, top, _, _, bottom ->
-                    page.setTag(R.id.swProOffer, bottom - top)
-                    page.requestLayout()
+                    val height = bottom - top
+                    if (page.paddingBottom != height) {
+                        page.setPadding(page.paddingLeft, page.paddingTop, page.paddingRight, height)
+                    }
                 }
             }
             addView(offer, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))

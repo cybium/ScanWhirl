@@ -467,4 +467,35 @@ class UiInvariantsControlTest {
         }
     }
 
+
+    @Test(timeout = 120_000)
+    fun `a nav label under the scan disc fails`() {
+        lateinit var label: View
+        lateinit var disc: View
+        val h = host {
+            addView(filledButton(context, "Share", 0xFF007884.toInt()))
+            addView(
+                FrameLayout(context).apply {
+                    layoutParams = ViewGroup.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, context.dp(80f)
+                    )
+                    addView(plainText(context, "Vault", 14f).also { label = it })
+                    disc = View(context).apply { setBackgroundColor(Color.BLACK) }
+                    addView(disc, FrameLayout.LayoutParams(context.dp(56f), context.dp(56f)))
+                }
+            )
+        }
+        val primary = h.content.getChildAt(0)
+        expectFail("overlapped by the scan disc") {
+            UiInvariants.check(
+                h.activity, h.root, h.bitmap, "control-nav-under-disc",
+                UiInvariants.Options(
+                    primary = listOf(primary),
+                    navLabels = listOf(label),
+                    disc = disc
+                )
+            )
+        }
+    }
+
 }

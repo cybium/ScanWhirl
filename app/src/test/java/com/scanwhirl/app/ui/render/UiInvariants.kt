@@ -55,6 +55,10 @@ object UiInvariants {
         val actions: List<View> = emptyList(),
         /** Views that float above the content (pinned bars); text under them states no contrast. */
         val occluders: List<View> = emptyList(),
+        /** Nav labels to prove whole and clear of the disc; null = every label in the real dock. */
+        val navLabels: List<View>? = null,
+        /** The Scan disc; null = the shell's own swNavScan. */
+        val disc: View? = null,
         val chrome: List<View> = emptyList(),
         val chromeHost: View? = null,
         val bottomInsetPx: Int = 0,
@@ -206,6 +210,32 @@ object UiInvariants {
                     failures += "$variant $label visible target is " +
                         "${(w / dp).round1()}x${(h / dp).round1()}dp, under 48dp"
                 }
+            }
+        }
+
+        // (c2) nav labels: U5 at 200 % (Hindi especially) must keep every label whole and clear
+        // of the lifted Scan disc. Auto-discovers the real dock; injectable for the control.
+        val navContainer = root.findViewById<View>(com.scanwhirl.app.R.id.swShellNav)
+        val navLabels = options.navLabels ?: navContainer?.let { container ->
+            val found = mutableListOf<View>()
+            walk(container) { v -> if (v is TextView && !v.text.isNullOrBlank()) found += v }
+            found
+        } ?: emptyList()
+        val discView = options.disc
+            ?: root.findViewById<View>(com.scanwhirl.app.R.id.swNavScan)
+        for (label in navLabels) {
+            if (!label.isShown) continue
+            val whole = rectIn(root, label)
+            val seen = visibleRect(root, label)
+            if (seen.isEmpty) continue
+            if (!sameSize(seen, whole)) {
+                failures += "$variant ${idOf(label)} nav label is clipped " +
+                    "(full=$whole visible=$seen)"
+            }
+            if (discView != null && discView.isShown &&
+                Rect.intersects(whole, rectIn(root, discView))
+            ) {
+                failures += "$variant ${idOf(label)} nav label is overlapped by the scan disc"
             }
         }
 
