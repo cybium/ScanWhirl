@@ -1,1 +1,0 @@
-com.scanwhirl.app.ui.SelectionActionBarFitTest,com.scanwhirl.app.ui.SelectionBarPinTest,com.scanwhirl.app.store.SelectionExtractProtectionTest,com.scanwhirl.app.ui.ViewerDockFitTest
