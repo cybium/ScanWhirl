@@ -20,6 +20,7 @@ import com.scanwhirl.app.store.vault.VaultStore
 import com.scanwhirl.app.util.ResetDialogShadowsRule
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -205,6 +206,10 @@ class W5dBackupRenderTest {
                 idle()
                 assertEquals("the primary choice is the recovery code", it.getString(R.string.backup_code_title),
                     ShadowDialog.getLatestDialog()!!.findViewById<TextView>(R.id.swSheetTitle).text.toString())
+                assertFalse(
+                    "an empty recovery code keeps Continue disabled",
+                    ShadowDialog.getLatestDialog()!!.findViewById<TextView>(R.id.swSheetPrimary).isEnabled
+                )
             }
             renderState("password-sheet", dark, scale) {
                 it.findViewById<View>(R.id.backupNow).performClick()

@@ -294,13 +294,23 @@ class ProScreen(
         } else {
             for (pair in features.chunked(2)) {
                 val row = EqualRow(context)
-                for ((icon, label) in pair) {
+                pair.forEachIndexed { index, (icon, label) ->
                     val cell = feature(icon, label)
                     featureCells += cell
                     row.addView(
                         cell,
+                        LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f).apply {
+                            // Apply the gap only between the two cells.
+                            if (index == 0) marginEnd = SwStyle.dp(context, 10f)
+                        }
+                    )
+                }
+                // N7: an odd last tile keeps one normal half-width cell; the other half is an
+                // empty spacer, never a full-width "promoted" tile.
+                if (pair.size == 1) {
+                    row.addView(
+                        View(context),
                         LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f)
-                            .apply { marginEnd = SwStyle.dp(context, 10f) }
                     )
                 }
                 feat.addView(
