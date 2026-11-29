@@ -1,0 +1,1 @@
+com.scanwhirl.app.ui.render.*, com.scanwhirl.app.ui.kit.CompareViewTest, com.scanwhirl.app.ui.shell.ProFreeChips*, com.scanwhirl.app.ui.tools.ResultRedesignRsTest

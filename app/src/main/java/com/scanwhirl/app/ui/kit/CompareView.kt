@@ -245,8 +245,10 @@ class CompareView @JvmOverloads constructor(
     }
 
     /**
-     * The same normalized top-left text-block region for both pages (40% of the width => ~2.5x
-     * zoom). Both panes use this exact rectangle and the same full-width display box.
+     * The top text block of the page, cropped on whole words: the rectangle is taken from the
+     * page's actual ink, with paper margins around it, so no glyph is ever sliced (S3: a 2.5×
+     * fixed crop cut `fictio` / `Sca nWl` in half). Both panes use the same rule, so the same
+     * page layout yields the same rectangle.
      */
     internal fun zoomRect(width: Int, height: Int): Rect = Rect(
         (width * 0.06f).toInt(),
@@ -254,6 +256,55 @@ class CompareView @JvmOverloads constructor(
         (width * 0.46f).toInt(),
         (height * 0.42f).toInt()
     )
+
+    /**
+     * Ink-aware crop: find the text block in the top third of the page and return its bounds
+     * plus a paper margin, so the crop always ends on paper, never through a glyph.
+     */
+    internal fun textBlockRect(page: Bitmap): Rect {
+        val w = page.width
+        val h = page.height
+        if (w < 8 || h < 8) return zoomRect(w, h)
+        val bandTop = (h * 0.03f).toInt()
+        val bandBottom = (h * 0.34f).toInt().coerceAtLeast(bandTop + 1)
+        val stepX = maxOf(1, w / 500)
+        val stepY = maxOf(1, h / 700)
+        fun ink(x: Int, y: Int): Boolean {
+            val c = page.getPixel(x, y)
+            return (Color.red(c) + Color.green(c) + Color.blue(c)) / 3 < 190
+        }
+        var left = w
+        var right = 0
+        var firstRow = -1
+        var lastRow = -1
+        var y = bandTop
+        while (y < bandBottom) {
+            var rowInk = false
+            var x = 0
+            while (x < w) {
+                if (ink(x, y)) {
+                    rowInk = true
+                    if (x < left) left = x
+                    if (x > right) right = x
+                }
+                x += stepX
+            }
+            if (rowInk) {
+                if (firstRow < 0) firstRow = y
+                lastRow = y
+            }
+            y += stepY
+        }
+        if (firstRow < 0 || right <= left) return zoomRect(w, h)
+        val marginX = maxOf(8, (w * 0.02f).toInt())
+        val marginY = maxOf(8, (h * 0.012f).toInt())
+        return Rect(
+            (left - marginX).coerceAtLeast(0),
+            (firstRow - marginY).coerceAtLeast(0),
+            (right + marginX + 1).coerceAtMost(w),
+            (lastRow + marginY + 1).coerceAtMost(h)
+        )
+    }
 
     internal fun zoomRects(): Pair<Rect?, Rect?> = beforeCrop to afterCrop
 
@@ -332,11 +383,11 @@ class CompareView @JvmOverloads constructor(
         decodeJob = scope.launch {
             val before = decode(beforePath, canDecode)
             val after = decode(afterPath, canDecode)
-            // Crop both with the same rule, off Main, then free the full decoded pages.
-            val bc = before?.let { zoomRect(it.width, it.height) }
+            // Crop both on their own ink so no word is sliced, off Main, then free the pages.
+            val bc = before?.let { textBlockRect(it) }
             val ac = after?.let {
                 if (model.mode == CompareMode.AFTER_ONLY) Rect(0, 0, it.width, it.height)
-                else zoomRect(it.width, it.height)
+                else textBlockRect(it)
             }
             val beforeCropBitmap = if (before != null && bc != null) crop(before, bc) else null
             val afterCropBitmap = if (after != null && ac != null) crop(after, ac) else null
@@ -376,21 +427,9 @@ class CompareView @JvmOverloads constructor(
         val w = (rect.right - rect.left).coerceAtLeast(1)
         val h = (rect.bottom - rect.top).coerceAtLeast(1)
         val out = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
-        val canvas = Canvas(out)
-        canvas.drawBitmap(source, rect, Rect(0, 0, w, h), Paint())
-        // S3: a 2.5x crop always stops in the middle of a line. A soft right edge reads as
-        // "the page continues", not as a half-rendered page with a hard cut through a title.
-        val fade = (w * 0.18f).toInt().coerceAtLeast(1)
-        val paint = Paint().apply {
-            shader = android.graphics.LinearGradient(
-                (w - fade).toFloat(), 0f, w.toFloat(), 0f,
-                intArrayOf(Color.TRANSPARENT, Color.BLACK),
-                floatArrayOf(0f, 1f),
-                android.graphics.Shader.TileMode.CLAMP
-            )
-            xfermode = android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.DST_IN)
-        }
-        canvas.drawRect((w - fade).toFloat(), 0f, w.toFloat(), h.toFloat(), paint)
+        Canvas(out).drawBitmap(source, rect, Rect(0, 0, w, h), Paint())
+        // S3: no fade and no fixed cut — textBlockRect already ends on paper, so the edge is a
+        // clean paper margin rather than a washed-out glyph.
         out
     } catch (_: Exception) {
         null

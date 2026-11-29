@@ -649,11 +649,10 @@ class ShellActivity : com.scanwhirl.app.ui.BaseActivity(), ToolHost, HomeHost {
     private fun buildDisc(): View {
         val ctx = this@ShellActivity
         val hindi = com.scanwhirl.app.util.AppLanguage.showingHindi(ctx)
-        val foreground = requireNotNull(
-            androidx.core.content.ContextCompat.getColorStateList(
-                ctx, R.color.scan_disc_foreground
-            )
-        )
+        // A plain themed colour, not a ColorStateList: the disc is never disabled, and a
+        // cached state list is what made the dark render keep light ink. The selector file
+        // stays for the disabled face documented in ScanDiscWinnerTest.
+        val foreground = SwStyle.color(ctx, R.color.sw_on_scan)
         val disc = FrameLayout(ctx).apply {
             id = R.id.swNavScan
             isClickable = true
@@ -684,7 +683,7 @@ class ShellActivity : com.scanwhirl.app.ui.BaseActivity(), ToolHost, HomeHost {
         column.addView(
             ImageView(ctx).apply {
                 setImageResource(R.drawable.ic_scan_capture)
-                imageTintList = foreground
+                imageTintList = android.content.res.ColorStateList.valueOf(foreground)
                 scaleType = ImageView.ScaleType.FIT_CENTER
                 isDuplicateParentStateEnabled = true
                 importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
@@ -814,6 +813,9 @@ class ShellActivity : com.scanwhirl.app.ui.BaseActivity(), ToolHost, HomeHost {
         return (contentBottom - dockTop).coerceAtLeast(0)
     }
 
+    /** S2/D6: how far the lifted disc reaches above the page bottom, plus breathing room. */
+    internal fun discClearancePx(): Int = discOverlapPx() + SwStyle.dp(this, 8f)
+
     /** How many pixels the scan disc is drawn above the page. Zero while it sits in the nav host. */
     private fun discOverlapPx(): Int {
         if (navHost.height <= 0 || contentHost.height <= 0) return 0
@@ -916,10 +918,10 @@ class ShellActivity : com.scanwhirl.app.ui.BaseActivity(), ToolHost, HomeHost {
         // and Unlock row above the dock, so the offer is readable on entry. It therefore replaces
         // the shell's generic scroll wrapper instead of sitting inside it.
         // S2/D6: at 200 % the disc is lifted over the page bottom. An active build pins the CTA
-        // there, so its page must clear the whole dock, not just the nav host; a free build
-        // keeps its pinned price card and page exactly as before.
+        // there, so its page clears exactly the disc's own intrusion (not the whole dock, which
+        // left the CTA floating mid-screen); a free build keeps its pinned price card as before.
         screen.keepClearOfDock {
-            if (proActive && resources.configuration.fontScale >= 1.6f) dockClearancePx()
+            if (proActive && resources.configuration.fontScale >= 1.6f) discClearancePx()
             else dockOverlapPx()
         }
         setContent(screen)

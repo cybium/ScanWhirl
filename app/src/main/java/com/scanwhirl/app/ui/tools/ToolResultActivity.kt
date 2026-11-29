@@ -468,16 +468,27 @@ class ToolResultActivity : BaseActivity() {
             )
             setOnClickListener { handleBack() }
         })
+        val title = SwStyle.text(
+            this, SwType.TITLE_SP, SwStyle.color(this, R.color.sw_text_primary), bold = true
+        ).apply {
+            id = R.id.rsTitle
+            text = when {
+                alreadyCompact -> getString(R.string.rs_not_smaller_title)
+                outcomeClass == OutcomeClass.TARGET_MISSED ->
+                    getString(R.string.cp1_compress_header_missed)
+                else -> toolName
+            }
+            // S1: at 320 dp and 200 % the title was wider than the bar and broke inside a word
+            // ("Compres" / "s"). One line, auto-sized between 11 and 22 sp, so a long tool name
+            // shrinks instead of breaking.
+            maxLines = 1
+            ellipsize = null
+            androidx.core.widget.TextViewCompat.setAutoSizeTextTypeUniformWithConfiguration(
+                this, 11, SwType.TITLE_SP.toInt(), 1, android.util.TypedValue.COMPLEX_UNIT_SP
+            )
+        }
         bar.addView(
-            SwStyle.text(this, SwType.TITLE_SP, SwStyle.color(this, R.color.sw_text_primary), bold = true).apply {
-                id = R.id.rsTitle
-                text = when {
-                    alreadyCompact -> getString(R.string.rs_not_smaller_title)
-                    outcomeClass == OutcomeClass.TARGET_MISSED ->
-                        getString(R.string.cp1_compress_header_missed)
-                    else -> toolName
-                }
-            },
+            title,
             LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
                 marginStart = SwStyle.dp(this@ToolResultActivity, 8f)
             }
@@ -799,12 +810,17 @@ class ToolResultActivity : BaseActivity() {
             secondary.addView(action, params)
         }
         if (secondary.orientation == LinearLayout.HORIZONTAL) {
-            // A 94 dp cell on a 320 dp phone holds a 24 dp glyph + label only with a tighter
-            // inner padding; the 48 dp target height is untouched.
+            // A narrow phone with four actions has ~71 dp per cell; tighter padding keeps the
+            // label whole, and when even that is not enough the decorative glyph is dropped
+            // (labels are never clipped). 48 dp of height is untouched.
             val pad = SwStyle.dp(this@ToolResultActivity, 8f)
+            val perCell = (resources.configuration.screenWidthDp - 36) / actions.size.coerceAtLeast(1)
+            val keepIcons = perCell >= 96
             actions.forEach { action ->
                 action.setPadding(pad, action.paddingTop, pad, action.paddingBottom)
-                if (action.compoundDrawablesRelative[0] != null) {
+                if (!keepIcons) {
+                    action.setCompoundDrawablesRelative(null, null, null, null)
+                } else if (action.compoundDrawablesRelative[0] != null) {
                     action.compoundDrawablePadding = SwStyle.dp(this@ToolResultActivity, 8f)
                 }
             }
@@ -820,6 +836,20 @@ class ToolResultActivity : BaseActivity() {
             button(getString(R.string.rs_save_to_phone), tag = "result-primary", primary = true,
                 icon = R.drawable.ic_sym_download) { alsoSave() }.also { phonePrimary = it }
         primary.tag = "result-primary"
+        // S3: at 200 % the stacked action rows were sliced by the scroll fold (the 16 dp `More`
+        // sliver). At large text the whole group moves into the pinned dock above the primary,
+        // so every action is fully visible at first paint at every font.
+        if (stacksActionsAtLargeFont()) {
+            column.removeView(secondary)
+            bottomBar.addView(secondary, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ))
+            for (i in 0 until secondary.childCount) {
+                secondary.getChildAt(i).layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+                )
+            }
+        }
         bottomBar.addView(primary, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
         ))
@@ -901,8 +931,12 @@ class ToolResultActivity : BaseActivity() {
             setOnClickListener { onClick() }
         }
 
-    // ---- V2T T2: verified-copy chaining ----------------------------------
+    /** S3: a unit never strands on its own line; `2.0 KB` / `413 × 531 px` stay one word. */
+    private fun keepUnits(text: String): String = text
+        .replace(" × ", " ×\u00A0")
+        .replace(Regex("(\\d) (KB|MB|GB|TB|px|pages|page)\\b"), "$1\u00A0$2")
 
+    // ---- V2T T2: verified-copy chaining ----------------------------------
     /** Only a single live library output can be chained; never a foreign or stale id. */
     private fun verifiedOutputDoc(): com.scanwhirl.app.model.ScanDocument? {
         val id = docIds.singleOrNull() ?: return null
@@ -1029,6 +1063,10 @@ class ToolResultActivity : BaseActivity() {
             summary.contentDescription = fact
             chipView.visibility = View.GONE
         }
+        // S3: no unit may strand on its own line ("413 x 531 px · JPG · 2.0" / "KB"). A number
+        // and its unit are one word, and so is a dimension pair.
+        summary.text = keepUnits(summary.text.toString())
+        summary.contentDescription = keepUnits(summary.contentDescription?.toString().orEmpty())
 
         val name = when {
             docs.size == 1 -> docs.first().name

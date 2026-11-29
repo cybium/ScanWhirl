@@ -1,7 +1,13 @@
 package com.scanwhirl.app.ui.render
 
 import android.app.Application
+import android.content.Context
 import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.net.Uri
 import android.os.Looper
 import android.view.View
 import android.view.ViewGroup
@@ -10,13 +16,13 @@ import androidx.appcompat.app.AppCompatDelegate
 import androidx.core.os.LocaleListCompat
 import androidx.test.core.app.ApplicationProvider
 import com.scanwhirl.app.R
-import com.scanwhirl.app.store.DocFixtures
 import com.scanwhirl.app.store.ScanRepository
 import com.scanwhirl.app.ui.result.ResultSpec
 import com.scanwhirl.app.ui.shell.ShellActivity
-import com.scanwhirl.app.ui.tools.RsFixtures
 import com.scanwhirl.app.ui.tools.ToolResultActivity
+import com.scanwhirl.app.ui.tools.form.FormReadyActivity
 import com.scanwhirl.app.util.ProGate
+import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -29,17 +35,18 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import java.io.ByteArrayOutputStream
 import java.io.File
 
 /**
- * W5b on the shared [RenderMatrix]: the result screens (PDF and image), Library with a
- * selection, the Pro offer (the CTA that used to sit under the lifted disc) and the shell
- * Tools hub. Before this, the only 320 dp evidence was an untracked test that laid out at
- * 384 dp and drew no shell; now every PNG is committed, gated and inspected by the
- * invariants.
+ * W5b on the shared, fail-closed [RenderMatrix]: the result screens (PDF and image), Library
+ * with a selection, the empty Library, the Pro offer in both entitlement states and the shell
+ * Tools hub, at 320 and 360 dp, font 1.0 and 2.0, light and dark, plus Hindi at both widths
+ * and both sizes.
  *
- * Harms covered: an S1 evidence gap (no small-screen result), an action under the Scan disc
- * (Pro CTA at 2.0), a clipped 16 dp action at the fold, and clipped titles/labels.
+ * Fixtures are representative: the PDF is a NEW copy of a different source page (so the receipt
+ * says "original kept"), the image carries an Adjust intent, and both previews are real text
+ * pages rather than a colour block.
  */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -48,7 +55,8 @@ class W5bScreensRenderTest {
 
     private lateinit var app: Application
     private lateinit var repo: ScanRepository
-    private lateinit var pdfId: String
+    private lateinit var sourceDoc: String
+    private lateinit var copyDoc: String
     private lateinit var imageFile: File
 
     @Before
@@ -62,20 +70,16 @@ class W5bScreensRenderTest {
             File(app.filesDir, it).deleteRecursively()
         }
         repo = ScanRepository(app)
-        pdfId = DocFixtures.saved(repo, app, 3, "Fictional statement")
-        DocFixtures.saved(repo, app, 1, "Fictional receipt")
-        // A realistic name with spaces: an unbroken 35-character fixture name would overflow
-        // any 320 dp line at 200 % and hide the layout harm behind a test artefact.
-        val seed = RsFixtures.jpeg("form-photo", 413, 531, app)
-        imageFile = File(app.cacheDir, "Fictional form photo.jpg").apply {
-            writeBytes(seed.readBytes())
-        }
+        sourceDoc = saveDocument("Fictional statement", "Statement")
+        copyDoc = saveDocument("Fictional statement (2)", "Statement")
+        imageFile = textPage("form photo", "Fictional form photo")
     }
 
     @After
     fun tearDown() {
         RuntimeEnvironment.setFontScale(1f)
         ProGate.setTestOverride(app, null)
+        ProGate.setPro(app, true)
     }
 
     private fun idle() = shadowOf(Looper.getMainLooper()).idle()
@@ -91,14 +95,48 @@ class W5bScreensRenderTest {
         assertTrue("timed out waiting for $what", condition())
     }
 
+    /** A white page with real text, so the preview is a document, not a colour block. */
+    private fun textPage(name: String, title: String): File {
+        val bitmap = Bitmap.createBitmap(1000, 1414, Bitmap.Config.ARGB_8888)
+        bitmap.eraseColor(Color.WHITE)
+        val canvas = Canvas(bitmap)
+        val ink = Paint().apply {
+            color = 0xFF13252A.toInt()
+            isAntiAlias = true
+        }
+        ink.textSize = 54f
+        ink.isFakeBoldText = true
+        canvas.drawText(title, 90f, 200f, ink)
+        ink.textSize = 34f
+        ink.isFakeBoldText = false
+        listOf(
+            "Self-authored ScanWhirl fixture",
+            "Page one of a fictional statement",
+            "Amount 1,204.00  ·  Date 27 Nov 2026"
+        ).forEachIndexed { index, line ->
+            canvas.drawText(line, 90f, 300f + index * 62f, ink)
+        }
+        val out = ByteArrayOutputStream()
+        bitmap.compress(Bitmap.CompressFormat.JPEG, 92, out)
+        bitmap.recycle()
+        return File(app.cacheDir, "$name.jpg").apply { writeBytes(out.toByteArray()) }
+    }
+
+    private fun saveDocument(title: String, page: String): String = runBlocking {
+        val pages = (1..3).map { index ->
+            Uri.fromFile(textPage("${page.lowercase().replace(' ', '-')}-$index", title))
+        }
+        repo.saveScan(pages, null, title).id
+    }
+
     private fun pdfResult(): Intent = ToolResultActivity.intent(
         app,
         ResultSpec(
             toolId = "compress",
-            docIds = listOf(pdfId),
+            docIds = listOf(copyDoc),
             beforeBytes = 1_400_000L,
             targetBytes = 900_000L,
-            receiptSourceId = pdfId,
+            receiptSourceId = sourceDoc,
             sourceKept = true,
             outputIdentity = "w5b-render:pdf"
         )
@@ -110,20 +148,23 @@ class W5bScreensRenderTest {
             toolId = "form_ready",
             files = listOf(imageFile),
             mime = "image/jpeg",
-            facts = ResultSpec.Facts(imageFile.length(), width = 413, height = 531),
+            facts = ResultSpec.Facts(imageFile.length(), width = 1000, height = 1414),
+            adjustIntent = Intent(app, FormReadyActivity::class.java).putExtra("render", "adjust"),
             outputIdentity = "w5b-render:image"
         )
     )
 
-    @Test(timeout = 240_000)
-    fun `pdf result keeps its facts and one Share whole at 320 and 360 dp`() {
+    private val resultActions = listOf(
+        R.id.toolResultOpen, R.id.toolResultShare, R.id.toolResultMore
+    )
+
+    @Test(timeout = 600_000)
+    fun `pdf result keeps its facts, one Share and a whole where-line at every look`() {
         val outcomes = RenderMatrix.render(
             screen = "w5b-result-pdf",
             primary = listOf(R.id.toolResultShare),
-            texts = listOf(R.id.rsTitle, R.id.toolResultSummary, R.id.toolResultName),
-            noSlivers = listOf(
-                R.id.toolResultOpen, R.id.toolResultMore, R.id.toolResultShare
-            ),
+            actions = resultActions,
+            minFilledPrimaries = 1,
             launch = {
                 Robolectric.buildActivity(ToolResultActivity::class.java, pdfResult()).setup()
             },
@@ -133,7 +174,7 @@ class W5bScreensRenderTest {
                 }
             }
         )
-        assertEquals("nine variants", 9, outcomes.size)
+        assertEquals("every standard variant", RenderMatrix.STANDARD.size, outcomes.size)
         for (outcome in outcomes) {
             assertEquals(
                 "${outcome.variant.name} renders at its own width",
@@ -142,15 +183,13 @@ class W5bScreensRenderTest {
         }
     }
 
-    @Test(timeout = 240_000)
-    fun `image result never claims saved and keeps Save to phone whole at 320 and 360 dp`() {
+    @Test(timeout = 600_000)
+    fun `image result never claims saved and keeps Save to phone whole at every look`() {
         val outcomes = RenderMatrix.render(
             screen = "w5b-result-image",
             primaryTag = "result-primary",
-            texts = listOf(R.id.rsTitle, R.id.toolResultSummary, R.id.toolResultName),
-            noSlivers = listOf(
-                R.id.toolResultOpen, R.id.toolResultShare, R.id.toolResultMore
-            ),
+            actions = resultActions,
+            minFilledPrimaries = 1,
             launch = {
                 Robolectric.buildActivity(ToolResultActivity::class.java, imageResult()).setup()
             },
@@ -167,15 +206,49 @@ class W5bScreensRenderTest {
                 )
             }
         )
-        assertEquals("nine variants", 9, outcomes.size)
+        assertEquals("every standard variant", RenderMatrix.STANDARD.size, outcomes.size)
     }
 
-    @Test(timeout = 240_000)
-    fun `library selection bar is whole and clear of the disc at 320 and 360 dp`() {
+    @Test(timeout = 600_000)
+    fun `result screens keep every action reachable after scrolling`() {
+        RenderMatrix.render(
+            screen = "w5b-result-pdf-scrolled",
+            primary = listOf(R.id.toolResultShare),
+            actions = resultActions,
+            minFilledPrimaries = 1,
+            scrollToEnd = true,
+            launch = {
+                Robolectric.buildActivity(ToolResultActivity::class.java, pdfResult()).setup()
+            },
+            prepare = { activity ->
+                await("the PDF page") {
+                    activity.findViewById<ImageView>(R.id.ccAfterImage)?.drawable != null
+                }
+            }
+        )
+        RenderMatrix.render(
+            screen = "w5b-result-image-scrolled",
+            primaryTag = "result-primary",
+            actions = resultActions,
+            minFilledPrimaries = 1,
+            scrollToEnd = true,
+            launch = {
+                Robolectric.buildActivity(ToolResultActivity::class.java, imageResult()).setup()
+            },
+            prepare = { activity ->
+                await("the image preview") {
+                    activity.findViewById<ImageView>(R.id.toolResultPreview)?.drawable != null
+                }
+            }
+        )
+    }
+
+    @Test(timeout = 600_000)
+    fun `library selection bar is whole and clear of the disc at every look`() {
         RenderMatrix.render(
             screen = "w5b-library-selection",
             primary = listOf(R.id.swSelDone),
-            texts = listOf(R.id.swSelCount, R.id.swSelDone),
+            actions = listOf(R.id.swSelDone, R.id.cbSelMore),
             launch = {
                 // The real shell: the Scan disc and the nav bar are part of this window.
                 Robolectric.buildActivity(ShellActivity::class.java).setup()
@@ -190,49 +263,60 @@ class W5bScreensRenderTest {
                 await("the selection bar") {
                     activity.findViewById<View>(R.id.swSelectionBar)?.isShown == true
                 }
-                // The bar reveals itself at the viewport top; give that pass time to run.
                 idle()
                 forceLayout(activity)
             }
         )
     }
 
-    @Test(timeout = 240_000)
-    fun `pro offer is reachable above the lifted disc at font 2 point 0`() {
-        val atFirstPaint = RenderMatrix.render(
-            screen = "w5b-pro",
-            primary = listOf(R.id.swProMore),
-            texts = listOf(R.id.swProMore),
+    @Test(timeout = 600_000)
+    fun `empty library keeps one filled action and no empty header at every look`() {
+        File(app.filesDir, "documents").deleteRecursively()
+        RenderMatrix.render(
+            screen = "w5b-library-empty",
+            primary = listOf(R.id.swEmptyScan),
+            actions = listOf(R.id.swEmptyScan),
+            minFilledPrimaries = 1,
             launch = { Robolectric.buildActivity(ShellActivity::class.java).setup() },
-            prepare = { activity -> (activity as ShellActivity).showPro(); idle() }
+            prepare = { activity ->
+                forceLayout(activity)
+                await("the empty state") {
+                    activity.findViewById<View>(R.id.swEmptyScan)?.isShown == true
+                }
+            }
         )
-        assertEquals("nine variants", 9, atFirstPaint.size)
-
-        // The proof that the covered CTA is now scrollable clear: the two 2.0 legs,
-        // captured at the bottom of their scroll range.
-        val scrolled = RenderMatrix.render(
-            screen = "w5b-pro-scrolled",
-            variants = listOf(
-                RenderMatrix.Variant(360, 800, 2f, false),
-                RenderMatrix.Variant(360, 800, 2f, true)
-            ),
-            primary = listOf(R.id.swProMore),
-            texts = listOf(R.id.swProMore),
-            scrollToEnd = true,
-            launch = { Robolectric.buildActivity(ShellActivity::class.java).setup() },
-            prepare = { activity -> (activity as ShellActivity).showPro(); idle() }
-        )
-        assertEquals("two scrolled font-2.0 legs", 2, scrolled.size)
     }
 
-    @Test(timeout = 240_000)
-    fun `tools hub labels and the scan disc stay whole at 320 and 360 dp`() {
+    @Test(timeout = 600_000)
+    fun `pro offer keeps its CTA whole and clear of the disc in both states`() {
+        for ((screen, pro) in listOf("w5b-pro" to true, "w5b-pro-free" to false)) {
+            RenderMatrix.render(
+                screen = screen,
+                primary = listOf(R.id.swProMore),
+                actions = listOf(R.id.swProMore),
+                // The offer page paints the CTA link and (when free) the Unlock action; both
+                // are intentional, so this screen allows at most those two. The result screens
+                // keep the strict one-filled-primary contract.
+                minFilledPrimaries = 0,
+                maxFilledPrimaries = 2,
+                launch = { Robolectric.buildActivity(ShellActivity::class.java).setup() },
+                prepare = { activity ->
+                    ProGate.setPro(app, pro)
+                    ProGate.setTestOverride(app, if (pro) null else false)
+                    (activity as ShellActivity).showPro()
+                    idle()
+                }
+            )
+        }
+        ProGate.setPro(app, true)
+        ProGate.setTestOverride(app, null)
+    }
+
+    @Test(timeout = 600_000)
+    fun `tools hub keeps its labels and the scan disc whole at every look`() {
         RenderMatrix.render(
             screen = "w5b-tools-hub",
             primary = listOf(R.id.swNavScan),
-            texts = listOf(
-                R.id.swNavLibrary, R.id.swNavTools, R.id.swNavVault, R.id.swNavMe
-            ),
             launch = { Robolectric.buildActivity(ShellActivity::class.java).setup() },
             prepare = { activity ->
                 (activity as ShellActivity).showTab(ShellActivity.Tab.TOOLS)

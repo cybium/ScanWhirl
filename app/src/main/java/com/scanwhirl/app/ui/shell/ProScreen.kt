@@ -771,18 +771,27 @@ class ProScreen(
                 else marginEnd = SwStyle.dp(context, 10f)
             }
         )
+        val labelText = context.getString(label)
+        val singleWord = !labelText.contains(' ')
         cell.addView(
             SwStyle.text(context, 13.5f, SwStyle.color(context, R.color.copydiet_pro2_primary), bold = true).apply {
-                text = context.getString(label)
+                text = labelText
                 // UX5-3: SwStyle.text applied the 13.5sp token; no px cap. Three wrap lines are
                 // allowed so the measured height always matches the laid-out text at 130/200%.
-                maxLines = 3
+                maxLines = if (singleWord) 1 else 3
                 ellipsize = null
                 hyphenationFrequency = android.text.Layout.HYPHENATION_FREQUENCY_NONE
                 gravity = if (stacked) Gravity.CENTER else Gravity.START
                 //noinspection WrongConstant
                 breakStrategy = android.text.Layout.BREAK_STRATEGY_SIMPLE
                 setLineSpacing(0f, 1.1f)
+                // S1: a single word (Watermark, वॉटरमार्क) must never be split; it shrinks to
+                // fit its cell instead. Multi-word labels still wrap at their spaces.
+                if (singleWord) {
+                    androidx.core.widget.TextViewCompat.setAutoSizeTextTypeUniformWithConfiguration(
+                        this, 9, 14, 1, android.util.TypedValue.COMPLEX_UNIT_SP
+                    )
+                }
             },
             if (stacked) LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT)
             else LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f)

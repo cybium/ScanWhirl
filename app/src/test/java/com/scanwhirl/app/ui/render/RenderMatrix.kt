@@ -11,11 +11,11 @@ import androidx.core.graphics.Insets
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import com.scanwhirl.app.ui.kit.SwStyle
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.android.controller.ActivityController
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotNull
 import java.io.File
 import java.io.FileOutputStream
 import java.time.Duration
@@ -27,16 +27,17 @@ import java.time.Duration
  * RenderMatrix.render(
  *     screen = "vault-empty",
  *     primary = listOf(R.id.vaultSetup),
- *     texts = listOf(R.id.vaultTitle),
+ *     actions = listOf(R.id.vaultSetup),
  * ) { v -> Robolectric.buildActivity(VaultActivity::class.java).setup() }
  * ```
  *
- * It lays the REAL activity window out at the variant's exact width (320/360 dp), renders it
- * to a PNG, runs [UiInvariants], and writes `build/renders/<screen>/<variant>.png` plus a
- * `manifest.txt`; the same files are copied to `gate-result/renders/<screen>/` so the gate
- * artifact publishes them. Robolectric only: no emulator, no atlas wait, no device.
+ * It lays the REAL activity window out at the variant's exact width, renders it to a PNG, and
+ * runs the fail-closed [UiInvariants] on the rendered pixels. Text is auto-discovered, the
+ * sliver check always runs and the primary is required, so a screen cannot pass by declaring
+ * nothing.
  *
- * Variants are 320 and 360 dp wide, font 1.0 and 2.0, light and dark, plus Hindi at 360/1.0.
+ * Variants are 320 and 360 dp wide, font 1.0 and 2.0, light and dark, plus Hindi at 320 and
+ * 360 dp in both sizes.
  */
 object RenderMatrix {
 
@@ -70,7 +71,10 @@ object RenderMatrix {
                 for (dark in listOf(false, true)) add(Variant(width, height, font, dark))
             }
         }
-        add(Variant(360, 800, 1f, false, "hi-rIN"))
+        for (width in listOf(320, 360)) {
+            val height = if (width == 320) 640 else 800
+            for (font in listOf(1f, 2f)) add(Variant(width, height, font, false, "hi-rIN"))
+        }
     }
 
     data class Outcome(
@@ -86,17 +90,19 @@ object RenderMatrix {
      * Renders [screen] across [variants]. [launch] must create and set up the activity for a
      * variant; [prepare] seeds/opens the state for that variant before measuring.
      *
-     * [primary] / [primaryTag] name the one action that must be reachable and clear;
-     * [texts] are title/label ids that must be whole. [scrollToEnd] captures the state after
-     * scrolling the primary's scroll parent to its end (for "reachable, not covered" proof).
+     * [primary] is required (a non-empty list, or the screen fails). [texts] defaults to every
+     * visible TextView. [actions] are the controls whose first paint must not be a sliver; the
+     * primary is always included. [scrollToEnd] captures a second look after every ScrollView on
+     * the screen is scrolled to its end.
      */
     fun render(
         screen: String,
         variants: List<Variant> = STANDARD,
         primary: List<Int> = emptyList(),
         primaryTag: String? = null,
-        texts: List<Int> = emptyList(),
-        noSlivers: List<Int> = emptyList(),
+        texts: List<Int>? = null,
+        actions: List<Int> = emptyList(),
+        minFilledPrimaries: Int = 0,
         maxFilledPrimaries: Int = 1,
         scrollToEnd: Boolean = false,
         contrast: Boolean = true,
@@ -110,15 +116,16 @@ object RenderMatrix {
             for (variant in variants) {
                 RuntimeEnvironment.setQualifiers(variant.qualifiers)
                 RuntimeEnvironment.setFontScale(variant.fontScale)
-                clearColorStateListCache(RuntimeEnvironment.getApplication())
+                clearColourCaches(RuntimeEnvironment.getApplication())
                 val controller = launch(variant)
-                clearColorStateListCache(controller.get())
                 try {
                     val activity = controller.get()
                     prepare(activity)
                     idle(Duration.ZERO)
-                    val outcome = capture(activity, screen, variant, roots, primary, primaryTag, texts,
-                        noSlivers, maxFilledPrimaries, scrollToEnd, contrast, manifests)
+                    val outcome = capture(
+                        activity, screen, variant, roots, primary, primaryTag, texts, actions,
+                        minFilledPrimaries, maxFilledPrimaries, scrollToEnd, contrast, manifests
+                    )
                     outcomes += outcome
                 } finally {
                     controller.destroy()
@@ -142,8 +149,9 @@ object RenderMatrix {
         roots: List<File>,
         primary: List<Int>,
         primaryTag: String?,
-        texts: List<Int>,
-        noSlivers: List<Int>,
+        texts: List<Int>?,
+        actions: List<Int>,
+        minFilledPrimaries: Int,
         maxFilledPrimaries: Int,
         scrollToEnd: Boolean,
         contrast: Boolean,
@@ -167,7 +175,7 @@ object RenderMatrix {
 
         layout(root, widthPx, heightPx)
         // Entry animations (the shell, the Pro hero) start on the first pre-draw; let them
-        // finish so the PNG and the contrast check see the settled state.
+        // finish so the PNG and the pixel checks see the settled state.
         idle(Duration.ofSeconds(2))
         dispatchInsets(root, density)
         layout(root, widthPx, heightPx)
@@ -183,17 +191,15 @@ object RenderMatrix {
         }.toMutableList()
         if (primaryTag != null) {
             val tagged = root.findViewWithTag<View>(primaryTag)
-                ?: throw AssertionError(
-                    "$screen ${variant.name}: no view tagged '$primaryTag'"
-                )
+                ?: throw AssertionError("$screen ${variant.name}: no view tagged '$primaryTag'")
             primaryViews += tagged
         }
-        val textViews = texts.map { id ->
+        val textViews = texts?.map { id ->
             activity.findViewById<View>(id) ?: throw AssertionError(
                 "$screen ${variant.name}: text view $id is not in the tree"
             )
         }
-        val sliverViews = noSlivers.map { id ->
+        val actionViews = actions.map { id ->
             activity.findViewById<View>(id) ?: throw AssertionError(
                 "$screen ${variant.name}: action $id is not in the tree"
             )
@@ -204,47 +210,42 @@ object RenderMatrix {
         val chromeHost = disc?.parent as? View
 
         if (scrollToEnd) {
-            primaryViews.firstOrNull()?.let { revealToEnd(root, it) }
+            scrollEveryContainer(root)
             layout(root, widthPx, heightPx)
         }
 
         idle(Duration.ZERO)
-        // Draw the first paint (or the requested scrolled state) BEFORE the invariants run,
-        // so a failure still ships the PNG that shows it.
-        val bitmap = Bitmap.createBitmap(widthPx, heightPx, Bitmap.Config.ARGB_8888)
-        val canvas = Canvas(bitmap)
-        canvas.drawColor(UiInvariants.backgroundWindowColor(activity))
-        root.draw(canvas)
+        val bitmap = render(root, widthPx, heightPx, activity)
         for (outputRoot in roots) {
             val dir = File(outputRoot, screen).apply { mkdirs() }
             val png = File(dir, variant.name + ".png")
-            assertNotNull("$screen ${variant.name}: PNG not written",
-                FileOutputStream(png).use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) })
+            assertNotNull(
+                "$screen ${variant.name}: PNG not written",
+                FileOutputStream(png).use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+            )
             if (png.length() < 1_000L) {
                 throw AssertionError("$screen ${variant.name}: empty render ${png.name}")
             }
         }
-        bitmap.recycle()
 
         val report = UiInvariants.check(
             activity = activity,
             root = root,
+            bitmap = bitmap,
             variant = "${screen}/${variant.name}",
-            primary = primaryViews,
-            texts = textViews,
-            noSlivers = sliverViews,
-            chrome = chrome,
-            chromeHost = chromeHost,
-            // The dock's themed ink is checked in its own fresh-environment test
-            // (ScanDiscContrastTest): inside one multi-variant loop Robolectric serves the
-            // previous variant's themed ColorStateList, which would be a false red.
-            contrastExempt = disc,
-            bottomInsetPx = dp(density, NAV_BAR_DP),
-            filledColors = listOf(SwStyle.color(activity, com.scanwhirl.app.R.color.cyan_primary)),
-            maxFilledPrimaries = maxFilledPrimaries,
-            contrast = contrast,
-            fontScale = variant.fontScale
+            options = UiInvariants.Options(
+                primary = primaryViews,
+                texts = textViews,
+                actions = actionViews,
+                chrome = chrome,
+                chromeHost = chromeHost,
+                bottomInsetPx = dp(density, NAV_BAR_DP),
+                minFilledPrimaries = minFilledPrimaries,
+                maxFilledPrimaries = maxFilledPrimaries,
+                checkContrast = contrast
+            )
         )
+        bitmap.recycle()
 
         val file = File(File(roots.first(), screen), variant.name + ".png")
         manifests += buildString {
@@ -258,6 +259,14 @@ object RenderMatrix {
             append('\t').append(report.notes.joinToString("; "))
         }
         return Outcome(variant, file, widthPx, heightPx, density, report)
+    }
+
+    private fun render(root: View, w: Int, h: Int, activity: Activity): Bitmap {
+        val bitmap = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bitmap)
+        canvas.drawColor(UiInvariants.backgroundWindowColor(activity))
+        root.draw(canvas)
+        return bitmap
     }
 
     private fun layout(root: View, w: Int, h: Int) {
@@ -285,19 +294,20 @@ object RenderMatrix {
         idle(Duration.ZERO)
     }
 
-    private fun revealToEnd(root: View, view: View) {
-        var ancestor: View? = view.parent as? View
-        while (ancestor != null) {
-            if (ancestor is ScrollView) {
-                if (ancestor.childCount > 0) {
-                    val child = ancestor.getChildAt(0)
-                    ancestor.scrollTo(0, (child.height - ancestor.height).coerceAtLeast(0))
-                }
-                idle(Duration.ZERO)
-                return
-            }
-            ancestor = ancestor.parent as? View
+    /** scrollToEnd: every real scroll container of the screen, not the primary's ancestors. */
+    private fun scrollEveryContainer(root: View) {
+        val containers = mutableListOf<ScrollView>()
+        fun collect(view: View) {
+            if (view is ScrollView) containers += view
+            if (view is ViewGroup) for (i in 0 until view.childCount) collect(view.getChildAt(i))
         }
+        collect(root)
+        for (scroll in containers) {
+            if (scroll.childCount == 0) continue
+            val child = scroll.getChildAt(0)
+            scroll.scrollTo(0, (child.height - scroll.height).coerceAtLeast(0))
+        }
+        idle(Duration.ZERO)
     }
 
     private fun idle(duration: Duration) {
@@ -309,12 +319,11 @@ object RenderMatrix {
 
     /**
      * Robolectric keeps one Application for a whole test method, so changing the qualifiers
-     * between variants leaves the old themed ColorStateLists in `Resources`' cache: the Scan
-     * disc kept light ink on a dark (bright cyan) face. Production never changes configuration
-     * under a live process, so this is a harness artefact; clearing the cache before a variant
-     * makes every colour resolve against that variant's real configuration.
+     * between variants leaves the old themed colours in `Resources`' caches. Production never
+     * changes configuration under a live process, so this is a harness artefact; clearing the
+     * caches before a variant makes every colour resolve against that variant's configuration.
      */
-    private fun clearColorStateListCache(context: android.content.Context) {
+    private fun clearColourCaches(context: android.content.Context) {
         val resources = context.resources
         val targets = mutableListOf<Any>(resources)
         runCatching {
@@ -331,18 +340,11 @@ object RenderMatrix {
             for (field in caches) {
                 field.isAccessible = true
                 val cache = field.get(target) ?: continue
-                // The concrete caches are hidden types (LongSparseLongArray etc.); all of
-                // them expose clear().
                 runCatching { cache.javaClass.getMethod("clear").invoke(cache) }
             }
         }
     }
 
-    /**
-     * `build/renders` in the Gradle module (the lead's path) and `gate-result/renders` at the
-     * repo root (what `actions/upload-artifact` publishes). Test workers sometimes start at
-     * the repo root, so both candidates are resolved by walking up.
-     */
     private fun outputRoots(): List<File> {
         val here = File(System.getProperty("user.dir") ?: ".")
         var repo = here
@@ -354,15 +356,5 @@ object RenderMatrix {
             File(here, "build/renders"),
             File(repo, "gate-result/renders")
         ).distinctBy { it.absolutePath }
-    }
-
-    /** True when [child] sits under [parent] (used by lanes that assert their own structure). */
-    fun isUnder(child: View, parent: ViewGroup): Boolean {
-        var p: View? = child
-        while (p != null) {
-            if (p === parent) return true
-            p = p.parent as? View
-        }
-        return false
     }
 }

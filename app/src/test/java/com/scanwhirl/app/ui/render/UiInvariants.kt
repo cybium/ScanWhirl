@@ -1,6 +1,7 @@
 package com.scanwhirl.app.ui.render
 
 import android.app.Activity
+import android.graphics.Bitmap
 import android.graphics.Color
 import android.graphics.Rect
 import android.graphics.drawable.BitmapDrawable
@@ -19,16 +20,18 @@ import org.junit.Assert.assertTrue
 import org.robolectric.Shadows.shadowOf
 
 /**
- * Reusable, deterministic checks for a laid-out screen. Every failure names the view id and
- * the variant, so a gate red points at the screen that broke instead of a screenshot nobody
- * looked at yet.
+ * Fail-closed checks for a laid-out, rendered screen. Every failure names the view and variant,
+ * and every skipped view is recorded in the manifest — a screen cannot pass by declaring
+ * nothing (a primary is required, text is auto-discovered, the sliver check always runs).
  *
- * The five harms (founder rules, `BUILDER_BRIEF.md`):
- *  (a) the primary action is not fully visible or sits under the Scan disc / nav bar;
- *  (b) a title or primary label is ellipsized or clipped;
- *  (c) a tap target is smaller than 48 dp;
- *  (d) more than one filled primary-style button competes for the tap;
- *  (e) text < 4.5:1 or an icon < 3:1 after alpha is composited over its real background.
+ * The harms (founder rules, `BUILDER_BRIEF.md`):
+ *  (a) the primary is not fully visible at first paint, or sits under the Scan disc / nav;
+ *  (b) text is cut by an ancestor or the fold and cannot be reached by scrolling;
+ *  (c) a line breaks inside a word (`Compres` / `s`, `Watermar` / `k`) or a word cannot fit;
+ *  (d) an action is a first-paint sliver at the fold;
+ *  (e) a tap target is under 48×48 dp of VISIBLE size;
+ *  (f) zero or more than one filled primary;
+ *  (g) text < 4.5:1 or an icon < 3:1 measured from the rendered PIXELS.
  */
 object UiInvariants {
 
@@ -36,211 +39,188 @@ object UiInvariants {
     const val TEXT_CONTRAST = 4.5
     const val ICON_CONTRAST = 3.0
 
-    /** A screen that passed, plus what had to be skipped (never silently). */
+    /** Characters a line may break after; anything else is a mid-word break. */
+    private const val SOFT_HYPHEN = '\u00AD'
+    private val ALLOWED_BREAK_AFTER = charArrayOf(
+        ' ', '\t', '\n', '-', '\u2010', '\u2011', '\u2013', '\u2014', SOFT_HYPHEN,
+        '/', '\u00B7', '\u200B', ',', ';', ':'
+    )
+
+    data class Options(
+        /** The one action that carries the screen. Required: an empty list fails the screen. */
+        val primary: List<View>,
+        /** null = every visible TextView in the content, so a screen cannot hide a label. */
+        val texts: List<View>? = null,
+        /** Buttons/chips that must not be sliced by the fold. The primary is always included. */
+        val actions: List<View> = emptyList(),
+        val chrome: List<View> = emptyList(),
+        val chromeHost: View? = null,
+        val bottomInsetPx: Int = 0,
+        val minFilledPrimaries: Int = 0,
+        val maxFilledPrimaries: Int = 1,
+        val checkContrast: Boolean = true,
+        val checkTouchTargets: Boolean = true
+    )
+
     data class Report(val variant: String, val notes: List<String>)
 
-    /**
-     * Runs every invariant. [primary] are the action(s) that carry the screen; [texts] are
-     * the title/label views (or containers whose TextView children must be whole).
-     *
-     * [chrome] is the floating Scan disc and the nav pill. A primary inside the nav host is
-     * exempt from the "not overlapped" half (it IS the dock); everything else must clear them.
-     */
     fun check(
         activity: Activity,
         root: View,
+        bitmap: Bitmap,
         variant: String,
-        primary: List<View> = emptyList(),
-        texts: List<View> = emptyList(),
-        noSlivers: List<View> = emptyList(),
-        chrome: List<View> = emptyList(),
-        chromeHost: View? = null,
-        contrastExempt: View? = null,
-        bottomInsetPx: Int = 0,
-        filledColors: List<Int> = emptyList(),
-        maxFilledPrimaries: Int = 1,
-        scrollToReveal: Boolean = true,
-        contrast: Boolean = true,
-        touchTargets: Boolean = true,
-        fontScale: Float = 1f,
-        sliverMaxFont: Float = 1.5f
+        options: Options
     ): Report {
         val dp = activity.resources.displayMetrics.density
         val notes = mutableListOf<String>()
         val failures = mutableListOf<String>()
-        val windowColor = backgroundWindowColor(activity)
+        val skips = mutableListOf<String>()
+        val safe = Rect(0, 0, root.width, (root.height - options.bottomInsetPx).coerceAtLeast(1))
+        val origin = IntArray(2).also { root.getLocationOnScreen(it) }
 
         assertTrue("$variant: the screen has no laid-out root", root.width > 0 && root.height > 0)
+        assertTrue(
+            "$variant: a screen must name its primary action (primary is empty)",
+            options.primary.isNotEmpty()
+        )
+        val texts = options.texts ?: autoTexts(root)
+        assertTrue(
+            "$variant: a screen must show text, or declare the views to check",
+            texts.isNotEmpty()
+        )
 
-        primary.forEach { view ->
-            val label = idOf(view)
-            var state = primaryState(root, view, chrome, chromeHost, bottomInsetPx)
-            if (state.ok) {
-                notes += "$label fully visible at first paint"
-            } else if (scrollToReveal) {
-                var scrolled = 0
-                var attempts = 0
-                while (!state.ok && attempts < 3) {
-                    attempts++
-                    val clearOf = chromeTopUnder(root, view, chrome, chromeHost)
-                    val step = revealByScroll(root, view, clearOf)
-                    if (step <= 0) break
-                    scrolled += step
-                    state = primaryState(root, view, chrome, chromeHost, bottomInsetPx)
+        // (g) contrast from the rendered pixels, before any reveal scroll changes the frame.
+        if (options.checkContrast) {
+            for (view in texts + options.primary) {
+                val result = pixelContrast(bitmap, origin, root, view)
+                when {
+                    result.skip != null -> skips += "${idOf(view)}: ${result.skip}"
+                    result.ratio != null && result.ratio < TEXT_CONTRAST ->
+                        failures += "$variant ${idOf(view)} text contrast " +
+                            "${result.ratio.round2()}:1 (ink=${hex(result.ink!!)}, " +
+                            "background=${hex(result.background!!)}), needs $TEXT_CONTRAST:1"
                 }
-                if (scrolled > 0 && state.ok) {
-                    notes += "$label needed ${scrolled}px of scroll to clear the fold"
-                } else {
-                    failures += "$variant $label is not fully visible: ${state.why} " +
-                        "(reveal moved ${scrolled}px; ${scrollRect(root, view)})"
+            }
+            walk(root) { v ->
+                if (v !is ImageView || !v.isShown) return@walk
+                val tinted = v.imageTintList != null
+                if (!tinted) return@walk
+                val result = pixelContrast(bitmap, origin, root, v)
+                when {
+                    result.skip != null -> skips += "${idOf(v)} icon: ${result.skip}"
+                    result.ratio != null && result.ratio < ICON_CONTRAST ->
+                        failures += "$variant ${idOf(v)} icon contrast " +
+                            "${result.ratio.round2()}:1 (ink=${hex(result.ink!!)}, " +
+                            "background=${hex(result.background!!)}), needs $ICON_CONTRAST:1"
                 }
-            } else {
-                failures += "$variant $label is not fully visible: ${state.why}"
             }
         }
 
-        texts.forEach { view ->
+        // (b)(c) every text: no mid-word break, no unreachable clip.
+        for (view in texts) {
             val label = idOf(view)
-            val problems = mutableListOf<String>()
             forEachText(view) { tv ->
                 if (!tv.isShown || tv.text.isNullOrEmpty()) return@forEachText
                 val layout = tv.layout ?: run {
-                    problems += "${idOf(tv)} has no text layout"
+                    failures += "$variant $label has no text layout"
                     return@forEachText
                 }
-                if (layout.lineCount == 0) {
-                    problems += "${idOf(tv)} has zero lines"
-                    return@forEachText
-                }
-                for (line in 0 until layout.lineCount) {
-                    val ellipsis = layout.getEllipsisCount(line)
-                    if (ellipsis > 0) {
-                        problems += "${idOf(tv)} ellipsizes ${ellipsis} chars on line $line: " +
-                            "'${tv.text}'"
-                    }
-                    val room = tv.width - tv.totalPaddingLeft - tv.totalPaddingRight
-                    if (room > 0 && layout.getLineWidth(line) > room + 1f) {
-                        problems += "${idOf(tv)} line $line is ${layout.getLineWidth(line)}px " +
-                            "wide in ${room}px: '${tv.text}'"
-                    }
-                }
+                midWordBreak(tv, layout)?.let { failures += "$variant $label $it" }
+                clippedText(root, tv, safe)?.let { failures += "$variant $label $it" }
                 val needed = layout.height + tv.totalPaddingTop + tv.totalPaddingBottom
                 if (tv.height + 1 < needed) {
-                    problems += "${idOf(tv)} is ${tv.height}px tall but its ${layout.lineCount} " +
-                        "line(s) need ${needed}px: '${tv.text}'"
+                    failures += "$variant $label is ${tv.height}px tall but its " +
+                        "${layout.lineCount} line(s) need ${needed}px: '${tv.text}'"
                 }
-                val text = tv.text.toString()
                 val lastLine = layout.lineCount - 1
-                if (layout.getEllipsisCount(lastLine) == 0 &&
-                    layout.getLineVisibleEnd(lastLine) < text.trimEnd().length
+                if (lastLine >= 0 && layout.getEllipsisCount(lastLine) == 0 &&
+                    layout.getLineVisibleEnd(lastLine) < tv.text.toString().trimEnd().length
                 ) {
-                    problems += "${idOf(tv)} drops the end of '$text'"
+                    failures += "$variant $label drops the end of '${tv.text}'"
                 }
             }
-            problems.forEach { failures += "$variant $label: $it" }
         }
 
-        // S3: a tappable action sliced by the fold (the reported 16 dp More sliver) is not a
-        // scroll cue, it is a half-drawn target. A row that shows at least half of its target
-        // is a normal scroll edge (the label and its padding are readable); less than half is
-        // the harm. Fully below the fold is fine. At 200 % the result is a scrolling document
-        // by design (pinned primary, all actions reachable), so the first-paint promise only
-        // applies at the default text size.
-        if (fontScale < sliverMaxFont) {
-            noSlivers.forEach { view ->
-                val full = rectIn(root, view)
-                val visible = visibleRect(root, view)
-                if (visible.height() in 1 until full.height() &&
-                    visible.height() * 2 < full.height()
-                ) {
-                    failures += "$variant ${idOf(view)} is a ${visible.height()}px sliver at " +
-                        "the fold (${full.height()}px tall, full=$full visible=$visible " +
-                        "scroll=${scrollRect(root, view)})"
+        // (a)(e) the primary: reachable, clear of the dock, and a real 48 dp target.
+        for (view in options.primary) {
+            val label = idOf(view)
+            val scroll = scrollParentOf(view)
+            val before = scroll?.scrollY
+            var state = primaryState(root, view, options.chrome, options.chromeHost, safe)
+            if (!state.ok) {
+                for (attempt in 1..3) {
+                    if (state.ok) break
+                    val clearOf = chromeTopUnder(root, view, options.chrome, options.chromeHost)
+                    val moved = revealByScroll(root, view, clearOf)
+                    if (moved <= 0) break
+                    notes += "$label revealed by ${moved}px of scroll (step $attempt)"
+                    state = primaryState(root, view, options.chrome, options.chromeHost, safe)
                 }
-                if (visible.width() in 1 until full.width() &&
-                    visible.width() * 2 < full.width()
-                ) {
-                    failures += "$variant ${idOf(view)} is a ${visible.width()}px wide sliver " +
-                        "(${full.width()}px wide)"
-                }
+                if (!state.ok) failures += "$variant $label is not usable: ${state.why}"
+                restoreScroll(root, scroll, before)
             }
-        } else if (noSlivers.isNotEmpty()) {
-            notes += "first-paint sliver check skipped at font $fontScale (scrolling document)"
-        }
-
-        if (touchTargets) {
-            walk(root) { v ->
-                if (!v.isClickable || !v.isShown) return@walk
-                val (w, h) = effectiveTarget(v)
-                if (w + 1 < TOUCH_MIN_DP * dp || h + 1 < TOUCH_MIN_DP * dp) {
-                    failures += "$variant ${idOf(v)} tap target is " +
+            if (state.ok) notes += "$label fully visible"
+            visibleSize(root, view)?.let { (w, h) ->
+                if (w > 0 && h > 0 && (w + 1 < TOUCH_MIN_DP * dp || h + 1 < TOUCH_MIN_DP * dp)) {
+                    failures += "$variant $label visible target is " +
                         "${(w / dp).round1()}x${(h / dp).round1()}dp, under 48dp"
                 }
             }
         }
 
-        if (filledColors.isNotEmpty()) {
-            val filled = mutableListOf<String>()
-            walk(root) { v ->
-                if (!v.isShown || !v.isClickable) return@walk
-                val fill = filledColor(v) ?: return@walk
-                if (filledColors.any { sameColor(it, fill) }) filled += idOf(v)
-            }
-            if (filled.size > maxFilledPrimaries) {
-                failures += "$variant has ${filled.size} filled primary buttons " +
-                    "(${filled.joinToString()}), at most $maxFilledPrimaries allowed"
-            } else if (filled.isNotEmpty()) {
-                notes += "one filled primary: ${filled.single()}"
+        // (d) actions: fully visible or fully outside the fold at first paint, at every font.
+        val actions = (options.primary + options.actions).distinct()
+        for (view in actions) {
+            val full = rectIn(root, view)
+            val visible = visibleRect(root, view)
+            if (visible.isEmpty) continue
+            if (visible != full) {
+                failures += "$variant ${idOf(view)} is a ${visible.width()}x" +
+                    "${visible.height()}px sliver at the fold (laid out ${full.width()}x" +
+                    "${full.height()}px, ${scrollInfo(root, view)})"
             }
         }
 
-        if (contrast) {
-            val skips = mutableListOf<String>()
+        // (e) touch targets: VISIBLE size, so a clipped 48 dp control cannot pass. A partially
+        // visible view is handled by the action sliver / text clip checks instead (a scrolling
+        // list always cuts its last row).
+        if (options.checkTouchTargets) {
             walk(root) { v ->
-                if (!v.isShown) return@walk
-                if (contrastExempt != null && isDescendant(v, contrastExempt)) return@walk
-                val alpha = liquidAlpha(v)
-                if (alpha < 0.99f) {
-                    skips += "${idOf(v)} (alpha ${alpha.round2()})"
-                    return@walk
-                }
-                when (v) {
-                    is TextView -> {
-                        if (v.text.isNullOrEmpty()) return@walk
-                        val bg = effectiveBackground(v, windowColor)
-                        if (bg == null) {
-                            skips += "${idOf(v)} (unknown background)"
-                            return@walk
-                        }
-                        val fg = ColorUtils.compositeColors(v.currentTextColor, bg)
-                        val ratio = ColorUtils.calculateContrast(fg, bg)
-                        if (ratio < TEXT_CONTRAST) {
-                            failures += "$variant ${idOf(v)} text '${v.text}' contrast " +
-                                "${ratio.round2()}:1 (fg=${hex(v.currentTextColor)}, " +
-                                "composited=${hex(fg)}, bg=${hex(bg)}), needs $TEXT_CONTRAST:1"
-                        }
-                    }
-                    is ImageView -> {
-                        val tint = v.imageTintList?.defaultColor ?: return@walk
-                        val bg = effectiveBackground(v, windowColor)
-                        if (bg == null) {
-                            skips += "${idOf(v)} icon (unknown background)"
-                            return@walk
-                        }
-                        val ratio = ColorUtils.calculateContrast(
-                            ColorUtils.compositeColors(tint, bg), bg
-                        )
-                        if (ratio < ICON_CONTRAST) {
-                            failures += "$variant ${idOf(v)} icon contrast " +
-                                "${ratio.round2()}:1 over ${hex(bg)}, needs $ICON_CONTRAST:1"
-                        }
-                    }
-                    else -> Unit
+                if (!v.isClickable || !v.isShown) return@walk
+                if (visibleRect(root, v) != rectIn(root, v)) return@walk
+                val (w, h) = effectiveTarget(root, v)
+                if (w == 0 && h == 0) return@walk
+                if (w + 1 < TOUCH_MIN_DP * dp || h + 1 < TOUCH_MIN_DP * dp) {
+                    failures += "$variant ${idOf(v)} tap target is " +
+                        "${(w / dp).round1()}x${(h / dp).round1()}dp visible, under 48dp"
                 }
             }
-            if (skips.isNotEmpty()) notes += "contrast skipped: ${skips.size} (${skips.take(6)})"
         }
 
+        // (f) filled primaries: the real background fill of a compact action, not one token.
+        val safeSurface = backgroundWindowColor(activity)
+        val filled = mutableListOf<String>()
+        val maxControlHeight = (80 * dp).toInt()
+        walk(root) { v ->
+            if (!v.isShown || !v.isClickable) return@walk
+            if (options.chromeHost != null && isDescendant(v, options.chromeHost)) return@walk
+            if (v.height > maxControlHeight) return@walk
+            val fill = solidFill(v.background) ?: return@walk
+            if (Color.alpha(fill) != 255) return@walk
+            val behind = effectiveBackground(v.parent as? View ?: root, safeSurface) ?: safeSurface
+            if (colourDistance(fill, behind) > 24) filled += idOf(v)
+        }
+        if (filled.size > options.maxFilledPrimaries) {
+            failures += "$variant has ${filled.size} filled primary buttons " +
+                "(${filled.joinToString()}), at most ${options.maxFilledPrimaries} allowed"
+        }
+        if (filled.size < options.minFilledPrimaries) {
+            failures += "$variant has ${filled.size} filled primary buttons, " +
+                "needs at least ${options.minFilledPrimaries}"
+        }
+        if (filled.isNotEmpty()) notes += "filled: ${filled.joinToString()}"
+
+        if (skips.isNotEmpty()) notes += "not checked (${skips.size}): ${skips.take(8)}"
         if (failures.isNotEmpty()) {
             throw AssertionError(
                 "$variant layout invariants failed (${failures.size}):\n" +
@@ -250,7 +230,76 @@ object UiInvariants {
         return Report(variant, notes)
     }
 
-    // ---- (a) primary visibility ------------------------------------------------------------
+    // ---- (c) mid-word breaks --------------------------------------------------------------
+
+    /** Null when every line break is legal; otherwise the harm. */
+    fun midWordBreak(tv: TextView, layout: android.text.Layout): String? {
+        val text = tv.text ?: return null
+        if (layout.lineCount < 2) return null
+        for (line in 1 until layout.lineCount) {
+            val start = layout.getLineStart(line)
+            if (start <= 0 || start > text.length) continue
+            val before = text[start - 1]
+            if (!isAllowedBreakAfter(before)) {
+                val left = text.subSequence(maxOf(0, start - 12), start).toString()
+                val right = text.subSequence(start, minOf(text.length, start + 12)).toString()
+                return "breaks inside a word at line $line ('$left' / '$right'); " +
+                    "line breaks must follow a space, hyphen or separator"
+            }
+        }
+        return null
+    }
+
+    private fun isAllowedBreakAfter(c: Char): Boolean =
+        c.isWhitespace() || ALLOWED_BREAK_AFTER.contains(c)
+
+    // ---- (b) clipping --------------------------------------------------------------------
+
+    /** Null when the text is whole or provably reachable; otherwise the harm. */
+    private fun clippedText(root: View, tv: TextView, window: Rect): String? {
+        val full = rectIn(root, tv)
+        var visible = visibleRect(root, tv)
+        if (visible == full && window.contains(full)) return null
+        if (visible.isEmpty) return null // fully outside the viewport is not "clipped"
+        val scroll = scrollParentOf(tv)
+        val before = scroll?.scrollY
+        var moved = 0
+        repeat(2) {
+            val step = revealByScroll(root, tv, null)
+            if (step <= 0) return@repeat
+            moved += step
+            visible = visibleRect(root, tv)
+        }
+        val reachable = moved > 0 && visible == full && window.contains(full)
+        restoreScroll(root, scroll, before)
+        if (reachable) return null
+        return "is cut by an ancestor or the fold " +
+            "(full=$full visible=$visible, ${scrollInfo(root, tv)})"
+    }
+
+    private fun scrollParentOf(view: View): ScrollView? {
+        var p: View? = view.parent as? View
+        while (p != null) {
+            if (p is ScrollView) return p
+            p = p.parent as? View
+        }
+        return null
+    }
+
+    /** Puts the screen back at its first-paint scroll position after a reveal proof. */
+    private fun restoreScroll(root: View, scroll: ScrollView?, y: Int?) {
+        if (scroll == null || y == null || scroll.scrollY == y) return
+        scroll.scrollTo(scroll.scrollX, y)
+        idle()
+        root.measure(
+            View.MeasureSpec.makeMeasureSpec(root.width, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(root.height, View.MeasureSpec.EXACTLY)
+        )
+        root.layout(0, 0, root.width, root.height)
+        idle()
+    }
+
+    // ---- (a) primary ---------------------------------------------------------------------
 
     private data class State(val ok: Boolean, val why: String)
 
@@ -259,14 +308,11 @@ object UiInvariants {
         view: View,
         chrome: List<View>,
         chromeHost: View?,
-        bottomInsetPx: Int
+        window: Rect
     ): State {
         val full = rectIn(root, view)
         val visible = visibleRect(root, view)
-        val inWindow = Rect(0, 0, root.width, root.height - bottomInsetPx)
-        if (visible.width() < 2 || visible.height() < 2) {
-            return State(false, "it is outside the viewport entirely")
-        }
+        if (visible.isEmpty) return State(false, "it is outside the viewport entirely")
         if (visible != full) {
             return State(
                 false,
@@ -274,11 +320,8 @@ object UiInvariants {
                     "${visible.width()}x${visible.height()} visible)"
             )
         }
-        if (!inWindow.contains(full)) {
-            return State(false, "its rect $full leaves the window $inWindow")
-        }
-        val insideDock = chromeHost != null && isDescendant(view, chromeHost)
-        if (!insideDock) {
+        if (!window.contains(full)) return State(false, "its rect $full leaves the window $window")
+        if (chromeHost == null || !isDescendant(view, chromeHost)) {
             for (bar in chrome) {
                 if (!bar.isShown || bar.width == 0) continue
                 val r = rectIn(root, bar)
@@ -290,8 +333,8 @@ object UiInvariants {
         return State(true, "")
     }
 
-    /** Scrolls the nearest ScrollView just enough to show [view] above [maxBottom]. */
-    private fun revealByScroll(root: View, view: View, maxBottom: Int? = null): Int {
+    /** Scrolls the nearest ScrollView so [view] is fully visible above [maxBottom]. */
+    private fun revealByScroll(root: View, view: View, maxBottom: Int?): Int {
         var ancestor: View? = view.parent as? View
         while (ancestor != null) {
             if (ancestor is ScrollView) {
@@ -319,13 +362,7 @@ object UiInvariants {
         return 0
     }
 
-    /** The top of the dock bar the action sits under, if the fold alone would not clear it. */
-    private fun chromeTopUnder(
-        root: View,
-        view: View,
-        chrome: List<View>,
-        chromeHost: View?
-    ): Int? {
+    private fun chromeTopUnder(root: View, view: View, chrome: List<View>, chromeHost: View?): Int? {
         if (chromeHost != null && isDescendant(view, chromeHost)) return null
         val full = rectIn(root, view)
         var top: Int? = null
@@ -337,20 +374,132 @@ object UiInvariants {
         return top
     }
 
-    // ---- (b) text ---------------------------------------------------------------------------
+    // ---- (g) contrast from pixels --------------------------------------------------------
+
+    private data class Contrast(val ratio: Double?, val ink: Int?, val background: Int?, val skip: String?)
+
+    /**
+     * Samples the rendered window inside [view]: the modal colour is its background, the most
+     * distant colour with real coverage is its ink, and the ratio between them is what a reader
+     * sees. Antialiased single pixels never count as ink.
+     */
+    private fun pixelContrast(bitmap: Bitmap, origin: IntArray, root: View, view: View): Contrast {
+        val full = rectIn(root, view)
+        val rect = Rect(full)
+        if (!rect.intersect(Rect(0, 0, bitmap.width, bitmap.height))) {
+            return Contrast(null, null, null, "outside the render")
+        }
+        val left = rect.left - origin[0]
+        val top = rect.top - origin[1]
+        val area = Rect(left, top, left + rect.width(), top + rect.height())
+            .intersect(Rect(0, 0, bitmap.width, bitmap.height))
+        if (area.width() < 3 || area.height() < 3) return Contrast(null, null, null, "too small")
+        val stepX = maxOf(1, area.width() / 80)
+        val stepY = maxOf(1, area.height() / 80)
+        val counts = HashMap<Int, Int>()
+        var samples = 0
+        var y = area.top
+        while (y < area.bottom) {
+            var x = area.left
+            while (x < area.right) {
+                val c = bitmap.getPixel(x, y)
+                counts[c] = (counts[c] ?: 0) + 1
+                samples++
+                x += stepX
+            }
+            y += stepY
+        }
+        if (samples == 0) return Contrast(null, null, null, "no pixels")
+        val mode = counts.maxByOrNull { it.value }!!
+        if (mode.value * 4 < samples) {
+            return Contrast(null, null, null, "busy background (${counts.size} colours), sampled")
+        }
+        val minCoverage = maxOf(3, samples / 120)
+        val ink = counts.entries
+            .filter { it.value >= minCoverage && it.key != mode.key }
+            .maxByOrNull { ColorUtils.calculateContrast(it.key, mode.key) }
+            ?: return Contrast(null, null, null, "no readable ink in the sampled pixels")
+        return Contrast(
+            ColorUtils.calculateContrast(ColorUtils.compositeColors(ink.key, mode.key), mode.key),
+            ink.key,
+            mode.key,
+            null
+        )
+    }
+
+    // ---- geometry / discovery --------------------------------------------------------------
+
+    fun autoTexts(root: View): List<View> {
+        val out = mutableListOf<View>()
+        walk(root) { v ->
+            if (v is TextView && v.isShown && v.visibility == View.VISIBLE &&
+                !v.text.isNullOrBlank() && v.height > 0 && v.width > 0
+            ) {
+                out += v
+            }
+        }
+        return out
+    }
 
     private fun forEachText(view: View, action: (TextView) -> Unit) {
         if (view is TextView) action(view)
-        if (view is ViewGroup) {
-            for (i in 0 until view.childCount) forEachText(view.getChildAt(i), action)
-        }
+        if (view is ViewGroup) for (i in 0 until view.childCount) forEachText(view.getChildAt(i), action)
     }
 
-    // ---- (c) touch targets ------------------------------------------------------------------
+    private fun rectIn(root: View, view: View): Rect {
+        val a = IntArray(2)
+        val b = IntArray(2)
+        view.getLocationOnScreen(a)
+        root.getLocationOnScreen(b)
+        val left = a[0] - b[0]
+        val top = a[1] - b[1]
+        return Rect(left, top, left + view.width, top + view.height)
+    }
 
-    private fun effectiveTarget(v: View): Pair<Int, Int> {
-        var w = v.width
-        var h = v.height
+    /** The part of [view] a reader can see: ancestor clips and the window, per the platform. */
+    fun visibleRect(root: View, view: View): Rect {
+        val origin = IntArray(2)
+        root.getLocationOnScreen(origin)
+        val global = Rect()
+        val byPlatform = if (view.getGlobalVisibleRect(global)) {
+            global.offset(-origin[0], -origin[1])
+            Rect(global)
+        } else {
+            Rect()
+        }
+        val byAncestors = ancestorVisible(root, view)
+        val out = when {
+            byPlatform.isEmpty -> byAncestors
+            byAncestors.isEmpty -> byPlatform
+            else -> Rect(byPlatform).also { if (!it.intersect(byAncestors)) it.setEmpty() }
+        }
+        if (!out.intersect(Rect(0, 0, root.width, root.height))) out.setEmpty()
+        return out
+    }
+
+    /** Fallback: intersect with each clipping ancestor's bounds. */
+    private fun ancestorVisible(root: View, view: View): Rect {
+        val rect = rectIn(root, view)
+        var p: View? = view.parent as? View
+        while (p != null) {
+            if ((p as? ViewGroup)?.clipChildren != false && !rect.intersect(rectIn(root, p))) {
+                rect.setEmpty()
+            }
+            if (p === root) break
+            p = p.parent as? View
+        }
+        return rect
+    }
+
+    private fun visibleSize(root: View, view: View): Pair<Int, Int>? {
+        val rect = visibleRect(root, view)
+        if (rect.isEmpty) return 0 to 0
+        return rect.width() to rect.height()
+    }
+
+    private fun effectiveTarget(root: View, v: View): Pair<Int, Int> {
+        var w = visibleRect(root, v).width()
+        var h = visibleRect(root, v).height()
         val delegate = touchDelegateBounds(v)
         if (delegate != null) {
             w = maxOf(w, delegate.width())
@@ -366,31 +515,30 @@ object UiInvariants {
         b.get(delegate) as Rect
     }.getOrNull()
 
-    // ---- (d) filled primaries ----------------------------------------------------------------
-
-    private fun filledColor(v: View): Int? {
-        val c = drawableColor(v.background) ?: return null
-        return if (Color.alpha(c) == 255) c else null
+    private fun solidFill(drawable: Drawable?): Int? = when (drawable) {
+        null -> null
+        is ColorDrawable -> drawable.color
+        is GradientDrawable -> drawable.color?.defaultColor ?: drawable.colors?.lastOrNull()
+        is android.graphics.drawable.StateListDrawable -> solidFill(drawable.current)
+        is LayerDrawable -> {
+            var colour: Int? = null
+            for (i in 0 until drawable.numberOfLayers) {
+                val layer = solidFill(drawable.getDrawable(i)) ?: continue
+                if (Color.alpha(layer) == 0) continue
+                colour = colour?.let { ColorUtils.compositeColors(layer, it) } ?: layer
+            }
+            colour
+        }
+        else -> null
     }
 
-    private fun sameColor(a: Int, b: Int): Boolean =
-        kotlin.math.abs(Color.red(a) - Color.red(b)) <= 2 &&
-            kotlin.math.abs(Color.green(a) - Color.green(b)) <= 2 &&
-            kotlin.math.abs(Color.blue(a) - Color.blue(b)) <= 2
-
-    // ---- (e) contrast -----------------------------------------------------------------------
-
-    /** The window colour behind everything (themed token, never a literal). */
     fun backgroundWindowColor(activity: Activity): Int {
         val decor = activity.window.decorView
-        drawableColor(decor.background)?.let { if (Color.alpha(it) == 255) return it }
+        solidFill(decor.background)?.let { if (Color.alpha(it) == 255) return it }
         return com.scanwhirl.app.ui.kit.SwStyle.color(activity, com.scanwhirl.app.R.color.rv_bg)
     }
 
-    /**
-     * The colour actually behind [view]: every ancestor background from the window down,
-     * composited in order. Null when a photo/bitmap is involved (no honest answer).
-     */
+    /** The colour behind [view]: each ancestor's fill composited from the window down. */
     private fun effectiveBackground(view: View, windowColor: Int): Int? {
         val chain = mutableListOf<View>()
         var v: View? = view
@@ -402,62 +550,18 @@ object UiInvariants {
         for (i in chain.indices.reversed()) {
             val drawable = chain[i].background ?: continue
             if (drawable is BitmapDrawable) return null
-            val c = drawableColor(drawable) ?: continue
+            val c = solidFill(drawable) ?: continue
             if (Color.alpha(c) == 0) continue
             bg = ColorUtils.compositeColors(c, bg)
         }
         return bg
     }
 
-    private fun drawableColor(drawable: Drawable?): Int? = when (drawable) {
-        null -> null
-        is ColorDrawable -> drawable.color
-        is GradientDrawable -> drawable.color?.defaultColor ?: drawable.colors?.firstOrNull()
-        // State lists (the Scan disc's face) resolve to the drawable the view is drawing now.
-        is android.graphics.drawable.StateListDrawable -> drawableColor(drawable.current)
-        // Layers paint bottom-to-top: the topmost opaque layer is the real surface (the Scan
-        // disc is [page, dark ring, cyan disc], so taking the first layer read as the page).
-        is LayerDrawable -> {
-            var colour: Int? = null
-            for (i in 0 until drawable.numberOfLayers) {
-                val layer = drawableColor(drawable.getDrawable(i)) ?: continue
-                if (Color.alpha(layer) == 0) continue
-                colour = colour?.let { ColorUtils.compositeColors(layer, it) } ?: layer
-            }
-            colour
-        }
-        else -> null
-    }
-
-    // ---- geometry helpers ---------------------------------------------------------------------
-
-    private fun rectIn(root: View, view: View): Rect {
-        val a = IntArray(2)
-        val b = IntArray(2)
-        view.getLocationOnScreen(a)
-        root.getLocationOnScreen(b)
-        val left = a[0] - b[0]
-        val top = a[1] - b[1]
-        return Rect(left, top, left + view.width, top + view.height)
-    }
-
-    /** The part of [view] that its ancestors and the root actually leave visible. */
-    private fun visibleRect(root: View, view: View): Rect {
-        val rect = rectIn(root, view)
-        var p: View? = view.parent as? View
-        while (p != null) {
-            // An ancestor that lets children draw outside its bounds (the lifted Scan disc at
-            // 200 %) does not clip; a ScrollView (default) does. Rect.intersect leaves the
-            // rect untouched when the rectangles do not meet, so an empty result must be set.
-            if ((p as? ViewGroup)?.clipChildren != false && !rect.intersect(rectIn(root, p))) {
-                rect.setEmpty()
-            }
-            if (p === root) break
-            p = p.parent as? View
-        }
-        if (!rect.intersect(Rect(0, 0, root.width, root.height))) rect.setEmpty()
-        return rect
-    }
+    private fun colourDistance(a: Int, b: Int): Int = maxOf(
+        kotlin.math.abs(Color.red(a) - Color.red(b)),
+        kotlin.math.abs(Color.green(a) - Color.green(b)),
+        kotlin.math.abs(Color.blue(a) - Color.blue(b))
+    )
 
     private fun isDescendant(view: View, ancestor: View): Boolean {
         var p: View? = view
@@ -466,30 +570,6 @@ object UiInvariants {
             p = p.parent as? View
         }
         return false
-    }
-
-    /** Diagnostic: the nearest ScrollView's viewport, scroll position and range. */
-    private fun scrollRect(root: View, view: View): String {
-        var p: View? = view.parent as? View
-        while (p != null) {
-            if (p is ScrollView) {
-                val content = if (p.childCount > 0) p.getChildAt(0).height else 0
-                return "${rectIn(root, p)} scrollY=${p.scrollY} " +
-                    "content=$content range=${(content - p.height).coerceAtLeast(0)}"
-            }
-            p = p.parent as? View
-        }
-        return "no scroll parent"
-    }
-
-    private fun liquidAlpha(view: View): Float {
-        var a = 1f
-        var v: View? = view
-        while (v != null) {
-            a *= v.alpha
-            v = v.parent as? View
-        }
-        return a
     }
 
     private fun walk(view: View, action: (View) -> Unit) {
@@ -508,10 +588,23 @@ object UiInvariants {
         return if (text.isNullOrBlank()) name else "$name('$text')"
     }
 
+    /** Diagnostic: the nearest ScrollView's viewport, scroll position and range. */
+    private fun scrollInfo(root: View, view: View): String {
+        var p: View? = view.parent as? View
+        while (p != null) {
+            if (p is ScrollView) {
+                val content = if (p.childCount > 0) p.getChildAt(0).height else 0
+                return "scroll=${rectIn(root, p)} scrollY=${p.scrollY} " +
+                    "content=$content range=${(content - p.height).coerceAtLeast(0)}"
+            }
+            p = p.parent as? View
+        }
+        return "no scroll parent"
+    }
+
     private fun Double.round1(): String = String.format(java.util.Locale.US, "%.1f", this)
-    private fun Float.round1(): String = String.format(java.util.Locale.US, "%.1f", this)
     private fun Double.round2(): String = String.format(java.util.Locale.US, "%.2f", this)
-    private fun Float.round2(): String = String.format(java.util.Locale.US, "%.2f", this)
+    private fun Float.round1(): String = String.format(java.util.Locale.US, "%.1f", this)
     private fun hex(c: Int): String = String.format(java.util.Locale.US, "#%08X", c)
 
     private fun idle() = shadowOf(Looper.getMainLooper()).idle()
