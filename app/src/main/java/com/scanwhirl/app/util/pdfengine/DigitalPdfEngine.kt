@@ -146,6 +146,23 @@ interface DigitalPdfEngine : Closeable {
         destination: File
     ): DigitalPdfHandle
 
+    /**
+     * W7b-5 service-side overlay: reads a bounded [PdfStampFile] payload (marks/boxes) and
+     * builds the result on the authorized working file. Never called in the main process.
+     */
+    fun overlayMarks(
+        handle: DigitalPdfHandle,
+        payload: File,
+        destination: File
+    ): DigitalPdfHandle = throw PdfEngineError.UnsupportedFeature("multi-mark overlay")
+
+    /** W7b-5 service-side redaction: reads a bounded [PdfStampFile] payload. */
+    fun redactPages(
+        source: DigitalPdfHandle,
+        payload: File,
+        destination: File
+    ): DigitalPdfHandle = throw PdfEngineError.UnsupportedFeature("multi-page redaction")
+
     /** Full save (never incremental) of a verified handle, with text parity before publish. */
     fun saveFull(handle: DigitalPdfHandle, destination: File): DigitalPdfHandle
 

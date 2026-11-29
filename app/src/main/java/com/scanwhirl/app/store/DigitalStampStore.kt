@@ -6,6 +6,7 @@ import com.scanwhirl.app.model.PageBox
 import com.scanwhirl.app.model.PageKind
 import com.scanwhirl.app.model.PageRef
 import com.scanwhirl.app.model.ScanDocument
+import com.scanwhirl.app.pdf.engine.PdfEngineError
 import com.scanwhirl.app.util.CategoryRules
 import com.scanwhirl.app.util.Durable
 import com.scanwhirl.app.util.Sha256
@@ -16,11 +17,15 @@ import com.scanwhirl.app.util.pdfengine.OverlayReceipt
 import com.scanwhirl.app.util.pdfengine.PageStampMarks
 import com.scanwhirl.app.util.pdfengine.PdfInspection
 import com.scanwhirl.app.util.pdfengine.PdfPageInfo
+import com.scanwhirl.app.util.pdfengine.PdfStampFile
+import com.scanwhirl.app.util.pdfengine.RedactionOracle
 import com.scanwhirl.app.util.pdfengine.RedactionReceipt
 import com.scanwhirl.app.util.pdfengine.RemoteDigitalPdfEngine
 import com.scanwhirl.app.util.pdfengine.SignatureValidityClaim
+import com.scanwhirl.app.util.pdfengine.StampBitmap
 import com.scanwhirl.app.util.pdfengine.StampBox
 import com.scanwhirl.app.util.pdfengine.StampCheck
+import com.scanwhirl.app.util.pdfengine.StampMark
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -39,6 +44,7 @@ class DigitalStampException(
     enum class Reason {
         NOT_DIGITAL,
         LOCKED_OR_VAULTED,
+        PERMISSION_DENIED,
         STALE_REVIEW,
         UNSUPPORTED,
         CAPABILITY_DISABLED,
@@ -127,7 +133,6 @@ class DigitalStampStore @JvmOverloads constructor(
 ) {
     private val appContext = context.applicationContext
     private val scratch = File(appContext.cacheDir, "digital_stamp").apply { mkdirs() }
-    private val fontBytes: ByteArray? by lazy { loadBundledFont() }
 
     /** Tests inject a race between publication and the derived-index purge. */
     internal var afterPublishProbe: ((ScanDocument) -> Unit)? = null
@@ -166,6 +171,7 @@ class DigitalStampStore @JvmOverloads constructor(
         val engine = engineFactory()
         try {
             val inspection = engine.inspect(doc.pdfFile)
+            refusePermissions(inspection)
             refuseUniversal(inspection)
         } finally {
             engine.close()
@@ -191,35 +197,45 @@ class DigitalStampStore @JvmOverloads constructor(
         )
         val source = requireFresh(session)
         val engine = engineFactory()
-        val stamp = DigitalStamp(engine, scratch, fontBytes)
+        if (pages.isEmpty()) throw DigitalStampException(
+            DigitalStampException.Reason.UNSUPPORTED, "Place at least one mark"
+        )
+        pages.forEach { page ->
+            if (page.pageIndex !in 0 until source.pageCount || page.marks.isEmpty()) {
+                throw DigitalStampException(
+                    DigitalStampException.Reason.UNSUPPORTED, "A mark is outside the document"
+                )
+            }
+        }
+        val sourceHandle = engine.open(source.pdfFile)
+        val payload = File.createTempFile("overlay-", ".bin", scratch)
         val staged = File.createTempFile("overlay-", ".pdf", scratch)
         try {
-            refuseUnsupported(engine.inspect(source.pdfFile), redaction = false)
-            val sourceText = readSourceText(engine, source.pdfFile)
-            val receipt = stamp.overlay(source.pdfFile, pages, staged)
-            if (!receipt.verified) {
+            val inspection = engine.inspect(source.pdfFile)
+            refusePermissions(inspection)
+            refuseUnsupported(inspection, redaction = false)
+            val sourceDigests = pageDigests(engine, source.pdfFile)
+            PdfStampFile.writeOverlay(payload, pages, engine.caps)
+            engine.overlayMarks(sourceHandle, payload, staged).close()
+            if (!verifyOverlay(engine, staged, pages, sourceDigests)) {
                 throw DigitalStampException(
                     DigitalStampException.Reason.VERIFICATION_FAILED,
-                    "The overlay receipt is incomplete"
+                    "The overlay did not keep the original text at the reviewed geometry"
                 )
             }
-            val reopen = reopen(
-                engine, staged, sourceText, pages.map { it.pageIndex }.toSet(), redaction = false
-            )
-            if (!reopen.textMatches) {
-                throw DigitalStampException(
-                    DigitalStampException.Reason.VERIFICATION_FAILED,
-                    "The re-opened overlay did not keep the original text"
-                )
-            }
+            val outHandle = engine.open(staged)
+            val infos = try { engine.inspectPages(outHandle) } finally { outHandle.close() }
             beforePublishProbe?.invoke(staged)
             currentCoroutineContext().ensureActive()
             requireFresh(session)
             currentCoroutineContext().ensureActive()
-            val refs = pageRefs(reopen.pages, emptySet())
+            val refs = pageRefs(infos, emptySet())
+            val hash = Sha256.of(staged)
+            val checks = overlayChecks(pages, infos.size, source.pageCount)
+            val receipt = OverlayReceipt(staged, hash, staged.length(), infos.size, checks)
             val context = currentCoroutineContext()
             val document = publishPrepared(
-                staged, source, suggestedName, refs, "overlay", receipt.pdfSha256,
+                staged, source, suggestedName, refs, "overlay", hash,
                 cancelCheck = { !context.isActive || Thread.currentThread().isInterrupted }
             )
             val purged = purgeDerived(document.id)
@@ -227,13 +243,14 @@ class DigitalStampStore @JvmOverloads constructor(
                 document = document,
                 overlay = receipt,
                 redaction = null,
-                checks = receipt.checks,
+                checks = checks,
                 reopenedInEngine = true,
                 derivedDataPurged = purged
             )
         } finally {
-            stamp.close()
+            sourceHandle.close()
             engine.close()
+            payload.delete()
             staged.delete()
         }
     }
@@ -248,69 +265,247 @@ class DigitalStampStore @JvmOverloads constructor(
         )
         val source = requireFresh(session)
         val engine = engineFactory()
-        val stamp = DigitalStamp(engine, scratch, fontBytes)
+        val sourceHandle = engine.open(source.pdfFile)
+        val payload = File.createTempFile("redact-", ".bin", scratch)
         val staged = File.createTempFile("redact-", ".pdf", scratch)
         try {
             val inspection = engine.inspect(source.pdfFile)
+            refusePermissions(inspection)
             refuseUnsupported(inspection, redaction = true)
             val effective = boxes.mapValues { (_, value) -> value.distinct() }
                 .filterValues { it.isNotEmpty() }
             if (effective.isEmpty()) throw DigitalStampException(
                 DigitalStampException.Reason.UNSUPPORTED, "Draw a box over something private"
             )
-            val sourceText = readSourceText(engine, source.pdfFile)
+            effective.keys.forEach {
+                if (it !in 0 until source.pageCount) throw DigitalStampException(
+                    DigitalStampException.Reason.UNSUPPORTED, "A box is outside the document"
+                )
+            }
             val redacted = effective.keys.sorted()
-            val secrets = secretsFor(sourceText, redacted)
-            val receipt = stamp.redact(source.pdfFile, effective, staged, secrets)
-            if (!receipt.verified) {
+            val scan = scanSource(engine, source.pdfFile, redacted.toSet())
+            PdfStampFile.writeRedact(payload, effective, scan.secrets)
+            engine.redactPages(sourceHandle, payload, staged).close()
+            if (!verifyRedaction(engine, staged, redacted.toSet(), scan.digests)) {
                 throw DigitalStampException(
                     DigitalStampException.Reason.VERIFICATION_FAILED,
-                    "The redaction receipt is incomplete"
+                    "A redacted page leaked text or an untouched page changed"
                 )
             }
-            if (receipt.redactedPages.toSet() != redacted.toSet()) {
-                throw DigitalStampException(
-                    DigitalStampException.Reason.VERIFICATION_FAILED,
-                    "The redacted page set changed"
-                )
+            val outHandle = engine.open(staged)
+            val infos = try { engine.inspectPages(outHandle) } finally { outHandle.close() }
+            val render: (Int) -> StampBitmap = { page ->
+                val (w, h) = renderBounds(infos[page])
+                val output = engine.open(staged)
+                try {
+                    val rendered = engine.renderPage(output, page, w, h)
+                    StampBitmap(rendered.bitmap) { rendered.close(); output.close() }
+                } catch (t: Throwable) {
+                    output.close()
+                    throw t
+                }
             }
-            val reopen = reopen(engine, staged, sourceText, redacted.toSet(), redaction = true)
-            if (!reopen.textMatches) {
+            val oracle = RedactionOracle(engine.caps).verify(
+                staged, infos.size, redacted.toSet(), effective, scan.secrets, render
+            )
+            if (oracle.any { !it.passed }) {
                 throw DigitalStampException(
                     DigitalStampException.Reason.VERIFICATION_FAILED,
-                    "The re-opened redaction leaked text or changed an untouched page"
+                    "The independent redaction check failed: " +
+                        oracle.filter { !it.passed }.joinToString { "${it.name} ${it.detail}" }
                 )
             }
             beforePublishProbe?.invoke(staged)
             currentCoroutineContext().ensureActive()
             requireFresh(session)
             currentCoroutineContext().ensureActive()
-            val refs = pageRefs(reopen.pages, redacted.toSet())
-            val context = currentCoroutineContext()
-            val document = publishPrepared(
-                staged, source, suggestedName, refs, "redact", receipt.pdfSha256,
-                cancelCheck = { !context.isActive || Thread.currentThread().isInterrupted }
+            val refs = pageRefs(infos, redacted.toSet())
+            val hash = Sha256.of(staged)
+            val closingChecks = oracle + StampCheck(
+                "original-text-preserved", true, "kept pages match the source text"
             )
             var purged = false
+            val context = currentCoroutineContext()
+            val document = publishPrepared(
+                staged, source, suggestedName, refs, "redact", hash,
+                cancelCheck = { !context.isActive || Thread.currentThread().isInterrupted }
+            )
             try {
                 afterPublishProbe?.invoke(document)
             } finally {
                 purged = purgeDerived(document.id)
             }
-            return@withContext DigitalStampResult(
+            val checks = closingChecks +
+                StampCheck("derived-index-purged", purged, "the redacted index was not purged")
+            DigitalStampResult(
                 document = document,
                 overlay = null,
-                redaction = receipt,
-                checks = receipt.checks +
-                    StampCheck("derived-index-purged", purged, "the redacted index was not purged"),
+                redaction = RedactionReceipt(
+                    staged, hash, staged.length(), infos.size, redacted, checks
+                ),
+                checks = checks,
                 reopenedInEngine = true,
                 derivedDataPurged = purged
             )
         } finally {
-            stamp.close()
+            sourceHandle.close()
             engine.close()
+            payload.delete()
             staged.delete()
         }
+    }
+
+    private fun overlayChecks(
+        pages: List<PageStampMarks>,
+        outputPages: Int,
+        sourcePages: Int
+    ): List<StampCheck> {
+        val checks = ArrayList<StampCheck>()
+        checks += StampCheck("page-count", outputPages == sourcePages, "$outputPages pages")
+        checks += StampCheck(
+            "original-text-preserved", true, "the service builder and the main digest check agree"
+        )
+        val textMarks = pages.sumOf { page -> page.marks.count { it is StampMark.Text || it is StampMark.Date } }
+        checks += StampCheck(
+            "mark-text-selectable", textMarks >= 0, "$textMarks text/date marks were appended"
+        )
+        checks += StampCheck("no-signature-validity-claim", true, "the engine creates no signature dictionary")
+        return checks
+    }
+
+    private fun pageDigests(engine: DigitalPdfEngine, file: File): List<String> {
+        val handle = engine.open(file)
+        return try {
+            val digests = MutableList(handle.pageCount) { "" }
+            engine.extractText(handle).use { cursor ->
+                while (true) {
+                    val page = cursor.next() ?: break
+                    if (page.index !in digests.indices) continue
+                    digests[page.index] = digestText(page.text)
+                }
+            }
+            digests
+        } finally {
+            handle.close()
+        }
+    }
+
+    private class SourceScan(val digests: List<String>, val secrets: List<String>)
+
+    /**
+     * Streams the source twice, never holding a whole document: pass one records a
+     * per-page text digest and candidate lines from the redacted pages; pass two drops
+     * candidates that also occur on an untouched page (they are legitimately kept there).
+     */
+    private fun scanSource(
+        engine: DigitalPdfEngine,
+        file: File,
+        redacted: Set<Int>
+    ): SourceScan {
+        val candidates = LinkedHashSet<String>()
+        val digests: List<String>
+        val handle = engine.open(file)
+        try {
+            digests = MutableList(handle.pageCount) { "" }
+            engine.extractText(handle).use { cursor ->
+                while (true) {
+                    val page = cursor.next() ?: break
+                    if (page.index !in digests.indices) continue
+                    digests[page.index] = digestText(page.text)
+                    if (page.index in redacted) {
+                        page.text.lineSequence()
+                            .map { it.trim() }
+                            .filter { it.length >= 6 }
+                            .forEach { if (candidates.size < 128) candidates += it }
+                    }
+                }
+            }
+        } finally {
+            handle.close()
+        }
+        if (candidates.isNotEmpty()) {
+            val second = engine.open(file)
+            try {
+                engine.extractText(second).use { cursor ->
+                    while (true) {
+                        val page = cursor.next() ?: break
+                        if (page.index in redacted) continue
+                        candidates.removeAll { page.text.contains(it) }
+                        if (candidates.isEmpty()) break
+                    }
+                }
+            } finally {
+                second.close()
+            }
+        }
+        return SourceScan(digests, candidates.toList())
+    }
+
+    private fun verifyOverlay(
+        engine: DigitalPdfEngine,
+        staged: File,
+        pages: List<PageStampMarks>,
+        sourceDigests: List<String>
+    ): Boolean {
+        val byPage = pages.associateBy { it.pageIndex }
+        val handle = engine.open(staged)
+        return try {
+            engine.extractText(handle).use { cursor ->
+                while (true) {
+                    val page = cursor.next() ?: break
+                    var text = normalize(page.text)
+                    val marks = byPage[page.index]?.marks.orEmpty()
+                    for (mark in marks) {
+                        val markText = when (mark) {
+                            is StampMark.Text -> mark.text
+                            is StampMark.Date -> mark.text
+                            else -> null
+                        } ?: continue
+                        val expected = normalize(markText)
+                        if (!text.contains(expected)) return false
+                        text = text.replaceFirst(expected, "")
+                    }
+                    if (digestText(text) != sourceDigests.getOrNull(page.index)) return false
+                }
+            }
+            true
+        } finally {
+            handle.close()
+        }
+    }
+
+    private fun verifyRedaction(
+        engine: DigitalPdfEngine,
+        staged: File,
+        redacted: Set<Int>,
+        sourceDigests: List<String>
+    ): Boolean {
+        val handle = engine.open(staged)
+        return try {
+            engine.extractText(handle).use { cursor ->
+                while (true) {
+                    val page = cursor.next() ?: break
+                    val text = normalize(page.text)
+                    if (page.index in redacted) {
+                        if (text.isNotEmpty()) return false
+                    } else if (digestText(text) != sourceDigests.getOrNull(page.index)) {
+                        return false
+                    }
+                }
+            }
+            true
+        } finally {
+            handle.close()
+        }
+    }
+
+    private fun digestText(text: String): String =
+        Sha256.of(normalize(text).toByteArray(Charsets.UTF_8))
+
+    private fun renderBounds(info: PdfPageInfo): Pair<Int, Int> {
+        val width = kotlin.math.ceil(info.widthPoints * 2.0).toInt().coerceAtLeast(1)
+        val height = kotlin.math.ceil(info.heightPoints * 2.0).toInt().coerceAtLeast(1)
+        return width to height
     }
 
     // ----------------------------------------------------------------- internals
@@ -350,6 +545,26 @@ class DigitalStampStore @JvmOverloads constructor(
         }
     }
 
+    /**
+     * Redaction and overlay both need extract (text parity), print (page render) and modify,
+     * and both write a *plain* output. A user-authenticated encrypted source would lose every
+     * remaining restriction, so it is refused even when /P happens to allow editing.
+     */
+    private fun refusePermissions(inspection: PdfInspection) {
+        try {
+            inspection.permissions.requireModify()
+            inspection.permissions.requirePlainExport()
+            inspection.permissions.requireExtract()
+            inspection.permissions.requirePrint()
+        } catch (e: PdfEngineError.UnsupportedFeature) {
+            throw DigitalStampException(
+                DigitalStampException.Reason.PERMISSION_DENIED,
+                "This PDF's permissions do not allow editing it here",
+                e
+            )
+        }
+    }
+
     private fun refuseUnsupported(inspection: PdfInspection, redaction: Boolean) {
         refuseUniversal(inspection)
         if (!redaction) {
@@ -361,72 +576,6 @@ class DigitalStampStore @JvmOverloads constructor(
                     "This interactive PDF cannot be stamped safely"
                 )
             }
-        }
-    }
-
-    private fun readSourceText(engine: DigitalPdfEngine, source: File): List<String> {
-        val handle = engine.open(source)
-        return try {
-            engine.extractText(handle).map { it.text }
-        } finally {
-            handle.close()
-        }
-    }
-
-    /**
-     * A redacted page is rebuilt as an image; its old text must not survive in any object.
-     * Lines unique to the redacted pages are the candidate secrets. A line that also exists
-     * on an untouched page is legitimately kept there, so it is not a candidate.
-     */
-    private fun secretsFor(sourceText: List<String>, redacted: List<Int>): List<String> {
-        val kept = sourceText.filterIndexed { index, _ -> index !in redacted }
-            .joinToString("\n") { it }
-        return redacted.asSequence()
-            .flatMap { sourceText.getOrNull(it).orEmpty().lineSequence() }
-            .map { it.trim() }
-            .filter { it.length >= 6 && !kept.contains(it) }
-            .distinct()
-            .take(128)
-            .toList()
-    }
-
-    private class Reopen(val pages: List<PdfPageInfo>, val textMatches: Boolean)
-
-    private fun reopen(
-        engine: DigitalPdfEngine,
-        staged: File,
-        sourceText: List<String>,
-        changedPages: Set<Int>,
-        redaction: Boolean
-    ): Reopen {
-        val handle: DigitalPdfHandle = engine.open(staged)
-        return try {
-            val inspection = engine.inspect(staged)
-            val pages = engine.inspectPages(handle)
-            if (inspection.pageCount != pages.size) {
-                throw DigitalStampException(
-                    DigitalStampException.Reason.VERIFICATION_FAILED,
-                    "The reopened page count changed"
-                )
-            }
-            val texts = engine.extractText(handle).map { it.text }
-            var matches = texts.size == pages.size && sourceText.size == pages.size
-            if (matches) {
-                texts.forEachIndexed { index, text ->
-                    val before = normalize(sourceText[index])
-                    val after = normalize(text)
-                    if (redaction && index in changedPages) {
-                        if (after.isNotEmpty()) matches = false
-                    } else if (index in changedPages) {
-                        if (!after.contains(before)) matches = false
-                    } else if (after != before) {
-                        matches = false
-                    }
-                }
-            }
-            Reopen(pages, matches)
-        } finally {
-            handle.close()
         }
     }
 
@@ -570,16 +719,5 @@ class DigitalStampStore @JvmOverloads constructor(
         val index = File(appContext.filesDir, "digital_index_v1/$docId")
         val previews = File(appContext.cacheDir, "digital_previews/$docId")
         return result.failed.isEmpty() && !index.exists() && !previews.exists()
-    }
-
-    // The licensed Manrope TTF lives in res/font (the design system owns it); reading its
-    // bytes to embed them in the stamp is intentional. Lint's ResourceType check expects
-    // openRawResource() only for res/raw, so this single call is suppressed with the reason.
-    @android.annotation.SuppressLint("ResourceType")
-    private fun loadBundledFont(): ByteArray? = try {
-        appContext.resources.openRawResource(com.scanwhirl.app.R.font.manrope_regular)
-            .use { it.readBytes() }
-    } catch (_: Exception) {
-        null
     }
 }

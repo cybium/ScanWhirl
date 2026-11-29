@@ -61,6 +61,10 @@ internal interface PdfEngineTransport : Closeable {
     fun delete(handle: TransportHandle, indices: IntArray): Int
     fun overlay(handle: TransportHandle, payload: File)
     fun redact(source: TransportHandle, pageIndex: Int, boxes: List<PdfRect>, destination: File): PdfArtifactReceipt
+    fun overlayMarks(handle: TransportHandle, payload: File, destination: File): PdfArtifactReceipt =
+        throw PdfEngineError.UnsupportedFeature("multi-mark overlay")
+    fun redactPages(source: TransportHandle, payload: File, destination: File): PdfArtifactReceipt =
+        throw PdfEngineError.UnsupportedFeature("multi-page redaction")
     fun saveFull(handle: TransportHandle, destination: File): PdfArtifactReceipt
     fun extractText(handle: TransportHandle, pages: IntArray?, destination: File): PdfArtifactReceipt
     fun inspectPages(handle: TransportHandle): List<PdfPageInfo>
@@ -141,6 +145,18 @@ internal class InProcessTransport(private val engine: PdfBoxDigitalEngine) : Pdf
         boxes: List<PdfRect>,
         destination: File
     ): PdfArtifactReceipt = seal(engine.redact(resolve(source), pageIndex, boxes, destination), destination)
+
+    override fun overlayMarks(
+        handle: TransportHandle,
+        payload: File,
+        destination: File
+    ): PdfArtifactReceipt = seal(engine.overlayMarks(resolve(handle), payload, destination), destination)
+
+    override fun redactPages(
+        source: TransportHandle,
+        payload: File,
+        destination: File
+    ): PdfArtifactReceipt = seal(engine.redactPages(resolve(source), payload, destination), destination)
 
     override fun saveFull(handle: TransportHandle, destination: File): PdfArtifactReceipt =
         seal(engine.saveFull(resolve(handle), destination), destination)

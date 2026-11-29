@@ -132,6 +132,19 @@ class DigitalStampStoreTest {
 
     private fun topBox(): StampBox = PdfStampFixtures.topBox
 
+    private fun textOf(
+        engine: PdfBoxDigitalEngine,
+        handle: com.scanwhirl.app.util.pdfengine.DigitalPdfHandle,
+        pages: IntArray? = null
+    ): String = engine.extractText(handle, pages).use { cursor ->
+        buildString {
+            while (true) {
+                val page = cursor.next() ?: break
+                append(page.text).append('\n')
+            }
+        }
+    }
+
     @Test
     fun redactPublishesOnlyAfterVerificationAndKeepsTheSource() = runBlocking {
         val source = publish(PdfStampFixtures.rich())
@@ -157,8 +170,9 @@ class DigitalStampStoreTest {
             workDir = File(app.cacheDir, "read-${UUID.randomUUID()}"),
             enforceWorkerThread = false)
         try {
-            val text = kept.extractText(kept.open(result.document.pdfFile), intArrayOf(1, 2))
-                .joinToString("\n") { it.text }
+            val handle = kept.open(result.document.pdfFile)
+            val text = textOf(kept, handle, intArrayOf(1, 2))
+            handle.close()
             assertTrue(text.contains("PUBLIC_KEEP_TWO"))
             assertTrue(text.replace(Regex("\\s+"), "").contains("PUBLIC_ROTATED_THREE"))
             PdfStampFixtures.allSecrets.forEach { assertFalse(text.contains(it)) }
@@ -242,8 +256,12 @@ class DigitalStampStoreTest {
         val text = PdfBoxDigitalEngine(app,
             workDir = File(app.cacheDir, "verify-${UUID.randomUUID()}"),
             enforceWorkerThread = false).use { engine ->
-            engine.extractText(engine.open(result.document.pdfFile), intArrayOf(0))
-                .joinToString("\n") { it.text }
+            val handle = engine.open(result.document.pdfFile)
+            try {
+                textOf(engine, handle, intArrayOf(0))
+            } finally {
+                handle.close()
+            }
         }
         assertTrue(text.trim().isEmpty())
     }
@@ -292,7 +310,7 @@ class DigitalStampStoreTest {
             enforceWorkerThread = false)
         try {
             val handle = engine.open(result.document.pdfFile)
-            val text = engine.extractText(handle)[0].text
+            val text = textOf(engine, handle)
             assertTrue(text, text.replace(Regex("\\s+"), "").contains("ORIGINALOVERLAYBASE"))
             assertTrue(text, text.replace(Regex("\\s+"), "").contains("MARK_ALPHA_111"))
             assertTrue(text, text.replace(Regex("\\s+"), "").contains("2026-11-29"))

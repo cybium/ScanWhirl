@@ -31,6 +31,9 @@ import com.tom_roush.pdfbox.pdmodel.font.PDType1Font
 import com.tom_roush.pdfbox.pdmodel.graphics.form.PDFormXObject
 import com.tom_roush.pdfbox.pdmodel.graphics.image.PDImageXObject
 import com.tom_roush.pdfbox.pdmodel.graphics.image.PDInlineImage
+import com.tom_roush.pdfbox.rendering.ImageType
+import com.tom_roush.pdfbox.rendering.PDFRenderer
+import com.tom_roush.pdfbox.text.PDFTextStripper
 import com.tom_roush.pdfbox.util.Matrix
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
@@ -169,6 +172,154 @@ internal data class PageFrame(
 }
 
 /**
+ * Service-side rendering/text backend for the stamp builder. The main process must not
+ * parse or render the source; [EngineStampBackend] is for tests and the service-side
+ * [DirectStampBackend] owns PDFBox work in `:pdfengine`.
+ */
+internal interface StampBackend {
+    val caps: DigitalPdfCaps
+    val isCancelled: Boolean
+    fun open(source: File): DigitalPdfHandle
+    fun inspectPages(handle: DigitalPdfHandle): List<PdfPageInfo>
+    fun textPages(handle: DigitalPdfHandle, pages: IntArray? = null): List<PdfTextPage>
+    fun renderPage(
+        handle: DigitalPdfHandle,
+        pageIndex: Int,
+        maxWidthPx: Int,
+        maxHeightPx: Int
+    ): StampBitmap
+}
+
+internal class StampBitmap(val bitmap: Bitmap, private val release: () -> Unit) : java.io.Closeable {
+    override fun close() = release()
+}
+
+/** Adapter backend: for main-process tests and any in-process caller that already has a handle. */
+internal class EngineStampBackend(private val engine: DigitalPdfEngine) : StampBackend {
+    override val caps: DigitalPdfCaps get() = engine.caps
+    override val isCancelled: Boolean get() = engine.isCancelled
+
+    override fun open(source: File): DigitalPdfHandle = engine.open(source)
+
+    override fun inspectPages(handle: DigitalPdfHandle): List<PdfPageInfo> =
+        engine.inspectPages(handle)
+
+    override fun textPages(handle: DigitalPdfHandle, pages: IntArray?): List<PdfTextPage> =
+        engine.extractText(handle, pages).use { cursor ->
+            val result = ArrayList<PdfTextPage>()
+            while (true) {
+                result += cursor.next() ?: break
+                if (result.size > caps.maxPages) throw PdfEngineError.LimitExceeded("text pages")
+            }
+            result
+        }
+
+    override fun renderPage(
+        handle: DigitalPdfHandle,
+        pageIndex: Int,
+        maxWidthPx: Int,
+        maxHeightPx: Int
+    ): StampBitmap {
+        val rendered = engine.renderPage(handle, pageIndex, maxWidthPx, maxHeightPx)
+        return StampBitmap(rendered.bitmap) { rendered.close() }
+    }
+}
+
+/**
+ * Direct PDFBox backend. Used only inside the `:pdfengine` service (and by its tests), on
+ * the service-private working file. It never runs in the main process.
+ */
+internal class DirectStampBackend(
+    override val caps: DigitalPdfCaps,
+    private val cancelled: () -> Boolean = { false }
+) : StampBackend {
+    override val isCancelled: Boolean get() = cancelled()
+
+    override fun open(source: File): DigitalPdfHandle {
+        val count = load(source).use { it.numberOfPages }
+        return DigitalPdfHandle(source, count, writable = false, owned = false)
+    }
+
+    override fun inspectPages(handle: DigitalPdfHandle): List<PdfPageInfo> {
+        val file = handle.file ?: throw PdfEngineError.MalformedDocument("the working file is unavailable")
+        return load(file).use { doc ->
+            (0 until doc.numberOfPages).map { index ->
+                val page = doc.getPage(index)
+                PdfPageInfo(
+                    index,
+                    page.mediaBox.toPdfRect(),
+                    page.cropBox.toPdfRect(),
+                    ((page.rotation % 360) + 360) % 360
+                )
+            }
+        }
+    }
+
+    override fun textPages(handle: DigitalPdfHandle, pages: IntArray?): List<PdfTextPage> {
+        val file = handle.file ?: throw PdfEngineError.MalformedDocument("the working file is unavailable")
+        val indices = pages ?: IntArray(handle.pageCount) { it }
+        return load(file).use { doc ->
+            indices.map { index ->
+                if (index !in 0 until doc.numberOfPages) {
+                    throw PdfEngineError.MalformedDocument("page index outside the document")
+                }
+                val stripper = PDFTextStripper().apply {
+                    startPage = index + 1
+                    endPage = index + 1
+                }
+                val text = stripper.getText(doc)
+                if (text.length > caps.maxTextCharsPage ||
+                    text.toByteArray(Charsets.UTF_8).size > caps.maxTextPageBytes
+                ) throw PdfEngineError.LimitExceeded("text page")
+                PdfTextPage(index, text)
+            }
+        }
+    }
+
+    override fun renderPage(
+        handle: DigitalPdfHandle,
+        pageIndex: Int,
+        maxWidthPx: Int,
+        maxHeightPx: Int
+    ): StampBitmap {
+        val file = handle.file ?: throw PdfEngineError.MalformedDocument("the working file is unavailable")
+        return load(file).use { doc ->
+            if (pageIndex !in 0 until doc.numberOfPages) {
+                throw PdfEngineError.MalformedDocument("page index outside the document")
+            }
+            val page = doc.getPage(pageIndex)
+            val crop = page.cropBox
+            var width = crop.width.toDouble()
+            var height = crop.height.toDouble()
+            if (page.rotation % 180 != 0) {
+                val swap = width
+                width = height
+                height = swap
+            }
+            val scale = minOf(maxWidthPx / width, maxHeightPx / height)
+            if (scale <= 0.0) throw PdfEngineError.LimitExceeded("render size")
+            val w = kotlin.math.ceil(width * scale).toInt()
+            val h = kotlin.math.ceil(height * scale).toInt()
+            if (w.toLong() * h.toLong() > caps.maxRenderPixels) {
+                throw PdfEngineError.LimitExceeded("render pixels")
+            }
+            StampBitmap(PDFRenderer(doc).renderImage(pageIndex, scale.toFloat(), ImageType.RGB)) {}
+        }
+    }
+
+    private fun load(file: File): PDDocument = try {
+        PDDocument.load(file, MemoryUsageSetting.setupTempFileOnly())
+    } catch (e: IOException) {
+        throw PdfEngineError.MalformedDocument(e.message ?: "unreadable PDF")
+    } catch (_: OutOfMemoryError) {
+        throw PdfEngineError.LimitExceeded("memory")
+    }
+
+    private fun PDRectangle.toPdfRect(): com.scanwhirl.app.pdf.engine.PdfRect =
+        com.scanwhirl.app.pdf.engine.PdfRect(lowerLeftX, lowerLeftY, width, height)
+}
+
+/**
  * Digital J3/J4 producer. It only ever writes a private staged PDF; the caller must run its
  * own independent check and publish through the store's verified transaction.
  *
@@ -177,14 +328,17 @@ internal data class PageFrame(
  * the boxes burned in; every other page is imported into a brand-new object graph, its
  * resources pruned to what its content actually paints, and then imported once more so no
  * orphan object from the source survives. A redacted page is never indexed or OCR'd.
+ *
+ * The builder is invoked inside `:pdfengine` with [DirectStampBackend]; the main process
+ * never parses or renders the source.
  */
-class DigitalStamp(
-    private val engine: DigitalPdfEngine,
+internal class DigitalStamp(
+    private val backend: StampBackend,
     private val scratchRoot: File,
     private val fontBytes: ByteArray? = null
 ) {
 
-    private val caps get() = engine.caps
+    private val caps get() = backend.caps
     private val scratchDir = File(scratchRoot, "run-${UUID.randomUUID()}").apply { mkdirs() }
 
     fun close() {
@@ -216,17 +370,19 @@ class DigitalStamp(
             }
         }
 
-        val handle = engine.open(source)
+        val handle = backend.open(source)
         var staged: File? = null
         try {
-            val infos = engine.inspectPages(handle)
+            val infos = backend.inspectPages(handle)
             pages.forEach {
                 if (it.pageIndex !in 0 until handle.pageCount) {
                     throw PdfEngineError.MalformedDocument("page index outside the document")
                 }
             }
-            val sourceText = engine.extractText(handle).map { it.text }
-            val doc = load(handle.file)
+            val sourceFile = handle.file
+                ?: throw PdfEngineError.MalformedDocument("the working file is unavailable")
+            val sourceText = backend.textPages(handle).map { it.text }
+            val doc = load(sourceFile)
             var stagedFile: File? = null
             val drawn = ArrayList<DrawnMatrix>()
             try {
@@ -276,9 +432,9 @@ class DigitalStamp(
             val stagedPdf = stagedFile ?: throw PdfEngineError.VerificationFailed("no staged overlay")
             staged = stagedPdf
 
-            val output = engine.open(stagedPdf)
+            val output = backend.open(stagedPdf)
             val outputText = try {
-                engine.extractText(output).map { it.text }
+                backend.textPages(output).map { it.text }
             } finally {
                 output.close()
             }
@@ -341,7 +497,7 @@ class DigitalStamp(
                 destination,
                 expectedBytes = bytes,
                 replace = true,
-                isCancelled = { Thread.currentThread().isInterrupted || engine.isCancelled },
+                isCancelled = { Thread.currentThread().isInterrupted || backend.isCancelled },
                 verify = { temp ->
                     if (Sha256.of(temp) != hash) {
                         throw SafePublish.Failure.Verify("the staged overlay changed before publish")
@@ -372,18 +528,17 @@ class DigitalStamp(
             }
         }
 
-        val handle = engine.open(source)
+        val handle = backend.open(source)
         var passA: File? = null
         var passB: File? = null
         var outputHandle: DigitalPdfHandle? = null
         try {
-            val infos = engine.inspectPages(handle)
+            val infos = backend.inspectPages(handle)
             effective.keys.forEach {
                 if (it !in 0 until handle.pageCount) {
                     throw PdfEngineError.MalformedDocument("page index outside the document")
                 }
             }
-            val sourceText = engine.extractText(handle).map { it.text }
             val redactedPages = effective.keys.sorted()
             val pngs = HashMap<Int, ByteArray>()
             var renderedBytes = 0L
@@ -398,7 +553,9 @@ class DigitalStamp(
 
             val first = temp("redacted-a")
             passA = first
-            val sourceDoc = load(handle.file)
+            val sourceFile = handle.file
+                ?: throw PdfEngineError.MalformedDocument("the working file is unavailable")
+            val sourceDoc = load(sourceFile)
             try {
                 buildFirstGraph(sourceDoc, infos, pngs, first)
             } catch (e: PdfEngineError) {
@@ -422,15 +579,14 @@ class DigitalStamp(
                 intermediate.close()
             }
 
-            val outHandle = engine.open(second)
+            val outHandle = backend.open(second)
             outputHandle = outHandle
-            val outputText = engine.extractText(outHandle).map { it.text }
-            val render: (Int) -> Bitmap = { page ->
+            val render: (Int) -> StampBitmap = { page ->
                 val (w, h) = renderBounds(infos[page])
-                engine.renderPage(outHandle, page, w, h)
+                backend.renderPage(outHandle, page, w, h)
             }
             val checks = RedactionOracle(caps).verify(
-                second, redactedPages.toSet(), effective, sourceText, outputText, secrets, render
+                second, infos.size, redactedPages.toSet(), effective, secrets, render
             )
             if (checks.any { !it.passed }) {
                 throw PdfEngineError.VerificationFailed(
@@ -443,7 +599,7 @@ class DigitalStamp(
                 destination,
                 expectedBytes = bytes,
                 replace = true,
-                isCancelled = { Thread.currentThread().isInterrupted || engine.isCancelled },
+                isCancelled = { Thread.currentThread().isInterrupted || backend.isCancelled },
                 verify = { temp ->
                     if (Sha256.of(temp) != hash) {
                         throw SafePublish.Failure.Verify("the staged redaction changed before publish")
@@ -472,7 +628,8 @@ class DigitalStamp(
         boxes: List<StampBox>
     ): ByteArray {
         val (maxW, maxH) = renderBounds(info)
-        val bitmap = engine.renderPage(handle, info.index, maxW, maxH)
+        val rendered = backend.renderPage(handle, info.index, maxW, maxH)
+        val bitmap = rendered.bitmap
         try {
             if (!bitmap.isMutable) throw PdfEngineError.VerificationFailed("the render is immutable")
             val canvas = Canvas(bitmap)
@@ -496,7 +653,7 @@ class DigitalStamp(
             }
             return out.toByteArray()
         } finally {
-            bitmap.recycle()
+            rendered.close()
         }
     }
 
@@ -975,40 +1132,22 @@ internal class RedactionOracle(private val caps: DigitalPdfCaps) {
 
     fun verify(
         output: File,
+        expectedPages: Int,
         redactedPages: Set<Int>,
         boxes: Map<Int, List<StampBox>>,
-        sourceText: List<String>,
-        outputText: List<String>,
         secrets: List<String>,
-        render: (Int) -> Bitmap
+        render: (Int) -> StampBitmap
     ): List<StampCheck> {
         val checks = ArrayList<StampCheck>()
         var doc: PDDocument? = null
         try {
             doc = PDDocument.load(output, MemoryUsageSetting.setupTempFileOnly())
             val pageCount = doc.numberOfPages
-            checks += StampCheck("page-count", pageCount == sourceText.size, "$pageCount pages")
-            if (pageCount != sourceText.size) return checks
-
-            (0 until pageCount).forEach { index ->
-                val text = outputText.getOrNull(index) ?: ""
-                if (index in redactedPages) {
-                    checks += StampCheck(
-                        "redacted-page-has-no-text:page=${index + 1}",
-                        text.trim().isEmpty(),
-                        "a redacted page still yields text"
-                    )
-                } else {
-                    checks += StampCheck(
-                        "kept-page-text-identical:page=${index + 1}",
-                        normalize(text) == normalize(sourceText[index]),
-                        "the text of an untouched page changed"
-                    )
-                }
-            }
+            checks += StampCheck("page-count", pageCount == expectedPages, "$pageCount pages")
+            if (pageCount != expectedPages) return checks
 
             boxes.forEach { (index, pageBoxes) ->
-                val bitmap = try {
+                val rendered = try {
                     render(index)
                 } catch (e: PdfEngineError) {
                     checks += StampCheck(
@@ -1019,10 +1158,10 @@ internal class RedactionOracle(private val caps: DigitalPdfCaps) {
                 }
                 try {
                     pageBoxes.forEach { box ->
-                        checks += blackBoxCheck(bitmap, box, index)
+                        checks += blackBoxCheck(rendered.bitmap, box, index)
                     }
                 } finally {
-                    bitmap.recycle()
+                    rendered.close()
                 }
             }
 
@@ -1269,3 +1408,5 @@ internal object PdfObjectScan {
         }
     }
 }
+
+

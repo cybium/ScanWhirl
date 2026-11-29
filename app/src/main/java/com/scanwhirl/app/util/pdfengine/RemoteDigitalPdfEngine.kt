@@ -404,6 +404,52 @@ class RemoteDigitalPdfEngine internal constructor(
         }
     }
 
+    override fun overlayMarks(
+        handle: DigitalPdfHandle,
+        payload: File,
+        destination: File
+    ): DigitalPdfHandle = execute {
+        checkHandle(handle)
+        requireDistinct(destination, listOfNotNull(handle.sourceIdentity))
+        val bytes = handle.sourceIdentity?.length() ?: 0L
+        preflight(destination, bytes, 1, min(caps.maxOutputBytes, max(bytes, MIN_CANDIDATE)))
+        val staged = staging("overlay-marks.pdf")
+        val stagedPayload = staging("overlay-marks.bin")
+        try {
+            Durable.copyFile(payload, stagedPayload)
+            finishPdf(
+                transport.overlayMarks(toTransport(handle), stagedPayload, staged),
+                handle.pageCount, staged, destination
+            )
+        } finally {
+            if (staged.exists()) staged.delete()
+            if (stagedPayload.exists()) stagedPayload.delete()
+        }
+    }
+
+    override fun redactPages(
+        source: DigitalPdfHandle,
+        payload: File,
+        destination: File
+    ): DigitalPdfHandle = execute {
+        checkHandle(source)
+        requireDistinct(destination, listOfNotNull(source.sourceIdentity))
+        val bytes = source.sourceIdentity?.length() ?: 0L
+        preflight(destination, bytes, 1, min(caps.maxOutputBytes, max(bytes, MIN_CANDIDATE)))
+        val staged = staging("redact-pages.pdf")
+        val stagedPayload = staging("redact-pages.bin")
+        try {
+            Durable.copyFile(payload, stagedPayload)
+            finishPdf(
+                transport.redactPages(toTransport(source), stagedPayload, staged),
+                source.pageCount, staged, destination
+            )
+        } finally {
+            if (staged.exists()) staged.delete()
+            if (stagedPayload.exists()) stagedPayload.delete()
+        }
+    }
+
     override fun saveFull(handle: DigitalPdfHandle, destination: File): DigitalPdfHandle = execute {
         checkHandle(handle)
         requireDistinct(destination, listOfNotNull(handle.sourceIdentity))

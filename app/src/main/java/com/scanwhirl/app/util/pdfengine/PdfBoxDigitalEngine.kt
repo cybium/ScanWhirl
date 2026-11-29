@@ -918,6 +918,7 @@ class PdfBoxDigitalEngine(
         destination: File
     ): DigitalPdfHandle = execute {
         checkHandle(source)
+        source.permissions.requireModify()
         source.permissions.requirePlainExport()
         if (pageIndex !in 0 until source.pageCount) {
             throw PdfEngineError.MalformedDocument("page index outside the document")
@@ -957,6 +958,84 @@ class PdfBoxDigitalEngine(
         } finally {
             if (staged.exists()) staged.delete()
         }
+    }
+
+    override fun overlayMarks(
+        handle: DigitalPdfHandle,
+        payload: File,
+        destination: File
+    ): DigitalPdfHandle = execute {
+        checkHandle(handle)
+        handle.permissions.requireModify()
+        handle.permissions.requirePlainExport()
+        val pages = PdfStampFile.readOverlay(payload, caps)
+        requireDistinct(destination, listOfNotNull(handle.workingFile, handle.sourceIdentity))
+        val started = System.nanoTime()
+        preflight(
+            destination,
+            handle.workingFile.length(),
+            1,
+            min(caps.maxOutputBytes, max(handle.workingFile.length(), MIN_CANDIDATE_BYTES))
+        )
+        val stamp = DigitalStamp(
+            DirectStampBackend(caps) { checkCancelled(); deadline(started); false },
+            File(dir, "stamp-scratch").apply { mkdirs() },
+            bundledFont()
+        )
+        try {
+            val receipt = stamp.overlay(handle.workingFile, pages, destination)
+            if (!receipt.verified || receipt.pageCount != handle.pageCount) {
+                throw PdfEngineError.VerificationFailed("the overlay did not verify")
+            }
+            return DigitalPdfHandle(
+                destination.canonicalFile, handle.pageCount, false, false, fileDigest(destination)
+            )
+        } finally {
+            stamp.close()
+        }
+    }
+
+    override fun redactPages(
+        source: DigitalPdfHandle,
+        payload: File,
+        destination: File
+    ): DigitalPdfHandle = execute {
+        checkHandle(source)
+        source.permissions.requireModify()
+        source.permissions.requirePlainExport()
+        val request = PdfStampFile.readRedact(payload, caps)
+        requireDistinct(destination, listOfNotNull(source.workingFile, source.sourceIdentity))
+        val started = System.nanoTime()
+        preflight(
+            destination,
+            source.workingFile.length(),
+            1,
+            min(caps.maxOutputBytes, max(source.workingFile.length(), MIN_CANDIDATE_BYTES))
+        )
+        val stamp = DigitalStamp(
+            DirectStampBackend(caps) { checkCancelled(); deadline(started); false },
+            File(dir, "stamp-scratch").apply { mkdirs() },
+            bundledFont()
+        )
+        try {
+            val receipt = stamp.redact(source.workingFile, request.boxes, destination, request.secrets)
+            if (!receipt.verified || receipt.pageCount != source.pageCount) {
+                throw PdfEngineError.VerificationFailed("the redaction did not verify")
+            }
+            return DigitalPdfHandle(
+                destination.canonicalFile, source.pageCount, false, false, fileDigest(destination)
+            )
+        } finally {
+            stamp.close()
+        }
+    }
+
+    @android.annotation.SuppressLint("ResourceType")
+    private fun bundledFont(): ByteArray? = try {
+        appContext.resources.openRawResource(com.scanwhirl.app.R.font.manrope_regular)
+            .use { it.readBytes() }
+    } catch (_: Exception) {
+        null
     }
 
     override fun saveFull(handle: DigitalPdfHandle, destination: File): DigitalPdfHandle = execute {

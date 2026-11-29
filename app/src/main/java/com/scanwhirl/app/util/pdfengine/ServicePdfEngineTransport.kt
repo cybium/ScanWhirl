@@ -49,6 +49,8 @@ internal object PdfEngineProtocol {
     const val OP_PID = 19
     const val OP_TEST_HANG = 20
     const val OP_OVERLAY_FILE = 21
+    const val OP_OVERLAY_MARKS = 22
+    const val OP_REDACT_PAGES = 23
 
     const val K_REQUEST = "request"
     const val K_OP = "op"
@@ -65,6 +67,7 @@ internal object PdfEngineProtocol {
     const val K_PNG_FILE = "pngFile"
     const val K_TEXT_FILE = "textFile"
     const val K_OVERLAY_FILE = "overlayFile"
+    const val K_PAYLOAD = "payload"
     const val K_PAGES = "pages"
     const val K_PID = "pid"
     const val K_HANG_MS = "hangMs"
@@ -417,6 +420,24 @@ internal class ServicePdfEngineTransport(private val context: Context) : PdfEngi
             values[index * 4 + 3] = box.height
         }
         putFloatArray(PdfEngineProtocol.K_BOXES, values)
+        putString(PdfEngineProtocol.K_DEST, destination.absolutePath)
+    }))
+
+    override fun overlayMarks(
+        handle: TransportHandle,
+        payload: File,
+        destination: File
+    ): PdfArtifactReceipt = artifactFrom(call(PdfEngineProtocol.OP_OVERLAY_MARKS, handleOf(handle).apply {
+        putString(PdfEngineProtocol.K_PAYLOAD, payload.absolutePath)
+        putString(PdfEngineProtocol.K_DEST, destination.absolutePath)
+    }))
+
+    override fun redactPages(
+        source: TransportHandle,
+        payload: File,
+        destination: File
+    ): PdfArtifactReceipt = artifactFrom(call(PdfEngineProtocol.OP_REDACT_PAGES, handleOf(source).apply {
+        putString(PdfEngineProtocol.K_PAYLOAD, payload.absolutePath)
         putString(PdfEngineProtocol.K_DEST, destination.absolutePath)
     }))
 

@@ -6,6 +6,7 @@ import android.graphics.Color
 import android.graphics.Paint
 import androidx.test.core.app.ApplicationProvider
 import com.scanwhirl.app.pdf.engine.PdfEngineError
+import com.scanwhirl.app.util.PdfEncryptor
 import org.apache.pdfbox.Loader
 import org.apache.pdfbox.contentstream.operator.Operator
 import org.apache.pdfbox.cos.COSArray
@@ -79,7 +80,8 @@ class DigitalStampTest {
     private fun write(name: String, bytes: ByteArray): File =
         File(root, name).apply { writeBytes(bytes) }
 
-    private fun newStamp(font: ByteArray? = null) = DigitalStamp(engine, File(root, "scratch"), font)
+    private fun newStamp(font: ByteArray? = null) =
+        DigitalStamp(EngineStampBackend(engine), File(root, "scratch"), font)
 
     private fun signaturePng(): ByteArray {
         val bitmap = Bitmap.createBitmap(160, 64, Bitmap.Config.ARGB_8888)
@@ -324,6 +326,31 @@ class DigitalStampTest {
     }
 
     @Test
+    fun redactionRefusesWithoutModifyPermission() {
+        val plain = write("permission-source.pdf", PdfStampFixtures.overlay())
+        val encrypted = File(root, "permission-user.pdf")
+        PdfEncryptor.encrypt(plain, encrypted, "fictional-user-password")
+        val handle = engine.open(encrypted, "fictional-user-password")
+        val payload = File(root, "permission-redact.bin")
+        try {
+            assertFalse("the app user credential must not have modify", handle.permissions.canModify)
+            PdfStampFile.writeRedact(
+                payload, mapOf(0 to listOf(StampBox(0.1f, 0.1f, 0.9f, 0.3f))), emptyList()
+            )
+            val out = File(root, "permission-must-not-exist.pdf")
+            try {
+                engine.redactPages(handle, payload, out)
+                fail("redaction without modify permission must refuse")
+            } catch (e: PdfEngineError.UnsupportedFeature) {
+                // typed refusal
+            }
+            assertFalse("a refused permission created an output", out.exists())
+        } finally {
+            handle.close()
+        }
+    }
+
+    @Test
     fun aBlackBoxIsActuallyRenderedAndTheRestOfThePageIsNotBlack() {
         val source = write("pixels.pdf", PdfStampFixtures.rich())
         val out = File(root, "pixels-out.pdf")
@@ -337,11 +364,12 @@ class DigitalStampTest {
                 val height = kotlin.math.ceil(info.heightPoints * 2.0).toInt()
                 val image = engine.renderPage(handle, 0, width, height)
                 try {
+                    val bitmap = image.bitmap
                     val box = PdfStampFixtures.topBox
                     for (fx in listOf(0.05f, 0.5f, 0.95f)) for (fy in listOf(0.05f, 0.5f, 0.95f)) {
-                        val x = ((box.left + box.width * fx) * image.width).toInt()
-                        val y = ((box.top + box.height * fy) * image.height).toInt()
-                        val rgb = image.getPixel(x, y)
+                        val x = ((box.left + box.width * fx) * bitmap.width).toInt()
+                        val y = ((box.top + box.height * fy) * bitmap.height).toInt()
+                        val rgb = bitmap.getPixel(x, y)
                         assertTrue(
                             "box pixel ($x,$y) is not black",
                             Color.red(rgb) < 24 && Color.green(rgb) < 24 && Color.blue(rgb) < 24
@@ -349,10 +377,10 @@ class DigitalStampTest {
                     }
                     // Outside the box the public page background is still white; an all-black
                     // page would falsely pass every box check.
-                    val outside = image.getPixel(image.width / 2, image.height - 8)
+                    val outside = bitmap.getPixel(bitmap.width / 2, bitmap.height - 8)
                     assertTrue("the whole page was painted black", Color.red(outside) > 200)
                 } finally {
-                    image.recycle()
+                    image.close()
                 }
             } finally {
                 handle.close()

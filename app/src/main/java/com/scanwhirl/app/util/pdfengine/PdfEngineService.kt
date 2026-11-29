@@ -176,6 +176,20 @@ class PdfEngineService : Service() {
                         )
                         replyOk(replyTo, data)
                     }
+                    PdfEngineProtocol.OP_OVERLAY_MARKS -> replyPdf(replyTo, data) { destination ->
+                        engine.overlayMarks(
+                            resolve(data),
+                            requireStage(data.getString(PdfEngineProtocol.K_PAYLOAD)),
+                            destination
+                        )
+                    }
+                    PdfEngineProtocol.OP_REDACT_PAGES -> replyPdf(replyTo, data) { destination ->
+                        engine.redactPages(
+                            resolve(data),
+                            requireStage(data.getString(PdfEngineProtocol.K_PAYLOAD)),
+                            destination
+                        )
+                    }
                     PdfEngineProtocol.OP_REDACT -> replyPdf(replyTo, data) { redact(data, it) }
                     PdfEngineProtocol.OP_SAVE_FULL -> replyPdf(replyTo, data) { engine.saveFull(resolve(data), it) }
                     PdfEngineProtocol.OP_EXTRACT_TEXT -> replyText(replyTo, data)
