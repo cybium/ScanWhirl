@@ -72,7 +72,7 @@ class ToolNamesCouncilParityTest {
         "tool_to_excel" to ("Excel" to "Excel"),
         "tool_to_text" to ("Save .txt" to ".txt सहेजें"),
         "tool_zip" to ("ZIP" to "ZIP"),
-        "tool_searchable_pdf" to ("Text PDF" to "पाठ PDF"),
+        "tool_searchable_pdf" to ("Text PDF" to "खोजी PDF"),
         "tool_searchable_pdf_sub" to ("Searchable PDF" to "खोजने लायक PDF बनाएँ"),
         "tool_draw" to ("Draw" to "लकीरें बनाएँ"),
         "tool_watermark" to ("Watermark" to "छाप लगाएँ"),
@@ -80,7 +80,7 @@ class ToolNamesCouncilParityTest {
         "tool_protect" to ("Protect" to "सुरक्षित करें"),
         "tool_unlock" to ("Unlock" to "ताला खोलें"),
         "tool_remove_metadata" to ("Clear metadata" to "मेटाडेटा हटाएँ"),
-        "tool_read_text" to ("Read text" to "पाठ पढ़ें"),
+        "tool_read_text" to ("Read text" to "लिखावट पढ़ें"),
         "tool_hindi_text" to ("Hindi" to "हिंदी"),
         // job and group headings - COUNCIL §1 "Headings"
         "tools_group_text" to ("OCR" to "OCR"),
