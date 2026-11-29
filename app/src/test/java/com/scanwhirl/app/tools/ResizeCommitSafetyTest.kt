@@ -72,6 +72,8 @@ class ResizeCommitSafetyTest {
                 "exam.jpg",
                 ExactResize.Options(120, 80, ExactResize.Mode.CROP)
             )
+            // Robolectric's main looper is paused: start the coroutine to its IO suspension.
+            shadowOf(Looper.getMainLooper()).idle()
             assertTrue(
                 "the resize worker reached its commit boundary",
                 committed.await(10, java.util.concurrent.TimeUnit.SECONDS)

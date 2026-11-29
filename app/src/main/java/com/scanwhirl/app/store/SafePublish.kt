@@ -207,7 +207,7 @@ object SafePublish {
         try {
             for (item in items) {
                 cancelled()
-                if (item.destination.exists() && !item.replace) {
+                if (item.destination.exists() && (!item.replace || item.destination.isDirectory)) {
                     throw Failure.Conflict("${item.destination.name} already exists")
                 }
                 val spec = StageSpec(
@@ -269,7 +269,7 @@ object SafePublish {
             for (index in specs.indices) {
                 val spec = specs[index]
                 checkActive()
-                if (spec.destination.exists() && !spec.replace) {
+                if (spec.destination.exists() && (!spec.replace || spec.destination.isDirectory)) {
                     throw Failure.Conflict("${spec.destination.name} already exists")
                 }
                 val temp = newTemp(spec.destination)
@@ -366,8 +366,12 @@ object SafePublish {
                 // between it and the rename.
                 checkActive()
                 probe?.invoke(Phase.BEFORE_RENAME, p.temp)
-                val backup = if (p.spec.replace && p.spec.destination.exists()) {
-                    moveAside(p.spec.destination)
+                val destination = p.spec.destination
+                if (destination.isDirectory) {
+                    throw Failure.Conflict("${destination.name} already exists")
+                }
+                val backup = if (p.spec.replace && destination.exists()) {
+                    moveAside(destination)
                 } else {
                     null
                 }
