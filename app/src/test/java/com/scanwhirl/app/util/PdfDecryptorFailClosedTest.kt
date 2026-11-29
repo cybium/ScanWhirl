@@ -115,8 +115,9 @@ class PdfDecryptorFailClosedTest {
     /** Algorithm 3/5: the /O entry (the owner password protects the user password). */
     private fun ownerEntry(ownerPassword: ByteArray, userPassword: ByteArray, revision: Int, keyLen: Int): ByteArray {
         var hash = md5(pad(ownerPassword))
-        // Algorithm 3 step (b): 50 rounds, each over the FULL 16-byte digest (R3/R4).
-        if (revision >= 3) repeat(50) { hash = md5(hash) }
+        // Algorithm 3 step (c): R3/R4 hashes the first keyLen bytes on every round. For a
+        // 40-bit key this is not the full 16-byte digest.
+        if (revision >= 3) repeat(50) { hash = md5(hash.copyOf(keyLen)) }
         val key = hash.copyOf(keyLen)
         val data = pad(userPassword)
         if (revision == 2) return rc4(key, data)
@@ -756,7 +757,7 @@ class PdfDecryptorFailClosedTest {
     // ------------------------------------------------------------------
 
     @Test
-    fun `an incremental update with Prev is refused`() {
+    fun `a Prev pointer into non-xref bytes is refused`() {
         val built = build(Spec(version = 4, revision = 4, extraTrailer = " /Prev 1234"))
         assertThrows(PdfDecryptor.Unsupported::class.java) {
             PdfDecryptor.decrypt(built.bytes, "user-pass")
@@ -764,7 +765,7 @@ class PdfDecryptorFailClosedTest {
     }
 
     @Test
-    fun `a hybrid XRefStm trailer is refused`() {
+    fun `a hybrid XRefStm pointer into non-xref bytes is refused`() {
         val built = build(Spec(version = 4, revision = 4, extraTrailer = " /XRefStm 1234"))
         assertThrows(PdfDecryptor.Unsupported::class.java) {
             PdfDecryptor.decrypt(built.bytes, "user-pass")
@@ -772,7 +773,7 @@ class PdfDecryptorFailClosedTest {
     }
 
     @Test
-    fun `an xref stream instead of a classic table is refused`() {
+    fun `an empty xref stream is refused`() {
         val xrefStream =
             "5 0 obj\n<< /Type /XRef /Size 6 /W [1 2 1] /Root 1 0 R /Length 0 >>\nstream\n\nendstream\nendobj\n"
         val bytes = ("%PDF-1.7\n" + xrefStream + "startxref\n9\n%%EOF\n").toByteArray(Charsets.ISO_8859_1)
@@ -782,7 +783,7 @@ class PdfDecryptorFailClosedTest {
     }
 
     @Test
-    fun `an object stream is refused`() {
+    fun `an object stream without N or First is refused`() {
         val built = build(Spec(version = 4, revision = 4))
         val patched = replaceOnce(built.bytes, "/Type /Metadata", "/Type /ObjStm")
         assertThrows(PdfDecryptor.Unsupported::class.java) {
@@ -1191,13 +1192,7 @@ class PdfDecryptorFailClosedTest {
 
     @Test
     fun `well formed shapes we cannot rewrite are not reported as damaged`() {
-        val xrefStream =
-            "5 0 obj\n<< /Type /XRef /Size 6 /W [1 2 1] /Root 1 0 R /Length 0 >>\nstream\n\nendstream\nendobj\n"
         val cases = listOf(
-            "incremental update" to build(Spec(version = 4, revision = 4, extraTrailer = " /Prev 1234")).bytes,
-            "hybrid XRefStm" to build(Spec(version = 4, revision = 4, extraTrailer = " /XRefStm 1234")).bytes,
-            "xref stream" to ("%PDF-1.7\n" + xrefStream + "startxref\n9\n%%EOF\n")
-                .toByteArray(Charsets.ISO_8859_1),
             "embedded files" to build(
                 Spec(
                     version = 4, revision = 4, catalogExtra = " /Names 9 0 R",
@@ -1207,7 +1202,18 @@ class PdfDecryptorFailClosedTest {
                     )
                 )
             ).bytes,
-            "object stream" to replaceOnce(build(Spec(version = 4, revision = 4)).bytes, "/Type /Metadata", "/Type /ObjStm")
+            "unknown security handler" to build(
+                Spec(
+                    version = 4, revision = 4,
+                    dictPatch = { it.replace("/Filter /Standard", "/Filter /VendorHandler") }
+                )
+            ).bytes,
+            "certificate protection" to build(
+                Spec(
+                    version = 4, revision = 4,
+                    dictPatch = { it.replace("/Filter /Standard", "/Filter /Adobe.PubSec") }
+                )
+            ).bytes
         )
         for ((label, bytes) in cases) {
             val failure = assertThrows(PdfDecryptor.Unsupported::class.java) {

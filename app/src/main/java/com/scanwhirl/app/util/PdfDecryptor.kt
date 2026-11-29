@@ -20,9 +20,10 @@ import javax.crypto.spec.SecretKeySpec
  * encrypt streams with one cipher and strings with another, or leave strings in the clear
  * (`/StrF /Identity`). `/EncryptMetadata false` metadata streams are copied, never "decrypted".
  *
- * **Fail closed.** The rewriter understands exactly the classic-xref shape it can reproduce
- * faithfully: a classic table, no `/Prev` incremental update, no `/XRefStm` hybrid, no xref stream,
- * no `/ObjStm` object stream, direct stream `/Length` values, stream bodies that end exactly where
+ * **Fail closed.** The rewriter understands the classic and modern object layouts it can reproduce
+ * faithfully: a classic table, an xref stream, incremental `/Prev` sections, a `/XRefStm` hybrid,
+ * and `/ObjStm` object streams (expanded to ordinary objects in the output). It resolves direct and
+ * top-level indirect stream `/Length` values, and requires stream bodies that end exactly where
  * `/Length` says and object headers that match their xref entries. Anything else throws
  * [Unsupported] with a plain message; nothing half-decrypted is ever returned. Work is bounded
  * (object count, xref rows, dictionary depth, output growth) so a malformed file fails instead of
@@ -31,8 +32,8 @@ import javax.crypto.spec.SecretKeySpec
  * **Every copied byte is proved first.** The rewriter copies file regions, so before a byte is
  * written each indexed span must be exactly one complete object — header, one value, an optional
  * stream body delimited by `/Length`, and `endobj` — and only whitespace or comments may follow it.
- * The prefix after `%PDF-` and the suffix after `%%EOF` are checked the same way, the trailer must
- * be followed by its own `startxref <offset> %%EOF`, a dictionary may not repeat a key, and the
+ * The prefix after `%PDF-` is checked the same way, the last `startxref` must name the newest
+ * section, only whitespace may follow the final `%%EOF`, a dictionary may not repeat a key, and the
  * obsolete `/Encrypt` object is dropped from the output instead of copied. Files that carry
  * embedded files, an `/EFF` filter or a per-stream `/Crypt` filter are refused outright: their
  * payloads follow different filters than the document and a wrong guess would corrupt them.
@@ -55,9 +56,9 @@ object PdfDecryptor {
     class UnsupportedScheme(message: String) : Unsupported(message)
 
     /**
-     * A valid PDF shape this rewriter deliberately refuses (incremental updates, xref streams,
-     * embedded files, object streams, per-stream crypt filters, or a file over the work budget).
-     * The file is not damaged: telling the owner to fetch another copy would be false advice.
+     * A valid PDF shape this rewriter deliberately refuses (embedded files, per-stream crypt
+     * filters, an unsupported filter or predictor, or a file over the work budget). The file is
+     * not damaged: telling the owner to fetch another copy would be false advice.
      */
     class CannotRewrite(message: String) : Unsupported(message)
 
@@ -126,12 +127,6 @@ object PdfDecryptor {
 
         val trailer = xref.trailer
         val trailerDict = trailer.dict ?: throw Unsupported("This PDF has no trailer ScanWhirl can read")
-        if (trailerDict.containsKey("Prev")) {
-            throw CannotRewrite("This PDF is an incremental update, which ScanWhirl cannot rewrite safely")
-        }
-        if (trailerDict.containsKey("XRefStm")) {
-            throw CannotRewrite("This PDF mixes an xref stream with its table, which ScanWhirl cannot rewrite")
-        }
 
         val objects = orderedObjects(raw, xref)
 
@@ -363,7 +358,11 @@ object PdfDecryptor {
         while (true) {
             c.skip()
             if (c.pos >= c.limit) throw Unsupported("This PDF has an unterminated dictionary")
-            if (c.atWord(">>")) {
+            // `>>stream` is legal: the dictionary close is a token by itself, and its follower
+            // need not be whitespace.
+            if (c.raw[c.pos] == 0x3E.toByte() && c.pos + 1 < c.limit &&
+                c.raw[c.pos + 1] == 0x3E.toByte()
+            ) {
                 c.pos += 2
                 return Pv(start, c.pos).also { it.dict = map }
             }
@@ -412,17 +411,38 @@ object PdfDecryptor {
 
     private class Entry(val number: Int, val gen: Int, val offset: Int) {
         var end: Int = 0
+        /** Where the section that indexed this object starts; used to bound its copied span. */
+        var sectionOffset: Int = 0
+        /** The object-stream container for a type-2 entry, or -1 for a top-level object. */
+        var inStream: Int = -1
+        var indexInStream: Int = -1
     }
 
-    private class Xref(val entries: List<Entry>, val trailer: Pv, val tableOffset: Int)
+    private class Xref(
+        val entries: List<Entry>,
+        val compressed: Map<Int, Entry>,
+        val trailer: Pv
+    )
+
+    private class XrefSection(
+        val entries: List<Entry>,
+        val compressed: List<Entry>,
+        val free: Set<Int>,
+        val trailer: Pv,
+        val offset: Int,
+        val xrefObjects: Set<Int>,
+        val prev: Int?
+    )
 
     /**
-     * Reads the one classic cross-reference table this rewriter can reproduce.
+     * Reads the cross-reference chain: classic tables, xref streams, incremental `/Prev` sections
+     * and `/XRefStm` hybrids. Newer sections win; a free entry in a newer section deletes an older
+     * object, while a live entry in a newer section is never deleted by an older free list.
      *
      * Everything a later stage relies on is proved here, before a byte is written: the `%PDF-`
-     * header, whitespace/comments only between the header and the first object, one final trailer
-     * followed by its own `startxref <offset> %%EOF` and nothing but whitespace after it, subsection
-     * ranges inside the work budget that never repeat an object, and generations inside 0..65534.
+     * header, whitespace/comments only between the header and the first object, a final `%%EOF`
+     * with nothing but whitespace after it, subsection ranges inside the work budget that never
+     * repeat an object, and generations inside 0..65534.
      */
     private fun readXref(raw: ByteArray): Xref {
         val marker = lastIndexOf(raw, "startxref")
@@ -431,21 +451,103 @@ object PdfDecryptor {
         pointer.skip()
         val offset = readUInt(pointer) ?: throw Unsupported("This PDF's xref pointer is unreadable")
         if (offset <= 0 || offset >= raw.size) throw Unsupported("This PDF's xref offset is outside the file")
+        val eof = lastIndexOf(raw, "%%EOF")
+        if (eof < marker) throw Unsupported("This PDF does not end with %%EOF")
+        for (i in eof + "%%EOF".length until raw.size) {
+            val ch = raw[i].toInt() and 0xFF
+            if (ch != 0 && ch != 9 && ch != 10 && ch != 12 && ch != 13 && ch != 32) {
+                throw Unsupported("This PDF has data after its end marker")
+            }
+        }
 
+        val entries = LinkedHashMap<Int, Entry>()
+        val compressed = LinkedHashMap<Int, Entry>()
+        val free = HashSet<Int>()
+        val live = HashSet<Int>()
+        val xrefObjects = HashSet<Int>()
+        val trailerFields = LinkedHashMap<String, Pv>()
+        val seen = HashSet<Int>()
+        var rows = 0
+        var section = readXrefSection(raw, offset)
+        var revisions = 0
+        while (true) {
+            if (!seen.add(section.offset)) throw Unsupported("This PDF's xref chain loops")
+            if (++revisions > MAX_REVISIONS) {
+                throw CannotRewrite("This PDF has too many incremental updates")
+            }
+            rows += section.entries.size + section.compressed.size + section.free.size
+            if (rows > MAX_XREF_ROWS) {
+                throw CannotRewrite("This PDF's xref chain is too large to rewrite safely")
+            }
+            // Newest section first: live entries claim their number, free entries only apply when
+            // no newer section already defined it.
+            for (entry in section.entries) {
+                if (!free.contains(entry.number) && live.add(entry.number)) {
+                    entries[entry.number] = entry
+                }
+            }
+            for (entry in section.compressed) {
+                if (!free.contains(entry.number) && live.add(entry.number)) {
+                    compressed[entry.number] = entry
+                }
+            }
+            for (number in section.free) {
+                if (!live.contains(number)) {
+                    entries.remove(number)
+                    compressed.remove(number)
+                    free.add(number)
+                }
+            }
+            for ((name, value) in section.trailer.dict.orEmpty()) {
+                if (name == "Prev" || name == "XRefStm" || name == "Size" || name == "Type" ||
+                    name == "W" || name == "Index" || name == "Length" || name == "Filter" ||
+                    name == "DecodeParms"
+                ) {
+                    continue
+                }
+                if (!trailerFields.containsKey(name)) trailerFields[name] = value
+            }
+            xrefObjects += section.xrefObjects
+            val prev = section.prev ?: break
+            if (prev == 0) break
+            if (prev < 0 || prev >= raw.size) {
+                throw Unsupported("This PDF's /Prev points outside the file")
+            }
+            section = readXrefSection(raw, prev)
+        }
+        for (number in xrefObjects) {
+            entries.remove(number)
+            compressed.remove(number)
+        }
+        if (entries.isEmpty()) throw Unsupported("This PDF has no objects ScanWhirl can read")
+        val trailer = Pv(0, 0).also { it.dict = trailerFields }
+        checkHeader(raw, entries.values.minOf { it.offset })
+        return Xref(entries.values.sortedBy { it.offset }, compressed, trailer)
+    }
+
+    private fun readXrefSection(raw: ByteArray, offset: Int): XrefSection {
         val c = Cursor(raw, offset, raw.size)
         c.skip()
-        if (!c.atWord("xref")) {
-            throw CannotRewrite("This PDF stores its objects in an xref stream, which ScanWhirl cannot rewrite")
+        return if (c.atWord("xref")) {
+            readClassicXrefSection(raw, offset)
+        } else {
+            readXrefStreamSection(raw, offset)
         }
-        c.pos += 4
+    }
+
+    private fun readClassicXrefSection(raw: ByteArray, offset: Int): XrefSection {
+        val c = Cursor(raw, offset, raw.size)
+        c.skip()
+        if (!c.word("xref")) throw Unsupported("This PDF's xref table is malformed")
         val entries = ArrayList<Entry>()
+        val free = HashSet<Int>()
         val numbers = HashSet<Int>()
         var rows = 0
         while (true) {
             c.skip()
             if (c.pos >= c.limit) throw Unsupported("This PDF's xref table is truncated")
             if (c.atWord("trailer")) {
-                c.pos += 7
+                c.pos += "trailer".length
                 break
             }
             val first = readUInt(c) ?: throw Unsupported("This PDF's xref table is malformed")
@@ -485,10 +587,15 @@ object PdfDecryptor {
                         if (objectOffset <= 0 || objectOffset >= raw.size) {
                             throw Unsupported("This PDF's xref points outside the file")
                         }
-                        entries += Entry(number, generation, objectOffset)
+                        entries += Entry(number, generation, objectOffset).also {
+                            it.sectionOffset = offset
+                        }
                     }
-                    'f' -> if (number == 0 && generation != MAX_GENERATION) {
-                        throw Unsupported("This PDF's free list is malformed")
+                    'f' -> {
+                        if (number == 0 && generation != MAX_GENERATION) {
+                            throw Unsupported("This PDF's free list is malformed")
+                        }
+                        free += number
                     }
                     else -> throw Unsupported("This PDF's xref table has an entry type ScanWhirl cannot read")
                 }
@@ -501,27 +608,257 @@ object PdfDecryptor {
 
         c.skip()
         val trailer = parseValue(c, 0)
-        if (trailer.dict == null) throw Unsupported("This PDF's trailer is not a dictionary")
+        val trailerMap = trailer.dict ?: throw Unsupported("This PDF's trailer is not a dictionary")
+        val xrefStm = intValue(trailerMap["XRefStm"])
+        var mergedCompressed = emptyList<Entry>()
+        var mergedFree = free
+        var xrefObjects = emptySet<Int>()
+        if (xrefStm != null) {
+            if (xrefStm <= 0 || xrefStm >= raw.size) {
+                throw Unsupported("This PDF's /XRefStm points outside the file")
+            }
+            val stream = readXrefStreamSection(raw, xrefStm)
+            val tableNumbers = entries.mapTo(HashSet()) { it.number }
+            mergedCompressed = stream.compressed.filter { it.number !in tableNumbers }
+            mergedFree = HashSet(free).also { it.addAll(stream.free) }
+            xrefObjects = stream.xrefObjects
+        }
+        return XrefSection(
+            entries, mergedCompressed, mergedFree, trailer, offset, xrefObjects,
+            intValue(trailerMap["Prev"])
+        )
+    }
+
+    private fun readXrefStreamSection(raw: ByteArray, offset: Int): XrefSection {
+        val c = Cursor(raw, offset, raw.size)
+        val number = readUInt(c) ?: throw Unsupported("This PDF's xref stream has no object number")
         c.skip()
-        if (!c.word("startxref")) throw Unsupported("This PDF's trailer is not followed by startxref")
+        readUInt(c) ?: throw Unsupported("This PDF's xref stream has no generation")
         c.skip()
-        val finalPointer = readUInt(c) ?: throw Unsupported("This PDF's xref pointer is unreadable")
-        if (finalPointer != offset) throw Unsupported("This PDF's xref pointer does not match its table")
-        // `%%EOF` is a comment to the tokenizer, so only whitespace may be skipped before it.
-        skipSpace(c)
-        if (!c.atWord("%%EOF")) throw Unsupported("This PDF does not end with %%EOF")
-        c.pos += "%%EOF".length
-        while (c.pos < raw.size) {
-            val ch = raw[c.pos].toInt() and 0xFF
-            if (ch == 0 || ch == 9 || ch == 10 || ch == 12 || ch == 13 || ch == 32) {
-                c.pos++
-            } else {
-                throw Unsupported("This PDF has data after its end marker")
+        if (!c.word("obj")) throw Unsupported("This PDF's xref stream is not an object")
+        c.skip()
+        val value = parseValue(c, 0)
+        val dict = value.dict ?: throw Unsupported("This PDF's xref stream is not a dictionary")
+        if (dict["Type"]?.name != "XRef") throw Unsupported("This PDF's xref stream is not /Type /XRef")
+        c.skip()
+        val span = readStreamSpan(raw, dict, c, raw.size, null)
+        c.pos = span.afterEndstream
+        c.skip()
+        if (!c.word("endobj")) throw Unsupported("This PDF's xref stream has no endobj")
+
+        val sizes = dict["W"]?.array ?: throw Unsupported("This PDF's xref stream has no /W")
+        if (sizes.size != 3) throw Unsupported("This PDF's xref stream has an invalid /W")
+        val widths = sizes.map {
+            intValue(it) ?: throw Unsupported("This PDF's xref stream has an invalid /W")
+        }
+        if (widths.any { it < 0 || it > 8 }) throw Unsupported("This PDF's xref stream has an invalid /W")
+        val rowBytes = widths.sum()
+        if (rowBytes <= 0) throw Unsupported("This PDF's xref stream has an empty row")
+
+        val size = intValue(dict["Size"]) ?: throw Unsupported("This PDF's xref stream has no /Size")
+        if (size <= 0) throw Unsupported("This PDF's xref stream has an invalid /Size")
+        val index = dict["Index"]?.array
+        val ranges = ArrayList<Pair<Int, Int>>()
+        if (index == null) {
+            ranges += 0 to size
+        } else {
+            if (index.size % 2 != 0) throw Unsupported("This PDF's xref stream has an invalid /Index")
+            var i = 0
+            while (i < index.size) {
+                val first = intValue(index[i])
+                    ?: throw Unsupported("This PDF's xref stream has an invalid /Index")
+                val count = intValue(index[i + 1])
+                    ?: throw Unsupported("This PDF's xref stream has an invalid /Index")
+                if (first < 0 || count <= 0 || first.toLong() + count > MAX_OBJECTS) {
+                    throw CannotRewrite("This PDF's xref stream range is too large")
+                }
+                ranges += first to count
+                i += 2
             }
         }
-        checkHeader(raw, entries.minOfOrNull { it.offset }
-            ?: throw Unsupported("This PDF has no objects ScanWhirl can read"))
-        return Xref(entries, trailer, offset)
+        var rows = 0
+        for ((_, count) in ranges) {
+            rows += count
+            if (rows > MAX_XREF_ROWS) {
+                throw CannotRewrite("This PDF's xref stream is too large to rewrite safely")
+            }
+        }
+        val data = decodeStructureStream(dict, raw.copyOfRange(span.bodyStart, span.bodyEnd), MAX_XREF_STREAM_BYTES)
+        val expected = rows.toLong() * rowBytes
+        if (data.size.toLong() != expected) {
+            throw Unsupported("This PDF's xref stream has an unexpected row count")
+        }
+
+        val entries = ArrayList<Entry>()
+        val compressed = ArrayList<Entry>()
+        val free = HashSet<Int>()
+        val numbers = HashSet<Int>()
+        var pos = 0
+        for ((first, count) in ranges) {
+            repeat(count) { i ->
+                val objectNumber = first + i
+                if (!numbers.add(objectNumber)) {
+                    throw Unsupported("This PDF's xref stream repeats an object number")
+                }
+                val type = if (widths[0] == 0) 1L else readBigEndian(data, pos, widths[0])
+                pos += widths[0]
+                val field1 = readBigEndian(data, pos, widths[1])
+                pos += widths[1]
+                val field2 = readBigEndian(data, pos, widths[2])
+                pos += widths[2]
+                when (type) {
+                    0L -> free += objectNumber
+                    1L -> {
+                        if (objectNumber == 0) {
+                            throw Unsupported("This PDF's xref stream marks object 0 as used")
+                        }
+                        if (field1 <= 0 || field1 >= raw.size) {
+                            throw Unsupported("This PDF's xref stream points outside the file")
+                        }
+                        if (field2 < 0 || field2 > MAX_GENERATION) {
+                            throw Unsupported("This PDF's xref stream has an invalid generation")
+                        }
+                        entries += Entry(objectNumber, field2.toInt(), field1.toInt()).also {
+                            it.sectionOffset = offset
+                        }
+                    }
+                    2L -> {
+                        if (objectNumber == 0 || field1 <= 0 || field1 > MAX_OBJECTS ||
+                            field2 < 0 || field2 > MAX_OBJECTS || field1.toInt() == objectNumber
+                        ) {
+                            throw Unsupported("This PDF's xref stream has an invalid object stream entry")
+                        }
+                        compressed += Entry(objectNumber, 0, -1).also {
+                            it.sectionOffset = offset
+                            it.inStream = field1.toInt()
+                            it.indexInStream = field2.toInt()
+                        }
+                    }
+                    else -> throw Unsupported("This PDF's xref stream has an entry type ScanWhirl cannot read")
+                }
+            }
+        }
+        return XrefSection(
+            entries, compressed, free, value, offset, setOf(number), intValue(dict["Prev"])
+        )
+    }
+
+    private fun readBigEndian(data: ByteArray, offset: Int, width: Int): Long {
+        var value = 0L
+        for (i in 0 until width) {
+            value = (value shl 8) or (data[offset + i].toLong() and 0xFF)
+        }
+        return value
+    }
+
+    /** Flate plus an optional PNG predictor, bounded before the output is allocated. */
+    private fun decodeStructureStream(
+        dict: LinkedHashMap<String, Pv>,
+        stored: ByteArray,
+        maxBytes: Int
+    ): ByteArray {
+        var data = stored
+        val filters = filterNames(dict)
+        for ((index, name) in filters.withIndex()) {
+            when (name) {
+                "FlateDecode", "Fl" -> {
+                    data = inflateBounded(data, maxBytes)
+                    data = applyPredictor(data, decodeParms(dict["DecodeParms"], index), maxBytes)
+                }
+                else -> throw CannotRewrite(
+                    "This PDF uses a $name filter on a structural stream, which ScanWhirl cannot rewrite"
+                )
+            }
+        }
+        return data
+    }
+
+    private fun decodeParms(value: Pv?, index: Int): Pv? {
+        if (value == null) return null
+        value.dict?.let { return if (index == 0) value else null }
+        return value.array?.getOrNull(index)
+    }
+
+    private fun inflateBounded(data: ByteArray, maxBytes: Int): ByteArray {
+        val inflater = java.util.zip.Inflater()
+        val out = ByteArrayOutputStream(minOf(data.size * 4, 1 shl 20))
+        try {
+            inflater.setInput(data)
+            val buffer = ByteArray(16 * 1024)
+            while (!inflater.finished()) {
+                val read = try {
+                    inflater.inflate(buffer)
+                } catch (e: java.util.zip.DataFormatException) {
+                    throw Unsupported("This PDF's compressed table is malformed")
+                }
+                if (read == 0) {
+                    if (inflater.needsDictionary()) {
+                        throw Unsupported("This PDF's compressed table needs a dictionary")
+                    }
+                    if (inflater.needsInput()) break
+                    throw Unsupported("This PDF's compressed table is truncated")
+                }
+                out.write(buffer, 0, read)
+                if (out.size() > maxBytes) {
+                    throw CannotRewrite("This PDF's compressed table is too large to rewrite safely")
+                }
+            }
+        } finally {
+            inflater.end()
+        }
+        return out.toByteArray()
+    }
+
+    private fun applyPredictor(data: ByteArray, parms: Pv?, maxBytes: Int): ByteArray {
+        val map = parms?.dict ?: return data
+        val predictor = intValue(map["Predictor"]) ?: 1
+        if (predictor <= 1) return data
+        val columns = intValue(map["Columns"]) ?: 1
+        if (columns <= 0 || columns > 4096) throw Unsupported("This PDF's predictor has invalid columns")
+        if (predictor == 2) {
+            throw CannotRewrite("This PDF uses a TIFF predictor, which ScanWhirl cannot rewrite")
+        }
+        if (predictor !in 10..15) throw Unsupported("This PDF's predictor is invalid")
+        val rowBytes = columns + 1
+        if (data.size % rowBytes != 0) throw Unsupported("This PDF's predicted rows are truncated")
+        val rows = data.size / rowBytes
+        if (rows.toLong() * columns > maxBytes) {
+            throw CannotRewrite("This PDF's predicted table is too large to rewrite safely")
+        }
+        val out = ByteArray(rows * columns)
+        for (row in 0 until rows) {
+            val source = row * rowBytes
+            val target = row * columns
+            val filter = data[source].toInt() and 0xFF
+            for (i in 0 until columns) {
+                val raw = data[source + 1 + i].toInt() and 0xFF
+                val left = if (i > 0) out[target + i - 1].toInt() and 0xFF else 0
+                val above = if (row > 0) out[target - columns + i].toInt() and 0xFF else 0
+                val upperLeft = if (row > 0 && i > 0) out[target - columns + i - 1].toInt() and 0xFF else 0
+                val value = when (filter) {
+                    0 -> raw
+                    1 -> raw + left
+                    2 -> raw + above
+                    3 -> raw + ((left + above) ushr 1)
+                    4 -> raw + paeth(left, above, upperLeft)
+                    else -> throw Unsupported("This PDF's PNG predictor is invalid")
+                }
+                out[target + i] = value.toByte()
+            }
+        }
+        return out
+    }
+
+    private fun paeth(left: Int, above: Int, upperLeft: Int): Int {
+        val p = left + above - upperLeft
+        val pa = kotlin.math.abs(p - left)
+        val pb = kotlin.math.abs(p - above)
+        val pc = kotlin.math.abs(p - upperLeft)
+        return when {
+            pa <= pb && pa <= pc -> left
+            pb <= pc -> above
+            else -> upperLeft
+        }
     }
 
     /** `%PDF-` at byte 0, then one header line and only whitespace/comments up to the first object. */
@@ -570,13 +907,20 @@ object PdfDecryptor {
             if (!seen.add(entry.number)) throw Unsupported("Two PDF xref entries claim the same object")
             previous = entry.offset
         }
+        val byNumber = sorted.associateBy { it.number }
         for ((i, entry) in sorted.withIndex()) {
             val next = sorted.getOrNull(i + 1)?.offset ?: raw.size
-            val limit = if (i + 1 == sorted.size) raw.size else next
-            entry.end = if (xref.tableOffset > entry.offset) minOf(limit, xref.tableOffset) else limit
+            // An incremental section lies after its objects, so it bounds the last one. A
+            // linearized first-page section lies before its objects; the next indexed object is
+            // then the safe bound.
+            entry.end = if (entry.sectionOffset > entry.offset) {
+                minOf(next, entry.sectionOffset)
+            } else {
+                next
+            }
             if (entry.end <= entry.offset) throw Unsupported("A PDF object has an empty region")
             // The rewriter copies these spans byte for byte, so each one must be exactly one object.
-            validateObject(raw, entry)
+            validateObject(raw, entry, byNumber)
         }
         return sorted
     }
@@ -595,7 +939,7 @@ object PdfDecryptor {
      * `stream … endstream`) `endobj`, followed by whitespace and comments only. Nothing between two
      * indexed objects may escape this check: unindexed bytes are never copied.
      */
-    private fun validateObject(raw: ByteArray, entry: Entry) {
+    private fun validateObject(raw: ByteArray, entry: Entry, byNumber: Map<Int, Entry>) {
         val c = Cursor(raw, entry.offset, entry.end)
         val number = readUInt(c) ?: throw Unsupported("The PDF xref points at an object that is not there")
         c.skip()
@@ -611,7 +955,7 @@ object PdfDecryptor {
         c.skip()
         if (dict != null && c.atWord("stream")) {
             refuseCryptFilter(dict)
-            c.pos = readStreamSpan(raw, dict, c, entry.end).afterEndstream
+            c.pos = readStreamSpan(raw, dict, c, entry.end, byNumber).afterEndstream
         }
         c.skip()
         if (!c.word("endobj")) throw Unsupported("A PDF object does not end with endobj")
@@ -649,24 +993,37 @@ object PdfDecryptor {
     }
 
     /**
-     * Requires a direct `/Length`, a body that starts exactly where the dictionary ends, a body of
-     * exactly that many bytes and the literal `endstream` right after it.
+     * Resolves a direct `/Length` or a top-level indirect one, then requires a body that starts
+     * exactly where the dictionary ends, a body of exactly that many bytes and the literal
+     * `endstream` right after it.
      */
     private fun readStreamSpan(
         raw: ByteArray,
         dict: LinkedHashMap<String, Pv>,
         c: Cursor,
-        limit: Int
+        limit: Int,
+        byNumber: Map<Int, Entry>?
     ): StreamSpan {
-        val length = dict["Length"] ?: throw Unsupported("A stream in this PDF has no direct /Length")
-        val lengthText = length.number
-        if (length.refNumber >= 0 || lengthText == null || lengthText.isEmpty() ||
-            lengthText.length > 10 || !lengthText.all { it in '0'..'9' }
-        ) {
-            throw Unsupported("A stream in this PDF has no direct /Length")
+        val length = dict["Length"] ?: throw Unsupported("A stream in this PDF has no /Length")
+        val bodyLength = if (length.refNumber >= 0) {
+            val entry = byNumber?.get(length.refNumber)
+                ?: throw CannotRewrite(
+                    "A stream in this PDF has an indirect /Length ScanWhirl cannot resolve"
+                )
+            if (entry.gen != length.refGen) {
+                throw Unsupported("A stream's /Length points at the wrong object generation")
+            }
+            indirectLength(raw, entry)
+        } else {
+            val lengthText = length.number
+            if (lengthText == null || lengthText.isEmpty() ||
+                lengthText.length > 10 || !lengthText.all { it in '0'..'9' }
+            ) {
+                throw Unsupported("A stream in this PDF has an invalid /Length")
+            }
+            lengthText.toIntOrNull()
+                ?: throw Unsupported("A stream in this PDF has an invalid /Length")
         }
-        val bodyLength = lengthText.toIntOrNull()
-            ?: throw Unsupported("A stream in this PDF has an invalid /Length")
         if (!c.word("stream")) {
             throw Unsupported("A stream in this PDF does not start where its dictionary ends")
         }
@@ -688,6 +1045,27 @@ object PdfDecryptor {
             throw Unsupported("A stream in this PDF does not end where /Length says")
         }
         return StreamSpan(length.start, length.end, bodyStart, bodyEnd, after.pos + "endstream".length)
+    }
+
+    /** Reads one top-level `<n> <g> obj <integer> endobj` length object. */
+    private fun indirectLength(raw: ByteArray, entry: Entry): Int {
+        val limit = if (entry.end > entry.offset) entry.end else raw.size
+        val c = Cursor(raw, entry.offset, limit)
+        readUInt(c) ?: throw Unsupported("A stream's /Length object has no number")
+        c.skip()
+        readUInt(c) ?: throw Unsupported("A stream's /Length object has no generation")
+        c.skip()
+        if (!c.word("obj")) throw Unsupported("A stream's /Length object is malformed")
+        c.skip()
+        val value = parseValue(c, 0)
+        val text = value.number ?: throw Unsupported("A stream's /Length object is not an integer")
+        if (text.isEmpty() || text.length > 10 || !text.all { it in '0'..'9' }) {
+            throw Unsupported("A stream's /Length object is not a valid integer")
+        }
+        c.skip()
+        if (!c.word("endobj")) throw Unsupported("A stream's /Length object has no endobj")
+        return text.toIntOrNull()
+            ?: throw Unsupported("A stream's /Length object is not a valid integer")
     }
 
     // ------------------------------------------------------------------
@@ -717,7 +1095,9 @@ object PdfDecryptor {
         val revision = intValue(map["R"])
             ?: throw Unsupported("The PDF encryption dictionary is incomplete")
         val compatible = when (version) {
-            1 -> revision == 2
+            // Real writers (including PDFBox) emit V1 with R3 and a 40-bit key; the key-length
+            // check below still fixes R2 at 40 bits.
+            1 -> revision in 2..3
             2 -> revision in 2..4
             4 -> revision == 4
             5 -> revision in 5..6
@@ -807,15 +1187,19 @@ object PdfDecryptor {
             val ue = map["UE"]?.bytes ?: throw Unsupported("The PDF encryption dictionary is incomplete")
             val o = map["O"]?.bytes
             val oe = map["OE"]?.bytes
-            if (u.size != 48 || ue.size != 32) {
+            // ISO 32000-2 specifies 48-byte /U and /O, but Acrobat and older PDFBox builds pad
+            // them with NULs to 127 bytes. Only the first 48 bytes carry the key material.
+            if (u.size < 48 || ue.size != 32) {
                 throw Unsupported("The PDF encryption dictionary has invalid AES-256 entries")
             }
-            if ((o != null && o.size != 48) || (oe != null && oe.size != 32)) {
+            if ((o != null && o.size < 48) || (oe != null && oe.size != 32)) {
                 throw Unsupported("The PDF encryption dictionary has invalid AES-256 entries")
             }
-            val userKey = PdfAes.userKey(password, u, ue, revision)
+            val u48 = u.copyOf(48)
+            val o48 = o?.copyOf(48)
+            val userKey = PdfAes.userKey(password, u48, ue, revision)
             val key = userKey
-                ?: o?.let { owner -> oe?.let { ownerEnc -> PdfAes.ownerKey(password, owner, ownerEnc, u, revision) } }
+                ?: o48?.let { owner -> oe?.let { ownerEnc -> PdfAes.ownerKey(password, owner, ownerEnc, u48, revision) } }
                 ?: throw WrongPassword()
             val permissions = intValue(map["P"])
                 ?: throw Unsupported("The PDF encryption dictionary is incomplete")
@@ -901,8 +1285,10 @@ object PdfDecryptor {
         if (legacyUserMatches(key, u, revision, fileId)) return LegacyKey(key, owner = false)
         // Algorithm 5: /O holds the padded user password, encrypted with the owner key.
         var ownerKey = md5(paddedPassword)
-        // Algorithm 3 step (b): 50 rounds over the FULL 16-byte digest (not the key length).
-        if (revision >= 3) repeat(50) { ownerKey = md5(ownerKey) }
+        // Algorithm 3 step (c): for R3/R4 the 50 rounds hash the first keyLen bytes, not the
+        // full 16-byte digest. With a 40-bit key that distinction changes the owner key, and
+        // real Acrobat/PDFBox 40-bit files only open with this form.
+        if (revision >= 3) repeat(50) { ownerKey = md5(ownerKey.copyOf(keyBytes)) }
         ownerKey = ownerKey.copyOf(keyBytes)
         var recovered = o.copyOf(32)
         recovered = if (revision == 2) {
@@ -1056,6 +1442,10 @@ object PdfDecryptor {
         out.write(raw, 0, first)
         val offsets = HashMap<Int, WrittenObject>()
         var highest = 0
+        val compressed = xref.compressed
+        val containers = compressed.values.mapTo(HashSet()) { it.inStream }
+        val expanded = HashSet<Int>()
+        val byNumber = xref.entries.associateBy { it.number }
 
         for (entry in objects) {
             // The old /Encrypt object (and its private key material) is never copied: the output is
@@ -1064,10 +1454,23 @@ object PdfDecryptor {
             if (out.size().toLong() + (entry.end - entry.offset).toLong() * 2 + 64 > cap) {
                 throw CannotRewrite("This PDF would grow too large to decrypt safely")
             }
+            if (objectType(raw, entry) == "ObjStm") {
+                highest = maxOf(
+                    highest,
+                    writeObjectStream(
+                        raw, entry, scheme, encryptObject, out, offsets,
+                        compressed, expanded, containers, byNumber, cap
+                    )
+                )
+                continue
+            }
             val offset = out.size()
-            writeObject(raw, entry, scheme, encryptObject, out)
+            writeObject(raw, entry, scheme, encryptObject, out, containers, byNumber)
             offsets[entry.number] = WrittenObject(offset, entry.gen)
             highest = maxOf(highest, entry.number)
+        }
+        if (expanded.size != compressed.size) {
+            throw CannotRewrite("This PDF's object streams do not list every compressed object")
         }
 
         val root = trailerReference(xref, "Root", offsets)
@@ -1132,12 +1535,150 @@ object PdfDecryptor {
             value.dict?.values?.any { referencesObject(it, number) } == true ||
             value.array?.any { referencesObject(it, number) } == true
 
+    /** The `/Type` of one top-level object, parsed only far enough to choose the writer. */
+    private fun objectType(raw: ByteArray, entry: Entry): String? {
+        val c = Cursor(raw, entry.offset, entry.end)
+        readUInt(c) ?: throw Unsupported("A PDF object has no number")
+        c.skip()
+        readUInt(c) ?: throw Unsupported("A PDF object has no generation")
+        c.skip()
+        if (!c.word("obj")) throw Unsupported("A PDF object has no obj keyword")
+        c.skip()
+        return parseValue(c, 0).dict?.get("Type")?.name
+    }
+
+    /**
+     * Expands one `/ObjStm` container into ordinary top-level objects. The stream body is
+     * decrypted and inflated with the same rules as any other stream, then each member is proved to
+     * be exactly one value and checked for embedded files before it is written. The container
+     * itself is not copied: its objects are indexed directly in the rebuilt classic table.
+     */
+    private fun writeObjectStream(
+        raw: ByteArray,
+        entry: Entry,
+        scheme: Scheme,
+        encryptObject: Int,
+        out: ByteArrayOutputStream,
+        offsets: HashMap<Int, WrittenObject>,
+        compressed: Map<Int, Entry>,
+        expanded: MutableSet<Int>,
+        containers: Set<Int>,
+        byNumber: Map<Int, Entry>,
+        cap: Long
+    ): Int {
+        val c = Cursor(raw, entry.offset, entry.end)
+        readUInt(c) ?: throw Unsupported("A PDF object has no number")
+        c.skip()
+        readUInt(c) ?: throw Unsupported("A PDF object has no generation")
+        c.skip()
+        if (!c.word("obj")) throw Unsupported("A PDF object has no obj keyword")
+        c.skip()
+        val value = parseValue(c, 0)
+        val map = value.dict ?: throw Unsupported("A PDF object stream is not a dictionary")
+        if (map["Type"]?.name != "ObjStm") {
+            throw Unsupported("A PDF object stream has the wrong /Type")
+        }
+        if (map.containsKey("Extends")) {
+            throw CannotRewrite("This PDF chains its object streams, which ScanWhirl cannot rewrite")
+        }
+        val count = intValue(map["N"])
+            ?: throw Unsupported("This PDF's object stream has no /N")
+        val first = intValue(map["First"])
+            ?: throw Unsupported("This PDF's object stream has no /First")
+        if (count <= 0 || count > MAX_OBJECTS || first < 0) {
+            throw Unsupported("This PDF's object stream has an invalid header")
+        }
+        c.skip()
+        val span = readStreamSpan(raw, map, c, entry.end, byNumber)
+        val body = raw.copyOfRange(span.bodyStart, span.bodyEnd)
+        val plain = decryptData(
+            scheme, streamFilter(map, scheme), entry.number, entry.gen, body
+        )
+        val decoded = decodeStructureStream(map, plain, MAX_OBJECT_STREAM_BYTES)
+
+        val header = Cursor(decoded, 0, decoded.size)
+        val pairs = ArrayList<Pair<Int, Int>>(count)
+        repeat(count) {
+            header.skip()
+            val number = readUInt(header)
+                ?: throw Unsupported("This PDF's object stream header is malformed")
+            header.skip()
+            val relative = readUInt(header)
+                ?: throw Unsupported("This PDF's object stream header is malformed")
+            pairs += number to relative
+        }
+        header.skip()
+        if (header.pos > first) {
+            throw Unsupported("This PDF's object stream /First is inside its header")
+        }
+        val gap = Cursor(decoded, header.pos, first)
+        gap.skip()
+        if (gap.pos != first) {
+            throw Unsupported("This PDF's object stream /First is inconsistent")
+        }
+        if (first > decoded.size) throw Unsupported("This PDF's object stream /First is outside it")
+
+        var highest = 0
+        for (i in pairs.indices) {
+            val (number, relative) = pairs[i]
+            if (relative < 0 || number <= 0) {
+                throw Unsupported("This PDF's object stream header is malformed")
+            }
+            val start = first.toLong() + relative
+            val end = if (i + 1 < pairs.size) {
+                first.toLong() + pairs[i + 1].second
+            } else {
+                decoded.size.toLong()
+            }
+            if (start < first || end < start || end > decoded.size) {
+                throw Unsupported("This PDF's object stream member is outside the stream")
+            }
+            val expected = compressed[number]
+                ?: throw CannotRewrite("This PDF's object stream contains an unlisted object")
+            if (expected.inStream != entry.number || expected.indexInStream != i) {
+                throw Unsupported("This PDF's object stream index does not match its xref")
+            }
+            if (!expanded.add(number)) {
+                throw Unsupported("This PDF's object stream repeats an object")
+            }
+            val bodyStart = start.toInt()
+            val bodyEnd = end.toInt()
+            val member = Cursor(decoded, bodyStart, bodyEnd)
+            val memberValue = parseValue(member, 0)
+            member.skip()
+            if (member.pos != bodyEnd) {
+                throw Unsupported("A PDF object stream member is not exactly one object")
+            }
+            memberValue.dict?.let { refuseEmbeddedFiles(it) }
+            if (encryptObject >= 0 && referencesObject(memberValue, encryptObject)) {
+                throw Unsupported("A PDF object references the removed /Encrypt object")
+            }
+            for (container in containers) {
+                if (referencesObject(memberValue, container)) {
+                    throw CannotRewrite("A PDF object references its object-stream container")
+                }
+            }
+            if (out.size().toLong() + (bodyEnd - bodyStart).toLong() + 64 > cap) {
+                throw CannotRewrite("This PDF would grow too large to decrypt safely")
+            }
+            val offset = out.size()
+            out.write("$number 0 obj\n".toByteArray(Charsets.ISO_8859_1))
+            out.write(decoded, bodyStart, bodyEnd - bodyStart)
+            out.write("\nendobj\n".toByteArray(Charsets.ISO_8859_1))
+            offsets[number] = WrittenObject(offset, 0)
+            highest = maxOf(highest, number)
+        }
+        return highest
+    }
+
     private fun writeObject(
         raw: ByteArray,
         entry: Entry,
         scheme: Scheme,
         encryptObject: Int,
-        out: ByteArrayOutputStream
+        out: ByteArrayOutputStream,
+        containers: Set<Int>,
+        byNumber: Map<Int, Entry>
     ) {
         val c = Cursor(raw, entry.offset, entry.end)
         if (readUInt(c) == null) throw Unsupported("A PDF object has no number")
@@ -1150,6 +1691,11 @@ object PdfDecryptor {
         val value = parseValue(c, 0)
         if (encryptObject >= 0 && referencesObject(value, encryptObject)) {
             throw Unsupported("A PDF object references the removed /Encrypt object")
+        }
+        for (container in containers) {
+            if (referencesObject(value, container)) {
+                throw CannotRewrite("A PDF object references its object-stream container")
+            }
         }
         val map = value.dict
 
@@ -1174,7 +1720,7 @@ object PdfDecryptor {
         }
 
         val dict = map ?: throw Unsupported("A PDF stream object is not a dictionary")
-        val span = readStreamSpan(raw, dict, c, entry.end)
+        val span = readStreamSpan(raw, dict, c, entry.end, byNumber)
         val filter = streamFilter(dict, scheme)
         val body = raw.copyOfRange(span.bodyStart, span.bodyEnd)
         val plain = decryptData(scheme, filter, entry.number, entry.gen, body)
@@ -1451,6 +1997,9 @@ object PdfDecryptor {
 
     /** Total xref rows (free and live) accepted: everything [PdfEncryptor] can emit stays readable. */
     private const val MAX_XREF_ROWS = 100_000
+    private const val MAX_REVISIONS = 64
+    private const val MAX_XREF_STREAM_BYTES = 32 * 1024 * 1024
+    private const val MAX_OBJECT_STREAM_BYTES = 64 * 1024 * 1024
 
     private const val MAX_DICT_DEPTH = 64
     private const val MAX_DICT_ENTRIES = 4096
