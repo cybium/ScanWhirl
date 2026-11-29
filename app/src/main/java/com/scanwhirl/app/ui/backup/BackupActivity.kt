@@ -672,6 +672,14 @@ class BackupActivity : BaseActivity() {
             sheet.dismiss()
             create(code, FullBackup.Wrap.RECOVERY_CODE)
         }
+        // N6: the commit is disabled until the code has the right groups/length/charset.
+        // Credential verification on submit is unchanged.
+        fun refreshContinue() {
+            val code = VaultCrypto.normalizeRecoveryCode(input.text.toString())
+            sheet.setPrimaryEnabled(VaultCrypto.isRecoveryCode(code))
+        }
+        input.doAfterTextChanged { refreshContinue() }
+        refreshContinue()
         sheet.setSecondary(R.string.backup_cancel) { }
         sheet.show()
     }
