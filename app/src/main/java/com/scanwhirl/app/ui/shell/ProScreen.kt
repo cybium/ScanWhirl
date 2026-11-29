@@ -65,6 +65,8 @@ class ProScreen(
     private lateinit var moreRow: TextView
     private lateinit var page: ScrollView
     private lateinit var offer: View
+    private lateinit var offerRow: LinearLayout
+    private var priceInFlow = false
     private var entrancePlayed = false
 
     /** True only when Play has actually returned a price. Get Pro is purchasable only then. */
@@ -609,15 +611,42 @@ class ProScreen(
         val showError = !known && !active
         priceStatus.visibility = if (showError) View.VISIBLE else View.GONE
         retryButton.visibility = if (showError) View.VISIBLE else View.GONE
-        // PR1: no pinned offer without a real Play price. A loaded price attaches it once; an
-        // unknown answer removes it and gives the page back the footer space.
+        // PR1: no pinned offer without a real Play price. The payment disclosure stays visible in
+        // normal page flow; the amount and the purchase surface do not paint. A loaded price
+        // re-attaches the measured offer.
         if (!active && ::page.isInitialized && ::offer.isInitialized) {
             val attached = offer.parent != null
-            if (known && !attached) {
-                addView(offer, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
-            } else if (!known && attached) {
-                removeView(offer)
-                page.setPadding(page.paddingLeft, page.paddingTop, page.paddingRight, 0)
+            if (known) {
+                if (priceInFlow) {
+                    content.removeView(priceWrap)
+                    offerRow.addView(
+                        priceWrap, 0,
+                        LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT)
+                    )
+                    priceInFlow = false
+                }
+                priceValue.visibility = View.VISIBLE
+                if (!attached) {
+                    addView(offer, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
+                }
+            } else {
+                if (attached) {
+                    removeView(offer)
+                    page.setPadding(page.paddingLeft, page.paddingTop, page.paddingRight, 0)
+                }
+                if (!priceInFlow) {
+                    offerRow.removeView(priceWrap)
+                    val index = content.indexOfChild(priceStatus).coerceAtLeast(0)
+                    content.addView(
+                        priceWrap, index,
+                        LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
+                            val m = SwStyle.dp(context, 18f)
+                            setMargins(m, SwStyle.dp(context, 12f), m, 0)
+                        }
+                    )
+                    priceInFlow = true
+                }
+                priceValue.visibility = View.GONE
             }
         }
         refreshBuyAvailability()
@@ -742,6 +771,7 @@ class ProScreen(
                 SwStyle.dp(context, 18f), SwStyle.dp(context, 8f)
             )
         }
+        offerRow = row
         row.addView(priceWrap, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
         // The shine is clipped to the button's rounded bounds, never the screen.
         buyWrap.clipChildren = true
