@@ -684,6 +684,14 @@ internal class DigitalPages internal constructor(private val repo: ScanRepositor
         synchronized(DigitalDraftStore.LOCK) { drafts().removeDiscardLeftovers() }
         val stagingRoot = storage.existingRoot(DigitalStorage.STAGING)
         if (DigitalStorage.owned(stagingRoot) && stagingRoot.isDirectory) {
+            // Scratch from a killed merge/save/graph/split build. No journal, no authority:
+            // these folders only ever held private intermediate PDFs/JPEGs.
+            stagingRoot.listFiles { f ->
+                f.isDirectory && !f.name.startsWith(GROUP_PREFIX) &&
+                    WORK_PREFIXES.any { f.name.startsWith(it) }
+            }.orEmpty().forEach { work ->
+                if (DigitalStorage.owned(work)) DigitalStorage.deleteOwnedTree(work)
+            }
             stagingRoot.listFiles { f -> f.isDirectory && f.name.startsWith(GROUP_PREFIX) }
                 .orEmpty().forEach { group ->
                     try { if (recoverGroup(group)) finished++ } catch (_: IOException) { /* retain */ }
@@ -973,6 +981,7 @@ internal class DigitalPages internal constructor(private val repo: ScanRepositor
         const val REPLACE_HEADER = "scanwhirl-digital-replace-v1"
         const val MAX_JOURNAL_BYTES = 1024L * 1024
         const val MAX_SPLIT_PARTS = 100
+        val WORK_PREFIXES = listOf(".merge-", ".split-", ".graph-", ".save-")
         val HASH = Regex("^[0-9a-f]{64}$")
     }
 }

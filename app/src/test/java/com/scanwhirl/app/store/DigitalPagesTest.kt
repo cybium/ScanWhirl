@@ -360,6 +360,13 @@ class DigitalPagesTest {
         assertTrue(texts.contains("SPLIT page 1") && texts.contains("SPLIT page 4"))
         assertNoStaging()
 
+        // A killed build's private scratch is swept at the next start; it never held authority.
+        val stale = File(DigitalStorage(app).root(DigitalStorage.STAGING), ".merge-dead")
+        stale.mkdirs()
+        File(stale, "half.pdf").writeBytes(byteArrayOf(1, 2, 3))
+        repo.recoverOperations()
+        assertFalse("orphan merge scratch is swept", stale.exists())
+
         // The rollback half of the same guarantee: if one staged part is lost, recovery removes
         // the exact part it already published rather than leaving half a split.
         val id2 = publish(makePdf("split2.pdf", 4, "SPLIT2"), "Fictional second form")
