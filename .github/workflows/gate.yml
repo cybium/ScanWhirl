@@ -37,11 +37,18 @@ env:
   # tools/ci/merge_evidence.py and tools/ci/shard_verdict.py read SHARD_TOTAL; there is no
   # hardcoded count in the scripts.
   SHARD_TOTAL: "4"
+  # Gate routing. A push to ci/atlas-* is screenshot-only: atlas.yml runs and the gate jobs are all
+  # SKIPPED (the run ends "skipped", never green, and lane_ready rejects it because there is no
+  # GATE PASS line). A head commit message containing [gate] overrides, and a manual dispatch always
+  # runs the gate. GitHub caps concurrent jobs, so an atlas lane must not hold 7 gate slots.
+  # Kept as one expression duplicated on each job (GitHub has no job-level variables).
+  #   ${{ github.event_name == 'workflow_dispatch' || !startsWith(github.ref, 'refs/heads/ci/atlas-') || contains(github.event.head_commit.message, '[gate]') }}
 
 jobs:
   tests:
     # One shard of the suite. SHARD_INDEX is 0-based; shard.init.gradle excludes every sole
     # top-level class assigned to another shard and writes the shard's universe for the verdict.
+    if: ${{ github.event_name == 'workflow_dispatch' || !startsWith(github.ref, 'refs/heads/ci/atlas-') || contains(github.event.head_commit.message, '[gate]') }}
     runs-on: ubuntu-latest
     timeout-minutes: 35
     strategy:
@@ -110,7 +117,7 @@ jobs:
   lint:
     # Lint on integration AND on every full lane gate (ci/<lane>), so a lane cannot report DONE with
     # a lint error. Targeted -t runs skip it; they report TARGETED PASS/FAIL and are never a gate.
-    if: github.ref == 'refs/heads/integration' || inputs.lint || (startsWith(github.ref, 'refs/heads/ci/') && !endsWith(github.ref, '-t'))
+    if: ${{ (github.event_name == 'workflow_dispatch' || !startsWith(github.ref, 'refs/heads/ci/atlas-') || contains(github.event.head_commit.message, '[gate]')) && (github.ref == 'refs/heads/integration' || inputs.lint || (startsWith(github.ref, 'refs/heads/ci/') && !endsWith(github.ref, '-t'))) }}
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
@@ -149,6 +156,7 @@ jobs:
     # then reject INTERNET / ACCESS_NETWORK_STATE / FOREGROUND_SERVICE* / AD_ID / QUERY_ALL_PACKAGES
     # and any test-build value. No signing key is used. Deliberately NOT continue-on-error: a
     # failure fails the workflow, which gate.ps1 turns into GATE FAIL even if a summary printed PASS.
+    if: ${{ github.event_name == 'workflow_dispatch' || !startsWith(github.ref, 'refs/heads/ci/atlas-') || contains(github.event.head_commit.message, '[gate]') }}
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
@@ -198,7 +206,7 @@ jobs:
     # partition, no skips, no duplicate class, every @Test class of app/src/test present exactly once
     # with at least its declared number of cases, and then gate_verdict.py (floor + lint) on the merge.
     needs: [tests, lint, manifest]
-    if: always()
+    if: ${{ always() && (github.event_name == 'workflow_dispatch' || !startsWith(github.ref, 'refs/heads/ci/atlas-') || contains(github.event.head_commit.message, '[gate]')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -327,7 +335,7 @@ jobs:
     # -PciUnsignedRelease swaps in the debug signing config: the APK installs for a device smoke test
     # and must never be distributed. Fails on R8 errors or unresolved (missing) classes.
     # Only where it matters: integration merges, manual runs, and lanes that ask for it (ci/<lane>-rel*).
-    if: github.ref == 'refs/heads/integration' || github.event_name == 'workflow_dispatch' || contains(github.ref, '-rel')
+    if: ${{ (github.event_name == 'workflow_dispatch' || !startsWith(github.ref, 'refs/heads/ci/atlas-') || contains(github.event.head_commit.message, '[gate]')) && (github.ref == 'refs/heads/integration' || github.event_name == 'workflow_dispatch' || contains(github.ref, '-rel')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
