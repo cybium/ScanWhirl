@@ -121,6 +121,19 @@ def main() -> int:
     out.append("  %-28s %4d" % ("VERDICT pass", verdicts.get("pass", 0)))
     out.append("  %-28s %4d" % ("VERDICT fail", verdicts.get("fail", 0)))
     out.append("")
+
+    # The two headline deltas between the merged engine and the W7b-1 adapter.
+    expected_open = [r for r in results if r["expected"] == "open"]
+    open_refused = [r for r in expected_open if r["result"].startswith("typed-refusal-")]
+    encrypted = [r for r in results if r["expected"] == "encrypted-needs-password"]
+    encrypted_opened = [r for r in encrypted if r["result"] == "open"]
+    out.append("Expected-open refusals: %d / %d (target < 10)"
+               % (len(open_refused), len(expected_open)))
+    for r in open_refused:
+        out.append("  #%s %-24s %s" % (r["index"], r["result"], r["file"]))
+    out.append("Encrypted fixtures opened with published password: %d / %d"
+               % (len(encrypted_opened), len(encrypted)))
+    out.append("")
     out.append("20 slowest files")
     out.append("  %-8s %-7s %-24s %s" % ("ms", "heapMB", "result", "file"))
     for r in slow:

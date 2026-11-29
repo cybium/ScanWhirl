@@ -16,6 +16,12 @@ on:
   push:
     branches: ["ci/pdfcorpus*"]
   workflow_dispatch:
+    inputs:
+      engine:
+        description: "Engine under test: auto picks adapter on a *w7b1* branch, else w7a"
+        type: choice
+        options: ["auto", "w7a", "adapter"]
+        default: "auto"
 
 concurrency:
   group: pdfcorpus-${{ github.ref }}
@@ -31,6 +37,20 @@ jobs:
     timeout-minutes: 150
     steps:
       - uses: actions/checkout@v4
+
+      - name: Select engine under test
+        # auto: the dedicated W7b-1 branch runs the adapter driver, every other
+        # branch runs the merged W7a engine. workflow_dispatch can override.
+        run: |
+          ENGINE="${{ inputs.engine }}"
+          if [ -z "$ENGINE" ] || [ "$ENGINE" = "auto" ]; then
+            case "$GITHUB_REF_NAME" in
+              *w7b1*) ENGINE=adapter ;;
+              *) ENGINE=w7a ;;
+            esac
+          fi
+          echo "PDFCORPUS_ENGINE=$ENGINE" >> "$GITHUB_ENV"
+          echo "engine under test: $ENGINE"
 
       - uses: actions/setup-java@v4
         with:
@@ -78,6 +98,7 @@ jobs:
           set -o pipefail
           ./gradlew :app:testDebugUnitTest \
             -PpdfCorpus="$HOME/.cache/scanwhirl-pdfcorpus" \
+            -PpdfCorpusEngine="$PDFCORPUS_ENGINE" \
             --no-daemon --stacktrace 2>&1 | tee gradle-pdfcorpus.log
 
       - name: Summarise and enforce the hostile-input verdict
@@ -106,7 +127,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: pdfcorpus-${{ github.sha }}
+          name: pdfcorpus-${{ env.PDFCORPUS_ENGINE }}-${{ github.sha }}
           if-no-files-found: warn
           path: |
             app/build/pdfcorpus/corpus-result.tsv

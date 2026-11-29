@@ -1,27 +1,76 @@
 package com.scanwhirl.app.pdfcorpus
 
 import android.app.Application
+import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import com.scanwhirl.app.pdf.engine.PdfBoxEngine
 import com.scanwhirl.app.pdf.engine.PdfEngineBudgets
 import com.scanwhirl.app.pdf.engine.PdfEngineError
-import com.scanwhirl.app.pdf.engine.PdfHandle
 import org.junit.Assert.fail
 import org.junit.Assume.assumeTrue
+import java.io.Closeable
 import java.io.File
 import java.io.RandomAccessFile
 import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.atomic.AtomicReference
 
 /**
+ * The engine surface the corpus needs: open a file and read its text. Implemented by
+ * [W7aCorpusDriver] (merged `PdfBoxEngine`) and, on the W7b-1 branch, by
+ * `AdapterCorpusDriver` (`RemoteDigitalPdfEngine` over `InProcessTransport`, i.e. the
+ * `:pdfengine` transport faked in-JVM the way the adapter's own tests do).
+ *
+ * Typed refusals propagate as [PdfEngineError] so the harness classifies both engines
+ * with the same rules.
+ */
+interface CorpusDriver : Closeable {
+    data class Opened(val pages: Int, val text: String)
+
+    fun openAndText(file: File, password: String?): Opened
+
+    fun cancel()
+}
+
+/** The merged W7a API: `open` for the page count, `verifyText` for the text. */
+class W7aCorpusDriver(context: Context, workDir: File) : CorpusDriver {
+    private val engine = PdfBoxEngine(
+        context,
+        workDir,
+        // 64 MiB input / 500 pages / 30 s are the DIGITAL_PDF_INTEGRATION section 4
+        // bounds for a digital import. The harness records a wall-time refusal as a
+        // timeout finding rather than a typed refusal.
+        budgets = PdfEngineBudgets(
+            maxInputBytes = 64L * 1024 * 1024,
+            maxPages = 500,
+            wallTimeMs = 30_000L
+        ),
+        enforceWorkerThread = false
+    )
+
+    override fun openAndText(file: File, password: String?): CorpusDriver.Opened {
+        val handle = engine.open(file, password)
+        val text = engine.verifyText(file, password)
+        return CorpusDriver.Opened(handle.pageCount, text)
+    }
+
+    override fun cancel() = engine.cancel()
+
+    override fun close() = engine.close()
+}
+
+/**
  * Harm prevented: a hostile or unusual public PDF must never crash the engine
  * untyped, exhaust memory, hang past the wall budget, or leak plaintext for an
  * encrypted file.
  *
- * One generated subclass runs exactly one manifest row in its own forked test
- * JVM (`-PpdfCorpus=<dir>` configures `forkEvery = 1` and a 900 MiB heap in
- * app/build.gradle.kts). Each row appends `corpus-result.tsv` before asserting,
- * so a JVM that dies still leaves the evidence for every earlier file.
+ * One generated subclass runs exactly one manifest row in its own forked test JVM
+ * (`-PpdfCorpus=<dir>` configures `forkEvery = 1` and a 900 MiB heap in
+ * app/build.gradle.kts). Each row appends `corpus-result.tsv` before asserting, so a
+ * JVM that dies still leaves the evidence for every earlier file.
+ *
+ * `-PpdfCorpusEngine=adapter` selects the W7b-1 adapter driver. It lives in its own
+ * file on the W7b-1 branch, so this runner and the tooling stay compilable against
+ * W7a alone; the class is loaded by name so the W7a branch has no adapter import.
  */
 abstract class PdfCorpusCase {
 
@@ -69,23 +118,11 @@ abstract class PdfCorpusCase {
 
     private fun execute(row: CorpusIndex.Row, source: File, outDir: File): Outcome {
         val context = ApplicationProvider.getApplicationContext<Application>()
-        val engine = PdfBoxEngine(
-            context,
-            File(outDir, "engine-${System.nanoTime()}"),
-            // 64 MiB input / 500 pages / 30 s are the DIGITAL_PDF_INTEGRATION §4
-            // bounds for a digital import. The harness records a wall-time refusal
-            // as a timeout finding rather than a typed refusal.
-            budgets = PdfEngineBudgets(
-                maxInputBytes = 64L * 1024 * 1024,
-                maxPages = 500,
-                wallTimeMs = 30_000L
-            ),
-            enforceWorkerThread = false
-        )
+        val driver = newDriver(context, File(outDir, "engine-${System.nanoTime()}"))
 
         val result = AtomicReference<Outcome>()
         val work = Thread {
-            result.set(runOne(engine, row, source))
+            result.set(runOne(driver, row, source))
         }.apply { isDaemon = true; name = "pdfcorpus-case-${source.name}" }
 
         val started = System.nanoTime()
@@ -93,7 +130,7 @@ abstract class PdfCorpusCase {
         work.start()
         work.join(WATCHDOG_MS)
         if (work.isAlive) {
-            engine.cancel()
+            driver.cancel()
             val wall = (System.nanoTime() - started) / 1_000_000
             val heap = sampler.stop()
             // The daemon worker may stay blocked inside a non-cooperative parser;
@@ -119,7 +156,7 @@ abstract class PdfCorpusCase {
         }
         if (outcome.result in setOf("crash", "oom", "timeout")) verdict = "fail"
         try {
-            engine.close()
+            driver.close()
         } catch (t: Throwable) {
             verdict = "fail"
             detail = "$detail; engine.close failed: ${t.javaClass.simpleName}"
@@ -127,7 +164,21 @@ abstract class PdfCorpusCase {
         return outcome.copy(verdict = verdict, detail = detail, peakMb = heap)
     }
 
-    private fun runOne(engine: PdfBoxEngine, row: CorpusIndex.Row, source: File): Outcome {
+    private fun newDriver(context: Context, workDir: File): CorpusDriver {
+        val mode = System.getProperty("scanwhirl.pdfcorpus.engine") ?: "w7a"
+        return when (mode) {
+            "w7a" -> W7aCorpusDriver(context, workDir)
+            "adapter" -> {
+                // Present only on the branch that contains W7b-1; no adapter import here.
+                val type = Class.forName("com.scanwhirl.app.pdfcorpus.AdapterCorpusDriver")
+                type.getConstructor(Context::class.java, File::class.java)
+                    .newInstance(context, workDir) as CorpusDriver
+            }
+            else -> throw IllegalArgumentException("pdfcorpus: unknown engine mode '$mode'")
+        }
+    }
+
+    private fun runOne(driver: CorpusDriver, row: CorpusIndex.Row, source: File): Outcome {
         val started = System.nanoTime()
         var detail = StringBuilder()
         var pages = -1
@@ -137,7 +188,7 @@ abstract class PdfCorpusCase {
         if (row.expected == "encrypted-needs-password") {
             var emptyPasswordRefused = false
             val noPassword = try {
-                engine.open(source, null)
+                driver.openAndText(source, null)
             } catch (e: PdfEngineError.InvalidPassword) {
                 emptyPasswordRefused = true
                 null
@@ -152,15 +203,15 @@ abstract class PdfCorpusCase {
                     "untyped ${t.javaClass.name} on the empty-password check: ${t.message}")
             }
             if (noPassword != null) {
-                return Outcome("open", noPassword.pageCount, "n/a", millis(started), 0L, "fail",
+                return Outcome("open", noPassword.pages, "n/a", millis(started), 0L, "fail",
                     "plaintext-leak: encrypted file opened with no password")
             }
             if (emptyPasswordRefused) detail.append("no-password-check=passed ")
         }
 
         val password = row.password.ifEmpty { null }
-        val handle: PdfHandle = try {
-            engine.open(source, password)
+        val opened: CorpusDriver.Opened = try {
+            driver.openAndText(source, password)
         } catch (e: PdfEngineError.InvalidPassword) {
             return Outcome("invalid-password", -1, "n/a", millis(started), 0L, "pass",
                 detail.append("open: InvalidPassword").toString().trim())
@@ -178,22 +229,12 @@ abstract class PdfCorpusCase {
                 "untyped ${t.javaClass.name} in open: ${t.message}")
         }
 
-        pages = handle.pageCount
+        pages = opened.pages
         if (pages < 0) {
             return Outcome("crash", -1, "n/a", millis(started), 0L, "fail",
                 "engine returned a negative page count")
         }
-        text = try {
-            if (engine.verifyText(source, password).isNotBlank()) "yes" else "no"
-        } catch (e: PdfEngineError) {
-            "error:${kind(e)}"
-        } catch (e: OutOfMemoryError) {
-            return Outcome("oom", pages, "error", millis(started), 0L, "fail",
-                "OOM in text extraction: ${e.message}")
-        } catch (t: Throwable) {
-            return Outcome("crash", pages, "error", millis(started), 0L, "fail",
-                "untyped ${t.javaClass.name} in text extraction: ${t.message}")
-        }
+        text = if (opened.text.isNotBlank()) "yes" else "no"
         return Outcome("open", pages, text, millis(started), 0L, "pass", detail.toString().trim())
     }
 

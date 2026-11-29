@@ -313,6 +313,11 @@ if (pdfCorpusDir != null) {
             maxHeapSize = "900m"
             systemProperty("scanwhirl.pdfcorpus", corpusRoot)
             systemProperty("scanwhirl.pdfcorpus.out", corpusOutDir.absolutePath)
+            // w7a (merged engine, default) or adapter (W7b-1 driver, only on that branch).
+            systemProperty(
+                "scanwhirl.pdfcorpus.engine",
+                (project.findProperty("pdfCorpusEngine") as String?) ?: "w7a"
+            )
             filter { includeTestsMatching("com.scanwhirl.app.pdfcorpus.generated.*") }
             outputs.upToDateWhen { false }
         }
