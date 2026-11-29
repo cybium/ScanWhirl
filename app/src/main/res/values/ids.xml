@@ -1,5 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <!-- The fixed shell nav container: content scrolls under it; render tests declare it as
+         an occluder instead of measuring a label that is clipped at the fold. -->
+    <item name="swShellNavHost" type="id" />
     <!-- test26 T3.6: Tools-sheet tile ids. The tiles are inflated from
          view_tool_tile.xml into sheet_tools.xml's two rows in code, so the
          ids are declared here rather than on any layout element. -->

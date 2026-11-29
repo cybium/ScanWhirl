@@ -261,6 +261,7 @@ class ShellActivity : com.scanwhirl.app.ui.BaseActivity(), ToolHost, HomeHost {
         contentHost = FrameLayout(this).apply { id = R.id.swTabContent }
         root.addView(contentHost, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
         navHost = buildNav()
+        navHost.id = R.id.swShellNavHost
         navHost.minimumHeight = SwStyle.dp(this, 100f)
         // At 200 % the Scan disc is lifted above the pill; let it draw there while the pill
         // keeps its own hit area and the four labels keep their full-width cells.
