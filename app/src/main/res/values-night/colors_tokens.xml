@@ -55,4 +55,5 @@
     <color name="tok_cat_ids">#5b9dff</color>
     <color name="tok_cat_forms">#b07cff</color>
     <color name="tok_cat_other">#94a3b8</color>
+    <color name="brand_paper_keyline">#00000000</color>
 </resources>
