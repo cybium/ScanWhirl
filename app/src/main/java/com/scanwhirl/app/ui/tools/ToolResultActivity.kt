@@ -121,6 +121,7 @@ class ToolResultActivity : BaseActivity() {
     private var grownOutputFiles: List<File> = emptyList()
     private lateinit var chipView: TextView
     private lateinit var savedLine: TextView
+    private lateinit var imageSizeLine: TextView
     private lateinit var bottomBar: LinearLayout
     private var alsoSaveButton: TextView? = null
     private var saveAnotherCopy: View? = null
@@ -459,11 +460,15 @@ class ToolResultActivity : BaseActivity() {
         }
 
         // 1. Top bar: the tool name, never a sentence (except the honest outcome override).
-        val bar = LinearLayout(this).apply {
+        // R1: Done is an independent >=48dp cell with an explicit 8dp gap from the title. The
+        // title wraps instead of auto-shrinking, and at 2x the header stacks so a long honest
+        // title (or a long Hindi tool name) can never be read as one phrase with Done.
+        val header = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val headerRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
-        bar.addView(SwStyle.iconButton(
+        headerRow.addView(SwStyle.iconButton(
             this, R.drawable.ic_sym_arrow_back, hi
         ).apply {
             id = R.id.rsBack
@@ -483,28 +488,48 @@ class ToolResultActivity : BaseActivity() {
                     getString(R.string.cp1_compress_header_missed)
                 else -> toolName
             }
-            // S1: at 320 dp and 200 % the title was wider than the bar and broke inside a word
-            // ("Compres" / "s"). One line, auto-sized between 11 and 22 sp, so a long tool name
-            // shrinks instead of breaking.
-            maxLines = 1
+            // R1: wrap on word boundaries. The old one-line autosize shrank the title to 11sp
+            // and still rendered "CompressDone" against the action.
+            maxLines = Int.MAX_VALUE
             ellipsize = null
-            androidx.core.widget.TextViewCompat.setAutoSizeTextTypeUniformWithConfiguration(
-                this, 11, SwType.TITLE_SP.toInt(), 1, android.util.TypedValue.COMPLEX_UNIT_SP
-            )
+            setLineSpacing(0f, 1.1f)
         }
-        bar.addView(
+        headerRow.addView(
             title,
             LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
                 marginStart = SwStyle.dp(this@ToolResultActivity, 8f)
             }
         )
-        bar.addView(textAction(getString(R.string.tools_result_done)).apply {
+        val done = textAction(getString(R.string.tools_result_done)).apply {
             tag = "result-done"
             isVisible = !alreadyCompact && !idCardFlow
             minimumWidth = SwStyle.dp(this@ToolResultActivity, SwStyle.TOUCH_MIN_DP)
+            minimumHeight = SwStyle.dp(this@ToolResultActivity, SwStyle.TOUCH_MIN_DP)
+            setPadding(
+                SwStyle.dp(this@ToolResultActivity, 8f), 0,
+                SwStyle.dp(this@ToolResultActivity, 8f), 0
+            )
             setOnClickListener { showInLibrary() }
-        })
-        root.addView(bar)
+        }
+        if (stacksResultHeader()) {
+            header.addView(headerRow, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ))
+            header.addView(done, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply {
+                gravity = Gravity.END
+                topMargin = SwStyle.dp(this@ToolResultActivity, 8f)
+            })
+        } else {
+            headerRow.addView(done, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { marginStart = SwStyle.dp(this@ToolResultActivity, 8f) })
+            header.addView(headerRow, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ))
+        }
+        root.addView(header)
 
         val scroll = ScrollView(this)
         val column = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
@@ -537,6 +562,18 @@ class ToolResultActivity : BaseActivity() {
         heroBlock.addView(summary, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
         ))
+        // R3: the KB token is its own unpunctuated metadata line. The joined facts never put a
+        // separator at the start of a wrapped line; the size stays visible and honest.
+        imageSizeLine = SwStyle.text(
+            this, 13f, SwStyle.color(this, R.color.sw_text_secondary), metadata = true
+        ).apply {
+            tag = "result-image-size"
+            isVisible = false
+            maxLines = Int.MAX_VALUE
+        }
+        heroBlock.addView(imageSizeLine, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { topMargin = SwStyle.dp(this@ToolResultActivity, 2f) })
         chipView = SwStyle.text(this, 14f, SwStyle.color(this, R.color.rv_accent), bold = true).apply {
             id = R.id.rsChip
             visibility = View.GONE
@@ -798,13 +835,12 @@ class ToolResultActivity : BaseActivity() {
 
         // 4. One primary. Secondary actions live behind ONE More disclosure (design
         // direction #6); the dock keeps a single filled action.
+        // R1: the footer is ONE surface — the kit's SwPrimaryBar (flat tok_surface + its 1dp
+        // separator). The host no longer paints a second rounded outline around it.
         bottomBar = LinearLayout(this).apply {
             id = R.id.rsBottomBar
             orientation = LinearLayout.VERTICAL
-            background = SwStyle.rounded(
-                this@ToolResultActivity, SwStyle.color(this@ToolResultActivity, R.color.glass_surface),
-                radiusDp = 16f, stroke = SwStyle.color(this@ToolResultActivity, R.color.sw_cyan_hair)
-            )
+            background = null
         }
         val open = button(getString(R.string.tools_result_open), R.id.toolResultOpen,
             icon = R.drawable.ic_sym_folder_open) { open() }
@@ -900,6 +936,10 @@ class ToolResultActivity : BaseActivity() {
     /** L3-02: at 200% type a paired row would clip, so the actions stack in full-width rows. */
     private fun stacksActionsAtLargeFont(): Boolean =
         resources.configuration.fontScale > 1.15f
+
+    /** R1: at 2x the Done cell moves to its own 8dp-gapped row inside the header. */
+    private fun stacksResultHeader(): Boolean =
+        resources.configuration.fontScale >= 1.5f
 
     /** L3-02: pair Open/Share only where both labels and icons fit side by side. */
     private fun pairPrimaryActions(): Boolean =
@@ -1043,6 +1083,8 @@ class ToolResultActivity : BaseActivity() {
             renderAlreadyCompact()
             return
         }
+        // R3: only a real image decode fills this line; a PDF/file/state result never inherits it.
+        imageSizeLine.isVisible = false
         val docs = docIds.mapNotNull { runCatching { repo.getDocument(it) }.getOrNull() }
         val measured = when {
             docs.isNotEmpty() -> docs.sumOf { if (it.pdfFile.isFile) it.pdfFile.length() else 0L }
@@ -1256,6 +1298,7 @@ class ToolResultActivity : BaseActivity() {
         summary.text = getString(R.string.rs_already_compact_title)
         summary.contentDescription = summary.text
         chipView.visibility = View.GONE
+        imageSizeLine.isVisible = false
         savedLine.text = getString(R.string.rs_already_compact_msg)
         savedLine.isVisible = true
         savedLine.contentDescription = savedLine.text
@@ -1332,8 +1375,22 @@ class ToolResultActivity : BaseActivity() {
                 val size = if (toolId == "form_ready")
                     String.format(java.util.Locale.getDefault(), "%.1f KB", bytes / 1024.0)
                 else StatusLine.formatBytes(bytes)
-                summary.text = getString(R.string.rs_image_facts, measured.second, measured.third,
+                val full = getString(R.string.rs_image_facts, measured.second, measured.third,
                     files.firstOrNull()?.extension?.uppercase(java.util.Locale.ROOT).orEmpty(), size)
+                // R3: the KB token is %4$s. Keep it on its own metadata line, so a narrow/high
+                // font wrap can never put the separator "·" first. The remaining dimension and
+                // type facts join with a no-break separator (same S3 rule as the page facts).
+                val facts = full.substringBeforeLast(" · ", "")
+                if (facts.isNotBlank() && facts != full) {
+                    summary.text = keepUnits(facts).replace(" · ", "\u00A0· ")
+                    summary.contentDescription = summary.text
+                    imageSizeLine.text = size
+                    imageSizeLine.isVisible = true
+                } else {
+                    summary.text = full
+                    summary.contentDescription = full
+                    imageSizeLine.isVisible = false
+                }
             }
         }
     }
@@ -1715,7 +1772,7 @@ class ToolResultActivity : BaseActivity() {
         for (doc in docs) {
             val refusal = ExportAuthorization.quickRefusal(doc, doc.revision, route)
             if (refusal != null) {
-                fail(ExportAuthorization.message(this, refusal.reason))
+                fail(refusalText(route, refusal.reason))
                 return false
             }
         }
@@ -1723,12 +1780,71 @@ class ToolResultActivity : BaseActivity() {
             for (file in files) {
                 val refusal = ExportAuthorization.quickFileRefusal(file, route)
                 if (refusal != null) {
-                    fail(ExportAuthorization.message(this, refusal.reason))
+                    fail(refusalText(route, refusal.reason))
                     return false
                 }
             }
         }
         return true
+    }
+
+    /**
+     * R2: a Documents refusal is named as a save failure, so it can never read as if the Library
+     * copy above it also failed. Share/Open/Print keep their own uninterrupted wording.
+     */
+    private fun refusalText(route: ExportAuthorization.Route, reason: ExportAuthorization.Refusal): String {
+        val message = ExportAuthorization.message(this, reason)
+        return if (route == ExportAuthorization.Route.SAVE_COPY) {
+            getString(R.string.tools_result_save_failed, message)
+        } else {
+            message
+        }
+    }
+
+    /**
+     * R2: the exact producer-bound output the checked Documents writer receives. The full gate
+     * (not just the cheap state check) hashes these bytes against the doc's revision, so a
+     * replaced output is refused instead of copied. Multi-entry results keep the already fully
+     * authorized ZIP from [sourceForSave].
+     */
+    private fun verifiedSaveSource(fallback: File): File {
+        val doc = docIds.singleOrNull()?.let { runCatching { repo.getDocument(it) }.getOrNull() }
+        if (doc != null) {
+            val proof = when (val decision = ExportAuthorization.authorize(
+                doc, doc.revision, ExportAuthorization.Route.SAVE_COPY
+            )) {
+                is ExportAuthorization.Decision.Allowed -> decision.proof
+                is ExportAuthorization.Decision.Refused ->
+                    throw ExportAuthorization.RefusedException(
+                        decision, ExportAuthorization.message(this, decision.reason)
+                    )
+            }
+            return when (proof) {
+                is ExportAuthorization.Proof.Pdf -> proof.file
+                is ExportAuthorization.Proof.Bytes -> proof.file
+                else -> throw ExportAuthorization.RefusedException(
+                    ExportAuthorization.Decision.Refused(
+                        ExportAuthorization.Refusal.UNVERIFIABLE,
+                        ExportAuthorization.Route.SAVE_COPY,
+                        doc.id
+                    ),
+                    getString(R.string.sharegate_refused_unverifiable)
+                )
+            }
+        }
+        if (docIds.isEmpty() && files.size == 1) {
+            return when (val decision = ExportAuthorization.authorizeFile(
+                files.single(), ExportAuthorization.Route.SAVE_COPY
+            )) {
+                is ExportAuthorization.Decision.Allowed ->
+                    (decision.proof as ExportAuthorization.Proof.Bytes).file
+                is ExportAuthorization.Decision.Refused ->
+                    throw ExportAuthorization.RefusedException(
+                        decision, ExportAuthorization.message(this, decision.reason)
+                    )
+            }
+        }
+        return fallback
     }
 
     private fun open() {
@@ -1838,7 +1954,8 @@ class ToolResultActivity : BaseActivity() {
         lifecycleScope.launch {
             try {
                 val saved = withContext(Dispatchers.IO) {
-                    DownloadSaver.saveFile(this@ToolResultActivity, source, name, type).also { copy ->
+                    val checked = verifiedSaveSource(source)
+                    DownloadSaver.saveFile(this@ToolResultActivity, checked, name, type).also { copy ->
                         if (docId != null) {
                             try {
                                 repo.addExport(docId, copy)
@@ -1876,6 +1993,9 @@ class ToolResultActivity : BaseActivity() {
                 }
             } catch (e: CancellationException) {
                 throw e
+            } catch (e: ExportAuthorization.RefusedException) {
+                // R2: name the Documents refusal separately from the Library copy already shown.
+                fail(getString(R.string.tools_result_save_failed, e.message ?: ""))
             } catch (e: Exception) {
                 fail(getString(R.string.tools_result_save_failed, e.message ?: ""))
             } finally {

@@ -284,7 +284,10 @@ object ExportAuthorization {
         if (!SAFE_ID.matches(id)) return refused(Refusal.UNREADABLE, route, id)
         val dir = doc.pdfFile.parentFile ?: return refused(Refusal.UNREADABLE, route, id)
         val canonicalDir = canonical(dir) ?: return refused(Refusal.UNVERIFIABLE, route, id)
-        if (canonicalDir != dir.absoluteFile) return refused(Refusal.UNVERIFIABLE, route, id)
+        // R2: compare canonical identity on both sides. A device whose app root is reached through
+        // a symlinked mount (/data/user/0 -> /data/data) is the same directory, not foreign bytes.
+        // Every later root, published-folder and byte check is unchanged.
+        if (canonicalDir != canonical(dir.absoluteFile)) return refused(Refusal.UNVERIFIABLE, route, id)
         val root = appRootOf(canonicalDir) ?: return refused(Refusal.UNVERIFIABLE, route, id)
         val filesDir = File(root, "files")
         val cacheDir = File(root, "cache")
@@ -506,7 +509,9 @@ object ExportAuthorization {
         val proofs = ArrayList<Proof.Page>(chosen.size)
         for (page in chosen) {
             val canonical = canonical(page) ?: return refused(Refusal.UNVERIFIABLE, route, id)
-            if (canonical != page.absoluteFile) return refused(Refusal.UNVERIFIABLE, route, id)
+            // R2: the page is identified by its canonical target; the app root itself may be a
+            // symlinked mount. The later under-doc-dir / page-bytes checks still refuse aliases.
+            if (canonical != canonical(page.absoluteFile)) return refused(Refusal.UNVERIFIABLE, route, id)
             if (!under(canonical, docDir) && !under(canonical, drafts)) {
                 return refused(Refusal.UNVERIFIABLE, route, id)
             }
@@ -571,7 +576,9 @@ object ExportAuthorization {
         verifyBytes: Boolean
     ): Proof.Bytes? {
         val canonical = canonical(file) ?: return null
-        if (canonical != file.absoluteFile) return null
+        // R2: same canonical-identity rule as the document gate; root and Library-file checks
+        // below still refuse a file that resolves outside the app's own scratch space.
+        if (canonical != canonical(file.absoluteFile)) return null
         val root = appRootOf(canonical) ?: return null
         val filesDir = File(root, "files")
         val cacheDir = File(root, "cache")

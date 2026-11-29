@@ -94,7 +94,7 @@ class FormReadyActivity : BaseActivity() {
     private lateinit var aboutToggle: TextView
     private lateinit var aboutDetails: View
     private lateinit var presetStatusView: TextView
-    private lateinit var applyBar: FrameLayout
+    private lateinit var applyBar: LinearLayout
     private lateinit var scrollView: ScrollView
     private lateinit var rangeErrorView: TextView
     private lateinit var dimLabelsRow: LinearLayout
@@ -375,7 +375,13 @@ class FormReadyActivity : BaseActivity() {
                     if (id != defs.last().first) marginEnd = SwStyle.dp(this@FormReadyActivity, 8f)
                 })
             }
-            column.addView(row)
+            // FP1: the same 8dp gap the two chips in a row get also separates consecutive rows,
+            // so a preset group reads as one grid instead of two touching bands.
+            column.addView(row, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply {
+                if (index > 0) topMargin = SwStyle.dp(this@FormReadyActivity, 8f)
+            })
         }
 
         val exampleLabel = SwStyle.text(this, 14f, SwStyle.color(this, R.color.f2_text_secondary)).apply {
@@ -718,35 +724,24 @@ class FormReadyActivity : BaseActivity() {
         }
         column.addView(framingNote)
 
-        // One framing action per state: "Crop to fit" only while whole, "Cancel crop" only while
-        // cropping. Two controls that both returned to the whole photo were a duplicate, and
-        // "Crop to fit" no-opped while crop was already on. Each fills the row, so a long Hindi
-        // label at 2.0 font wraps as one full-width button instead of a ragged three-up row.
+        // One framing action per state: "Crop to fit" is the entry action in the content.
+        // The crop commit pair lives in the fixed footer (see the dock below): while the handles
+        // are on screen the footer is Apply crop (the single primary) + Cancel crop (secondary),
+        // and Make file is hidden until crop exits. A framing control can never scroll away.
         val framingRow = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         cropButton = action(getString(R.string.form1_crop_to_fit), R.id.formReadyCropButton, false) {
             setCropExplicit(true)
         }
-        cropApplyButton = action(getString(R.string.form1_apply_crop), R.id.formReadyCropApply, false) {
-            applyCrop()
-        }
-        cropCancelButton = action(getString(R.string.form1_cancel_crop), R.id.formReadyCropCancel, false) {
-            setCropExplicit(false)
-        }
         framingRow.addView(cropButton, LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-        ).apply { topMargin = SwStyle.dp(this@FormReadyActivity, 6f) })
-        framingRow.addView(cropApplyButton, LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-        ).apply { topMargin = SwStyle.dp(this@FormReadyActivity, 6f) })
-        framingRow.addView(cropCancelButton, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
         ).apply { topMargin = SwStyle.dp(this@FormReadyActivity, 6f) })
         column.addView(framingRow)
 
         // Critique: Make file is pinned to the bottom of the screen only when the form is
         // actionable. It lives outside the ScrollView, so it can never scroll out of reach.
-        applyBar = FrameLayout(this).apply {
+        applyBar = LinearLayout(this).apply {
             id = R.id.formReadyApplyBar
+            orientation = LinearLayout.VERTICAL
             isVisible = false
             setBackgroundColor(SwStyle.color(this@FormReadyActivity, R.color.void_abyss))
             setPadding(
@@ -755,12 +750,30 @@ class FormReadyActivity : BaseActivity() {
             )
         }
         applyButton = action(getString(R.string.form1_apply), R.id.formReadyApply, true) { apply() }
-        applyBar.addView(applyButton, FrameLayout.LayoutParams(
+        applyBar.addView(applyButton, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
         ))
         // The same dock hosts Choose photo before a source exists. Both are the same single
         // filled primary; only one is visible in any state.
-        applyBar.addView(pickButton, FrameLayout.LayoutParams(
+        applyBar.addView(pickButton, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ))
+        // While crop handles are live, these two take the dock: Apply crop is the one filled
+        // commit and Cancel crop is the quiet dismissal. Both stay above the fold at 2x/Hindi.
+        cropApplyButton = action(getString(R.string.form1_apply_crop), R.id.formReadyCropApply, true) {
+            applyCrop()
+        }
+        cropCancelButton = action(getString(R.string.form1_cancel_crop), R.id.formReadyCropCancel, false) {
+            setCropExplicit(false)
+        }
+        val cropDock = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        cropDock.addView(cropApplyButton, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ))
+        cropDock.addView(cropCancelButton, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { topMargin = SwStyle.dp(this@FormReadyActivity, 6f) })
+        applyBar.addView(cropDock, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
         ))
         // The bar is a sibling in the layout column, not an overlay: the ScrollView loses exactly
@@ -1042,8 +1055,7 @@ class FormReadyActivity : BaseActivity() {
         fitPreview.isVisible = live && !cropEditorOpen
         cropView.isVisible = live && cropEditorOpen
         cropButton.isVisible = live && !cropExplicit
-        cropApplyButton.isVisible = live && cropEditorOpen
-        cropCancelButton.isVisible = live && cropExplicit
+        updateDock()
         // After Apply crop the preview shows the saved region, not the whole source again.
         fitPreview.setSourceRect(
             if (cropExplicit && !cropEditorOpen) cropView.getCropRect().takeUnless { it.isEmpty } else null
@@ -1138,12 +1150,26 @@ class FormReadyActivity : BaseActivity() {
     private fun setApplyEnabled(enabled: Boolean) {
         applyButton.isEnabled = enabled
         applyButton.alpha = if (enabled) 1f else 0.5f
-        val hasImage = hasImageForTest()
-        pickButton.isVisible = !hasImage
-        applyButton.isVisible = hasImage
+        updateDock()
         // The dock itself never disappears: with an image and a broken rule it shows the disabled
         // Make file, which names the state instead of hiding the only action.
         applyBar.isVisible = true
+    }
+
+    /**
+     * FP1: the fixed footer has three mutually exclusive states.
+     * - no source: Choose photo;
+     * - source, crop closed: Make file (plus Cancel crop when a confirmed crop can be undone);
+     * - crop handles live: Apply crop (the single primary) + Cancel crop, with Make file hidden.
+     */
+    private fun updateDock() {
+        if (!this::cropApplyButton.isInitialized) return
+        val hasImage = hasImageForTest()
+        val editingCrop = cropVisible && cropEditorOpen
+        applyButton.isVisible = hasImage && !editingCrop
+        pickButton.isVisible = !hasImage
+        cropApplyButton.isVisible = editingCrop
+        cropCancelButton.isVisible = cropVisible && cropExplicit
     }
 
     private fun isSignatureMode(): Boolean = spec.id == "signature"

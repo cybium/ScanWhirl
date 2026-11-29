@@ -124,6 +124,11 @@ class CompareView @JvmOverloads constructor(
             context, canvasColor(), 16f,
             stroke = ContextCompat.getColor(context, R.color.sw_cc_boundary), strokeDp = 1f
         )
+        // R1: the stroke belongs to this outer card only. Inset every child so no Before/After
+        // canvas or label paints over the rounded edge, and clip to the same 16dp shape.
+        val inset = SwStyle.dp(context, 10f)
+        setPadding(inset, inset, inset, inset)
+        clipToOutline = true
         contentDescription = context.getString(R.string.cc_compare_label)
 
         // Kept as an a11y node only: the outcome sentence is the result screen's hero now.
