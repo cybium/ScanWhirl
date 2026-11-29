@@ -47,13 +47,19 @@ def _screen_height(ctx):
     return b[3] if len(b) == 4 else 0
 
 
-def tap_control(ctx, rid, tries=12):
-    """Tap [rid], scrolling it into view first.
+def scroll_top(ctx, swipes=8):
+    """Go back to the top of the form (the mode chips sit above the preview)."""
+    for _ in range(swipes):
+        ctx.scroll_page(up=True)
 
-    ctx.tap taps the node's on-screen bounds; a control below the fold (the KB info at
-    320 dp/2.0 font, the Range chips after the preview auto-scroll) would otherwise miss.
+
+def tap_control(ctx, rid, tries=12):
+    """Tap [rid], scrolling DOWN to it after the caller has positioned at the top.
+
+    The earlier up-then-down search oscillated when the target was more than two swipes
+    above the preview; callers now scroll to the top first and this walks down only.
     """
-    for i in range(tries):
+    for _ in range(tries):
         root = ctx.hierarchy()
         node = ctx.find(root, rid=rid) if root is not None else None
         if node is not None:
@@ -67,9 +73,7 @@ def tap_control(ctx, rid, tries=12):
             else:
                 return ctx.tap_node(root, node)
         else:
-            # Off-screen controls are often absent from the tree: look above first (the rule
-            # chips sit above the preview auto-scroll), then below (the KB row sits lower).
-            ctx.scroll_page(up=i < 2)
+            ctx.scroll_page()
     return False
 
 
@@ -99,6 +103,7 @@ def walk(ctx):
     ctx.step("j1", "rules", ["Tools", "Form photo"], rules)
 
     def kb_sheet():
+        scroll_top(ctx)
         if not tap_control(ctx, "formReadyKbInfo"):
             return "KB info control unavailable"
         ctx.sleep(0.5)
@@ -137,6 +142,7 @@ def walk(ctx):
     ctx.step("j1", "fit-preview-bars", ["Tools", "Form photo"], pick)
 
     def range_whole():
+        scroll_top(ctx)
         if not tap_control(ctx, "formReadyModeRange"):
             return "Range mode unavailable"
         # The bounds sit below the fold at 320 dp; scroll them into the captured tree.
@@ -146,6 +152,7 @@ def walk(ctx):
         ctx.capture("j1", "range-whole", ["Tools", "Form photo", "Range"],
                     "Range keeps the whole portrait; the readout is the real output",
                     state="j1-range-whole")
+        scroll_top(ctx)
         if not tap_control(ctx, "formReadyModeExact"):
             return "Exact mode unavailable"
         if not tap_control(ctx, "formReadyWidth"):
@@ -159,6 +166,7 @@ def walk(ctx):
     ctx.step("j1", "range-whole", ["Tools", "Form photo"], range_whole)
 
     def crop():
+        scroll_top(ctx)
         if not tap_control(ctx, "formReadyCropButton"):
             return "Crop to fit unavailable"
         if ctx.wait_for(rid="formReadyCropApply", timeout=8) is None:
