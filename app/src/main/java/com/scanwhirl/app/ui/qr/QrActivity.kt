@@ -279,10 +279,8 @@ class QrActivity : BaseActivity() {
             setPadding(pad, pad, pad, pad)
             id = R.id.qrEmpty
         }
-        card.addView(
-            com.scanwhirl.app.ui.kit.SwMotion.brandArt(this),
-            LinearLayout.LayoutParams(SwStyle.dp(this, 64f), SwStyle.dp(this, 64f))
-        )
+        // POLISH1: one illustration is the subject. The app-logo mark stacked directly on
+        // top of the scanner glyph read as a second, clipped icon.
         card.addView(
             ImageView(this).apply {
                 setImageResource(R.drawable.ic_sym_qr_code_scanner)

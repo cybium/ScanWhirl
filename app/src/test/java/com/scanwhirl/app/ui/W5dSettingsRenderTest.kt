@@ -187,6 +187,7 @@ class W5dSettingsRenderTest {
                 scenario.onActivity { activity ->
                     idle()
                     val host = activity.window.decorView
+                    save(activity, "settings-top-${leg.name}", scrollTo = 0)
                     save(activity, "settings-lower-${leg.name}", scrollTo = Int.MAX_VALUE)
 
                     // The Appearance/Language/Scanning band: the only 2.0 pixels of the
@@ -240,7 +241,7 @@ class W5dSettingsRenderTest {
             }
             ShadowDialog.reset()
         }
-        assertEquals("12 renders expected, got ${names.size}", 12, names.size)
+        assertEquals("16 renders expected, got ${names.size}", 16, names.size)
         for (name in names) assertTrue("$name is present", File(outDir, name).length() > 0L)
     }
 }
