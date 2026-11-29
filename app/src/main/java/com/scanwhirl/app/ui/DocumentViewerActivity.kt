@@ -652,7 +652,7 @@ class DocumentViewerActivity : BaseActivity(), HomeHost {
         bar.orientation = LinearLayout.HORIZONTAL
         val largeText = resources.configuration.fontScale >= 1.6f
         val hindi = com.scanwhirl.app.util.AppLanguage.showingHindi(this)
-        val compactRail = largeText || hindi
+        val compactRail = largeText || hindi || resources.configuration.screenWidthDp < 360
         // #14: one compact contextual rail ABOVE the persistent Save dock, so the grid keeps a
         // real viewport. At 2.0/Hindi only Rotate/Move/More stay; Extract/Delete move to More.
         actions.forEach { button ->
