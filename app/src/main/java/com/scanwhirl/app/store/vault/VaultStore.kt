@@ -796,25 +796,27 @@ class VaultStore(
                 return@forEach
             }
             try {
-                // SEC1 1.3.0: an original still in the Library goes straight to the
-                // private purge area, never into the ordinary Trash.
-                if (File(repo.docsDir, id).exists()) repo.moveOriginalToVaultPendingPurge(id)
+                // 1.3.0 placement: a live original moves to ORDINARY TRASH, where it is
+                // restorable, and is deleted only after the verified Vault copy exists.
+                if (File(repo.docsDir, id).exists()) {
+                    val trashKey = repo.moveToTrash(id)
+                    OpFaults.at("vault:recover:trashed")
+                    if (trashKey != null) repo.deleteFromTrash(trashKey)
+                }
                 // Legacy copies that an older build left in ordinary Trash must not
                 // stay restorable; deleting one with a checked result is safe here.
                 repo.listTrash().filter { it.originalId == id }.forEach { item ->
                     repo.deleteFromTrash(item.key)
                 }
-                // Only a completed purge clears the durable marker; a partial delete
-                // leaves it for the next open to retry.
-                if (repo.purgeVaultPendingOriginal(id)) clearCompletedAdd(id)
+                clearCompletedAdd(id)
             } catch (_: Exception) {
                 // Keep the local marker so an interrupted purge can be retried.
             }
         }
 
         // Deliberately no markerless private-folder sweep: a marker that failed validation
-        // leaves its plaintext in private storage untouched. Valid markers still purge their
-        // own private copy and matching ordinary-Trash leftovers above.
+        // leaves its plaintext untouched. A valid marker uses ordinary Trash above, never the
+        // private area.
     }
 
     /** Structural validation is possible while locked; the marker was created after verification. */

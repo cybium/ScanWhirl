@@ -109,6 +109,36 @@ class Sec1VaultPurgeTest {
     }
 
     @Test(timeout = 30_000)
+    fun `an interrupted Vault-open recovery leaves the original restorable in Trash`() {
+        val id = DocFixtures.saved(repo, app, pages = 1, name = "Fictional recovery Trash")
+        val vault = store()
+        vault.setupConfirmed("246810")
+        Faults.dieAtOp("vault:published")
+        assertThrows(SimulatedProcessDeath::class.java) { vault.addDocument(id) }
+        Faults.resetAll()
+        // Same length: the names/sizes marker still looks valid, but the Vault copy cannot
+        // be decrypted.
+        val entry = File(app.filesDir, "vault2/$id")
+        val payload = entry.listFiles()!!.first { it.name.startsWith("f") }
+        val bytes = payload.readBytes()
+        bytes[bytes.size - 1] = (bytes[bytes.size - 1].toInt() xor 0x5A).toByte()
+        payload.writeBytes(bytes)
+
+        vault.lock()
+        Faults.dieAtOp("vault:recover:trashed")
+        assertThrows(SimulatedProcessDeath::class.java) { vault.recover() }
+        Faults.resetAll()
+
+        assertNull("the Library copy is gone", repo.getDocument(id))
+        val item = repo.listTrash().firstOrNull { it.originalId == id }
+        assertTrue("the interrupted recovery left the original in ordinary Trash", item != null)
+        val restored = repo.restoreFromTrash(item!!.key)
+        assertTrue("the original is restorable", restored.name.contains("Fictional recovery Trash"))
+        assertTrue("the unreadable Vault entry is kept, not used as deletion authority",
+            vault.hasEntry(id))
+    }
+
+    @Test(timeout = 30_000)
     fun `an interrupted add leaves the original restorable in ordinary Trash`() {
         val id = DocFixtures.saved(repo, app, pages = 1, name = "Fictional interrupted Trash")
         val vault = store()
