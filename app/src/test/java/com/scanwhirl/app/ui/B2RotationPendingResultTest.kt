@@ -200,6 +200,34 @@ class B2RotationPendingResultTest {
 
     @Test(timeout = 60_000)
     @Config(sdk = [28])
+    fun `a recreated save re-authorizes the document at the handoff`() {
+        val repo = ScanRepository(app)
+        val id = DocFixtures.saved(repo, app, pages = 1, name = "Locked after click")
+        val doc = requireNotNull(repo.getDocument(id))
+        val intent = ExportResultActivity.intent(
+            app, doc.pdfFile.path, null, "application/pdf",
+            DownloadSaver.pdfNameFor(doc.name), 0L, doc.pdfFile.length(), 0, 0,
+            null, null, docId = id
+        )
+        ActivityScenario.launch<ExportResultActivity>(intent).use { scenario ->
+            scenario.onActivity { it.findViewById<View>(R.id.btnSaveResult).performClick() }
+            idle()
+            var requestCode = -1
+            scenario.onActivity { requestCode = shadowOf(it).lastRequestedPermission.requestCode }
+            assertTrue(requestCode > 0)
+            scenario.recreate()
+            idle()
+            // The document changes while the permission sheet is up. The replay must not
+            // keep the authorization captured before recreation.
+            repo.setVaulted(id, true)
+            grantAfterRecreate(scenario, requestCode)
+            idle()
+            assertEquals("a stale replay publishes nothing", 0, publishCount)
+        }
+    }
+
+    @Test(timeout = 60_000)
+    @Config(sdk = [28])
     fun `the same grant works without rotation`() {
         val source = File(app.cacheDir, "b2_export_no_rotation.jpg").apply { writeBytes(jpeg()) }
         ActivityScenario.launch<ExportResultActivity>(exportIntent(source)).use { scenario ->

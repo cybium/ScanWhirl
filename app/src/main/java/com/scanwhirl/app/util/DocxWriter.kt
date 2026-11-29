@@ -1,10 +1,10 @@
 package com.scanwhirl.app.util
 
 import android.graphics.BitmapFactory
+import com.scanwhirl.app.store.SafePublish
 import java.io.BufferedOutputStream
 import java.io.File
 import java.io.FileOutputStream
-import java.io.IOException
 import java.util.Locale
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
@@ -23,9 +23,13 @@ import kotlin.math.roundToLong
 object DocxWriter {
 
     /** Text-only export: the historical API. */
-    fun write(outFile: File, pages: List<List<String>>) {
+    fun write(
+        outFile: File,
+        pages: List<List<String>>,
+        isCancelled: () -> Boolean = { Thread.currentThread().isInterrupted }
+    ) {
         require(pages.isNotEmpty()) { "No text to write" }
-        writePackage(outFile, pages.size, { pages[it] }, { null })
+        writePackage(outFile, pages.size, { pages[it] }, { null }, isCancelled)
     }
 
     /**
@@ -36,23 +40,29 @@ object DocxWriter {
         outFile: File,
         pageCount: Int,
         pageLines: (Int) -> List<String>,
-        pagePicture: (Int) -> ByteArray?
+        pagePicture: (Int) -> ByteArray?,
+        isCancelled: () -> Boolean = { Thread.currentThread().isInterrupted }
     ) {
         require(pageCount >= 1) { "No text to write" }
-        writePackage(outFile, pageCount, pageLines, pagePicture)
+        writePackage(outFile, pageCount, pageLines, pagePicture, isCancelled)
     }
 
     private fun writePackage(
         outFile: File,
         pageCount: Int,
         pageLines: (Int) -> List<String>,
-        pagePicture: (Int) -> ByteArray?
+        pagePicture: (Int) -> ByteArray?,
+        isCancelled: () -> Boolean
     ) {
-        outFile.parentFile?.mkdirs()
-        val partial = File(outFile.parentFile, outFile.name + ".part")
         val media = mutableListOf<Triple<String, String, String>>() // id, type, target
-        try {
-            ZipOutputStream(BufferedOutputStream(FileOutputStream(partial))).use { zip ->
+        SafePublish.publishFileBlocking(
+            destination = outFile,
+            minBytes = 1L,
+            replace = true,
+            isCancelled = isCancelled,
+            verify = { staged -> OfficeExportVerify.requirePackage(staged, "word/document.xml") }
+        ) { staged ->
+            ZipOutputStream(BufferedOutputStream(FileOutputStream(staged))).use { zip ->
                 entry(zip, "[Content_Types].xml", CONTENT_TYPES)
                 entry(zip, "_rels/.rels", ROOT_RELS)
                 val document = buildString {
@@ -83,11 +93,6 @@ object DocxWriter {
                 entry(zip, "word/document.xml", document)
                 entry(zip, "word/_rels/document.xml.rels", documentRels(media))
             }
-            if (partial.length() <= 0L) throw IOException("The Word file is empty")
-            if (!partial.renameTo(outFile)) throw IOException("Could not save the Word file")
-        } catch (e: Exception) {
-            partial.delete()
-            throw e
         }
     }
 

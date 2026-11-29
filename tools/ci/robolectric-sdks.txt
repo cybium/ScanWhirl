@@ -14,4 +14,8 @@
 # 32 is not named by an explicit @Config today; it stays pinned because classes without their own
 # @Config resolve Robolectric's default SDK, and an offline miss there is a hard test failure.
 32	12.1-robolectric-8229987-i7
+# 34 is used by the W7b-1/W7b-7/W7b-3 lanes (@Config(sdk = [24, 34])); without it those shards fail
+# to fetch the jar at test runtime. sha512 (Google mirror and repo1 agree):
+# 7cdc0b1306e7865f1acd25a363073149654caee5b8e278c5ae37ff4724185724eff39f0b0111800b521e640bb28698d9d2e655134a801569a0f07470e7b5f455
+34	14-robolectric-10818077-i7
 35	15-robolectric-12650502-i7

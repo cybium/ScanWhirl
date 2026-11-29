@@ -227,7 +227,16 @@ class WcHarness {
                     h.activity(h.toolIntent(tool.id))
                 }
             }
-        return base + tools
+        // LAUNCH DECISION 29 Nov: old doors for merged/folded tools still open a real
+        // screen (their ids resolve through ToolRegistry.dormant). Keep their existing
+        // word budgets measured instead of changing the baseline file.
+        val legacyIds = listOf("split", "extract", "passport", "insert_pages")
+        val legacy = legacyIds.map { id ->
+            Spec("Tool setup - $id", "EN · 100% · $id") { h ->
+                h.activity(h.toolIntent(id))
+            }
+        }
+        return base + tools + legacy
     }
 
     // ---------------------------------------------------------------- helpers
@@ -381,7 +390,11 @@ class WcHarness {
 
     /** The registry-owned tool screens this lane can launch directly. */
     private fun toolIntent(id: String): Intent = when (id) {
-        "passport" -> PassportActivity.intent(app)
+        // LAUNCH DECISION 29 Nov: Passport's real destination is Form photo; Add pages'
+        // real destination is the Organize viewer. Measure those, not the retired/phantom
+        // setup screens, without touching the baseline file.
+        "passport" -> FormReadyActivity.intent(app)
+        "insert_pages" -> com.scanwhirl.app.ui.DocumentViewerActivity.intent(app, docA)
         "id_card" -> IdCardActivity.intent(app)
         "business_card" -> BusinessCardActivity.intent(app)
         "batch_tools" -> BatchActivity.intent(app, emptyList())

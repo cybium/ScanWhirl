@@ -26,6 +26,7 @@ import com.scanwhirl.app.R
 import com.scanwhirl.app.ScanWhirlApp
 import com.scanwhirl.app.model.OcrPage
 import com.scanwhirl.app.model.ScanDocument
+import com.scanwhirl.app.store.ExportAuthorization
 import com.scanwhirl.app.store.ScanRepository
 import com.scanwhirl.app.ui.BaseActivity
 import com.scanwhirl.app.ui.DocumentViewerActivity
@@ -33,6 +34,7 @@ import com.scanwhirl.app.ui.applySystemBarsPadding
 import com.scanwhirl.app.ui.kit.DocumentPicker
 import com.scanwhirl.app.ui.kit.ProOffer
 import com.scanwhirl.app.ui.pagegrid.PageThumbLoader
+import com.scanwhirl.app.util.BoundedReads
 import com.scanwhirl.app.util.LinkIndexDetector
 import com.scanwhirl.app.util.LinkIndexTrial
 import com.scanwhirl.app.util.OcrEngine
@@ -76,6 +78,12 @@ class LinkIndexActivity : BaseActivity() {
         private const val STEP_RESULT = 3
 
         private const val FIELD = '\u001e'
+
+        /** Audit item 14: a page image is capped like any other scanned page before the read. */
+        private val IMAGE_CAP = com.scanwhirl.app.util.ImageTools.MAX_PAGE_BYTES.toLong()
+
+        /** The old no-page default box was 200 wide, so the derived page width is 600. */
+        private const val DEFAULT_ROW_WIDTH = 200
 
         fun intent(context: Context): Intent = Intent(context, LinkIndexActivity::class.java)
     }
@@ -219,7 +227,13 @@ class LinkIndexActivity : BaseActivity() {
         v<View>(R.id.lxOpen).setOnClickListener {
             newCopy?.let { startActivity(DocumentViewerActivity.intent(this, it.id)) }
         }
-        v<View>(R.id.lxShare).setOnClickListener { newCopy?.let { ShareUtils.share(this, it) } }
+        v<View>(R.id.lxShare).setOnClickListener {
+            newCopy?.let {
+                if (ExportAuthorization.guard(this, it, ExportAuthorization.Route.SHARE)) {
+                    ShareUtils.share(this, it)
+                }
+            }
+        }
         v<View>(R.id.lxDone).setOnClickListener { finish() }
     }
 
@@ -487,19 +501,34 @@ class LinkIndexActivity : BaseActivity() {
 
     private fun addEntry() {
         val doc = source ?: return
-        rows.add(
-            Row(
-                title = "", printed = 1,
-                sourcePage = indexPages.firstOrNull() ?: 0,
-                box = LinkIndexDetector.Box(0, 0, doc.pageFiles.firstOrNull()?.let {
-                    PdfGenerator.readJpegInfo(it.readBytes()).width / 3
-                } ?: 200, 120),
-                level = 0,
-                confidence = LinkIndexDetector.Confidence.LOW,
-                checked = true
+        // Audit item 14: the previous code read a whole user page JPEG and parsed its header on
+        // the main thread inside the click. The row is identical, just computed on IO; a page
+        // that cannot be read keeps the same 200 px default width.
+        val firstPage = doc.pageFiles.firstOrNull()
+        lifecycleScope.launch {
+            val pageWidth = if (firstPage == null) {
+                DEFAULT_ROW_WIDTH
+            } else {
+                withContext(Dispatchers.IO) {
+                    runCatching {
+                        PdfGenerator.readJpegInfo(
+                            BoundedReads.readBytes(firstPage, IMAGE_CAP, "link index page")
+                        ).width
+                    }.getOrDefault(DEFAULT_ROW_WIDTH * 3)
+                }
+            }
+            rows.add(
+                Row(
+                    title = "", printed = 1,
+                    sourcePage = indexPages.firstOrNull() ?: 0,
+                    box = LinkIndexDetector.Box(0, 0, pageWidth / 3, 120),
+                    level = 0,
+                    confidence = LinkIndexDetector.Confidence.LOW,
+                    checked = true
+                )
             )
-        )
-        renderRows()
+            renderRows()
+        }
     }
 
     private fun renderRows() {

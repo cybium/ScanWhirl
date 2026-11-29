@@ -56,6 +56,11 @@ _SERIAL_MATCH = re.fullmatch(r"emulator-\d+", os.environ.get("ANDROID_SERIAL", "
 SERIAL = _SERIAL_MATCH.group(0) if _SERIAL_MATCH else None
 FIXTURE = "atlas-qa-fixture"
 FIXTURE_PDF = FIXTURE + ".pdf"
+# The 1.3.1 test APK under test. A journey that declares NEEDS_OLD_APK also gets
+# the 1.3.0 test APK (same applicationId, same debug key) at OLD_APK so it can
+# prove a real downgrade with `adb install -r -d`.
+APK = os.environ.get("APK", "")
+OLD_APK = os.environ.get("OLD_APK", "")
 
 MIN_TARGET_DP = 48.0
 INSTRUCTION_WORD_LIMIT = 25
@@ -95,7 +100,7 @@ TOOL_ALIASES = {
     "scan": "camera",
     "id_card": "aadhaar",
     "import_pdf": "import",
-    "passport": "passport crop",
+    "passport": "passport",
     "qr_code": "wifi",
     "merge": "merge",
     "split": "split",
@@ -152,7 +157,10 @@ TOOL_SCREENS = {
              "activities": ("ScanReviewActivity",), "fallback_sheet": True},
     "id_card": {"activities": ("IdCardActivity",)},
     "import_pdf": {"system_picker": True},
-    "passport": {"activities": ("PassportActivity",), "system_picker": True},
+    # Passport is a preset inside Form photo (launch decision 29 Nov): the door opens
+    # FormReadyActivity with EXTRA_PRESET=passport. The state stays REQUIRED under its old
+    # name so coverage cannot silently lose the passport outcome.
+    "passport": {"activities": ("FormReadyActivity",)},
     "qr_code": {"activities": ("QrActivity",)},
     "merge": {"activities": ("ToolSetupActivity",)},
     "split": {"activities": ("ToolSetupActivity",)},
@@ -946,7 +954,23 @@ def write_fictional_png(path, width, height, accent):
 
 
 # ------------------------------------------------------------------- adb layer
+def ci_runner():
+    """True only on a GitHub Actions or CircleCI runner."""
+    return (os.environ.get("GITHUB_ACTIONS") == "true"
+            or os.environ.get("CIRCLECI") == "true")
+
+
+def assert_ci_emulator():
+    """Re-checked by every adb entry point, not just main(): a plugin imported
+    outside main() (or a local harness) must never reach a physical device."""
+    if not ci_runner():
+        raise AssertionError("CI-only: adb runs only on a GitHub Actions or CircleCI runner")
+    if not SERIAL or not re.fullmatch(r"emulator-\d+", SERIAL):
+        raise AssertionError("Emulator serial required (ANDROID_SERIAL=emulator-N)")
+
+
 def adb(*args, binary=False, timeout=45):
+    assert_ci_emulator()
     global ADB_CALLS
     ADB_CALLS += 1
     command = ["adb"] + (["-s", SERIAL] if SERIAL else []) + [str(a) for a in args]
@@ -2056,6 +2080,22 @@ def walk_tools():
                     if retried:
                         gate = wait_for_tool_screen(tool_id, timeout=12.0)
             note = None
+            # Passport is a Form photo PRESET now. The old PassportActivity is gone, so the
+            # required tool-passport state must prove Form photo opened with the passport
+            # chip selected (or name the app-side dependency while J1 lands the chip).
+            if tool_id == "passport" and gate["failure"] is None:
+                preset_root = hierarchy()
+                chip = find(preset_root, regex="(?i)passport")
+                if chip is None:
+                    note = ("Passport opens Form photo; the passport preset chip is J1's "
+                            "pending app-side dependency")
+                else:
+                    selected = (chip.get("selected") == "true"
+                                or chip.get("checked") == "true")
+                    if not selected:
+                        gate = _tool_failure(
+                            "passport-preset",
+                            "Form photo opened but the passport preset is not selected")
             fallback_used = False
             if tool_id == "scan" and gate["failure"] is not None:
                 # The google_apis runner cannot install the Play services scanner
@@ -2536,11 +2576,25 @@ def discover_journeys(folder=None):
     return plugins, failures
 
 
+def journeys_need_old_apk(folder=None):
+    """True when any journey plugin declares NEEDS_OLD_APK = True.
+
+    The CI atlas build jobs call this (`python3 tools/e2e/atlas.py --needs-old-apk`)
+    so a normal run never pays for the 1.3.0 downgrade APK.
+    """
+    plugins, _failures = discover_journeys(folder)
+    return any(getattr(module, "NEEDS_OLD_APK", False) for _name, module in plugins)
+
+
 class JourneyContext:
     """The stable helpers a journey plugin may use (see journeys/README.md)."""
 
     def __init__(self, name="journey"):
         self.name = name
+        # Same applicationId (com.scanwhirl.app.test) and same CI debug key as
+        # the APK under test, so a downgrade install (-r -d) is allowed.
+        self.apk_path = APK
+        self.old_apk_path = OLD_APK
 
     # -- navigation
     def tap(self, rid=None, text=None, desc=None, regex=None, timeout=8.0):
@@ -2571,6 +2625,11 @@ class JourneyContext:
 
     def launch(self):
         return launch()
+
+    def adb(self, *args, timeout=45):
+        """One counted adb call; the guard runs here too, not only in main()."""
+        assert_ci_emulator()
+        return adb(*args, timeout=timeout)
 
     def sleep(self, seconds):
         time.sleep(seconds)
@@ -2697,6 +2756,14 @@ def register_journey_states(plugins):
 def walk_journeys(plugins):
     """Run the selected journey plugins after the core walks (deadline-aware)."""
     for name, module in plugins:
+        if getattr(module, "NEEDS_OLD_APK", False) and not (
+                OLD_APK and Path(OLD_APK).is_file()):
+            detail = ("NEEDS_OLD_APK is True but OLD_APK is not a file (%r); "
+                      "the atlas build must publish the 1.3.0 APK" % (OLD_APK,))
+            ERRORS.append({"slug": "journey-" + name, "error": detail,
+                           "required": True, "trace": ""})
+            print("journey FAILED: %s %s" % (name, detail), flush=True)
+            continue
         legs = tuple(getattr(module, "LEGS", ()) or ())
         if legs and LEG not in legs:
             print("journey %s does not run on the %s leg" % (name, LEG), flush=True)
@@ -2992,7 +3059,11 @@ def main():
     # A plugin that still writes `import atlas` must get THIS module, not a
     # second copy with separate SCREENS/STATE_RESULTS.
     sys.modules.setdefault("atlas", sys.modules[__name__])
-    if os.environ.get("GITHUB_ACTIONS") != "true":
+    # CI build jobs probe this before spending minutes on the 1.3.0 APK.
+    if "--needs-old-apk" in sys.argv:
+        print("true" if journeys_need_old_apk() else "false")
+        return 0
+    if not ci_runner():
         raise AssertionError("CI-only: atlas never runs on a local/physical device")
     if not SERIAL:
         raise AssertionError("Emulator serial required (ANDROID_SERIAL=emulator-N)")

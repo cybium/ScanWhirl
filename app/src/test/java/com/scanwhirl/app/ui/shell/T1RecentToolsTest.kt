@@ -125,8 +125,9 @@ abstract class T1RecentToolsBase {
         return out
     }
 
-    protected fun toolRow(body: ViewGroup, id: String): ToolTile? =
-        ToolsHubScreen.tiles(body).firstOrNull { it.tool?.id == id }
+    protected fun toolRow(body: ViewGroup, id: String): View? =
+        ToolsHubScreen.rows(body).firstOrNull { it.tool?.id == id }
+            ?: ToolsHubScreen.tiles(body).firstOrNull { it.tool?.id == id }
 
     protected fun storeRawRecents(value: String) {
         app.getSharedPreferences("scanwhirl_prefs", android.content.Context.MODE_PRIVATE)
@@ -201,9 +202,12 @@ abstract class T1RecentToolsBase {
         assertEquals("six is the cap", 6, Prefs.MAX_RECENT_TOOLS)
         assertEquals("newest first, six kept", expected, Prefs.recentTools(app))
         toolsTab { _, body ->
+            // LAUNCH DECISION 29 Nov: a stored id for a merged/folded tool shows the one
+            // surviving tile (Split -> Pages by range); no duplicate or hidden row.
+            val shown = expected.mapNotNull { ToolRegistry.canonicalId(it) }.distinct()
             assertEquals(
-                "the Recent row shows the same six in the same order",
-                expected,
+                "the Recent row shows the same six (merged ids collapse)",
+                shown,
                 recentRows(body).map { it.tool?.id }
             )
         }
@@ -267,9 +271,10 @@ abstract class T1RecentToolsBase {
     @Test
     fun `a Free persons Pro tool is still gated and never recorded`() {
         toolsTab { activity, body ->
-            val split = toolRow(body, "split")
-            assertNotNull("Split is a Pro job row", split)
-            split!!.performClick()
+            // A visible Pro tool (Watermark) is still gated for a Free person.
+            val watermark = toolRow(body, "watermark")
+            assertNotNull("Watermark is a Pro job row", watermark)
+            watermark!!.performClick()
             idle()
             assertTrue(
                 "a Free tap on a Pro tool still opens the Pro screen",
@@ -287,7 +292,7 @@ abstract class T1RecentToolsBase {
     fun `every catalogue tool is visible with zero extra taps`() {
         toolsTab { _, body ->
             val ready = ToolRegistry.all.filter { it.status == ToolStatus.READY }
-            val rows = ToolsHubScreen.tiles(body)
+            val rows = ToolsHubScreen.rows(body)
             assertEquals(
                 "every READY tool is a row on the first render",
                 ready.map { it.id }.sorted(),

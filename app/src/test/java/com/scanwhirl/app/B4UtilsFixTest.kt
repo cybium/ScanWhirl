@@ -27,6 +27,7 @@ import com.scanwhirl.app.util.ZipExporter
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.withContext
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
@@ -66,6 +67,9 @@ class B4UtilsFixTest {
     private val app get() = ApplicationProvider.getApplicationContext<Application>()
 
     @Before fun resetSeams() {
+        // Another class may have replaced the process-wide Main dispatcher with a
+        // test scheduler; this suite drives the real Robolectric main looper.
+        kotlinx.coroutines.Dispatchers.resetMain()
         // FileProvider caches its roots per authority; Robolectric gives each test a fresh cache.
         val f = androidx.core.content.FileProvider::class.java.getDeclaredField("sCache")
         f.isAccessible = true
@@ -218,7 +222,13 @@ class B4UtilsFixTest {
         try {
             // The click callback must return while the copies are still running.
             ShareUtils.shareDocuments(context, docs)
-            assertTrue("a copy must actually start", copyStarted.await(5, TimeUnit.SECONDS))
+            // The launch helper starts the IO block undispatched; one main-loop turn
+            // makes that scheduling explicit for this non-Activity context.
+            shadowOf(Looper.getMainLooper()).idle()
+            assertTrue(
+                "a copy must actually start; toast=${org.robolectric.shadows.ShadowToast.getTextOfLatestToast()}",
+                copyStarted.await(5, TimeUnit.SECONDS)
+            )
             assertTrue("chooser must wait for every copy", context.started.isEmpty())
             val mainTaskRan = AtomicBoolean(false)
             Handler(Looper.getMainLooper()).post { mainTaskRan.set(true) }
@@ -275,6 +285,7 @@ class B4UtilsFixTest {
         try {
             val docs = listOf(fakeDoc("dead1", "Dead", byteArrayOf(1)), fakeDoc("dead2", "Dead", byteArrayOf(2)))
             ShareUtils.shareDocuments(activity, docs)
+            shadowOf(Looper.getMainLooper()).idle()
             assertTrue("the copies completed", copiesDone.await(5, TimeUnit.SECONDS))
             shadowOf(Looper.getMainLooper()).idle()
             assertTrue("no chooser may be posted on a finishing activity", activity.started.isEmpty())

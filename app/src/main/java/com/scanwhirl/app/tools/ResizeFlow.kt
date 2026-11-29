@@ -11,6 +11,7 @@ import androidx.core.view.isVisible
 import androidx.lifecycle.lifecycleScope
 import com.scanwhirl.app.R
 import com.scanwhirl.app.databinding.DialogResizeBinding
+import com.scanwhirl.app.store.SafePublish
 import com.scanwhirl.app.store.ScanRepository
 import com.scanwhirl.app.ui.CropView
 import com.scanwhirl.app.ui.ExportResultActivity
@@ -310,6 +311,26 @@ class ResizeFlow(
         throw IOException("Could not reserve a unique resize output folder")
     }
 
+    /**
+     * The one commit for a resize output: stage the real JPEG, decode it and require the exact
+     * requested canvas, fsync, then rename (SafePublish checks cancellation immediately before
+     * that rename). Exposed to the commit harm test so it can cancel at the boundary.
+     */
+    internal suspend fun publishResized(file: File, result: ExactResize.Result) {
+        SafePublish.publishFile(
+            file,
+            expectedBytes = result.bytes.size.toLong(),
+            verify = { staged ->
+                val dims = ImageTools.imageSize(staged.readBytes())
+                require(dims != null) { "The resized image is not decodable" }
+                require(dims.first == result.width && dims.second == result.height) {
+                    "The resized image is ${dims.first}x${dims.second}, " +
+                        "expected ${result.width}x${result.height}"
+                }
+            }
+        ) { staged -> staged.writeBytes(result.bytes) }
+    }
+
     internal fun doResize(bytes: ByteArray, name: String, opts: ExactResize.Options): Job {
         val progress = host.showProgress()
         return activity.lifecycleScope.launch {
@@ -323,7 +344,9 @@ class ResizeFlow(
                 val base = FlowUtil.sanitizeFileName(name).substringBeforeLast('.').ifBlank { "image" }
                 val fileName = "${base}_${result.width}x${result.height}.jpg"
                 val file = File(dir, fileName)
-                withContext(Dispatchers.IO) { file.writeBytes(result.bytes) }
+                // Stage, verify the real JPEG dimensions, fsync and then rename. A cancelled
+                // worker or a truncated encoder never leaves a visible resize output.
+                withContext(Dispatchers.IO) { publishResized(file, result) }
 
                 // Report from the saved file, decoded again, not from the request.
                 val saved = withContext(Dispatchers.IO) {

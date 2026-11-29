@@ -27,9 +27,11 @@ import com.scanwhirl.app.util.ImageTools
 import com.scanwhirl.app.util.ImportFixtures
 import com.scanwhirl.app.util.ScanFilter
 import com.scanwhirl.app.util.SwActivitySession
+import com.scanwhirl.app.util.WorkIdle
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
 import org.junit.After
+import org.junit.Before
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -64,7 +66,10 @@ class ScanReviewFocusArrangeTest {
     private val repo by lazy { ScanRepository(app) }
     private val dirs = mutableListOf<File>()
 
+    @Before fun installSeams() = WorkIdle.install()
+
     @After fun cleanup() {
+        WorkIdle.reset()
         RuntimeEnvironment.setFontScale(1.0f)
         Durable.resetForTests()
         dirs.forEach { it.deleteRecursively() }
@@ -220,17 +225,14 @@ class ScanReviewFocusArrangeTest {
         val scheduler = kotlinx.coroutines.test.TestCoroutineScheduler()
         val testDispatcher = kotlinx.coroutines.test.StandardTestDispatcher(scheduler)
         kotlinx.coroutines.Dispatchers.setMain(testDispatcher)
-        // The queued coroutines need both the test scheduler and the main looper pumped; a real
-        // IO thread resumes them asynchronously, so one advanceUntilIdle() is not enough.
+        // The review screen's own IO work goes on the same scheduler, so the rename passes and
+        // their Main continuations all run inside one advanceUntilIdle: the busy window and the
+        // final order are deterministic on any runner speed (no real IO thread in between).
+        ScanReviewActivity.workDispatcherOverride = testDispatcher
         fun awaitRenamed(condition: () -> Boolean) {
-            val end = System.nanoTime() + 20_000_000_000L
-            while (System.nanoTime() < end) {
-                scheduler.advanceUntilIdle()
-                shadowOf(Looper.getMainLooper()).idle()
-                if (condition()) return
-                Thread.sleep(5)
-            }
-            fail("Timed out")
+            scheduler.advanceUntilIdle()
+            shadowOf(Looper.getMainLooper()).idle()
+            if (!condition()) fail("Timed out")
         }
         try {
         val dir = stage(5)
@@ -401,6 +403,9 @@ class ScanReviewFocusArrangeTest {
                 assertTrue(a.text(R.id.reviewStatus).endsWith("Edited · not saved"))
             }
             scenario.recreate()
+            // The status line is painted by the screen's reload, which runs off main after the
+            // recreate finishes: wait for the reloaded end state, then keep the assertion.
+            await { scenario.get { a -> a.text(R.id.reviewStatus).endsWith("not saved") } }
             scenario.onActivity { a ->
                 assertTrue("edited state survives a configuration change",
                     a.text(R.id.reviewStatus).endsWith("Edited · not saved"))
@@ -429,7 +434,7 @@ class ScanReviewFocusArrangeTest {
                 a.findViewById<View>(R.id.btnSavePdf).performClick()
                 a.findViewById<View>(R.id.btnSavePdf).performClick() // a double tap must not duplicate
             }
-            await { repo.listDocuments().size == 1 && !dir.exists() }
+            awaitSaved { repo.listDocuments().size == 1 && !dir.exists() }
         }
         val doc = repo.listDocuments().single()
         assertEquals(3, doc.pageCount)
@@ -445,7 +450,7 @@ class ScanReviewFocusArrangeTest {
                 a.showPage(1)
                 a.findViewById<View>(R.id.btnSavePdf).performClick()
             }
-            await { repo.listDocuments().size == 1 && !dir.exists() }
+            awaitSaved { repo.listDocuments().size == 1 && !dir.exists() }
         }
         val doc = repo.listDocuments().single()
         assertEquals("Focus save", doc.name)
@@ -583,7 +588,18 @@ class ScanReviewFocusArrangeTest {
         return b
     }
 
+    /**
+     * The review screen's disk work runs on the seam WorkIdle installs (its own IO in the app):
+     * drain joins it and runs its Main continuation, so the condition is read after the work
+     * finished. A condition that includes the library save (`repo.saveScan`, which owns its own
+     * IO pool) still needs [awaitSaved].
+     */
     private fun await(condition: () -> Boolean) {
+        if (!WorkIdle.await(condition)) fail("Timed out")
+    }
+
+    /** The save-to-library path runs inside ScanRepository's own `Dispatchers.IO`; keep its bound. */
+    private fun awaitSaved(condition: () -> Boolean) {
         val deadline = System.nanoTime() + 20_000_000_000L
         while (System.nanoTime() < deadline) {
             shadowOf(Looper.getMainLooper()).idle()

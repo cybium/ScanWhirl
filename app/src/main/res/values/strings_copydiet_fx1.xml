@@ -29,7 +29,7 @@
     <string name="cdf1_setup_word_pictures_note">Page pictures above text</string>
     <string name="cdf1_setup_pptx_note">Picture slides with text in speaker notes</string>
     <string name="cdf1_setup_excel_note">Check table columns before using the file</string>
-    <string name="cdf1_setup_no_text">Reading text first…</string>
+    <string name="cdf1_setup_no_text">Text is read before export.</string>
     <string name="cdf1_setup_metadata_note">New copy without EXIF or thumbnails</string>
     <string name="cdf1_batch_hint">Choose documents and an action</string>
     <string name="cdf1_batch_action_note">One document at a time; other files continue after a failure</string>
@@ -39,7 +39,7 @@
     <string name="cdf1_text_size_preview">%1$d%% of phone text size</string>
     <string name="cdf1_language_summary">%1$s</string>
     <string name="cdf1_ocr_language_summary">%1$s</string>
-    <string name="cdf1_ocr_language">OCR language</string>
+    <string name="cdf1_ocr_language">Text reading language</string>
     <string name="cdf1_auto_enhance_summary">Improve scanned photos automatically</string>
     <string name="cdf1_auto_copy_summary">Documents/ScanWhirl</string>
     <string name="cdf1_searchable_pdf_summary">Search PDF text in other apps</string>

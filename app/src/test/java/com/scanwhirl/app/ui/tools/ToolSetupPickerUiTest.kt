@@ -190,15 +190,11 @@ class ToolSetupPickerUiTest {
                 walk(activity.findViewById(android.R.id.content)) { view ->
                     if (view is TextView && view.id == R.id.toolSetupSection) labels += view
                 }
-                assertEquals("two section labels", 2, labels.size)
+                // POLISH1 R2: the merged Pages screen names its two outcomes in place of the
+                // generic "Options" label, so only the document section label remains.
+                assertEquals("one section label (the outcome control replaces Options)", 1, labels.size)
                 val texts = labels.map { it.text.toString() }
-                assertEquals(
-                    listOf(
-                        app.getString(R.string.tools_pick_choose_doc),
-                        app.getString(R.string.tools_setup_options)
-                    ),
-                    texts
-                )
+                assertEquals(listOf(app.getString(R.string.tools_pick_choose_doc)), texts)
                 for (text in texts) {
                     assertFalse(
                         "\"$text\" is still shouted in capitals",
@@ -210,6 +206,22 @@ class ToolSetupPickerUiTest {
                         "\"${label.text}\" still has Latin small-caps tracking",
                         0f, label.letterSpacing, 0.001f
                     )
+                }
+                val mode = activity.findViewById<com.scanwhirl.app.ui.kit.SwSegmentedControl>(
+                    R.id.toolSetupRangeMode
+                )
+                assertNotNull("the outcome control is on the screen", mode)
+                val modeTexts = mutableListOf<String>()
+                walk(mode) { view -> if (view is TextView) modeTexts += view.text.toString() }
+                assertEquals(
+                    listOf(
+                        app.getString(R.string.range_mode_separate),
+                        app.getString(R.string.range_mode_one)
+                    ),
+                    modeTexts
+                )
+                for (text in modeTexts) {
+                    assertFalse("\"$text\" is shouted in capitals", text == text.uppercase(Locale.ROOT))
                 }
             }
         }

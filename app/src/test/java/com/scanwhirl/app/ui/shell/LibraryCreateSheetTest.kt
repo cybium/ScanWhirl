@@ -15,7 +15,6 @@ import com.scanwhirl.app.R
 import com.scanwhirl.app.store.DocFixtures
 import com.scanwhirl.app.store.ScanRepository
 import com.scanwhirl.app.ui.tools.IdCardActivity
-import com.scanwhirl.app.ui.tools.PassportActivity
 import com.scanwhirl.app.util.Prefs
 import com.scanwhirl.app.util.ProGate
 import org.junit.After
@@ -227,14 +226,19 @@ class LibraryCreateSheetTest {
     }
 
     @Test
-    fun `Passport entry opens the existing Passport tool`() {
+    fun `Passport entry opens Form photo with the passport preset`() {
         launch { activity ->
             val dialog = openSheet(activity)
             entry(dialog, R.id.swCreatePassport).performClick()
             idle()
             val started = shadowOf(activity).nextStartedActivity
             assertNotNull("Passport opens its tool", started)
-            assertEquals(PassportActivity::class.java.name, started.component?.className)
+            // LAUNCH DECISION 29 Nov: Passport is a preset inside Form photo.
+            assertEquals(
+                com.scanwhirl.app.ui.tools.form.FormReadyActivity::class.java.name,
+                started.component?.className
+            )
+            assertEquals("passport", started.getStringExtra("EXTRA_PRESET"))
         }
     }
 
