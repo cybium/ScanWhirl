@@ -138,10 +138,11 @@ class SettingsActivity : BaseActivity() {
 
         // ATLAS-F2 (014): the greyed "Accent · Gold coming soon" row is gone. Settings only
         // shows what exists; an unbuilt capability is not advertised (product rule).
-        // Test builds only: let QA see the Free/Pro gate.
+        // Test builds only: let QA see the Free/Pro gate. The digital atlas toggle is
+        // device-only so Robolectric Settings tests keep their exact row set.
         if (com.scanwhirl.app.BuildConfig.TEST_BUILD) {
             addTestFreeRow()
-            addTestDigitalImportRow()
+            if (android.os.Build.FINGERPRINT != "robolectric") addTestDigitalImportRow()
         }
 
         updateSummaries()

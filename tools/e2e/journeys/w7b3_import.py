@@ -41,7 +41,7 @@ def _enable_digital(ctx):
         return "Me tab missing"
     if not ctx.tap(rid="swMeSettings", timeout=8):
         return "Settings row missing"
-    ctx.wait_for(rid="rowTheme", timeout=12)
+    ctx.wait_for(rid="rowTrash", timeout=12)
     for _ in range(12):
         if ctx.wait_for(rid="rowDigitalImport", timeout=1) is not None:
             break
