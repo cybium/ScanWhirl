@@ -322,7 +322,8 @@ class ToolsHubScreen(
             isClickable = true
             isFocusable = true
             minimumHeight = SwStyle.dp(context, 64f)
-            setPadding(SwStyle.dp(context, 12f), SwStyle.dp(context, 8f), SwStyle.dp(context, 12f), SwStyle.dp(context, 8f))
+            // C7 alignment: the text column starts at the same x as a ToolRow (8 + 40 + 12).
+            setPadding(SwStyle.dp(context, 8f), SwStyle.dp(context, 8f), SwStyle.dp(context, 8f), SwStyle.dp(context, 8f))
             background = SwStyle.rounded(context, Color.TRANSPARENT, radiusDp = 12f)
             foreground = RippleDrawable(
                 ColorStateList.valueOf(SwStyle.color(context, R.color.sw_cyan_soft)),
@@ -345,7 +346,7 @@ class ToolsHubScreen(
             },
             FrameLayout.LayoutParams(SwStyle.dp(context, 24f), SwStyle.dp(context, 24f), Gravity.CENTER)
         )
-        row.addView(iconBox, LayoutParams(SwStyle.dp(context, 44f), SwStyle.dp(context, 44f)))
+        row.addView(iconBox, LayoutParams(SwStyle.dp(context, 40f), SwStyle.dp(context, 40f)))
 
         val showPro = tool.pro && !com.scanwhirl.app.util.ProGate.isPro(context)
         val label = SwStyle.text(context, 15f, SwStyle.color(context, R.color.text_hologram_hi)).apply {

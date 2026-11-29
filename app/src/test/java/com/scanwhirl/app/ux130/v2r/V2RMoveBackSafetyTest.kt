@@ -228,6 +228,75 @@ class V2RMoveBackSafetyTest {
     }
 
     @Test
+    fun `move-back refuses every protected PDF state and keeps it intact`() {
+        val repo = ScanWhirlApp.from(app).repository
+        val encrypted = "%PDF-1.4\n1 0 obj<<>>endobj\ntrailer\n" +
+            "<< /Size 2 /Root 1 0 R /Encrypt 2 0 R >>\n%%EOF\n"
+        val plain = "%PDF-1.4\n1 0 obj<<>>endobj\ntrailer\n<< /Size 1 /Root 1 0 R >>\n%%EOF\n"
+        // normal password PDF, password + lock record, and the interrupted-protection
+        // state where locked.meta sits beside the previous plain PDF.
+        val cases = listOf(
+            Triple("unknown password", encrypted, false),
+            Triple("locked", encrypted, true),
+            Triple("needs repair", plain, true)
+        )
+        launch()
+        val method = VaultActivity::class.java.getDeclaredMethod(
+            "moveBackToLibrary", VaultStore.Entry::class.java
+        ).apply { isAccessible = true }
+        cases.forEachIndexed { index, (state, pdf, withLock) ->
+            val name = "Fictional protected $state"
+            val id = DocFixtures.saved(repo, app, pages = 1, name = name)
+            val dir = File(repo.docsDir, id)
+            File(dir, "scan.pdf").writeText(pdf)
+            if (withLock) File(dir, com.scanwhirl.app.util.PdfProtection.LOCK_FILE).writeText("fictional")
+            store.addDocument(id)
+            assertTrue("the fixture is in the Vault ($state)", store.hasEntry(id))
+
+            val entry = store.listEntries().first { it.name == name }
+            method.invoke(controller!!.get(), entry)
+            val body = receiptBody()
+            assertTrue(
+                "the fixed refusal is shown for $state: $body",
+                body.contains(app.getString(R.string.vault_move_back_password))
+            )
+            assertTrue("the entry survives $state", store.hasEntry(id))
+            assertFalse("no plain PDF is published ($state)", repo.listDocuments().any { it.name == name })
+            val opened = store.openDocument(id)
+            assertTrue(
+                "the protected state is intact ($state): " +
+                    com.scanwhirl.app.util.PdfProtection.state(opened.dir),
+                com.scanwhirl.app.util.PdfProtection.state(opened.dir) !=
+                    com.scanwhirl.app.util.PdfProtection.State.NONE
+            )
+            opened.dir.deleteRecursively()
+            if (index < cases.lastIndex) idle()
+        }
+    }
+
+    @Test
+    fun `the guard checks the manifest-designated PDF, not only scan pdf`() {
+        val dir = File(app.cacheDir, "manifest-pdf-guard").apply { mkdirs() }
+        File(dir, "scan.pdf").writeText(
+            "%PDF-1.4\n1 0 obj<<>>endobj\ntrailer\n<< /Size 1 /Root 1 0 R >>\n%%EOF\n"
+        )
+        val designated = File(dir, "document.pdf")
+        designated.writeText(
+            "%PDF-1.4\n1 0 obj<<>>endobj\ntrailer\n" +
+                "<< /Size 2 /Root 1 0 R /Encrypt 2 0 R >>\n%%EOF\n"
+        )
+        val opened = VaultStore.Opened(
+            id = "fictional", name = "fictional", dir = dir,
+            pageFiles = emptyList(), pdfFile = designated
+        )
+        assertTrue(
+            "the manifest PDF must be checked even when scan.pdf is plain",
+            VaultActivity.manifestPdfIsProtected(opened)
+        )
+        dir.deleteRecursively()
+    }
+
+    @Test
     fun `move-back keeps store page order and cleans the decrypted folder`() {
         val source = File("src/main/java/com/scanwhirl/app/ui/vault/VaultActivity.kt").readText()
         val body = source.substringAfter("private fun moveBackToLibrary").substringBefore("// ------------------------------------------------------------------")

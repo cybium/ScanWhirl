@@ -58,18 +58,19 @@ class Sec2VaultRemovalPurgeTest {
     private fun marker(id: String) = File(app.filesDir, "vault2/.adding-$id")
 
     @Test(timeout = 30_000)
-    fun `removing an entry after a partial purge still purges the original on restart`() {
+    fun `removing an entry after a partial purge keeps the private original`() {
         val id = DocFixtures.saved(repo, app, pages = 1, name = "Fictional stranded original")
         val vault = store()
         vault.setupConfirmed("246810")
 
         ScanRepository.vaultPendingDelete = { false }
-        val added = vault.addDocumentWithResult(id)
-        assertFalse(added.purgeComplete)
-        assertTrue(repo.vaultPendingPurgeExists(id))
-        assertTrue(marker(id).isFile)
+        val pending = File(repo.vaultPendingPurgeDir, id).apply {
+            mkdirs()
+            File(this, "ocr.txt").writeText("private plaintext")
+        }
+        assertTrue(pending.isDirectory)
 
-        // The user removes the encrypted entry while the purge is still pending.
+        // The user removes the encrypted entry while a private plaintext is pending.
         vault.removeFromVault(id)
         assertFalse("the encrypted entry is gone", vault.hasEntry(id))
         assertTrue("the plaintext original is still on disk", repo.vaultPendingPurgeExists(id))
@@ -83,28 +84,26 @@ class Sec2VaultRemovalPurgeTest {
         if (!restarted.isSetUp()) restarted.unlockWithPasscode("246810")
         restarted.recover()
 
-        assertFalse(
-            "removal must not strand a partially purged plaintext original",
+        assertTrue(
+            "the private plaintext is kept without a markerless sweep",
             repo.vaultPendingPurgeExists(id)
         )
-        assertFalse(marker(id).exists())
     }
 
     @Test(timeout = 30_000)
-    fun `a pending-purge folder with no live add marker is swept on recovery`() {
-        val id = DocFixtures.saved(repo, app, pages = 1, name = "Fictional orphaned purge")
+    fun `a pending-purge folder with no live add marker is kept on recovery`() {
+        val id = "fictional_orphaned_purge"
         val vault = store()
         vault.setupConfirmed("246810")
-        ScanRepository.vaultPendingDelete = { false }
-        vault.addDocumentWithResult(id)
-        ScanRepository.resetTestSeams()
-        // Simulate a crash that lost the marker but kept the pending plaintext.
-        assertTrue(marker(id).delete())
-
+        val pending = File(repo.vaultPendingPurgeDir, id).apply {
+            mkdirs()
+            File(this, "ocr.txt").writeText("private plaintext")
+        }
+        assertTrue(pending.isDirectory)
         vault.lock()
         VaultSession.close()
         store().recover()
 
-        assertFalse("an unowned pending-purge folder must be purged", repo.vaultPendingPurgeExists(id))
+        assertTrue("a markerless private folder is left untouched", repo.vaultPendingPurgeExists(id))
     }
 }

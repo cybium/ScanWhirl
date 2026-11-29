@@ -99,25 +99,38 @@ class FormF2UiCritiqueTest {
     }
 
     @Test(timeout = 30_000)
-    fun `choose photo sits directly below the presets and the empty crop canvas stays hidden`() {
+    fun `rules come first and the whole-photo preview replaces the hidden crop canvas`() {
         val c = controller()
         try {
             val a = c.get()
             idle()
-            val row3 = a.findViewById<View>(R.id.formReadyPresetRow3)
-            val column = row3.parent as ViewGroup
+            val column = a.findViewById<View>(R.id.formReadyPresetRow3).parent as ViewGroup
             val pick = a.findViewById<View>(R.id.formReadyPick)
-            assertEquals(
-                "Choose photo must be the very next control after the preset grid",
-                pick,
-                column.getChildAt(column.indexOfChild(row3) + 1)
+            val dock = a.findViewById<View>(R.id.formReadyApplyBar)
+            // J1 spec: rules first, then ONE docked primary. Choose photo used to sit in the
+            // scroll flow and fell below the fold at 2.0 font (atlas "rules-missing"); the dock
+            // now owns it, so the ordering lives in the scroll column and the primary does not.
+            assertTrue("Choose photo must live in the one dock", pick.parent === dock)
+            assertTrue(
+                "the rules stay in the scroll column before the preview",
+                column.indexOfChild(a.findViewById(R.id.formReadyKbInfo)) >= 0 &&
+                    column.indexOfChild(a.findViewById(R.id.formReadyFitPreview)) >
+                    column.indexOfChild(a.findViewById(R.id.formReadyKbInfo))
             )
+            assertEquals(View.VISIBLE, dock.visibility)
             assertEquals(View.VISIBLE, pick.visibility)
+            assertEquals("Make file only after a photo", View.GONE,
+                a.findViewById<View>(R.id.formReadyApply).visibility)
             assertEquals("empty preview must not take up space", View.GONE, a.findViewById<View>(R.id.formReadyCrop).visibility)
+            assertEquals(View.GONE, a.findViewById<View>(R.id.formReadyFitPreview).visibility)
 
             a.acceptPickedBytes(jpeg())
             assertTrue("photo never loaded", waitUntil { a.hasImageForTest() })
-            assertEquals("preview appears only once a photo exists", View.VISIBLE, a.findViewById<View>(R.id.formReadyCrop).visibility)
+            // Whole photo is the default; the crop canvas appears only on an explicit tap.
+            assertEquals("fit preview appears once a photo exists", View.VISIBLE, a.findViewById<View>(R.id.formReadyFitPreview).visibility)
+            assertEquals(View.GONE, a.findViewById<View>(R.id.formReadyCrop).visibility)
+            assertEquals("the dock hands over to Make file", View.GONE, pick.visibility)
+            assertEquals(View.VISIBLE, a.findViewById<View>(R.id.formReadyApply).visibility)
         } finally {
             c.pause().stop().destroy()
         }
@@ -297,24 +310,31 @@ class FormF2UiCritiqueTest {
     }
 
     @Test(timeout = 30_000)
-    fun `make file is pinned only when the form is actionable`() {
+    fun `one dock carries the primary in both states and never scrolls away`() {
         val c = controller()
         try {
             val a = c.get()
             idle()
             val bar = a.findViewById<View>(R.id.formReadyApplyBar)
-            assertEquals(View.GONE, bar.visibility)
+            assertEquals("the dock is always present", View.VISIBLE, bar.visibility)
+            assertEquals("before a photo the dock offers Choose photo", View.VISIBLE,
+                a.findViewById<View>(R.id.formReadyPick).visibility)
+            assertEquals(View.GONE, a.findViewById<View>(R.id.formReadyApply).visibility)
 
             setBand(a, "", "50")
-            assertEquals(View.GONE, bar.visibility)
+            assertEquals(View.VISIBLE, a.findViewById<View>(R.id.formReadyPick).visibility)
 
             setBand(a, "20", "50")
             a.acceptPickedBytes(jpeg())
             assertTrue("photo never loaded", waitUntil { a.hasImageForTest() })
-            assertEquals("pinned Make file must appear when the form is ready", View.VISIBLE, bar.visibility)
+            assertEquals("picked photo hands the dock to Make file", View.VISIBLE,
+                a.findViewById<View>(R.id.formReadyApply).visibility)
+            assertTrue("a valid form enables Make file", a.findViewById<View>(R.id.formReadyApply).isEnabled)
 
             setBand(a, "90", "50")
-            assertEquals("pinned Make file must retreat when validation fails", View.GONE, bar.visibility)
+            assertEquals("the dock still names the action", View.VISIBLE,
+                a.findViewById<View>(R.id.formReadyApply).visibility)
+            assertFalse("a broken rule disables Make file", a.findViewById<View>(R.id.formReadyApply).isEnabled)
 
             var parent: ViewParent? = a.findViewById<View>(R.id.formReadyApply).parent
             while (parent != null) {

@@ -27,7 +27,13 @@ object ToolLaunch {
     /** The same launch from a screen that is only a Context (the Text screen). */
     fun start(context: Context, toolId: String) {
         val intent = when (toolId) {
-            "passport" -> PassportActivity.intent(context)
+            // Passport is merged into Form photo (lead, 29 Nov). The legacy screen stays dormant
+            // like batch rename; the one route is the form screen with its passport preset.
+            "passport" -> com.scanwhirl.app.ui.tools.form.FormReadyActivity.intent(context)
+                .putExtra(
+                    com.scanwhirl.app.ui.tools.form.FormReadyActivity.EXTRA_PRESET,
+                    com.scanwhirl.app.ui.tools.form.FormReadyActivity.PRESET_PASSPORT
+                )
             "id_card" -> IdCardActivity.intent(context)
             "business_card" -> BusinessCardActivity.intent(context)
             "batch_tools" -> BatchActivity.intent(context, emptyList())

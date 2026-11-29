@@ -5,7 +5,9 @@ import android.content.res.Configuration
 import androidx.test.core.app.ApplicationProvider
 import com.scanwhirl.app.R
 import com.scanwhirl.app.store.DocFixtures
+import com.scanwhirl.app.store.Faults
 import com.scanwhirl.app.store.ScanRepository
+import com.scanwhirl.app.store.SimulatedProcessDeath
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -84,26 +86,20 @@ class Sec1VaultPurgeTest {
     }
 
     @Test(timeout = 30_000)
-    fun `a failed move reports incomplete, leaves no Trash copy and is retried next open`() {
-        val id = DocFixtures.saved(repo, app, pages = 1, name = "Fictional failed move")
+    fun `a failed Trash delete reports incomplete and keeps the Vault entry`() {
+        val id = DocFixtures.saved(repo, app, pages = 1, name = "Fictional failed Trash delete")
         val vault = store()
         vault.setupConfirmed("246810")
-        ScanRepository.vaultPendingMove = { _, _ -> false }
+        ScanRepository.trashPurgeDelete = { false }
         try {
             val result = vault.addDocumentWithResult(id)
-            assertFalse("a failed move must not be reported as complete", result.purgeComplete)
+            assertFalse("a failed Trash delete must not be reported as complete", result.purgeComplete)
             assertTrue("the encrypted entry is still published", vault.hasEntry(id))
-            assertTrue(repo.listTrash().none { it.originalId == id })
-            assertTrue("the original stays in the Library, never in Trash", repo.getDocument(id) != null)
-            assertTrue("the durable marker keeps retry authority", marker(id).isFile)
 
-            // Next Vault open: a new store recovers from the durable marker.
-            ScanRepository.vaultPendingMove = { from, to -> from.renameTo(to) }
+            ScanRepository.resetTestSeams()
             vault.lock()
             vault.recover()
             assertNull(repo.getDocument(id))
-            assertTrue(repo.listTrash().isEmpty())
-            assertFalse(repo.vaultPendingPurgeExists(id))
             assertFalse(marker(id).exists())
             assertTrue(vault.unlockWithPasscode("246810").ok)
             assertTrue(vault.openDocument(id).pdfFile.isFile)
@@ -113,34 +109,54 @@ class Sec1VaultPurgeTest {
     }
 
     @Test(timeout = 30_000)
-    fun `a partial recursive delete reports incomplete and is retried next open`() {
-        val id = DocFixtures.saved(repo, app, pages = 1, name = "Fictional partial purge")
+    fun `an interrupted Vault-open recovery leaves the original restorable in Trash`() {
+        val id = DocFixtures.saved(repo, app, pages = 1, name = "Fictional recovery Trash")
         val vault = store()
         vault.setupConfirmed("246810")
-        var simulated = false
-        ScanRepository.vaultPendingDelete = { dir ->
-            if (!simulated) {
-                simulated = true
-                dir.listFiles()?.firstOrNull()?.delete()
-                false // partial: some files are gone, the folder is still there
-            } else {
-                dir.deleteRecursively()
-            }
-        }
-        try {
-            val result = vault.addDocumentWithResult(id)
-            assertFalse("a partial delete must not be reported as complete", result.purgeComplete)
-            assertTrue("the private original is still present", repo.vaultPendingPurgeExists(id))
-            assertTrue(repo.listTrash().isEmpty())
-            assertTrue("the marker survives for retry", marker(id).isFile)
+        Faults.dieAtOp("vault:published")
+        assertThrows(SimulatedProcessDeath::class.java) { vault.addDocument(id) }
+        Faults.resetAll()
+        // Same length: the names/sizes marker still looks valid, but the Vault copy cannot
+        // be decrypted.
+        val entry = File(app.filesDir, "vault2/$id")
+        val payload = entry.listFiles()!!.first { it.name.startsWith("f") }
+        val bytes = payload.readBytes()
+        bytes[bytes.size - 1] = (bytes[bytes.size - 1].toInt() xor 0x5A).toByte()
+        payload.writeBytes(bytes)
 
-            vault.lock()
-            vault.recover()
-            assertFalse("the retry finishes the purge", repo.vaultPendingPurgeExists(id))
-            assertFalse(marker(id).exists())
-        } finally {
-            ScanRepository.resetTestSeams()
-        }
+        vault.lock()
+        Faults.dieAtOp("vault:recover:trashed")
+        assertThrows(SimulatedProcessDeath::class.java) { vault.recover() }
+        Faults.resetAll()
+
+        assertNull("the Library copy is gone", repo.getDocument(id))
+        val item = repo.listTrash().firstOrNull { it.originalId == id }
+        assertTrue("the interrupted recovery left the original in ordinary Trash", item != null)
+        val restored = repo.restoreFromTrash(item!!.key)
+        assertTrue("the original is restorable", restored.name.contains("Fictional recovery Trash"))
+        assertTrue("the unreadable Vault entry is kept, not used as deletion authority",
+            vault.hasEntry(id))
+    }
+
+    @Test(timeout = 30_000)
+    fun `an interrupted add leaves the original restorable in ordinary Trash`() {
+        val id = DocFixtures.saved(repo, app, pages = 1, name = "Fictional interrupted Trash")
+        val vault = store()
+        vault.setupConfirmed("246810")
+        Faults.dieAtOp("vault:trashed")
+        assertThrows(SimulatedProcessDeath::class.java) { vault.addDocument(id) }
+        Faults.resetAll()
+        assertNull("the Library copy is gone", repo.getDocument(id))
+        assertTrue("the original is restorable in ordinary Trash",
+            repo.listTrash().any { it.originalId == id })
+        assertTrue("the marker is kept", marker(id).isFile)
+
+        vault.lock()
+        vault.recover()
+        assertTrue("Vault open deletes the matching Trash copy",
+            repo.listTrash().none { it.originalId == id })
+        assertFalse(marker(id).exists())
+        assertTrue(vault.hasEntry(id))
     }
 
     @Test(timeout = 30_000)
@@ -168,7 +184,7 @@ class Sec1VaultPurgeTest {
         assertTrue(
             "English must say the original is not fully removed yet",
             english.contains("could not be fully removed", ignoreCase = true) &&
-                english.contains("next start", ignoreCase = true)
+                english.contains("open the Vault", ignoreCase = true)
         )
         val hiConfig = Configuration(app.resources.configuration).apply { setLocale(Locale("hi")) }
         val hindi = app.createConfigurationContext(hiConfig).resources

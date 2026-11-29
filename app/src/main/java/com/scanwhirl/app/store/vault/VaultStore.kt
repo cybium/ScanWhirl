@@ -485,6 +485,7 @@ class VaultStore(
         val staging = File(vaultDir, "$STAGING_PREFIX$docId-${UUID.randomUUID().toString().take(8)}")
         if (!staging.mkdirs()) throw IOException("Could not open the Vault folder")
         var published = false
+        var trashed = false
 
         try {
             OpFaults.at("vault:add:start")
@@ -538,27 +539,33 @@ class VaultStore(
             Durable.syncDir(vaultDir)
             OpFaults.at("vault:published")
 
-            // SEC1 1.3.0: the plaintext original goes straight to a private area,
-            // never into the ordinary (listable, restorable) Trash. If the move
-            // fails the original stays in the Library, the durable marker is kept
-            // for recover(), and the honest result says cleanup is not finished.
-            if (!repo.moveOriginalToVaultPendingPurge(docId)) {
-                return@synchronized AddResult(manifest.toEntry(), false)
-            }
-            // Fault name kept so existing process-death recovery tests still
-            // exercise the window between the move and the purge.
+            // 1.3.0 placement: the plaintext original goes to ORDINARY TRASH, where the
+            // interrupted-add user can still restore it, until the verified Vault copy's
+            // Trash deletion succeeds.
+            val trashKey = repo.moveToTrash(docId)
+            trashed = true
             OpFaults.at("vault:trashed")
-            val purgeComplete = repo.purgeVaultPendingOriginal(docId)
-            if (purgeComplete) clearCompletedAdd(docId)
-            AddResult(manifest.toEntry(), purgeComplete)
+            var trashDeleted = true
+            if (trashKey != null) {
+                try {
+                    repo.deleteFromTrash(trashKey)
+                } catch (_: Exception) {
+                    trashDeleted = false
+                }
+            }
+            clearCompletedAdd(docId)
+            AddResult(manifest.toEntry(), trashKey == null || trashDeleted)
         } catch (e: Exception) {
             if (!published) {
                 staging.deleteRecursively()
                 File(vaultDir, "$ADDING_PREFIX$docId").delete()
+            } else if (!trashed) {
+                // The original is still in the Library: drop the half-finished entry.
+                target.deleteRecursively()
+                if (!target.exists()) File(vaultDir, "$ADDING_PREFIX$docId").delete()
             }
-            // Published: keep the verified entry and the durable marker. recover()
-            // finishes moving/purging the plaintext original; never drop the only
-            // authority to clean it up.
+            // After the move to Trash, the complete entry is kept and Vault-open
+            // recovery finishes the checked cleanup.
             throw e
         }
     }
@@ -771,9 +778,6 @@ class VaultStore(
                 f.deleteRecursively()
             }
         }
-        // SEC2 R3 LOW: pending plaintext is locally owned even when this Vault
-        // was never set up (or was wiped). Sweep it before any early return.
-        sweepPendingPurges()
         if (!isSetUp()) {
             // An interrupted provisioning transaction: its wraps belong to no Vault and must
             // never shadow a later (or restored) passcode wrap (review MUST-FIX 2).
@@ -792,41 +796,27 @@ class VaultStore(
                 return@forEach
             }
             try {
-                // SEC1 1.3.0: an original still in the Library goes straight to the
-                // private purge area, never into the ordinary Trash.
-                if (File(repo.docsDir, id).exists()) repo.moveOriginalToVaultPendingPurge(id)
+                // 1.3.0 placement: a live original moves to ORDINARY TRASH, where it is
+                // restorable, and is deleted only after the verified Vault copy exists.
+                if (File(repo.docsDir, id).exists()) {
+                    val trashKey = repo.moveToTrash(id)
+                    OpFaults.at("vault:recover:trashed")
+                    if (trashKey != null) repo.deleteFromTrash(trashKey)
+                }
                 // Legacy copies that an older build left in ordinary Trash must not
                 // stay restorable; deleting one with a checked result is safe here.
                 repo.listTrash().filter { it.originalId == id }.forEach { item ->
                     repo.deleteFromTrash(item.key)
                 }
-                // Only a completed purge clears the durable marker; a partial delete
-                // leaves it for the next open to retry.
-                if (repo.purgeVaultPendingOriginal(id)) clearCompletedAdd(id)
+                clearCompletedAdd(id)
             } catch (_: Exception) {
                 // Keep the local marker so an interrupted purge can be retried.
             }
         }
 
-        // A marker invalidated above is no longer an owner; sweep again so one
-        // startup can finish cleanup after the marker loop.
-        sweepPendingPurges()
-    }
-
-    /**
-     * SEC2 N1/R3: pending plaintext is locally owned. Removing an encrypted
-     * entry or losing the .adding marker must never strand it. A still-live
-     * add owns its folder; a checked failure leaves it for the next start.
-     */
-    private fun sweepPendingPurges() {
-        repo.vaultPendingPurgeIds().forEach { id ->
-            if (File(vaultDir, "$ADDING_PREFIX$id").exists()) return@forEach
-            try {
-                repo.purgeVaultPendingOriginal(id)
-            } catch (_: Exception) {
-                // Keep the plaintext for a checked retry; never claim success.
-            }
-        }
+        // Deliberately no markerless private-folder sweep: a marker that failed validation
+        // leaves its plaintext untouched. A valid marker uses ordinary Trash above, never the
+        // private area.
     }
 
     /** Structural validation is possible while locked; the marker was created after verification. */

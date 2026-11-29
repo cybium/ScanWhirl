@@ -2404,7 +2404,9 @@ class ToolResultActivity : BaseActivity() {
             /** Lane RS: SMALLER / NOT_SMALLER / TARGET_MISSED, persisted for a truthful reopen. */
             outcomeClass: String? = null,
             /** Lane RS: hide "Try Strong" when the strongest preset was already used. */
-            noStrongerPreset: Boolean = false
+            noStrongerPreset: Boolean = false,
+            /** W5b: the producer's own setup intent, kept alive for Adjust on the result. */
+            adjustIntent: Intent? = null
         ): Intent = Intent(context, ToolResultActivity::class.java)
             .putExtra(EXTRA_TOOL_ID, toolId)
             .putStringArrayListExtra(EXTRA_DOC_IDS, ArrayList(docIds))
@@ -2412,6 +2414,8 @@ class ToolResultActivity : BaseActivity() {
             .putExtra(EXTRA_MIME, mime)
             .putExtra(EXTRA_NOTE, note)
             .apply {
+                // W5b r6: the Adjust hook J1's producer must keep (J1's setup intent).
+                if (adjustIntent != null) putExtra("result_adjust", Intent(adjustIntent))
                 if (targetBytes != null && targetBytes > 0L) putExtra(EXTRA_TARGET, targetBytes)
                 if (beforeBytes != null && beforeBytes > 0L) putExtra(EXTRA_BEFORE, beforeBytes)
                 if (sourceKept) putExtra(EXTRA_SOURCE_KEPT, true)
