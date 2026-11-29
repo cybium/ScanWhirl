@@ -130,26 +130,49 @@ def _up():
     _send(dev["path"], 0, 0, 0)
 
 
+def _sdk():
+    try:
+        return int(_sh("shell", "getprop", "ro.build.version.sdk") or 0)
+    except ValueError:
+        return 0
+
+
 def _drag(ctx, sx, sy, tx, ty, hold=0.9, steps=10, on_hold=None, cancel_after=False):
-    """Raw down/hold/move/up; on_hold(frame_bytes) runs after the hold."""
-    width, height, _ = _display()
-    if not _down(sx, sy, width, height):
-        raise AssertionError("no touchscreen device for the J5 drag")
+    """Down, hold, move, up. Uses `input motionevent` on API 30+; raw evdev below.
+
+    The API-24 image cannot hold with `input draganddrop`, so it gets the kernel
+    event sequence; every other leg uses the input command for determinism.
+    """
+    sdk = _sdk()
+    legacy = sdk < 30
+    if not legacy:
+        _sh("shell", "input", "motionevent", "DOWN", int(sx), int(sy))
+    else:
+        width, height, _ = _display()
+        if not _down(sx, sy, width, height):
+            raise AssertionError("no touchscreen device for the J5 drag")
     try:
         time.sleep(hold)
         if on_hold is not None:
             frame = _sh("exec-out", "screencap", "-p", binary=True, timeout=20)
             on_hold(frame)
         for step in range(1, steps + 1):
-            _move(sx + (tx - sx) * step / steps, sy + (ty - sy) * step / steps,
-                  width, height)
-            time.sleep(0.045)
+            x = int(sx + (tx - sx) * step / steps)
+            y = int(sy + (ty - sy) * step / steps)
+            if legacy:
+                width, height, _ = _display()
+                _move(x, y, width, height)
+            else:
+                _sh("shell", "input", "motionevent", "MOVE", x, y)
+            time.sleep(0.06)
         time.sleep(0.35)
     finally:
         if cancel_after:
-            # Back cancels the drag and restores the exact order.
             ctx.back()
-        _up()
+        if legacy:
+            _up()
+        else:
+            _sh("shell", "input", "motionevent", "UP", int(tx), int(ty))
 
 
 def _bounds(node):
