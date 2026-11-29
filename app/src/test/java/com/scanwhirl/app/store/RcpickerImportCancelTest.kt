@@ -134,6 +134,35 @@ class RcpickerImportCancelTest {
     }
 
     @Test
+    fun `cancel after the rename keeps the committed document and reports it`() = runBlocking {
+        val repo = ScanRepository(app)
+        val cancelled = Job()
+        val committed = java.util.concurrent.atomic.AtomicReference<ScanDocument?>(null)
+        ScanRepository.importFault = { stage ->
+            if (stage == ScanRepository.Companion.ImportStage.POST_RENAME) {
+                // The rename has already happened; this is the user's Cancel landing
+                // during the post-commit sync/load.
+                cancelled.cancel()
+            }
+        }
+        async(Dispatchers.IO + cancelled) {
+            repo.importPdfAsScanPlanned(
+                streamUri(StreamingInput(pdfBytes)),
+                "Cancel after rename",
+                onPlan = { ImportDecision.All },
+                onCommitted = { committed.set(it) }
+            )
+        }
+        cancelled.join()
+        val doc = requireNotNull(committed.get()) {
+            "the store must report the committed document after a post-rename cancel"
+        }
+        assertNotNull("the committed document is a real Library row", repo.getDocument(doc.id))
+        assertEquals("exactly one Library row", 1, repo.listDocuments().size)
+        assertTrue("no staging left behind", stagingRoot().listFiles().isNullOrEmpty())
+    }
+
+    @Test
     fun `an uncancelled import still publishes exactly one document`() = runBlocking {
         val repo = ScanRepository(app)
         val doc = repo.importPdfAsScanPlanned(

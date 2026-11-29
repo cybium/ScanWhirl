@@ -1,6 +1,7 @@
 package com.scanwhirl.app.ui.kit
 
 import android.app.Application
+import android.content.DialogInterface
 import android.graphics.Bitmap
 import android.graphics.Color
 import android.graphics.Matrix
@@ -18,6 +19,7 @@ import com.scanwhirl.app.ui.shell.ShellActivity
 import com.scanwhirl.app.util.PdfImport
 import com.scanwhirl.app.util.ResetDialogShadowsRule
 import org.junit.After
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -32,6 +34,7 @@ import org.robolectric.annotation.GraphicsMode
 import org.robolectric.annotation.Implementation
 import org.robolectric.annotation.Implements
 import org.robolectric.shadow.api.Shadow
+import org.robolectric.shadows.ShadowAlertDialog
 import org.robolectric.shadows.ShadowDialog
 import org.robolectric.shadows.ShadowToast
 import java.io.ByteArrayInputStream
@@ -111,6 +114,72 @@ class RcpickerPickerCancelTest {
         } finally {
             RenderGate.release()
             ShadowDialog.getLatestDialog()?.dismiss()
+            shadowOf(Looper.getMainLooper()).idle()
+            controller.pause().stop().destroy()
+        }
+    }
+
+    @Test(timeout = 60_000)
+    fun `cancel after the rename says already added and never claims nothing was added`() {
+        val repo = ScanRepository(app)
+        val uri = Uri.parse("content://rcpicker.picker.test/${System.nanoTime()}.pdf")
+        shadowOf(app.contentResolver).registerInputStreamSupplier(uri) {
+            ByteArrayInputStream(pdfBytes)
+        }
+        var picked: ScanDocument? = null
+        val controller = Robolectric.buildActivity(ShellActivity::class.java).setup()
+        try {
+            val activity = controller.get()
+            val picker = DocumentPicker.show(
+                activity = activity,
+                title = "Choose",
+                docs = emptyList(),
+                onPick = { picked = it }
+            )
+            ScanRepository.importFault = { stage ->
+                if (stage == ScanRepository.Companion.ImportStage.POST_RENAME) {
+                    // The exact progress-Cancel path, landing after the rename won.
+                    assertTrue(
+                        "a real import job was running at POST_RENAME",
+                        picker.cancelImportForTest()
+                    )
+                }
+            }
+            picker.runDeviceImport(uri, "Late cancel", repo)
+
+            val dialog = pollFor("the already-added dialog opens") {
+                ShadowAlertDialog.getLatestAlertDialog()
+            }
+            assertEquals(
+                "the title says the file was already added",
+                activity.getString(R.string.ck_picker_import_late_title),
+                shadowOf(dialog).title?.toString()
+            )
+            assertEquals(
+                "the message never claims nothing was added for a committed import",
+                activity.getString(R.string.ck_picker_import_late_msg),
+                shadowOf(dialog).message?.toString()
+            )
+            assertTrue(
+                "the cancelled toast is not shown after the commit point",
+                ShadowToast.getTextOfLatestToast() !=
+                    activity.getString(R.string.ck_picker_import_cancelled)
+            )
+            val doc = repo.listDocuments(includeVaulted = true).singleOrNull()
+            assertTrue("the committed document is a real Library row", doc != null)
+            dialog.getButton(DialogInterface.BUTTON_POSITIVE).performClick()
+            assertEquals(
+                "Open hands the committed document to the picker",
+                doc?.id,
+                picked?.id
+            )
+            assertTrue(
+                "no staging left behind",
+                File(app.filesDir, "import_staging").listFiles().isNullOrEmpty()
+            )
+        } finally {
+            ShadowDialog.getLatestDialog()?.dismiss()
+            ShadowAlertDialog.getLatestAlertDialog()?.dismiss()
             shadowOf(Looper.getMainLooper()).idle()
             controller.pause().stop().destroy()
         }

@@ -9,4 +9,7 @@
     <string name="ck_picker_import_failed_title">Could not import this file</string>
     <string name="ck_picker_import_failed_msg">The file could not be read. Check the file and try again.</string>
     <string name="ck_picker_import_cancelled">Import cancelled. Nothing was added.</string>
+    <string name="ck_picker_import_late_title">Already added</string>
+    <string name="ck_picker_import_late_msg">Cancel came too late. This file is already in your documents.</string>
+    <string name="ck_picker_import_late_open">Open</string>
 </resources>
