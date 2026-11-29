@@ -201,7 +201,9 @@ class ProScreen(
 
         val trustRow = LinearLayout(context).apply {
             id = R.id.swProTrust
-            orientation = HORIZONTAL
+            // At 200 % three pills cannot share one line on a 320 dp phone; stacking them gives
+            // every promise the full width, so none is ellipsized or broken inside a word.
+            orientation = if (largeFont) VERTICAL else HORIZONTAL
             gravity = Gravity.CENTER
         }
         val pills = listOf(
@@ -213,7 +215,14 @@ class ProScreen(
             trustRow.addView(
                 pill,
                 LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT)
-                    .apply { marginStart = SwStyle.dp(context, 4f); marginEnd = SwStyle.dp(context, 4f) }
+                    .apply {
+                        marginStart = SwStyle.dp(context, 4f)
+                        marginEnd = SwStyle.dp(context, 4f)
+                        if (largeFont) {
+                            topMargin = SwStyle.dp(context, 4f)
+                            bottomMargin = SwStyle.dp(context, 4f)
+                        }
+                    }
             )
         }
         content.addView(

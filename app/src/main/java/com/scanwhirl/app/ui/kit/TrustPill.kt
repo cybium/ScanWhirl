@@ -19,18 +19,15 @@ class TrustPill(context: Context) : AppCompatTextView(context) {
         setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f)
         typeface = SwType.bold(context)
         maxLines = 1
-        // W5a-2 (V072) never splits a word. An ellipsis is not a fix either: the label shrinks
-        // to fit its pill between 9 and 13 sp, so "Private" / "निजी" stays whole at 200 %.
-        ellipsize = null
+        // W5a-2 (V072): never split a word; show an ellipsis if a host still caps the pill.
+        // At 200 % the Pro promise row stacks (ProScreen), so the cap never bites there.
+        ellipsize = android.text.TextUtils.TruncateAt.END
         hyphenationFrequency = android.text.Layout.HYPHENATION_FREQUENCY_NONE
         // The three trust pills share one row; cap the label so 2.0x font
         // cannot make the row wider than the phone.
         val density = resources.displayMetrics.density
         val scaled = resources.displayMetrics.scaledDensity
         setTextSize(TypedValue.COMPLEX_UNIT_PX, minOf(11.5f * scaled, 13f * density))
-        androidx.core.widget.TextViewCompat.setAutoSizeTextTypeUniformWithConfiguration(
-            this, 9, 13, 1, TypedValue.COMPLEX_UNIT_SP
-        )
         setTextColor(SwStyle.color(context, R.color.ok_green))
         background = SwStyle.pill(
             context,

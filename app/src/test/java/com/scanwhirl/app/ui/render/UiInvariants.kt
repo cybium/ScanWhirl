@@ -282,15 +282,15 @@ object UiInvariants {
     private fun clippedText(root: View, tv: TextView, window: Rect): String? {
         val full = rectIn(root, tv)
         var visible = visibleRect(root, tv)
-        if (sameSize(visible, full) && window.contains(visible)) return null
         if (visible.isEmpty) return null // fully outside the viewport is not "clipped"
         // A horizontal scroll strip (the Quick tools row) clips its last label at the right
         // edge on purpose; that is a scroll cue, not a broken line.
-        if (ancestorOf<android.widget.HorizontalScrollView>(tv) != null &&
-            visible.height() + 2 >= full.height()
-        ) {
-            return null
-        }
+        val hScroll = ancestorOf<android.widget.HorizontalScrollView>(tv) != null
+        fun whole(): Boolean =
+            kotlin.math.abs(visible.height() - full.height()) <= 2 &&
+                (hScroll || kotlin.math.abs(visible.width() - full.width()) <= 2) &&
+                window.contains(visible)
+        if (whole()) return null
         val scroll = scrollParentOf(tv)
         val before = scroll?.scrollY
         var moved = 0
@@ -300,11 +300,11 @@ object UiInvariants {
             moved += step
             visible = visibleRect(root, tv)
         }
-        val reachable = moved > 0 && sameSize(visible, full) && window.contains(visible)
+        val reachable = moved > 0 && whole()
         restoreScroll(root, scroll, before)
         if (reachable) return null
         return "is cut by an ancestor or the fold " +
-            "(full=$full visible=$visible, ${scrollInfo(root, tv)})"
+            "(full=$full visible=$visible, hScroll=$hScroll, ${scrollInfo(root, tv)})"
     }
 
     private inline fun <reified T : View> ancestorOf(view: View): T? {
