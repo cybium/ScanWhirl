@@ -196,9 +196,9 @@ jobs:
       - uses: actions/checkout@v4
 
       - name: Clear stale artifact dirs
-        # Only the downloaded artifacts may satisfy the verdict: a committed shards/ tree in the
-        # lane snapshot must not be able to take part.
-        run: rm -rf shards lint-result privacy-result
+        # Only the downloaded artifacts may satisfy the verdict: a committed shards/ or gate-result/
+        # tree in the lane snapshot must not be able to take part.
+        run: rm -rf shards lint-result privacy-result gate-result evidence-problems.txt
 
       - uses: actions/download-artifact@v4
         continue-on-error: true
@@ -218,10 +218,19 @@ jobs:
           name: privacy-result
           path: privacy-result
 
+      - name: Merge render evidence
+        if: always()
+        # Runs BEFORE the verdict and even when a shard is missing, so the W5d/RenderMatrix renders
+        # are in the gate-result artifact on RED runs too. Collisions go to evidence-problems.txt,
+        # which the verdict turns into GATE FAIL.
+        continue-on-error: true
+        run: python3 tools/ci/merge_evidence.py --results-dir shards --dest gate-result --problems evidence-problems.txt
+
       - name: Verdict self-test (control cases)
         run: |
           python3 tools/ci/test_gate_verdict.py
           python3 tools/ci/test_shard_verdict.py
+          python3 tools/ci/test_resolve_retry.py
           python3 tools/ci/test_gate_overlay.py
 
       - name: Summary
@@ -253,23 +262,6 @@ jobs:
           echo "lint outcome: $LINT_OUTCOME / privacy outcome: $PRIVACY_OUTCOME"
           python3 tools/ci/shard_verdict.py || true
 
-      - name: Merge per-shard gate-result evidence
-        if: always()
-        # RenderMatrix / W5d render tests write gate-result/<name>-renders/** at the workspace root of
-        # their shard job. W5d's contract is that those land in the gate-result artifact, so merge
-        # every shard's tree here before uploading.
-        run: |
-          mkdir -p gate-result
-          n=0
-          for d in shards/shard-*/gate-result; do
-            [ -d "$d" ] || continue
-            cp -a "$d/." gate-result/
-            n=$((n + 1))
-            echo "merged $d"
-          done
-          echo "merged gate-result evidence from $n shard(s); files: $(find gate-result -type f | wc -l)"
-          find gate-result -type f | sort | head -n 20
-
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -279,6 +271,7 @@ jobs:
           path: |
             gate-result.txt
             shard-result.txt
+            evidence-problems.txt
             gate-result/**
             app/build/test-results/testDebugUnitTest/*.xml
             app/build/test-results/testDebugUnitTest/**/renders/**

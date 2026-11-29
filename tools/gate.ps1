@@ -74,6 +74,9 @@ if ((-not $Tests -and -not $Apk -and -not $Local) -or $cloudTests) {
         "tools/ci/prefetch_robolectric.sh",
         "tools/ci/make_shard_map.py",
         "tools/ci/test_gate_overlay.py",
+        "tools/ci/merge_evidence.py",
+        "tools/ci/resolve_retry.py",
+        "tools/ci/test_resolve_retry.py",
         # gate.ps1 overlays itself: the snapshot must carry the lead's overlay list, not the lane's
         # old one, so the verdict job's overlay test proves the list that actually produced the tree.
         "tools/gate.ps1"
