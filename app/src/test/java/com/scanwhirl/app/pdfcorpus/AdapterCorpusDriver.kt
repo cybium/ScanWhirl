@@ -1,6 +1,7 @@
 package com.scanwhirl.app.pdfcorpus
 
 import android.content.Context
+import com.scanwhirl.app.pdf.engine.PdfEngineError
 import com.scanwhirl.app.util.pdfengine.DigitalPdfGate
 import com.scanwhirl.app.util.pdfengine.DigitalPdfHandle
 import com.scanwhirl.app.util.pdfengine.InProcessTransport
@@ -39,11 +40,18 @@ class AdapterCorpusDriver(context: Context, workDir: File) : CorpusDriver {
 
     private var handle: DigitalPdfHandle? = null
 
-    override fun openAndText(file: File, password: String?): CorpusDriver.Opened {
+    override fun open(file: File, password: String?): Int {
+        handle?.close()
+        handle = null
         val opened = remote.open(file, password)
         handle = opened
-        val text = remote.extractText(opened, null).joinToString("\n") { it.text }
-        return CorpusDriver.Opened(opened.pageCount, text)
+        return opened.pageCount
+    }
+
+    override fun text(file: File, password: String?): String {
+        val opened = handle
+            ?: throw PdfEngineError.MalformedDocument("corpus: no open handle")
+        return remote.extractText(opened, null).joinToString("\n") { it.text }
     }
 
     override fun cancel() {
