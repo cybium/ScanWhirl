@@ -597,6 +597,15 @@ class DocumentViewerActivity : BaseActivity(), HomeHost {
         }
     }
 
+    /**
+     * #13 (audit): a sheet over a protected/Vault document must never be capturable before
+     * it shows. The activity window is already secured on load; this is the explicit check.
+     */
+    private fun secureBeforePrivateSheet() {
+        val protected = document?.let { it.isLocked || it.isVaulted } == true
+        com.scanwhirl.app.util.SecureView.applyForDocument(this, window, protected)
+    }
+
     private fun action(label: Int, run: () -> Unit): TextView =
         SwStyle.quietAction(this, SwStyle.text(this, SwType.BODY_SP,
             SwStyle.color(this, R.color.text_hologram_hi), bold = true)).apply {
@@ -792,6 +801,7 @@ class DocumentViewerActivity : BaseActivity(), HomeHost {
     /** Destination by document position, not visual row; preview keeps selected order. */
     private fun promptGroupMove() {
         if (selected.isEmpty() || editBusy) return
+        secureBeforePrivateSheet()
         val moving = visiblePages.filter { it.path in selected }
         val before = visiblePages.toList()
         val sheet = SwSheet.builder(this)
@@ -959,12 +969,20 @@ class DocumentViewerActivity : BaseActivity(), HomeHost {
         val state = withContext(Dispatchers.IO) { repo.draftState(id) }
         val doc = state.document
         if (doc == null) {
+            // #7 (audit): a deleted document's draft must not survive the screen.
+            withContext(Dispatchers.IO) { draftStore.discard(id) }
+            PageThumbLoader.clear()
             Toast.makeText(this, R.string.doc_not_found, Toast.LENGTH_SHORT).show()
             finish()
             return false
         }
         document = doc
-        document = doc
+        // #7 (audit): protecting/vaulting a document revokes its drafts and thumbnails.
+        // TODO(safeprim): replace with DerivedData.purge / dropDigitalDerivedCaches when merged.
+        if (doc.isLocked || doc.isVaulted) {
+            withContext(Dispatchers.IO) { draftStore.discard(doc.id) }
+            PageThumbLoader.clear()
+        }
         // SECURITY_AUDIT 2026-11-15: protected/Vault documents never appear in a
         // screenshot or the recents card; ordinary scans follow the user's setting.
         com.scanwhirl.app.util.SecureView.applyForDocument(
@@ -1495,11 +1513,14 @@ class DocumentViewerActivity : BaseActivity(), HomeHost {
             return
         }
         ShareUtils.shareImages(this, files, doc.name)
+        // TODO(sharegate): one-line ExportAuthorization.authorize(this, doc, Action.SHARE)
+        // once the central gate merges; selectionExportSource() is the current fresh check.
         noteImportUsed()
     }
 
     /** ⋯ for selection: Rotate left/right, Duplicate, Move to… (10+), Insert pages here, Extract. */
     private fun showSelectionMore() {
+        secureBeforePrivateSheet()
         data class Action(val icon: Int, val label: Int, val run: () -> Unit)
 
         val actions = mutableListOf(
@@ -2079,6 +2100,8 @@ class DocumentViewerActivity : BaseActivity(), HomeHost {
      */
     private fun extractSelected() {
         selectionExportSource() ?: return
+        // TODO(sharegate): ExportAuthorization.authorize(this, fresh, Action.EXTRACT);
+        // selectionExportSource() re-reads the record right before this call.
         val paths = requireSelection() ?: return
         val id = docId ?: return
         lifecycleScope.launch {
@@ -2818,6 +2841,7 @@ class DocumentViewerActivity : BaseActivity(), HomeHost {
 
     /** Kit name sheet (SwSheet.setInput): one field, prefilled, with Save. */
     private fun promptDraftName(initial: String, onOk: (String) -> Unit) {
+        secureBeforePrivateSheet()
         val sheet = SwSheet.builder(this)
             .setTitle(R.string.draft_save_new)
             .setInput(initial = initial, hint = getString(R.string.review_name_hint))

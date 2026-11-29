@@ -204,6 +204,12 @@ object PageThumbLoader {
         }
     }
 
+    /** Purges every cached thumbnail (privacy transition, Vault move, deletion). */
+    fun clear() {
+        cache.evictAll()
+        failed.evictAll()
+    }
+
     /** Drops cached thumbs for a path (called after rotate/replace so mtime isn't trusted). */
     fun invalidate(file: File) {
         val prefix = "${file.path}|"
