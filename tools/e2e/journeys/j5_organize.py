@@ -255,6 +255,10 @@ def walk(ctx):
             raise AssertionError("J5 drop did not put page %d first with provenance" % source)
         ctx.capture("j5", "j5-after-drop-was-p%d" % source, path + ["Drop page %d first" % source],
                     state="j5-after-drop")
+        # The long-press that lifted the page also selected it. Leave that selection before the
+        # next step so each tap below means what it says (select, not toggle off).
+        if ctx.wait_for(rid="btnSelClose", timeout=3) is not None:
+            ctx.tap(rid="btnSelClose", timeout=4)
         # Let the Undo snackbar expire before the rail evidence.
         ctx.sleep(6.5)
 
