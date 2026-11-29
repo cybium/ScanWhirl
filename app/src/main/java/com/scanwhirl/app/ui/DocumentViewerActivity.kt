@@ -528,6 +528,12 @@ class DocumentViewerActivity : BaseActivity(), HomeHost {
         reflowSelectionHeaderForLargeText()
         // PM-2.2c: the draft bar appears after the first edit; every action is explicit.
         styleDraftBar()
+        binding.selectionActionBar.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
+            applyGridChromeInset()
+        }
+        binding.draftBar.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
+            applyGridChromeInset()
+        }
         binding.btnDraftDiscard.setOnClickListener { discardFlow() }
         binding.btnDraftReplace.setOnClickListener { replaceFlow() }
         binding.btnDraftSave.setOnClickListener { saveDraftFlow() }
@@ -1353,6 +1359,7 @@ class DocumentViewerActivity : BaseActivity(), HomeHost {
         binding.selCount.text = resources.getQuantityString(R.plurals.selected_count, count, count)
         binding.btnSelAll.isEnabled = visiblePages.isNotEmpty() && !editBusy
         binding.btnSelAll.alpha = if (binding.btnSelAll.isEnabled) 1f else 0.45f
+        binding.pageList.post { applyGridChromeInset() }
         binding.btnSelAll.setText(if (count == visiblePages.size && count > 0)
             R.string.j5_deselect_all else R.string.draft_select_all)
         val reason = document?.let(::protectedReason)
@@ -2652,13 +2659,34 @@ class DocumentViewerActivity : BaseActivity(), HomeHost {
         val pagesText = resources.getQuantityString(R.plurals.draft_pages, pages.size, pages.size)
         val changesText = resources.getQuantityString(R.plurals.draft_changes, changes, changes)
         binding.draftHeader.text = getString(R.string.draft_header, pagesText, changesText)
+        binding.pageList.post { applyGridChromeInset() }
+    }
+
+    /**
+     * B3: the grid's scrollable content ends above the selection rail and the Save bar. The
+     * measured chrome height becomes bottom padding, so the last page and its number/check can
+     * always scroll clear of the chrome (and the render scrolls there).
+     */
+    private fun applyGridChromeInset() {
+        if (!::binding.isInitialized) return
+        val rail = if (binding.selectionActionBar.isShown) binding.selectionActionBar.height else 0
+        val save = if (binding.draftBar.isShown) binding.draftBar.height else 0
+        val base = dp(12f)
+        val extra = if (rail + save > 0) rail + save + dp(8f) else 0
+        val bottom = base + extra
+        if (binding.pageList.paddingBottom != bottom) {
+            binding.pageList.setPadding(base, base, base, bottom)
+        }
     }
 
     /** Kit paint for the bar: glass card, cyan Save, quiet Discard/Replace. */
     private fun styleDraftBar() {
         val density = resources.displayMetrics.density
         fun dp(value: Float) = (value * density).toInt()
-        binding.draftBar.background = SwStyle.card(this, 18f)
+        // C1: one bar. The kit's Save copy is the only surface; the draft bar itself is not a
+        // second outlined card around it.
+        binding.draftBar.background = null
+        binding.draftBar.setPadding(0, 0, 0, 0)
         binding.draftHeader.setTextColor(SwStyle.color(this, R.color.text_hologram_hi))
         binding.draftHeader.typeface = Typeface.create("sans-serif", Typeface.BOLD)
 

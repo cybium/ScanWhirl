@@ -880,8 +880,32 @@ class OcrEditorActivity : BaseActivity() {
         binding.btnCopyAll.isEnabled = any && !editing && !locked
         binding.btnCopyAll.alpha = if (binding.btnCopyAll.isEnabled) 1f else 0.45f
         binding.ocrActions.isVisible = any || editing
-        paintPrimarySave(current && !locked)
+        // D-a: exactly one filled primary, and it is the screen's outcome. In read mode the
+        // outcome is Copy all pages; in edit mode it is Save edits. The .txt .Save chip is a
+        // format choice and always secondary.
+        paintReadPrimary(readMode = !editing, enabled = any && !locked)
+        paintPrimarySave(false)
         updateStatusPrimary()
+    }
+
+    private fun paintReadPrimary(readMode: Boolean, enabled: Boolean) {
+        val cyan = com.scanwhirl.app.ui.kit.SwStyle.color(this, R.color.cyan_primary)
+        val face = com.scanwhirl.app.ui.kit.SwStyle.color(this, R.color.glass_surface_raised)
+        val outline = com.scanwhirl.app.ui.kit.SwStyle.color(this, R.color.sw_cyan_hair)
+        val ink = com.scanwhirl.app.ui.kit.SwStyle.color(this, R.color.sw_disc_ink)
+        val regular = com.scanwhirl.app.ui.kit.SwStyle.color(this, R.color.text_hologram_hi)
+        val copy = binding.btnCopyAll
+        val saveEdits = binding.btnSaveEdits
+        copy.backgroundTintList = android.content.res.ColorStateList.valueOf(
+            if (readMode && enabled) cyan else face)
+        copy.setTextColor(if (readMode && enabled) ink else regular)
+        copy.strokeColor = android.content.res.ColorStateList.valueOf(
+            if (readMode && enabled) cyan else outline)
+        saveEdits.backgroundTintList = android.content.res.ColorStateList.valueOf(
+            if (!readMode && enabled) cyan else face)
+        saveEdits.setTextColor(if (!readMode && enabled) ink else regular)
+        saveEdits.strokeColor = android.content.res.ColorStateList.valueOf(
+            if (!readMode && enabled) cyan else outline)
     }
 
     private fun paintPrimarySave(primary: Boolean) {

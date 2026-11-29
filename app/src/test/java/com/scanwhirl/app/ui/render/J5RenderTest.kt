@@ -139,8 +139,40 @@ class J5RenderTest {
             a.clearSelectionForTest()
             a.toggleSelected(0)
             layout(a)
+            // B3: scroll to the last page, as a person does, so the last row sits above the
+            // rail with the measured chrome inset; then assert no card control is under chrome.
+            val selectGrid = a.findViewById<com.scanwhirl.app.ui.pagegrid.PageGridView>(R.id.pageList)
+            selectGrid.scrollToPage((selectGrid.pageCount() - 1).coerceAtLeast(0))
+            layout(a)
             checkSelectionBar(leg, a)
+            checkNothingUnderChrome(leg, a)
             capture(leg, "selection-bar", a)
+        }
+    }
+
+    /** B3: no page card or its number/check sits under the fixed rail or Save bar. */
+    private fun checkNothingUnderChrome(leg: Leg, a: DocumentViewerActivity) {
+        val grid = a.findViewById<com.scanwhirl.app.ui.pagegrid.PageGridView>(R.id.pageList)
+        val chrome = listOf(R.id.selectionActionBar, R.id.draftBar)
+            .mapNotNull { a.findViewById<View>(it) }
+            .filter { it.isShown }
+        for (i in 0 until grid.childCount) {
+            val card = grid.getChildAt(i)
+            if (!card.isShown) continue
+            val cardB = boundsIn(a, card)
+            for (bar in chrome) {
+                val barB = boundsIn(a, bar)
+                check(cardB[3] <= barB[1] || cardB[1] >= barB[3],
+                    "${leg.name}: page card stays clear of ${name(a, bar.id)}")
+            }
+            val number = card.findViewById<TextView>(R.id.pageNum)
+            if (number != null && number.isShown) {
+                val visible = android.graphics.Rect()
+                if (number.getGlobalVisibleRect(visible) && !visible.isEmpty) {
+                    check(visible.height() >= number.height,
+                        "${leg.name}: page number ${number.text} is not cut at the fold")
+                }
+            }
         }
     }
 
@@ -253,6 +285,17 @@ class J5RenderTest {
                         "${leg.name}: every Copy all pages line is visible " +
                             "(${copyLayout.lineCount * lineHeight} of ${visible.height()}px)")
                 }
+                val cyan = com.scanwhirl.app.ui.kit.SwStyle.color(a, R.color.cyan_primary)
+                val filledRead = listOf(R.id.btnCopyAll, R.id.btnSaveEdits, R.id.btnEditText)
+                    .mapNotNull {
+                        a.findViewById<com.google.android.material.button.MaterialButton>(it)
+                    }
+                    .filter { it.isShown && it.backgroundTintList?.defaultColor == cyan }
+                check(filledRead.size == 1 && filledRead[0].id == R.id.btnCopyAll,
+                    "${leg.name}: exactly one filled outcome (Copy all pages), got " +
+                        filledRead.map { name(a, it.id) })
+                val txt = a.findViewById<View>(R.id.btnSave)
+                check(txt != null && txt.isShown, "${leg.name}: the .txt format stays available")
                 walkLabels(a, leg, "ocr-read")
                 capture(leg, "ocr-read", a)
             } else {
