@@ -236,12 +236,13 @@ abstract class ToolsHubB3Base {
             for (job in ToolRegistry.studentJobs()) {
                 assertEquals("student job ${job.name} points at a shipping tool", ToolStatus.READY, ToolRegistry.toolFor(job).status)
             }
-            // The one SOON entry is not a working tool: no tile, no search row, no dead tap.
-            val soon = ToolRegistry.all.first { it.status == ToolStatus.SOON }
-            assertFalse("a Coming-soon tile is never shown", ToolsHubScreen.tiles(body).any { it.tool?.id == soon.id })
+            // LAUNCH DECISION 29 Nov: the held-off batch rename is not a working tool:
+            // no tile, no search row, no dead tap. It lives in dormant, never in `all`.
+            val soon = ToolRegistry.dormant.first { it.status == ToolStatus.SOON }
+            assertFalse("a hidden tool is never a tile", ToolsHubScreen.tiles(body).any { it.tool?.id == soon.id })
             search(activity, app.getString(soon.title))
             assertTrue(
-                "a Coming-soon entry is never a search hit",
+                "a hidden entry is never a search hit",
                 ToolsHubScreen.rows(body).none { it.tool?.id == soon.id }
             )
         }
