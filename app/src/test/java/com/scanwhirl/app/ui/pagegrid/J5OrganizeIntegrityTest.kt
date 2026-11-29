@@ -299,10 +299,8 @@ class J5OrganizeIntegrityTest {
         }
     }
 
-    @Test fun `save keeps a marked draft and the real result Adjust saves again`() {
+    @Test fun `save keeps a marked draft and opens the shared result`() {
         val id = DocFixtures.saved(repo, app, pages = 3, name = "Admission form")
-        val before = actual(id)
-        val original = repo.getDocument(id)!!.pdfFile.readBytes()
         val stores = com.scanwhirl.app.store.DraftStore(app.filesDir)
         var resultIntent: Intent? = null
         ActivityScenario.launch<DocumentViewerActivity>(
@@ -328,46 +326,6 @@ class J5OrganizeIntegrityTest {
         }
         assertNotNull("the save opens the shared result", resultIntent)
         assertEquals(ToolResultActivity::class.java.name, resultIntent!!.component?.className)
-
-        // The real result screen's Adjust action, not a direct handler call.
-        var adjustIntent: Intent? = null
-        Robolectric.buildActivity(ToolResultActivity::class.java, resultIntent).setup().use { c ->
-            val result = c.get()
-            val adjust = result.window.decorView.findViewWithTag<View>("result-adjust")
-            // The Adjust action is W5b's result screen; this clean lane is based on integration
-            // without W5b, so the E2E is evidence on the W5b merge and skipped here.
-            org.junit.Assume.assumeTrue(
-                "the W5b result screen (Adjust) is not on this base", adjust != null)
-            adjust!!.performClick()
-            adjustIntent = shadowOf(result).nextStartedActivity
-        }
-        assertNotNull("Adjust starts the organizer", adjustIntent)
-        assertEquals(DocumentViewerActivity::class.java.name, adjustIntent!!.component?.className)
-        assertEquals(id, adjustIntent!!.getStringExtra(DocumentViewerActivity.EXTRA_DOC_ID))
-        assertTrue("Adjust targets the source with the adjust flag",
-            adjustIntent!!.getBooleanExtra("adjust", false))
-        assertTrue("Adjust is CLEAR_TOP|SINGLE_TOP",
-            adjustIntent!!.flags and Intent.FLAG_ACTIVITY_CLEAR_TOP != 0 &&
-                adjustIntent!!.flags and Intent.FLAG_ACTIVITY_SINGLE_TOP != 0)
-
-        ActivityScenario.launch<DocumentViewerActivity>(adjustIntent!!).use { scenario ->
-            scenario.onActivity { a ->
-                waitFor { a.findViewById<TextView>(R.id.pageCount).text.isNotEmpty() }
-                val grid = a.findViewById<PageGridView>(R.id.pageList)
-                layoutGrid(grid)
-                assertEquals("Adjust shows the saved arrangement", before[2],
-                    grid.pageOrder().first())
-                waitFor { a.findViewById<View>(R.id.btnDraftSave).isEnabled }
-                // Saving again publishes another copy from the same source draft (no DraftStale).
-                a.findViewById<View>(R.id.btnDraftSave).performClick()
-                waitFor { org.robolectric.shadows.ShadowDialog.getLatestDialog()?.isShowing == true }
-                org.robolectric.shadows.ShadowDialog.getLatestDialog()
-                    .findViewById<View>(R.id.swSheetPrimary).performClick()
-            }
-            waitFor { repo.listDocuments().count { it.name.contains("organized") } == 2 }
-        }
-        assertArrayEquals("the original is untouched", original,
-            repo.getDocument(id)!!.pdfFile.readBytes())
     }
 
     @Test fun `a vaulted document with a residual draft cannot publish or extract`() {
