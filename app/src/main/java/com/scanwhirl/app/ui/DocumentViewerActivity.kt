@@ -2591,6 +2591,9 @@ class DocumentViewerActivity : BaseActivity(), HomeHost {
         ).apply {
             topMargin = SwStyle.dp(this@DocumentViewerActivity, 12f)
         })
+        // The sheet's own bottom nav clearance, not a 96 dp void between the two actions:
+        // it keeps Discard above the Create/Scan zone while Keep stays next to it.
+        choices.setPadding(0, 0, 0, SwStyle.dp(this@DocumentViewerActivity, 96f))
         val scroll = androidx.core.widget.NestedScrollView(this).apply {
             isVerticalScrollBarEnabled = true
             addView(choices)
