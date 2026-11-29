@@ -119,6 +119,7 @@ class J1AtomicPublishTest {
         }
         try {
             a.findViewById<View>(R.id.formReadyApply).performClick()
+            async.idle() // Main is the injected test dispatcher; let the launch reach the encoder.
             assertTrue("the encoder never started", entered.await(5, TimeUnit.SECONDS))
             // onDestroy deletes form1_out while the worker is still in the encoder.
             controller.pause().stop().destroy()
