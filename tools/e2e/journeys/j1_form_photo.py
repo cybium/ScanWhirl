@@ -34,6 +34,57 @@ MUST_DIFFER = [
 ]
 
 
+def _bounds(node):
+    import re
+    return [int(v) for v in re.findall(r"-?\d+", node.get("bounds", ""))]
+
+
+def _screen_height(ctx):
+    root = ctx.hierarchy()
+    if root is None:
+        return 0
+    b = _bounds(root)
+    return b[3] if len(b) == 4 else 0
+
+
+def tap_control(ctx, rid, tries=12):
+    """Tap [rid], scrolling it into view first.
+
+    ctx.tap taps the node's on-screen bounds; a control below the fold (the KB info at
+    320 dp/2.0 font, the Range chips after the preview auto-scroll) would otherwise miss.
+    """
+    for i in range(tries):
+        root = ctx.hierarchy()
+        node = ctx.find(root, rid=rid) if root is not None else None
+        if node is not None:
+            b = _bounds(node)
+            screen = _screen_height(ctx)
+            if len(b) == 4 and screen:
+                cy = (b[1] + b[3]) // 2
+                if 40 <= cy <= screen - 40:
+                    return ctx.tap_node(root, node)
+                ctx.scroll_page(up=cy < 0)
+            else:
+                return ctx.tap_node(root, node)
+        else:
+            # Off-screen controls are often absent from the tree: look above first (the rule
+            # chips sit above the preview auto-scroll), then below (the KB row sits lower).
+            ctx.scroll_page(up=i < 2)
+    return False
+
+
+def pick_photo(ctx):
+    """Select one seeded fictional photo, including the API 24 DocumentsUI fallback."""
+    if ctx.select_picker_photos(1) >= 1:
+        return True
+    # API 24 DocumentsUI rows are not marked clickable; TAB focuses a row and ENTER opens it
+    # (confirm_picker falls back to ENTER when the picker has no Add/Done control).
+    if ctx.tab_to_fixture("atlas-photo-1.png", tries=12):
+        ctx.confirm_picker()
+        return True
+    return False
+
+
 def walk(ctx):
     def rules():
         if not ctx.open_tool_tile("form_ready", "Form photo"):
@@ -48,7 +99,7 @@ def walk(ctx):
     ctx.step("j1", "rules", ["Tools", "Form photo"], rules)
 
     def kb_sheet():
-        if not ctx.tap(rid="formReadyKbInfo", timeout=6):
+        if not tap_control(ctx, "formReadyKbInfo"):
             return "KB info control unavailable"
         ctx.sleep(0.5)
         ctx.capture("j1", "kb-info-sheet", ["Tools", "Form photo", "About KB"],
@@ -63,9 +114,8 @@ def walk(ctx):
             return "Choose photo unavailable"
         if ctx.wait_for_picker(timeout=12) is None:
             return "photo picker did not open"
-        count = ctx.select_picker_photos(1)
-        if count < 1:
-            return "no fictional photo selected (%d)" % count
+        if not pick_photo(ctx):
+            return "no fictional photo selected"
         # A single-photo picker returns on tap; a multi-photo picker needs Add/Done.
         arrived = ctx.wait_for_any(
             ({"rid": "formReadyFitPreview"}, {"rid": "formReadyApplyBar"},
@@ -87,7 +137,7 @@ def walk(ctx):
     ctx.step("j1", "fit-preview-bars", ["Tools", "Form photo"], pick)
 
     def range_whole():
-        if not ctx.tap(rid="formReadyModeRange", timeout=8):
+        if not tap_control(ctx, "formReadyModeRange"):
             return "Range mode unavailable"
         if ctx.wait_for(rid="formReadyMinWidth", timeout=6) is None:
             return "Range bounds missing after choosing Range"
@@ -95,7 +145,7 @@ def walk(ctx):
         ctx.capture("j1", "range-whole", ["Tools", "Form photo", "Range"],
                     "Range keeps the whole portrait; the readout is the real output",
                     state="j1-range-whole")
-        if not ctx.tap(rid="formReadyModeExact", timeout=8):
+        if not tap_control(ctx, "formReadyModeExact"):
             return "Exact mode unavailable"
         if ctx.wait_for(rid="formReadyWidth", timeout=6) is None:
             return "Exact dimensions missing after choosing Exact"
@@ -108,7 +158,7 @@ def walk(ctx):
     ctx.step("j1", "range-whole", ["Tools", "Form photo"], range_whole)
 
     def crop():
-        if not ctx.tap(rid="formReadyCropButton", timeout=8):
+        if not tap_control(ctx, "formReadyCropButton"):
             return "Crop to fit unavailable"
         if ctx.wait_for(rid="formReadyCropApply", timeout=8) is None:
             return "the explicit crop step did not expose Apply crop"
@@ -117,7 +167,7 @@ def walk(ctx):
         ctx.capture("j1", "crop-handles", ["Tools", "Form photo", "Crop"],
                     "Explicit crop: handles, a confirmed step and one dismissal",
                     state="j1-crop")
-        if not ctx.tap(rid="formReadyCropCancel", timeout=6):
+        if not tap_control(ctx, "formReadyCropCancel"):
             return "Cancel crop unavailable"
         ctx.sleep(0.4)
         ctx.capture("j1", "crop-cancelled", ["Tools", "Form photo", "Crop cancelled"],
