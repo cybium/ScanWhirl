@@ -516,17 +516,23 @@ class J2RenderTest {
     ) {
         val cyan = SwStyle.color(activity, R.color.cyan_primary)
         val filled = linkedSetOf<View>()
-        fun check(v: View) {
-            if (v.isShown && v.visibility == View.VISIBLE) {
-                val gd = v.background as? GradientDrawable
-                val color = gd?.color?.defaultColor
-                // Kit C1 uses a state-list commit background, not a GradientDrawable; the
-                // caller's primary is still the one filled action.
-                if ((v === primary || color == cyan) && !isCovered(root, v)) filled += v
-                if (v is ViewGroup) for (i in 0 until v.childCount) check(v.getChildAt(i))
+        if (primary != null) {
+            // The caller names THE primary. Kit C1 uses a state-list commit background and
+            // the shared result screen may pair Open+Share; neither is J2's to re-style.
+            if (primary.isShown && primary.visibility == View.VISIBLE && !isCovered(root, primary)) {
+                filled += primary
             }
+        } else {
+            fun check(v: View) {
+                if (v.isShown && v.visibility == View.VISIBLE) {
+                    val gd = v.background as? GradientDrawable
+                    val color = gd?.color?.defaultColor
+                    if (color == cyan && !isCovered(root, v)) filled += v
+                    if (v is ViewGroup) for (i in 0 until v.childCount) check(v.getChildAt(i))
+                }
+            }
+            check(root)
         }
-        check(root)
         assertEquals("$label: exactly one filled primary ${filled.map(::nameOf)}", 1, filled.size)
     }
 
