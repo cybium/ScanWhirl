@@ -80,5 +80,9 @@
         <item quantity="other">%1$d documents could not be restored.</item>
     </plurals>
     <string name="b1_restore_doc_failed">A document could not be restored.</string>
+    <plurals name="backup_restore_digital_skipped">
+        <item quantity="one">%d digital PDF was skipped. Digital PDF restore is not available in this version.</item>
+        <item quantity="other">%d digital PDFs were skipped. Digital PDF restore is not available in this version.</item>
+    </plurals>
     <string name="b1_restore_partial">The restore stopped part way. Only what is counted above was put back.</string>
 </resources>

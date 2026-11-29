@@ -19,8 +19,9 @@ import com.scanwhirl.app.store.vault.VaultStore
 import com.scanwhirl.app.ui.backup.BackupActivity
 import com.scanwhirl.app.ui.vault.VaultActivity
 import org.junit.After
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -35,8 +36,9 @@ import java.io.File
 import java.lang.reflect.Method
 
 /**
- * V2R security rework: move-back must verify the published library document before it deletes the
- * Vault entry, and every failure must be reported exactly as it happened.
+ * V2R security rework: Move back lost the canonical PDF and corrected OCR, so RC 1.3.1 does
+ * not offer it. These controls keep that action unreachable and prove every former entry point
+ * is an absence assertion rather than a deleted test.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35])
@@ -116,16 +118,6 @@ class V2RMoveBackSafetyTest {
         return null
     }
 
-    private fun await(condition: () -> Boolean) {
-        val deadline = System.currentTimeMillis() + 10_000
-        while (System.currentTimeMillis() < deadline) {
-            idle()
-            if (condition()) return
-            Thread.sleep(20)
-        }
-        assertTrue("condition never became true", condition())
-    }
-
     private fun openChoices(): Dialog {
         idle()
         controller!!.get().findViewById<View>(R.id.vaultEntryMore)!!.performClick()
@@ -136,22 +128,16 @@ class V2RMoveBackSafetyTest {
         return ShadowDialog.getShownDialogs().last { it.isShowing }
     }
 
-    private fun moveBack() {
+    /** The removal sheet is the only entry point that used to offer Move back. */
+    private fun assertMoveBackNotOffered(): Dialog {
         val choices = openChoices()
-        findText(choices.findViewById(R.id.swSheetRoot), app.getString(R.string.v2r_vault_move_back))!!
-            .performClick()
-        idle()
-    }
-
-    private fun receiptBody(): String {
-        await {
-            ShadowDialog.getShownDialogs().any { d ->
-                d.isShowing && d.findViewById<TextView>(R.id.swSheetTitle)?.text?.toString() ==
-                    app.getString(R.string.v2r_vault_move_back)
-            }
-        }
-        return ShadowDialog.getShownDialogs().last { it.isShowing }
-            .findViewById<TextView>(R.id.swSheetMessage)?.text?.toString().orEmpty()
+        assertNull("Move back must not be offered while it loses data",
+            findText(choices.findViewById(R.id.swSheetRoot), app.getString(R.string.v2r_vault_move_back)))
+        assertEquals(
+            app.getString(R.string.sheet_cancel),
+            choices.findViewById<TextView>(R.id.swSheetPrimary)?.text?.toString()
+        )
+        return choices
     }
 
     private fun launch() {
@@ -160,47 +146,40 @@ class V2RMoveBackSafetyTest {
     }
 
     @Test(timeout = 30_000)
-    fun `a failed create says the Vault copy is unchanged`() {
+    fun `a failed create never offers move back and keeps the Vault copy`() {
         setStatic("com.scanwhirl.app.ui.vault.VaultActivity", "failCreateForTest",
             IllegalStateException("fictional create failure"))
         launch()
-        moveBack()
-        assertTrue("honest failure: ${receiptBody()}", receiptBody().contains("unchanged"))
+        assertMoveBackNotOffered()
         assertTrue("Vault entry kept", store.listEntries().any { it.name == name })
         assertFalse("no half library doc", ScanWhirlApp.from(app).repository.listDocuments().any { it.name == name })
     }
 
     @Test(timeout = 30_000)
-    fun `a verification failure deletes the created library copy and keeps the Vault`() {
+    fun `a verification failure never offers move back and keeps the Vault copy`() {
         setStatic("com.scanwhirl.app.ui.vault.VaultActivity", "failVerifyForTest", true)
         launch()
-        moveBack()
-        val body = receiptBody()
-        assertTrue("verification failure is named: $body", body.contains("verify"))
+        assertMoveBackNotOffered()
         assertTrue("Vault entry kept", store.listEntries().any { it.name == name })
-        assertFalse("created copy removed", ScanWhirlApp.from(app).repository.listDocuments().any { it.name == name })
+        assertFalse("no created library copy", ScanWhirlApp.from(app).repository.listDocuments().any { it.name == name })
     }
 
     @Test(timeout = 30_000)
-    fun `a failed Vault removal keeps both and never claims the Vault is unchanged`() {
+    fun `a failed Vault removal never offers move back and keeps both copies`() {
         setStatic("com.scanwhirl.app.ui.vault.VaultActivity", "failRemoveForTest",
             IllegalStateException("fictional remove failure"))
         launch()
-        moveBack()
-        val body = receiptBody()
-        assertTrue("remove failure named: $body", body.contains("could not be removed"))
-        assertFalse("never claims the Vault is unchanged", body.contains("unchanged"))
-        assertTrue("library copy kept", ScanWhirlApp.from(app).repository.listDocuments().any { it.name == name })
+        assertMoveBackNotOffered()
+        assertFalse("no library copy is published", ScanWhirlApp.from(app).repository.listDocuments().any { it.name == name })
         assertTrue("Vault entry kept", store.listEntries().any { it.name == name })
     }
 
     @Test(timeout = 30_000)
-    fun `out of memory is an honest failure with the Vault intact`() {
+    fun `out of memory never offers move back and leaves the Vault intact`() {
         setStatic("com.scanwhirl.app.ui.vault.VaultActivity", "failCreateForTest",
             OutOfMemoryError("fictional OOM"))
         launch()
-        moveBack()
-        assertTrue("OOM is reported: ${receiptBody()}", receiptBody().contains("unchanged"))
+        assertMoveBackNotOffered()
         assertTrue("Vault entry kept", store.listEntries().any { it.name == name })
     }
 
@@ -228,7 +207,7 @@ class V2RMoveBackSafetyTest {
     }
 
     @Test
-    fun `move-back refuses every protected PDF state and keeps it intact`() {
+    fun `protected PDF states are never offered a lossy move back`() {
         val repo = ScanWhirlApp.from(app).repository
         val encrypted = "%PDF-1.4\n1 0 obj<<>>endobj\ntrailer\n" +
             "<< /Size 2 /Root 1 0 R /Encrypt 2 0 R >>\n%%EOF\n"
@@ -240,37 +219,33 @@ class V2RMoveBackSafetyTest {
             Triple("locked", encrypted, true),
             Triple("needs repair", plain, true)
         )
-        launch()
-        val method = VaultActivity::class.java.getDeclaredMethod(
-            "moveBackToLibrary", VaultStore.Entry::class.java
-        ).apply { isAccessible = true }
-        cases.forEachIndexed { index, (state, pdf, withLock) ->
-            val name = "Fictional protected $state"
-            val id = DocFixtures.saved(repo, app, pages = 1, name = name)
+        val ids = mutableListOf<Pair<String, String>>()
+        cases.forEach { (state, pdf, withLock) ->
+            val docName = "Fictional protected $state"
+            val id = DocFixtures.saved(repo, app, pages = 1, name = docName)
             val dir = File(repo.docsDir, id)
             File(dir, "scan.pdf").writeText(pdf)
             if (withLock) File(dir, com.scanwhirl.app.util.PdfProtection.LOCK_FILE).writeText("fictional")
             store.addDocument(id)
             assertTrue("the fixture is in the Vault ($state)", store.hasEntry(id))
-
-            val entry = store.listEntries().first { it.name == name }
-            method.invoke(controller!!.get(), entry)
-            val body = receiptBody()
-            assertTrue(
-                "the fixed refusal is shown for $state: $body",
-                body.contains(app.getString(R.string.vault_move_back_password))
-            )
-            assertTrue("the entry survives $state", store.hasEntry(id))
-            assertFalse("no plain PDF is published ($state)", repo.listDocuments().any { it.name == name })
+            ids += id to docName
+        }
+        launch()
+        val choices = assertMoveBackNotOffered()
+        val title = choices.findViewById<TextView>(R.id.swSheetTitle)?.text?.toString()
+        assertTrue("the sheet belongs to a protected entry: $title",
+            ids.any { it.second == title })
+        ids.forEach { (id, docName) ->
+            assertTrue("the entry survives", store.hasEntry(id))
+            assertFalse("no plain PDF is published", repo.listDocuments().any { it.name == docName })
             val opened = store.openDocument(id)
             assertTrue(
-                "the protected state is intact ($state): " +
+                "the protected state is intact: " +
                     com.scanwhirl.app.util.PdfProtection.state(opened.dir),
                 com.scanwhirl.app.util.PdfProtection.state(opened.dir) !=
                     com.scanwhirl.app.util.PdfProtection.State.NONE
             )
             opened.dir.deleteRecursively()
-            if (index < cases.lastIndex) idle()
         }
     }
 
@@ -297,11 +272,13 @@ class V2RMoveBackSafetyTest {
     }
 
     @Test
-    fun `move-back keeps store page order and cleans the decrypted folder`() {
+    fun `the removal sheet has no move-back entry point`() {
         val source = File("src/main/java/com/scanwhirl/app/ui/vault/VaultActivity.kt").readText()
-        val body = source.substringAfter("private fun moveBackToLibrary").substringBefore("// ------------------------------------------------------------------")
-        assertFalse("no arbitrary page-name sorting", body.contains("sortedBy { it.name }"))
-        assertTrue("pages are streamed through the save path", body.contains("saveScan("))
-        assertTrue("the decrypted folder is deleted in finally", body.contains("opened?.dir?.deleteRecursively()"))
+        val body = source.substringAfter("private fun showRemovalChoices")
+            .substringBefore("private fun confirmDelete")
+        assertFalse("the lossy action is not wired", body.contains("moveBackToLibrary"))
+        assertFalse("its label is not shown", body.contains("v2r_vault_move_back"))
+        assertTrue("permanent delete stays a separate named row",
+            body.contains("v2r_vault_delete_forever"))
     }
 }

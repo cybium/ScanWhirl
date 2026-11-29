@@ -32,8 +32,9 @@ internal class DigitalTransaction(private val repo: ScanRepository) {
         }
     }
 
-    /** Re-adopt an authenticated, validated backup authority, even with import disabled. */
+    /** Re-adopt an authenticated, validated backup authority only when digital writes are enabled. */
     fun restore(input: File): ScanDocument {
+        if (!storage.writesEnabled()) throw IOException("Digital restore is not enabled")
         val doc = DigitalStorage.verify(input) ?: throw IOException("Digital backup unavailable")
         val id = input.name
         require(DigitalStorage.safeId(id))
@@ -249,7 +250,7 @@ internal class DigitalTransaction(private val repo: ScanRepository) {
             val prepared = if (File(stage, READY).exists()) verifiedSeal(stage, full = true) else null
             if (prepared != null) {
                 repo.withImportDiscardLock {
-                    if (stage.path !in active) {
+                    if (stage.path !in active && storage.writesEnabled()) {
                         try { publishSealed(stage, prepared); count++ } catch (_: IOException) { /* retain */ }
                     }
                 }

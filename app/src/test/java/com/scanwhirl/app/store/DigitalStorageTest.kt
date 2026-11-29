@@ -214,7 +214,7 @@ class DigitalStorageTest {
         assertArrayEquals(input.readBytes(), repo.getDocument(doc.id)!!.pdfFile.readBytes())
     }
 
-    @Test fun mixedBackupRestoresDigitalAndRasterWithoutFlagOrPreview() {
+    @Test fun mixedBackupRestoresDigitalAndRasterWithoutPreviewWhenEnabled() {
         enable()
         val old = raster()
         val oldHash = snapshot(old)
@@ -228,7 +228,6 @@ class DigitalStorageTest {
             assertEquals(3, backup.header(archive).version)
             repo.docsDir.deleteRecursively()
             repo.digitalStorage.existingRoot(DigitalStorage.LIVE).deleteRecursively()
-            flags.edit().clear().commit()
             val report = backup.restore(archive, password)
             assertEquals(2, report.documents)
             assertEquals(0, report.docsFailed)
@@ -236,6 +235,36 @@ class DigitalStorageTest {
             assertEquals(digital.pageRefs, repo.getDocument(digital.id)!!.pageRefs)
             assertEquals(oldHash, snapshot(File(repo.docsDir, old.name)))
             assertArrayEquals(input.readBytes(), repo.getDocument(digital.id)!!.pdfFile.readBytes())
+        } finally { archive.delete() }
+    }
+
+    @Test fun mixedBackupSkipsDigitalWithFlagsOffAndKeepsExactRasterBytes() {
+        enable()
+        val old = raster()
+        val oldHash = snapshot(old)
+        val doc = publish()
+        val backup = FullBackup(app)
+        val archive = File(app.cacheDir, "flags-off-${UUID.randomUUID()}.swbackup")
+        val password = "fictional password 123"
+        try {
+            assertEquals(2, backup.write(archive, password, FullBackup.Wrap.PASSWORD).documents)
+            assertEquals(3, backup.header(archive).version)
+            val archiveHash = Sha256.of(archive)
+            repo.docsDir.deleteRecursively()
+            repo.digitalStorage.existingRoot(DigitalStorage.LIVE).deleteRecursively()
+            flags.edit().clear().commit()
+
+            val report = backup.restore(archive, password)
+            assertEquals(1, report.documents)
+            assertEquals(0, report.docsFailed)
+            assertTrue(report.warnings.contains(app.resources.getQuantityString(
+                com.scanwhirl.app.R.plurals.backup_restore_digital_skipped, 1, 1
+            )))
+            assertNull(repo.getDocument(doc.id))
+            assertTrue(repo.digitalStorage.liveDirs().isEmpty())
+            assertTrue(repo.digitalStorage.dirs(DigitalStorage.STAGING).isEmpty())
+            assertEquals(oldHash, snapshot(File(repo.docsDir, old.name)))
+            assertEquals(archiveHash, Sha256.of(archive))
         } finally { archive.delete() }
     }
 
@@ -297,7 +326,6 @@ class DigitalStorageTest {
             backup.write(archive, password, FullBackup.Wrap.PASSWORD)
             val archiveHash = Sha256.of(archive)
             repo.digitalStorage.existingRoot(DigitalStorage.LIVE).deleteRecursively()
-            flags.edit().clear().commit()
             OpFaults.hook = { if (it == "digital:restore_member:pages.v1") throw SimulatedProcessDeath(it) }
             try { backup.restore(archive, password); fail("expected interrupted restore") } catch (_: SimulatedProcessDeath) {}
             OpFaults.reset()

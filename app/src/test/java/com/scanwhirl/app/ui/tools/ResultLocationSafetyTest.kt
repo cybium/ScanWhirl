@@ -216,6 +216,37 @@ class ResultLocationSafetyTest {
         } finally { controller.destroy() }
     }
 
+    @Test
+    fun `Open on a Form photo result grants the exact published JPEG`() {
+        // The authority is shared across Robolectric classes; resolve roots for this app sandbox.
+        val cache = androidx.core.content.FileProvider::class.java.getDeclaredField("sCache")
+            .apply { isAccessible = true }
+        (cache.get(null) as MutableMap<*, *>).clear()
+        val fixture = RsFixtures.jpeg("form-open", 413, 531, app)
+        val directory = java.io.File(app.cacheDir, "form1_out/rcfix-open")
+        val file = fixture.copyTo(java.io.File(directory, "passport.jpg"), overwrite = true)
+        val intent = ToolResultActivity.intent(app, "form_ready", files = listOf(file), mime = "image/jpeg")
+        val controller = Robolectric.buildActivity(ToolResultActivity::class.java, intent).setup()
+        try {
+            val activity = controller.get()
+            activity.findViewById<View>(R.id.toolResultMore).performClick()
+            val open = activity.findViewById<View>(R.id.toolResultOpen)
+            assertTrue("More offers Open", open.isShown)
+            open.performClick()
+            val started = requireNotNull(shadowOf(activity).nextStartedActivity)
+            assertEquals(Intent.ACTION_VIEW, started.action)
+            assertEquals("image/jpeg", started.type)
+            val uri = requireNotNull(started.data)
+            assertEquals("content", uri.scheme)
+            assertEquals("${app.packageName}.fileprovider", uri.authority)
+            assertTrue(started.flags and Intent.FLAG_GRANT_READ_URI_PERMISSION != 0)
+            assertArrayEquals(fixture.readBytes(), app.contentResolver.openInputStream(uri)!!.use { it.readBytes() })
+        } finally {
+            controller.destroy()
+            directory.deleteRecursively()
+        }
+    }
+
     @Test(timeout = 30_000)
     fun `Adjust restores the exact input intent instead of using the output`() {
         val original = Intent(app, ToolSetupActivity::class.java)

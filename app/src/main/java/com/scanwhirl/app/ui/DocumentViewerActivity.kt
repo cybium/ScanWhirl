@@ -543,7 +543,7 @@ class DocumentViewerActivity : BaseActivity(), HomeHost {
         lifecycleScope.launch {
             if (discardPublishedOnLoad) {
                 val id = docId
-                if (id != null) withContext(Dispatchers.IO) { draftStore.discardPublished(id) }
+                if (id != null) discardPublishedForLiveDocument(id)
                 discardPublishedOnLoad = false
             }
             if (!reloadDocument()) return@launch
@@ -574,7 +574,7 @@ class DocumentViewerActivity : BaseActivity(), HomeHost {
             docId = incoming
             resetWorkspace()
             if (!adjust) lifecycleScope.launch {
-                withContext(Dispatchers.IO) { draftStore.discardPublished(incoming) }
+                discardPublishedForLiveDocument(incoming)
                 reloadWorkspace()
             } else reloadWorkspace()
             return
@@ -587,9 +587,17 @@ class DocumentViewerActivity : BaseActivity(), HomeHost {
             }
             else -> lifecycleScope.launch {
                 // Any non-Adjust entry drops a published arrangement.
-                withContext(Dispatchers.IO) { docId?.let { draftStore.discardPublished(it) } }
+                docId?.let { discardPublishedForLiveDocument(it) }
                 reloadWorkspace()
             }
+        }
+    }
+
+    private suspend fun discardPublishedForLiveDocument(id: String) = withContext(Dispatchers.IO) {
+        repo.withImportDiscardLock<Unit> {
+            // Non-Adjust entry may clear a saved arrangement, but not if its base is hidden,
+            // in Trash or unreadable. Share the repository's move/restore lock for the check.
+            if (repo.getDocument(id) != null) draftStore.discardPublished(id)
         }
     }
 
@@ -1003,18 +1011,14 @@ class DocumentViewerActivity : BaseActivity(), HomeHost {
     }
 
     /** Re-reads the document from disk and refreshes all UI. Returns false if it vanished. */
-    private suspend fun reloadDocument(): Boolean {
+    internal suspend fun reloadDocument(): Boolean {
         val id = docId ?: return false
         // One pass: the document, its pages and its draft share one manifest read (L5-2).
         val state = withContext(Dispatchers.IO) { repo.draftState(id) }
         val doc = state.document
         if (doc == null) {
-            // #7 (audit): a deleted document's draft must not survive the screen.
-            withContext(Dispatchers.IO) {
-                draftStore.discard(id)
-                DerivedData(this@DocumentViewerActivity).purge(id)
-            }
-            PageThumbLoader.clear()
+            // A failed Library lookup does not authorize deletion: the document may be in Trash
+            // or in the middle of a recoverable move. Leave its draft and saved OCR alone.
             Toast.makeText(this, R.string.doc_not_found, Toast.LENGTH_SHORT).show()
             finish()
             return false

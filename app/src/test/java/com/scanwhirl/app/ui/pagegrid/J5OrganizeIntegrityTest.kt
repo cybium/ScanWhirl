@@ -380,6 +380,34 @@ class J5OrganizeIntegrityTest {
         }
     }
 
+    @Test fun `opening a trashed document does not erase its draft or corrected OCR`() {
+        val id = DocFixtures.saved(repo, app, pages = 2)
+        val geometry = com.scanwhirl.app.model.OcrPage(
+            600, 800, listOf(com.scanwhirl.app.model.OcrLine("corrected words", 10, 20, 300, 60))
+        )
+        repo.ocrStore.putPage(id, "page_000.jpg", "corrected words", geometry)
+        runBlocking { repo.draftMove(id, 0, 1) }
+        // A previously published arrangement is cleared on a live non-Adjust entry, never in Trash.
+        assertTrue(com.scanwhirl.app.store.DraftStore(app.filesDir).markPublished(id))
+        val draft = requireNotNull(runBlocking { repo.draftOf(id) })
+        val key = requireNotNull(repo.moveToTrash(id))
+        assertNull("the viewer cannot load the trashed record as a live document", repo.getDocument(id))
+
+        val controller = Robolectric.buildActivity(
+            DocumentViewerActivity::class.java, DocumentViewerActivity.intent(app, id)
+        ).create()
+        try {
+            val viewer = controller.get()
+            assertFalse(runBlocking { viewer.reloadDocument() })
+            assertTrue("the missing-document route closes the viewer", viewer.isFinishing)
+        } finally { controller.destroy() }
+
+        assertEquals("the same document remains restorable", id, repo.restoreFromTrash(key).id)
+        assertEquals("the published arrangement survives", draft, runBlocking { repo.draftOf(id) })
+        assertEquals("corrected words", repo.ocrDoc(id)["page_000.jpg"])
+        assertEquals(geometry, repo.ocrGeometry(id)["page_000.jpg"])
+    }
+
     @Test fun `protecting and reopening a document keeps corrected OCR text and geometry`() {
         val id = DocFixtures.saved(repo, app, pages = 2)
         // The user's corrections: both the text and the line boxes the editor saved.

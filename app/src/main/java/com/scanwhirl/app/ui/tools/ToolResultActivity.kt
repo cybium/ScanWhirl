@@ -1742,14 +1742,16 @@ class ToolResultActivity : BaseActivity() {
         if (file == null || !file.isFile || file.length() == 0L) {
             return fail(getString(R.string.tools_result_nothing))
         }
-        val uri = FileProvider.getUriForFile(this, "$packageName.fileprovider", file)
-        val view = Intent(Intent.ACTION_VIEW).apply {
-            setDataAndType(uri, mime)
-            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        }
         try {
+            val uri = FileProvider.getUriForFile(this, "$packageName.fileprovider", file)
+            val view = Intent(Intent.ACTION_VIEW).apply {
+                setDataAndType(uri, mime)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
             startActivity(view)
         } catch (_: ActivityNotFoundException) {
+            fail(getString(R.string.tools_result_open_failed))
+        } catch (_: IllegalArgumentException) {
             fail(getString(R.string.tools_result_open_failed))
         }
     }

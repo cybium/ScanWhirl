@@ -18,7 +18,9 @@ import com.scanwhirl.app.store.vault.VaultStore
 import com.scanwhirl.app.ui.vault.VaultActivity
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -116,25 +118,19 @@ class V2RVaultMoveBackTest {
         return null
     }
 
-    private fun await(condition: () -> Boolean) {
-        val deadline = System.currentTimeMillis() + 10_000
-        while (System.currentTimeMillis() < deadline) {
-            idle()
-            if (condition()) return
-            Thread.sleep(20)
-        }
-        assertTrue("condition did not become true", condition())
-    }
-
     @Test(timeout = 30_000)
-    fun `safe move back is primary and permanent delete is a separate named confirm`() {
+    fun `lossy move back is not offered and permanent delete is a separate named confirm`() {
         controller = Robolectric.buildActivity(VaultActivity::class.java).setup()
         idle()
         val choices = openChoices()
+        assertNull("Move back must not be offered while it loses data",
+            findText(choices.findViewById(R.id.swSheetRoot), app.getString(R.string.v2r_vault_move_back)))
         assertEquals(
-            "Move back to Library",
+            app.getString(R.string.sheet_cancel),
             choices.findViewById<TextView>(R.id.swSheetPrimary)?.text?.toString()
         )
+        assertTrue("opening the choices does not remove the Vault entry",
+            store.listEntries().any { it.name == name })
         val delete = choices.findViewById<View>(R.id.v2rVaultDeleteRow)
         assertNotNull("permanent delete is a separate row", delete)
         assertEquals("Delete permanently", (delete as TextView).text.toString())
@@ -150,36 +146,40 @@ class V2RVaultMoveBackTest {
     }
 
     @Test(timeout = 30_000)
-    fun `move back publishes a library document then removes the Vault entry`() {
+    fun `choosing removal neither publishes a library copy nor removes the Vault entry`() {
         controller = Robolectric.buildActivity(VaultActivity::class.java).setup()
         idle()
         val choices = openChoices()
-        findText(choices.findViewById(R.id.swSheetRoot), app.getString(R.string.v2r_vault_move_back))!!
-            .performClick()
+        assertNull("Move back is not offered",
+            findText(choices.findViewById(R.id.swSheetRoot), app.getString(R.string.v2r_vault_move_back)))
+        val safe = requireNotNull(choices.findViewById<TextView>(R.id.swSheetPrimary))
+        assertEquals(app.getString(R.string.sheet_cancel), safe.text.toString())
+        safe.performClick()
         idle()
-        await {
-            ShadowDialog.getShownDialogs().any { d ->
-                d.isShowing && d.findViewById<TextView>(R.id.swSheetTitle)?.text?.toString() ==
-                    app.getString(R.string.v2r_vault_move_back)
-            }
-        }
         val repo = ScanWhirlApp.from(app).repository
-        val library = repo.listDocuments().firstOrNull { it.name == name }
-        assertNotNull("the document is back in the Library", library)
-        assertTrue("the Vault entry is gone", store.listEntries().none { it.name == name })
-        val receipt = ShadowDialog.getShownDialogs().last { it.isShowing }
-            .findViewById<TextView>(R.id.swSheetMessage)?.text?.toString().orEmpty()
-        assertTrue("honest tier note: $receipt", receipt.contains("not carried over"))
+        assertFalse("no library copy is published",
+            repo.listDocuments().any { it.name == name })
+        assertTrue("the Vault entry is untouched", store.listEntries().any { it.name == name })
+        assertFalse("no move-back receipt is shown", ShadowDialog.getShownDialogs().any { d ->
+            d.isShowing && d.findViewById<TextView>(R.id.swSheetTitle)?.text?.toString() ==
+                app.getString(R.string.v2r_vault_move_back)
+        })
     }
 
     @Test(timeout = 30_000)
-    fun `Hindi removal offers the glossary-consistent safe action`() {
+    fun `Hindi removal keeps Cancel safe and does not offer the lossy action`() {
         RuntimeEnvironment.setQualifiers("hi-rIN-w320dp-h640dp-xhdpi")
         controller = Robolectric.buildActivity(VaultActivity::class.java).setup()
         idle()
         val choices = openChoices()
+        assertNull("Move back is also absent in Hindi", findText(choices.findViewById(R.id.swSheetRoot),
+            app.getString(R.string.v2r_vault_move_back)))
+        assertNull(
+            "the former Hindi action is not visible",
+            findText(choices.findViewById(R.id.swSheetRoot), "कागज़ात में वापस रखें")
+        )
         assertEquals(
-            "कागज़ात में वापस रखें",
+            app.getString(R.string.sheet_cancel),
             choices.findViewById<TextView>(R.id.swSheetPrimary)?.text?.toString()
         )
         assertEquals(
