@@ -93,7 +93,7 @@ object UiInvariants {
 
         // (g) contrast from the rendered pixels, before any reveal scroll changes the frame.
         if (options.checkContrast) {
-            for (view in texts + options.primary) {
+            for (view in (texts + options.primary).distinct()) {
                 if (!view.isEnabled || liquidAlpha(view) < 0.99f) {
                     skips += "${idOf(view)}: disabled or muted control (WCAG exempt)"
                     continue
@@ -456,13 +456,17 @@ object UiInvariants {
     /**
      * Measures contrast from the rendered pixels: the ink is the colour the view actually draws
      * ([expectedInk] - its resolved text colour / tint) and the background is sampled from the
-     * pixels AROUND those glyph pixels, per tile. So a label over a photo, a gradient or a busy
-     * pattern is graded where its letters are, never skipped wholesale; a tile with no glyph
-     * pixels is not a background sample. The WORST tile decides.
+     * pixels AROUND those glyph pixels. So a label over a photo, a gradient or a busy pattern is
+     * graded where its letters are, never skipped wholesale; a sample with no glyph pixels is not
+     * a background sample, and the WORST local background decides.
      *
-     * When the render does not contain the resolved ink at all (a shader, or text that is not
-     * drawn), the tile's dominant covered colour is used instead. A view with pixels but no
-     * differing ink is invisible text: ratio 1.0, which fails.
+     * Cost is bounded by construction: the sample grid covers the laid-out text band at most
+     * 96 x 48 cells (never a full-size render pixel by pixel), and the values live in one
+     * IntArray - no boxed per-pixel maps. The render matrix must stay fast.
+     *
+     * When the render does not contain the resolved ink (a shader, or nothing drawn), the
+     * dominant covered colour is used instead. A view with pixels but no differing ink is
+     * invisible text: ratio 1.0, which fails.
      */
     private fun pixelContrast(
         bitmap: Bitmap,
@@ -477,113 +481,105 @@ object UiInvariants {
         if (onScreen.height() * 2 < full.height() || onScreen.width() * 2 < full.width()) {
             return Contrast(null, null, null, "less than half visible; geometry owns it")
         }
-        val left = onScreen.left - origin[0]
-        val top = onScreen.top - origin[1]
-        val area = Rect(left, top, left + onScreen.width(), top + onScreen.height())
+        val area = Rect(
+            onScreen.left - origin[0], onScreen.top - origin[1],
+            onScreen.left - origin[0] + onScreen.width(),
+            onScreen.top - origin[1] + onScreen.height()
+        )
         if (!area.intersect(Rect(0, 0, bitmap.width, bitmap.height))) {
             return Contrast(null, null, null, "outside the render")
         }
         if (area.width() < 3 || area.height() < 3) return Contrast(null, null, null, "too small")
 
+        // The laid-out text band, not the container: the samples land on letters and the grid
+        // stays small even for a full-width label.
+        var top = area.top
+        var bottom = area.bottom
+        if (view is TextView) {
+            val layout = view.layout
+            if (layout != null && layout.lineCount > 0) {
+                val textTop = full.top + view.totalPaddingTop - view.scrollY + layout.getLineTop(0)
+                val textBottom = full.top + view.totalPaddingTop - view.scrollY +
+                    layout.getLineBottom(layout.lineCount - 1)
+                top = maxOf(area.top, textTop)
+                bottom = minOf(area.bottom, textBottom)
+            }
+        }
+        if (bottom - top < 2) {
+            top = area.top
+            bottom = area.bottom
+        }
+
+        val stepY = maxOf(1, (bottom - top) / 48)
+        val stepX = maxOf(1, area.width() / 96)
+        val cols = ((area.width() - 1) / stepX) + 1
+        val rows = ((bottom - top - 1) / stepY) + 1
+        if (cols < 2 || rows < 2) return Contrast(null, null, null, "too small")
+        val grid = IntArray(cols * rows)
+        for (r in 0 until rows) {
+            val y = top + r * stepY
+            for (c in 0 until cols) {
+                grid[r * cols + c] = bitmap.getPixel(area.left + c * stepX, y) or 0xFF000000.toInt()
+            }
+        }
+
         val ink = expectedInk?.takeIf { it ushr 24 != 0 }?.let { it or 0xFF000000.toInt() }
-        val tileW = (area.width() / 3).coerceAtLeast(4)
-        val tileH = (area.height() / 3).coerceAtLeast(4)
-        var worstRatio: Double? = null
-        var worstInk = 0
-        var worstBg = 0
-        var sawInk = false
-        var y = area.top
-        while (y < area.bottom) {
-            var x = area.left
-            while (x < area.right) {
-                val tile = Rect(x, y, minOf(x + tileW, area.right), minOf(y + tileH, area.bottom))
-                val stepX = maxOf(1, tile.width() / 40)
-                val stepY = maxOf(1, tile.height() / 40)
-                val counts = HashMap<Int, Int>()
-                val byColumn = HashMap<Int, HashMap<Int, Int>>()
-                var samples = 0
-                var ty = tile.top
-                while (ty < tile.bottom) {
-                    var tx = tile.left
-                    while (tx < tile.right) {
-                        val c = bitmap.getPixel(tx, ty) or 0xFF000000.toInt()
-                        counts[c] = (counts[c] ?: 0) + 1
-                        byColumn.getOrPut(tx) { HashMap() }[ty] = c
-                        samples++
-                        tx += stepX
-                    }
-                    ty += stepY
-                }
-                if (samples >= 6) {
-                    var tileInk: Int? = null
-                    var tileBg: Int? = null
-                    if (ink != null) {
-                        // The background is voted by the pixels NEXT TO the glyph pixels: the
-                        // colour a reader's eye sees directly behind each stroke.
-                        val votes = HashMap<Int, Int>()
-                        var glyphPixels = 0
-                        for ((px, column) in byColumn) {
-                            for ((py, colour) in column) {
-                                if (colourDistance(colour, ink) >= 24) continue
-                                glyphPixels++
-                                for (dx in intArrayOf(-stepX, stepX)) {
-                                    val n = byColumn[px + dx]?.get(py)
-                                    if (n != null && colourDistance(n, ink) >= 24) {
-                                        votes[n] = (votes[n] ?: 0) + 1
-                                    }
-                                }
-                                val up = column[py - stepY]
-                                val down = column[py + stepY]
-                                if (up != null && colourDistance(up, ink) >= 24) {
-                                    votes[up] = (votes[up] ?: 0) + 1
-                                }
-                                if (down != null && colourDistance(down, ink) >= 24) {
-                                    votes[down] = (votes[down] ?: 0) + 1
-                                }
+        if (ink != null) {
+            // Background votes come only from the cells NEXT TO a glyph cell.
+            val votes = HashMap<Int, Int>()
+            var glyphs = 0
+            for (r in 0 until rows) {
+                for (c in 0 until cols) {
+                    if (colourDistance(grid[r * cols + c], ink) >= 24) continue
+                    glyphs++
+                    for (dr in -1..1) {
+                        for (dc in -1..1) {
+                            if (dr == 0 && dc == 0) continue
+                            val rr = r + dr
+                            val cc = c + dc
+                            if (rr < 0 || rr >= rows || cc < 0 || cc >= cols) continue
+                            val neighbour = grid[rr * cols + cc]
+                            if (colourDistance(neighbour, ink) >= 24) {
+                                votes[neighbour] = (votes[neighbour] ?: 0) + 1
                             }
                         }
-                        if (glyphPixels >= 2) {
-                            tileInk = ink
-                            tileBg = votes.maxByOrNull { it.value }?.key
-                        }
                     }
-                    if (tileInk == null) {
-                        // The resolved ink is absent here (shader, or not drawn): grade the
-                        // dominant covered colour of the tile against its background.
-                        val mode = counts.maxByOrNull { it.value }!!.key
-                        val core = counts.entries
-                            .filter { it.key != mode }
-                            .maxByOrNull { it.value }
-                            ?.takeIf { it.value >= maxOf(3, samples / 25) }
-                            ?.takeIf { ColorUtils.calculateContrast(it.key, mode) >= 2.0 }
-                            ?.key
-                        if (core != null) {
-                            tileInk = core
-                            tileBg = mode
-                        }
-                    }
-                    val drawnInk = tileInk
-                    val bg = tileBg
-                    if (drawnInk == null || bg == null) continue
+                }
+            }
+            if (glyphs >= 2 && votes.isNotEmpty()) {
+                var worstRatio = Double.MAX_VALUE
+                var worstBg = 0
+                for ((bg, count) in votes) {
+                    if (count < 2) continue
                     val ratio = ColorUtils.calculateContrast(
-                        ColorUtils.compositeColors(drawnInk, bg), bg
+                        ColorUtils.compositeColors(ink, bg), bg
                     )
-                    sawInk = true
-                    if (worstRatio == null || ratio < worstRatio!!) {
+                    if (ratio < worstRatio) {
                         worstRatio = ratio
-                        worstInk = drawnInk
                         worstBg = bg
                     }
                 }
-                x += tileW
+                if (worstRatio != Double.MAX_VALUE) {
+                    return Contrast(worstRatio, ink, worstBg, null)
+                }
             }
-            y += tileH
         }
-        if (!sawInk) {
-            val bg = bitmap.getPixel(area.centerX(), area.centerY())
-            return Contrast(1.0, bg, bg, null)
-        }
-        return Contrast(worstRatio, worstInk, worstBg, null)
+
+        // Measured fallback: the dominant covered colour against the dominant background.
+        val counts = HashMap<Int, Int>()
+        for (value in grid) counts[value] = (counts[value] ?: 0) + 1
+        val mode = counts.maxByOrNull { it.value }!!.key
+        val core = counts.entries
+            .filter { it.key != mode }
+            .maxByOrNull { it.value }
+            ?.takeIf { it.value >= maxOf(3, grid.size / 25) }
+            ?.takeIf { ColorUtils.calculateContrast(it.key, mode) >= 2.0 }
+            ?.key
+            ?: return Contrast(1.0, mode, mode, null)
+        return Contrast(
+            ColorUtils.calculateContrast(ColorUtils.compositeColors(core, mode), mode),
+            core, mode, null
+        )
     }
 
     // ---- geometry / discovery --------------------------------------------------------------
