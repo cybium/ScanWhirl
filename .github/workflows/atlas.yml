@@ -1,4 +1,4 @@
-# Cloud screen atlas: one throwaway emulator per leg, four looks, one APK.
+# Cloud screen atlas: one throwaway emulator per leg, five looks, one APK.
 # Nothing here runs on a developer PC (no Gradle, emulator or adb locally):
 # the build job compiles, the matrix legs install and walk, artifacts are uploaded.
 # Fictional documents/photos are generated at run time; no secrets, no app edits.
@@ -11,6 +11,10 @@ on:
     inputs:
       ref:
         description: "Branch, tag or SHA to atlas (empty = the commit that triggered the run)"
+        required: false
+        default: ""
+      journeys:
+        description: "Correction round: comma list of journey plugins (e.g. j5). Empty = full atlas"
         required: false
         default: ""
 
@@ -92,9 +96,27 @@ jobs:
             api: 24
             profile: Nexus 4
             arch: x86
-            setup: "true"
+            # TRUE 320 dp: 640x1136 px at 320 dpi = 320.0 dp wide. The Nexus 4
+            # profile alone is 384 dp (768 px xhdpi), which proves nothing about
+            # 320 dp layouts. atlas.py asserts the measured dp width ±1.
+            setup: "adb shell wm size 640x1136; adb shell wm density 320"
+            teardown: "adb shell wm size reset; adb shell wm density reset"
+            dp_width: "320"
+          # Fifth leg: natural Hindi strings (values-hi) on the API 35 phone.
+          # Per-app locale is the app's own documented switch (AppLanguage reads
+          # AppCompatDelegate.getApplicationLocales); the leg verifies Hindi in the
+          # first dump and fails when it is still English. Not restored: the
+          # emulator is thrown away and the whole leg is supposed to be Hindi.
+          - leg: hindi
+            api: 35
+            profile: pixel_6
+            arch: x86_64
+            setup: "adb shell cmd locale set-app-locales com.scanwhirl.app.test --locales hi-IN"
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    # 45-minute walk deadline + up to 15 minutes of emulator boot + the artifact
+    # tail; 55 could cancel the job before the if: always() upload. Measured
+    # legs are 30-42 minutes total.
+    timeout-minutes: 65
     steps:
       - uses: actions/checkout@v4
         with:
@@ -139,7 +161,13 @@ jobs:
           LEG: ${{ matrix.leg }}
           API_LEVEL: ${{ matrix.api }}
           LEG_SETUP: ${{ matrix.setup }}
-          ATLAS_MAX_MINUTES: "33"
+          LEG_TEARDOWN: ${{ matrix.teardown }}
+          EXPECT_DP_WIDTH: ${{ matrix.dp_width }}
+          ATLAS_JOURNEYS: ${{ inputs.journeys }}
+          # Wall-clock start for push-to-verdict timing (commit time on a push,
+          # repository push time for a manual dispatch).
+          ATLAS_PUSH_AT: ${{ github.event.head_commit.timestamp || github.event.repository.pushed_at }}
+          ATLAS_MAX_MINUTES: "45"
           APK: ${{ github.workspace }}/test-apk/app-debug.apk
           OUT: ${{ github.workspace }}/artifacts/${{ matrix.leg }}
 
