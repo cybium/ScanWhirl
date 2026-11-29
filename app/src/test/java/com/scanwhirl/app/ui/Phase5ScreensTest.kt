@@ -839,9 +839,9 @@ class Phase5ScreensTest {
                         Math.round(64f * activity.resources.displayMetrics.density),
                         btn.minimumHeight)
                 }
-                // Widget.ScanWhirl.Button.DockItem sets 12sp labels.
-                val expected = 12f * activity.resources.displayMetrics.scaledDensity
-                assertEquals("dock button label is 12sp", expected, rotate.textSize, 0.5f)
+                // Widget.ScanWhirl.Button.DockItem / C2 cells set 14sp labels.
+                val expected = 14f * activity.resources.displayMetrics.scaledDensity
+                assertEquals("dock button label is 14sp", expected, rotate.textSize, 0.5f)
             }
         }
     }

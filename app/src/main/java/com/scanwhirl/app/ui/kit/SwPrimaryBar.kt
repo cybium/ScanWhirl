@@ -113,7 +113,6 @@ open class SwPrimaryBar @JvmOverloads constructor(
     ): SwPrimaryBar = apply {
         working = false
         primaryButton.text = text
-        primaryButton.contentDescription = text
         setIcon(iconRes)
         primaryButton.isEnabled = true
         primaryButton.isClickable = true
@@ -133,7 +132,6 @@ open class SwPrimaryBar @JvmOverloads constructor(
     fun setLabel(text: CharSequence): SwPrimaryBar = apply {
         working = false
         primaryButton.text = text
-        primaryButton.contentDescription = text
         primaryButton.isEnabled = true
         primaryButton.isClickable = true
     }
