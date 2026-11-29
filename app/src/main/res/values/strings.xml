@@ -203,7 +203,7 @@
     <string name="import_pdf_desc">From a PDF on this phone</string>
     <string name="import_raster_notice_title">Before you import</string>
     <string name="import_raster_notice">Importing turns pages into images; text won\'t be selectable.</string>
-    <string name="import_raster_notice_continue">Continue</string>
+    <string name="import_raster_notice_continue">Import</string>
     <string name="import_order_note">The photo picker may change page order. Check it in Review before saving.</string>
     <string name="empty_import_button">Import photos or a PDF</string>
     <string name="empty_no_match_hint">Names and text inside your scans were searched.</string>

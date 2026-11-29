@@ -214,8 +214,8 @@ abstract class ToolsHubB3Base {
     @Test
     fun `no tool became unreachable`() {
         val shipping = ToolRegistry.all.filter { it.status == ToolStatus.READY }
-        assertEquals("38 catalogue entries: 37 working tools and one Coming soon", 38, ToolRegistry.all.size)
-        assertEquals("the B3 spec's usual 37 tools all ship", 37, ToolRegistry.shippingCount())
+        assertEquals("34 catalogue entries, all shipping", 34, ToolRegistry.all.size)
+        assertEquals("the merged launch catalogue ships 34 tools", 34, ToolRegistry.shippingCount())
         toolsTab { activity, body ->
             assertEquals(
                 "every working tool still has a tile in the grouped catalogue",
@@ -236,12 +236,13 @@ abstract class ToolsHubB3Base {
             for (job in ToolRegistry.studentJobs()) {
                 assertEquals("student job ${job.name} points at a shipping tool", ToolStatus.READY, ToolRegistry.toolFor(job).status)
             }
-            // The one SOON entry is not a working tool: no tile, no search row, no dead tap.
-            val soon = ToolRegistry.all.first { it.status == ToolStatus.SOON }
-            assertFalse("a Coming-soon tile is never shown", ToolsHubScreen.tiles(body).any { it.tool?.id == soon.id })
+            // LAUNCH DECISION 29 Nov: the held-off batch rename is not a working tool:
+            // no tile, no search row, no dead tap. It lives in dormant, never in `all`.
+            val soon = ToolRegistry.dormant.first { it.status == ToolStatus.SOON }
+            assertFalse("a hidden tool is never a tile", ToolsHubScreen.tiles(body).any { it.tool?.id == soon.id })
             search(activity, app.getString(soon.title))
             assertTrue(
-                "a Coming-soon entry is never a search hit",
+                "a hidden entry is never a search hit",
                 ToolsHubScreen.rows(body).none { it.tool?.id == soon.id }
             )
         }
@@ -347,7 +348,7 @@ class ToolsHubB3Small24Test : ToolsHubB3Base() {
     fun `API 24 small phone keeps a whole label under every tile including Folders and Batch`() {
         toolsTab { activity, body ->
             val tiles = ToolsHubScreen.tiles(body)
-            assertEquals("every working tool still has a tile", 37, tiles.size)
+            assertEquals("every working tool still has a tile", 34, tiles.size)
             for (tile in tiles) {
                 val label = tile.labelView
                 val layout = label.layout

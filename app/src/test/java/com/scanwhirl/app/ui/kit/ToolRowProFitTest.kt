@@ -115,7 +115,7 @@ class ToolRowProFitTest {
     fun `PRO stays on its tool's line at 200 percent`() {
         RuntimeEnvironment.setFontScale(2.0f)
         newActivity()
-        check("split")
+        check("watermark")
         check("to_excel")
     }
 
@@ -124,7 +124,7 @@ class ToolRowProFitTest {
         RuntimeEnvironment.setFontScale(2.0f)
         RuntimeEnvironment.setQualifiers("hi-rIN-w320dp-h640dp-xhdpi")
         newActivity()
-        check("split")
+        check("watermark")
         // The Hindi build still names the marker "Pro" (values-hi badge_pro).
         assertTrue(
             "the Hindi marker keeps its word",

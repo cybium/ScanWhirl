@@ -13,7 +13,9 @@ object ToolFirstScreenCopy {
 
     @StringRes
     fun forTool(toolId: String): Int? = when (toolId) {
-        "split" -> R.string.w5e_purpose_split
+        "split" -> R.string.w5e_purpose_pages_by_range
+        "extract" -> R.string.w5e_purpose_pages_by_range
+        "pages_by_range" -> R.string.w5e_purpose_pages_by_range
         "to_word" -> R.string.w5e_purpose_to_word
         "to_excel" -> R.string.w5e_purpose_to_excel
         "to_powerpoint" -> R.string.w5e_purpose_to_powerpoint

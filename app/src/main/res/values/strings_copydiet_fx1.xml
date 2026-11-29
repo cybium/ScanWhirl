@@ -29,7 +29,7 @@
     <string name="cdf1_setup_word_pictures_note">Page pictures above text</string>
     <string name="cdf1_setup_pptx_note">Picture slides with text in speaker notes</string>
     <string name="cdf1_setup_excel_note">Check table columns before using the file</string>
-    <string name="cdf1_setup_no_text">Reading text first…</string>
+    <string name="cdf1_setup_no_text">Text is read before export.</string>
     <string name="cdf1_setup_metadata_note">New copy without EXIF or thumbnails</string>
     <string name="cdf1_batch_hint">Choose documents and an action</string>
     <string name="cdf1_batch_action_note">One document at a time; other files continue after a failure</string>
