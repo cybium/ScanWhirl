@@ -14,7 +14,7 @@
     <string name="form1_preset_custom">अपना</string>
     <string name="form1_preset_passport">पासपोर्ट फ़ोटो</string>
     <string name="form1_example_label">उदाहरण प्रिसेट</string>
-    <string name="form1_example">%1$d×%2$d पिक्सेल ·&#160;%3$d-%4$d KB ·&#160;JPG</string>
+    <string name="form1_example">%1$d × %2$d पिक्सेल ·&#160;%3$d-%4$d KB ·&#160;JPG</string>
     <string name="form1_example_range">%1$d-%2$d × %3$d-%4$d पिक्सेल ·&#160;%5$d-%6$d KB ·&#160;JPG</string>
     <string name="form1_photo_cm_note">कुछ फ़ॉर्म लगभग 3.5 × 4.5 सेमी की फ़ोटो माँगते हैं।</string>
 
@@ -98,7 +98,7 @@
     <string name="form1_range_positive">पिक्सेल सीमा कम से कम 1 रखें</string>
     <string name="form1_range_reversed">अधिकतम न्यूनतम से कम न हो</string>
     <string name="form1_range_too_big">%1$d px तक लें।</string>
-    <string name="form1_kb_info">KB = 1000 bytes</string>
+    <string name="form1_kb_info">KB = 1000 बाइट्स</string>
     <string name="form1_kb_info_title">यहाँ KB का अर्थ</string>
     <string name="form1_kb_info_body">आकार दशमलव KB में दिखता है (1 KB = 1000 बाइट), जैसे आपके Files ऐप में। फ़ॉर्म की सीमा दोनों तरह से पूरी होती है: अधिकतम N KB का अर्थ है अधिकतम N × 1000 बाइट, और न्यूनतम N KB का अर्थ है कम से कम N × 1024 बाइट।</string>
     <string name="form1_crop_to_fit">फ़िट करने के लिए काटें</string>

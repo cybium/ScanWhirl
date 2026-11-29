@@ -107,7 +107,7 @@ class ToolNamesCouncilParityTest {
         "ocr_copy" to ("Copy text" to "नकल करें"),
         "ocr_save_txt" to ("Save .txt" to ".txt सहेजें"),
         "ocr_w5_retry_txt" to ("Try again" to "फिर कोशिश करें"),
-        "tools_result_done" to ("Done" to "हो गया"),
+        "tools_result_done" to ("Done" to "पूर्ण"),
         // B3 word budget: the example was cut; synonyms are still found by search.
         "tools_search_hint" to ("Search" to "खोजें"),
         "tools_no_match" to ("No tool for “%1\$s”" to "“%1\$s” के लिए कोई काम नहीं"),

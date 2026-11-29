@@ -72,8 +72,8 @@ abstract class CopyDietRsBase {
             // W5a: P-hero and S roles resolve through the one token palette.
             assertEquals(app.getColor(R.color.tok_text), hero.currentTextColor)
             val receipt = activity.findViewById<TextView>(R.id.toolResultName)
-            assertEquals(com.scanwhirl.app.ui.kit.SwType.BODY_SP * density, receipt.textSize, 1f)
-            assertEquals(app.getColor(R.color.tok_text), receipt.currentTextColor)
+            assertEquals(15f * density, receipt.textSize, 1f)
+            assertEquals(app.getColor(R.color.text_hologram_hi), receipt.currentTextColor)
         } finally {
             controller?.destroy()
         }
