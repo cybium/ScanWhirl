@@ -119,7 +119,7 @@ class DigitalVaultTest {
             repeat(pages) { index ->
                 val page = PDPage(PDRectangle.A4)
                 doc.addPage(page)
-                PDPageContentStream(doc, page).use { cs ->
+                PDPageContentStream(doc, page, PDPageContentStream.AppendMode.APPEND, false).use { cs ->
                     cs.beginText()
                     cs.setFont(PDType1Font.HELVETICA_BOLD, 14f)
                     cs.newLineAtOffset(50f, 700f)

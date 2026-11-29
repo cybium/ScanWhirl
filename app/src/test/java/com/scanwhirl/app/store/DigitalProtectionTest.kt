@@ -130,7 +130,7 @@ class DigitalProtectionTest {
             repeat(pages) { index ->
                 val page = PDPage(PDRectangle.A4)
                 doc.addPage(page)
-                PDPageContentStream(doc, page).use { cs ->
+                PDPageContentStream(doc, page, PDPageContentStream.AppendMode.APPEND, false).use { cs ->
                     cs.beginText()
                     cs.setFont(PDType1Font.HELVETICA_BOLD, 14f)
                     cs.newLineAtOffset(50f, 700f)
@@ -542,13 +542,14 @@ class DigitalProtectionTest {
             out.writeByte(0)
         }
         val salt = ByteArray(16) { 3 }
-        val key = com.scanwhirl.app.store.vault.VaultCrypto.deriveKey(secret, salt, 2_000)
+        val iterations = com.scanwhirl.app.store.vault.VaultCrypto.PBKDF2_ITERATIONS
+        val key = com.scanwhirl.app.store.vault.VaultCrypto.deriveKey(secret, salt, iterations)
         try {
             java.io.DataOutputStream(java.io.BufferedOutputStream(target.outputStream())).use { raw ->
                 raw.write("SWFULLB1".toByteArray())
                 raw.writeByte(3)
                 raw.writeByte(1)
-                raw.writeInt(2_000)
+                raw.writeInt(iterations)
                 raw.writeByte(salt.size)
                 raw.write(salt)
                 raw.writeByte(0)
