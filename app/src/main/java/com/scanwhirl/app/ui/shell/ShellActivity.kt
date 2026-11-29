@@ -624,7 +624,9 @@ class ShellActivity : com.scanwhirl.app.ui.BaseActivity(), ToolHost, HomeHost {
             if (largeFont) 1f else 1f))
         // Measured: the disc is 84 dp wide and sits centred in the container; the gap must
         // cover it plus a 4 dp reserve on each side so no glyph reaches the disc at 120/130 %.
-        val discGap = if (largeFont) 0f else 84f + 8f
+        // Measured: 84 dp disc + a 6 dp reserve keeps the Tools/Vault cells at >=48 dp of
+        // visible tap target while no glyph reaches the disc at 120/130 %.
+        val discGap = if (largeFont) 0f else 84f + 6f
         bar.addView(View(this), LinearLayout.LayoutParams(SwStyle.dp(this, discGap), 1))
         bar.addView(vaultItem, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT,
             if (largeFont) 1f else 1f))
