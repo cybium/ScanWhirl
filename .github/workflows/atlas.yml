@@ -79,16 +79,17 @@ jobs:
           path: dist-apk/
           retention-days: 7
 
-      # §7 downgrade evidence: build 1.3.0 in THIS job so it is signed with the
+      # Section 7 downgrade evidence: build 1.3.0 in THIS job so it is signed with the
       # same throwaway debug key as the 1.3.1 APK above (`adb install -r -d`).
-      # There is no 1.3.0 tag in this repository; 42bafb0f is "release: 1.3.0
-      # (versionCode 26112001)". If a v1.3.0/1.3.0 tag appears, it wins.
+      # There is no 1.3.0 tag in this repository; 42bafb0f237f is "release: 1.3.0
+      # (versionCode 26112001)". If a v1.3.0/1.3.0 tag appears, it wins. The full
+      # 40-character SHA is required: GitHub refuses an abbreviated one.
       - name: Build the 1.3.0 test APK with the same debug key
         if: steps.oldapk.outputs.need == 'true'
         run: |
           set -euo pipefail
           REF="$(git tag -l 'v1.3.0' '1.3.0' | head -n1)"
-          [ -n "$REF" ] || REF=42bafb0f
+          [ -n "$REF" ] || REF=42bafb0f237f671370ccf0b65ff4c8d4a4483897
           git fetch --no-tags --depth 1 origin "$REF"
           rm -rf "$RUNNER_TEMP/old-130" && mkdir -p "$RUNNER_TEMP/old-130"
           git archive "$REF" | tar -x -C "$RUNNER_TEMP/old-130"
