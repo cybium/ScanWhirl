@@ -116,7 +116,7 @@ class J5RenderTest {
             shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(8))
             // The snackbar length is time-based; do not start the layout checks (or the
             // "one primary" / "no overlay" evidence) while its bar is still on screen.
-            waitFor("the Page moved snackbar expires") {
+            waitFor {
                 a.findViewById<View>(com.google.android.material.R.id.snackbar_text)?.isShown != true
             }
             layout(a)
