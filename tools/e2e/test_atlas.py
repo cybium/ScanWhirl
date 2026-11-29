@@ -474,6 +474,15 @@ class SearchTypingTest(unittest.TestCase):
         with patch.object(atlas, "adb", return_value="mInputShown=false"):
             self.assertFalse(atlas.ime_shown())
 
+    def test_adbkeyboard_payload_is_exact_base64(self):
+        # Harm prevented: the Hindi IME rewrote aadhaar; the pinned helper must
+        # commit the exact bytes the atlas asks for.
+        self.assertEqual(atlas.adbkeyboard_b64("aadhaar"), "YWFkaGFhcg==")
+        self.assertEqual(atlas.adbkeyboard_b64("to powerpoint"),
+                         "dG8gcG93ZXJwb2ludA==")
+        self.assertEqual(atlas.ADBKEYBOARD_SHA256,
+                         "e698adea5633135a067b038f9a0cf41baa4de09888713a81593fb2b9682cdc59")
+
 
 class ImportFocusTest(unittest.TestCase):
     def test_focused_row_text_includes_child_labels(self):

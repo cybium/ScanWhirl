@@ -13,6 +13,7 @@ Outputs in OUT (default artifacts/<leg>):
 """
 import html
 import hashlib
+import base64
 import importlib.util
 import json
 import os
@@ -22,6 +23,7 @@ import subprocess
 import sys
 import time
 import traceback
+import urllib.request
 import zlib
 import xml.etree.ElementTree as ET
 from pathlib import Path
@@ -1230,6 +1232,75 @@ def type_keys(text):
     time.sleep(0.2)
 
 
+# The Hindi leg's IME transliterates recognised words even through hardware key
+# events ("aadhaar" -> आधार). The pinned ADBKeyBoard test helper commits base64
+# text exactly, with no prediction. Installed ONLY on the throwaway CI emulator,
+# never shipped; licence GPL-2.0 (third-party test helper).
+ADBKEYBOARD_URL = ("https://raw.githubusercontent.com/senzhk/ADBKeyBoard/"
+                   "d7b27288bc8c1c8348a79ea6896bd7352c30a9fc/ADBKeyboard.apk")
+ADBKEYBOARD_SHA256 = "e698adea5633135a067b038f9a0cf41baa4de09888713a81593fb2b9682cdc59"
+ADBKEYBOARD_IME = "com.android.adbkeyboard/.AdbIME"
+ADBKEYBOARD_LICENCE = "GPL-2.0"
+ADBKEYBOARD = {"active": False, "original": "", "sha256": "", "installed": False}
+
+
+def adbkeyboard_b64(text):
+    return base64.b64encode(str(text).encode("utf-8")).decode("ascii")
+
+
+def activate_adb_keyboard():
+    """Install the pinned ADBKeyBoard on this throwaway Hindi emulator.
+
+    If the download, hash or install fails, normal typing stays in place and the
+    leg verdict judges the result; the helper is never trusted without its hash.
+    """
+    path = OUT / "ADBKeyboard.apk"
+    try:
+        urllib.request.urlretrieve(ADBKEYBOARD_URL, path)
+    except Exception as exc:  # noqa: BLE001 - best effort helper
+        print("ADBKeyBoard download failed: %s" % exc, flush=True)
+        return False
+    digest = sha256_file(path)
+    if digest != ADBKEYBOARD_SHA256:
+        print("ADBKeyBoard sha256 mismatch: %s (refusing to install)" % digest,
+              flush=True)
+        return False
+    try:
+        adb("install", "-r", str(path), timeout=180)
+        original = adb("shell", "settings", "get", "secure", "default_input_method")
+        adb("shell", "ime", "enable", ADBKEYBOARD_IME)
+        adb("shell", "ime", "set", ADBKEYBOARD_IME)
+        time.sleep(1.0)
+    except Exception as exc:  # noqa: BLE001
+        print("ADBKeyBoard install failed: %s" % exc, flush=True)
+        return False
+    ADBKEYBOARD.update(active=True, original=original.strip(), sha256=digest,
+                       installed=True)
+    print("ADBKeyBoard active sha256=%s ime=%s licence=%s"
+          % (digest[:12], ADBKEYBOARD_IME, ADBKEYBOARD_LICENCE), flush=True)
+    return True
+
+
+def restore_adb_keyboard():
+    if not ADBKEYBOARD["active"]:
+        return
+    try:
+        if ADBKEYBOARD["original"] and "/" in ADBKEYBOARD["original"]:
+            adb("shell", "ime", "set", ADBKEYBOARD["original"])
+        adb("shell", "ime", "disable", ADBKEYBOARD_IME)
+    except Exception as exc:  # noqa: BLE001
+        print("ADBKeyBoard restore failed: %s" % exc, flush=True)
+    ADBKEYBOARD["active"] = False
+    print("ADBKeyBoard restored the original IME", flush=True)
+
+
+def type_with_adbkeyboard(text):
+    adb("shell", "am", "broadcast", "-a", "ADB_INPUT_B64", "--es", "msg",
+        adbkeyboard_b64(text))
+    invalidate_hierarchy()
+    time.sleep(0.4)
+
+
 def ime_shown():
     try:
         output = adb("shell", "dumpsys", "input_method", timeout=15)
@@ -1830,11 +1901,15 @@ def open_tool_tile(tool_id, title):
         if attempt:
             clear_search_field()
         tap({"rid": "swToolsSearch"}, timeout=4)
-        time.sleep(0.5)
-        # Never type through the soft IME on the Hindi leg: close it first, then
-        # send hardware key events straight to the focused field.
-        close_ime()
-        type_keys(alias)
+        time.sleep(0.4)
+        if ADBKEYBOARD["active"]:
+            # Exact base64 commit through the pinned helper; verify below.
+            type_with_adbkeyboard(alias)
+        else:
+            # Never type through the soft IME on the Hindi leg: close it, then
+            # send hardware key events straight to the focused field.
+            close_ime()
+            type_keys(alias)
         root = hierarchy()
         if not search_query_matches(root, alias):
             continue  # lost/mangled keystroke: clear and retype once
@@ -2594,6 +2669,11 @@ def write_outputs():
         "mode": {"name": MODE, "scope": SCOPE, "journeys": list(JOURNEY_FILTER),
                  "merge_evidence": MODE == "full" and SCOPE == "full"},
         "provenance": build_provenance(),
+        "ime_helper": ({"name": "ADBKeyBoard", "sha256": ADBKEYBOARD["sha256"],
+                        "licence": ADBKEYBOARD_LICENCE,
+                        "installed": ADBKEYBOARD["installed"],
+                        "active_at_end": ADBKEYBOARD["active"]}
+                       if LEG == "hindi" else None),
         "adb_calls": ADB_CALLS,
         "screens": SCREENS, "coverage": COVERAGE, "navigation_errors": ERRORS,
         "hindi_labels": HINDI_NODES, "hindi_ratio": HINDI_RATIO,
@@ -2860,8 +2940,14 @@ def main():
             step("import", "fixture", ["Library", "Create", "Import PDF"], import_fixture)
             walk_library()
             walk_tabs()
-            walk_tools()
-            walk_deep_tools()
+            try:
+                if LEG == "hindi":
+                    activate_adb_keyboard()
+                walk_tools()
+                walk_deep_tools()
+            finally:
+                if LEG == "hindi":
+                    restore_adb_keyboard()
             walk_viewer()
             walk_vault()
             walk_journeys(selected)
@@ -2886,6 +2972,7 @@ def main():
         except Exception:  # noqa: BLE001
             traceback.print_exc()
         run_leg_teardown()
+        restore_adb_keyboard()
         verdict = write_outputs()
     return 0 if verdict["status"] == "PASS" else 2
 
