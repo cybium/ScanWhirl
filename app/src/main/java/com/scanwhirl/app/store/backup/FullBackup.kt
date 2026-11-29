@@ -455,7 +455,9 @@ class FullBackup(
                 // v1/v2 archives must never be interpreted as carrying a new authority.
                 val manifestFile = staging.resolve("manifest.json")
                 val format = runCatching { JSONObject(readBoundedText(manifestFile, MAX_SETTINGS_BYTES)).getInt("format") }.getOrNull()
-                if (header.version != VERSION || format != VERSION || !digitalStage.isDirectory)
+                // A v3 archive may carry only digital Vault entries, so a missing live digital
+                // root is valid; a v1/v2 archive with that root is not.
+                if (header.version != VERSION || format != VERSION || (digitalStage.exists() && !digitalStage.isDirectory))
                     throw VaultAuthException("Invalid digital backup format")
                 val rasterIds = staging.resolve("documents").list().orEmpty().toSet()
                 if (digitalStage.list().orEmpty().any { it in rasterIds })
