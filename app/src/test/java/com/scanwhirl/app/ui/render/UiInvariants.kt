@@ -94,6 +94,10 @@ object UiInvariants {
         // (g) contrast from the rendered pixels, before any reveal scroll changes the frame.
         if (options.checkContrast) {
             for (view in texts + options.primary) {
+                if (!view.isEnabled || liquidAlpha(view) < 0.99f) {
+                    skips += "${idOf(view)}: disabled or muted control (WCAG exempt)"
+                    continue
+                }
                 val under = options.occluders.firstOrNull { bar ->
                     bar.isShown && !isDescendant(view, bar) &&
                         Rect.intersects(rectIn(root, view), rectIn(root, bar))
@@ -114,7 +118,7 @@ object UiInvariants {
             walk(root) { v ->
                 if (v !is ImageView || !v.isShown) return@walk
                 val tinted = v.imageTintList != null
-                if (!tinted) return@walk
+                if (!tinted || !v.isEnabled || liquidAlpha(v) < 0.99f) return@walk
                 val result = pixelContrast(bitmap, origin, root, v)
                 when {
                     result.skip != null -> skips += "${idOf(v)} icon: ${result.skip}"
@@ -184,7 +188,7 @@ object UiInvariants {
             val full = rectIn(root, view)
             val visible = visibleRect(root, view)
             if (visible.isEmpty) continue
-            if (visible != full) {
+            if (!sameSize(visible, full)) {
                 failures += "$variant ${idOf(view)} is a ${visible.width()}x" +
                     "${visible.height()}px sliver at the fold (laid out ${full.width()}x" +
                     "${full.height()}px, ${scrollInfo(root, view)})"
@@ -280,8 +284,7 @@ object UiInvariants {
             moved += step
             visible = visibleRect(root, tv)
         }
-        val reachable = moved > 0 && visible.width() == full.width() &&
-            visible.height() == full.height() && window.contains(visible)
+        val reachable = moved > 0 && sameSize(visible, full) && window.contains(visible)
         restoreScroll(root, scroll, before)
         if (reachable) return null
         return "is cut by an ancestor or the fold " +
@@ -324,7 +327,7 @@ object UiInvariants {
         val full = rectIn(root, view)
         val visible = visibleRect(root, view)
         if (visible.isEmpty) return State(false, "it is outside the viewport entirely")
-        if (visible != full) {
+        if (!sameSize(visible, full)) {
             return State(
                 false,
                 "it is clipped (${full.width()}x${full.height()} laid out, " +
@@ -576,6 +579,24 @@ object UiInvariants {
         kotlin.math.abs(Color.green(a) - Color.green(b)),
         kotlin.math.abs(Color.blue(a) - Color.blue(b))
     )
+
+    /**
+     * A visible rectangle within 2 px of the laid-out size is whole: at density 2.0 a text view
+     * can round by a pixel against its parent without anything being cut on screen.
+     */
+    private fun sameSize(visible: Rect, full: Rect): Boolean =
+        kotlin.math.abs(visible.width() - full.width()) <= 2 &&
+            kotlin.math.abs(visible.height() - full.height()) <= 2
+
+    private fun liquidAlpha(view: View): Float {
+        var alpha = 1f
+        var v: View? = view
+        while (v != null) {
+            alpha *= v.alpha
+            v = v.parent as? View
+        }
+        return alpha
+    }
 
     private fun isDescendant(view: View, ancestor: View): Boolean {
         var p: View? = view

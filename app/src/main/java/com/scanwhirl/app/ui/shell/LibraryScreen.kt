@@ -407,11 +407,15 @@ class LibraryScreen(
             orientation = VERTICAL
             gravity = Gravity.CENTER
             isVisible = false
+            // At 200 % the empty state is taller than a 320 dp phone's viewport and the Scan
+            // button landed on the fold; the illustration and outer paddings give way so the
+            // one primary action is whole at first paint.
+            val large = resources.configuration.fontScale >= 1.6f
             setPadding(
-                SwStyle.dp(context, 24f), SwStyle.dp(context, 14f),
-                SwStyle.dp(context, 24f), SwStyle.dp(context, 10f)
+                SwStyle.dp(context, 24f), SwStyle.dp(context, if (large) 4f else 14f),
+                SwStyle.dp(context, 24f), SwStyle.dp(context, if (large) 4f else 10f)
             )
-            val d = SwStyle.dp(context, 44f)
+            val d = SwStyle.dp(context, if (large) 28f else 44f)
             addView(
                 ImageView(context).apply {
                     setImageResource(R.drawable.ic_sym_document_scanner)
