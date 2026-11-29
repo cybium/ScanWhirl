@@ -19,4 +19,7 @@
     <item name="toolSelect" type="id" />
     <item name="toolDate" type="id" />
     <item name="toolMore" type="id" />
+    <item name="prevPage" type="id" />
+    <item name="nextPage" type="id" />
+    <item name="pageIndicator" type="id" />
 </resources>
