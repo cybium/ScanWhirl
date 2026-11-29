@@ -832,9 +832,9 @@ class PdfBoxEngine @JvmOverloads constructor(
             val access = doc.currentAccessPermission
             lastDecryptAccess = PdfPermissions(
                 owner = access.isOwnerPermission,
-                canExtract = access.isOwnerPermission || access.canExtractContent,
-                canPrint = access.isOwnerPermission || access.canPrint,
-                canModify = access.isOwnerPermission || access.canModify
+                canExtract = access.isOwnerPermission || access.canExtractContent(),
+                canPrint = access.isOwnerPermission || access.canPrint(),
+                canModify = access.isOwnerPermission || access.canModify()
             )
             doc.setAllSecurityToBeRemoved(true)
             val out = temp("standard")
