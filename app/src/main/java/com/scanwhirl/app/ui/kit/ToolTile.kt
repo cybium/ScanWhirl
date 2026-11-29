@@ -283,6 +283,8 @@ class ToolTile(context: Context) : FrameLayout(context) {
             resources.configuration.fontScale < 1.6f
         ) {
             labelView.letterSpacing = -0.02f
+            // Horizontal condensation only; the 12sp accessibility size is unchanged.
+            labelView.textScaleX = 0.94f
         }
         // 1.3.0 look (restored): the glyph plate and the name are centred in the tile's own
         // column, so a row of tiles reads as evenly distributed across the content gutter.
