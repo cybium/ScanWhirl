@@ -304,19 +304,13 @@ class PdfBoxDigitalEngine(
     )
 
     private fun openValidated(screened: ScreenedPdf, password: String?, started: Long): Opened {
-        // The lexical pre-scan is a cheap fast path, not the authority. A repairable
-        // layout it cannot follow is handed to PDFBox's lenient parser; resource
-        // refusals (caps, wall time) are never downgraded.
-        val preScanned = try {
-            gate.scanStructure(screened.file, started)
-            true
-        } catch (e: PdfEngineError.MalformedDocument) {
-            false
-        }
+        // The lexical pre-scan owns caps, loops and structural floods; those refusals are
+        // final. A file it can scan but the strict trailer probe cannot parse is handed
+        // to PDFBox's lenient parser inside this process instead.
+        gate.scanStructure(screened.file, started)
         beforeDelegateOpen?.invoke()
         val handle = try {
-            if (preScanned) delegate.open(screened.file, password)
-            else delegate.openLenient(screened.file, password)
+            delegate.open(screened.file, password)
         } catch (e: PdfEngineError) {
             if (e is PdfEngineError.MalformedDocument || e is PdfEngineError.UnsupportedFeature) {
                 delegate.openLenient(screened.file, password)
