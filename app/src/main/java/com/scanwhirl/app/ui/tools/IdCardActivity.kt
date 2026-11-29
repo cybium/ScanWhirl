@@ -32,6 +32,7 @@ import com.scanwhirl.app.ui.applySystemBarsPadding
 import com.scanwhirl.app.ui.kit.SwSheet
 import com.scanwhirl.app.ui.kit.SwStyle
 import com.scanwhirl.app.util.IdCard
+import com.scanwhirl.app.util.BoundedReads
 import com.scanwhirl.app.util.ImageTools
 import com.scanwhirl.app.util.PaperSize
 import com.scanwhirl.app.util.PhotoAutoCrop
@@ -90,6 +91,10 @@ class IdCardActivity : BaseActivity() {
     private var cropPath: String? = null
     private var frontWrite: Job? = null
     private var backWrite: Job? = null
+
+    /** Which bytes the currently shown preview was decoded from, so a stale decode is dropped. */
+    private var frontPreviewToken: Any? = null
+    private var backPreviewToken: Any? = null
 
     /**
      * True while our own code moves the flow on to the next step (a sheet button, "Front only").
@@ -209,16 +214,41 @@ class IdCardActivity : BaseActivity() {
             showFrontSheet()
         } else {
             // X2: rotation or process death must not re-ask for the sides that are already in.
+            // Audit item 14: the cache copies are user photos, so the paths are restored here
+            // (cheap) and the bytes are read and decoded on IO; the step decision still happens
+            // immediately, from the saved paths, exactly as before.
             restoreCapturedState(savedInstanceState)
-            render()
+            val restoredCrop = cropPath != null && savedInstanceState.getBoolean(KEY_CROP_PENDING, false)
             when {
                 // D5: a rotation while the corner screen was open brings that photo back, and a
                 // rotation while it was still being prepared re-runs the preparation.
-                cropBytes != null -> reopenCropScreen()
-                cropPreparing && cropSourceUri != null ->
+                restoredCrop -> {
+                    progress.isVisible = true
+                    lifecycleScope.launch {
+                        loadRestoredBytes()
+                        progress.isVisible = false
+                        render()
+                        if (cropBytes != null) {
+                            reopenCropScreen()
+                        } else {
+                            cropPath = null
+                            cropBack.isEnabled = false
+                            showCaptureSheet(cropSide)
+                        }
+                    }
+                }
+                cropPreparing && cropSourceUri != null -> {
+                    loadRestoredPreviews()
                     resumeCropPreparation(cropSourceUri!!, cropSide)
-                back != null -> showLayoutSheet()
-                front != null -> showBackSheet()
+                }
+                backPath != null -> {
+                    loadRestoredPreviews()
+                    showLayoutSheet()
+                }
+                frontPath != null -> {
+                    loadRestoredPreviews()
+                    showBackSheet()
+                }
                 else -> showFrontSheet()
             }
         }
@@ -245,9 +275,10 @@ class IdCardActivity : BaseActivity() {
             frontWrite?.join()
             backWrite?.join()
         }
-        if (front != null && frontPath != null) outState.putString(KEY_FRONT_PATH, frontPath)
-        if (back != null && backPath != null) outState.putString(KEY_BACK_PATH, backPath)
-        if (cropBytes != null) {
+        if (frontPath != null) outState.putString(KEY_FRONT_PATH, frontPath)
+        if (backPath != null) outState.putString(KEY_BACK_PATH, backPath)
+        // Audit item 14: the bytes may still be loading on IO, so the path is the durable state.
+        if (cropPath != null) {
             outState.putBoolean(KEY_CROP_PENDING, true)
             cropPath?.let { outState.putString(KEY_CROP_PATH, it) }
             outState.putInt(KEY_CROP_SIDE, cropSide.ordinal)
@@ -281,23 +312,20 @@ class IdCardActivity : BaseActivity() {
         pendingSide = if (state.getInt(KEY_PENDING_SIDE, 0) == Side.BACK.ordinal) Side.BACK else Side.FRONT
         runCatching {
             val dir = capturedStateDir()
-            fun pathFor(key: String, fallback: String): String? =
-                state.getString(key) ?: File(dir, fallback).takeIf { it.isFile }?.absolutePath
-            fun bytesAt(path: String?): ByteArray? = path?.let {
-                File(it).takeIf { f -> f.isFile && f.length() > 0L }?.readBytes()
+            fun pathFor(key: String, fallback: String): String? {
+                val path = state.getString(key)
+                    ?: File(dir, fallback).takeIf { it.isFile }?.absolutePath
+                // A vanished cache copy is "no capture", exactly as the old whole-file read
+                // reported, so the step decision never promises a photo that cannot load.
+                return path?.takeIf { File(it).isFile }
             }
 
-            val fp = pathFor(KEY_FRONT_PATH, FRONT_FILE)
-            front = bytesAt(fp)
-            frontPath = fp
-            val bp = pathFor(KEY_BACK_PATH, BACK_FILE)
-            back = bytesAt(bp)
-            backPath = bp
+            // Paths and cheap state only: no user photo is read on the main thread.
+            frontPath = pathFor(KEY_FRONT_PATH, FRONT_FILE)
+            backPath = pathFor(KEY_BACK_PATH, BACK_FILE)
             if (state.getBoolean(KEY_CROP_PENDING, false)) {
-                val cp = pathFor(KEY_CROP_PATH, CROP_FILE)
-                cropBytes = bytesAt(cp)
-                cropPath = cp
-                if (cropBytes != null) {
+                cropPath = pathFor(KEY_CROP_PATH, CROP_FILE)
+                if (cropPath != null) {
                     cropSide = if (state.getInt(KEY_CROP_SIDE, 0) == Side.BACK.ordinal) Side.BACK else Side.FRONT
                     cropDetected = state.getBoolean(KEY_CROP_DETECTED, true)
                     cropSavedRect = state.getFloatArray(KEY_CROP_RECT)
@@ -311,6 +339,32 @@ class IdCardActivity : BaseActivity() {
                 }
             }
         }
+    }
+
+    /** Reads the restored cache copies on IO, then paints the previews. */
+    private fun loadRestoredPreviews() {
+        if (frontPath == null && backPath == null) {
+            render()
+            return
+        }
+        lifecycleScope.launch {
+            loadRestoredBytes()
+            render()
+        }
+    }
+
+    /** The only path that reads a restored photo is IO; a too-large or gone file is "no photo". */
+    private suspend fun loadRestoredBytes() = withContext(Dispatchers.IO) {
+        front = readRestored(frontPath)
+        back = readRestored(backPath)
+        cropBytes = readRestored(cropPath)
+    }
+
+    private fun readRestored(path: String?): ByteArray? = path?.let {
+        runCatching {
+            File(it).takeIf { f -> f.isFile && f.length() > 0L }
+                ?.let { f -> BoundedReads.readBytes(f, IMAGE_CAP, "id card") }
+        }.getOrNull()
     }
 
     private fun clearCapturedState() {
@@ -470,17 +524,31 @@ class IdCardActivity : BaseActivity() {
         frontPreview.imageTintList = android.content.res.ColorStateList.valueOf(
             SwStyle.color(this, R.color.cyan_primary)
         )
-        front?.let { setPreview(frontPreview, it) }
+        front?.let { setPreview(frontPreview, it, front = true) }
         backPreview.setImageResource(R.drawable.ic_sym_badge)
         backPreview.imageTintList = android.content.res.ColorStateList.valueOf(
             SwStyle.color(this, R.color.cyan_primary)
         )
-        back?.let { setPreview(backPreview, it) }
+        back?.let { setPreview(backPreview, it, front = false) }
     }
 
-    private fun setPreview(view: ImageView, bytes: ByteArray) {
-        runCatching {
-            view.setImageBitmap(ImageTools.decodeSampled(bytes, 400))
+    /**
+     * Audit item 14: a 400 px preview still decodes the whole encoded JPEG. Decode on IO and
+     * only swap the bitmap when the bytes are still the current side's (never a stale image).
+     */
+    private fun setPreview(view: ImageView, bytes: ByteArray, front: Boolean) {
+        if (front) frontPreviewToken = bytes else backPreviewToken = bytes
+        lifecycleScope.launch {
+            val bitmap = withContext(Dispatchers.IO) {
+                runCatching { ImageTools.decodeSampled(bytes, 400) }.getOrNull()
+            }
+            if (bitmap == null) return@launch
+            val current = if (front) frontPreviewToken else backPreviewToken
+            if (current !== bytes || isFinishing || isDestroyed) {
+                bitmap.recycle()
+                return@launch
+            }
+            view.setImageBitmap(bitmap)
             view.imageTintList = null
         }
     }
@@ -1226,6 +1294,9 @@ class IdCardActivity : BaseActivity() {
 
         /** The crop screen never needs more than a phone-width copy of the card. */
         private const val CROP_PREVIEW_DIM = 2400
+
+        /** Audit item 14: a captured side is a camera JPEG, capped exactly like a scanned page. */
+        private val IMAGE_CAP = ImageTools.MAX_PAGE_BYTES.toLong()
 
         fun intent(context: Context): Intent = Intent(context, IdCardActivity::class.java)
     }

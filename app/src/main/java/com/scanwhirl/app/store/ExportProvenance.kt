@@ -2,6 +2,7 @@ package com.scanwhirl.app.store
 
 import android.content.Context
 import android.net.Uri
+import com.scanwhirl.app.util.BoundedReads
 import com.scanwhirl.app.util.DownloadSaver
 import com.scanwhirl.app.util.Durable
 import java.io.File
@@ -36,6 +37,9 @@ internal object ExportProvenance {
     private const val KEY_BYTES = 32
     private const val VERSION = "swexport-v1"
 
+    /** Audit item 14: the key file is 44 base64 characters; a huge one is corruption, not a key. */
+    private const val MAX_KEY_FILE_BYTES = 256L
+
     private val LOCK = Any()
 
     /** Cached key, tied to the file it came from (tests get a fresh app dir). */
@@ -49,7 +53,10 @@ internal object ExportProvenance {
         cached?.let { (path, key) -> if (path == file.path && file.isFile) return key }
         if (file.isFile) {
             val raw = try {
-                android.util.Base64.decode(file.readText().trim(), android.util.Base64.NO_WRAP)
+                android.util.Base64.decode(
+                    BoundedReads.readText(file, MAX_KEY_FILE_BYTES, "export key").trim(),
+                    android.util.Base64.NO_WRAP
+                )
             } catch (_: Exception) {
                 null
             }
