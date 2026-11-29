@@ -116,7 +116,7 @@ abstract class ToolsJobsBase {
             assertEquals(
                 "job names, in reading order",
                 listOf(
-                    "Compress & resize",
+                    "Size",
                     "Combine",
                     "Sign & mark",
                     "Privacy",

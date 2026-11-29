@@ -72,7 +72,7 @@ class ToolNamesCouncilParityTest {
         "tool_to_excel" to ("Excel" to "Excel"),
         "tool_to_text" to ("Save .txt" to ".txt सहेजें"),
         "tool_zip" to ("ZIP" to "ZIP"),
-        "tool_searchable_pdf" to ("Searchable PDF" to "खोजी PDF"),
+        "tool_searchable_pdf" to ("Text PDF" to "पाठ PDF"),
         "tool_searchable_pdf_sub" to ("Searchable PDF" to "खोजने लायक PDF बनाएँ"),
         "tool_draw" to ("Draw" to "लकीरें बनाएँ"),
         "tool_watermark" to ("Watermark" to "छाप लगाएँ"),
@@ -84,7 +84,7 @@ class ToolNamesCouncilParityTest {
         "tool_hindi_text" to ("Hindi" to "हिंदी"),
         // job and group headings - COUNCIL §1 "Headings"
         "tools_group_text" to ("OCR" to "OCR"),
-        "tools_job_smaller" to ("Compress & resize" to "छोटा करें"),
+        "tools_job_smaller" to ("Size" to "आकार"),
         // B3 word budget: one plain word instead of "Combine & organize" (3 → 1).
         "tools_job_organise" to ("Combine" to "जोड़ें"),
         // B3 word budget: one word shorter, same plain meaning.
@@ -109,7 +109,7 @@ class ToolNamesCouncilParityTest {
         "ocr_w5_retry_txt" to ("Try again" to "फिर कोशिश करें"),
         "tools_result_done" to ("Done" to "हो गया"),
         // B3 word budget: the example was cut; synonyms are still found by search.
-        "tools_search_hint" to ("Find a tool" to "काम खोजें"),
+        "tools_search_hint" to ("Search" to "खोजें"),
         "tools_no_match" to ("No tool for “%1\$s”" to "“%1\$s” के लिए कोई काम नहीं"),
         // OCR screen
         "ocr_title" to ("Extract text (OCR)" to "लिखा हुआ निकालें (OCR)"),
@@ -185,9 +185,9 @@ class ToolNamesCouncilRegistryTest {
             "to powerpoint" to "to_powerpoint",
             "powerpoint" to "to_powerpoint",
             "to excel" to "to_excel",
-            "extract pages" to "extract",
+            "extract pages" to "pages_by_range",
             "organize pages" to "organize_pages",
-            "insert pages" to "insert_pages",
+            "insert pages" to "organize_pages",
             "tags" to "folders",
             "batch tools" to "batch_tools",
             "protect pdf" to "protect",

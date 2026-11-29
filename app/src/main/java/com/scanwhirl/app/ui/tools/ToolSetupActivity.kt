@@ -710,7 +710,6 @@ class ToolSetupActivity : BaseActivity() {
         modes.addView(one, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, SwStyle.dp(this, 48f)
         ))
-        optionsHost.addView(modes)
         paintModes()
         optionsHost.addView(field(R.string.tools_setup_ranges_hint, R.id.toolSetupRanges, rangesText) { rangesText = it })
         val preview = SwStyle.text(this, 14f, SwStyle.color(this, R.color.text_hologram_hi)).apply {
@@ -718,6 +717,9 @@ class ToolSetupActivity : BaseActivity() {
             setLineSpacing(0f, 1.2f)
         }
         optionsHost.addView(preview)
+        // The outcome choice sits under the measured preview: the range field keeps its
+        // proven position above the pinned Continue (ToolSetupRangeFieldOverlapTest).
+        optionsHost.addView(modes)
         updateRangePreview(preview)
     }
 

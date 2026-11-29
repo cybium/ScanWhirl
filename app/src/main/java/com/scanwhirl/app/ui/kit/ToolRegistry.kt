@@ -399,6 +399,19 @@ object ToolRegistry {
     fun byId(id: String): SwTool? = byId[id]
 
     /**
+     * The visible tool a stored id means today. Old ids for merged or folded tools map to
+     * the one surviving entry (and a held-off id maps to null), so Recent never shows a
+     * second tile for a duplicate entry and never resurrects a hidden tool.
+     */
+    fun canonicalId(id: String): String? = when (id) {
+        "split", "extract" -> "pages_by_range"
+        "passport" -> "form_ready"
+        "insert_pages" -> "organize_pages"
+        "batch_rename" -> null
+        else -> id.takeIf { candidate -> all.any { it.id == candidate } }
+    }
+
+    /**
      * The Pro tools that are actually on sale: Pro and shipped. A Pro tool that is still
      * [ToolStatus.SOON] is not counted (and must never be sold): "See all N Pro tools" and the
      * hub's PRO tags then agree.

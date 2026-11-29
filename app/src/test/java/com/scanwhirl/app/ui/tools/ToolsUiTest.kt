@@ -117,10 +117,18 @@ class ToolsUiTest {
 
             val started = requireNotNull(shadowOf(app).nextStartedActivity) { "$id launched nothing" }
             when (id) {
-                "passport" -> assertEquals(
-                    "$id must open the passport crop preset",
-                    PassportActivity::class.java.name, started.component?.className
-                )
+                "passport" -> {
+                    // LAUNCH DECISION 29 Nov: Passport is a preset inside Form photo.
+                    assertEquals(
+                        "$id must open Form photo",
+                        com.scanwhirl.app.ui.tools.form.FormReadyActivity::class.java.name,
+                        started.component?.className
+                    )
+                    assertEquals(
+                        "$id must ask for the passport preset",
+                        "passport", started.getStringExtra("EXTRA_PRESET")
+                    )
+                }
                 "id_card" -> assertEquals(
                     "$id must open the ID card capture flow",
                     IdCardActivity::class.java.name, started.component?.className
