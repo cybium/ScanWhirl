@@ -1,0 +1,1 @@
+com.scanwhirl.app.v2c.C2ReviewReceiptsTest,com.scanwhirl.app.ui.ScanReviewFocusArrangeTest,com.scanwhirl.app.ui.ScanReviewRecoveryTest,com.scanwhirl.app.ui.ScanReviewBackTest,com.scanwhirl.app.ui.ScanReviewCategoryTest,com.scanwhirl.app.ui.tools.T1BatchDataSafetyTest
