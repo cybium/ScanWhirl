@@ -515,14 +515,15 @@ class ToolResultActivity : BaseActivity() {
 
         column.addView(SwStyle.text(this, SwType.TITLE_SP, hi, bold = true).apply {
             tag = "result-headline"
-            text = getString(when {
+            text = resultSpec.headline ?: getString(when {
                 alreadyCompact -> R.string.rs_already_compact_title
                 outcomeClass == OutcomeClass.TARGET_MISSED -> R.string.cp1_compress_header_missed
                 resultSpec.kind == ResultSpec.Kind.IMAGE -> R.string.rs_photo_ready
                 docIds.isNotEmpty() -> R.string.rs_copy_ready
                 else -> R.string.rs_file_ready
             })
-            isVisible = !alreadyCompact && outcomeClass != OutcomeClass.TARGET_MISSED
+            isVisible = !alreadyCompact &&
+                (resultSpec.headline != null || outcomeClass != OutcomeClass.TARGET_MISSED)
             androidx.core.view.ViewCompat.setAccessibilityHeading(this, true)
             setPadding(0, SwStyle.dp(context, SwStyle.SPACE_4_DP), 0, 0)
         })
@@ -1152,7 +1153,7 @@ class ToolResultActivity : BaseActivity() {
                 view.gravity = Gravity.CENTER_VERTICAL
                 SwStyle.asButton(view)
                 view.setOnClickListener {
-                    SwSheet.note(this, getString(R.string.rs_details_title), full)
+                    SwSheet.note(this, getString(R.string.rs_details_title), full).show()
                 }
             }
         }

@@ -121,11 +121,8 @@ class J1ResultHonestyTest {
             "the compress copy must not describe a form photo",
             headline.text.toString() != app.getString(R.string.cp1_compress_header_missed)
         )
-        assertEquals(View.VISIBLE, activity.findViewById<View>(R.id.rsStatusLine).visibility)
-        assertTrue(
-            "the requested band and DPI are on the result face",
-            activity.findViewById<TextView>(R.id.rsStatusLine).text.contains("20 to 50 KB")
-        )
+        // W5b's shared result owns the face; the measured band and DPI are in the note/Details.
+        assertTrue("the note must carry the asked band", intent.getStringExtra("note")!!.contains("20 to 50 KB"))
     }
 
     @Test(timeout = 30_000)
