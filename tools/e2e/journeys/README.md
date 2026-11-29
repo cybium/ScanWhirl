@@ -59,8 +59,17 @@ def walk(ctx):
   `report.json`'s `navigation_errors` and recovers the app; `ctx.deadline_reached()`
   is true after `ATLAS_MAX_MINUTES`.
 - Put a screenshot in the report with `ctx.capture(..., state=...)` (or
-  `ctx.capture_tool` for a tool screen). Every capture gets the XML/PNG pair and
-  UI flags; a required state's image must be unique (duplicate frames fail).
+  `ctx.capture_tool(..., state=...)` for a tool screen). Every capture gets the
+  XML/PNG pair and UI flags. Identical frames between required states are only a
+  failure inside a declared `MUST_DIFFER` pair/group; every other identical pair
+  is INFO. Do not declare look-alike picker screens as must-differ.
+- Plugins use `ctx` only; do not `import atlas`. The harness aliases the running
+  module, but helpers called through a second import would not reach the report.
+- Targeted mode runs the core smoke and only the named plugins. If your walker
+  needs the imported fixture, set `NEEDS_FIXTURE = True` at module level and the
+  harness imports it before your walk.
+- If your walker switches the app locale (e.g. J34's Hindi detour), restore it
+  to the leg's locale at the end.
 - Only fictional, self-generated fixtures. No secrets, no app-source or app-data
   injection, and the harness's CI-only guards are not bypassed.
 - Run it only in CI: push to `ci/atlas-<slug>` (GitHub) or `cc/atlas-<slug>`
@@ -80,14 +89,20 @@ def walk(ctx):
 | `ctx.current_window()` | `dumpsys activity` top-activity line |
 | `ctx.back()` / `ctx.sleep(seconds)` | back key / bounded sleep |
 | `ctx.open_tool_tile(tool_id, title)` | search the Tools hub and open the tile (verifies the query and taps the result row) |
-| `ctx.capture_tool(tool_id, title, note=)` | capture a tool screen **with** the positive-open gate; returns `(record, reached)` |
+| `ctx.capture_tool(tool_id, title, note=, state=)` | capture a tool screen **with** the positive-open gate; returns `(record, reached)`; pass `state=` to satisfy a REQUIRED state |
 | `ctx.tool_screen_verdict(tool_id)` | the pure gate verdict for the current screen |
 | `ctx.import_fixture()` | import the generated PDF through DocumentsUI |
 | `ctx.wait_for_picker(timeout=)` | wait for the system document/photo picker |
 | `ctx.tab_to_fixture(name, tries=10)` | bounded TAB until the focused row is the fixture; ENTER only when it is |
 | `ctx.open_create_sheet()` / `ctx.dismiss_sheet()` | the centre Create disc / close a sheet |
 | `ctx.step(area, slug, path, action, required=True)` | run one step with error recovery + deadline |
-| `ctx.capture(area, slug, path, note=, tool_id=, state=)` | screenshot + XML + UI flags, and record a declared state |
+| `ctx.capture(area, slug, path, note=, tool_id=, state=, image_bytes=)` | screenshot + XML + UI flags, and record a declared state; `image_bytes` supplies a plugin-rendered frame |
+| `ctx.type_text(text)` | type ASCII normally; with ADBKeyBoard active (Hindi leg) commit the exact text |
+| `ctx.scroll_page(up=)` / `ctx.scroll_node(node, up=, horizontal=)` | scroll a page / a node |
+| `ctx.find(root, rid=/text=/…)` / `ctx.tap_node(root, node)` | find / tap a node from a hierarchy |
+| `ctx.wait_for_any([{…}, {…}], timeout=)` | first matching node from several matchers |
+| `ctx.select_picker_photos(count=2)` / `ctx.confirm_picker()` | select fictional photos / press Add/Done |
+| `ctx.recover(reason)` | leave a lost screen: Back, then cold relaunch |
 | `ctx.deadline_reached()` | wall-clock walk deadline reached |
 
 `capture_tool` and `capture(..., tool_id=...)` apply the positive tool-open gate:

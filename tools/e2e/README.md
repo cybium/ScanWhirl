@@ -135,7 +135,8 @@ locale, a small leg that is not 320 ±1 dp, a 0-byte/all-black non-secure
 capture, two states declared in the same `MUST_DIFFER` pair/group sharing one
 sha256, or a stale/tampered capture file. There is no "at least N screens" rule.
 Each required state records captured/failed, its positive-open evidence (top
-activity/package/anchors), the PNG and its sha256.
+activity/package/anchors), the PNG and its sha256 (and the XML plus its sha256;
+the width state is an environment check with no capture).
 
 Identical image hashes are only a failure inside a declared `MUST_DIFFER` pair or
 group (e.g. a reorder grid vs its after-drop screen, or a tool's setup vs its
@@ -170,7 +171,11 @@ invalidates it. `report.json`'s `adb_calls` records the leg's adb call count.
 A tool tile counts as reached only when its own screen is the top activity/root
 (the expected activity/picker per tool is in `atlas.py`), so a GMS module error,
 another tool's activity or the search results fail the capture; `37/37` in
-`report.json` means 37 real tool screens. Read `report.json`'s `verdict` (the
+`report.json` means every tool tile reached a screen its contract accepts. Note
+that several picker-first tools share the app's one document picker, so a shared
+picker frame proves "a picker for a picker-first tool opened", not which tile was
+tapped; the Scan tile's fallback is the app's own sheet/review. Read
+`report.json`'s `verdict` (the
 green check now means the same thing: the required manifest passed). The Hindi
 leg is red when the first dump is not Hindi.
 

@@ -706,6 +706,87 @@ class ScanFallbackCleanupTest(unittest.TestCase):
         self.assertEqual(tap.call_args.args[1].get("text"), "Discard")
 
 
+class JourneyContextExampleTest(unittest.TestCase):
+    """Example plugin: every ctx helper, driven against a fake device."""
+
+    def setUp(self):
+        self.ctx = atlas.JourneyContext("example")
+        self.root = ET.fromstring('<hierarchy><node text="Library"/></hierarchy>')
+        self.node = self.root.find("node")
+        self.window = ("topResumedActivity=ActivityRecord{x u0 com.scanwhirl.app.test/"
+                       "com.scanwhirl.app.ui.shell.ShellActivityCyan t1}")
+
+    def test_helpers_delegate_to_the_harness(self):
+        with patch.object(atlas, "tap", return_value=True) as tap, \
+             patch.object(atlas, "wait_for", return_value=self.node) as wait, \
+             patch.object(atlas, "wait_activity", return_value=True) as activity, \
+             patch.object(atlas, "launch", return_value=True) as launch, \
+             patch.object(atlas, "back") as back, \
+             patch.object(atlas, "hierarchy", return_value=self.root), \
+             patch.object(atlas, "find", return_value=self.node) as find, \
+             patch.object(atlas, "tap_node", return_value=True) as tap_node, \
+             patch.object(atlas, "wait_for_any", return_value=self.node) as any_, \
+             patch.object(atlas, "scroll_page", return_value=True) as scroll, \
+             patch.object(atlas, "select_picker_photos", return_value=1) as photos, \
+             patch.object(atlas, "confirm_picker", return_value=True) as confirm, \
+             patch.object(atlas, "recover", return_value=True) as recover, \
+             patch.object(atlas, "capture", return_value={"capture_status": "ok"}) as capture:
+            self.assertTrue(self.ctx.tap(rid="swNavTools", timeout=3))
+            self.assertIs(self.ctx.wait_for(rid="swNavTools"), self.node)
+            self.assertTrue(self.ctx.wait_activity("ShellActivityCyan"))
+            self.assertTrue(self.ctx.launch())
+            self.ctx.back()
+            self.assertIs(self.ctx.hierarchy(), self.root)
+            self.assertIs(self.ctx.find(self.root, rid="swNavTools"), self.node)
+            self.assertTrue(self.ctx.tap_node(self.root, self.node))
+            self.assertIs(self.ctx.wait_for_any([{"rid": "x"}]), self.node)
+            self.assertTrue(self.ctx.scroll_page())
+            self.assertEqual(self.ctx.select_picker_photos(1), 1)
+            self.assertTrue(self.ctx.confirm_picker())
+            self.assertTrue(self.ctx.recover("lost"))
+            self.ctx.capture("journeys", "x", ["Library"])
+            self.ctx.capture("journeys", "y", ["Library"], image_bytes=b"\x89PNG")
+            self.assertEqual(capture.call_count, 2)
+            self.assertEqual(capture.call_args.kwargs["image_bytes"], b"\x89PNG")
+        tap.assert_called_once_with({"rid": "swNavTools"}, 3)
+        activity.assert_called_once_with("ShellActivityCyan", 10.0)
+        find.assert_called_once()
+        tap_node.assert_called_once()
+        any_.assert_called_once()
+        scroll.assert_called_once()
+        photos.assert_called_once_with(1)
+        confirm.assert_called_once()
+        recover.assert_called_once_with("lost")
+        wait.assert_called_once()
+        launch.assert_called_once()
+        back.assert_called_once()
+
+    def test_example_capture_tool_can_record_a_required_state(self):
+        record = {"capture_status": "ok"}
+        with patch.object(atlas, "capture", return_value=record) as capture:
+            got, reached = self.ctx.capture_tool("sign", "Sign", state="j1-sign")
+        self.assertIs(got, record)
+        self.assertTrue(reached)
+        self.assertEqual(capture.call_args.kwargs["state"], "j1-sign")
+        self.assertEqual(capture.call_args.kwargs["tool_id"], "sign")
+
+    def test_example_type_text_uses_adbkeyboard_when_active(self):
+        with patch.object(atlas, "type_text") as ascii_, \
+             patch.object(atlas, "type_with_adbkeyboard") as helper:
+            atlas.ADBKEYBOARD["active"] = False
+            self.ctx.type_text("j2 500")
+            ascii_.assert_called_once_with("j2 500")
+            atlas.ADBKEYBOARD["active"] = True
+            self.ctx.type_text("aadhaar")
+            helper.assert_called_once_with("aadhaar")
+        atlas.ADBKEYBOARD["active"] = False
+
+    def test_example_tab_to_fixture_passes_name_and_tries(self):
+        with patch.object(atlas, "tab_to_fixture", return_value=True) as tab:
+            self.assertTrue(self.ctx.tab_to_fixture("atlas-qa-fixture.pdf", 7))
+        tab.assert_called_once_with(7, "atlas-qa-fixture.pdf")
+
+
 class ScreenshotTest(unittest.TestCase):
     def test_black_frame_is_measurable(self):
         width, height = 32, 32

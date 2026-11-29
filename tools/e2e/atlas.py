@@ -147,6 +147,8 @@ TOOL_SCREENS = {
     # its module, the app's own "Scanner not available" sheet is the honest
     # fallback screen (recorded as a fallback, never as the camera).
     "scan": {"system": ("com.google.android.gms",),
+             "system_activity_hints": ("documentscanner", "documentscan",
+                                       "docscan", "mlkit", "scanner"),
              "activities": ("ScanReviewActivity",), "fallback_sheet": True},
     "id_card": {"activities": ("IdCardActivity",)},
     "import_pdf": {"system_picker": True},
@@ -593,6 +595,11 @@ def tool_screen_verdict(tool_id, window, root):
                 "gms-module",
                 "Play services module download failed (%s); the tool screen never opened"
                 % (activity or package))
+        hints = contract.get("system_activity_hints")
+        if hints and not any(hint in activity.lower() for hint in hints):
+            return _tool_failure(
+                "system-screen",
+                "GMS screen %s is not the known document scanner" % (activity or package))
         return {"screen": "system screen", "failure": None}
     # Only now the negatives: search results, another activity, a system page.
     if tool_search_focused(root):
@@ -677,12 +684,15 @@ def parse_timestamp(text):
 
 def declare_state(name, optional=False, legs=None, modes=("full",), activity=None,
                   root=None, text=None, package=None, tool=None,
-                  system_picker=False, fallback_sheet=False):
+                  system_picker=False, fallback_sheet=False, hindi=False,
+                  system_activity_hints=None):
     """Register one expected screen/state. Returns the declaration."""
     entry = {"name": name, "legs": tuple(legs) if legs else None,
              "modes": tuple(modes), "activity": activity, "root": root,
              "text": text, "package": package, "tool": tool,
-             "system_picker": system_picker, "fallback_sheet": fallback_sheet}
+             "system_picker": system_picker, "fallback_sheet": fallback_sheet,
+             "hindi": hindi,
+             "system_activity_hints": tuple(system_activity_hints or ())}
     (OPTIONAL_STATES if optional else REQUIRED_STATES)[name] = entry
     return entry
 
@@ -699,6 +709,10 @@ def state_matches(decl, window, root):
         verdict = tool_screen_verdict(decl["tool"], window, root)
         if verdict["failure"] is not None:
             return False, verdict["failure"]["detail"], verdict
+    if decl.get("hindi"):
+        if not hindi_active(root):
+            return (False, "UI is not Hindi (%d Devanagari chars, ratio %.2f)"
+                    % (hindi_node_count(root), hindi_ratio(root)), None)
     package, activity = top_screen(window)
     rids = {rid_name(node) for node in root.iter("node")} if root is not None else set()
     text = " ".join(node.get("text") or "" for node in root.iter("node")) \
@@ -719,7 +733,7 @@ def state_matches(decl, window, root):
 
 
 def record_state(name, captured, detail="", window="", root=None, png=None,
-                 sha256=None):
+                 sha256=None, xml=None):
     """Store one required/optional state result with its evidence and file hash."""
     if name not in REQUIRED_STATES and name not in OPTIONAL_STATES:
         raise KeyError("state %r was not declared" % name)
@@ -732,6 +746,8 @@ def record_state(name, captured, detail="", window="", root=None, png=None,
         "anchors_found": [decl["root"]] if decl.get("root") in rids else [],
         "png": png.name if png is not None else "",
         "sha256": sha256 or (sha256_file(png) if png is not None else ""),
+        "xml": xml.name if xml is not None else "",
+        "xml_sha256": sha256_file(xml) if xml is not None else "",
         "at": time.time(),
     }
     STATE_RESULTS[name] = entry
@@ -740,14 +756,28 @@ def record_state(name, captured, detail="", window="", root=None, png=None,
     return entry
 
 
+def checked_out_commit():
+    """The commit actually checked out (matters for workflow_dispatch inputs.ref)."""
+    try:
+        result = subprocess.run(["git", "-C", str(ROOT), "rev-parse", "HEAD"],
+                                stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                                timeout=15)
+        sha = result.stdout.decode("utf-8", "replace").strip()
+        return sha if re.fullmatch(r"[0-9a-f]{40}", sha) else ""
+    except Exception:  # noqa: BLE001 - fall back to the event SHA
+        return ""
+
+
 def build_provenance():
-    """Exact commit, APK and harness file hashes for this leg's report."""
+    """Exact commit, APK, harness files and the leg's look for this report."""
     files = {}
     atlas_path = Path(__file__).resolve()
     files["tools/e2e/atlas.py"] = sha256_file(atlas_path)
     for path in sorted((HERE / "journeys").glob("*.py")):
         files["tools/e2e/journeys/" + path.name] = sha256_file(path)
-    for rel in (".github/workflows/atlas.yml", ".circleci/config.yml"):
+    for rel in ("tools/e2e/atlas.sh", "tools/e2e/uitool.py",
+                "tools/e2e/make_pdf.py", "tools/e2e/test_atlas.py",
+                ".github/workflows/atlas.yml", ".circleci/config.yml"):
         path = ROOT / rel
         if path.exists():
             files[rel] = sha256_file(path)
@@ -755,8 +785,13 @@ def build_provenance():
     apk_sha = ""
     if apk and Path(apk).exists():
         apk_sha = sha256_file(apk)
-    return {"commit": os.environ.get("GITHUB_SHA", ""),
-            "apk_sha256": apk_sha, "files": files}
+    return {"commit": checked_out_commit() or os.environ.get("GITHUB_SHA", ""),
+            "event_sha": os.environ.get("GITHUB_SHA", ""),
+            "apk_sha256": apk_sha, "files": files,
+            "leg_setup": os.environ.get("LEG_SETUP", ""),
+            "leg_teardown": os.environ.get("LEG_TEARDOWN", ""),
+            "scope": SCOPE, "max_minutes": MAX_MINUTES,
+            "journeys": list(JOURNEY_FILTER)}
 
 
 def frame_audit(report):
@@ -820,6 +855,13 @@ def report_failures(report, leg=None, mode=None, expected_commit=None,
                 reasons.append("capture has no sha256: %s" % png)
             elif sha256_file(path) != rec["sha256"]:
                 reasons.append("stale capture: %s hash changed" % png)
+        xml = rec.get("xml")
+        if xml and out_dir is not None and check_files:
+            xpath = Path(out_dir) / xml
+            if not xpath.exists():
+                reasons.append("stale xml: %s is missing" % xml)
+            elif rec.get("xml_sha256") and sha256_file(xpath) != rec["xml_sha256"]:
+                reasons.append("stale xml: %s hash changed" % xml)
     for failure in (report.get("capture") or {}).get("failures", []):
         reasons.append("capture failure: %s %s (%s)" % (
             failure.get("kind"), failure.get("slug"), failure.get("detail")))
@@ -860,12 +902,14 @@ def declare_core_states():
                          ("me", "swMeList"), ("library", "swHomeSearch")):
         declare_state("core-tab-" + name, activity="ShellActivityCyan", root=anchor,
                       modes=("full", "targeted"))
-    declare_state("shell-final", package=PKG, modes=("full", "targeted"))
+    declare_state("shell-final", activity="ShellActivityCyan", root="swHomeSearch",
+                  modes=("full", "targeted"))
     declare_state("leg-width", modes=("full", "targeted"))
     declare_state("fixture-imported", activity="DocumentViewerActivity",
                   root="btnMore")
     declare_state("viewer-main", root="btnMore")
-    declare_state("locale-hindi", legs=("hindi",), modes=("full", "targeted"))
+    declare_state("locale-hindi", legs=("hindi",), modes=("full", "targeted"),
+                  hindi=True)
     for tool_id, _title in TOOLS:
         declare_state("tool-" + tool_id, tool=tool_id)
 
@@ -1241,7 +1285,8 @@ ADBKEYBOARD_URL = ("https://raw.githubusercontent.com/senzhk/ADBKeyBoard/"
 ADBKEYBOARD_SHA256 = "e698adea5633135a067b038f9a0cf41baa4de09888713a81593fb2b9682cdc59"
 ADBKEYBOARD_IME = "com.android.adbkeyboard/.AdbIME"
 ADBKEYBOARD_LICENCE = "GPL-2.0"
-ADBKEYBOARD = {"active": False, "original": "", "sha256": "", "installed": False}
+ADBKEYBOARD = {"active": False, "original": "", "sha256": "", "installed": False,
+               "restored_to": "", "restored_ok": None}
 
 
 def adbkeyboard_b64(text):
@@ -1256,7 +1301,8 @@ def activate_adb_keyboard():
     """
     path = OUT / "ADBKeyboard.apk"
     try:
-        urllib.request.urlretrieve(ADBKEYBOARD_URL, path)
+        with urllib.request.urlopen(ADBKEYBOARD_URL, timeout=30) as response:
+            path.write_bytes(response.read())
     except Exception as exc:  # noqa: BLE001 - best effort helper
         print("ADBKeyBoard download failed: %s" % exc, flush=True)
         return False
@@ -1284,14 +1330,27 @@ def activate_adb_keyboard():
 def restore_adb_keyboard():
     if not ADBKEYBOARD["active"]:
         return
+    original = ADBKEYBOARD["original"]
+    current = ""
     try:
-        if ADBKEYBOARD["original"] and "/" in ADBKEYBOARD["original"]:
-            adb("shell", "ime", "set", ADBKEYBOARD["original"])
+        if original and "/" in original:
+            adb("shell", "ime", "set", original)
         adb("shell", "ime", "disable", ADBKEYBOARD_IME)
+        current = adb("shell", "settings", "get", "secure",
+                      "default_input_method").strip()
     except Exception as exc:  # noqa: BLE001
         print("ADBKeyBoard restore failed: %s" % exc, flush=True)
-    ADBKEYBOARD["active"] = False
-    print("ADBKeyBoard restored the original IME", flush=True)
+    restored_ok = (not original) or current == original
+    ADBKEYBOARD.update(active=False, restored_to=current, restored_ok=restored_ok)
+    if not restored_ok:
+        ERRORS.append({"slug": "ime-restore", "required": True, "trace": "",
+                       "error": "IME restore mismatch: %r != original %r"
+                                % (current, original)})
+        print("ADBKeyBoard restore mismatch: %r != %r" % (current, original),
+              flush=True)
+    else:
+        print("ADBKeyBoard restored the original IME (%s)" % (original or "none"),
+              flush=True)
 
 
 def type_with_adbkeyboard(text):
@@ -1496,7 +1555,7 @@ def ensure_hindi_locale():
                     HINDI_RATIO = hindi_ratio(hierarchy())
     capture("shell", "hindi-locale", path,
             "Hindi label characters: %d, Devanagari ratio %.2f"
-            % (HINDI_NODES, HINDI_RATIO))
+            % (HINDI_NODES, HINDI_RATIO), state="locale-hindi")
     return "Hindi characters: %d ratio %.2f" % (HINDI_NODES, HINDI_RATIO)
 
 
@@ -1562,7 +1621,7 @@ def read_screencap(path, secure=False):
     return payload, attempts
 
 
-def capture(area, slug, path, note=None, tool_id=None, state=None):
+def capture(area, slug, path, note=None, tool_id=None, state=None, image_bytes=None):
     global N, LAST_SCREEN
     N += 1
     name = "%03d-%s" % (N, slugify(slug))
@@ -1576,9 +1635,16 @@ def capture(area, slug, path, note=None, tool_id=None, state=None):
         xml_path.write_text("<!-- uiautomator dump unavailable -->\n", encoding="utf-8")
     window = current_window()
     window_secure = secure_activity(window)
-    # dumpsys window windows is only needed when a frame is blank or the
-    # activity is known to set FLAG_SECURE; every normal capture skips it.
-    payload, attempts = read_screencap(png_path, secure=window_secure is not None)
+    if image_bytes is not None:
+        # A plugin may supply its own fictional frame (e.g. a bitmap it rendered);
+        # it still goes through the same secure/black/state verdicts.
+        payload = bytes(image_bytes)
+        png_path.write_bytes(payload)
+        attempts = 0
+    else:
+        # dumpsys window windows is only needed when a frame is blank or the
+        # activity is known to set FLAG_SECURE; every normal capture skips it.
+        payload, attempts = read_screencap(png_path, secure=window_secure is not None)
     stats = png_stats(png_path)
     blank = (not payload.startswith(b"\x89PNG\r\n\x1a\n")
              or is_blank_capture(stats))
@@ -1634,7 +1700,8 @@ def capture(area, slug, path, note=None, tool_id=None, state=None):
         if verdict["failure"] is not None:
             matched = False
             detail = verdict["failure"]["detail"]
-        record_state(state, matched, detail, window=window, root=root, png=png_path)
+        record_state(state, matched, detail, window=window, root=root,
+                     png=png_path, xml=xml_path)
         record["state"] = state
     print("screen %s [%s] capture=%s secure=%s score=%d flags=%s" % (
         name, area, verdict["status"], secure, score,
@@ -1716,17 +1783,18 @@ def choose_picker_root(labels):
     return None
 
 
-def tab_to_fixture(tries=10):
+def tab_to_fixture(tries=10, name=None):
     """TAB until the focused row is the fixture itself, then stop (bounded).
 
     Blind "4 x TAB then ENTER" can activate another row or the drawer; the
     mistake is only seen by the following long wait. Only ENTER when the focused
     node's own text matches the fixture name.
     """
+    wanted = name or FIXTURE_PDF
     for _ in range(tries):
         adb("shell", "input", "keyevent", "KEYCODE_TAB")
         time.sleep(0.2)
-        if focused_matches(hierarchy(), FIXTURE_PDF):
+        if focused_matches(hierarchy(), wanted):
             return True
     return False
 
@@ -1854,8 +1922,9 @@ def walk_library():
         if wait_for({"rid": "swSelectionBar"}, timeout=8) is None:
             return "selection bar did not appear"
         capture("library", "selection", ["Library", "Select document"])
-        tap({"rid": "swSelMore"}, timeout=4)
-        wait_for({"rid": "swSheetRoot"}, timeout=5)
+        tap({"rid": "cbSelMore"}, timeout=4)
+        if wait_for({"rid": "swSheetRoot"}, timeout=5) is None:
+            return "selection overflow sheet did not open"
         capture("library", "selection-overflow-sheet", ["Library", "Selection", "More"])
         dismiss_sheet()
         tap({"rid": "swSelDone"}, timeout=4)
@@ -2529,21 +2598,59 @@ class JourneyContext:
 
     def tab_to_fixture(self, name=FIXTURE_PDF, tries=10):
         """Bounded TAB-until-focused picker; True only when the fixture is focused."""
-        return tab_to_fixture(name, tries)
+        return tab_to_fixture(tries, name)
+
+    def type_text(self, text):
+        """Type into the focused field: ADBKeyBoard when active (exact Hindi),
+        otherwise the harness's normal ASCII typing."""
+        if ADBKEYBOARD["active"]:
+            return type_with_adbkeyboard(text)
+        return type_text(text)
+
+    def type_keys(self, text):
+        return type_keys(text)
+
+    def scroll_page(self, up=False):
+        return scroll_page(up=up)
+
+    def scroll_node(self, node, up=False, horizontal=False):
+        return scroll_node(node, up=up, horizontal=horizontal)
+
+    def find(self, root, **want):
+        return find(root, **want)
+
+    def tap_node(self, root, node):
+        return tap_node(root, node)
+
+    def wait_for_any(self, wants, timeout=12.0):
+        return wait_for_any(wants, timeout)
+
+    def select_picker_photos(self, count=2):
+        return select_picker_photos(count)
+
+    def confirm_picker(self):
+        return confirm_picker()
+
+    def recover(self, reason):
+        return recover(reason)
 
     # -- evidence
     def step(self, area, slug, path, action, required=True):
         return step(area, slug, path, action, required=required)
 
-    def capture(self, area, slug, path, note=None, tool_id=None, state=None):
-        return capture(area, slug, path, note, tool_id=tool_id, state=state)
+    def capture(self, area, slug, path, note=None, tool_id=None, state=None,
+                image_bytes=None):
+        return capture(area, slug, path, note, tool_id=tool_id, state=state,
+                       image_bytes=image_bytes)
 
-    def capture_tool(self, tool_id, title, area="journeys", note=None):
-        """Capture the tool screen with the positive-open gate; (record, reached)."""
-        gate = wait_for_tool_screen(tool_id)
+    def capture_tool(self, tool_id, title, area="journeys", note=None, state=None):
+        """Capture the tool screen with the positive-open gate; (record, reached).
+
+        Pass ``state=`` to satisfy a declared REQUIRED state from this capture.
+        """
         record = capture(area, "tool-" + tool_id, ["Journey", title], note,
-                         tool_id=tool_id)
-        return record, capture_succeeded(record) and gate["failure"] is None
+                         tool_id=tool_id, state=state)
+        return record, capture_succeeded(record)
 
     def tool_screen_verdict(self, tool_id, window=None, root=None):
         return tool_screen_verdict(tool_id, window or current_window(),
@@ -2565,7 +2672,8 @@ def register_journey_states(plugins):
                 data["optional"] = optional
                 unknown = set(data) - {"name", "optional", "legs", "modes", "activity",
                                        "root", "text", "package", "tool",
-                                       "system_picker", "fallback_sheet"}
+                                       "system_picker", "fallback_sheet", "hindi",
+                                       "system_activity_hints"}
                 if unknown:
                     raise KeyError("journey %s declares unknown state keys %s"
                                    % (name, sorted(unknown)))
@@ -2575,7 +2683,10 @@ def register_journey_states(plugins):
             if len(names) < 2:
                 raise KeyError("journey %s must_differ needs a pair or group" % name)
             for state in names:
-                if state not in REQUIRED_STATES and state not in OPTIONAL_STATES:
+                if state in OPTIONAL_STATES:
+                    raise KeyError("journey %s must_differ names optional state %r"
+                                   % (name, state))
+                if state not in REQUIRED_STATES:
                     raise KeyError("journey %s must_differ names undeclared state %r"
                                    % (name, state))
             for first in range(len(names)):
@@ -2657,8 +2768,9 @@ def write_outputs():
                          if state_decl_applies(decl, LEG, MODE)]
     optional_results = [STATE_RESULTS[decl["name"]] for decl in optional_declared
                         if decl["name"] in STATE_RESULTS]
+    provenance = build_provenance()
     report = {
-        "leg": LEG, "api": API, "sha": os.environ.get("GITHUB_SHA", "unknown"),
+        "leg": LEG, "api": API, "sha": provenance["commit"] or "unknown",
         "device": (adb("shell", "getprop", "ro.product.model") if SERIAL else "unknown"),
         "generated_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
         "density": round(DENSITY, 3), "screen_size": [WIDTH, HEIGHT],
@@ -2668,10 +2780,13 @@ def write_outputs():
         "timing": timing,
         "mode": {"name": MODE, "scope": SCOPE, "journeys": list(JOURNEY_FILTER),
                  "merge_evidence": MODE == "full" and SCOPE == "full"},
-        "provenance": build_provenance(),
+        "provenance": provenance,
         "ime_helper": ({"name": "ADBKeyBoard", "sha256": ADBKEYBOARD["sha256"],
                         "licence": ADBKEYBOARD_LICENCE,
                         "installed": ADBKEYBOARD["installed"],
+                        "original": ADBKEYBOARD["original"],
+                        "restored_to": ADBKEYBOARD["restored_to"],
+                        "restored_ok": ADBKEYBOARD["restored_ok"],
                         "active_at_end": ADBKEYBOARD["active"]}
                        if LEG == "hindi" else None),
         "adb_calls": ADB_CALLS,
@@ -2699,11 +2814,12 @@ def write_outputs():
     }
     reasons = report_failures(
         report, leg=LEG, mode=MODE,
-        expected_commit=os.environ.get("GITHUB_SHA") or None,
+        expected_commit=provenance["commit"] or None,
         expected_dp_width=EXPECT_DP_WIDTH, out_dir=OUT)
     infos = report_infos(report)
     verdict = {"status": "PASS" if not reasons else "FAIL",
-               "reasons": reasons, "infos": infos}
+               "reasons": reasons, "infos": infos,
+               "merge_evidence": report["mode"]["merge_evidence"]}
     report["verdict"] = verdict
     (OUT / "report.json").write_text(json.dumps(report, indent=2, ensure_ascii=False),
                                      encoding="utf-8")
@@ -2873,6 +2989,9 @@ def run_leg_teardown():
 
 def main():
     global HINDI_NODES, HINDI_RATIO
+    # A plugin that still writes `import atlas` must get THIS module, not a
+    # second copy with separate SCREENS/STATE_RESULTS.
+    sys.modules.setdefault("atlas", sys.modules[__name__])
     if os.environ.get("GITHUB_ACTIONS") != "true":
         raise AssertionError("CI-only: atlas never runs on a local/physical device")
     if not SERIAL:
@@ -2919,23 +3038,19 @@ def main():
             root = hierarchy()
             HINDI_NODES = hindi_node_count(root)
             HINDI_RATIO = hindi_ratio(root)
-            record_state("locale-hindi", hindi_active(root),
-                         "%d Devanagari characters, ratio %.2f"
-                         % (HINDI_NODES, HINDI_RATIO), window=current_window(), root=root)
             if not hindi_active(root):
-                CAPTURE_FAILURES.append({
-                    "kind": "hindi-not-active", "attempts": 1, "leg": LEG,
-                    "slug": "hindi-locale", "area": "locale", "png": "",
-                    "window": current_window(),
-                    "detail": ("UI is not Hindi after the app/per-app locale was set: "
-                               "%d Devanagari characters, ratio %.2f"
-                               % (HINDI_NODES, HINDI_RATIO)),
-                })
+                # The capture above records locale-hindi as a failed state; this
+                # is the leg-level print, not a second failure entry.
                 print("HINDI LEG FAILED: not Hindi", flush=True)
         if MODE == "targeted":
             # Correction rounds: a short core smoke, then only the named plugins.
             step("shell", "smoke-launch", [], lambda: launch() and "launched")
             walk_tabs()
+            if any(getattr(module, "NEEDS_FIXTURE", False)
+                   for _name, module in selected):
+                # A plugin that declares NEEDS_FIXTURE gets the imported PDF.
+                step("import", "fixture", ["Library", "Create", "Import PDF"],
+                     import_fixture)
         else:
             step("import", "fixture", ["Library", "Create", "Import PDF"], import_fixture)
             walk_library()
@@ -2958,7 +3073,12 @@ def main():
             walk_journeys(selected)
         # The last flow (Photos) can leave the system picker on top; the declared
         # final state is the app's own shell, so land on Library first.
-        step("shell", "final-launch", [], lambda: launch() and "launched")
+        def final_launch():
+            if not launch():
+                raise RuntimeError("relaunch for the final state failed")
+            return "launched"
+
+        step("shell", "final-launch", [], final_launch)
         capture("shell", "final", ["Library"], "Final state after the walk",
                 state="shell-final")
     finally:
