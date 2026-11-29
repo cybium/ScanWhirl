@@ -106,7 +106,7 @@ class SwSheet private constructor(
             id = R.id.swSheetTitle
             typeface = SwType.bold(context)
             gravity = Gravity.CENTER_VERTICAL
-            maxLines = 2
+            maxLines = 3
             ellipsize = null
             includeFontPadding = com.scanwhirl.app.util.AppLanguage.showingHindi(context)
         }

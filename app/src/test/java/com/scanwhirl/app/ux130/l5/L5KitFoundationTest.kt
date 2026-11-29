@@ -172,8 +172,10 @@ class L5KitFoundationTest {
         )
         assertTrue(
             "the shared action selector defaults to tok_accent",
-            source("color/sel_kit_primary_bg.xml").contains("@color/tok_accent") &&
-                !source("color/sel_kit_primary_bg.xml").contains("00F0FF")
+            File("src/main/res/color/sel_kit_primary_bg.xml").let { file ->
+                file.isFile && file.readText().contains("@color/tok_accent") &&
+                    !file.readText().contains("00F0FF")
+            }
         )
         assertTrue(
             "secondary button boundary is a functional 3:1 token",
