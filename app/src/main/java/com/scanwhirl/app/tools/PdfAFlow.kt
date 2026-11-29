@@ -8,6 +8,8 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
 import com.scanwhirl.app.R
 import com.scanwhirl.app.model.ScanDocument
+import com.scanwhirl.app.store.ExportAuthorization
+import com.scanwhirl.app.store.SafePublish
 import com.scanwhirl.app.store.ScanRepository
 import com.scanwhirl.app.ui.kit.ProOffer
 import com.scanwhirl.app.ui.kit.SwSheet
@@ -15,6 +17,8 @@ import com.scanwhirl.app.ui.tools.ToolFirstScreenCopy
 import com.scanwhirl.app.ui.tools.ToolResultActivity
 import com.scanwhirl.app.util.PdfA
 import com.scanwhirl.app.util.PdfGenerator
+import com.scanwhirl.app.util.PdfVerifier
+import com.scanwhirl.app.util.Sha256
 import com.scanwhirl.app.util.ShareUtils
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -141,8 +145,22 @@ object PdfAFlow {
         // X3: one folder per export so two documents with the same name (the PDF/A name is
         // derived from the document name) never overwrite a copy the result screen is sharing.
         val out = File(ShareUtils.newShareDirectory(context), file.name)
-        if (file.renameTo(out)) return out
-        file.copyTo(out, overwrite = false)
+        val expected = Sha256.of(file)
+        SafePublish.publishFileBlocking(
+            destination = out,
+            expectedBytes = file.length(),
+            replace = false,
+            verify = { staged ->
+                require(Sha256.of(staged) == expected) {
+                    "The PDF/A copy changed while it was copied"
+                }
+                PdfVerifier.verify(staged, eolBeforeContentEndstream = true)
+            }
+        ) { staged ->
+            file.inputStream().use { input ->
+                staged.outputStream().use { output -> input.copyTo(output) }
+            }
+        }
         file.delete()
         return out
     }
@@ -163,6 +181,9 @@ class PdfAExport(private val context: Context, private val repo: ScanRepository)
             ?: throw IllegalArgumentException("This document no longer exists")
         require(!doc.isLocked) { context.getString(R.string.pdfa_locked) }
         require(doc.pageFiles.isNotEmpty()) { "This document has no pages" }
+        ExportAuthorization.require(
+            context, doc, doc.revision, ExportAuthorization.Route.EXPORT_DERIVED
+        )
 
         val icc = context.resources.openRawResource(R.raw.srgb).use { it.readBytes() }
         val created = doc.createdAt.takeIf { it > 0 } ?: System.currentTimeMillis()
@@ -178,11 +199,28 @@ class PdfAExport(private val context: Context, private val repo: ScanRepository)
 
         val dir = File(context.cacheDir, "pdfa").apply { mkdirs() }
         val out = File(dir, "${safeName(doc.name)}-pdfa.pdf")
-        PdfGenerator.imagesToPdf(
-            images = doc.pageFiles,
-            outFile = out,
-            pdfa = mode
-        )
+        // Stage, re-open and verify the archive, fsync, then rename: a failed conversion never
+        // leaves a readable-looking PDF/A with a final name (release audit #12).
+        SafePublish.publishFile(
+            destination = out,
+            minBytes = 1L,
+            // The cache file name is stable across runs. A leftover from a cancelled run must be
+            // replaced by this complete verified archive, not turn the next export into a Conflict.
+            replace = true,
+            verify = { staged ->
+                PdfVerifier.verify(
+                    staged,
+                    expectedPages = doc.pageFiles.size,
+                    eolBeforeContentEndstream = true
+                )
+            }
+        ) { staged ->
+            PdfGenerator.imagesToPdf(
+                images = doc.pageFiles,
+                outFile = staged,
+                pdfa = mode
+            )
+        }
         out
     }
 

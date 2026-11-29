@@ -128,10 +128,13 @@ class ImageImportPipelineTest {
             assertTrue(send.flags and Intent.FLAG_GRANT_READ_URI_PERMISSION != 0)
             @Suppress("DEPRECATION") val uri = send.getParcelableExtra<Uri>(Intent.EXTRA_STREAM)!!
             assertArrayEquals(reopened.pdfFile.readBytes(), app.contentResolver.openInputStream(uri)!!.use { it.readBytes() })
-            ShareUtils.shareFile(activity, reopened.pageFiles.first(), "image/jpeg")
+            ShareUtils.shareImages(
+                activity, listOf(reopened.pageFiles.first()), reopened.name, reopened, reopened.revision
+            )
             @Suppress("DEPRECATION") val pageSend = com.scanwhirl.app.util.awaitShareChooser(activity).getParcelableExtra<Intent>(Intent.EXTRA_INTENT)!!
             assertEquals("image/jpeg", pageSend.type)
-            @Suppress("DEPRECATION") val pageUri = pageSend.getParcelableExtra<Uri>(Intent.EXTRA_STREAM)!!
+            assertTrue(pageSend.clipData!!.description.hasMimeType("image/jpeg"))
+            @Suppress("DEPRECATION") val pageUri = pageSend.getParcelableArrayListExtra<Uri>(Intent.EXTRA_STREAM)!!.first()
             ImportFixtures.assertJpeg(app.contentResolver.openInputStream(pageUri)!!.use { it.readBytes() }).recycle()
         } finally { controller.pause().stop().destroy() }
         // Opt-in synthetic artifacts for independent off-device PDF parsing/rendering.

@@ -227,7 +227,16 @@ class WcHarness {
                     h.activity(h.toolIntent(tool.id))
                 }
             }
-        return base + tools
+        // LAUNCH DECISION 29 Nov: old doors for merged/folded tools still open a real
+        // screen (their ids resolve through ToolRegistry.dormant). Keep their existing
+        // word budgets measured instead of changing the baseline file.
+        val legacyIds = listOf("split", "extract", "passport", "insert_pages")
+        val legacy = legacyIds.map { id ->
+            Spec("Tool setup - $id", "EN · 100% · $id") { h ->
+                h.activity(h.toolIntent(id))
+            }
+        }
+        return base + tools + legacy
     }
 
     // ---------------------------------------------------------------- helpers

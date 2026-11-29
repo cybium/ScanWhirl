@@ -470,18 +470,19 @@ class BackupActivity : BaseActivity() {
         return shell
     }
 
-    /** A 48dp text button named Back, first in the reading order of the screen. */
-    private fun backControl(): TextView =
-        SwStyle.text(this, 15f, SwStyle.color(this, R.color.text_hologram_hi), bold = true).apply {
+    /**
+     * A 48dp up control named Back, first in the reading order of the screen. POLISH1: the
+     * arrow icon matches Settings, About and every tool setup screen; the bare "Back" word
+     * here was the only text-only up control left (S3 chrome inconsistency).
+     */
+    private fun backControl(): View =
+        SwStyle.iconButton(
+            this, R.drawable.ic_sym_arrow_back, SwStyle.color(this, R.color.text_hologram_hi)
+        ).apply {
             id = R.id.backupBack
-            text = getString(R.string.backup_back)
-            contentDescription = text
-            gravity = Gravity.CENTER_VERTICAL or Gravity.START
-            minHeight = dp(48f)
-            minWidth = dp(48f)
-            setPadding(dp(12f), 0, dp(12f), 0)
-            isClickable = true
-            isFocusable = true
+            contentDescription = getString(R.string.backup_back)
+            minimumWidth = dp(48f)
+            minimumHeight = dp(48f)
             setOnClickListener { finish() }
         }
 

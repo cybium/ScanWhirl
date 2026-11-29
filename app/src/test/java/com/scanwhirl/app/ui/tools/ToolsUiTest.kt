@@ -10,6 +10,7 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Looper
 import android.view.View
+import android.view.ViewGroup
 import android.widget.EditText
 import android.widget.TextView
 import androidx.core.view.isVisible
@@ -116,10 +117,18 @@ class ToolsUiTest {
 
             val started = requireNotNull(shadowOf(app).nextStartedActivity) { "$id launched nothing" }
             when (id) {
-                "passport" -> assertEquals(
-                    "$id must open the passport crop preset",
-                    PassportActivity::class.java.name, started.component?.className
-                )
+                "passport" -> {
+                    // LAUNCH DECISION 29 Nov: Passport is a preset inside Form photo.
+                    assertEquals(
+                        "$id must open Form photo",
+                        com.scanwhirl.app.ui.tools.form.FormReadyActivity::class.java.name,
+                        started.component?.className
+                    )
+                    assertEquals(
+                        "$id must ask for the passport preset",
+                        "passport", started.getStringExtra("EXTRA_PRESET")
+                    )
+                }
                 "id_card" -> assertEquals(
                     "$id must open the ID card capture flow",
                     IdCardActivity::class.java.name, started.component?.className
@@ -200,6 +209,121 @@ class ToolsUiTest {
             scenario.onActivity { activity ->
                 assertNotNull("Compress needs a target-size field", activity.findViewById<View>(R.id.toolSetupTarget))
                 assertNotNull(activity.findViewById<View>(R.id.toolSetupRun))
+            }
+        }
+    }
+
+    @Test(timeout = 60_000)
+    fun `the page pictures row grows at 2x font instead of clipping its label`() {
+        // POLISH1: the row was pinned to 48 dp, so at 2.0 "Include page pictures" was cut
+        // across the lower half of every glyph (W5e round 2). It must size to its label
+        // and still keep the 48 dp touch target.
+        org.robolectric.RuntimeEnvironment.setFontScale(2f)
+        try {
+            ActivityScenario.launch<ToolSetupActivity>(ToolSetupActivity.intent(app, "to_word")).use { scenario ->
+                scenario.onActivity { activity ->
+                    idle()
+                    val host = activity.window.decorView
+                    host.measure(
+                        View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY),
+                        View.MeasureSpec.makeMeasureSpec(2400, View.MeasureSpec.EXACTLY)
+                    )
+                    host.layout(0, 0, 1080, 2400)
+                    val row = activity.findViewById<View>(R.id.toolSetupWordPictures)
+                    assertNotNull("To Word needs the page-pictures row", row)
+                    assertEquals(
+                        "the row must size to its label, not to a fixed height",
+                        android.view.ViewGroup.LayoutParams.WRAP_CONTENT, row.layoutParams.height
+                    )
+                    val minDp = (48 * activity.resources.displayMetrics.density).toInt()
+                    assertTrue(
+                        "the row still needs its 48 dp target (was ${row.height}px)",
+                        row.height >= minDp
+                    )
+                    val label = (0 until (row as android.view.ViewGroup).childCount)
+                        .map { row.getChildAt(it) }
+                        .filterIsInstance<TextView>()
+                        .firstOrNull { it.text == activity.getString(R.string.tools_setup_word_pictures) }
+                    assertNotNull("the page-pictures label is in the row", label)
+                    val layout = label!!.layout
+                    assertNotNull("the label is laid out", layout)
+                    for (line in 0 until layout!!.lineCount) {
+                        assertEquals(
+                            "the label is never ellipsized", 0, layout.getEllipsisCount(line)
+                        )
+                    }
+                    assertTrue(
+                        "the row must be tall enough for the 2.0 label",
+                        row.height >= label.height
+                    )
+                }
+            }
+        } finally {
+            org.robolectric.RuntimeEnvironment.setFontScale(1f)
+        }
+    }
+
+    private fun segment(control: com.scanwhirl.app.ui.kit.SwSegmentedControl, id: String): View =
+        (0 until control.childCount).map { control.getChildAt(it) }.first { it.tag == id }
+
+    @Test(timeout = 60_000)
+    fun `pages by range names both outcomes and defaults to one PDF`() {
+        ActivityScenario.launch<ToolSetupActivity>(ToolSetupActivity.intent(app, "pages_by_range")).use { scenario ->
+            scenario.onActivity { activity ->
+                idle()
+                val mode = activity.findViewById<com.scanwhirl.app.ui.kit.SwSegmentedControl>(R.id.toolSetupRangeMode)
+                assertNotNull("Pages needs one two-option control", mode)
+                assertEquals("the default is one new PDF", "one", mode.selectedId)
+                segment(mode, "separate").performClick()
+                idle()
+                assertEquals("Separate files is selectable", "separate", mode.selectedId)
+                segment(mode, "one").performClick()
+                idle()
+                assertEquals("One new PDF is selectable", "one", mode.selectedId)
+            }
+        }
+    }
+
+    @Test(timeout = 60_000)
+    fun `the old Split door preselects Separate files`() {
+        ActivityScenario.launch<ToolSetupActivity>(ToolSetupActivity.intent(app, "split")).use { scenario ->
+            scenario.onActivity { activity ->
+                idle()
+                val mode = activity.findViewById<com.scanwhirl.app.ui.kit.SwSegmentedControl>(R.id.toolSetupRangeMode)
+                assertEquals(
+                    "the Split door preselects separate files",
+                    "separate", mode.selectedId
+                )
+                val title = activity.getString(R.string.tool_pages_by_range)
+                val texts = mutableListOf<String>()
+                fun walk(v: View) {
+                    if (v is TextView && v.text?.isNotBlank() == true) texts += v.text.toString()
+                    if (v is ViewGroup) for (i in 0 until v.childCount) walk(v.getChildAt(i))
+                }
+                walk(activity.window!!.decorView)
+                assertTrue("both doors show the one merged title", texts.contains(title))
+                assertTrue(
+                    "the merged purpose names both outcomes",
+                    texts.any { it == activity.getString(R.string.w5e_purpose_pages_by_range) }
+                )
+                assertTrue(
+                    "the merged purpose line never promises only a split",
+                    texts.none { it == "Split a PDF by page range." }
+                )
+            }
+        }
+    }
+
+    @Test(timeout = 60_000)
+    fun `the old Extract door preselects One new PDF`() {
+        ActivityScenario.launch<ToolSetupActivity>(ToolSetupActivity.intent(app, "extract")).use { scenario ->
+            scenario.onActivity { activity ->
+                idle()
+                val mode = activity.findViewById<com.scanwhirl.app.ui.kit.SwSegmentedControl>(R.id.toolSetupRangeMode)
+                assertEquals(
+                    "the Extract door preselects one new PDF",
+                    "one", mode.selectedId
+                )
             }
         }
     }

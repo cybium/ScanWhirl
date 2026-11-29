@@ -73,12 +73,14 @@ jobs:
           gradle-home-cache-cleanup: true
 
       # Robolectric's jars: the flat offline dir only (the old ~/.m2 copy duplicated every jar and
-      # made this entry ~1.3 GB). Keyed by the pinned table so a new SDK invalidates it.
-      - name: Cache Robolectric android-all jars
-        uses: actions/cache@v4
+      # made this entry ~1.3 GB). Keyed by the pinned table so a new SDK invalidates it. Restored by
+      # every shard, saved by shard 0 only (below): one entry per dependency set, not four racers.
+      - name: Restore Robolectric android-all jars
+        id: robolectric-cache
+        uses: actions/cache/restore@v4
         with:
           path: ~/.robolectric-deps
-          key: robolectric-deps-${{ hashFiles('tools/ci/robolectric-sdks.txt', 'gradle/libs.versions.toml') }}
+          key: robolectric-deps-${{ hashFiles('tools/ci/robolectric-sdks.txt', 'app/build.gradle.kts') }}
           restore-keys: robolectric-deps-
 
       # Fetch the android-all jars up front with retry/backoff so a Maven 429 cannot fail 3,000 tests.
@@ -86,6 +88,15 @@ jobs:
       # runs Robolectric offline from ~/.robolectric-deps.
       - name: Prefetch Robolectric android-all jars (retry)
         run: bash tools/ci/prefetch_robolectric.sh
+
+      # Single writer: shard 0 of a full run saves the jars after a successful prefetch. -t runs are
+      # restore-only, like their Gradle Home cache.
+      - name: Save Robolectric android-all jars (shard 0 only)
+        if: success() && matrix.shard == 0 && !endsWith(github.ref, '-t') && steps.robolectric-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ~/.robolectric-deps
+          key: ${{ steps.robolectric-cache.outputs.cache-primary-key }}
 
       - name: Unit tests (shard ${{ matrix.shard }}/${{ env.SHARD_TOTAL }})
         id: tests

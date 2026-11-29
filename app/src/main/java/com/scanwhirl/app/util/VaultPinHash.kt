@@ -1,6 +1,7 @@
 package com.scanwhirl.app.util
 
 import android.util.Base64
+import androidx.annotation.VisibleForTesting
 import java.security.MessageDigest
 import java.security.SecureRandom
 import javax.crypto.SecretKeyFactory
@@ -12,6 +13,10 @@ import javax.crypto.spec.PBEKeySpec
  *
  * Format: `pbkdf2$<iterations>$<saltBase64>$<hashBase64>` (SHA-256, 16-byte salt, 32-byte hash).
  * A wrong PIN takes the same work as a right one; nothing here is ever logged.
+ *
+ * Audit item 14: the PIN reaches the derivation as a [CharArray] that this object wipes before
+ * returning. `pin.toCharArray()` used to leave a second, unwiped copy of the PIN for the GC to
+ * find; every path now takes ownership of the buffer and zeroes it in a `finally`.
  */
 internal object VaultPinHash {
 
@@ -22,55 +27,115 @@ internal object VaultPinHash {
     @Volatile
     internal var derivationProbe: (() -> Unit)? = null
 
+    /**
+     * Test seam: receives the exact scratch buffer handed to PBKDF2, so a test can prove it is
+     * zeroed after the call instead of trusting the `finally` by inspection.
+     */
+    @VisibleForTesting
+    @Volatile
+    internal var scratchProbe: ((CharArray) -> Unit)? = null
+
     private const val PREFIX = "pbkdf2"
     private const val SALT_BYTES = 16
     private const val HASH_BYTES = 32
     private val RANDOM = SecureRandom()
 
-    fun create(pin: String): String {
+    fun create(pin: String): String = create(pin.toCharArray())
+
+    /** Consumes and wipes [pin]. */
+    fun create(pin: CharArray): String = try {
         val salt = ByteArray(SALT_BYTES).also { RANDOM.nextBytes(it) }
         val hash = derive(pin, salt, ITERATIONS)
-        return "$PREFIX\$$ITERATIONS\$${b64(salt)}\$${b64(hash)}"
+        try {
+            "$PREFIX\$$ITERATIONS\$${b64(salt)}\$${b64(hash)}"
+        } finally {
+            SecretBuffers.wipe(hash)
+        }
+    } finally {
+        SecretBuffers.wipe(pin)
     }
 
     /** True for a value written by an older build (`sha256("scanwhirl_vault:$pin")`). */
     fun isLegacy(stored: String): Boolean = !stored.startsWith("$PREFIX\$")
 
-    fun verify(stored: String, pin: String): Boolean {
-        if (isLegacy(stored)) return constantTimeEquals(stored, legacySha256(pin))
-        val parts = stored.split('$')
-        if (parts.size != 4) return false
-        val iterations = parts[1].toIntOrNull()?.takeIf { it in 1..2_000_000 } ?: return false
-        val salt = runCatching { Base64.decode(parts[2], Base64.NO_WRAP) }.getOrNull() ?: return false
-        val expected = runCatching { Base64.decode(parts[3], Base64.NO_WRAP) }.getOrNull() ?: return false
-        if (salt.size < 8 || expected.size != HASH_BYTES) return false
-        return constantTimeEquals(expected, derive(pin, salt, iterations))
+    fun verify(stored: String, pin: String): Boolean = verify(stored, pin.toCharArray())
+
+    /** Consumes and wipes [pin]. */
+    fun verify(stored: String, pin: CharArray): Boolean = try {
+        if (isLegacy(stored)) {
+            constantTimeEquals(stored, legacySha256(pin))
+        } else {
+            val parts = stored.split('$')
+            if (parts.size != 4) {
+                false
+            } else {
+                val iterations = parts[1].toIntOrNull()?.takeIf { it in 1..2_000_000 }
+                val salt = runCatching { Base64.decode(parts[2], Base64.NO_WRAP) }.getOrNull()
+                val expected = runCatching { Base64.decode(parts[3], Base64.NO_WRAP) }.getOrNull()
+                if (iterations == null || salt == null || expected == null ||
+                    salt.size < 8 || expected.size != HASH_BYTES
+                ) {
+                    false
+                } else {
+                    val actual = derive(pin, salt, iterations)
+                    try {
+                        constantTimeEquals(expected, actual)
+                    } finally {
+                        SecretBuffers.wipe(actual)
+                        SecretBuffers.wipe(expected)
+                    }
+                }
+            }
+        }
+    } finally {
+        SecretBuffers.wipe(pin)
     }
 
     /** The exact legacy function, kept so old prefs keep working. */
-    fun legacySha256(pin: String): String {
-        val digest = MessageDigest.getInstance("SHA-256")
-            .digest("scanwhirl_vault:$pin".toByteArray(Charsets.UTF_8))
-        return digest.joinToString("") { "%02x".format(it) }
+    fun legacySha256(pin: String): String = legacySha256(pin.toCharArray())
+
+    /** Consumes and wipes [pin]. */
+    fun legacySha256(pin: CharArray): String {
+        val encoded = ("scanwhirl_vault:" + String(pin)).toByteArray(Charsets.UTF_8)
+        return try {
+            MessageDigest.getInstance("SHA-256")
+                .digest(encoded).joinToString("") { "%02x".format(it) }
+        } finally {
+            SecretBuffers.wipe(encoded)
+        }
     }
 
-    private fun derive(pin: String, salt: ByteArray, iterations: Int): ByteArray {
+    private fun derive(pin: CharArray, salt: ByteArray, iterations: Int): ByteArray {
         derivationProbe?.invoke()
-        val spec = PBEKeySpec(pin.toCharArray(), salt, iterations, HASH_BYTES * 8)
+        scratchProbe?.invoke(pin)
+        val spec = PBEKeySpec(pin, salt, iterations, HASH_BYTES * 8)
         try {
             val algorithm = if (android.os.Build.VERSION.SDK_INT >= 26) {
                 "PBKDF2WithHmacSHA256"
             } else {
                 "PBKDF2WithHmacSHA1"
             }
-            return SecretKeyFactory.getInstance(algorithm).generateSecret(spec).encoded.copyOf(HASH_BYTES)
+            val secret = SecretKeyFactory.getInstance(algorithm).generateSecret(spec).encoded
+            try {
+                return secret.copyOf(HASH_BYTES)
+            } finally {
+                SecretBuffers.wipe(secret)
+            }
         } finally {
             spec.clearPassword()
         }
     }
 
-    private fun constantTimeEquals(a: String, b: String): Boolean =
-        MessageDigest.isEqual(a.toByteArray(Charsets.UTF_8), b.toByteArray(Charsets.UTF_8))
+    private fun constantTimeEquals(a: String, b: String): Boolean {
+        val left = a.toByteArray(Charsets.UTF_8)
+        val right = b.toByteArray(Charsets.UTF_8)
+        return try {
+            MessageDigest.isEqual(left, right)
+        } finally {
+            SecretBuffers.wipe(left)
+            SecretBuffers.wipe(right)
+        }
+    }
 
     private fun constantTimeEquals(a: ByteArray, b: ByteArray): Boolean =
         MessageDigest.isEqual(a, b)

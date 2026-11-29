@@ -1,6 +1,8 @@
 package com.scanwhirl.app.util
 
 import android.content.Context
+import com.scanwhirl.app.store.DerivedData
+import com.scanwhirl.app.store.SafePublish
 import com.scanwhirl.app.store.vault.VaultSession
 import java.io.File
 
@@ -198,6 +200,24 @@ object PrivacySweep {
             } catch (e: Exception) {
                 // T1: keep sweeping the remaining cache entries.
             }
+        }
+        // One registry for every per-document plaintext derivative (thumbnails, OCR text/index,
+        // page caches, digital_previews, digital_index_v1, unlocked previews). A root whose
+        // document has no authority anywhere is deleted; a live/trashed/drafted/escrowed/Vaulted
+        // document keeps its registry entries. This is the safety net for a delete path that
+        // forgot one root, not a licence to skip calling DerivedData.purge() there.
+        removed += try {
+            DerivedData(context).sweepOrphans()
+        } catch (e: Exception) {
+            // T1: an isolated failure must not abort the rest of the sweep.
+            0
+        }
+        // Private publish temps left by a process death between staging and rename. They are
+        // recognisable by their prefix and are never part of a published document.
+        removed += try {
+            SafePublish.sweepForProcessStart(context)
+        } catch (e: Exception) {
+            0
         }
         return removed
     }

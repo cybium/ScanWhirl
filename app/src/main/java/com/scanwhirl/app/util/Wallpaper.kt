@@ -10,13 +10,21 @@ import android.view.Gravity
 
 /** Loads the optional user wallpaper as a screen-sized center-crop drawable. */
 object Wallpaper {
+
+    /**
+     * Audit item 14: the wallpaper is a user-picked image. It is read whole for bounds+decode, so
+     * an arbitrarily large provider photo must not be allocated first; over the cap the optional
+     * background simply does not load (the gradient stays).
+     */
+    private const val MAX_WALLPAPER_BYTES = 24L * 1024 * 1024
+
     fun drawable(context: Context): Drawable? {
         if (!Prefs.showWallpaper(context)) return null
         val raw = Prefs.wallpaperUri(context)
         if (raw.isBlank()) return null
         return try {
             val bytes = context.contentResolver.openInputStream(Uri.parse(raw))
-                ?.use { it.readBytes() } ?: return null
+                ?.use { BoundedReads.readBytes(it, MAX_WALLPAPER_BYTES, "wallpaper") } ?: return null
 
             val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
             BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
