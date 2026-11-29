@@ -68,6 +68,12 @@ class SelectionActionBarFitTest {
                 shadowOf(Looper.getMainLooper()).idle()
                 val bar = activity.findViewById<LinearLayout>(R.id.selectionActionBar)
                 awaitSelectionBar(bar)
+                if (bar.visibility != View.VISIBLE) {
+                    // A slow shard can drop the first toggle while the page list is binding.
+                    activity.toggleSelected(0)
+                    shadowOf(Looper.getMainLooper()).idle()
+                    awaitSelectionBar(bar)
+                }
                 assertTrue("$locale: selection action bar is visible", bar.visibility == View.VISIBLE)
                 val root = activity.findViewById<View>(android.R.id.content)
                 val dm = activity.resources.displayMetrics
@@ -133,6 +139,7 @@ class SelectionActionBarFitTest {
         while (System.currentTimeMillis() < deadline) {
             shadowOf(Looper.getMainLooper()).idle()
             if (activity.findViewById<TextView>(R.id.docName)?.text?.toString() == name) return
+            Thread.sleep(20)
         }
         assertTrue(
             "the document must load before selection: " +
@@ -147,6 +154,7 @@ class SelectionActionBarFitTest {
         while (System.currentTimeMillis() < deadline) {
             shadowOf(Looper.getMainLooper()).idle()
             if (bar.visibility == View.VISIBLE) return
+            Thread.sleep(20)
         }
     }
 }

@@ -295,11 +295,8 @@ class J5RenderTest {
         // timeout on a slow shard; dismiss it before the evidence frame instead of letting
         // a timer decide whether the screenshot is usable.
         a.findViewById<View>(com.google.android.material.R.id.snackbar_text)?.let { text ->
-            var top: View = text
-            while (top.parent is ViewGroup && top.parent !== a.window.decorView) {
-                top = top.parent as View
-            }
-            (top.parent as? ViewGroup)?.removeView(top)
+            text.visibility = View.GONE
+            (text.parent as? View)?.visibility = View.GONE
         }
         check(a.findViewById<View>(com.google.android.material.R.id.snackbar_text)?.isShown != true,
             "${leg.name}: $screen has no transient overlay covering the actions")
