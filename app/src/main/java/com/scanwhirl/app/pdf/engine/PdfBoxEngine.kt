@@ -405,13 +405,20 @@ class PdfBoxEngine @JvmOverloads constructor(
      */
     private fun encryptionProbe(raw: ByteArray): EncryptionProbe {
         if (forceProbeAbsentForTests) return EncryptionProbe.Absent
-        val eof = lastEofMarker(raw) ?: return EncryptionProbe.Unknown
-        for (i in eof + EOF_MARKER.length until raw.size) {
-            if (!isPdfWhitespace(raw[i])) return EncryptionProbe.Unknown
+        var chain = EncryptionProbe.Unknown
+        val eof = lastEofMarker(raw)
+        if (eof != null) {
+            var trailingClean = true
+            for (i in eof + EOF_MARKER.length until raw.size) {
+                if (!isPdfWhitespace(raw[i])) {
+                    trailingClean = false
+                    break
+                }
+            }
+            val marker = if (trailingClean) lastStartxrefBefore(raw, eof) else null
+            val first = marker?.let { trailerOffset(raw, it + STARTXREF.length) }
+            if (first != null) chain = probeTrailerChain(raw, first)
         }
-        val marker = lastStartxrefBefore(raw, eof) ?: return EncryptionProbe.Unknown
-        val first = trailerOffset(raw, marker + STARTXREF.length) ?: return EncryptionProbe.Unknown
-        val chain = probeTrailerChain(raw, first)
         if (chain == EncryptionProbe.Present) return EncryptionProbe.Present
 
         val dictionaries = scanEncryptDictionaries(raw)
