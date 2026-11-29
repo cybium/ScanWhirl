@@ -98,8 +98,8 @@ class UxgSourceTest {
             "tool tiles are not clickable")
         check(tile.contains("isFocusable") || tile.contains("minimumWidth"),
             "tool tiles are not focusable")
-        check(find.contains("onInitializeAccessibilityNodeInfo"),
-            "Find action does not initialise its accessibility node")
+        check(tile.contains("onInitializeAccessibilityNodeInfo") && tile.contains("Button::class.java.name"),
+            "tool tiles do not carry the Button role on their node")
     }
 
     // ---------------------------------------------------------------- G6
