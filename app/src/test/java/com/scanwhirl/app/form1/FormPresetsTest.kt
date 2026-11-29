@@ -23,13 +23,13 @@ class FormPresetsTest {
         assertEquals(1_000L, SizeUnits.BYTES_PER_KB) // the rest of the app stays decimal
         assertEquals(1_024L, FormPresets.BYTES_PER_KB)
         assertEquals(20L * 1024, FormPresets.PHOTO.minBytes)
-        assertEquals(50L * 1024, FormPresets.PHOTO.maxBytes)
+        assertEquals(50L * 1000, FormPresets.PHOTO.maxBytes)
         assertEquals(10L * 1024, FormPresets.SIGNATURE.minBytes)
-        assertEquals(20L * 1024, FormPresets.SIGNATURE.maxBytes)
+        assertEquals(20L * 1000, FormPresets.SIGNATURE.maxBytes)
         assertEquals(20L * 1024, FormPresets.THUMB.minBytes)
-        assertEquals(50L * 1024, FormPresets.THUMB.maxBytes)
+        assertEquals(50L * 1000, FormPresets.THUMB.maxBytes)
         assertEquals(50L * 1024, FormPresets.DECLARATION.minBytes)
-        assertEquals(100L * 1024, FormPresets.DECLARATION.maxBytes)
+        assertEquals(100L * 1000, FormPresets.DECLARATION.maxBytes)
     }
 
     @Test

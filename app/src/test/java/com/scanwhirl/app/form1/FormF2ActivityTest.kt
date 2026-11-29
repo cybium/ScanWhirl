@@ -105,18 +105,19 @@ class FormF2ActivityTest {
                     idle()
                     assertEquals(2, a.findViewById<ViewGroup>(R.id.formReadyPresetRow1).childCount)
                     assertEquals(2, a.findViewById<ViewGroup>(R.id.formReadyPresetRow2).childCount)
-                    assertEquals(1, a.findViewById<ViewGroup>(R.id.formReadyPresetRow3).childCount)
+                    assertEquals(2, a.findViewById<ViewGroup>(R.id.formReadyPresetRow3).childCount)
 
                     val chips = listOf(
                         R.id.formReadyPresetPhoto, R.id.formReadyPresetSignature,
                         R.id.formReadyPresetThumb, R.id.formReadyPresetDeclaration,
-                        R.id.formReadyPresetCustom
+                        R.id.formReadyPresetPassport, R.id.formReadyPresetCustom
                     ).map { a.findViewById<TextView>(it) }
-                    val expected = if (lang == "en") {
-                        listOf("Photo", "Signature", "Thumb impression", "Declaration", "Custom")
-                    } else {
-                        listOf("फ़ोटो", "हस्ताक्षर", "अँगूठे का निशान", "घोषणा", "अपना")
-                    }
+                    // Six presets: Passport is merged into Form photo, so the row is 2/2/2.
+                    val expected = listOf(
+                        R.string.form1_preset_photo, R.string.form1_preset_signature,
+                        R.string.form1_preset_thumb, R.string.form1_preset_declaration,
+                        R.string.form1_preset_passport, R.string.form1_preset_custom
+                    ).map { a.getString(it) }
                     chips.forEachIndexed { i, chip -> assertEquals(expected[i], chip.text.toString()) }
 
                     val root = a.findViewById<ViewGroup>(android.R.id.content).getChildAt(0) as ViewGroup
@@ -283,6 +284,10 @@ class FormF2ActivityTest {
             val a = c.get()
             idle()
             a.findViewById<View>(R.id.formReadyPresetThumb).performClick()
+            idle()
+            // J1: Width/Height are Exact-mode rules. Range owns pixel bounds of its own, so the
+            // test states which rule set it is editing instead of relying on a stale default.
+            a.findViewById<View>(R.id.formReadyModeExact).performClick()
             idle()
             a.acceptPickedBytes(jpeg())
             assertTrue("photo never loaded", waitUntil { a.hasImageForTest() && a.cropReadyForTest() })

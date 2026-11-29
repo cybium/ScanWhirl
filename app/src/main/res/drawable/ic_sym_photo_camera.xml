@@ -9,9 +9,10 @@
     <group android:translateY="960">
         <group android:scaleX="40" android:scaleY="40">
             <group android:translateY="-24">
-                <path
-                    android:fillColor="#FFFFFFFF"
-                    android:pathData="M12,15.2m-3.2,0a3.2,3.2 0,1 1,6.4 0a3.2,3.2 0,1 1,-6.4 0" />
+                <!-- V006: the body path already cuts a concentric lens hole (the tile colour shows
+                     through). A second white circle at 12,15.2 r3.2 was drawn in the same 24-grid
+                     but did not line up with that hole, producing a white crescent plus a detached
+                     teal half-disc. One glyph, one geometry. -->
                 <path
                     android:fillColor="#FFFFFFFF"
                     android:pathData="M9,2L7.17,4L4,4c-1.1,0 -2,0.9 -2,2v12c0,1.1 0.9,2 2,2h16c1.1,0 2,-0.9 2,-2V6c0,-1.1 -0.9,-2 -2,-2h-3.17L15,2L9,2zM12,17c-2.76,0 -5,-2.24 -5,-5s2.24,-5 5,-5 5,2.24 5,5 -2.24,5 -5,5z" />
