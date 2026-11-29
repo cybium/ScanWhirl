@@ -437,7 +437,7 @@ class DigitalCompress(
         val root = repository.digitalStorage.existingRoot(DigitalStorage.LIVE)
         val dir = File(root, id)
         if (!DigitalStorage.isDirectChild(root, dir)) throw IOException("Digital document unavailable")
-        val doc = repository.getDocument(id) ?: repository.digitalStorage.verify(dir)
+        val doc = repository.getDocument(id) ?: DigitalStorage.verify(dir)
         if (doc == null || doc.contentKind != ContentKind.DIGITAL) {
             throw IOException("Digital document unavailable")
         }
