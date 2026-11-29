@@ -392,7 +392,9 @@ object UiInvariants {
         val left = rect.left - origin[0]
         val top = rect.top - origin[1]
         val area = Rect(left, top, left + rect.width(), top + rect.height())
-            .intersect(Rect(0, 0, bitmap.width, bitmap.height))
+        if (!area.intersect(Rect(0, 0, bitmap.width, bitmap.height))) {
+            return Contrast(null, null, null, "outside the render")
+        }
         if (area.width() < 3 || area.height() < 3) return Contrast(null, null, null, "too small")
         val stepX = maxOf(1, area.width() / 80)
         val stepY = maxOf(1, area.height() / 80)
