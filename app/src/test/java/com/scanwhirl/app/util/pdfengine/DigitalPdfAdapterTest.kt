@@ -497,6 +497,85 @@ class DigitalPdfAdapterTest {
         assertTrue("the service boundary wipes the inspect password bytes", inspectBytes.all { it == 0.toByte() })
     }
 
+    @Test
+    fun RepairableStartxrefOpensThroughTheLenientFastPath() {
+        val good = digitalPdf("repair-source.pdf", 1, "W7B1-REPAIR")
+        val text = raw(good)
+        val marker = Regex("startxref\\s+(\\d+)").findAll(text).last()
+        val shifted = text.replaceRange(
+            marker.range,
+            "startxref\n${marker.groupValues[1].toInt() + 5}"
+        )
+        val broken = File(root, "repair-broken.pdf").apply { writeText(shifted, latin) }
+
+        val strict = runCatching { PdfDecryptor.decrypt(broken.readBytes(), "") }
+        assertTrue("the strict fast path must miss, not accept, this layout", strict.isFailure)
+
+        val inspection = requireEngine().inspect(broken)
+        assertEquals(1, inspection.pageCount)
+        assertFalse("a repaired plain PDF is not reported as encrypted", inspection.sourceWasEncrypted)
+        requireEngine().open(broken).use { handle ->
+            assertEquals(
+                "a plain repaired PDF keeps its source as the handle",
+                broken.canonicalPath,
+                handle.file.canonicalPath
+            )
+            assertTrue(
+                requireEngine().extractText(handle).single().text.contains("W7B1-REPAIR")
+            )
+        }
+    }
+
+    @Test
+    fun CompressedXrefStreamOpensThroughTheLenientFastPath() {
+        val classic = digitalPdf("xref-source.pdf", 1, "W7B1-XREFSTREAM")
+        val compressed = File(root, "xref-stream.pdf")
+        Loader.loadPDF(classic).use { doc ->
+            doc.save(
+                compressed,
+                org.apache.pdfbox.pdfwriter.compress.CompressParameters.DEFAULT_COMPRESSION
+            )
+        }
+        assertTrue("the fixture uses an xref stream", raw(compressed).contains("/XRef"))
+
+        val strict = runCatching { PdfDecryptor.decrypt(compressed.readBytes(), "") }
+        assertTrue("the strict fast path cannot rewrite an xref stream", strict.isFailure)
+
+        val inspection = requireEngine().inspect(compressed)
+        assertEquals(1, inspection.pageCount)
+        assertFalse("a plain xref-stream PDF is not reported as encrypted", inspection.sourceWasEncrypted)
+        requireEngine().open(compressed).use { handle ->
+            assertEquals(
+                "a plain xref-stream PDF keeps its source as the handle",
+                compressed.canonicalPath,
+                handle.file.canonicalPath
+            )
+            assertTrue(
+                requireEngine().extractText(handle).single().text.contains("W7B1-XREFSTREAM")
+            )
+        }
+    }
+
+    @Test
+    fun PublicKeyFilterIsUnsupportedNotMalformed() {
+        val good = digitalPdf("pubsec-source.pdf", 1, "W7B1-PUBSEC")
+        val text = raw(good)
+        val marker = Regex("startxref\\s+(\\d+)").findAll(text).last()
+        val shifted = text.replaceRange(
+            marker.range,
+            "startxref\n${marker.groupValues[1].toInt() + 5}"
+        ) + "\n% /Adobe.PubSec\n"
+        val file = File(root, "pubsec.pdf").apply { writeText(shifted, latin) }
+
+        val failure = expectTyped("a certificate-protected PDF") {
+            requireEngine().open(file).close()
+        }
+        assertTrue(
+            "public-key security is UnsupportedFeature, was $failure",
+            failure is PdfEngineError.UnsupportedFeature
+        )
+    }
+
     // ------------------------------------------------------- round-2 regression proofs
 
     @Test
@@ -822,6 +901,50 @@ class DigitalPdfAdapterTest {
             assertTrue("the text budget is a typed refusal: $failure", failure is PdfEngineError.LimitExceeded)
         } finally {
             handle.close()
+        }
+    }
+
+    @Test
+    fun DecodedContentOverTextBudgetIsRefusedBeforeStripping() {
+        val caps = DigitalPdfCaps(maxTextContentBytes = 512)
+        engine?.close()
+        engine = newEngine(caps)
+        val file = File(root, "content-budget.pdf")
+        PDDocument().use { doc ->
+            val page = PDPage(PDRectangle.A4)
+            doc.addPage(page)
+            PDPageContentStream(doc, page).use { cs ->
+                cs.beginText()
+                cs.setFont(PDType1Font.HELVETICA_BOLD, 10f)
+                cs.newLineAtOffset(20f, 700f)
+                repeat(20) {
+                    cs.showText("W7B1-CONTENT-" + "x".repeat(100))
+                    cs.newLineAtOffset(0f, -12f)
+                }
+                cs.endText()
+            }
+            doc.save(file)
+        }
+
+        val inspectFailure = expectTyped("inspect over the decoded-content budget") {
+            requireEngine().inspect(file)
+        }
+        assertTrue(
+            "the decoded-content cap is a typed refusal: $inspectFailure",
+            inspectFailure is PdfEngineError.LimitExceeded
+        )
+        requireEngine().open(file).use { handle ->
+            val failure = expectTyped("text over the decoded-content budget") {
+                requireEngine().extractText(handle)
+            }
+            assertTrue(
+                "the decoded-content cap is a typed refusal: $failure",
+                failure is PdfEngineError.LimitExceeded
+            )
+            assertTrue(
+                "the refusal names the content budget: ${failure.message}",
+                failure.message.orEmpty().contains("text content")
+            )
         }
     }
 

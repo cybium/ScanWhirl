@@ -141,6 +141,9 @@ class PdfBoxDigitalEngine(
                 maxOutputBytes = gate.caps.maxOutputBytes,
                 maxPages = gate.caps.maxPages,
                 maxRenderPixels = gate.caps.maxRenderPixels,
+                maxTextContentBytes = gate.caps.maxTextContentBytes,
+                maxTextPageBytes = gate.caps.maxTextPageBytes,
+                maxTextBytes = gate.caps.maxTextBytes,
                 wallTimeMs = gate.caps.wallTimeMs
             ),
             enforceWorkerThread = false,
@@ -301,11 +304,31 @@ class PdfBoxDigitalEngine(
     )
 
     private fun openValidated(screened: ScreenedPdf, password: String?, started: Long): Opened {
-        gate.scanStructure(screened.file, started)
+        // The lexical pre-scan is a cheap fast path, not the authority. A repairable
+        // layout it cannot follow is handed to PDFBox's lenient parser; resource
+        // refusals (caps, wall time) are never downgraded.
+        val preScanned = try {
+            gate.scanStructure(screened.file, started)
+            true
+        } catch (e: PdfEngineError.MalformedDocument) {
+            false
+        }
         beforeDelegateOpen?.invoke()
-        val handle = delegate.open(screened.file, password)
+        val handle = try {
+            if (preScanned) delegate.open(screened.file, password)
+            else delegate.openLenient(screened.file, password)
+        } catch (e: PdfEngineError) {
+            if (e is PdfEngineError.MalformedDocument || e is PdfEngineError.UnsupportedFeature) {
+                delegate.openLenient(screened.file, password)
+            } else {
+                throw e
+            }
+        }
         val decrypted = !samePath(handle.file, screened.file)
         try {
+            // The post-load walk re-opens the (plain) bytes and rechecks /Encrypt before
+            // touching the page tree, so a lenient parse cannot smuggle encrypted bytes
+            // or a page bomb into text/render work.
             val validated = gate.validateDocument(handle.file, started)
             gate.requirePageCount(validated.pageCount)
             val digest = fileDigest(handle.file)
@@ -382,6 +405,9 @@ class PdfBoxDigitalEngine(
             indices.map { index ->
                 checkCancelled()
                 deadline(started)
+                if (pageContentBytes(doc, index, started) > caps.maxTextContentBytes) {
+                    throw PdfEngineError.LimitExceeded("text content bytes")
+                }
                 stripper.startPage = index + 1
                 stripper.endPage = index + 1
                 val text = stripper.getText(doc)
@@ -396,6 +422,26 @@ class PdfBoxDigitalEngine(
                 PdfTextPage(index, text)
             }
         }
+    }
+
+    private fun pageContentBytes(doc: PDDocument, pageIndex: Int, started: Long): Long {
+        val page = doc.getPage(pageIndex)
+        var total = 0L
+        val streams = page.contentStreams
+        while (streams.hasNext()) {
+            streams.next().createInputStream().use { input ->
+                val buffer = ByteArray(64 * 1024)
+                while (true) {
+                    checkCancelled()
+                    deadline(started)
+                    val read = input.read(buffer)
+                    if (read < 0) break
+                    total += read
+                    if (total > caps.maxTextContentBytes) return total
+                }
+            }
+        }
+        return total
     }
 
     private fun allPages(handle: DigitalPdfHandle): IntArray = IntArray(handle.pageCount) { it }
@@ -542,6 +588,9 @@ class PdfBoxDigitalEngine(
             deadline(started)
             stripper.startPage = page
             stripper.endPage = page
+            if (pageContentBytes(doc, page - 1, started) > caps.maxTextContentBytes) {
+                throw PdfEngineError.LimitExceeded("text content bytes")
+            }
             val text = stripper.getText(doc)
             if (text.toByteArray(Charsets.UTF_8).size.toLong() > caps.maxTextPageBytes) {
                 throw PdfEngineError.LimitExceeded("text page bytes")

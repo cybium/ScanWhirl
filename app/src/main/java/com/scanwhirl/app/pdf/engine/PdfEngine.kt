@@ -19,6 +19,9 @@ data class PdfEngineBudgets(
     val maxOutputBytes: Long = 256L * 1024 * 1024,
     val maxPages: Int = 500,
     val maxRenderPixels: Long = 24L * 1024 * 1024,
+    val maxTextContentBytes: Long = 8L * 1024 * 1024,
+    val maxTextPageBytes: Long = 4L * 1024 * 1024,
+    val maxTextBytes: Long = 32L * 1024 * 1024,
     val wallTimeMs: Long = 180_000L
 )
 
@@ -32,6 +35,15 @@ data class PdfEngineBudgets(
 interface PdfEngine : Closeable {
     /** Decrypts [password] into a private temp file when needed, then opens plain bytes. */
     fun open(source: File, password: String? = null): PdfHandle
+
+    /**
+     * Lenient fallback used only inside the contained service: PDFBox's repair and
+     * rebuildTrailer are allowed. A plain source is returned unchanged; an encrypted
+     * source is decrypted into a fresh private temp so no encrypted bytes leave this
+     * process. The caller applies the hostile caps and the post-load encryption recheck
+     * afterwards. The default keeps the strict contract for other implementations.
+     */
+    fun openLenient(source: File, password: String? = null): PdfHandle = open(source, password)
 
     fun copyPages(source: PdfHandle, indices: IntArray, destination: String): PdfHandle
 
