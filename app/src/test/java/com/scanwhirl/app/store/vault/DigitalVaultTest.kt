@@ -406,7 +406,9 @@ class DigitalVaultTest {
             vault.addDocumentWithResult(doc.id)
         }
         VaultStore.beforePurgeForTests = null
-        assertNotNull("the changed library revision is not purged", repo.getDocument(doc.id))
+        val livePdf = File(app.filesDir, "digital_documents_v1/${doc.id}/scan.pdf")
+        assertTrue("the changed library revision is not purged", livePdf.isFile)
+        assertEquals("the changed bytes are still there", 0.toByte(), livePdf.readBytes().last())
         assertTrue("the encrypted entry exists but no purge was made",
             File(app.filesDir, "vault2/${doc.id}/manifest.enc").isFile)
         assertTrue("no private purge", repo.vaultPendingPurgeIds().isEmpty())
