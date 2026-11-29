@@ -5,6 +5,7 @@ import androidx.test.core.app.ApplicationProvider
 import com.scanwhirl.app.store.DocFixtures
 import com.scanwhirl.app.store.ScanRepository
 import org.junit.After
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -74,8 +75,14 @@ class Sec2VaultRemovalPurgeTest {
         assertFalse("the encrypted entry is gone", vault.hasEntry(id))
         assertTrue("the plaintext original is still on disk", repo.vaultPendingPurgeExists(id))
 
+        // The removal receipt binds both the old entry folder and the pending revision.
+        val receipt = File(app.filesDir, "vault2/.removing-$id")
+        val lines = receipt.readLines()
+        assertEquals("v3 receipt", 4, lines.size)
+        assertEquals("the pending revision hash is bound", repo.vaultPendingRevisionHash(id), lines[3])
+
         // Restart: no encrypted entry exists, so the old marker alone cannot be
-        // authority. A locally owned pending-purge sweep must finish the job.
+        // authority. The bound receipt must finish the job.
         vault.lock()
         VaultSession.close()
         ScanRepository.resetTestSeams()
