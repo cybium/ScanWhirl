@@ -337,6 +337,9 @@ class J2RenderTest {
                 val primary = when (primaryTag) {
                     "result-done-or-done" -> activity.findViewById<View>(R.id.rsDone)
                         ?: activity.window.decorView.findViewWithTag<View>("result-primary")
+                    "result-primary" -> activity.findViewById<View>(R.id.toolResultShare)
+                        ?: activity.findViewById<View>(R.id.rsDone)
+                        ?: activity.window.decorView.findViewWithTag<View>(primaryTag)
                     else -> activity.window.decorView.findViewWithTag<View>(primaryTag)
                 }
                 assertNotNull("$state: one primary action", primary)

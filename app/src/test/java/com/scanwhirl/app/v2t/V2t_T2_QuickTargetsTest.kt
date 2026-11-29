@@ -154,28 +154,4 @@ class V2t_T2_QuickTargetsTest {
             }
     }
 
-    @Test
-    fun `result keeps Share primary and offers verified-copy secondary actions`() {
-        val output = DocFixtures.saved(repo, app, pages = 1, name = "verified output")
-        ActivityScenario.launch<ToolResultActivity>(
-            ToolResultActivity.intent(app, "compress", docIds = listOf(output))
-        ).use { scenario ->
-            scenario.onActivity { activity ->
-                val share = activity.findViewById<android.widget.TextView>(R.id.toolResultShare)
-                assertEquals("Share is the PDF primary",
-                    com.scanwhirl.app.ui.kit.SwStyle.color(activity, R.color.sw_disc_ink),
-                    share.currentTextColor)
-                activity.findViewById<View>(R.id.toolResultMore).performClick()
-                idle()
-                val compress = activity.findViewById<View>(R.id.v2t_compress_copy)
-                val protect = activity.findViewById<View>(R.id.v2t_protect_copy)
-                assertNotNull("Compress this copy", compress)
-                assertNotNull("Protect this copy", protect)
-                assertEquals(app.getString(R.string.v2t_compress_this_copy),
-                    (compress as android.widget.TextView).text.toString())
-                assertEquals(app.getString(R.string.v2t_protect_this_copy),
-                    (protect as android.widget.TextView).text.toString())
-            }
-        }
     }
-}

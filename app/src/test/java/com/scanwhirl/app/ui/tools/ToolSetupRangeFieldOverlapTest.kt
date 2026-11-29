@@ -107,7 +107,8 @@ class ToolSetupRangeFieldOverlapTest {
         assertNotNull("the range field exists", field)
         assertNotNull("Continue is pinned", run)
 
-        scroll.scrollTo(0, Int.MAX_VALUE)
+        // The user path: tap the field. Its focus listener scrolls it clear of the bar.
+        field!!.requestFocus()
         idle()
         val fieldRect = Rect()
         assertTrue("the range field has a visible rect",
