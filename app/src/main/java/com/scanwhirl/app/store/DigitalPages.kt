@@ -171,7 +171,7 @@ internal class DigitalPages internal constructor(private val repo: ScanRepositor
             try {
                 repo.openDigitalEngine().use { engine ->
                     buildGraph(engine, doc, draft.entries, work)
-                    DigitalStorage.writeVerified(
+                    storage.writeVerified(
                         stage, work, outName, generation, repo::copyDigitalStagePdf,
                         verify = { pdf -> verifyGraph(engine, pdf, draft.entries) },
                         extras = listOf(
@@ -435,7 +435,7 @@ internal class DigitalPages internal constructor(private val repo: ScanRepositor
                         buildGraph(engine, doc, entries, partPdf)
                         val member = File(group, memberIds[index])
                         if (!member.mkdir()) throw IOException("Not enough storage for this split")
-                        DigitalStorage.writeVerified(
+                        storage.writeVerified(
                             member, partPdf, names[index], generations[index], repo::copyDigitalStagePdf,
                             verify = { pdf -> verifyGraph(engine, pdf, entries) }
                         )
