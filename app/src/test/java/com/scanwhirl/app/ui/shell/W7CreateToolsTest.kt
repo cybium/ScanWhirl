@@ -353,7 +353,7 @@ class W7ToolsExpansionTest : W7CreateBase() {
             val ready = ToolRegistry.all
                 .filter { it.status == com.scanwhirl.app.ui.kit.ToolStatus.READY }
             // T2 owner 2026-11-21: icon grid
-            val rows = ToolsHubScreen.tiles(body)
+            val rows = ToolsHubScreen.rows(body)
             assertEquals(
                 "the whole READY catalogue is on the first render",
                 ready.map { it.id }.sorted(),
@@ -415,7 +415,7 @@ class W7ToolsExpansionTest : W7CreateBase() {
                 .map { it.id }
                 .sorted()
             // T2 owner 2026-11-21: icon grid
-            val shown = ToolsHubScreen.tiles(body).mapNotNull { it.tool?.id }.sorted()
+            val shown = ToolsHubScreen.rows(body).mapNotNull { it.tool?.id }.sorted()
             assertEquals(
                 "the hub lists exactly the READY tools of the registry",
                 ready,
@@ -733,7 +733,7 @@ class W7ToolsNarrowTest : W7CreateBase() {
                 val ready = ToolRegistry.all
                     .count { it.status == com.scanwhirl.app.ui.kit.ToolStatus.READY }
                 // T2 owner 2026-11-21: icon grid
-                val rows = ToolsHubScreen.tiles(body)
+                val rows = ToolsHubScreen.rows(body)
                 assertEquals("every shipping tool shows at 320dp and 200 %", ready, rows.size)
                 for (row in rows) {
                     assertTrue(

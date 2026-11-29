@@ -32,6 +32,7 @@ import androidx.core.view.isVisible
 import androidx.lifecycle.lifecycleScope
 import com.scanwhirl.app.R
 import com.scanwhirl.app.ScanWhirlApp
+import com.scanwhirl.app.store.ExportAuthorization
 import com.scanwhirl.app.store.ScanRepository
 import com.scanwhirl.app.store.V2tResultReceiptStore
 import com.scanwhirl.app.tools.HomeHost
@@ -43,8 +44,6 @@ import com.scanwhirl.app.ui.applySystemBarsPadding
 import com.scanwhirl.app.ui.kit.SwSheet
 import com.scanwhirl.app.ui.kit.SwProgress
 import com.scanwhirl.app.ui.kit.SwStyle
-import com.scanwhirl.app.ui.kit.SwType
-import com.scanwhirl.app.ui.result.ResultSpec
 import com.scanwhirl.app.ui.kit.CompareModel
 import com.scanwhirl.app.ui.kit.CompareMode
 import com.scanwhirl.app.ui.kit.ComparePane
@@ -83,10 +82,6 @@ import java.io.IOException
 class ToolResultActivity : BaseActivity() {
 
     private lateinit var repo: ScanRepository
-    private lateinit var resultSpec: ResultSpec
-    private var phoneSaveBusy = false
-    private var retrySave: (() -> Unit)? = null
-    private var phonePrimary: TextView? = null
     private lateinit var rootView: View
     private lateinit var toolName: String
     private var docIds: MutableList<String> = mutableListOf()
@@ -215,13 +210,12 @@ class ToolResultActivity : BaseActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         repo = ScanWhirlApp.from(this).repository
-        resultSpec = ResultSpec.fromIntent(intent)
-        toolId = resultSpec.toolId
+        toolId = intent.getStringExtra(EXTRA_TOOL_ID).orEmpty()
         toolName = ToolRegistry.byId(toolId)?.let { getString(it.title) }.orEmpty()
-        docIds = resultSpec.docIds.toMutableList()
-        files = resultSpec.files.toMutableList()
-        mime = resultSpec.mime ?: defaultMime()
-        note = resultSpec.note
+        docIds = intent.getStringArrayListExtra(EXTRA_DOC_IDS)?.toMutableList() ?: mutableListOf()
+        files = intent.getStringArrayListExtra(EXTRA_FILES)?.map { File(it) }?.toMutableList() ?: mutableListOf()
+        mime = intent.getStringExtra(EXTRA_MIME) ?: defaultMime()
+        note = intent.getStringExtra(EXTRA_NOTE)
         targetBytes = intent.getLongExtra(EXTRA_TARGET, 0L).takeIf { it > 0 }
         beforeBytes = intent.getLongExtra(EXTRA_BEFORE, 0L).takeIf { it > 0 }
         outputIdentity = intent.getStringExtra(EXTRA_OUTPUT_IDENTITY)
@@ -323,33 +317,15 @@ class ToolResultActivity : BaseActivity() {
             onBackPressedDispatcher.addCallback(this, object : androidx.activity.OnBackPressedCallback(true) {
                 override fun handleOnBackPressed() = confirmDiscardIdCard()
             })
-        } else {
-            onBackPressedDispatcher.addCallback(this, object : androidx.activity.OnBackPressedCallback(true) {
-                override fun handleOnBackPressed() = showInLibrary()
-            })
-        } // PDF Done/Back returns to the Library; Adjust is explicit.
-        resultSpec = resultSpec.copy(toolId = toolId, docIds = docIds.toList(), files = files.toList(), mime = mime)
+        }
         rootView = buildRoot()
         setContentView(rootView)
         if (savedCopy != null || documentsExistingName != null) markDocumentsSaved()
-        if (chosenLocationName != null) phonePrimary?.isEnabled = false
         render()
-        if (!undone && !alreadyCompact && savedInstanceState == null &&
-            !intent.getBooleanExtra(EXTRA_USE_LAST_RECEIPT, false) &&
-            docIds.size == 1 && com.scanwhirl.app.util.Prefs.autoCopyToDocuments(this) &&
-            repo.getDocument(docIds.single())?.contentKind != com.scanwhirl.app.model.ContentKind.DIGITAL
-        ) {
-            if (DownloadSaver.needsLegacyStoragePermission(this)) {
-                retrySave = { alsoSave() }
-                fail(getString(R.string.f7save_autocopy_no_permission))
-            } else alsoSave()
-        }
         // W3: if this result was already undone before a rotation, do not offer its actions again.
         if (undone) showAlreadyUndone()
         // v2 UI: 74_motion — the one success moment call for every tool result.
-        if (savedInstanceState == null && !intent.getBooleanExtra(EXTRA_USE_LAST_RECEIPT, false) &&
-            !undone && docIds.any { repo.getDocument(it)?.pdfFile?.isFile == true })
-            com.scanwhirl.app.ui.kit.SwMotion.success(this)
+        com.scanwhirl.app.ui.kit.SwMotion.success(this)
     }
 
     /** V2T T1: write the honest fact record after every verified state change. */
@@ -469,7 +445,7 @@ class ToolResultActivity : BaseActivity() {
             setOnClickListener { handleBack() }
         })
         bar.addView(
-            SwStyle.text(this, SwType.TITLE_SP, SwStyle.color(this, R.color.sw_text_primary), bold = true).apply {
+            SwStyle.text(this, 22f, SwStyle.color(this, R.color.sw_text_primary), bold = true).apply {
                 id = R.id.rsTitle
                 text = when {
                     alreadyCompact -> getString(R.string.rs_not_smaller_title)
@@ -477,17 +453,13 @@ class ToolResultActivity : BaseActivity() {
                         getString(R.string.cp1_compress_header_missed)
                     else -> toolName
                 }
+                maxLines = 2
+                ellipsize = TextUtils.TruncateAt.END
             },
             LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
                 marginStart = SwStyle.dp(this@ToolResultActivity, 8f)
             }
         )
-        bar.addView(textAction(getString(R.string.tools_result_done)).apply {
-            tag = "result-done"
-            isVisible = !alreadyCompact && !idCardFlow
-            minimumWidth = SwStyle.dp(this@ToolResultActivity, SwStyle.TOUCH_MIN_DP)
-            setOnClickListener { showInLibrary() }
-        })
         root.addView(bar)
 
         val scroll = ScrollView(this)
@@ -497,26 +469,15 @@ class ToolResultActivity : BaseActivity() {
             ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f
         ))
 
-        column.addView(SwStyle.text(this, SwType.TITLE_SP, hi, bold = true).apply {
-            tag = "result-headline"
-            text = getString(when {
-                alreadyCompact -> R.string.rs_already_compact_title
-                outcomeClass == OutcomeClass.TARGET_MISSED -> R.string.cp1_compress_header_missed
-                resultSpec.kind == ResultSpec.Kind.IMAGE -> R.string.rs_photo_ready
-                docIds.isNotEmpty() -> R.string.rs_copy_ready
-                else -> R.string.rs_file_ready
-            })
-            isVisible = !alreadyCompact && outcomeClass != OutcomeClass.TARGET_MISSED
-            androidx.core.view.ViewCompat.setAccessibilityHeading(this, true)
-            setPadding(0, SwStyle.dp(context, SwStyle.SPACE_4_DP), 0, 0)
-        })
-        // Facts follow the real preview, not the producer's requested dimensions.
+        // 2. One hero row + one chip + one receipt row. No other sentences above the visual.
         val heroBlock = LinearLayout(this).apply {
             id = R.id.rsHeroBlock
             orientation = LinearLayout.VERTICAL
         }
-        summary = SwStyle.text(this, SwType.HEADING_SP, SwStyle.color(this, R.color.sw_text_primary), bold = true).apply {
+        summary = SwStyle.text(this, 28f, SwStyle.color(this, R.color.sw_text_primary), bold = true).apply {
             id = R.id.toolResultSummary
+            maxLines = 3
+            ellipsize = TextUtils.TruncateAt.END
         }
         heroBlock.addView(summary, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
@@ -537,13 +498,21 @@ class ToolResultActivity : BaseActivity() {
         heroBlock.addView(chipView, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
         ).apply { topMargin = SwStyle.dp(this@ToolResultActivity, 6f) })
+        column.addView(heroBlock, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { topMargin = SwStyle.dp(this@ToolResultActivity, 16f) })
 
-        savedLine = SwStyle.text(this, SwType.BODY_SP, hi, bold = true).apply {
+        savedLine = SwStyle.text(this, 14f, SwStyle.color(this, R.color.sw_text_secondary)).apply {
             id = R.id.toolResultName
-            accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
+            maxLines = 2
+            ellipsize = TextUtils.TruncateAt.END
+            movementMethod = LinkMovementMethod.getInstance()
             minimumHeight = SwStyle.dp(this@ToolResultActivity, 48f)
             gravity = Gravity.CENTER_VERTICAL
         }
+        column.addView(savedLine, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { topMargin = SwStyle.dp(this@ToolResultActivity, 8f) })
 
         // V2T T1: an a11y status node, deliberately not a visible line.
         v2tStatus = SwStyle.text(this, 13f, SwStyle.color(this, R.color.rv_accent)).apply {
@@ -587,7 +556,7 @@ class ToolResultActivity : BaseActivity() {
         visualHost.addView(previewHost, FrameLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT,
             if (idCardFlow) SwStyle.dp(this@ToolResultActivity, 200f)
-            else SwStyle.dp(this@ToolResultActivity, SwStyle.SPACE_6_DP * 9)
+            else SwStyle.dp(this@ToolResultActivity, 1f)
         ))
         compareView = CompareView(this).apply {
             id = R.id.ccCompare
@@ -599,26 +568,14 @@ class ToolResultActivity : BaseActivity() {
         column.addView(visualHost, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
         ).apply { topMargin = SwStyle.dp(this@ToolResultActivity, 12f) })
-        column.addView(heroBlock, LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-        ).apply { topMargin = SwStyle.dp(this@ToolResultActivity, SwStyle.SPACE_3_DP) })
-        column.addView(savedLine, LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-        ).apply { topMargin = SwStyle.dp(this@ToolResultActivity, SwStyle.SPACE_2_DP) })
 
         errorView = SwStyle.text(this, 14f, SwStyle.color(this, R.color.laser_danger), bold = true).apply {
             id = R.id.toolResultError
             isVisible = false
-            accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
         }
         column.addView(errorView, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
         ).apply { topMargin = SwStyle.dp(this@ToolResultActivity, 6f) })
-        column.addView(textAction(getString(R.string.rs_retry)).apply {
-            tag = "result-retry"
-            visibility = View.GONE
-            setOnClickListener { retrySave?.invoke() }
-        })
 
         if (alreadyCompact) {
             bottomBar = LinearLayout(this).apply {
@@ -635,7 +592,7 @@ class ToolResultActivity : BaseActivity() {
             }
             bottomBar.addView(
                 button(getString(R.string.tools_result_done), R.id.rsDone,
-                     primary = noStrongerPreset || receiptSourceId.isNullOrBlank()) { showInLibrary() },
+                    primary = noStrongerPreset || receiptSourceId.isNullOrBlank()) { finish() },
                 LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
             )
             root.addView(bottomBar, LinearLayout.LayoutParams(
@@ -672,7 +629,7 @@ class ToolResultActivity : BaseActivity() {
             id = R.id.rsMoreLocation
             visibility = View.GONE
         }
-        column.addView(moreLocation, LinearLayout.LayoutParams(
+        morePanel.addView(moreLocation, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
         ))
         moreNote = SwStyle.text(this, 14f, SwStyle.color(this, R.color.sw_text_secondary)).apply {
@@ -761,48 +718,30 @@ class ToolResultActivity : BaseActivity() {
             )
         }
         val open = button(getString(R.string.tools_result_open), R.id.toolResultOpen,
-            icon = R.drawable.ic_sym_folder_open) { open() }
+            primary = true, icon = R.drawable.ic_sym_folder_open) { open() }
         val share = button(getString(R.string.tools_result_share), R.id.toolResultShare,
-            primary = resultSpec.primary == ResultSpec.Action.SHARE,
             icon = R.drawable.ic_sym_share) { share() }
+        var proofWasVisible = false
         val more = button(getString(R.string.rs_more), R.id.toolResultMore) {
             val opening = morePanel.visibility != View.VISIBLE
+            // Options replace the proof surface instead of stacking another screenful of facts.
+            if (opening) {
+                proofWasVisible = compareView?.visibility == View.VISIBLE
+                compareView?.visibility = View.GONE
+            } else if (proofWasVisible) {
+                compareView?.visibility = View.VISIBLE
+            }
             morePanel.visibility = if (opening) View.VISIBLE else View.GONE
             findViewById<TextView>(R.id.toolResultMore)?.text = getString(
-                R.string.rs_more
+                if (opening) R.string.tools_result_fewer_options else R.string.rs_more
             )
         }
-        val secondary = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            tag = "result-secondary"
-        }
-        val actions = buildList {
-            if (resultSpec.adjustIntent != null) add(
-                button(getString(R.string.rs_adjust), tag = "result-adjust") { adjust() }
-            )
-            add(open)
-            if (resultSpec.primary != ResultSpec.Action.SHARE) add(share)
-            add(more)
-        }
+        val actions = listOf(open, share, more)
         actions.forEach { action ->
-            secondary.addView(action, LinearLayout.LayoutParams(
+            bottomBar.addView(action, LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
             ))
         }
-        column.addView(secondary)
-        listOf(R.id.v2t_compress_copy, R.id.v2t_protect_copy).forEach { id ->
-            morePanel.findViewById<View>(id)?.isVisible =
-                docIds.size == 1 && outputIdentity != null && !outputIdentity!!.startsWith(CHEAP_IDENTITY_PREFIX)
-        }
-        column.removeView(morePanel)
-        column.addView(morePanel)
-        val primary = if (resultSpec.primary == ResultSpec.Action.SHARE) share else
-            button(getString(R.string.rs_save_to_phone), tag = "result-primary", primary = true,
-                icon = R.drawable.ic_sym_download) { alsoSave() }.also { phonePrimary = it }
-        primary.tag = "result-primary"
-        bottomBar.addView(primary, LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-        ))
         root.addView(bottomBar, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
         ).apply { topMargin = SwStyle.dp(this@ToolResultActivity, 8f) })
@@ -822,7 +761,7 @@ class ToolResultActivity : BaseActivity() {
 
     /** A quiet tertiary control (the "More options" disclosure): text, 48dp tall, no box. */
     private fun textAction(text: String): TextView =
-        SwStyle.text(this, SwType.BODY_SP, SwStyle.color(this, R.color.text_hologram_mid)).apply {
+        SwStyle.text(this, 15f, SwStyle.color(this, R.color.text_hologram_mid)).apply {
             this.text = text
             gravity = Gravity.CENTER
             minimumHeight = SwStyle.dp(this@ToolResultActivity, 50f)
@@ -838,7 +777,7 @@ class ToolResultActivity : BaseActivity() {
         icon: Int? = null,
         onClick: () -> Unit
     ): TextView =
-        SwStyle.text(this, SwType.BODY_SP, SwStyle.color(
+        SwStyle.text(this, 15f, SwStyle.color(
             this, if (primary) R.color.sw_disc_ink else R.color.text_hologram_hi
         ), bold = true).apply {
             if (id != View.NO_ID) this.id = id
@@ -859,7 +798,7 @@ class ToolResultActivity : BaseActivity() {
                 compoundDrawablePadding = SwStyle.dp(this@ToolResultActivity, 12f)
             }
             // L3-02: every primary/secondary action clears the 56dp decision target.
-            minimumHeight = SwStyle.dp(this@ToolResultActivity, SwStyle.TOUCH_MIN_DP)
+            minimumHeight = SwStyle.dp(this@ToolResultActivity, 56f)
             background = if (primary) {
                 SwStyle.rounded(this@ToolResultActivity, SwStyle.color(this@ToolResultActivity, R.color.cyan_primary), radiusDp = 16f)
             } else {
@@ -954,7 +893,6 @@ class ToolResultActivity : BaseActivity() {
             else -> 0L
         }
         val pages = docs.sumOf { it.pageCount }
-        resultSpec = resultSpec.copy(facts = ResultSpec.Facts(measured, pages = pages.takeIf { it > 0 }))
         if (isCompressResult) {
             val before = beforeBytes
             if (before != null && before > 0L) {
@@ -1001,8 +939,7 @@ class ToolResultActivity : BaseActivity() {
             // measurement paragraph) is detail: it lives in More, never on the face of the screen.
             val fact = measuredFactFromNote(note)
                 ?: intent.getStringExtra(EXTRA_COMPARE_OUTCOME)?.takeIf { it.isNotBlank() }
-                ?: (if (pages > 0) resources.getQuantityString(R.plurals.rs_fact_pages, pages, pages) +
-                    " · " + StatusLine.formatBytes(measured) else null)
+                ?: (if (pages > 0) resources.getQuantityString(R.plurals.rs_fact_pages, pages, pages) else null)
                 ?: (if (measured > 0L) getString(R.string.compress_result_size, StatusLine.formatBytes(measured)) else null)
                 ?: getString(R.string.tools_result_nothing)
             summary.text = fact
@@ -1023,7 +960,12 @@ class ToolResultActivity : BaseActivity() {
             previewHost.visibility = View.VISIBLE
             preview.visibility = View.VISIBLE
             previewPreview(docs.firstOrNull()?.pageFiles?.firstOrNull())
-        } else bindOutputPreview()
+        } else {
+            previewHost.visibility = View.GONE
+            if (docs.isEmpty() && files.size == 1 && isTypedFile(files.first())) {
+                showFileCard(files.first())
+            }
+        }
         renderMoreLocation()
         moreNote?.let { view ->
             // UX_RULES_SCANNER: never the full producer paragraph. At most a 2-line summary
@@ -1038,21 +980,30 @@ class ToolResultActivity : BaseActivity() {
                 view.setOnClickListener(null)
                 view.isClickable = false
             } else {
-                view.text = getString(R.string.rs_details_title)
-                val d = androidx.appcompat.content.res.AppCompatResources
-                    .getDrawable(this, R.drawable.ic_sym_info)?.mutate()
-                val size = SwStyle.dp(this, SwStyle.SPACE_6_DP)
-                d?.setBounds(0, 0, size, size)
-                d?.setTint(SwStyle.color(this, R.color.sw_text_secondary))
-                view.setCompoundDrawablesRelative(null, null, d, null)
-                view.compoundDrawablePadding = SwStyle.dp(this, SwStyle.SPACE_2_DP)
-                view.contentDescription = getString(R.string.rs_details_title)
-                view.isClickable = true
-                view.minimumHeight = SwStyle.dp(this, SwStyle.TOUCH_MIN_DP)
-                view.gravity = Gravity.CENTER_VERTICAL
-                SwStyle.asButton(view)
-                view.setOnClickListener {
-                    SwSheet.note(this, getString(R.string.rs_details_title), full)
+                val firstLine = full.lineSequence().map { it.trim() }.firstOrNull { it.isNotEmpty() }.orEmpty()
+                val words = firstLine.split(Regex("\\s+")).filter { it.isNotEmpty() }
+                val summary = if (words.size > MORE_NOTE_WORDS) {
+                    words.take(MORE_NOTE_WORDS).joinToString(" ") + "…"
+                } else firstLine
+                view.text = summary
+                if (summary != full) {
+                    val d = androidx.appcompat.content.res.AppCompatResources
+                        .getDrawable(this, R.drawable.ic_sym_info)?.mutate()
+                    val size = SwStyle.dp(this, 18f)
+                    d?.setBounds(0, 0, size, size)
+                    d?.setTint(SwStyle.color(this, R.color.sw_text_secondary))
+                    view.setCompoundDrawablesRelative(null, null, d, null)
+                    view.compoundDrawablePadding = SwStyle.dp(this, 6f)
+                    view.contentDescription = summary + ". " + getString(R.string.rs_details_title)
+                    view.isClickable = true
+                    view.setOnClickListener {
+                        com.scanwhirl.app.ui.kit.SwSheet.note(this, getString(R.string.rs_details_title), full)
+                    }
+                } else {
+                    view.setCompoundDrawablesRelative(null, null, null, null)
+                    view.contentDescription = null
+                    view.setOnClickListener(null)
+                    view.isClickable = false
                 }
             }
         }
@@ -1061,9 +1012,6 @@ class ToolResultActivity : BaseActivity() {
     }
 
     private fun renderMoreLocation() {
-        val name = docIds.firstOrNull()?.let { repo.getDocument(it)?.name }
-            ?: files.firstOrNull()?.name.orEmpty()
-        renderSavedLine(name)
         moreLocation?.let { view ->
             val text = chosenLocationName?.let { name ->
                 getString(R.string.rs_where_chosen) + " · " + name
@@ -1074,7 +1022,7 @@ class ToolResultActivity : BaseActivity() {
             } ?: when {
                 // The saved row plus Show in library already establish this copy's location.
                 docIds.isNotEmpty() -> null
-                files.isNotEmpty() -> null
+                files.isNotEmpty() -> getString(R.string.rs_unsaved_output)
                 else -> null
             }
             view.isVisible = text != null
@@ -1125,113 +1073,23 @@ class ToolResultActivity : BaseActivity() {
             return
         }
         savedLine.isVisible = true
-        val where = when {
-            docIds.any { repo.getDocument(it) != null } -> getString(R.string.rs_library_as, name) +
-                when {
-                    receiptSourceId?.let { it in docIds } == true -> ""
-                    sourceKept -> getString(R.string.rs_saved_suffix_kept).removePrefix("”")
-                    receiptSourceId != null -> getString(R.string.rs_saved_suffix_missing).removePrefix("”")
-                    else -> ""
-                }
-            chosenLocationName != null -> getString(R.string.rs_where_chosen) + "\n" + chosenLocationName
-            savedCopy != null -> getString(R.string.rs_where_documents) + "\n" + savedCopy!!.name
-            documentsExistingName != null -> getString(R.string.rs_where_documents_existing) + "\n" + documentsExistingName
-            else -> getString(R.string.rs_not_saved_yet) + "\n" + name
+        val prefix = getString(R.string.rs_saved_prefix)
+        val suffix = when {
+            sourceKept -> getString(R.string.rs_saved_suffix_kept)
+            receiptSourceId == null -> getString(R.string.rs_saved_suffix_no_source)
+            repo.getDocument(receiptSourceId!!) != null -> getString(R.string.rs_saved_suffix_kept)
+            else -> getString(R.string.rs_saved_suffix_missing)
         }
-        if (savedLine.text.toString() != where) {
-            savedLine.text = where
-            savedLine.contentDescription = where
+        val start = prefix.length
+        val end = start + name.length
+        SpannableString(prefix + name + suffix).apply {
+            setSpan(object : ClickableSpan() {
+                override fun onClick(widget: View) = open()
+            }, start, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            setSpan(StyleSpan(Typeface.BOLD), start, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            savedLine.text = this
         }
-    }
-
-    /** Decode only actual output bytes, with library protection rechecked on IO. */
-    private fun bindOutputPreview() {
-        previewHost.isVisible = false
-        preview.isVisible = false
-        if (docIds.isEmpty() && files.size == 1 && isTypedFile(files.first())) {
-            previewHost.isVisible = true
-            showFileCard(files.first())
-            if (mime == "application/pdf" && toolId !in setOf("protect", "unlock"))
-                bindPdfFilePreview(files.first())
-            return
-        }
-        if (toolId in noVisualTools || alreadyCompact) return
-        if (isCompressResult || toolId in markTools) return
-        lifecycleScope.launch {
-            val measured = withContext(Dispatchers.IO) {
-                val doc = docIds.firstOrNull()?.let { repo.getDocument(it) }
-                val source = receiptSourceId?.let { repo.getDocument(it) }
-                if (doc?.isLocked == true || doc?.isVaulted == true ||
-                    source?.isLocked == true || source?.isVaulted == true) return@withContext null
-                val file = doc?.pageFiles?.firstOrNull() ?: files.firstOrNull()?.takeIf {
-                    mime.startsWith("image/") && it.canonicalPath.startsWith(cacheDir.canonicalPath + File.separator)
-                } ?: return@withContext null
-                val bitmap = runCatching { ImageTools.decodeSampledFile(file, 900) }.getOrNull()
-                    ?: return@withContext null
-                val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
-                android.graphics.BitmapFactory.decodeFile(file.path, bounds)
-                Triple(bitmap, bounds.outWidth, bounds.outHeight)
-            } ?: return@launch
-            if (isFinishing || undone) { measured.first.recycle(); return@launch }
-            preview.setImageBitmap(measured.first)
-            preview.isVisible = true
-            previewHost.isVisible = true
-            if (docIds.isEmpty()) {
-                val bytes = files.sumOf { it.length() }
-                resultSpec = resultSpec.copy(facts = ResultSpec.Facts(bytes,
-                    width = measured.second, height = measured.third))
-                val size = if (toolId == "form_ready")
-                    String.format(java.util.Locale.getDefault(), "%.1f KB", bytes / 1024.0)
-                else StatusLine.formatBytes(bytes)
-                summary.text = getString(R.string.rs_image_facts, measured.second, measured.third,
-                    files.firstOrNull()?.extension?.uppercase(java.util.Locale.ROOT).orEmpty(), size)
-            }
-        }
-    }
-
-    /** A file-only PDF still gets its real first page; encrypted/unreadable files keep the type card. */
-    private fun bindPdfFilePreview(file: File) {
-        lifecycleScope.launch {
-            val rendered = withContext(Dispatchers.IO) {
-                synchronized(ScanRepository.PDF_LOCK) {
-                    val source = receiptSourceId?.let { repo.getDocument(it) }
-                    if (source?.isLocked == true || source?.isVaulted == true ||
-                        !file.canonicalPath.startsWith(cacheDir.canonicalPath + File.separator)) return@synchronized null
-                    runCatching {
-                        android.os.ParcelFileDescriptor.open(file, android.os.ParcelFileDescriptor.MODE_READ_ONLY).use { fd ->
-                            android.graphics.pdf.PdfRenderer(fd).use { renderer ->
-                                renderer.openPage(0).use { page ->
-                                    val scale = 900.0 / maxOf(page.width, page.height).coerceAtLeast(1)
-                                    val bitmap = android.graphics.Bitmap.createBitmap(
-                                        (page.width * scale).toInt().coerceAtLeast(1),
-                                        (page.height * scale).toInt().coerceAtLeast(1),
-                                        android.graphics.Bitmap.Config.ARGB_8888)
-                                    try {
-                                        // Page paper is a document pixel, not a theme surface.
-                                        bitmap.eraseColor(android.graphics.Color.WHITE)
-                                        page.render(bitmap, null, null, android.graphics.pdf.PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
-                                        bitmap to renderer.pageCount
-                                    } catch (e: Throwable) {
-                                        bitmap.recycle()
-                                        throw e
-                                    }
-                                }
-                            }
-                        }
-                    }.getOrNull()
-                }
-            } ?: return@launch
-            if (isFinishing || undone) { rendered.first.recycle(); return@launch }
-            previewHost.removeViews(1, (previewHost.childCount - 1).coerceAtLeast(0))
-            previewHost.layoutParams = previewHost.layoutParams.apply {
-                height = SwStyle.dp(this@ToolResultActivity, SwStyle.SPACE_6_DP * 9)
-            }
-            preview.setImageBitmap(rendered.first)
-            preview.isVisible = true
-            summary.text = resources.getQuantityString(R.plurals.rs_fact_pages, rendered.second, rendered.second) +
-                " · " + StatusLine.formatBytes(file.length())
-            resultSpec = resultSpec.copy(facts = ResultSpec.Facts(file.length(), pages = rendered.second))
-        }
+        savedLine.contentDescription = getString(R.string.rs_saved_line_a11y, name)
     }
 
     /** Rounding can print "1.6 MB → 1.6 MB"; the chip then states the real signed delta. */
@@ -1505,9 +1363,8 @@ class ToolResultActivity : BaseActivity() {
             ).apply { topMargin = SwStyle.dp(this@ToolResultActivity, 8f) })
         }
         previewHost.addView(card, FrameLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
         ))
-        previewHost.layoutParams = previewHost.layoutParams.apply { height = ViewGroup.LayoutParams.WRAP_CONTENT }
         lifecycleScope.launch {
             val count = withContext(Dispatchers.IO) { OfficeFileCounts.count(file) }
             if (count != null && !isFinishing) {
@@ -1555,7 +1412,34 @@ class ToolResultActivity : BaseActivity() {
 
     // ---- actions ----------------------------------------------------------
 
+    /** Result bytes leave only when their current source authority allows this route. */
+    private fun authorizeRoute(route: ExportAuthorization.Route): Boolean {
+        val docs = docIds.mapNotNull { runCatching { repo.getDocument(it) }.getOrNull() }
+        if (docs.size != docIds.size) {
+            fail(getString(R.string.sharegate_refused_unreadable))
+            return false
+        }
+        for (doc in docs) {
+            val refusal = ExportAuthorization.quickRefusal(doc, doc.revision, route)
+            if (refusal != null) {
+                fail(ExportAuthorization.message(this, refusal.reason))
+                return false
+            }
+        }
+        if (docs.isEmpty()) {
+            for (file in files) {
+                val refusal = ExportAuthorization.quickFileRefusal(file, route)
+                if (refusal != null) {
+                    fail(ExportAuthorization.message(this, refusal.reason))
+                    return false
+                }
+            }
+        }
+        return true
+    }
+
     private fun open() {
+        if (!authorizeRoute(ExportAuthorization.Route.OPEN_WITH)) return
         val doc = docIds.firstOrNull()?.let { runCatching { repo.getDocument(it) }.getOrNull() }
         if (doc != null) {
             startActivity(DocumentViewerActivity.intent(this, doc.id))
@@ -1578,25 +1462,33 @@ class ToolResultActivity : BaseActivity() {
     }
 
     private fun share() {
+        if (!authorizeRoute(ExportAuthorization.Route.SHARE)) return
         val docs = docIds.mapNotNull { runCatching { repo.getDocument(it) }.getOrNull() }
-        if (docs.size == 1) {
-            ShareUtils.share(this, docs.first())
-            return
-        }
-        if (docs.size > 1) {
-            shareUris(ShareUtils.documentItems(docs), "application/pdf")
-            return
-        }
-        if (files.isEmpty()) return fail(getString(R.string.tools_result_nothing))
-        if (files.size == 1) {
-            ShareUtils.shareFile(this, files.first(), mime)
-        } else {
-            shareUris(ShareUtils.fileItems(files), mime)
+        try {
+            if (docs.size == 1) {
+                ShareUtils.share(this, docs.first())
+                return
+            }
+            if (docs.size > 1) {
+                shareUris(
+                    ExportAuthorization.documentItems(docs, ExportAuthorization.Route.MULTI_SHARE),
+                    "application/pdf"
+                )
+                return
+            }
+            if (files.isEmpty()) return fail(getString(R.string.tools_result_nothing))
+            if (files.size == 1) {
+                ShareUtils.shareFile(this, files.first(), mime)
+            } else {
+                shareUris(ExportAuthorization.fileItems(files, ExportAuthorization.Route.SHARE), mime)
+            }
+        } catch (e: ExportAuthorization.RefusedException) {
+            fail(ExportAuthorization.message(this, e.decision.reason))
         }
     }
 
-    /** H2-1: [items] are (stored file, outgoing name); the receiver sees the names, numbered if equal. */
-    private fun shareUris(items: List<Pair<File, String>>, type: String) {
+    /** H2-1: [items] are authorized (stored file, outgoing name); names are numbered if equal. */
+    private fun shareUris(items: List<ExportAuthorization.Item>, type: String) {
         // R09 F3: copy on IO in the activity scope; the chooser is posted back on main later.
         ShareUtils.launchShare(this) {
             val uris = ShareUtils.namedUris(this@ToolResultActivity, items)
@@ -1612,7 +1504,6 @@ class ToolResultActivity : BaseActivity() {
     }
 
     private fun save() {
-        retrySave = { save() }
         val name = suggestedName() ?: return fail(getString(R.string.tools_result_nothing))
         saveAs.launch(name)
     }
@@ -1624,8 +1515,7 @@ class ToolResultActivity : BaseActivity() {
      * and an Undo that removes only the copy this save created.
      */
     private fun alsoSave() {
-        if (phoneSaveBusy) return
-        retrySave = { alsoSave() }
+        if (!authorizeRoute(ExportAuthorization.Route.SAVE_COPY)) return
         // H2-4: before Android 10 this copy lands in the public Documents folder through a plain
         // file, which needs the runtime storage grant. Ask with a plain reason instead of letting
         // the write fail on EACCES and showing its raw system text.
@@ -1644,9 +1534,6 @@ class ToolResultActivity : BaseActivity() {
         // A single document result is that document's own PDF, so the copy is recorded against
         // it like any other export of it (delete-with-document then knows the copy).
         val docId = docIds.singleOrNull()
-        phoneSaveBusy = true
-        phonePrimary?.isEnabled = false
-        clearFail()
         lifecycleScope.launch {
             try {
                 val saved = withContext(Dispatchers.IO) {
@@ -1665,7 +1552,6 @@ class ToolResultActivity : BaseActivity() {
                 if (saved.created) {
                     savedCopy = saved
                     documentsExistingName = null
-                    com.scanwhirl.app.ui.kit.SwMotion.success(this@ToolResultActivity)
                 } else {
                     documentsExistingName = saved.name
                 }
@@ -1690,10 +1576,6 @@ class ToolResultActivity : BaseActivity() {
                 throw e
             } catch (e: Exception) {
                 fail(getString(R.string.tools_result_save_failed, e.message ?: ""))
-            } finally {
-                phoneSaveBusy = false
-                if (savedCopy == null && documentsExistingName == null && chosenLocationName == null)
-                    phonePrimary?.isEnabled = true
             }
         }
     }
@@ -1703,22 +1585,12 @@ class ToolResultActivity : BaseActivity() {
         alsoSaveButton?.text = getString(R.string.rs_saved_documents)
         alsoSaveButton?.isEnabled = false
         saveAnotherCopy?.isVisible = true
-        phonePrimary?.apply {
-            text = getString(R.string.rs_saved_documents)
-            isEnabled = false
-        }
-        renderMoreLocation()
     }
 
     private fun markDocumentsNotSaved() {
         alsoSaveButton?.text = getString(R.string.tools_result_also_save)
         alsoSaveButton?.isEnabled = true
         saveAnotherCopy?.isVisible = false
-        phonePrimary?.apply {
-            text = getString(R.string.rs_save_to_phone)
-            isEnabled = true
-        }
-        renderMoreLocation()
     }
 
     /** The type the Documents copy is indexed with: a document's PDF, a ZIP, or the result's own. */
@@ -1750,20 +1622,30 @@ class ToolResultActivity : BaseActivity() {
         if (doc != null) {
             val documents = docIds.mapNotNull { runCatching { repo.getDocument(it) }.getOrNull() }
             if (documents.size == 1) return documents.first().pdfFile
-            return zipOf(ShareUtils.documentItems(documents))
+            return try {
+                zipOf(ExportAuthorization.documentItems(documents, ExportAuthorization.Route.ZIP_EXPORT))
+            } catch (e: ExportAuthorization.RefusedException) {
+                fail(ExportAuthorization.message(this, e.decision.reason))
+                null
+            }
         }
         if (files.size == 1) return files.first()
-        return zipOf(ShareUtils.fileItems(files))
+        return try {
+            zipOf(ExportAuthorization.fileItems(files, ExportAuthorization.Route.ZIP_EXPORT))
+        } catch (e: ExportAuthorization.RefusedException) {
+            fail(ExportAuthorization.message(this, e.decision.reason))
+            null
+        }
     }
 
     /** H2-1: entries carry the documents' own names (numbered when equal), not the stored scan.pdf. */
-    private fun zipOf(entries: List<Pair<File, String>>): File? {
-        if (entries.none { it.first.isFile }) return null
+    private fun zipOf(entries: List<ExportAuthorization.Item>): File? {
+        if (entries.none { it.file.isFile }) return null
         val out = File(cacheDir, "documents/save/${System.currentTimeMillis()}.zip").apply {
             parentFile?.mkdirs()
         }
         return try {
-            ZipExporter.exportFiles(entries, out)
+            ZipExporter.exportItems(entries, out)
             out.takeIf { it.length() > 0 }
         } catch (e: Exception) {
             out.delete()
@@ -1773,6 +1655,7 @@ class ToolResultActivity : BaseActivity() {
     }
 
     private fun saveTo(uri: Uri) {
+        if (!authorizeRoute(ExportAuthorization.Route.SAVE_COPY)) return
         val source = sourceForSave() ?: return fail(getString(R.string.tools_result_nothing))
         val suggested = suggestedName() ?: source.name
         clearFail()
@@ -1795,8 +1678,6 @@ class ToolResultActivity : BaseActivity() {
                 // that really exists, never the suggestion we asked for.
                 val created = withContext(Dispatchers.IO) { createdName(uri, suggested) }
                 chosenLocationName = created
-                phonePrimary?.isEnabled = false
-                com.scanwhirl.app.ui.kit.SwMotion.success(this@ToolResultActivity)
                 refreshLocationLines()
                 renderMoreLocation()
                 persistReceipt()
@@ -1901,12 +1782,6 @@ class ToolResultActivity : BaseActivity() {
         finish()
     }
 
-    private fun adjust() {
-        val target = resultSpec.adjustIntent ?: return
-        startActivity(Intent(target).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP))
-        finish()
-    }
-
     private fun undo() {
         if (undone || undoChecking) return
         undoChecking = true
@@ -2007,7 +1882,7 @@ class ToolResultActivity : BaseActivity() {
     // ---- ID card: Keep / Discard (F1/W3) ----------------------------------
 
     private fun handleBack() {
-        if (idCardFlow) confirmDiscardIdCard() else showInLibrary()
+        if (idCardFlow) confirmDiscardIdCard() else finish()
     }
 
     /** Back on a saved ID card asks before anything is deleted. */
@@ -2062,21 +1937,18 @@ class ToolResultActivity : BaseActivity() {
     private fun fail(message: String) {
         errorView.text = message
         errorView.isVisible = true
-        rootView.findViewWithTag<View>("result-retry")?.isVisible = retrySave != null
     }
 
     /** H2-4: a granted permission clears the reason line it was asked with. */
     private fun clearFail() {
         errorView.text = ""
         errorView.isVisible = false
-        rootView.findViewWithTag<View>("result-retry")?.isVisible = false
     }
 
     private fun defaultMime(): String = when {
         docIds.isNotEmpty() -> "application/pdf"
         files.any { it.name.endsWith(".zip") } -> "application/zip"
         files.any { it.name.endsWith(".png") } -> "image/png"
-        files.any { it.name.endsWith(".pdf", ignoreCase = true) } -> "application/pdf"
         files.any { it.name.endsWith(".docx") } ->
             "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
         files.any { it.name.endsWith(".pptx") } ->
@@ -2165,11 +2037,6 @@ class ToolResultActivity : BaseActivity() {
         /** fixidcrop: the card page's dark preview backdrop (ink fill, 1dp #33FFFFFF line). */
         private const val ID_PREVIEW_LINE = 0x33FFFFFF
         private const val ID_PREVIEW_PADDING_DP = 10f
-
-        fun intent(
-            context: Context,
-            spec: ResultSpec
-        ): Intent = Intent(context, ToolResultActivity::class.java).putExtras(spec.toBundle())
 
         fun intent(
             context: Context,

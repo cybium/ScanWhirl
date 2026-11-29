@@ -12,6 +12,7 @@ import com.scanwhirl.app.store.PendingScans
 import com.scanwhirl.app.tools.ScanLauncher
 import com.scanwhirl.app.ui.shell.ShellActivity
 import com.scanwhirl.app.util.ImportFixtures
+import com.scanwhirl.app.util.WorkIdle
 import org.junit.After
 import org.junit.Before
 import org.junit.Assert.assertEquals
@@ -42,6 +43,7 @@ class ScannerFallbackResumeTest {
     private var pending: File? = null
 
     @Before fun reset() {
+        WorkIdle.install()
         File(app.filesDir, PendingScans.ROOT).deleteRecursively()
         ScanLauncher.resetColdStartOfferForTest()
         // Merge interaction: these are process-wide seams. Sibling resume tests reset them in
@@ -54,21 +56,19 @@ class ScannerFallbackResumeTest {
     }
 
     @After fun clean() {
+        WorkIdle.reset()
         File(app.filesDir, PendingScans.ROOT).deleteRecursively()
         ScanLauncher.resetResumeOfferStateForTest()
         ScanLauncher.offerDispatcherForTest = null
         ShadowDialog.reset()
     }
 
+    /**
+     * The unfinished-scan lookup and the sheet it raises are driven by the seams WorkIdle
+     * installs; drain joins the lookup, then runs the Main continuation. No poll, no 10 s bound.
+     */
     private fun await(condition: () -> Boolean) {
-        val deadline = System.currentTimeMillis() + 10_000
-        while (System.currentTimeMillis() < deadline) {
-            shadowOf(app.mainLooper).idle()
-            if (condition()) return
-            Thread.sleep(25)
-        }
-        shadowOf(app.mainLooper).idle()
-        assertTrue("timed out waiting for condition", condition())
+        assertTrue("timed out waiting for condition", WorkIdle.await(condition))
     }
 
     private fun button(id: Int): String? =

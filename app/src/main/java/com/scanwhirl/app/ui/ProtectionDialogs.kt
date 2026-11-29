@@ -36,9 +36,11 @@ object ProtectionDialogs {
         when (repo.protectionState(doc.id)) {
             PdfProtection.State.NEEDS_REPAIR,
             PdfProtection.State.UNKNOWN_PASSWORD -> showFor(activity, repo, doc, onResolved)
-            PdfProtection.State.NONE,
-            PdfProtection.State.LOCKED,
+            // Let the caller show its own "document gone" message or page fallback;
+            // the export gate still refuses unreadable bytes at the handoff.
             PdfProtection.State.UNREADABLE -> proceed()
+            PdfProtection.State.NONE,
+            PdfProtection.State.LOCKED -> proceed()
         }
     }
 

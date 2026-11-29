@@ -214,18 +214,18 @@ abstract class ToolsHubB3Base {
     @Test
     fun `no tool became unreachable`() {
         val shipping = ToolRegistry.all.filter { it.status == ToolStatus.READY }
-        assertEquals("38 catalogue entries: 37 working tools and one Coming soon", 38, ToolRegistry.all.size)
-        assertEquals("the B3 spec's usual 37 tools all ship", 37, ToolRegistry.shippingCount())
+        assertEquals("34 catalogue entries, all shipping", 34, ToolRegistry.all.size)
+        assertEquals("the merged launch catalogue ships 34 tools", 34, ToolRegistry.shippingCount())
         toolsTab { activity, body ->
             assertEquals(
                 "every working tool still has a tile in the grouped catalogue",
                 shipping.map { it.id }.sorted(),
-                ToolsHubScreen.tiles(body).mapNotNull { it.tool?.id }.sorted()
+                ToolsHubScreen.rows(body).mapNotNull { it.tool?.id }.sorted()
             )
             for (tool in shipping) {
                 assertTrue(
                     "${tool.id} has one tap",
-                    ToolsHubScreen.tiles(body).first { it.tool?.id == tool.id }.hasOnClickListeners()
+                    ToolsHubScreen.rows(body).first { it.tool?.id == tool.id }.hasOnClickListeners()
                 )
                 val byName = ToolRegistry.search(app, app.getString(tool.title)).map { it.id }
                 assertTrue("\"${app.getString(tool.title)}\" must still find ${tool.id}", tool.id in byName)
@@ -236,12 +236,13 @@ abstract class ToolsHubB3Base {
             for (job in ToolRegistry.studentJobs()) {
                 assertEquals("student job ${job.name} points at a shipping tool", ToolStatus.READY, ToolRegistry.toolFor(job).status)
             }
-            // The one SOON entry is not a working tool: no tile, no search row, no dead tap.
-            val soon = ToolRegistry.all.first { it.status == ToolStatus.SOON }
-            assertFalse("a Coming-soon tile is never shown", ToolsHubScreen.tiles(body).any { it.tool?.id == soon.id })
+            // LAUNCH DECISION 29 Nov: the held-off batch rename is not a working tool:
+            // no tile, no search row, no dead tap. It lives in dormant, never in `all`.
+            val soon = ToolRegistry.dormant.first { it.status == ToolStatus.SOON }
+            assertFalse("a hidden tool is never a tile", ToolsHubScreen.rows(body).any { it.tool?.id == soon.id })
             search(activity, app.getString(soon.title))
             assertTrue(
-                "a Coming-soon entry is never a search hit",
+                "a hidden entry is never a search hit",
                 ToolsHubScreen.rows(body).none { it.tool?.id == soon.id }
             )
         }
@@ -310,7 +311,7 @@ class ToolsHubB3NarrowTest : ToolsHubB3Base() {
                 }
                 if (row.height < dp(48f) || row.width < dp(48f)) problems += "${label.text}: small target"
             }
-            for (tile in ToolsHubScreen.tiles(body)) {
+            for (tile in ToolsHubScreen.rows(body)) {
                 val label = tile.labelView
                 val layout = label.layout ?: continue
                 for (line in 0 until layout.lineCount) {
@@ -346,8 +347,8 @@ class ToolsHubB3Small24Test : ToolsHubB3Base() {
     @Test
     fun `API 24 small phone keeps a whole label under every tile including Folders and Batch`() {
         toolsTab { activity, body ->
-            val tiles = ToolsHubScreen.tiles(body)
-            assertEquals("every working tool still has a tile", 37, tiles.size)
+            val tiles = ToolsHubScreen.rows(body)
+            assertEquals("every working tool still has a tile", 34, tiles.size)
             for (tile in tiles) {
                 val label = tile.labelView
                 val layout = label.layout
@@ -362,7 +363,7 @@ class ToolsHubB3Small24Test : ToolsHubB3Base() {
             }
             // The two second-row tiles in Combine are the ones VQA saw with no labels.
             val card = ToolsHubScreen.cardTagged(body, ToolJob.ORGANISE) as ViewGroup
-            val secondRow = ToolsHubScreen.tiles(card).filter { it.tool?.id in listOf("folders", "batch_tools") }
+            val secondRow = ToolsHubScreen.rows(card).filter { it.tool?.id in listOf("folders", "batch_tools") }
             assertEquals("Folders and Batch are still reachable", 2, secondRow.size)
             // B3 puts the student jobs above the catalogue, so scroll the group into view
             // the way a person would, then check both second-row labels clear the dock.
@@ -403,7 +404,7 @@ class ToolsHubB3Font200Test : ToolsHubB3Base() {
         RuntimeEnvironment.setFontScale(2.0f)
         toolsTab { _, body ->
             val card = ToolsHubScreen.cardTagged(body, ToolJob.SMALLER) as ViewGroup
-            val tiles = ToolsHubScreen.tiles(card)
+            val tiles = ToolsHubScreen.rows(card)
             assertEquals(3, tiles.size)
             for (tile in tiles) {
                 val layout = tile.labelView.layout

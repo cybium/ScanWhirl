@@ -134,6 +134,23 @@ class QrActivityTest {
     }
 
     @Test
+    fun `the scan card does not repeat its status title`() {
+        val activity = open()
+        val status = activity.need<TextView>(R.id.qrStatus).text.toString()
+        assertEquals("the status line names the action", activity.getString(R.string.qr_scan_title), status)
+        val seen = mutableListOf<String>()
+        fun walk(v: View) {
+            if (v is TextView && v.text?.isNotBlank() == true) seen += v.text.toString()
+            if (v is ViewGroup) for (i in 0 until v.childCount) walk(v.getChildAt(i))
+        }
+        walk(activity.window!!.decorView)
+        assertEquals(
+            "the empty card must not repeat the status title as a heading",
+            1, seen.count { it == status }
+        )
+    }
+
+    @Test
     fun `a link result shows its type, value and the link actions`() {
         val activity = open(found("https://example.com/offer", QrKind.URL))
 

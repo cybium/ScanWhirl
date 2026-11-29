@@ -6,6 +6,9 @@
     <item name="toolSetupSource" type="id" />
     <item name="toolSetupDocRow" type="id" />
     <item name="toolSetupSection" type="id" />
+    <item name="toolSetupRangeSeparate" type="id" />
+    <item name="toolSetupRangeOne" type="id" />
+    <item name="toolSetupRangeMode" type="id" />
     <item name="toolSetupDocCheck" type="id" />
     <item name="toolSetupDocThumb" type="id" />
     <item name="toolSetupDocName" type="id" />
@@ -106,3 +109,4 @@
     <item name="bcShareVCard" type="id" />
     <item name="bcSaveImage" type="id" />
 </resources>
+

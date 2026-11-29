@@ -45,7 +45,9 @@ import com.scanwhirl.app.util.TableDetect
 import com.scanwhirl.app.util.XlsxWriter
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.isActive
@@ -328,7 +330,7 @@ class ScanRepository(private val context: Context) {
         @Volatile internal var trashFault: (TrashStage) -> Unit = {}
 
         /** Points in a PDF import where a test can inject a failure. */
-        enum class ImportStage { COPIED, PAGE_RENDERED, BEFORE_PUBLISH }
+        enum class ImportStage { BEFORE_COPY, COPIED, PAGE_RENDERED, BEFORE_PUBLISH, BEFORE_RENAME, POST_RENAME }
 
         /** Fault-injection seam (tests only). May throw. */
         @Volatile internal var importFault: (ImportStage) -> Unit = {}
@@ -2893,8 +2895,17 @@ class ScanRepository(private val context: Context) {
         maxDim: Int = 2048,
         quality: Int = 85,
         onPlan: suspend (PdfImportBudget.Plan) -> ImportDecision,
-        onPage: (done: Int, total: Int) -> Unit = { _, _ -> }
-    ): ScanDocument? = importPdfInternal(uri, name, dpi, maxDim, quality, vaulted = false, onPlan, onPage)
+        onPage: (done: Int, total: Int) -> Unit = { _, _ -> },
+        /**
+         * The store-decided commit fact: invoked with the real Library document as soon as the
+         * publish rename has succeeded, inside a NonCancellable tail. A cancel that lands after
+         * this point can therefore never be reported to the person as "nothing was added".
+         */
+        onCommitted: ((ScanDocument) -> Unit)? = null
+    ): ScanDocument? = importPdfInternal(
+        uri, name, dpi, maxDim, quality, vaulted = false, onPlan, onPage,
+        onCommitted = onCommitted
+    )
 
     private suspend fun importPdf(
         uri: Uri,
@@ -2916,71 +2927,131 @@ class ScanRepository(private val context: Context) {
         onPlan: (suspend (PdfImportBudget.Plan) -> ImportDecision)?,
         onPage: ((Int, Int) -> Unit)?,
         preset: ImportDecision? = null,
-        rejectNotSmallerThan: Long = 0L
-    ): ScanDocument? = withContext(Dispatchers.IO) {
-        val staging = File(importStagingDir, UUID.randomUUID().toString().take(12))
-        if (!staging.mkdirs()) throw PdfImport.ImportException(PdfImport.Reason.SAVE_FAILED, "Could not prepare the import")
+        rejectNotSmallerThan: Long = 0L,
+        onCommitted: ((ScanDocument) -> Unit)? = null
+    ): ScanDocument? {
+        // Set inside the publish lock the instant the rename succeeds. This is the store's
+        // committed-or-not fact: a cancel after this point must report a real document.
+        var committedId: String? = null
         try {
-            val rendered = withPlannedPdfPages(
-                uris = listOf(uri),
-                dpi = dpi,
-                maxDim = maxDim,
-                quality = quality,
-                preset = preset,
-                onCopied = { importFault(ImportStage.COPIED) },
-                onPlan = onPlan ?: { ImportDecision.All }
-            ) { planned ->
-                val pdf = planned.first()
-                if (pdf.indices.isEmpty()) {
-                    false
-                } else {
-                    PdfImport.renderPages(
-                        pdf.source, staging, pdf.indices, usableSpace(docsDir)
-                    ) { done, total ->
-                        importFault(ImportStage.PAGE_RENDERED)
-                        onPage?.invoke(done, total)
+            return withContext(Dispatchers.IO) {
+                // Cancel must be visible before the first byte and at every irreversible
+                // boundary below, not only when the progress sheet is first dismissed.
+                val coroutine = currentCoroutineContext()
+                ensureImportActive(coroutine)
+                val staging = File(importStagingDir, UUID.randomUUID().toString().take(12))
+                if (!staging.mkdirs()) throw PdfImport.ImportException(PdfImport.Reason.SAVE_FAILED, "Could not prepare the import")
+                try {
+                    importFault(ImportStage.BEFORE_COPY)
+                    ensureImportActive(coroutine)
+                    val rendered = withPlannedPdfPages(
+                        uris = listOf(uri),
+                        dpi = dpi,
+                        maxDim = maxDim,
+                        quality = quality,
+                        preset = preset,
+                        onCopied = { importFault(ImportStage.COPIED) },
+                        onPlan = onPlan ?: { ImportDecision.All }
+                    ) { planned ->
+                        val pdf = planned.first()
+                        if (pdf.indices.isEmpty()) {
+                            false
+                        } else {
+                            PdfImport.renderPages(
+                                pdf.source, staging, pdf.indices, usableSpace(docsDir)
+                            ) { done, total ->
+                                importFault(ImportStage.PAGE_RENDERED)
+                                onPage?.invoke(done, total)
+                            }
+                            true
+                        }
+                    } ?: false
+                    if (!rendered) {
+                        staging.deleteRecursively()
+                        return@withContext null
                     }
-                    true
+                    ensureImportActive(coroutine)
+                    // The staging write, the seal and the publish rename are blocking.
+                    // runInterruptible turns job.cancel() into a thread interrupt so a cancel
+                    // that lands while the write or the rename is in progress is still observed.
+                    val id = runInterruptible(Dispatchers.IO) {
+                        val pdfFile = File(staging, "scan.pdf")
+                        try {
+                            writePdf(staging, pdfFile)
+                        } catch (e: Exception) {
+                            throw PdfImport.classifyWrite(e)
+                        }
+                        if (!pdfFile.isFile || pdfFile.length() == 0L) {
+                            throw PdfImport.ImportException(PdfImport.Reason.NO_SPACE, "Could not write the document")
+                        }
+                        if (rejectNotSmallerThan > 0L) rejectGrownStaged(rejectNotSmallerThan, pdfFile, null, null)
+                        val title = name?.trim()?.replace('\n', ' ')?.takeIf { it.isNotBlank() } ?: nextDocumentName()
+                        try {
+                            writeMeta(staging, title)
+                            if (vaulted) Durable.atomicWriteText(File(staging, VAULT_FILE), "1")
+                            File(staging, "ocr_pending").writeText("")
+                        } catch (e: Exception) {
+                            throw PdfImport.classifyWrite(e)
+                        }
+                        importFault(ImportStage.BEFORE_PUBLISH)
+                        ensureImportActive(coroutine)
+                        val published = synchronized(TRASH_LOCK) {
+                            val newId = freeLibraryId()
+                            resolveNameBeforePublish(staging)
+                            importFault(ImportStage.BEFORE_RENAME)
+                            // The last reversible instant: after this rename the import is a
+                            // real Library document, so a cancel here can no longer undo it.
+                            ensureImportActive(coroutine)
+                            if (!staging.renameTo(File(docsDir, newId))) {
+                                throw PdfImport.ImportException(PdfImport.Reason.SAVE_FAILED, "Could not add the document")
+                            }
+                            // COMMITTED: record the fact before any step that can observe a
+                            // cancel, so the caller never reports "nothing was added" falsely.
+                            committedId = newId
+                            newId
+                        }
+                        importFault(ImportStage.POST_RENAME)
+                        published
+                    }
+                    // The rename is the commit point. Finish under NonCancellable so a Cancel
+                    // that lands now cannot turn a real document into a cancelled outcome.
+                    finishCommittedImport(id, onCommitted)
+                } finally {
+                    // A cancelled import leaves no stage behind, so startup recovery has nothing
+                    // to publish later: the cancelled file must never appear in the Library.
+                    if (staging.exists()) staging.deleteRecursively()
                 }
-            } ?: false
-            if (!rendered) {
-                staging.deleteRecursively()
-                return@withContext null
             }
-            currentCoroutineContext().ensureActive()
-            val pdfFile = File(staging, "scan.pdf")
-            try {
-                writePdf(staging, pdfFile)
-            } catch (e: Exception) {
-                throw PdfImport.classifyWrite(e)
-            }
-            if (!pdfFile.isFile || pdfFile.length() == 0L) {
-                throw PdfImport.ImportException(PdfImport.Reason.NO_SPACE, "Could not write the document")
-            }
-            if (rejectNotSmallerThan > 0L) rejectGrownStaged(rejectNotSmallerThan, pdfFile, null, null)
-            val title = name?.trim()?.replace('\n', ' ')?.takeIf { it.isNotBlank() } ?: nextDocumentName()
-            try {
-                writeMeta(staging, title)
-                if (vaulted) Durable.atomicWriteText(File(staging, VAULT_FILE), "1")
-                File(staging, "ocr_pending").writeText("")
-            } catch (e: Exception) {
-                throw PdfImport.classifyWrite(e)
-            }
-            importFault(ImportStage.BEFORE_PUBLISH)
-            currentCoroutineContext().ensureActive()
-            val id = synchronized(TRASH_LOCK) {
-                val id = freeLibraryId()
-                resolveNameBeforePublish(staging)
-                if (!staging.renameTo(File(docsDir, id))) {
-                    throw PdfImport.ImportException(PdfImport.Reason.SAVE_FAILED, "Could not add the document")
-                }
-                id
-            }
-            Durable.syncDir(docsDir)
-            loadDocument(rasterDir(id))
-                ?: throw PdfImport.ImportException(PdfImport.Reason.DAMAGED, "The imported document could not be opened")
-        } finally {
-            if (staging.exists()) staging.deleteRecursively()
+        } catch (e: CancellationException) {
+            val id = committedId ?: throw e
+            // The rename won before the cancel reached us: report the real document.
+            return finishCommittedImport(id, onCommitted)
+        }
+    }
+
+    /**
+     * Post-commit tail: sync, load and report the document. NonCancellable because the rename
+     * already happened; a Cancel here must not hide a file that is in the ordinary Library.
+     */
+    private suspend fun finishCommittedImport(
+        id: String,
+        onCommitted: ((ScanDocument) -> Unit)?
+    ): ScanDocument = withContext(NonCancellable) {
+        Durable.syncDir(docsDir)
+        val doc = loadDocument(rasterDir(id))
+            ?: throw PdfImport.ImportException(PdfImport.Reason.DAMAGED, "The imported document could not be opened")
+        onCommitted?.invoke(doc)
+        doc
+    }
+
+    /**
+     * The import's cancellation signal: the caller's real Job plus the interrupt flag set by
+     * [runInterruptible] while the blocking publish is in progress. Checked immediately before
+     * every irreversible step (copy, write, seal, rename), never only at the start.
+     */
+    private fun ensureImportActive(coroutine: kotlin.coroutines.CoroutineContext) {
+        if (!coroutine.isActive || Thread.currentThread().isInterrupted) {
+            throw CancellationException("Import cancelled")
         }
     }
 
@@ -3293,6 +3364,9 @@ class ScanRepository(private val context: Context) {
         synchronized(PDF_LOCK) {
             val work = OpStaging.create(context.filesDir)
             try {
+                // Bind the staging work to its document so an unrelated share is not
+                // refused while this protect/repair is in flight.
+                Durable.atomicWriteText(File(work, ".doc-id"), dir.name)
                 val plain = File(work, "plain.pdf")
                 if (doc.pageFiles.isNotEmpty()) {
                     writePdf(dir, plain)
@@ -4566,6 +4640,14 @@ class ScanRepository(private val context: Context) {
         val chosen = pageIndices?.distinct()?.sorted() ?: doc.pageFiles.indices.toList()
         require(chosen.isNotEmpty()) { "Choose at least one page" }
         require(chosen.all { it in doc.pageFiles.indices }) { "No such page" }
+        ExportAuthorization.require(
+            context,
+            doc,
+            doc.revision,
+            if (pageIndices != null) ExportAuthorization.Route.SELECTED_PAGES
+            else ExportAuthorization.Route.EXPORT_DERIVED,
+            chosen.map { doc.pageFiles[it] }
+        )
         val asZip = zip || chosen.size > 1
         val tmp = File(outFile.parentFile, outFile.name + ".part")
         tmp.parentFile?.mkdirs()
@@ -4626,6 +4708,7 @@ class ScanRepository(private val context: Context) {
         val doc = loadDocument(rasterDir(id)) ?: throw IllegalStateException("Scan not found")
         refuseLockedSources(listOf(doc))
         require(doc.pageFiles.isNotEmpty()) { "This document has no pages" }
+        ExportAuthorization.require(context, doc, doc.revision, ExportAuthorization.Route.EXPORT_DERIVED)
         if (!outDir.exists() && !outDir.mkdirs()) throw IOException("Could not prepare the images")
         // H2-7: only a known extension is removed ("12.05.2025 Rent receipt" stays whole).
         val base = ExportNames.baseName(baseName?.trim()?.takeIf { it.isNotBlank() } ?: doc.name)
@@ -4677,6 +4760,7 @@ class ScanRepository(private val context: Context) {
     ): File = withContext(Dispatchers.IO) {
         val doc = loadDocument(rasterDir(id)) ?: throw IllegalStateException("Scan not found")
         refuseLockedSources(listOf(doc))
+        ExportAuthorization.require(context, doc, doc.revision, ExportAuthorization.Route.EXPORT_DERIVED)
         // N2: a document that has not been read yet is not an error here. Word is a text export,
         // so the pages that have no text are read now with the app's own on-device engine (the
         // same one the Text screen and OcrIndexer use) and the result is kept, so Text shows it
@@ -4788,6 +4872,7 @@ class ScanRepository(private val context: Context) {
         val doc = loadDocument(rasterDir(id)) ?: throw IllegalStateException("Scan not found")
         refuseLockedSources(listOf(doc))
         require(doc.pageFiles.isNotEmpty()) { "This document has no pages" }
+        ExportAuthorization.require(context, doc, doc.revision, ExportAuthorization.Route.EXPORT_DERIVED)
         val text = ocrStore.readText(id)
         val geometry = ocrStore.readGeo(id)
         val firstSize = ImageTools.imageSize(doc.pageFiles.first().readBytes())
@@ -4886,6 +4971,7 @@ class ScanRepository(private val context: Context) {
         val doc = loadDocument(rasterDir(id)) ?: throw IllegalStateException("Scan not found")
         refuseLockedSources(listOf(doc))
         require(doc.pageFiles.isNotEmpty()) { "This document has no pages" }
+        ExportAuthorization.require(context, doc, doc.revision, ExportAuthorization.Route.EXPORT_DERIVED)
         val storedText = ocrStore.readText(id)
         val storedGeo = ocrStore.readGeo(id)
         // H4-5: a page the recogniser never read has no table claim to make, so it says so instead
@@ -5664,8 +5750,11 @@ class ScanRepository(private val context: Context) {
                         }
                     }
                     BatchAction.ExportPdf -> {
+                        ExportAuthorization.require(
+                            context, doc, doc.revision, ExportAuthorization.Route.SAVE_COPY
+                        )
                         val saved = DownloadSaver.savePdfFile(
-                            context, doc.pdfFile, DownloadSaver.pdfNameFor(doc.name)
+                            context, doc.pdfFile, DownloadSaver.pdfNameFor(doc.name), doc
                         )
                         runCatching { addExport(doc.id, saved) }
                         BatchItem(id, name, true, savedName = saved.name)

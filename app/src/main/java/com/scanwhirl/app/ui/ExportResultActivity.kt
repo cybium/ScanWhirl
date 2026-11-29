@@ -18,6 +18,7 @@ import androidx.core.content.FileProvider
 import androidx.lifecycle.lifecycleScope
 import com.scanwhirl.app.R
 import com.scanwhirl.app.databinding.ActivityExportResultBinding
+import com.scanwhirl.app.store.ExportAuthorization
 import com.scanwhirl.app.store.ScanRepository
 import com.scanwhirl.app.ui.kit.CompareMode
 import com.scanwhirl.app.ui.kit.CompareModel
@@ -314,7 +315,35 @@ class ExportResultActivity : BaseActivity() {
         )
     }
 
+    /**
+     * The output is either the document's own PDF (whole-PDF route) or a derived
+     * file. A derived file from a locked document is plaintext and is refused.
+     */
+    private fun exportAllowed(route: ExportAuthorization.Route): Boolean {
+        val id = docId
+        if (id != null) {
+            val doc = runCatching { ScanRepository(this).getDocument(id) }.getOrNull()
+            if (doc == null) {
+                Toast.makeText(this, R.string.sharegate_refused_unreadable, Toast.LENGTH_LONG).show()
+                return false
+            }
+            val file = outputPath?.let { File(it) }
+            val whole = file != null && runCatching {
+                file.canonicalFile == doc.pdfFile.canonicalFile
+            }.getOrDefault(false)
+            val effective = if (whole) route else ExportAuthorization.Route.EXPORT_DERIVED
+            return ExportAuthorization.guard(this, doc, effective)
+        }
+        val file = outputPath?.let { File(it) }
+        if (file == null) {
+            Toast.makeText(this, R.string.sharegate_refused_unverifiable, Toast.LENGTH_LONG).show()
+            return false
+        }
+        return ExportAuthorization.guardFile(this, file, route)
+    }
+
     private fun openResult() {
+        if (!exportAllowed(ExportAuthorization.Route.OPEN_WITH)) return
         val file = outputPath?.let { File(it) } ?: return
         if (!file.isFile || file.length() == 0L) {
             Toast.makeText(this, R.string.resize_failed, Toast.LENGTH_LONG).show()
@@ -333,6 +362,7 @@ class ExportResultActivity : BaseActivity() {
     }
 
     private fun saveResult() {
+        if (!exportAllowed(ExportAuthorization.Route.SAVE_COPY)) return
         val file = outputPath?.let { File(it) } ?: return
         if (!file.exists() || file.length() == 0L) {
             Toast.makeText(this, R.string.resize_failed, Toast.LENGTH_LONG).show()
@@ -341,15 +371,51 @@ class ExportResultActivity : BaseActivity() {
         withStoragePermission(ACTION_SAVE, outputPath.orEmpty()) { saveExport() }
     }
 
-    /** B2: the save itself, separate from the permission gate so a recreated screen can re-run it. */
+    /**
+     * B2/P2: the deferred or recreated save re-reads the document and re-authorizes at the
+     * handoff. A whole-document PDF goes through the doc-bound saver; a derived output is
+     * checked against the current document state and its own byte proof.
+     */
     private fun saveExport() {
         val file = outputPath?.let { File(it) } ?: return
+        val repo = ScanRepository(this)
+        val doc = docId?.let { id -> runCatching { repo.getDocument(id) }.getOrNull() }
+        if (docId != null && doc == null) {
+            Toast.makeText(this, R.string.sharegate_refused_unreadable, Toast.LENGTH_LONG).show()
+            return
+        }
+        val whole = doc != null && runCatching {
+            file.canonicalFile == doc.pdfFile.canonicalFile
+        }.getOrDefault(false)
+        if (doc != null) {
+            val route = if (whole) {
+                ExportAuthorization.Route.SAVE_COPY
+            } else {
+                ExportAuthorization.Route.EXPORT_DERIVED
+            }
+            val decision = ExportAuthorization.authorize(doc, doc.revision, route)
+            if (decision is ExportAuthorization.Decision.Refused) {
+                Toast.makeText(
+                    this, ExportAuthorization.message(this, decision.reason), Toast.LENGTH_LONG
+                ).show()
+                return
+            }
+        } else if (docId == null && outputPath != null) {
+            val decision = ExportAuthorization.authorizeFile(file, ExportAuthorization.Route.SAVE_COPY)
+            if (decision is ExportAuthorization.Decision.Refused) {
+                Toast.makeText(
+                    this, ExportAuthorization.message(this, decision.reason), Toast.LENGTH_LONG
+                ).show()
+                return
+            }
+        }
         lifecycleScope.launch {
             try {
                 if (isPdf) {
                     val saved = withContext(Dispatchers.IO) {
                         DownloadSaver.savePdfFile(
-                            this@ExportResultActivity, file, displayName
+                            this@ExportResultActivity, file, displayName,
+                            if (whole) doc else null
                         ).also {
                             docId?.let { id ->
                                 try {
@@ -390,6 +456,7 @@ class ExportResultActivity : BaseActivity() {
     }
 
     private fun shareResult() {
+        if (!exportAllowed(ExportAuthorization.Route.SHARE)) return
         val file = outputPath?.let { File(it) } ?: return
         if (!file.exists()) return
         try {

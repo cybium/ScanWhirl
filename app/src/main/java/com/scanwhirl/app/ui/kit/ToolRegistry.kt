@@ -120,8 +120,9 @@ object ToolRegistry {
         // Create (5)
         ready("scan", ToolGroup.CREATE, R.string.tool_scan, R.drawable.ic_sym_document_scanner, "scan camera capture photo"),
         ready("id_card", ToolGroup.CREATE, R.string.tool_id_card, R.drawable.ic_sym_badge, "id card front back aadhaar licence", launch = { host, tool -> ToolLaunch.start(host, tool.id) }),
-        ready("import_pdf", ToolGroup.CREATE, R.string.tool_import_pdf, R.drawable.ic_sym_upload_file, "import pdf file open"),
-        ready("passport", ToolGroup.CREATE, R.string.tool_passport, R.drawable.ic_sym_travel_explore, "passport crop preset size", launch = { host, tool -> ToolLaunch.start(host, tool.id) }),
+        // V086/POLISH1: a down arrow into a tray reads as import; the old up arrow read
+        // as export and was the only place the Create sheet's import glyph differed.
+        ready("import_pdf", ToolGroup.CREATE, R.string.tool_import_pdf, R.drawable.ic_sym_download, "import pdf file open"),
         SwTool(
             "qr_code", ToolGroup.CREATE, R.string.tool_qr_code, R.drawable.ic_sym_qr_code_scanner,
             true, ToolStatus.READY, "qr code reader scan link wifi contact phone email text",
@@ -137,14 +138,22 @@ object ToolRegistry {
 
         // Organize (8)
         ready("merge", ToolGroup.ORGANIZE, R.string.tool_merge, R.drawable.ic_sym_call_merge, "merge join combine together combine जोड़ें मिलाएँ", launch = { host, tool -> ToolLaunch.start(host, tool.id) }),
-        ready("split", ToolGroup.ORGANIZE, R.string.tool_split, R.drawable.ic_sym_call_split, "split range separate", pro = true, launch = { host, tool -> ToolLaunch.start(host, tool.id) }),
-        ready("extract", ToolGroup.ORGANIZE, R.string.tool_extract, R.drawable.ic_sym_content_cut, "extract pages pick remove", launch = { host, tool -> ToolLaunch.start(host, tool.id) }),
+        // LAUNCH DECISION 29 Nov (V104/merge): Split and Extract are one visible tool,
+        // "Pages by range". Its setup screen offers "Separate files" and "One new PDF".
+        // The old ids stay resolvable below so old intents open the same screen in the
+        // matching mode.
+        ready(
+            "pages_by_range", ToolGroup.ORGANIZE, R.string.tool_pages_by_range,
+            R.drawable.ic_sym_call_split,
+            "split extract pages range separate one pdf selected pages बाँटें पन्ने निकालें सीमा",
+            launch = { host, tool -> ToolLaunch.start(host, tool.id) }
+        ),
         // V2L: the selectable document grid is real — page selection, reorder, duplicate and
         // move already work there. Route the tile to that existing viewer; no new engine, and
         // its document chooser keeps the honest empty-library state.
         ready(
             "organize_pages", ToolGroup.ORGANIZE, R.string.tool_organize_pages,
-            R.drawable.ic_sym_view_module, "organize organize pages reorder rearrange move क्रम बदलें फिर से सजाएँ",
+            R.drawable.ic_sym_view_module, "organize organize pages reorder rearrange move add pages insert pages insert क्रम बदलें फिर से सजाएँ",
             launch = { host, tool ->
                 val activity = host as? android.app.Activity
                 if (activity != null) {
@@ -154,24 +163,14 @@ object ToolRegistry {
                 }
             }
         ),
-        ready("insert_pages", ToolGroup.ORGANIZE, R.string.tool_insert_pages, R.drawable.ic_sym_add, "insert insert pages add into pdf", launch = { host, tool ->
-            val activity = host as? android.app.Activity
-            if (activity == null) {
-                host.comingSoon(tool)
-            } else {
-                com.scanwhirl.app.ui.DocumentViewerActivity.openInsertPicker(activity)
-            }
-        }),
+        // LAUNCH DECISION 29 Nov: Add pages is not a tile. The Organize screen already has
+        // an "Add pages from" action (DocumentViewerActivity.openInsertPicker); the old id
+        // stays resolvable and routes there.
         // PRO_PLAN line 10-11 (accepted 2026-11-18): folder creation and move-to-folder are
         // FREE and stay free. Tags/batch rename remain Pro; this entry only opens folders.
         ready("folders", ToolGroup.ORGANIZE, R.string.tool_folders, R.drawable.ic_sym_folder_open, "folder folders tag tags group", pro = false),
-        // Owner 11-16: the Batch rename tool is Coming soon. The pattern + preview + undo sheet
-        // exists, but the owner asked for a Coming-soon tile until that entry point is finished.
-        soon(
-            "batch_rename", ToolGroup.ORGANIZE, R.string.tool_batch_rename,
-            R.drawable.ic_sym_drive_file_rename, "batch rename many files",
-            pro = true, note = R.string.soon_batch_rename
-        ),
+        // LAUNCH DECISION 29 Nov: Batch rename is NOT in this launch. It is not rendered,
+        // not searchable and has no Soon badge; the code is kept flagged off in [aliases].
         // Council §2: Batch owns `apps`; `view_module` belongs to Pages/Reorder.
         // W5a-2 (V099): one Batch glyph replaces the alternating nine-dot / page-grid
         // / check-circle pictures used for the same feature.
@@ -186,7 +185,7 @@ object ToolRegistry {
         // The tile value lives in lane N's strings; strings_form1.xml (lane F) keeps the
         // longer setup-screen header. Both are "Form photo" / "फ़ॉर्म फ़ोटो".
         ready("form_ready", ToolGroup.OPTIMIZE, R.string.tool_form_ready_tile, R.drawable.ic_sym_photo_camera,
-            "form form ready form-ready photo signature thumb declaration exam government फ़ॉर्म हस्ताक्षर",
+            "form form ready form-ready photo signature thumb declaration exam government passport पासपोर्ट फ़ॉर्म हस्ताक्षर",
             launch = { host, tool -> ToolLaunch.start(host, tool.id) }),
 
         // Convert (8)
@@ -331,21 +330,106 @@ object ToolRegistry {
         )
     )
 
-    private val byId: Map<String, SwTool> = all.associateBy { it.id }
+    /**
+     * LAUNCH DECISION 29 Nov: entries that stay in the code but are never rendered, never
+     * searchable and never advertised (no tile, no Soon badge, no disabled row):
+     *  - `batch_rename` is held off for a later release; its pattern/preview/Undo sheet and
+     *    route stay intact behind this switch.
+     *  - `split` / `extract` are the two old doors to the merged "Pages by range" tool; they
+     *    still open the one screen with the matching mode preselected.
+     *  - `passport` is now a preset inside Form photo; the old door opens Form photo.
+     *  - `insert_pages` is now the Organize screen's own "Add pages from" action.
+     * [byId] resolves these for old intents; [all], search, the hub and the counts never see
+     * them. Flip a hidden entry back into [all] to re-launch it.
+     */
+    @androidx.annotation.VisibleForTesting
+    internal val dormant: List<SwTool> = listOf(
+        SwTool(
+            "batch_rename", ToolGroup.ORGANIZE, R.string.tool_batch_rename,
+            R.drawable.ic_sym_drive_file_rename, true, ToolStatus.SOON,
+            "batch rename many files", R.string.soon_batch_rename,
+            launch = { host, tool -> host.comingSoon(tool) }
+        ),
+        SwTool(
+            "split", ToolGroup.ORGANIZE, R.string.tool_pages_by_range,
+            R.drawable.ic_sym_call_split, false, ToolStatus.READY,
+            "split range separate बाँटें",
+            launch = { host, tool -> ToolLaunch.start(host, tool.id) }
+        ),
+        SwTool(
+            "extract", ToolGroup.ORGANIZE, R.string.tool_pages_by_range,
+            R.drawable.ic_sym_content_cut, false, ToolStatus.READY,
+            "extract pages pick remove पन्ने निकालें",
+            launch = { host, tool -> ToolLaunch.start(host, tool.id) }
+        ),
+        SwTool(
+            "passport", ToolGroup.CREATE, R.string.tool_passport,
+            R.drawable.ic_sym_travel_explore, false, ToolStatus.READY,
+            "passport photo crop preset size",
+            launch = { host, tool ->
+                val context = host as? android.content.Context
+                if (context != null) {
+                    val intent = com.scanwhirl.app.ui.tools.form.FormReadyActivity.intent(context)
+                    // Contract for J1: Form photo reads this preset ("passport") and preselects
+                    // the passport size. The key is literal so this lane owns no J1 file.
+                    intent.putExtra("EXTRA_PRESET", "passport")
+                    if (context !is android.app.Activity) {
+                        intent.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                    }
+                    context.startActivity(intent)
+                } else {
+                    host.open(tool)
+                }
+            }
+        ),
+        SwTool(
+            "insert_pages", ToolGroup.ORGANIZE, R.string.tool_insert_pages,
+            R.drawable.ic_sym_add, false, ToolStatus.READY,
+            "insert insert pages add into pdf",
+            launch = { host, tool ->
+                val activity = host as? android.app.Activity
+                if (activity == null) {
+                    host.comingSoon(tool)
+                } else {
+                    com.scanwhirl.app.ui.DocumentViewerActivity.openInsertPicker(activity)
+                }
+            }
+        )
+    )
+
+    private val byId: Map<String, SwTool> = (all + dormant).associateBy { it.id }
 
     fun byId(id: String): SwTool? = byId[id]
+
+    /**
+     * The visible tool a stored id means today. Old ids for merged or folded tools map to
+     * the one surviving entry (and a held-off id maps to null), so Recent never shows a
+     * second tile for a duplicate entry and never resurrects a hidden tool.
+     */
+    fun canonicalId(id: String): String? = when (id) {
+        "split", "extract" -> "pages_by_range"
+        "passport" -> "form_ready"
+        "insert_pages" -> "organize_pages"
+        "batch_rename" -> null
+        else -> id.takeIf { candidate -> all.any { it.id == candidate } }
+    }
 
     /**
      * The Pro tools that are actually on sale: Pro and shipped. A Pro tool that is still
      * [ToolStatus.SOON] is not counted (and must never be sold): "See all N Pro tools" and the
      * hub's PRO tags then agree.
      */
-    fun proCount(): Int = all.count { it.pro && it.status != ToolStatus.SOON }
+    fun proCount(): Int = proCountOf(all)
+
+    /** The same rule, exposed so a unit test can prove a SOON Pro entry is excluded. */
+    @androidx.annotation.VisibleForTesting
+    internal fun proCountOf(tools: List<SwTool>): Int =
+        tools.count { it.pro && it.status != ToolStatus.SOON }
 
     /**
-     * The tools a person can actually use. The catalogue holds 38 entries; one
-     * (`batch_rename`) is SOON and is never rendered in the hub or returned by search.
-     * The remaining 37 are the "usual 37 tools" in the B3 spec — no count is hardcoded.
+     * The tools a person can actually use: every visible catalogue entry is READY (34 at
+     * launch). Held-off and merged entries live in [dormant] and are never counted, so no
+     * count in the UI can advertise what the hub does not show.
      */
     fun shippingCount(): Int = all.count { it.status == ToolStatus.READY }
 
@@ -377,12 +461,9 @@ object ToolRegistry {
         "form_ready" to ToolJob.SMALLER,
         // Combine & organize
         "merge" to ToolJob.ORGANISE,
-        "split" to ToolJob.ORGANISE,
-        "extract" to ToolJob.ORGANISE,
+        "pages_by_range" to ToolJob.ORGANISE,
         "organize_pages" to ToolJob.ORGANISE,
-        "insert_pages" to ToolJob.ORGANISE,
         "folders" to ToolJob.ORGANISE,
-        "batch_rename" to ToolJob.ORGANISE,
         "batch_tools" to ToolJob.ORGANISE,
         // Sign & mark up
         "sign" to ToolJob.MARKUP,
@@ -414,7 +495,6 @@ object ToolRegistry {
         "scan" to ToolJob.NEW,
         "id_card" to ToolJob.NEW,
         "import_pdf" to ToolJob.NEW,
-        "passport" to ToolJob.NEW,
         "qr_code" to ToolJob.NEW
     )
 
@@ -482,6 +562,15 @@ object ToolRegistry {
             }
             rank?.let { index to it }
         }
-        return hits.sortedWith(compareBy({ it.second }, { it.first })).map { all[it.first] }
+        // The old acronym "ocr" lands on Read text first, then Text PDF: the text-reading
+        // tool is what the habit means; the PDF builder is its output.
+        val preferred = if (q == "ocr") "read_text" else null
+        return hits.sortedWith(
+            compareBy(
+                { if (preferred != null && all[it.first].id == preferred) 0 else 1 },
+                { it.second },
+                { it.first }
+            )
+        ).map { all[it.first] }
     }
 }

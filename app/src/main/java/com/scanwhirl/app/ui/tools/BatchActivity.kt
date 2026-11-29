@@ -27,6 +27,7 @@ import androidx.lifecycle.lifecycleScope
 import com.scanwhirl.app.R
 import com.scanwhirl.app.ScanWhirlApp
 import com.scanwhirl.app.model.ScanDocument
+import com.scanwhirl.app.store.ExportAuthorization
 import com.scanwhirl.app.store.ScanRepository
 import com.scanwhirl.app.tools.L3FailureCopy
 import com.scanwhirl.app.tools.CompressTarget
@@ -650,6 +651,15 @@ class BatchActivity : BaseActivity() {
             ProtectionDialogs.showFor(this, repo, unsafe, onResolved = { refreshAfterRepair() })
             return
         }
+        val route = if (action is ScanRepository.BatchAction.ExportPdf) {
+            ExportAuthorization.Route.SAVE_COPY
+        } else {
+            ExportAuthorization.Route.EXPORT_DERIVED
+        }
+        if (!ExportAuthorization.guard(
+                this, selected.mapNotNull { runCatching { repo.getDocument(it) }.getOrNull() }, route
+            )
+        ) return
         // H2-4: "Export as PDF" is the batch action that writes into public Documents. Before
         // Android 10 that needs the runtime storage grant, so it is asked for first, with a plain
         // reason, instead of every document failing with a raw EACCES line.
@@ -750,17 +760,34 @@ class BatchActivity : BaseActivity() {
     private fun shareAll(results: List<ScanRepository.BatchItem>) {
         // H2-1: (stored file, outgoing name). A library PDF is always stored as scan.pdf, so it
         // goes out under its document's own name; export files already carry theirs.
-        val items = mutableListOf<Pair<File, String>>()
-        for (item in results.filter { it.ok }) {
-            item.files.forEach { items += it to it.name }
-            val doc = item.outputId?.let { runCatching { repo.getDocument(it) }.getOrNull() }
-            if (doc != null) items += ShareUtils.documentItems(listOf(doc))
-            if (item.outputId == null && item.files.isEmpty() && item.savedName != null) {
-                runCatching { repo.getDocument(item.docId) }.getOrNull()
-                    ?.let { items += ShareUtils.documentItems(listOf(it)) }
+        val items = try {
+            val authorized = mutableListOf<ExportAuthorization.Item>()
+            for (item in results.filter { it.ok }) {
+                item.files.forEach { file ->
+                    authorized += ExportAuthorization.fileItems(
+                        listOf(file), ExportAuthorization.Route.BATCH_SHARE
+                    )
+                }
+                val doc = item.outputId?.let { runCatching { repo.getDocument(it) }.getOrNull() }
+                if (doc != null) {
+                    authorized += ExportAuthorization.documentItems(
+                        listOf(doc), ExportAuthorization.Route.BATCH_SHARE
+                    )
+                }
+                if (item.outputId == null && item.files.isEmpty() && item.savedName != null) {
+                    runCatching { repo.getDocument(item.docId) }.getOrNull()?.let {
+                        authorized += ExportAuthorization.documentItems(
+                            listOf(it), ExportAuthorization.Route.BATCH_SHARE
+                        )
+                    }
+                }
             }
+            authorized
+        } catch (e: ExportAuthorization.RefusedException) {
+            Toast.makeText(this, ExportAuthorization.message(this, e.decision.reason), Toast.LENGTH_LONG).show()
+            return
         }
-        val shareable = items.filter { it.first.isFile }.distinctBy { it.first }
+        val shareable = items.filter { it.file.isFile }.distinctBy { it.file }
         // R09 F3: the copies run on IO inside namedUris; this launch keeps the chooser on main
         // and the click callback responsive while a large batch is being copied.
         ShareUtils.launchShare(this) {
@@ -769,7 +796,7 @@ class BatchActivity : BaseActivity() {
                 Toast.makeText(this@BatchActivity, R.string.tools_result_nothing, Toast.LENGTH_SHORT).show()
                 return@launchShare
             }
-            val type = if (items.all { it.second.endsWith(".pdf") }) "application/pdf" else "*/*"
+            val type = if (items.all { it.displayName.endsWith(".pdf") }) "application/pdf" else "*/*"
             val intent = if (uris.size == 1) {
                 Intent(Intent.ACTION_SEND).apply {
                     this.type = type

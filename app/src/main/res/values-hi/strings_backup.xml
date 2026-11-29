@@ -2,7 +2,7 @@
 <!-- Full Backup 2.0: वापसी और प्रति सहेजना. -->
 <resources>
     <string name="me_backup">प्रति सहेजना और वापस लाना</string>
-    <string name="me_backup_summary">कूटबद्ध प्रतियाँ।</string>
+    <string name="me_backup_summary">प्रति कूटबद्ध है।</string>
 
     <string name="backup_title">प्रति सहेजना और वापस लाना</string>
     <string name="backup_explain">यह फ़ाइल इसी फ़ोन पर रहती है। बाहर कुछ नहीं जाता। चेतावनियाँ बताती हैं कि क्या छूट गया।</string>
