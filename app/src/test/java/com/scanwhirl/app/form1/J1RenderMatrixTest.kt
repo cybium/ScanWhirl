@@ -515,8 +515,11 @@ class J1RenderMatrixTest {
                 layout.getEllipsisCount(last) > 0 || layout.getLineVisibleEnd(last) >= text.length
             )
             // Declaration / Declaratio-n: a break with letters on both sides and no space or
-            // hyphen is a mid-word split, not a wrap.
-            for (line in 1 until layout.lineCount) {
+            // hyphen is a mid-word split, not a wrap. The saved filename is one long token and
+            // must break somewhere; product copy is what this guards.
+            val entryName = runCatching { v.resources.getResourceEntryName(v.id) }.getOrNull()
+            if (entryName != "toolResultName" && entryName != "rsMoreLocation") {
+                for (line in 1 until layout.lineCount) {
                 val start = layout.getLineStart(line)
                 if (start in 1 until text.length) {
                     val before = text[start - 1]
@@ -532,6 +535,7 @@ class J1RenderMatrixTest {
                         )
                     }
                 }
+            }
             }
             val needed = layout.height + v.totalPaddingTop + v.totalPaddingBottom
             assertTrue(
