@@ -87,7 +87,7 @@ class ProScreen(
     // PRO2 critic: the decorative ring hero ate too much of the first screen. Shrink the rings
     // (the real brand mark stays) so the honest tool list starts higher. At 200% it gives up more
     // height so the promise and the actions stay whole above the pinned offer (B2-M4).
-    private val heroDp = if (largeFont) 32f else 96f
+    private val heroDp = if (largeFont) 72f else 96f
 
     /** Test seam: the order in which the entrance phases actually ran. */
     internal val entranceSteps = mutableListOf<String>()
@@ -155,8 +155,8 @@ class ProScreen(
         hero.addView(
             mark,
             FrameLayout.LayoutParams(
-                SwStyle.dp(context, 56f * heroScale).coerceAtLeast(1),
-                SwStyle.dp(context, 56f * heroScale).coerceAtLeast(1)
+                SwStyle.dp(context, (56f * heroScale).coerceAtLeast(28f)),
+                SwStyle.dp(context, (56f * heroScale).coerceAtLeast(28f))
             )
                 .apply { gravity = Gravity.CENTER }
         )
@@ -206,8 +206,9 @@ class ProScreen(
 
         val trustRow = SwFlowLayout(context).apply {
             id = R.id.swProTrust
-            // PR1: pills keep their natural width and wrap to the next line instead of
-            // being squeezed into an ellipsis at 320dp / 200% / Hindi.
+            // PR1: pills keep their natural width and wrap inside the content inset.
+            val inset = SwStyle.dp(context, 18f)
+            setPadding(inset, 0, inset, 0)
         }
         val pills = listOf(
             TrustPill.noAds(context),
@@ -957,6 +958,11 @@ private class ActionStack(context: Context) : LinearLayout(context) {
                 lp.width = LayoutParams.MATCH_PARENT
                 lp.weight = 0f
                 lp.height = LayoutParams.WRAP_CONTENT
+                // A stacked pair shares the exact same left/right edges: the only gap is
+                // vertical. The old 4dp start/end margins shifted Restore by 8px.
+                lp.marginStart = 0
+                lp.marginEnd = 0
+                lp.topMargin = if (i == 0) 0 else SwStyle.dp(context, 8f)
             }
         }
     }

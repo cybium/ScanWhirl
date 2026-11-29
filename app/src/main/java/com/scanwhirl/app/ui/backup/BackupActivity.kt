@@ -625,10 +625,6 @@ class BackupActivity : BaseActivity() {
         }
         row(sheet.primaryButton)
         row(sheet.secondaryButton)
-        (sheet.secondaryButton.layoutParams as? LinearLayout.LayoutParams)?.apply {
-            marginStart = dp(16f)
-            marginEnd = dp(16f)
-        }
     }
 
     private fun askRecoveryCode() {
