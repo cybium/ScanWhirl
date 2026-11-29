@@ -35,7 +35,7 @@
     <string name="cdf1_batch_action_note">एक-एक दस्तावेज़ पर काम होगा; रुकावट पर बाकी चलते रहेंगे</string>
 
     <!-- Settings / FX1 and FX1→W2 -->
-    <string name="cdf1_text_size_default">फ़ोन के अनुसार</string>
+    <string name="cdf1_text_size_default">फ़ोन जैसा</string>
     <string name="cdf1_text_size_preview">फ़ोन की लिखावट के आकार का %1$d%%</string>
     <string name="cdf1_language_summary">%1$s</string>
     <string name="cdf1_ocr_language_summary">%1$s</string>
