@@ -349,4 +349,22 @@ class W5bScreensRenderTest {
             idle()
         }
     }
+
+    @Test(timeout = 600_000)
+    fun `library control band is whole at every look`() {
+        // The normal library with documents: the All folders / Newest / count band visible
+        // (the selection render hides it). 320 dp Hindi 130 % is the cell that wrapped.
+        RenderMatrix.render(
+            screen = "w5b-library",
+            primary = listOf(R.id.swHomeSearch),
+            launch = { Robolectric.buildActivity(ShellActivity::class.java).setup() },
+            prepare = { activity ->
+                forceLayout(activity)
+                val list = activity.findViewById<ViewGroup>(R.id.swDocList)
+                await("two library cards") { list.childCount >= 2 }
+                forceLayout(activity)
+            }
+        )
+    }
+
 }

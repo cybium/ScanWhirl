@@ -732,6 +732,11 @@ class LibraryScreen(
 
     /** True at the device's 200 % setting, where whole-unit stacking beats density. */
     private fun largeFont(): Boolean = resources.configuration.fontScale >= 1.6f
+    /**
+     * The control band goes full-width from 130 %: a three-up row at 320 dp cannot hold the
+     * Hindi labels ("सभी फ़ोल्डर ▾") on one line, and a wrapped label was sliced.
+     */
+    private fun bandStacked(): Boolean = resources.configuration.fontScale >= 1.3f
 
     /**
      * Council §7: ONE row — [All folders ▾] [Newest ▾]   9 documents.
@@ -743,7 +748,7 @@ class LibraryScreen(
     private fun buildControlBand() {
         val band = LinearLayout(context).apply {
             id = R.id.uxL1ControlBand
-            orientation = if (largeFont()) VERTICAL else HORIZONTAL
+            orientation = if (bandStacked()) VERTICAL else HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             background = readableBand()
             minimumHeight = SwStyle.dp(context, 48f)
@@ -754,7 +759,7 @@ class LibraryScreen(
                 setMargins(m, SwStyle.dp(context, 4f), m, 0)
             }
         }
-        fun controlParams(): LayoutParams = if (largeFont()) {
+        fun controlParams(): LayoutParams = if (bandStacked()) {
             LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT)
                 .apply { topMargin = SwStyle.dp(context, 4f) }
         } else {

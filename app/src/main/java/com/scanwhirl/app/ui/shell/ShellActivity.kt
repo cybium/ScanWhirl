@@ -570,25 +570,16 @@ class ShellActivity : com.scanwhirl.app.ui.BaseActivity(), ToolHost, HomeHost {
                 },
                 LinearLayout.LayoutParams(SwStyle.dp(this@ShellActivity, 24f), SwStyle.dp(this@ShellActivity, 24f))
             )
-            val narrowHindi =
-                com.scanwhirl.app.util.AppLanguage.showingHindi(this@ShellActivity) &&
-                    resources.configuration.screenWidthDp <= 320
             cell.addView(
                 SwStyle.text(
                     this@ShellActivity,
-                    if (narrowHindi) 10f else 11f,
+                    12f,
                     SwStyle.color(this@ShellActivity, R.color.text_hologram_mid),
                     bold = true
                 ).apply {
                     text = getString(label)
                     gravity = Gravity.CENTER
                     tag = "label"
-                    if (narrowHindi) {
-                        // A Devanagari nav label is one word with no break opportunity: keep it
-                        // on one line at a size the equal cell holds, never mid-word.
-                        isSingleLine = true
-                        maxLines = 1
-                    }
                     // LEAD DECISION (G6): no dp cap, no ellipsis. >=12sp and up to two
                     // wrapped lines; the dock grows and clearance is measured from it.
                     maxLines = 2
@@ -624,8 +615,11 @@ class ShellActivity : com.scanwhirl.app.ui.BaseActivity(), ToolHost, HomeHost {
         // G6: cells wrap their labels; the bar (and dock) grows with them at 200 %.
         // U5: the disc no longer steals a mid-bar gap — it sits above the pill at 200 %.
         // Library gets the widest cell at both scales because its single word is the longest.
+        // U5: "Library"/"कागज़ात" is the longest single word; it keeps the wider cell at 320 dp
+        // as well as at 200 %, so it never needs a mid-word break.
+        val wideLibrary = largeFont || resources.configuration.screenWidthDp <= 320
         bar.addView(libraryItem, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT,
-            if (largeFont) 1.3f else 1f))
+            if (wideLibrary) 1.3f else 1f))
         bar.addView(toolsItem, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT,
             if (largeFont) 1f else 1f))
         val discGap = if (largeFont) 0f else 86f

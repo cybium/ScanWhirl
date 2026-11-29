@@ -54,7 +54,13 @@ object RenderMatrix {
         val name: String
             get() = buildString {
                 append(widthDp).append("dp-")
-                append(if (fontScale >= 1.5f) "font200" else "font100")
+                append(
+                    when {
+                        fontScale >= 1.9f -> "font200"
+                        fontScale >= 1.25f -> "font130"
+                        else -> "font100"
+                    }
+                )
                 append(if (dark) "-dark" else "-light")
                 if (locale.startsWith("hi")) append("-hi")
             }
