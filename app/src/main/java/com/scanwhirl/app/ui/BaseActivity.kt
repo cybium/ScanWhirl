@@ -2,6 +2,7 @@ package com.scanwhirl.app.ui
 
 import android.content.Context
 import android.content.res.Configuration
+import android.content.res.Resources
 import android.os.Bundle
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.WindowCompat
@@ -111,6 +112,21 @@ abstract class BaseActivity : AppCompatActivity() {
         // View.applySystemBarsPadding() so the result is identical everywhere.
         WindowCompat.setDecorFitsSystemWindows(window, false)
         window.setBackgroundDrawableResource(R.color.rv_bg)
+    }
+
+    /**
+     * 1.3.1 fontcap: every consumer of this Activity's resources (views, sheets, dialogs)
+     * must use the same scaledDensity the capped Configuration promises. Resources copies
+     * can retain the phone's 200 % metric even after fontScale is 1.3; syncing on access
+     * keeps text measurement and layout in lockstep without touching density.
+     */
+    override fun getResources(): Resources {
+        val resources = super.getResources()
+        val expected = resources.displayMetrics.density * appliedFontScale
+        if (kotlin.math.abs(resources.displayMetrics.scaledDensity - expected) > 0.01f) {
+            resources.displayMetrics.scaledDensity = expected
+        }
+        return resources
     }
 
     /** S1 defect 2: keep the pending gallery-crop request across a configuration change. */
