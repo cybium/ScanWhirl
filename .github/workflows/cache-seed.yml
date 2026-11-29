@@ -87,3 +87,9 @@ jobs:
         run: |
           ./gradlew :app:ciResolveTestDeps -PtestBuild -PtestHeap=4g \
             --init-script tools/ci/shard.init.gradle --no-daemon -q
+
+      # The lint job runs without the init script (no mirror) and compiles the debug variant, so it
+      # needs kotlin-build-tools-impl, which the runtime classpath above does not pull. Warm it here;
+      # cold, this is the 429 that failed the first verification run.
+      - name: Warm the lint job's Kotlin build-tools classpath
+        run: ./gradlew :app:compileDebugKotlin -PtestBuild --no-daemon -q
