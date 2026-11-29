@@ -99,7 +99,18 @@ class J1AtomicPublishTest {
         val a = controller.get()
         idle()
         a.acceptPickedBytes(photo())
-        assertTrue("photo never loaded", async.waitUntil(10_000) { a.hasImageForTest() })
+        assertTrue("photo never loaded",
+            async.waitUntil(10_000) { a.hasImageForTest() && a.cropReadyForTest() })
+        // The screen must be laid out for the crop frame (Apply refuses a zero rect).
+        val root = a.findViewById<android.view.ViewGroup>(android.R.id.content)
+            .getChildAt(0) as android.view.ViewGroup
+        val dm = a.resources.displayMetrics
+        root.measure(
+            View.MeasureSpec.makeMeasureSpec(dm.widthPixels, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(dm.heightPixels, View.MeasureSpec.EXACTLY)
+        )
+        root.layout(0, 0, dm.widthPixels, dm.heightPixels)
+        idle()
         val entered = CountDownLatch(1)
         val release = CountDownLatch(1)
         ExactKbEncoder.beforeEncode = {
