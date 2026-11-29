@@ -219,8 +219,14 @@ class ProPriceUnavailableTest {
             val free = byId(activity, pro, "swProContinueFree") as TextView
             val restore = byId(activity, pro, "swProRestoreAction") as TextView
             val label = "@${widthDp}dp/${scale}x"
-            assertEquals("$label free/restore left edges", free.left, restore.left, 1)
-            assertEquals("$label free/restore right edges", free.right, restore.right, 1)
+            assertTrue(
+                "$label free/restore left edges: ${free.left} vs ${restore.left}",
+                kotlin.math.abs(free.left - restore.left) <= 1
+            )
+            assertTrue(
+                "$label free/restore right edges: ${free.right} vs ${restore.right}",
+                kotlin.math.abs(free.right - restore.right) <= 1
+            )
             controller!!.pause()!!.stop()!!.destroy()
             controller = null
         }
