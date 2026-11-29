@@ -215,6 +215,7 @@ class FixCopyTest {
         val out = ByteArrayOutputStream()
         val uri = Uri.parse(recoveryFile)
         shadowOf(app.contentResolver).registerOutputStream(uri, out)
+        registerSinkInput(uri, out)
         shadowOf(activity).receiveResult(
             started.intent,
             Activity.RESULT_OK,
@@ -261,6 +262,7 @@ class FixCopyTest {
         val out = ByteArrayOutputStream()
         val uri = Uri.parse(recoveryFile)
         shadowOf(app.contentResolver).registerOutputStream(uri, out)
+        registerSinkInput(uri, out)
         shadowOf(recreated).callOnActivityResult(
             request.first,
             Activity.RESULT_OK,
@@ -438,6 +440,17 @@ class FixCopyTest {
         return Regex("<string\\s+name=\"([^\"]+)\"[^>]*>(.*?)</string>", RegexOption.DOT_MATCHES_ALL)
             .findAll(xml)
             .associate { it.groupValues[1] to it.groupValues[2].trim() }
+    }
+
+    /** A3: the fake destination serves back exactly what was written, for the readback proof. */
+    private fun registerSinkInput(uri: Uri, out: ByteArrayOutputStream) {
+        shadowOf(app.contentResolver).registerInputStream(uri, object : java.io.InputStream() {
+            private var index = 0
+            override fun read(): Int {
+                val bytes = out.toByteArray()
+                return if (index < bytes.size) bytes[index++].toInt() and 0xFF else -1
+            }
+        })
     }
 
     /** Records what `DocumentsContract.deleteDocument` asks the provider to do. */
