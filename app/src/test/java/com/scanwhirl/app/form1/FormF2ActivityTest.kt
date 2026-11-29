@@ -433,13 +433,14 @@ class FormF2ActivityTest {
             idle()
             val sizeText = FormPresets.formatKb(result.sizeBytes)
             val good = a.buildNoteForTest(result, 140, 60, 200)
-            assertTrue(good, good.contains(app.getString(R.string.form1_result_hero, 140, 60, sizeText)))
-            assertTrue(good, good.contains(app.getString(R.string.form1_result_ok, sizeText, 200)))
+            val plainGood = good.replace('\u00A0', ' ')
+            assertTrue(good, plainGood.contains(app.getString(R.string.form1_result_hero, 140, 60, sizeText)))
+            assertTrue(good, plainGood.contains(app.getString(R.string.form1_result_ok, sizeText, 200)))
             assertFalse(good, good.contains("Pixels:"))
             assertFalse(good, good.contains("DPI:"))
 
             val wrong = a.buildNoteForTest(result, 100, 60, 200)
-            assertTrue(wrong, wrong.contains(app.getString(
+            assertTrue(wrong, wrong.replace('\u00A0', ' ').contains(app.getString(
                 R.string.form1_result_px_bad, 140, 60, 100, 60
             )))
             assertFalse("a pixel miss must not show OK", wrong.contains("OK"))
