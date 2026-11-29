@@ -314,7 +314,9 @@ class J5OrganizeIntegrityTest {
                 assertEquals("Adjust shows the saved order", before[2], grid.pageOrder().first())
                 // Saving again publishes another copy from the same source draft (no DraftStale).
                 a.findViewById<View>(R.id.btnDraftSave).performClick()
-                shadowOf(Looper.getMainLooper()).idle()
+                waitFor {
+                    org.robolectric.shadows.ShadowDialog.getLatestDialog()?.isShowing == true
+                }
                 val sheet = org.robolectric.shadows.ShadowDialog.getLatestDialog()
                 assertNotNull("the name sheet opens", sheet)
                 sheet.findViewById<View>(R.id.swSheetPrimary).performClick()

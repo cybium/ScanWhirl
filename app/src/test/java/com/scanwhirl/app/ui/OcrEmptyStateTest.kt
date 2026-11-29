@@ -73,6 +73,8 @@ class OcrEmptyStateTest {
             val hint = a.findViewById<EditText>(R.id.editText).hint.toString()
             assertTrue("the pane hint does not repeat the banner",
                 !hint.contains("Try again") && !hint.contains("फिर कोशिश"))
+            assertTrue("the empty hint names the Edit text control",
+                hint.contains("Edit text"))
         }
     }
 
