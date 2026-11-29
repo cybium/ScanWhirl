@@ -24,8 +24,10 @@ on:
         default: "auto"
 
 concurrency:
-  group: pdfcorpus-${{ github.ref }}
-  cancel-in-progress: true
+  # One corpus run at a time across all refs: a second run waits instead of
+  # writing a parallel cache entry or competing for the Maven mirrors.
+  group: pdfcorpus-run
+  cancel-in-progress: false
 
 permissions:
   contents: read
@@ -63,12 +65,14 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v4
         with:
-          cache-read-only: false
+          # READ ONLY. The corpus job must never write Gradle caches: each file is
+          # a fresh fork and a writable Gradle cache rewrote the repo's 10 GB
+          # Actions budget, evicting every lane's cache.
+          cache-read-only: true
 
-      # Robolectric downloads its android-all jar from Maven Central at test time;
-      # reuse the gate's cache and retrying prefetch (read-only use of tools/ci).
-      - name: Cache Robolectric android-all jars
-        uses: actions/cache@v4
+      # Restore-only: the gate owns this cache. The corpus job never saves it.
+      - name: Restore Robolectric android-all jars
+        uses: actions/cache/restore@v4
         with:
           path: ~/.m2/repository/org/robolectric
           key: robolectric-m2-${{ hashFiles('gradle/libs.versions.toml', 'app/build.gradle.kts') }}
@@ -77,13 +81,15 @@ jobs:
       - name: Prefetch Robolectric android-all jars (retry)
         run: bash tools/ci/prefetch_robolectric.sh
 
-      # The corpus is content-addressed by the manifest: any pin change starts a
-      # fresh download, and fetch.py re-verifies the cache on every run anyway.
-      - name: Cache verified PDF corpus
+      # THE ONLY CACHE THIS WORKFLOW MAY WRITE.
+      # One entry per manifest hash (~40 MiB): a new manifest pin replaces it, an
+      # unchanged manifest restores it. No branch or run id in the key, so the two
+      # corpus branches share one entry instead of accumulating one per push.
+      - name: Cache verified PDF corpus (single key, one save per job)
         uses: actions/cache@v4
         with:
           path: ~/.cache/scanwhirl-pdfcorpus
-          key: pdfcorpus-${{ hashFiles('tools/pdfcorpus/manifest.tsv') }}
+          key: pdfcorpus-corpus-${{ hashFiles('tools/pdfcorpus/manifest.tsv') }}
 
       - name: Fetch and verify the corpus (fail closed on any sha256/size mismatch)
         run: |
@@ -99,6 +105,7 @@ jobs:
           ./gradlew :app:testDebugUnitTest \
             -PpdfCorpus="$HOME/.cache/scanwhirl-pdfcorpus" \
             -PpdfCorpusEngine="$PDFCORPUS_ENGINE" \
+            --no-build-cache \
             --no-daemon --stacktrace 2>&1 | tee gradle-pdfcorpus.log
 
       - name: Summarise and enforce the hostile-input verdict
