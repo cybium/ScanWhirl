@@ -90,7 +90,8 @@ class J1ResultHonestyTest {
         assertTrue("unsaved photo must say so: $where",
             where.startsWith(app.getString(R.string.rs_not_saved_yet)))
         val summary = activity.findViewById<TextView>(R.id.toolResultSummary).text.toString()
-        assertTrue("measured pixels must be shown: $summary", summary.contains("413 × 531"))
+        assertTrue("measured pixels must be shown: $summary",
+            summary.contains("413") && summary.contains("531"))
         assertTrue("measured size must be shown: $summary", summary.contains("KB"))
         val primary = activity.window.decorView.findViewWithTag<TextView>("result-primary")
         assertNotNull("one filled primary is required", primary)

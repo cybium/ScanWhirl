@@ -477,7 +477,7 @@ class ToolResultActivity : BaseActivity() {
             this, SwType.TITLE_SP, SwStyle.color(this, R.color.sw_text_primary), bold = true
         ).apply {
             id = R.id.rsTitle
-            text = when {
+            text = resultSpec.headline ?: when {
                 alreadyCompact -> getString(R.string.rs_not_smaller_title)
                 outcomeClass == OutcomeClass.TARGET_MISSED ->
                     getString(R.string.cp1_compress_header_missed)
@@ -2289,11 +2289,9 @@ class ToolResultActivity : BaseActivity() {
         // A real exit ends the flow; rotation keeps the file restorable.
         if (isFinishing && !isChangingConfigurations) {
             val form1Cache = File(cacheDir, "form1_out").canonicalFile
-            files.forEach { file ->
-                runCatching {
-                    if (file.canonicalFile.parentFile == form1Cache) file.delete()
-                }
-            }
+            files.forEach { file -> runCatching { if (file.canonicalFile.parentFile == form1Cache) file.delete() } }
+            // J1 F1: a real run writes form1_out/<uuid>/<file>; the run directory is the unit.
+            runCatching { File(cacheDir, "form1_out").deleteRecursively() }
         }
         super.onDestroy()
     }

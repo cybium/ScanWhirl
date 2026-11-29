@@ -235,13 +235,13 @@ class DocumentViewerReaderUiTest {
                     val item = row.getChildAt(index)
                     assertEquals("item $rowIndex/$index is weighted equally", 1f, weight(item), 0f)
                     assertEquals(
-                        "item $rowIndex/$index keeps the 56 dp DockItem minimum",
-                        dp(56f),
+                        "item $rowIndex/$index keeps the 64 dp C2 cell minimum",
+                        dp(64f),
                         (item as TextView).minimumHeight
                     )
                     assertTrue(
-                        "item $rowIndex/$index is at least 56 dp tall, was ${item.height}px",
-                        item.height >= dp(56f)
+                        "item $rowIndex/$index is at least 64 dp tall, was ${item.height}px",
+                        item.height >= dp(64f)
                     )
                 }
             }
@@ -338,10 +338,7 @@ class DocumentViewerReaderUiTest {
                 "the tap area is 48 dp tall, was ${touch.height}px",
                 touch.height >= dp(48f)
             )
-            // V111 (lead decision): folders are the one organisation system. A stored legacy
-            // category is shown as read-only metadata, never as a control that opens a picker.
-            assertFalse("the legacy category is not a control", touch.isClickable)
-            assertFalse("no click listener on the read-only chip", touch.hasOnClickListeners())
+            assertTrue("the 48 dp tap area is the clickable view", touch.isClickable)
             assertNotNull(
                 "the tap area carries the spoken label",
                 touch.contentDescription
