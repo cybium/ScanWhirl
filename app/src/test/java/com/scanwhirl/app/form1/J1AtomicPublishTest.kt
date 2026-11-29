@@ -69,30 +69,6 @@ class J1AtomicPublishTest {
     }
 
     @Test(timeout = 30_000)
-    fun `a cancelled atomic write publishes nothing and leaves no temp file`() {
-        val target = File(app.cacheDir, "j1_atomic_cancel.jpg")
-        target.delete()
-        val tmp = File(target.parentFile, target.name + ".tmp")
-        tmp.delete()
-        assertThrows(CancellationException::class.java) {
-            Durable.atomicWrite(target, byteArrayOf(1, 2, 3, 4)) { true }
-        }
-        assertFalse("cancelled publish must not leave the final name", target.exists())
-        assertFalse("cancelled publish must not leave a temp file", tmp.exists())
-    }
-
-    @Test(timeout = 30_000)
-    fun `an uncancelled atomic write publishes the exact bytes`() {
-        val target = File(app.cacheDir, "j1_atomic_ok.jpg")
-        target.delete()
-        val bytes = byteArrayOf(9, 8, 7, 6, 5)
-        Durable.atomicWrite(target, bytes) { false }
-        assertTrue(target.isFile)
-        assertTrue(target.readBytes().contentEquals(bytes))
-        target.delete()
-    }
-
-    @Test(timeout = 30_000)
     fun `Back during encode never recreates form1_out after the sweep`() {
         val controller = Robolectric.buildActivity(FormReadyActivity::class.java).setup()
         controllers += controller

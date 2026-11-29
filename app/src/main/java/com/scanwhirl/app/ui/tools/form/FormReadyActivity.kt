@@ -1794,8 +1794,15 @@ class FormReadyActivity : BaseActivity() {
                         val out = File(dir, uniqueOutputName(dir))
                         // Stage under .tmp, fsync, ask cancellation again, then rename: a crash or
                         // Back never publishes a partial JPEG with the final name.
-                        Durable.atomicWrite(out, encoded.bytes) {
-                            destroyed || isFinishing || encodeJob?.isCancelled == true
+                        val tmp = File(dir, out.name + ".tmp")
+                        Durable.writeFile(tmp, encoded.bytes)
+                        if (destroyed || isFinishing || encodeJob?.isCancelled == true) {
+                            tmp.delete()
+                            throw java.util.concurrent.CancellationException("cancelled before publish")
+                        }
+                        if (!tmp.renameTo(out)) {
+                            tmp.delete()
+                            throw java.io.IOException("Could not publish ${out.name}")
                         }
                         // Producer-time F: identity of the final saved bytes, captured on IO
                         // right after the write (never later, at Undo).
