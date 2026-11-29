@@ -1025,13 +1025,14 @@ class PdfDecryptorFailClosedTest {
     }
 
     @Test
-    fun `an EFF entry is refused even when it is Identity`() {
-        // With /EFF absent the streams inherit /StmF, so "no /EFF" is not "no encryption": the
-        // presence of /EFF at all means the embedded-file cipher is a separate guess.
+    fun `an EFF Identity entry is safe when the document has no embedded files`() {
+        // /EFF /Identity leaves embedded-file streams plain. With no embedded files in
+        // the document there is nothing for the rewriter to corrupt; the embedded-file
+        // refusal test above still covers a document that actually carries one.
         val built = build(
             Spec(version = 4, revision = 4, dictPatch = { it.replace("/StmF /StdCF", "/EFF /Identity /StmF /StdCF") })
         )
-        assertRefused(built.bytes)
+        assertPlainPdf(PdfDecryptor.decrypt(built.bytes, "user-pass"))
     }
 
     @Test

@@ -149,7 +149,7 @@ internal class PdfStructureScan(private val caps: DigitalPdfCaps) {
                     val start = cursor
                     while (cursor < to && raw[cursor] in '0'.code.toByte()..'9'.code.toByte()) cursor++
                     if (cursor == start || cursor - start > 10) return null
-                    val value = raw.decodeToString(start, cursor).toLongOrNull() ?: return null
+                    val value = String(raw, start, cursor - start, Charsets.ISO_8859_1).toLongOrNull() ?: return null
                     if (valueNumber % 2 == 1) sum += value
                     valueNumber++
                 }
@@ -170,7 +170,7 @@ internal class PdfStructureScan(private val caps: DigitalPdfCaps) {
                 val start = cursor
                 while (cursor < to && raw[cursor] in '0'.code.toByte()..'9'.code.toByte()) cursor++
                 if (cursor == start || cursor - start > 10) return null
-                return raw.decodeToString(start, cursor).toLongOrNull()
+                return String(raw, start, cursor - start, Charsets.ISO_8859_1).toLongOrNull()
             }
             index++
         }
