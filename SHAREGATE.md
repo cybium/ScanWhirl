@@ -13,6 +13,7 @@ Unknown state is `UNVERIFIABLE`; stale snapshots are `STALE_REVISION`.
 | Vaulted (`vault.flag`, `vault2/<id>`, pending purge, `vault_open`) | `VAULTED` |
 | Pending protect/unprotect/change/draft/import | `PENDING` |
 | `locked.meta` beside a plain PDF | `NEEDS_REPAIR` |
+| Legacy pre-1.3.0 RC4 lock (`/V 2 /R 3`, inline `/Encrypt`) | allowed as whole PDF after a complete legacy dictionary proof; its current revision is still checked |
 | Encrypted PDF with no lock record | `UNKNOWN_PASSWORD` |
 | Missing/corrupt PDF or members | `UNREADABLE` |
 | Digital without a matching `pdf_sha256`; non-owned/symlink path; unknown state | `UNVERIFIABLE` |
@@ -98,6 +99,8 @@ sites are explicitly out of scope and remain owned by their lanes:
 
 ## Gate evidence
 
-- Run: `46239463003` (workflow `gate`) on `02d417d8`.
-- `GATE PASS tests=3940 failures=0 skipped=0 lint=[0 errors, 866 warnings]`.
-- `lane_ready.ps1` output is pasted verbatim in `SHAREGATE-REPORT.md`.
+- Merged integration `d4e0350e`; SafePublish remains in `PdfAFlow`/`ZipExporter`,
+  with `authorize` inside their writers and in `exportItems`.
+- Run: `46242601908` (workflow `gate`) on merged HEAD `e8dd2356`.
+- `GATE PASS tests=4029 failures=0 skipped=0 lint=[0 errors, 925 warnings]`.
+- `lane_evidence.ps1` output is appended to `SHAREGATE-REPORT.md`.
