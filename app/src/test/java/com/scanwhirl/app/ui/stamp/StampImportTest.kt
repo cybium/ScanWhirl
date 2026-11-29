@@ -89,7 +89,22 @@ class StampImportTest {
         val screen = activity(id)
         val save = screen.findViewById<android.view.View>(R.id.saveCopy)
         assertTrue("the empty editor cannot save", !save.isEnabled)
-        assertTrue("disabled controls are dimmed", save.alpha < 0.5f)
+        // S2-6: disabled is the kit's neutral fill with secondary ink, not a diluted accent.
+        // The old pin counted a manual 0.38 alpha; the state list is the stronger contract.
+        val bg = save.background as android.graphics.drawable.StateListDrawable
+        bg.setState(intArrayOf(-android.R.attr.state_enabled))
+        assertEquals(
+            "a disabled commit uses the neutral kit fill",
+            com.scanwhirl.app.ui.kit.SwStyle.color(context, R.color.tok_surface_3),
+            (bg.current as android.graphics.drawable.GradientDrawable).color?.defaultColor
+        )
+        bg.setState(intArrayOf())
+        assertEquals(
+            "an enabled commit is the accent, undimmed",
+            com.scanwhirl.app.ui.kit.SwStyle.color(context, R.color.tok_accent),
+            (bg.current as android.graphics.drawable.GradientDrawable).color?.defaultColor
+        )
+        assertEquals("the commit is never alpha-diluted", 1f, save.alpha, 0f)
 
         save.performClick()
         org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
