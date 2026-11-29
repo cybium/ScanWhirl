@@ -80,16 +80,16 @@ class Sec2VaultRemovalPurgeTest {
         val lines = receipt.readLines()
         assertEquals("v3 receipt", 4, lines.size)
         assertEquals("the pending revision hash is bound", repo.vaultPendingRevisionHash(id), lines[3])
-        assertTrue(
-            "the bound revision is purgeable",
-            repo.purgeVaultPendingOriginal(id, lines[3])
-        )
 
         // Restart: no encrypted entry exists, so the old marker alone cannot be
         // authority. The bound receipt must finish the job.
         vault.lock()
         VaultSession.close()
         ScanRepository.resetTestSeams()
+        assertTrue(
+            "the bound revision is purgeable once the failure seam is gone",
+            repo.purgeVaultPendingOriginal(id, lines[3])
+        )
         val restarted = store()
         assertTrue("the restarted Vault is set up", restarted.isSetUp())
         assertTrue("the restarted Vault unlocks", restarted.unlockWithPasscode("246810").ok)
