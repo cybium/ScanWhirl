@@ -82,7 +82,7 @@ class J5OrganizeIntegrityTest {
         val before = actual(id)
         val bytes = before.associateWith { it.readBytes() }
         open(id) { _, grid ->
-            assertEquals(3, grid.spanCount)
+            assertEquals(2, grid.spanCount)
             assertTrue(grid.simulateDrag(2, 0))
             waitFor { actual(id) == listOf(before[2], before[0], before[1]) }
             actual(id).forEach { assertArrayEquals(bytes.getValue(it), it.readBytes()) }

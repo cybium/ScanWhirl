@@ -456,7 +456,15 @@ class DocumentViewerActivity : BaseActivity(), HomeHost {
                 ProtectionDialogs.guardExport(this, repo, doc, onResolved = { lifecycleScope.launch { reloadDocument() } }) {
                     // W1: the id decides, not the screen's transient handle; a draft asks first and
                     // "Use saved version" hands over the saved document's own bytes.
-                    val shareRun: (ScanDocument) -> Unit = { bound -> ShareUtils.share(this, bound) }
+                    // A/066: Share binds the same fresh revision/authority Save copy uses.
+                    val shareRun: (ScanDocument) -> Unit = { bound ->
+                        lifecycleScope.launch {
+                            val fresh = withContext(Dispatchers.IO) {
+                                runCatching { repo.getDocument(bound.id) }.getOrNull()
+                            } ?: bound
+                            ShareUtils.share(this@DocumentViewerActivity, fresh)
+                        }
+                    }
                     DocumentActionDispatcher.dispatch(
                         activity = this,
                         repo = repo,
@@ -671,6 +679,11 @@ class DocumentViewerActivity : BaseActivity(), HomeHost {
             }
             primaryButton.id = R.id.btnDraftSave
         }
+        // V1: only the button shows. The legacy draft card and the SwPrimaryBar's own
+        // tok_surface/divider drew inset boxes behind the cyan commit.
+        binding.draftBar.setBackgroundColor(android.graphics.Color.TRANSPARENT)
+        saveBar.setBackgroundColor(android.graphics.Color.TRANSPARENT)
+        saveBar.setTopSeparatorVisible(false)
         binding.draftBar.addView(saveBar, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
             topMargin = dp(6f)
@@ -685,6 +698,9 @@ class DocumentViewerActivity : BaseActivity(), HomeHost {
         bar.removeAllViews()
         bar.orientation = LinearLayout.HORIZONTAL
         val rail = com.scanwhirl.app.ui.kit.SwEditorToolRail(this).apply {
+            // V1: the rounded selection bar is the one host. The rail used to paint an
+            // opaque square tok_surface inside it, breaking the bar's rounded outline.
+            setBackgroundColor(android.graphics.Color.TRANSPARENT)
             setTools(listOf(
                 com.scanwhirl.app.ui.kit.SwEditorToolRail.EditorTool(
                     "rotate", getString(R.string.action_rotate), R.drawable.ic_sw_rotate),
@@ -728,10 +744,29 @@ class DocumentViewerActivity : BaseActivity(), HomeHost {
                 parent.addView(bar, at)
             }
         }
-        binding.pageList.spanCount = if (resources.configuration.screenWidthDp <= 320 ||
-            resources.configuration.fontScale >= 2f) 2 else 3
-        // The grid stays the sole scroll owner, including at font 2.0.
+        // 1.3.0: two readable page columns on phones; the grid stays the sole scroll
+        // owner, including at font 2.0.
         moveActionPanel(false)
+        syncOrganizeGridBottomInset()
+    }
+
+    /**
+     * R-4: at 320 dp / 2.0 the first row's number strip ran into the Rotate/More rail.
+     * Reserve the measured rail + Save footer under the grid so every row can scroll
+     * fully clear and the first row is whole at the initial scroll when it fits.
+     */
+    private fun syncOrganizeGridBottomInset() {
+        if (!organize) return
+        binding.pageList.post {
+            if (isFinishing || isDestroyed) return@post
+            val bottom = binding.selectionActionBar.height + binding.draftBar.height + dp(24f)
+            if (binding.pageList.paddingBottom != bottom) {
+                binding.pageList.setPadding(
+                    binding.pageList.paddingLeft, binding.pageList.paddingTop,
+                    binding.pageList.paddingRight, bottom
+                )
+            }
+        }
     }
 
     private fun selectOnly(index: Int) {
@@ -1077,8 +1112,6 @@ class DocumentViewerActivity : BaseActivity(), HomeHost {
         binding.docCategoryTouch.isVisible = true
         if (organize) {
             binding.docCategoryTouch.isVisible = false
-            binding.pageList.spanCount = if (resources.configuration.screenWidthDp <= 320 ||
-                resources.configuration.fontScale >= 2f) 2 else 3
         }
         refreshGrid()
         updateDraftBar()
@@ -1379,6 +1412,7 @@ class DocumentViewerActivity : BaseActivity(), HomeHost {
         binding.docHeader.findViewWithTag<View>("j5-hold-hint")?.isVisible =
             !selectMode && (draft?.changes ?: 0) == 0
         updateUndoAvailability()
+        syncOrganizeGridBottomInset()
     }
 
     /**
@@ -2519,7 +2553,7 @@ class DocumentViewerActivity : BaseActivity(), HomeHost {
         ).apply { topMargin = SwStyle.dp(this@DocumentViewerActivity, 8f) })
         fun choice(label: Int, icon: Int, safe: Boolean): TextView =
             SwStyle.text(this, 16f, SwStyle.color(this,
-                if (safe) R.color.sw_disc_ink else R.color.text_hologram_mid), bold = true).apply {
+                if (safe) R.color.sw_disc_ink else R.color.laser_danger), bold = true).apply {
                 text = getString(label)
                 this.id = if (safe) R.id.swSheetPrimary else R.id.swSheetSecondary
                 gravity = if (safe) Gravity.CENTER else Gravity.START or Gravity.CENTER_VERTICAL
@@ -2528,11 +2562,13 @@ class DocumentViewerActivity : BaseActivity(), HomeHost {
                 val p = SwStyle.dp(this@DocumentViewerActivity, 8f)
                 setPadding(p, p, p, p)
                 compoundDrawablePadding = p
-                val glyph = ContextCompat.getDrawable(context, icon)?.mutate()
-                glyph?.setTint(currentTextColor)
-                val size = SwStyle.dp(this@DocumentViewerActivity, 24f)
-                glyph?.setBounds(0, 0, size, size)
-                setCompoundDrawablesRelative(glyph, null, null, null)
+                if (icon != 0) {
+                    val glyph = ContextCompat.getDrawable(context, icon)?.mutate()
+                    glyph?.setTint(currentTextColor)
+                    val size = SwStyle.dp(this@DocumentViewerActivity, 24f)
+                    glyph?.setBounds(0, 0, size, size)
+                    setCompoundDrawablesRelative(glyph, null, null, null)
+                }
                 if (safe) background = SwStyle.rounded(context,
                     SwStyle.color(context, R.color.cyan_primary), radiusDp = 16f)
                 isFocusable = true
@@ -2544,16 +2580,20 @@ class DocumentViewerActivity : BaseActivity(), HomeHost {
                 }
             }
         val discard = choice(R.string.u1_import_discard, R.drawable.ic_sym_delete, false)
-        val keep = choice(R.string.fixflow_keep, R.drawable.ic_sym_check, true)
+        // S2-13: the compound check sat at the far left while the label was centred, so it
+        // read as a stranded icon. Keep is a centred label; the row gap is one 12 dp token.
+        val keep = choice(R.string.fixflow_keep, 0, true)
         choices.addView(discard, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
         ).apply { topMargin = SwStyle.dp(this@DocumentViewerActivity, 8f) })
         choices.addView(keep, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
         ).apply {
-            // Reserve the entire former Scan/nav zone AND its 24dp exclusion gap for Keep.
-            topMargin = SwStyle.dp(this@DocumentViewerActivity, 96f)
+            topMargin = SwStyle.dp(this@DocumentViewerActivity, 12f)
         })
+        // The sheet's own bottom nav clearance, not a 96 dp void between the two actions:
+        // it keeps Discard above the Create/Scan zone while Keep stays next to it.
+        choices.setPadding(0, 0, 0, SwStyle.dp(this@DocumentViewerActivity, 96f))
         val scroll = androidx.core.widget.NestedScrollView(this).apply {
             isVerticalScrollBarEnabled = true
             addView(choices)
