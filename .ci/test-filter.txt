@@ -1,0 +1,1 @@
+com.scanwhirl.app.tools.PdfACommitSafetyTest,com.scanwhirl.app.store.PdfAExportTest,com.scanwhirl.app.tools.PdfACommitSafetyTest,com.scanwhirl.app.ui.tools.PdfAUndoKeepsSourceTest,com.scanwhirl.app.ui.tools.CompressResultHonestyTest,com.scanwhirl.app.util.PdfAGeneratorTest,com.scanwhirl.app.ui.tools.O1OfficeResultNoteTest,com.scanwhirl.app.store.SafePublishTest
