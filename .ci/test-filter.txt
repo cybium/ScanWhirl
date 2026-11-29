@@ -1,0 +1,1 @@
+com.scanwhirl.app.ui.tools.J2CompressHarmTest,com.scanwhirl.app.ui.tools.J2RenderTest,com.scanwhirl.app.store.OpPublishTest,com.scanwhirl.app.v2t.V2t_T2_QuickTargetsTest,com.scanwhirl.app.ui.tools.ToolSetupPickerUiTest
