@@ -172,8 +172,7 @@ object DocumentActionsSheet {
             // Owner add-on (atlas 007_actions_sheet_2.0): the sheet's Close row is fixed below the
             // scroll, so the content carries its own bottom inset. Without it the last row (and,
             // at 200 %, a half-row) ran flush into the footer with no way to sit clear of it.
-            // V092: the last destructive row clears the sheet's fixed close row.
-            setPadding(0, 0, 0, SwStyle.dp(activity, 16f))
+            setPadding(0, 0, 0, SwStyle.dp(activity, 12f))
         }
         rows.addView(header(activity, doc))
 
@@ -320,9 +319,23 @@ object DocumentActionsSheet {
             id = R.id.rowMoreRename,
             onRun = { dismissThen(Action.RENAME) { rename(activity, repo, doc, onChange) } }
         ))
-        // V111 (lead decision): folders are the one visible organisation system. The old
-        // "Set category" row is gone — categories are legacy data, shown read-only in the
-        // Library's folder chooser only when a document actually carries one.
+        rows.addView(row(
+            activity = activity,
+            icon = R.drawable.ic_sym_folder_open,
+            label = activity.getString(R.string.v3_set_category),
+            key = "move",
+            id = R.id.rowMoreMove,
+            onRun = {
+                dismissThen(Action.MOVE) {
+                    CategoryPickerSheet.show(activity, doc.category) { category ->
+                        activity.lifecycleScope.launch {
+                            withContext(Dispatchers.IO) { repo.setCategory(doc.id, category) }
+                            onChange()
+                        }
+                    }
+                }
+            }
+        ))
         rows.addView(row(
             activity = activity,
             icon = R.drawable.ic_sym_content_copy,
@@ -406,11 +419,7 @@ object DocumentActionsSheet {
         ))
 
         val scroll = CappedScrollView(activity).apply {
-            // V030: 0.62 of a short screen hid the Danger row under its own heading.
-            // The sheet scrolls; it must not stop between a heading and the row it names.
-            // V092 + kit2: at 200 % the taller rows and the fixed close row need a smaller
-            // cap, or the last row ends below the sheet even at the end of the scroll.
-            maxFraction = if (activity.resources.configuration.fontScale >= 1.6f) 0.72f else 0.82f
+            maxFraction = 0.62f
             addView(rows)
         }
         val built = SwSheet.builder(activity)
@@ -454,29 +463,6 @@ object DocumentActionsSheet {
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
         ))
         stack.addView(glyph)
-        // V031: even while the real page is decoding, the thumb carries the page-count
-        // badge used on the document cards; it is never a bare white square.
-        stack.addView(TextView(activity).apply {
-            tag = TAG_PREFIX + "thumb-pages"
-            // D1: at 200 % a "3 pages" pill cannot fit the thumbnail corner and clips to
-            // "pag". The compact numeral is the same page-count badge the document cards use.
-            text = if (activity.resources.configuration.fontScale >= 1.6f)
-                doc.pageCount.toString()
-            else
-                activity.resources.getQuantityString(R.plurals.pages, doc.pageCount, doc.pageCount)
-            maxLines = 1
-            ellipsize = null
-            textSize = 11f
-            setTextColor(SwStyle.color(activity, R.color.sw_disc_ink))
-            background = SwStyle.rounded(
-                activity, SwStyle.color(activity, R.color.cyan_primary), radiusDp = 8f
-            )
-            setPadding(dp(4f), dp(2f), dp(4f), dp(2f))
-            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
-        }, FrameLayout.LayoutParams(
-            ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
-            Gravity.BOTTOM or Gravity.END
-        ))
         // The one privacy rule for page images: locked and Vault documents never decode one.
         DocThumbBinder.bind(thumb, glyph, doc)
         header.addView(stack)

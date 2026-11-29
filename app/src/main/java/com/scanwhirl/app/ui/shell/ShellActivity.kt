@@ -262,15 +262,7 @@ class ShellActivity : com.scanwhirl.app.ui.BaseActivity(), ToolHost, HomeHost {
         root.addView(contentHost, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
         navHost = buildNav()
         navHost.minimumHeight = SwStyle.dp(this, 100f)
-        // At 200 % the Scan disc is lifted above the pill; let it draw there while the pill
-        // keeps its own hit area and the four labels keep their full-width cells.
-        (navHost as? ViewGroup)?.clipChildren = false
-        root.clipChildren = false
         root.addView(navHost, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-        // Re-measure the disc gap whenever the dock or the disc settles (font scale, insets, a
-        // tab switch that rebuilds the nav).
-        navHost.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> applyDiscGap() }
-        contentHost.post { applyDiscGap() }
         setContentView(root)
         // The gradient above is the first background. The optional photo decode starts only
         // once the screen is resumed, never during create(), so no fast IO can replace it
@@ -513,17 +505,12 @@ class ShellActivity : com.scanwhirl.app.ui.BaseActivity(), ToolHost, HomeHost {
 
     private fun buildNav(): View {
         val container = FrameLayout(this)
-        // U5: at 200 % the four labels stay on one line each in weighted cells. The wider
-        // Library cell keeps "Library"/"कागज़ात" whole; the disc is lifted out of the pill.
-        val largeFont = resources.configuration.fontScale >= 1.6f
         val bar = LinearLayout(this).apply {
             id = R.id.swShellNav
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             // G6: the dock grows with wrapped labels instead of clipping them.
-            // V022: a shorter pill (still >=48dp cells) leaves the second row of tool tiles
-            // above the opaque surface at default font and on API 24.
-            minimumHeight = SwStyle.dp(this@ShellActivity, if (largeFont) 56f else 52f)
+            minimumHeight = SwStyle.dp(this@ShellActivity, 64f)
             background = SwStyle.rounded(
                 this@ShellActivity,
                 // W5a: the nav is a themed surface, not a navy literal.
@@ -571,7 +558,7 @@ class ShellActivity : com.scanwhirl.app.ui.BaseActivity(), ToolHost, HomeHost {
                 LinearLayout.LayoutParams(SwStyle.dp(this@ShellActivity, 24f), SwStyle.dp(this@ShellActivity, 24f))
             )
             cell.addView(
-                SwStyle.text(this@ShellActivity, 11f, SwStyle.color(this@ShellActivity, R.color.text_hologram_mid), bold = true).apply {
+                SwStyle.text(this@ShellActivity, 11f, SwStyle.color(this@ShellActivity, R.color.text_hologram_dim), bold = true).apply {
                     text = getString(label)
                     gravity = Gravity.CENTER
                     tag = "label"
@@ -608,18 +595,14 @@ class ShellActivity : com.scanwhirl.app.ui.BaseActivity(), ToolHost, HomeHost {
             id = R.id.swNavMe
         }
         // G6: cells wrap their labels; the bar (and dock) grows with them at 200 %.
-        // U5: the disc no longer steals a mid-bar gap — it sits above the pill at 200 %.
-        // Library gets the widest cell at both scales because its single word is the longest.
-        bar.addView(libraryItem, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT,
-            if (largeFont) 1.3f else 1f))
-        bar.addView(toolsItem, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT,
-            if (largeFont) 1f else 1f))
-        val discGap = if (largeFont) 0f else 86f
+        bar.addView(libraryItem, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        bar.addView(toolsItem, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        // V2L device reflow: at 200 % a 86dp disc gap starves "Library" and "Tools" into
+        // mid-word breaks on a 393-411dp phone. Reclaim most of it for the four cells.
+        val discGap = if (resources.configuration.fontScale >= 1.6f) 36f else 86f
         bar.addView(View(this), LinearLayout.LayoutParams(SwStyle.dp(this, discGap), 1))
-        bar.addView(vaultItem, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT,
-            if (largeFont) 1f else 1f))
-        bar.addView(meItem, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT,
-            if (largeFont) 0.7f else 1f))
+        bar.addView(vaultItem, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        bar.addView(meItem, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         navItems = items
 
         container.addView(
@@ -628,19 +611,15 @@ class ShellActivity : com.scanwhirl.app.ui.BaseActivity(), ToolHost, HomeHost {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
             ).apply {
                 gravity = Gravity.BOTTOM
-                // U5: the lifted disc occupies the space above the pill, so the pill sits
-                // flush at the bottom in large type; its labels still own 48dp+ hit areas.
-                val side = SwStyle.dp(this@ShellActivity, if (largeFont) 4f else 12f)
-                val bottom = SwStyle.dp(this@ShellActivity, if (largeFont) 0f else 4f)
-                setMargins(side, 0, side, bottom)
+                val m = SwStyle.dp(this@ShellActivity, 12f)
+                setMargins(m, 0, m, SwStyle.dp(this@ShellActivity, 12f))
             }
         )
         container.addView(buildDisc(), FrameLayout.LayoutParams(
             SwStyle.dp(this, 84f), SwStyle.dp(this, 84f)
         ).apply {
             gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
-            // Lift only the action, never the label row: its bottom meets the pill's top.
-            topMargin = SwStyle.dp(this@ShellActivity, if (largeFont) -40f else 2f)
+            topMargin = SwStyle.dp(this@ShellActivity, 2f)
         })
         return container
     }
@@ -654,17 +633,11 @@ class ShellActivity : com.scanwhirl.app.ui.BaseActivity(), ToolHost, HomeHost {
     private fun buildDisc(): View {
         val ctx = this@ShellActivity
         val hindi = com.scanwhirl.app.util.AppLanguage.showingHindi(ctx)
-        // The ink must pair with the face the disc actually draws. Resolve the themed on-accent
-        // token, verify it against the real face, and fall back to plain white/black only when a
-        // stale resource cache served the other theme's token (the round-3 renders flipped
-        // between white and near-black). Contrast is guaranteed, never assumed.
-        val face = SwStyle.color(ctx, R.color.sw_scan)
-        val onAccent = SwStyle.color(ctx, R.color.sw_on_scan)
-        val foreground = when {
-            androidx.core.graphics.ColorUtils.calculateContrast(onAccent, face) >= 4.5 -> onAccent
-            androidx.core.graphics.ColorUtils.calculateLuminance(face) > 0.45 -> android.graphics.Color.BLACK
-            else -> android.graphics.Color.WHITE
-        }
+        val foreground = requireNotNull(
+            androidx.core.content.ContextCompat.getColorStateList(
+                ctx, R.color.scan_disc_foreground
+            )
+        )
         val disc = FrameLayout(ctx).apply {
             id = R.id.swNavScan
             isClickable = true
@@ -673,10 +646,7 @@ class ShellActivity : com.scanwhirl.app.ui.BaseActivity(), ToolHost, HomeHost {
             // return to it even on a touch-mode phone (the focus ring never shows on touch).
             isFocusableInTouchMode = true
             contentDescription = getString(R.string.scan_capture_desc)
-            // A private copy: a resource state-list drawable is shared between every live
-            // instance, so one disc changing state (pressed/disabled) must never repaint another.
-            background = androidx.core.content.ContextCompat
-                .getDrawable(ctx, R.drawable.bg_scan_disc)?.mutate()
+            setBackgroundResource(R.drawable.bg_scan_disc)
             // Background layer-list provides a fixed 2dp contact shadow.
             elevation = 0f
             com.scanwhirl.app.ui.kit.SwStyle.asButton(this)
@@ -694,11 +664,11 @@ class ShellActivity : com.scanwhirl.app.ui.BaseActivity(), ToolHost, HomeHost {
             isClickable = false
             isFocusable = false
         }
-        val iconSize = if (resources.configuration.fontScale >= 1.6f) SwStyle.SPACE_4_DP else 32f
+        val iconSize = if (resources.configuration.fontScale >= 1.6f) 24f else 32f
         column.addView(
             ImageView(ctx).apply {
                 setImageResource(R.drawable.ic_scan_capture)
-                imageTintList = android.content.res.ColorStateList.valueOf(foreground)
+                imageTintList = foreground
                 scaleType = ImageView.ScaleType.FIT_CENTER
                 isDuplicateParentStateEnabled = true
                 importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
@@ -828,31 +798,6 @@ class ShellActivity : com.scanwhirl.app.ui.BaseActivity(), ToolHost, HomeHost {
         return (contentBottom - dockTop).coerceAtLeast(0)
     }
 
-    /**
-     * Design direction #8 (round 5): at large type the Scan disc is lifted over the page, so the
-     * page viewport must end above the disc itself — not just above the nav host. The gap is
-     * measured from the real nav and disc rects, so content (the empty-state import link, the
-     * Tools header/tiles, the free Pro price card) can never sit under the disc.
-     */
-    private fun applyDiscGap() {
-        if (!::contentHost.isInitialized || !::navHost.isInitialized) return
-        val lp = contentHost.layoutParams as? LinearLayout.LayoutParams ?: return
-        val wanted = if (resources.configuration.fontScale >= 1.6f) {
-            val root = navHost.parent as? View ?: return
-            val disc = findViewById<View>(R.id.swNavScan) ?: return
-            (offsetIn(navHost, root) - offsetIn(disc, root)).coerceAtLeast(0)
-        } else {
-            0
-        }
-        if (lp.bottomMargin != wanted) {
-            lp.bottomMargin = wanted
-            contentHost.layoutParams = lp
-        }
-    }
-
-    /** S2/D6: how far the lifted disc reaches above the page bottom, plus breathing room. */
-    internal fun discClearancePx(): Int = discOverlapPx() + SwStyle.dp(this, 8f)
-
     /** How many pixels the scan disc is drawn above the page. Zero while it sits in the nav host. */
     private fun discOverlapPx(): Int {
         if (navHost.height <= 0 || contentHost.height <= 0) return 0
@@ -938,13 +883,12 @@ class ShellActivity : com.scanwhirl.app.ui.BaseActivity(), ToolHost, HomeHost {
     fun showPro() {
         proOpen = true
         val request = ++proRequest
-        val proActive = com.scanwhirl.app.util.ProGate.isPro(this)
         val screen = ProScreen(this, object : ProScreen.Callbacks {
             override fun onClose() = closePro()
             override fun onBuy() = startBilling()
             override fun onRestore() = restoreBilling()
             override fun onSeeAllProTools() = showTab(Tab.TOOLS)
-        }, active = proActive)
+        }, active = com.scanwhirl.app.util.ProGate.isPro(this))
         proScreen = screen
         // Play's localized price: the launch-time query usually finishes before this screen
         // exists, so apply the cached answer now and refresh it on this exact instance.
@@ -954,13 +898,7 @@ class ShellActivity : com.scanwhirl.app.ui.BaseActivity(), ToolHost, HomeHost {
         // H3 (device sweep 2026-11-19): the Pro screen owns its own scroll area and pins the price
         // and Unlock row above the dock, so the offer is readable on entry. It therefore replaces
         // the shell's generic scroll wrapper instead of sitting inside it.
-        // S2/D6: at 200 % the disc is lifted over the page bottom. An active build pins the CTA
-        // there, so its page clears exactly the disc's own intrusion (not the whole dock, which
-        // left the CTA floating mid-screen); a free build keeps its pinned price card as before.
-        screen.keepClearOfDock {
-            if (proActive && resources.configuration.fontScale >= 1.6f) discClearancePx()
-            else dockOverlapPx()
-        }
+        screen.keepClearOfDock { dockOverlapPx() }
         setContent(screen)
         paintNav()
         com.scanwhirl.app.util.ProBilling.price(this) { price ->
@@ -1161,10 +1099,6 @@ class ShellActivity : com.scanwhirl.app.ui.BaseActivity(), ToolHost, HomeHost {
         override fun onMoreDoc(doc: ScanDocument) = showDocActions(doc)
         // T40-FIX-SNACK-ANCHOR: the same anchored notice the single-row path uses.
         override fun onMovedToTrash(moved: TrashActions.Moved) = showMovedNotice(moved)
-        // Design direction #8: no Scan disc over a selection.
-        override fun onSelectionMode(active: Boolean) {
-            findViewById<View>(R.id.swNavScan)?.isVisible = !active
-        }
     }
 
     /**

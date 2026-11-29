@@ -450,6 +450,9 @@ class J1RenderMatrixTest {
             assertTouchTargets(a, variant, "result")
             val share = a.findViewById<View>(R.id.toolResultShare)
             assertNotNull("${variant.name}: Share is missing", share)
+            // W5b's result may keep secondary actions behind More; open it before measuring.
+            a.findViewById<View>(R.id.toolResultMore)?.performClick()
+            idle(); layout(a)
             val foundScroll = findScroll(a.window.decorView)
             assertNotNull("${variant.name}: result has no scroll view", foundScroll)
             val scroll = foundScroll ?: throw AssertionError("${variant.name}: no scroll view")
