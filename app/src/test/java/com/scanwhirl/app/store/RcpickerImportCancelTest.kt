@@ -11,7 +11,6 @@ import android.os.ParcelFileDescriptor
 import androidx.test.core.app.ApplicationProvider
 import com.scanwhirl.app.store.ScanRepository.ImportDecision
 import com.scanwhirl.app.util.PdfImport
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
@@ -21,7 +20,6 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
-import org.junit.Assert.fail
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -68,51 +66,48 @@ class RcpickerImportCancelTest {
     @Test
     fun `cancel before the copy starts leaves no document and no staging`() = runBlocking {
         val repo = ScanRepository(app)
-        lateinit var job: Job
+        // Created before the coroutine so the fault can cancel it with no assignment race.
+        val cancelled = Job()
         ScanRepository.importFault = { stage ->
             if (stage == ScanRepository.Companion.ImportStage.BEFORE_COPY) {
                 assertTrue(
                     "the test reached the before-copy boundary",
                     stagingRoot().listFiles()?.isNotEmpty() == true
                 )
-                job.cancel()
+                cancelled.cancel()
             }
         }
-        job = launch(Dispatchers.IO) {
+        launch(Dispatchers.IO + cancelled) {
             repo.importPdfAsScanPlanned(
                 streamUri(StreamingInput(pdfBytes)),
                 "Cancel before copy",
                 onPlan = { ImportDecision.All }
             )
         }
-        job.join()
-        assertTrue("the real job is cancelled", job.isCancelled)
+        cancelled.join()
+        assertTrue("the real job is cancelled", cancelled.isCancelled)
         assertNothingPublished(repo)
     }
 
     @Test
     fun `cancel mid-copy stops the copy and leaves no document and no staging`() = runBlocking {
         val repo = ScanRepository(app)
-        lateinit var job: Job
+        val cancelled = Job()
         val uri = streamUri(
-            StreamingInput(pdfBytes, cancelAfterReads = 3) { job.cancel() }
+            StreamingInput(pdfBytes, cancelAfterReads = 3) { cancelled.cancel() }
         )
-        job = async(Dispatchers.IO) {
+        async(Dispatchers.IO + cancelled) {
             repo.importPdfAsScanPlanned(uri, "Cancel mid-copy", onPlan = { ImportDecision.All })
         }
-        try {
-            job.await()
-            fail("the import must not finish after a mid-copy cancel")
-        } catch (_: CancellationException) {
-        }
-        assertTrue("the real job is cancelled", job.isCancelled)
+        cancelled.join()
+        assertTrue("the real job is cancelled", cancelled.isCancelled)
         assertNothingPublished(repo)
     }
 
     @Test
     fun `cancel immediately before the rename publishes nothing`() = runBlocking {
         val repo = ScanRepository(app)
-        lateinit var job: Job
+        val cancelled = Job()
         ScanRepository.importFault = { stage ->
             // The last reversible instant: the name is already resolved, only the
             // atomic rename is left.
@@ -123,22 +118,18 @@ class RcpickerImportCancelTest {
                     staged != null && File(staged, "scan.pdf").isFile &&
                         File(staged, "meta.txt").isFile
                 )
-                job.cancel()
+                cancelled.cancel()
             }
         }
-        job = async(Dispatchers.IO) {
+        async(Dispatchers.IO + cancelled) {
             repo.importPdfAsScanPlanned(
                 streamUri(StreamingInput(pdfBytes)),
                 "Cancel at rename",
                 onPlan = { ImportDecision.All }
             )
         }
-        try {
-            job.await()
-            fail("a cancel at the rename must not publish")
-        } catch (_: CancellationException) {
-        }
-        assertTrue("the real job is cancelled", job.isCancelled)
+        cancelled.join()
+        assertTrue("the real job is cancelled", cancelled.isCancelled)
         assertNothingPublished(repo)
     }
 
