@@ -70,7 +70,11 @@ class SelectionActionBarFitTest {
                     root.measure(w, h)
                     root.layout(0, 0, dm.widthPixels, dm.heightPixels)
                 }
-                val sp = dm.scaledDensity
+                // Read sp from the capped configuration. Robolectric can hand back a
+                // DisplayMetrics whose scaledDensity still carries the phone's 2.0 even
+                // after the Activity's Resources were capped; fontScale × density is the
+                // scale the XML sp values were actually inflated with.
+                val sp = dm.density * activity.resources.configuration.fontScale
                 for (actionId in actionIds) {
                     val cell = activity.findViewById<View>(actionId) ?: continue
                     if (!cell.isShown) continue

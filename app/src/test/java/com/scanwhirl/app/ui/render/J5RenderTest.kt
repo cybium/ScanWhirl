@@ -114,6 +114,11 @@ class J5RenderTest {
             // Let the "Page moved" snackbar expire: the layout evidence must show the dock
             // and the selection bar, not a transient overlay (the acceptance caught this).
             shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(8))
+            // The snackbar length is time-based; do not start the layout checks (or the
+            // "one primary" / "no overlay" evidence) while its bar is still on screen.
+            waitFor("the Page moved snackbar expires") {
+                a.findViewById<View>(com.google.android.material.R.id.snackbar_text)?.isShown != true
+            }
             layout(a)
             val card = grid.findViewHolderForAdapterPosition(0)?.itemView
             val provenance = card?.findViewWithTag<TextView>("j5-provenance")

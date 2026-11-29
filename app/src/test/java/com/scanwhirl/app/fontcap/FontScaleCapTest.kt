@@ -172,7 +172,9 @@ class FontScaleCapTest {
             .takeIf { it.isNotEmpty() }
 
     private fun resolve(raw: String): String =
-        if (raw.startsWith(".")) app.packageName + raw else raw
+        // The source manifest is relative to the app namespace; the test build's
+        // applicationId has a .test suffix, so app.packageName is the wrong base here.
+        if (raw.startsWith(".")) "com.scanwhirl.app" + raw else raw
 
     @Test(timeout = 60_000)
     fun `every activity declared in the manifest uses the shared capped base`() {
