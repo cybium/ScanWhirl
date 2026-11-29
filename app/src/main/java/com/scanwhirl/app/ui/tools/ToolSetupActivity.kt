@@ -96,6 +96,8 @@ class ToolSetupActivity : BaseActivity() {
     private var targetText = ""
     private var wordPictures = false
     private var excelTablesOnly = true
+    /** Merged "Pages by range" (LAUNCH DECISION 29 Nov): true = separate files. */
+    private var rangeSeparate = true
     private var compressEstimates: List<Long>? = null
     private var estimatesFor: String? = null
 
@@ -138,6 +140,9 @@ class ToolSetupActivity : BaseActivity() {
         }
         tool = found
         toolId = id
+        // The merged tool starts on the non-destructive one-PDF outcome; the old Split door
+        // preselects separate files, and the old Extract door preselects one PDF.
+        rangeSeparate = id == "split"
         nameText = ""
         autoName = ""
         // H5-2: a recreation (rotation, dark mode, font size, language) must come back on the
@@ -168,6 +173,7 @@ class ToolSetupActivity : BaseActivity() {
         outState.putString(KEY_TARGET, targetText)
         outState.putBoolean(KEY_WORD_PICTURES, wordPictures)
         outState.putBoolean(KEY_EXCEL_TABLES, excelTablesOnly)
+        outState.putBoolean(KEY_RANGE_SEPARATE, rangeSeparate)
     }
 
     private fun restoreSetupState(saved: Bundle) {
@@ -185,6 +191,7 @@ class ToolSetupActivity : BaseActivity() {
         targetText = saved.getString(KEY_TARGET).orEmpty()
         wordPictures = saved.getBoolean(KEY_WORD_PICTURES, false)
         excelTablesOnly = saved.getBoolean(KEY_EXCEL_TABLES, true)
+        rangeSeparate = saved.getBoolean(KEY_RANGE_SEPARATE, rangeSeparate)
     }
 
     override fun onResume() {
@@ -360,7 +367,14 @@ class ToolSetupActivity : BaseActivity() {
         }
         column.addView(sectionLabel(getString(R.string.tools_pick_choose_doc)))
         column.addView(documentSource())
-        column.addView(sectionLabel(getString(R.string.tools_setup_options)))
+        // R2: the merged Pages screen names its two outcomes in place of the generic
+        // "Options" label, so the choice adds no scroll height (the field keeps its proven
+        // position above the pinned Continue).
+        if (tool.id == "pages_by_range" || tool.id == "split" || tool.id == "extract") {
+            column.addView(rangeModeRow())
+        } else {
+            column.addView(sectionLabel(getString(R.string.tools_setup_options)))
+        }
         optionsHost = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             id = R.id.toolSetupOptions
@@ -427,13 +441,17 @@ class ToolSetupActivity : BaseActivity() {
         bar.addView(
             SwStyle.text(this, 24f, SwStyle.color(this, R.color.text_hologram_hi), bold = true).apply {
                 text = getString(tool.title)
+                // A single-word title ("Pages") must never break mid-word.
+                //noinspection WrongConstant
+                breakStrategy = android.text.Layout.BREAK_STRATEGY_SIMPLE
+                hyphenationFrequency = android.text.Layout.HYPHENATION_FREQUENCY_NONE
             },
             LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
                 marginStart = SwStyle.dp(this@ToolSetupActivity, 10f)
             }
         )
         // V2T T1: the durable result can always be reopened from setup.
-        bar.addView(SwStyle.text(this, 13f, SwStyle.color(this, R.color.rv_accent), bold = true).apply {
+        val lastResult = SwStyle.text(this, 13f, SwStyle.color(this, R.color.rv_accent), bold = true).apply {
             text = getString(R.string.v2t_last_result)
             contentDescription = text
             minimumHeight = SwStyle.dp(this@ToolSetupActivity, 48f)
@@ -441,11 +459,9 @@ class ToolSetupActivity : BaseActivity() {
             isClickable = true
             isFocusable = true
             setOnClickListener { startActivity(ToolResultActivity.intentLastResult(this@ToolSetupActivity)) }
-        }, LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
-        ))
-        if (tool.pro) {
-            bar.addView(SwStyle.text(this, 10f, SwStyle.color(this, R.color.gold_pro_primary), bold = true).apply {
+        }
+        val proView = if (tool.pro) {
+            SwStyle.text(this, 10f, SwStyle.color(this, R.color.gold_pro_primary), bold = true).apply {
                 text = getString(R.string.badge_pro)
                 setPadding(
                     SwStyle.dp(this@ToolSetupActivity, 8f), SwStyle.dp(this@ToolSetupActivity, 3f),
@@ -457,6 +473,51 @@ class ToolSetupActivity : BaseActivity() {
                     SwStyle.color(this@ToolSetupActivity, R.color.gold_pro_glow),
                     SwStyle.color(this@ToolSetupActivity, R.color.gold_tile_border)
                 )
+            }
+        } else {
+            null
+        }
+
+        // POLISH1 R2: at 2.0 the title must not be squeezed into a mid-word break by the
+        // secondary controls. They move to their own row, exactly as the design's header
+        // rule asks, leaving the title the full width.
+        if (resources.configuration.fontScale >= 1.6f) {
+            val meta = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.END or Gravity.CENTER_VERTICAL
+                setPadding(
+                    SwStyle.dp(this@ToolSetupActivity, 16f), 0,
+                    SwStyle.dp(this@ToolSetupActivity, 16f), SwStyle.dp(this@ToolSetupActivity, 4f)
+                )
+            }
+            meta.addView(lastResult, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ))
+            proView?.let {
+                meta.addView(it, LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply { marginStart = SwStyle.dp(this@ToolSetupActivity, 8f) })
+            }
+            val outer = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+            outer.addView(bar, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ))
+            outer.addView(meta, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ))
+            return outer
+        }
+
+        bar.addView(lastResult, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ))
+        proView?.let {
+            bar.addView(it, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply {
+                // POLISH1: at 2.0 "Last result" touched the PRO pill; 8 dp keeps the two
+                // controls visibly separate while both stay on the title row.
+                marginStart = SwStyle.dp(this@ToolSetupActivity, 8f)
             })
         }
         return bar
@@ -655,7 +716,7 @@ class ToolSetupActivity : BaseActivity() {
 
     private fun buildOptions() {
         when (tool.id) {
-            "split", "extract" -> buildRangesOption()
+            "pages_by_range", "split", "extract" -> buildRangesOption()
             "pdf_to_images" -> buildPdfToImagesOptions()
             "compress" -> buildCompressOptions()
             "duplicate" -> buildNameOption()
@@ -670,8 +731,40 @@ class ToolSetupActivity : BaseActivity() {
         }
     }
 
+    /** The merged tool's two named outcomes (kit C5 segmented control): no extra height over
+     * the section label it replaces. */
+    private fun rangeModeRow(): View {
+        val control = com.scanwhirl.app.ui.kit.SwSegmentedControl(this).apply {
+            id = R.id.toolSetupRangeMode
+            setSegments(
+                listOf(
+                    com.scanwhirl.app.ui.kit.SwSegmentedControl.Segment(
+                        "separate", getString(R.string.range_mode_separate)
+                    ),
+                    com.scanwhirl.app.ui.kit.SwSegmentedControl.Segment(
+                        "one", getString(R.string.range_mode_one)
+                    )
+                ),
+                selectedId = if (rangeSeparate) "separate" else "one"
+            ) { id ->
+                rangeSeparate = id == "separate"
+                syncRangePreview()
+            }
+        }
+        return control
+    }
+
+    private fun syncRangePreview() {
+        if (!::optionsHost.isInitialized) return
+        optionsHost.findViewById<TextView>(R.id.toolSetupRangePreview)?.let { updateRangePreview(it) }
+    }
+
     private fun buildRangesOption() {
-        optionsHost.addView(field(R.string.tools_setup_ranges_hint, R.id.toolSetupRanges, rangesText) { rangesText = it })
+        // R2: both outcomes are named in [rangeModeRow] above. Here the range field keeps
+        // the exact shape the real-phone overlap fix proved.
+        optionsHost.addView(
+            field(R.string.tools_setup_ranges_hint, R.id.toolSetupRanges, rangesText) { rangesText = it }
+        )
         val preview = SwStyle.text(this, 14f, SwStyle.color(this, R.color.text_hologram_hi)).apply {
             id = R.id.toolSetupRangePreview
             setLineSpacing(0f, 1.2f)
@@ -694,7 +787,7 @@ class ToolSetupActivity : BaseActivity() {
         try {
             val spans = PageRanges.parse(rangesText, doc.pageCount)
             val labels = spans.joinToString(", ") { PageRanges.label(it) }
-            preview.text = if (tool.id == "split") {
+            preview.text = if (rangeSeparate) {
                 resources.getQuantityString(
                     R.plurals.tools_setup_split_preview, spans.size, spans.size, labels
                 )
@@ -1121,6 +1214,9 @@ class ToolSetupActivity : BaseActivity() {
             isFocusable = true
             val pad = SwStyle.dp(this@ToolSetupActivity, 12f)
             setPadding(pad, pad, pad, pad)
+            // POLISH1: a fixed 48 dp row clipped "Include page pictures" at 2.0; the row
+            // sizes to its label but never drops below the 48 dp touch target.
+            minimumHeight = SwStyle.dp(this@ToolSetupActivity, 48f)
             background = SwStyle.rounded(
                 this@ToolSetupActivity,
                 if (wordPictures) SwStyle.color(this@ToolSetupActivity, R.color.glass_surface_raised)
@@ -1153,7 +1249,7 @@ class ToolSetupActivity : BaseActivity() {
             )
         }
         optionsHost.addView(row, LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, SwStyle.dp(this@ToolSetupActivity, 48f)
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
         ).apply { topMargin = SwStyle.dp(this@ToolSetupActivity, 6f) })
         if (wordPictures) optionsHost.addView(note(getString(R.string.cdf1_setup_word_pictures_note)))
     }
@@ -1233,7 +1329,9 @@ class ToolSetupActivity : BaseActivity() {
             override fun afterTextChanged(s: Editable?) {
                 onChange(s?.toString().orEmpty())
                 this@ToolSetupActivity.refreshNameError()
-                if (this@ToolSetupActivity.tool.id == "split" || this@ToolSetupActivity.tool.id == "extract") {
+                if (this@ToolSetupActivity.tool.id == "split" || this@ToolSetupActivity.tool.id == "extract" ||
+                    this@ToolSetupActivity.tool.id == "pages_by_range"
+                ) {
                     optionsHost.findViewById<TextView>(R.id.toolSetupRangePreview)
                         ?.let { updateRangePreview(it) }
                 }
@@ -1424,44 +1522,51 @@ class ToolSetupActivity : BaseActivity() {
         ) { runTool() }
     }
 
+    /** Pages by range: one new file per range span (the old Split outcome). */
+    private fun runSeparateFiles(docId: String?) {
+        val doc = docId?.let { id -> docs.firstOrNull { it.id == id } }
+            ?: return fail(getString(R.string.tools_setup_pick_one))
+        val spans = try {
+            PageRanges.parse(rangesText, doc.pageCount)
+        } catch (e: IllegalArgumentException) {
+            return fail(
+                if (e is PageRanges.InvalidPageRange)
+                    getString(e.messageRes, *e.formatArgs.toTypedArray())
+                else getString(R.string.tools_setup_bad_ranges)
+            )
+        }
+        execute({
+            val ids = repo.splitByRange(doc.id, spans).map { it.id }
+            ids to captureDocs(ids)
+        }) { (ids, identity) -> openDocs(ids, outputIdentity = identity) }
+    }
+
+    /** Pages by range: every selected page in one new PDF (the old Extract outcome). */
+    private fun runOneNewPdf(docId: String?) {
+        val doc = docId?.let { id -> docs.firstOrNull { it.id == id } }
+            ?: return fail(getString(R.string.tools_setup_pick_one))
+        val spans = try {
+            PageRanges.parse(rangesText, doc.pageCount)
+        } catch (e: IllegalArgumentException) {
+            return fail(
+                if (e is PageRanges.InvalidPageRange)
+                    getString(e.messageRes, *e.formatArgs.toTypedArray())
+                else getString(R.string.tools_setup_bad_ranges)
+            )
+        }
+        val indices = spans.flatMap { it.indices().toList() }.distinct().sorted()
+        execute({
+            val ids = listOf(repo.extractPages(doc.id, indices).id)
+            ids to captureDocs(ids)
+        }) { (ids, identity) -> openDocs(ids, outputIdentity = identity) }
+    }
+
     private fun runTool() {
         val docId = selected.firstOrNull()
         when (tool.id) {
-            "split" -> {
-                val doc = docId?.let { id -> docs.firstOrNull { it.id == id } }
-                    ?: return fail(getString(R.string.tools_setup_pick_one))
-                val spans = try {
-                    PageRanges.parse(rangesText, doc.pageCount)
-                } catch (e: IllegalArgumentException) {
-                    return fail(
-                        if (e is PageRanges.InvalidPageRange)
-                            getString(e.messageRes, *e.formatArgs.toTypedArray())
-                        else getString(R.string.tools_setup_bad_ranges)
-                    )
-                }
-                execute({
-                    val ids = repo.splitByRange(doc.id, spans).map { it.id }
-                    ids to captureDocs(ids)
-                }) { (ids, identity) -> openDocs(ids, outputIdentity = identity) }
-            }
-            "extract" -> {
-                val doc = docId?.let { id -> docs.firstOrNull { it.id == id } }
-                    ?: return fail(getString(R.string.tools_setup_pick_one))
-                val spans = try {
-                    PageRanges.parse(rangesText, doc.pageCount)
-                } catch (e: IllegalArgumentException) {
-                    return fail(
-                        if (e is PageRanges.InvalidPageRange)
-                            getString(e.messageRes, *e.formatArgs.toTypedArray())
-                        else getString(R.string.tools_setup_bad_ranges)
-                    )
-                }
-                val indices = spans.flatMap { it.indices().toList() }.distinct().sorted()
-                execute({
-                    val ids = listOf(repo.extractPages(doc.id, indices).id)
-                    ids to captureDocs(ids)
-                }) { (ids, identity) -> openDocs(ids, outputIdentity = identity) }
-            }
+            // R1: all three ids honour the visible choice; the door only preselects it.
+            "pages_by_range", "split", "extract" ->
+                if (rangeSeparate) runSeparateFiles(docId) else runOneNewPdf(docId)
             "duplicate" -> {
                 val doc = docId?.let { id -> docs.firstOrNull { it.id == id } }
                     ?: return fail(getString(R.string.tools_setup_pick_one))
@@ -1824,6 +1929,7 @@ class ToolSetupActivity : BaseActivity() {
         private const val KEY_TARGET = "com.scanwhirl.app.ui.tools.TARGET"
         private const val KEY_WORD_PICTURES = "com.scanwhirl.app.ui.tools.WORD_PICTURES"
         private const val KEY_EXCEL_TABLES = "com.scanwhirl.app.ui.tools.EXCEL_TABLES"
+        private const val KEY_RANGE_SEPARATE = "com.scanwhirl.app.ui.tools.RANGE_SEPARATE"
         private const val DOCX_MIME =
             "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
         private const val PPTX_MIME =

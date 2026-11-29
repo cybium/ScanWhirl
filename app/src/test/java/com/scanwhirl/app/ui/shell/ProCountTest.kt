@@ -49,11 +49,13 @@ class ProCountTest {
     @Test
     fun `the See all label counts the Pro tools on sale`() {
         val expected = ToolRegistry.proCount()
+        // LAUNCH DECISION 29 Nov: no visible entry is Coming soon (Batch rename is held off
+        // in ToolRegistry.dormant), so every visible Pro tool is on sale.
         val soonPro = ToolRegistry.all.count { it.pro && it.status == com.scanwhirl.app.ui.kit.ToolStatus.SOON }
-        assertTrue("some Pro tools are only Coming soon (Book pages, Batch rename)", soonPro >= 1)
+        assertEquals("no visible Pro tool is Coming soon", 0, soonPro)
         assertEquals(
-            "Coming-soon Pro tools are not for sale, so they are not counted",
-            ToolRegistry.all.count { it.pro } - soonPro,
+            "every visible Pro tool is counted",
+            ToolRegistry.all.count { it.pro },
             expected
         )
 

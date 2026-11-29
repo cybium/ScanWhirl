@@ -72,7 +72,7 @@ class ToolNamesCouncilParityTest {
         "tool_to_excel" to ("Excel" to "Excel"),
         "tool_to_text" to ("Save .txt" to ".txt सहेजें"),
         "tool_zip" to ("ZIP" to "ZIP"),
-        "tool_searchable_pdf" to ("OCR PDF" to "OCR PDF"),
+        "tool_searchable_pdf" to ("Text PDF" to "खोजी PDF"),
         "tool_searchable_pdf_sub" to ("Searchable PDF" to "खोजने लायक PDF बनाएँ"),
         "tool_draw" to ("Draw" to "लकीरें बनाएँ"),
         "tool_watermark" to ("Watermark" to "छाप लगाएँ"),
@@ -80,17 +80,17 @@ class ToolNamesCouncilParityTest {
         "tool_protect" to ("Protect" to "सुरक्षित करें"),
         "tool_unlock" to ("Unlock" to "ताला खोलें"),
         "tool_remove_metadata" to ("Clear metadata" to "मेटाडेटा हटाएँ"),
-        "tool_read_text" to ("OCR" to "OCR"),
+        "tool_read_text" to ("Read text" to "लिखावट पढ़ें"),
         "tool_hindi_text" to ("Hindi" to "हिंदी"),
         // job and group headings - COUNCIL §1 "Headings"
         "tools_group_text" to ("OCR" to "OCR"),
-        "tools_job_smaller" to ("Compress & resize" to "छोटा करें"),
+        "tools_job_smaller" to ("Size" to "आकार"),
         // B3 word budget: one plain word instead of "Combine & organize" (3 → 1).
         "tools_job_organise" to ("Combine" to "जोड़ें"),
         // B3 word budget: one word shorter, same plain meaning.
         "tools_job_markup" to ("Sign & mark" to "हस्ताक्षर और निशान"),
         "tools_job_private" to ("Privacy" to "निजता"),
-        "tools_job_text" to ("OCR & search" to "OCR और खोजें"),
+        "tools_job_text" to ("Read & search" to "पढ़ें और खोजें"),
         "tools_job_format" to ("Convert" to "फ़ॉर्मैट बदलें"),
         "tools_job_new" to ("Scan & import" to "स्कैन और आयात"),
         // quick tools and dock
@@ -109,7 +109,7 @@ class ToolNamesCouncilParityTest {
         "ocr_w5_retry_txt" to ("Try again" to "फिर कोशिश करें"),
         "tools_result_done" to ("Done" to "हो गया"),
         // B3 word budget: the example was cut; synonyms are still found by search.
-        "tools_search_hint" to ("Find a tool" to "काम खोजें"),
+        "tools_search_hint" to ("Search" to "खोजें"),
         "tools_no_match" to ("No tool for “%1\$s”" to "“%1\$s” के लिए कोई काम नहीं"),
         // OCR screen
         "ocr_title" to ("Extract text (OCR)" to "लिखा हुआ निकालें (OCR)"),
@@ -161,8 +161,14 @@ class ToolNamesCouncilRegistryTest {
     fun `OCR is one tile and the duplicate text tiles are gone`() {
         assertNull("to_text must not be a tile", ToolRegistry.byId("to_text"))
         assertNull("hindi_text must not be a tile", ToolRegistry.byId("hindi_text"))
-        val ocr = ToolRegistry.all.filter { app.getString(it.title) == "OCR" }
-        assertEquals("exactly one OCR tile", listOf("read_text"), ocr.map { it.id })
+        // LAUNCH DECISION 29 Nov (V107/V115): the tile says the plain "Read text"; no
+        // visible tile is the bare acronym "OCR" any more.
+        assertTrue(
+            "no tile is named with the bare acronym",
+            ToolRegistry.all.none { app.getString(it.title) == "OCR" }
+        )
+        val readText = ToolRegistry.all.filter { app.getString(it.title) == "Read text" }
+        assertEquals("exactly one Read text tile", listOf("read_text"), readText.map { it.id })
 
         for (alias in listOf("ocr", "read text", "to text", "extract text", "txt", "हिंदी", "लिखा हुआ")) {
             assertTrue(
@@ -179,9 +185,9 @@ class ToolNamesCouncilRegistryTest {
             "to powerpoint" to "to_powerpoint",
             "powerpoint" to "to_powerpoint",
             "to excel" to "to_excel",
-            "extract pages" to "extract",
+            "extract pages" to "pages_by_range",
             "organize pages" to "organize_pages",
-            "insert pages" to "insert_pages",
+            "insert pages" to "organize_pages",
             "tags" to "folders",
             "batch tools" to "batch_tools",
             "protect pdf" to "protect",
@@ -207,13 +213,13 @@ class ToolNamesCouncilRegistryTest {
 
     @Test
     fun `counts are derived from the merged catalogue`() {
-        // LX added link_index: Pro, READY, one free use (old -> new: 37->38, 36->37,
-        // 16->17 pro, 15->16 on sale). The formatted Pro count still comes from proCount().
-        assertEquals(38, ToolRegistry.all.size)
-        assertEquals(37, ToolRegistry.all.count { it.status == ToolStatus.READY })
-        assertEquals(1, ToolRegistry.all.count { it.status == ToolStatus.SOON })
-        assertEquals(17, ToolRegistry.all.count { it.pro })
-        assertEquals(16, ToolRegistry.proCount())
+        // LAUNCH DECISION 29 Nov: the visible catalogue is 34 entries, all shipping, with
+        // 15 Pro tools on sale. The formatted Pro count still comes from proCount().
+        assertEquals(34, ToolRegistry.all.size)
+        assertEquals(34, ToolRegistry.all.count { it.status == ToolStatus.READY })
+        assertEquals(0, ToolRegistry.all.count { it.status == ToolStatus.SOON })
+        assertEquals(15, ToolRegistry.all.count { it.pro })
+        assertEquals(15, ToolRegistry.proCount())
     }
 
     @Test

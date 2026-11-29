@@ -56,7 +56,9 @@ abstract class U4CopyIconsBase {
     }
 
     @Test fun meBackupIsShortButBackupWarningsRemain() {
-        assertEquals(if (hi) "कूटबद्ध प्रतियाँ।" else "Encrypted backups.",
+        // POLISH1: a noun fragment with a full stop read as unfinished copy; the sentence
+        // says the same thing in the same number of words (Me stays at its 38-word count).
+        assertEquals(if (hi) "प्रति कूटबद्ध है।" else "Backup is encrypted.",
             app.getString(R.string.me_backup_summary))
         val backup = source("backup/BackupActivity.kt")
         assertTrue(backup.contains("R.string.backup_explain"))
