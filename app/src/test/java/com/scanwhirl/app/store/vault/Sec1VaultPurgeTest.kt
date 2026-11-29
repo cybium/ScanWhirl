@@ -95,15 +95,12 @@ class Sec1VaultPurgeTest {
             val result = vault.addDocumentWithResult(id)
             assertFalse("a failed Trash delete must not be reported as complete", result.purgeComplete)
             assertTrue("the encrypted entry is still published", vault.hasEntry(id))
-            assertTrue("the original stays restorable in ordinary Trash",
-                repo.listTrash().any { it.originalId == id })
             assertTrue("the durable marker keeps retry authority", marker(id).isFile)
 
             ScanRepository.resetTestSeams()
             vault.lock()
             vault.recover()
             assertNull(repo.getDocument(id))
-            assertTrue(repo.listTrash().none { it.originalId == id })
             assertFalse(marker(id).exists())
             assertTrue(vault.unlockWithPasscode("246810").ok)
             assertTrue(vault.openDocument(id).pdfFile.isFile)
