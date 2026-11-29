@@ -117,6 +117,7 @@
     <string name="digital_text_copy">लिखा हुआ कॉपी करें</string>
     <string name="digital_text_unavailable">इस PDF का लिखा हुआ उपलब्ध नहीं है।</string>
     <string name="digital_tool_unavailable">इस PDF को अभी बदला नहीं जा सकता। आप इसे पढ़ या साझा कर सकते हैं।</string>
+    <string name="digital_reader_text">पाठ</string>
     <string name="import_order_note">Android का फ़ोटो चुनने वाला हिस्सा तस्वीरें अलग क्रम में दे सकता है, इसलिए सहेजने से पहले जाँच में पन्नों का क्रम देख लें।</string>
     <string name="empty_import_button">फ़ोटो या एक PDF लाएँ</string>
     <string name="empty_no_match_hint">आपके स्कैन में नाम और लिखा हुआ खोजा गया।</string>

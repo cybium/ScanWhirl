@@ -232,7 +232,7 @@
     <string name="tools_import_keep_msg">मूल PDF रखी जाती है; उसका लिखा हुआ चुना जा सकता रहता है।</string>
     <string name="tools_import_keep_range_msg">सिर्फ़ चुने हुए पन्ने कॉपी होते हैं। लिंक और बुकमार्क बदल सकते हैं।</string>
     <string name="tools_import_image_title">तस्वीरों के रूप में लाएँ?</string>
-    <string name="tools_import_image_msg">पन्ने तस्वीरें बन जाएँगे; लिखा हुआ चुनना संभव नहीं होगा। लिंक और बुकमार्क खो सकते हैं। मूल PDF नहीं बदलती।</string>
+    <string name="tools_import_image_msg">लिंक और बुकमार्क खो सकते हैं। मूल PDF नहीं बदलती।</string>
     <string name="tools_import_image_primary">तस्वीरों के रूप में लाएँ</string>
     <string name="tools_import_choose_another">दूसरी PDF चुनें</string>
     <string name="tools_import_keep_progress">मूल PDF रखी जा रही है…</string>

@@ -748,6 +748,12 @@ class PdfViewerActivity : BaseActivity() {
                     getString(R.string.digital_tool_unavailable)
                 ).show()
             }
+            // A digital PDF's own text is not OCR; name the action for what it shows.
+            val textDock = findViewById<View>(R.id.readerDockText)
+            (textDock as? android.view.ViewGroup)?.getChildAt(1)?.let { label ->
+                if (label is android.widget.TextView) label.text = getString(R.string.digital_reader_text)
+            }
+            textDock.contentDescription = getString(R.string.digital_reader_text)
         }
     }
 
