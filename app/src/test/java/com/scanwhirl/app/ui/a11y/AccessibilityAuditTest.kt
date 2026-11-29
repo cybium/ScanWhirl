@@ -452,13 +452,18 @@ class AccessibilityAuditTest {
         ViewCompat.dispatchApplyWindowInsets(root, insets)
         val passW = View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY)
         val passH = View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.EXACTLY)
-        repeat(2) {
+        // Three passes: the draft bar adds its Save row after the first layout, and the
+        // audit must read the settled tree (the 2.0 leg runs at the same capped 1.3).
+        repeat(3) {
+            idle()
             root.measure(passW, passH)
             root.layout(0, 0, w, h)
         }
 
         val minTouch = Math.round(48f * density)
-        val scale = RuntimeEnvironment.getFontScale()
+        // The audit reports the scale the Activity actually rendered at (1.3 at the cap),
+        // not the phone's requested 2.0.
+        val scale = activity.resources.configuration.fontScale
         val label = "$screen @ ${"%.1f".format(scale)}x"
 
         fun walk(v: View) {
