@@ -632,7 +632,12 @@ class VaultStore(
         val entry = entryDir(id)
         val hidden = File(vaultDir, "$REMOVING_ENTRY_PREFIX$id-${UUID.randomUUID().toString().take(12)}")
         val receipt = File(vaultDir, "$REMOVING_PREFIX$id")
-        Durable.atomicWriteText(receipt, "v2\n$id\n${hidden.name}\n")
+        // The receipt also binds the private pending revision, so recovery can purge it even
+        // when its own `.vault-source` marker was lost in the failed cleanup.
+        val pendingHash = repo.vaultPendingRevisionHash(id)
+        Durable.atomicWriteText(
+            receipt, "v3\n$id\n${hidden.name}\n${pendingHash.orEmpty()}\n"
+        )
         Durable.syncDir(vaultDir)
         OpFaults.at("vault:remove:receipt")
         if (entry.exists() && !entry.renameTo(hidden)) {
@@ -645,7 +650,7 @@ class VaultStore(
         File(openDir, id).deleteRecursively()
         val hiddenGone = !hidden.exists() || hidden.deleteRecursively()
         OpFaults.at("vault:remove:hidden_deleted")
-        val purged = repo.purgeVaultPendingOriginal(id)
+        val purged = repo.purgeVaultPendingOriginal(id, pendingHash)
         OpFaults.at("vault:remove:purged")
         if (hiddenGone && purged) {
             File(vaultDir, "$ADDING_PREFIX$id").delete()
@@ -825,8 +830,16 @@ class VaultStore(
         vaultDir.listFiles { f -> f.isFile && f.name.startsWith(REMOVING_PREFIX) }?.forEach { receipt ->
             val lines = runCatching { receipt.readLines() }.getOrNull().orEmpty()
             val id = receipt.name.removePrefix(REMOVING_PREFIX)
-            if (lines.size != 3 || lines[0] != "v2" || lines[1] != id || !isSafeEntryId(id)) {
-                // A legacy/unbound receipt is never deletion authority.
+            val boundHash = when {
+                lines.size == 4 && lines[0] == "v3" && lines[1] == id -> lines[3].takeIf { it.isNotEmpty() }
+                lines.size == 3 && lines[0] == "v2" && lines[1] == id -> null
+                else -> {
+                    // A legacy/unbound receipt is never deletion authority.
+                    receipt.delete()
+                    return@forEach
+                }
+            }
+            if (!isSafeEntryId(id)) {
                 receipt.delete()
                 return@forEach
             }
@@ -841,7 +854,7 @@ class VaultStore(
             // Never touch `vaultDir/<id>` here: it may be a NEW entry restored after the removal.
             if (hidden.exists() && !hidden.deleteRecursively()) return@forEach
             File(openDir, id).deleteRecursively()
-            if (repo.purgeVaultPendingOriginal(id)) {
+            if (repo.purgeVaultPendingOriginal(id, boundHash)) {
                 File(vaultDir, "$ADDING_PREFIX$id").delete()
                 receipt.delete()
                 Durable.syncDir(vaultDir)

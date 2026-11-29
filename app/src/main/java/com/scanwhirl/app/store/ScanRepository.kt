@@ -1650,6 +1650,7 @@ class ScanRepository(private val context: Context) {
                     if (!vaultPendingMove(src, dest)) return@synchronized false
                     Durable.syncDir(docsDir)
                     dest.parentFile?.let { Durable.syncDir(it) }
+                    writePendingRevisionMarker(dest)
                     true
                 }
             }
@@ -1682,13 +1683,8 @@ class ScanRepository(private val context: Context) {
                         dest.parentFile?.let { Durable.syncDir(it) }
                         // Bind the private plaintext to the exact revision. Without this marker a
                         // later purge cannot prove the folder is the one the Vault entry replaced.
-                        runCatching {
-                            Durable.atomicWriteText(
-                                File(dest, VAULT_SOURCE_MARKER),
-                                "v1\n${vaultPendingTreeHash(dest)}\n"
-                            )
-                            Durable.syncDir(dest)
-                        }.isSuccess
+                        writePendingRevisionMarker(dest)
+                        true
                     }
                 }
             }
@@ -1722,20 +1718,39 @@ class ScanRepository(private val context: Context) {
      * exact revision that was moved. A missing, unreadable or mismatched marker keeps the folder:
      * a newer revision may have reused the id, and deleting it would lose the only copy.
      */
-    fun purgeVaultPendingOriginal(id: String): Boolean = synchronized(TRASH_LOCK) {
-        val dir = File(vaultPendingPurgeDir, id)
-        if (!dir.exists()) return@synchronized true
-        val marker = File(dir, VAULT_SOURCE_MARKER)
-        if (!marker.isFile) return@synchronized false
-        val expected = runCatching { marker.readLines().getOrNull(1) }.getOrNull()
-        if (expected == null || !PENDING_HASH.matches(expected)) return@synchronized false
-        if (vaultPendingTreeHash(dir) != expected) return@synchronized false
-        val removed = vaultPendingDelete(dir)
-        if (removed) {
-            Durable.syncDir(vaultPendingPurgeDir)
-            dropDerivedCaches(id)
+    fun purgeVaultPendingOriginal(id: String, expectedHash: String? = null): Boolean =
+        synchronized(TRASH_LOCK) {
+            val dir = File(vaultPendingPurgeDir, id)
+            if (!dir.exists()) return@synchronized true
+            val expected = expectedHash ?: run {
+                val marker = File(dir, VAULT_SOURCE_MARKER)
+                if (!marker.isFile) return@synchronized false
+                runCatching { marker.readLines().getOrNull(1) }.getOrNull()
+            }
+            if (expected == null || !PENDING_HASH.matches(expected)) return@synchronized false
+            if (vaultPendingTreeHash(dir) != expected) return@synchronized false
+            val removed = vaultPendingDelete(dir)
+            if (removed) {
+                Durable.syncDir(vaultPendingPurgeDir)
+                dropDerivedCaches(id)
+            }
+            removed
         }
-        removed
+
+    /** The exact revision hash of a pending plaintext folder, for a removal receipt. */
+    internal fun vaultPendingRevisionHash(id: String): String? {
+        val dir = File(vaultPendingPurgeDir, id)
+        return if (dir.isDirectory) vaultPendingTreeHash(dir) else null
+    }
+
+    private fun writePendingRevisionMarker(dir: File) {
+        runCatching {
+            Durable.atomicWriteText(
+                File(dir, VAULT_SOURCE_MARKER),
+                "v1\n${vaultPendingTreeHash(dir)}\n"
+            )
+            Durable.syncDir(dir)
+        }
     }
 
     private fun vaultPendingTreeHash(dir: File): String {

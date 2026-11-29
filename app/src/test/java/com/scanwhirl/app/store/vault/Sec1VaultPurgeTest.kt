@@ -120,7 +120,7 @@ class Sec1VaultPurgeTest {
         ScanRepository.vaultPendingDelete = { dir ->
             if (!simulated) {
                 simulated = true
-                dir.listFiles()?.firstOrNull()?.delete()
+                dir.listFiles()?.firstOrNull { it.name != ScanRepository.VAULT_SOURCE_MARKER }?.delete()
                 false // partial: some files are gone, the folder is still there
             } else {
                 dir.deleteRecursively()
