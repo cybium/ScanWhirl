@@ -373,7 +373,7 @@ class ToolSetupActivity : BaseActivity() {
     private fun buildProgress(): View = FrameLayout(this).apply {
         id = R.id.toolSetupProgress
         isVisible = false
-        setBackgroundColor(SwStyle.color(this, R.color.tok_surface))
+        setBackgroundColor(SwStyle.color(this@ToolSetupActivity, R.color.tok_surface))
         isClickable = true
         addView(
             LinearLayout(this@ToolSetupActivity).apply {
@@ -704,7 +704,7 @@ class ToolSetupActivity : BaseActivity() {
             isFocusable = true
             minimumWidth = SwStyle.dp(this@ToolSetupActivity, 48f)
             minimumHeight = SwStyle.dp(this@ToolSetupActivity, 48f)
-            setPadding(SwStyle.dp(this, 12f), 0, 0, 0)
+            setPadding(SwStyle.dp(this@ToolSetupActivity, 12f), 0, 0, 0)
             setOnClickListener {
                 docPickerExpanded = true
                 render()
