@@ -101,6 +101,6 @@ sites are explicitly out of scope and remain owned by their lanes:
 
 - Merged integration `d4e0350e`; SafePublish remains in `PdfAFlow`/`ZipExporter`,
   with `authorize` inside their writers and in `exportItems`.
-- Run: `46242601908` (workflow `gate`) on merged HEAD `e8dd2356`.
+- Run: `46247887666` (workflow `gate`) on merged code (HEAD `ff41b95e`).
 - `GATE PASS tests=4029 failures=0 skipped=0 lint=[0 errors, 925 warnings]`.
 - `lane_evidence.ps1` output is appended to `SHAREGATE-REPORT.md`.
