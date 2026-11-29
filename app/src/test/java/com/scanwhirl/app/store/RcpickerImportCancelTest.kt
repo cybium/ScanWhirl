@@ -9,6 +9,7 @@ import android.graphics.pdf.PdfRenderer
 import android.net.Uri
 import android.os.ParcelFileDescriptor
 import androidx.test.core.app.ApplicationProvider
+import com.scanwhirl.app.model.ScanDocument
 import com.scanwhirl.app.store.ScanRepository.ImportDecision
 import com.scanwhirl.app.util.PdfImport
 import kotlinx.coroutines.Dispatchers

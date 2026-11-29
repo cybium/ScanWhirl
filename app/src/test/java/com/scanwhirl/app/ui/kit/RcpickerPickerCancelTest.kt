@@ -1,7 +1,6 @@
 package com.scanwhirl.app.ui.kit
 
 import android.app.Application
-import android.content.DialogInterface
 import android.graphics.Bitmap
 import android.graphics.Color
 import android.graphics.Matrix
@@ -11,6 +10,7 @@ import android.net.Uri
 import android.os.Looper
 import android.os.ParcelFileDescriptor
 import android.view.View
+import android.widget.TextView
 import androidx.test.core.app.ApplicationProvider
 import com.scanwhirl.app.R
 import com.scanwhirl.app.model.ScanDocument
@@ -34,7 +34,6 @@ import org.robolectric.annotation.GraphicsMode
 import org.robolectric.annotation.Implementation
 import org.robolectric.annotation.Implements
 import org.robolectric.shadow.api.Shadow
-import org.robolectric.shadows.ShadowAlertDialog
 import org.robolectric.shadows.ShadowDialog
 import org.robolectric.shadows.ShadowToast
 import java.io.ByteArrayInputStream
@@ -147,28 +146,32 @@ class RcpickerPickerCancelTest {
             }
             picker.runDeviceImport(uri, "Late cancel", repo)
 
-            val dialog = pollFor("the already-added dialog opens") {
-                ShadowAlertDialog.getLatestAlertDialog()
+            val doc = pollFor("the committed document reaches the Library") {
+                repo.listDocuments(includeVaulted = true).singleOrNull()
             }
+            val dialog = pollFor("the already-added sheet opens") {
+                val d = ShadowDialog.getLatestDialog() ?: return@pollFor null
+                val title = d.window?.decorView
+                    ?.findViewById<TextView>(R.id.swSheetTitle)?.text?.toString()
+                if (title == activity.getString(R.string.ck_picker_import_late_title)) d else null
+            }
+            val decor = requireNotNull(dialog.window).decorView
             assertEquals(
                 "the title says the file was already added",
                 activity.getString(R.string.ck_picker_import_late_title),
-                shadowOf(dialog).title?.toString()
+                decor.findViewById<TextView>(R.id.swSheetTitle)?.text?.toString()
             )
             assertEquals(
                 "the message never claims nothing was added for a committed import",
                 activity.getString(R.string.ck_picker_import_late_msg),
-                shadowOf(dialog).message?.toString()
+                decor.findViewById<TextView>(R.id.swSheetMessage)?.text?.toString()
             )
             assertTrue(
                 "the cancelled toast is not shown after the commit point",
                 ShadowToast.getTextOfLatestToast() !=
                     activity.getString(R.string.ck_picker_import_cancelled)
             )
-            val doc = repo.listDocuments(includeVaulted = true).singleOrNull()
-            assertTrue("the committed document is a real Library row", doc != null)
-            dialog.getButton(DialogInterface.BUTTON_POSITIVE).performClick()
-            assertEquals(
+            decor.findViewById<View>(R.id.swSheetPrimary).performClick()            assertEquals(
                 "Open hands the committed document to the picker",
                 doc?.id,
                 picked?.id
@@ -179,7 +182,6 @@ class RcpickerPickerCancelTest {
             )
         } finally {
             ShadowDialog.getLatestDialog()?.dismiss()
-            ShadowAlertDialog.getLatestAlertDialog()?.dismiss()
             shadowOf(Looper.getMainLooper()).idle()
             controller.pause().stop().destroy()
         }

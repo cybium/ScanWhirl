@@ -726,17 +726,18 @@ class DocumentPicker private constructor(
      */
     private fun showCancelCameTooLate(doc: ScanDocument) {
         if (activity.isFinishing) return
-        SwDialog.card(activity)
+        val sheet = SwSheet.builder(activity)
             .setTitle(R.string.ck_picker_import_late_title)
             .setMessage(R.string.ck_picker_import_late_msg)
-            .setPositiveButton(R.string.ck_picker_import_late_open) { _, _ ->
-                if (picked) return@setPositiveButton
-                picked = true
-                dismissActions.dismiss()
-                onPick(doc)
-            }
-            .setNegativeButton(R.string.close, null)
-            .showSw(isSheet = false)
+            .setSecondary(R.string.close)
+            .build()
+        sheet.setPrimary(R.string.ck_picker_import_late_open) {
+            if (picked) return@setPrimary
+            picked = true
+            dismissActions.dismiss()
+            onPick(doc)
+        }
+        sheet.show()
     }
 
     /**
