@@ -511,7 +511,9 @@ class PdfBoxEngine @JvmOverloads constructor(
                         val publicKey = filter == "Adobe.PubSec" &&
                             (entries.containsKey("Recipients") || entries.containsKey("SubFilter"))
                         val xrefEncrypt = type == "XRef" && entries.containsKey("Encrypt")
-                        if (encryptionDictionary || publicKey || xrefEncrypt) {
+                        if (encryptionDictionary || publicKey || xrefEncrypt ||
+                            tolerantEncryptionDictionary(raw, at)
+                        ) {
                             return EncryptionProbe.Present
                         }
                         val after = c.pos
@@ -536,6 +538,90 @@ class PdfBoxEngine @JvmOverloads constructor(
                     if (c.pos == before) c.pos++
                 }
             }
+        }
+    }
+
+    /**
+     * Tolerant structural check for one top-level object dictionary. Used only when the
+     * strict probe cannot parse a binary `/O`/`/U` literal; it skips strings, comments and
+     * hex strings, requires the dictionary to end its object, and requires a known handler
+     * with the key material.
+     */
+    private fun tolerantEncryptionDictionary(raw: ByteArray, start: Int): Boolean {
+        if (start + 1 >= raw.size || raw[start] != '<'.code.toByte() || raw[start + 1] != '<'.code.toByte()) {
+            return false
+        }
+        var pos = start
+        var depth = 0
+        var filter: String? = null
+        var expectFilter = false
+        val keys = HashSet<String>()
+        while (pos < raw.size) {
+            val ch = raw[pos].toInt() and 0xFF
+            when {
+                ch == '('.code -> {
+                    pos++
+                    var escaped = false
+                    while (pos < raw.size) {
+                        val c = raw[pos].toInt() and 0xFF
+                        pos++
+                        if (escaped) {
+                            escaped = false
+                        } else if (c == '\\'.code) {
+                            escaped = true
+                        } else if (c == ')'.code) {
+                            break
+                        }
+                    }
+                    expectFilter = false
+                }
+                ch == '<'.code && pos + 1 < raw.size && raw[pos + 1] == '<'.code.toByte() -> {
+                    depth++
+                    pos += 2
+                }
+                ch == '>'.code && pos + 1 < raw.size && raw[pos + 1] == '>'.code.toByte() -> {
+                    depth--
+                    pos += 2
+                    if (depth == 0) break
+                }
+                ch == '<'.code -> {
+                    pos++
+                    while (pos < raw.size && raw[pos] != '>'.code.toByte()) pos++
+                    if (pos < raw.size) pos++
+                    expectFilter = false
+                }
+                ch == '%'.code -> {
+                    while (pos < raw.size && raw[pos] != '\n'.code.toByte() &&
+                        raw[pos] != '\r'.code.toByte()
+                    ) pos++
+                }
+                ch == '/'.code -> {
+                    val cursor = ProbeCursor(raw, pos)
+                    val name = cursor.readName()
+                    if (name == null) {
+                        pos++
+                    } else {
+                        pos = cursor.pos
+                        if (expectFilter) {
+                            filter = name
+                            expectFilter = false
+                        } else {
+                            keys += name
+                            expectFilter = name == "Filter"
+                        }
+                    }
+                }
+                else -> pos++
+            }
+        }
+        if (depth != 0) return false
+        val cursor = ProbeCursor(raw, pos)
+        cursor.skip()
+        if (!cursor.word("endobj")) return false
+        return when (filter) {
+            "Standard" -> keys.containsAll(setOf("O", "U", "P"))
+            "Adobe.PubSec" -> keys.contains("Recipients") || keys.contains("SubFilter")
+            else -> false
         }
     }
 
@@ -914,6 +1000,14 @@ class PdfBoxEngine @JvmOverloads constructor(
     private fun originalProtectionEvidence(raw: ByteArray): Boolean =
         encryptionProbe(raw) == EncryptionProbe.Present
 
+    /** A usable trailer/xref chain that names an /Encrypt entry. */
+    private fun trailerChainProtected(raw: ByteArray): Boolean {
+        val eof = lastEofMarker(raw) ?: return false
+        val marker = lastStartxrefBefore(raw, eof) ?: return false
+        val first = trailerOffset(raw, marker + STARTXREF.length) ?: return false
+        return probeTrailerChain(raw, first) == EncryptionProbe.Present
+    }
+
     /** Replace without deleting the old file first; sync file and both directory entries. */
     private fun atomicReplace(from: File, to: File) {
         checkOutput(from)
@@ -1090,7 +1184,7 @@ class PdfBoxEngine @JvmOverloads constructor(
                         it.contains("security handler", ignoreCase = true) ||
                         it.contains("standard password format", ignoreCase = true)
                 }
-            if (sourceSawEncrypt && !handlerRefusal &&
+            if (sourceSawEncrypt && trailerChainProtected(raw) && !handlerRefusal &&
                 (e is PdfEngineError.UnsupportedFeature || e is PdfEngineError.MalformedDocument)
             ) {
                 standardDecryptToTemp(input, password, started) ?: throw e
