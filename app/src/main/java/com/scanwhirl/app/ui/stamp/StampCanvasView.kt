@@ -76,6 +76,8 @@ class StampCanvasView @JvmOverloads constructor(
     private var down = PointF()
     private var origin = PointF()
     private var dragged = false
+    /** Review mode: at 1x an empty-page drag belongs to the sheet body, not the canvas. */
+    var allowParentScrollAtOneX = false
     var snapEnabled = false
     var snapBaselines: List<Float> = emptyList()
     private var snapY: Float? = null
@@ -610,6 +612,12 @@ class StampCanvasView @JvmOverloads constructor(
                 gestureChanged = false
                 snapY = null
                 snapResidualY = 0f
+                if (allowParentScrollAtOneX && zoom <= 1f &&
+                    (placement == null) && hitTest(norm) < 0
+                ) {
+                    parent?.requestDisallowInterceptTouchEvent(false)
+                    return false
+                }
                 if (placement != null) {
                     mode = Mode.PLACE
                     return true

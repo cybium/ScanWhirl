@@ -1468,6 +1468,7 @@ class StampEditorActivity : BaseActivity() {
             tag = "review-page"
             // Review mode must be inspectable: the page is full width and can be pinched/panned.
             isEnabled = true
+            allowParentScrollAtOneX = true
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 minOf(dp(360f), (resources.displayMetrics.heightPixels * 0.45f).toInt())
