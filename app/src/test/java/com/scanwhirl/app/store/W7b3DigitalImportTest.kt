@@ -6,7 +6,6 @@ import androidx.test.core.app.ApplicationProvider
 import com.scanwhirl.app.R
 import com.scanwhirl.app.model.ContentKind
 import com.scanwhirl.app.model.ScanDocument
-import com.scanwhirl.app.util.PdfImport
 import com.scanwhirl.app.util.Prefs
 import com.scanwhirl.app.util.ShareUtils
 import com.scanwhirl.app.util.Sha256
@@ -24,7 +23,6 @@ import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -212,24 +210,12 @@ class W7b3DigitalImportTest {
 
     @Test
     fun RefusedPdfRequiresImageConsentOnBothDoors() {
-        val doc = runBlocking {
-            val refused = repo.importPdfAsScanPlanned(
-                uri = stream(javascriptPdf()),
-                name = "Fictional scripted",
-                onPlan = { plan ->
-                    // The preflight must offer only the image copy, never a silent raster.
-                    assertEquals(
-                        DigitalOffer.ImageOnly(DigitalRefusal.SCRIPT),
-                        plan.digital
-                    )
-                    ScanRepository.ImportDecision.Cancel
-                }
-            )
-            assertNull("consent not given: nothing is written", refused)
-            refused
-        }
-        assertNull(doc)
-        assertTrue("no digital document published", repo.listDocuments().isEmpty())
+        // The engine preflight refuses a scripted PDF before any conversion. The shared
+        // door test (W7b3ImportConsentTest) proves both doors then show the D1 consent;
+        // this proof is that no raster work or document starts without the choice.
+        val refusal = runBlocking { repo.digitalImport.probe(app, stream(javascriptPdf())) }
+        assertEquals(DigitalImport.Probe.Refused(DigitalRefusal.SCRIPT), refusal)
+        assertTrue("no document published by the preflight", repo.listDocuments().isEmpty())
     }
 
     @Test

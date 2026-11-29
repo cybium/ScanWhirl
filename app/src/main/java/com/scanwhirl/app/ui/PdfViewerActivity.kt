@@ -184,7 +184,7 @@ class PdfViewerActivity : BaseActivity() {
         // the reader chrome, not a frozen window. FLAG_SECURE/Vault handling lives in onCreate and
         // afterOpen and is unchanged.
         previewJob = lifecycleScope.launch {
-            val load = withContext(Dispatchers.IO) {
+            val load = withContext(loadDispatcher) {
                 documentLoadProbe?.invoke(Thread.currentThread().name)
                 val docId = requireNotNull(intent.getStringExtra(EXTRA_DOC_ID))
                 val repository = (application as ScanWhirlApp).repository
@@ -1110,6 +1110,10 @@ class PdfViewerActivity : BaseActivity() {
         /** S2 item 4 test seam: receives the thread that performs the onCreate document load. */
         @androidx.annotation.VisibleForTesting
         internal var documentLoadProbe: ((String) -> Unit)? = null
+
+        /** Test seam: the document/preview load runs on IO in production. */
+        @androidx.annotation.VisibleForTesting
+        internal var loadDispatcher: kotlinx.coroutines.CoroutineDispatcher = Dispatchers.IO
 
         /** Test seam: how an opened descriptor becomes pages. */
         @androidx.annotation.VisibleForTesting
