@@ -684,33 +684,49 @@ class ToolSetupActivity : BaseActivity() {
     }
 
     private fun buildRangesOption() {
-        // LAUNCH DECISION 29 Nov: Split + Extract are one screen with one mode choice. The
-        // checkbox sits in the range field's own row, so the field's proven position above
-        // the pinned Continue never moves (ToolSetupRangeFieldOverlapTest).
-        val rangeField = field(R.string.tools_setup_ranges_hint, R.id.toolSetupRanges, rangesText) { rangesText = it }
-        val separate = android.widget.CheckBox(this).apply {
-            id = R.id.toolSetupRangeSeparate
-            text = getString(R.string.range_mode_separate)
-            isChecked = rangeSeparate
-            minHeight = SwStyle.dp(this@ToolSetupActivity, 48f)
-            setTextColor(SwStyle.color(this@ToolSetupActivity, R.color.text_hologram_hi))
-            buttonTintList = android.content.res.ColorStateList.valueOf(
-                SwStyle.color(this@ToolSetupActivity, R.color.cyan_primary)
-            )
-            setOnCheckedChangeListener { _, on ->
-                rangeSeparate = on
-                optionsHost.findViewById<TextView>(R.id.toolSetupRangePreview)?.let { updateRangePreview(it) }
-            }
+        // LAUNCH DECISION 29 Nov: Split + Extract are one screen with one outcome choice.
+        // Two named chips (C5) sit in one 48 dp row above the range field, so the field keeps
+        // its full width (hint fits at 2.0) and its proven position above Continue.
+        val separateChip = chip(getString(R.string.range_mode_separate), R.id.toolSetupRangeSeparate)
+        val oneChip = chip(getString(R.string.range_mode_one), R.id.toolSetupRangeOne)
+        fun paintModes() {
+            paintChip(separateChip, rangeSeparate)
+            paintChip(oneChip, !rangeSeparate)
         }
-        val row = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
+        fun choose(separate: Boolean) {
+            rangeSeparate = separate
+            paintModes()
+            optionsHost.findViewById<TextView>(R.id.toolSetupRangePreview)?.let { updateRangePreview(it) }
+        }
+        separateChip.setOnClickListener { choose(true) }
+        oneChip.setOnClickListener { choose(false) }
+        // Two named outcomes. Side by side at normal text; stacked at large text so neither
+        // label is ever ellipsized (measured words, not width alone).
+        val stack = resources.configuration.fontScale >= 1.6f
+        val modes = LinearLayout(this).apply {
+            orientation = if (stack) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
-        row.addView(rangeField, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        row.addView(separate, LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
-        ).apply { marginStart = SwStyle.dp(this@ToolSetupActivity, 8f) })
-        optionsHost.addView(row)
+        if (stack) {
+            modes.addView(separateChip, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, SwStyle.dp(this, 48f)
+            ).apply { bottomMargin = SwStyle.dp(this@ToolSetupActivity, 8f) })
+            modes.addView(oneChip, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, SwStyle.dp(this, 48f)
+            ))
+        } else {
+            modes.addView(separateChip, LinearLayout.LayoutParams(
+                0, SwStyle.dp(this, 48f), 1f
+            ))
+            modes.addView(oneChip, LinearLayout.LayoutParams(
+                0, SwStyle.dp(this, 48f), 1f
+            ).apply { marginStart = SwStyle.dp(this@ToolSetupActivity, 8f) })
+        }
+        paintModes()
+        optionsHost.addView(modes)
+        optionsHost.addView(
+            field(R.string.tools_setup_ranges_hint, R.id.toolSetupRanges, rangesText) { rangesText = it }
+        )
         val preview = SwStyle.text(this, 14f, SwStyle.color(this, R.color.text_hologram_hi)).apply {
             id = R.id.toolSetupRangePreview
             setLineSpacing(0f, 1.2f)
@@ -733,7 +749,7 @@ class ToolSetupActivity : BaseActivity() {
         try {
             val spans = PageRanges.parse(rangesText, doc.pageCount)
             val labels = spans.joinToString(", ") { PageRanges.label(it) }
-            preview.text = if (rangeSeparate && (toolId == "split" || toolId == "pages_by_range")) {
+            preview.text = if (rangeSeparate) {
                 resources.getQuantityString(
                     R.plurals.tools_setup_split_preview, spans.size, spans.size, labels
                 )
@@ -1510,9 +1526,9 @@ class ToolSetupActivity : BaseActivity() {
     private fun runTool() {
         val docId = selected.firstOrNull()
         when (tool.id) {
-            "pages_by_range" -> if (rangeSeparate) runSeparateFiles(docId) else runOneNewPdf(docId)
-            "split" -> runSeparateFiles(docId)
-            "extract" -> runOneNewPdf(docId)
+            // R1: all three ids honour the visible choice; the door only preselects it.
+            "pages_by_range", "split", "extract" ->
+                if (rangeSeparate) runSeparateFiles(docId) else runOneNewPdf(docId)
             "duplicate" -> {
                 val doc = docId?.let { id -> docs.firstOrNull { it.id == id } }
                     ?: return fail(getString(R.string.tools_setup_pick_one))

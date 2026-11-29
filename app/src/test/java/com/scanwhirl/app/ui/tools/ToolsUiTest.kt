@@ -264,32 +264,35 @@ class ToolsUiTest {
     }
 
     @Test(timeout = 60_000)
-    fun `pages by range offers separate files or one PDF`() {
+    fun `pages by range names both outcomes and defaults to one PDF`() {
         ActivityScenario.launch<ToolSetupActivity>(ToolSetupActivity.intent(app, "pages_by_range")).use { scenario ->
             scenario.onActivity { activity ->
                 idle()
                 val separate = activity.findViewById<View>(R.id.toolSetupRangeSeparate)
-                assertNotNull("Pages by range needs the separate-files choice", separate)
-                val box = separate as android.widget.CheckBox
-                assertFalse("the default is one new PDF", box.isChecked)
-                box.performClick()
+                val one = activity.findViewById<View>(R.id.toolSetupRangeOne)
+                assertNotNull("Pages needs the Separate files outcome", separate)
+                assertNotNull("Pages needs the One new PDF outcome", one)
+                assertFalse("the default is one new PDF", separate.isSelected)
+                assertTrue("the default is one new PDF", one.isSelected)
+                separate.performClick()
                 idle()
-                assertTrue("choosing separate files checks the box", box.isChecked)
-                box.performClick()
+                assertTrue("Separate files is selectable", separate.isSelected)
+                assertFalse("only one outcome is selected", one.isSelected)
+                one.performClick()
                 idle()
-                assertFalse("turning it off returns to one PDF", box.isChecked)
+                assertTrue("One new PDF is selectable", one.isSelected)
             }
         }
     }
 
     @Test(timeout = 60_000)
-    fun `the old Split door opens Pages by range in separate mode`() {
+    fun `the old Split door preselects Separate files`() {
         ActivityScenario.launch<ToolSetupActivity>(ToolSetupActivity.intent(app, "split")).use { scenario ->
             scenario.onActivity { activity ->
                 idle()
                 assertTrue(
                     "the Split door preselects separate files",
-                    (activity.findViewById<View>(R.id.toolSetupRangeSeparate) as android.widget.CheckBox).isChecked
+                    activity.findViewById<View>(R.id.toolSetupRangeSeparate).isSelected
                 )
                 val title = activity.getString(R.string.tool_pages_by_range)
                 val texts = mutableListOf<String>()
@@ -299,6 +302,23 @@ class ToolsUiTest {
                 }
                 walk(activity.window!!.decorView)
                 assertTrue("both doors show the one merged title", texts.contains(title))
+                assertTrue(
+                    "the merged purpose line never promises only a split",
+                    texts.none { it == "Split a PDF by page range." }
+                )
+            }
+        }
+    }
+
+    @Test(timeout = 60_000)
+    fun `the old Extract door preselects One new PDF`() {
+        ActivityScenario.launch<ToolSetupActivity>(ToolSetupActivity.intent(app, "extract")).use { scenario ->
+            scenario.onActivity { activity ->
+                idle()
+                assertTrue(
+                    "the Extract door preselects one new PDF",
+                    activity.findViewById<View>(R.id.toolSetupRangeOne).isSelected
+                )
             }
         }
     }

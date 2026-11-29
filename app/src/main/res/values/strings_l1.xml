@@ -91,7 +91,7 @@
     <string name="tool_split">Split</string>
     <string name="tool_extract">Extract</string>
     <string name="tool_pages_by_range">Pages</string>
-    <string name="range_mode_separate">Separate</string>
+    <string name="range_mode_separate">Separate files</string>
     <string name="range_mode_one">One new PDF</string>
     <string name="tool_organize_pages">Reorder</string>
     <string name="tool_insert_pages">Add pages</string>
