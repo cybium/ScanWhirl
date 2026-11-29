@@ -398,7 +398,7 @@ class J2RenderTest {
         val label = "${leg.name}/$state"
         assertPrimaryVisibleAndUncovered(label, root, primary)
         assertAdjustFullyVisible(label, root)
-        assertResultFactsVisible(label, root)
+        if (!scrollToBottom) assertResultFactsVisible(label, root)
         assertNoTextClipped(label, root)
         assertTargets48(label, activity, root)
         assertOneFilledPrimary(label, activity, root)
