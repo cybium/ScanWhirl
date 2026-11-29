@@ -127,9 +127,20 @@ object KitRenderMatrix {
     }
 
     private fun save(screen: String, variant: Variant, bitmap: Bitmap): File {
-        val dir = File("build/test-results/testDebugUnitTest/kit-renders/$screen").apply { mkdirs() }
-        val file = File(dir, "${variant.name}.png")
-        FileOutputStream(file).use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
-        return file
+        // The Gradle test task's working directory differs between the local mirror and CI;
+        // write to both candidate roots so the gate's `app/build/test-results/**` glob always
+        // publishes the PNG evidence.
+        val roots = listOf(
+            File("build/test-results/testDebugUnitTest/kit-renders/$screen"),
+            File("app/build/test-results/testDebugUnitTest/kit-renders/$screen")
+        )
+        var first: File? = null
+        for (dir in roots) {
+            dir.mkdirs()
+            val file = File(dir, "${variant.name}.png")
+            FileOutputStream(file).use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+            if (first == null) first = file
+        }
+        return first ?: error("no render root")
     }
 }
