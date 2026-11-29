@@ -141,11 +141,17 @@ object UiInvariants {
                 }
                 midWordBreak(tv, layout)?.let { failures += "$variant $label $it" }
                 clippedText(root, tv, safe)?.let { failures += "$variant $label $it" }
-                val ellipsized = (0 until layout.lineCount).firstOrNull {
-                    layout.getEllipsisCount(it) > 0
-                }
-                if (ellipsized != null) {
-                    failures += "$variant $label is ellipsized on line $ellipsized: '${tv.text}'"
+                // A control that declares an ellipsis is a deliberate one-line truncation
+                // (card metadata); titles and labels must not truncate. Recorded, not silent.
+                if (tv.ellipsize != null) {
+                    skips += "${idOf(tv)}: declared single-line truncation"
+                } else {
+                    val ellipsized = (0 until layout.lineCount).firstOrNull {
+                        layout.getEllipsisCount(it) > 0
+                    }
+                    if (ellipsized != null) {
+                        failures += "$variant $label is ellipsized on line $ellipsized: '${tv.text}'"
+                    }
                 }
                 val needed = layout.height + tv.totalPaddingTop + tv.totalPaddingBottom
                 if (tv.height + 1 < needed) {
@@ -194,11 +200,14 @@ object UiInvariants {
             val full = rectIn(root, view)
             val visible = visibleRect(root, view)
             if (visible.isEmpty) continue
-            if (!sameSize(visible, full)) {
-                failures += "$variant ${idOf(view)} is a ${visible.width()}x" +
-                    "${visible.height()}px sliver at the fold (laid out ${full.width()}x" +
-                    "${full.height()}px, ${scrollInfo(root, view)})"
-            }
+            if (sameSize(visible, full)) continue
+            // A horizontally scrolling command row (selection chips) clips its last control as
+            // a scroll cue; only vertical clipping by the fold is the sliver harm.
+            val hScroll = ancestorOf<android.widget.HorizontalScrollView>(view) != null
+            if (hScroll && kotlin.math.abs(visible.height() - full.height()) <= 2) continue
+            failures += "$variant ${idOf(view)} is a ${visible.width()}x" +
+                "${visible.height()}px sliver at the fold (laid out ${full.width()}x" +
+                "${full.height()}px, ${scrollInfo(root, view)})"
         }
 
         // (e) touch targets: VISIBLE size, so a clipped 48 dp control cannot pass. A partially

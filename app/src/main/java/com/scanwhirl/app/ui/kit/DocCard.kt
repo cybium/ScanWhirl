@@ -264,11 +264,9 @@ class DocCard(context: Context) : LinearLayout(context) {
             SwStyle.color(context, R.color.text_hologram_dim)
         ).apply {
             id = R.id.swDocMeta
-            // At 200 % the three facts can need more than three lines on a 320 dp phone; the
-            // card grows with its text instead of cutting "Today" inside the word. At 100 %
-            // two lines are enough everywhere and an ellipsis would hide a fact.
-            maxLines = if (resources.configuration.fontScale >= 1.6f) Int.MAX_VALUE else 2
-            ellipsize = null
+            // The design keeps ONE meta line at 100 %; only large type may grow the row.
+            maxLines = if (resources.configuration.fontScale >= 1.6f) Int.MAX_VALUE else 1
+            ellipsize = android.text.TextUtils.TruncateAt.END
             hyphenationFrequency = android.text.Layout.HYPHENATION_FREQUENCY_NONE
             //noinspection WrongConstant
             breakStrategy = android.text.Layout.BREAK_STRATEGY_SIMPLE

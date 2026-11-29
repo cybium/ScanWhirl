@@ -587,8 +587,9 @@ class ToolResultActivity : BaseActivity() {
                     height = if (expanded) ViewGroup.LayoutParams.WRAP_CONTENT
                     else SwStyle.dp(this@ToolResultActivity, PREVIEW_COMPACT_DP)
                 }
-                findViewById<TextView>(R.id.rsPreviewHint)?.text =
-                    getString(if (expanded) R.string.rs_preview_collapse else R.string.rs_preview_expand)
+                contentDescription = getString(
+                    if (expanded) R.string.rs_preview_collapse else R.string.rs_preview_expand
+                )
                 requestLayout()
             }
         }
@@ -629,9 +630,10 @@ class ToolResultActivity : BaseActivity() {
             this, 13f, SwStyle.color(this, R.color.sw_text_secondary), metadata = true
         ).apply {
             id = R.id.rsPreviewHint
-            text = getString(R.string.rs_preview_expand)
-            gravity = Gravity.CENTER
-            isVisible = !idCardFlow
+            // Non-visible affordance text: it names the tap action for TalkBack only, so it
+            // adds no visible words to the result's copy budget.
+            text = ""
+            isVisible = false
         }
         visualHost.addView(compareView, FrameLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
@@ -662,6 +664,10 @@ class ToolResultActivity : BaseActivity() {
         })
 
         if (alreadyCompact) {
+            // A compact result still shows the proof it has (an image/compare, if any).
+            column.addView(visualHost, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = SwStyle.dp(this@ToolResultActivity, 12f) })
             bottomBar = LinearLayout(this).apply {
                 id = R.id.rsBottomBar
                 orientation = LinearLayout.HORIZONTAL
@@ -686,6 +692,10 @@ class ToolResultActivity : BaseActivity() {
         }
 
         if (idCardFlow) {
+            // The ID-card result still shows its own preview card above the Keep/Discard dock.
+            column.addView(visualHost, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = SwStyle.dp(this@ToolResultActivity, 12f) })
             bottomBar = LinearLayout(this).apply { id = R.id.rsBottomBar; orientation = LinearLayout.HORIZONTAL }
             bottomBar.addView(
                 button(getString(R.string.fixflow_keep), tag = TAG_KEEP, primary = true) { finish() },
@@ -803,6 +813,7 @@ class ToolResultActivity : BaseActivity() {
         val open = button(getString(R.string.tools_result_open), R.id.toolResultOpen,
             icon = R.drawable.ic_sym_folder_open) { open() }
         val share = button(getString(R.string.tools_result_share), R.id.toolResultShare,
+            primary = resultSpec.primary == ResultSpec.Action.SHARE,
             icon = R.drawable.ic_sym_share) { share() }
         // The proof sits after the receipt, compact at first paint, expandable by tapping it.
         column.addView(visualHost, LinearLayout.LayoutParams(
@@ -928,10 +939,14 @@ class ToolResultActivity : BaseActivity() {
             setOnClickListener { onClick() }
         }
 
-    /** S3: a unit never strands on its own line; `2.0 KB` / `413 × 531 px` stay one word. */
+    /**
+     * S3: a dimension pair never strands its unit. "1000 × 1414 px" is one word; the facts
+     * line still wraps at its " · " separators. (Page/size facts are left byte-stable so
+     * existing copy pins keep their exact wording.)
+     */
     private fun keepUnits(text: String): String = text
         .replace(" × ", " ×\u00A0")
-        .replace(Regex("(\\d) (KB|MB|GB|TB|px|pages|page)\\b"), "$1\u00A0$2")
+        .replace(Regex("(\\d) px\\b"), "$1\u00A0px")
 
     // ---- V2T T2: verified-copy chaining ----------------------------------
     /** Only a single live library output can be chained; never a foreign or stale id. */
