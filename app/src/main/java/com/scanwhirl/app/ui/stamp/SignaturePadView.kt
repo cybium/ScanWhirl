@@ -35,6 +35,11 @@ class SignaturePadView @JvmOverloads constructor(
 
     fun isEmpty(): Boolean = strokes.all { it.size < 2 }
 
+    /** S2-9: hosts observe ink and enable Clear / Undo / Use signature only when they can act. */
+    var onInkChanged: (() -> Unit)? = null
+
+    fun canUndo(): Boolean = history.isNotEmpty()
+
     /** The ink as normalised vector strokes. */
     fun vectorStrokes(): List<PageStamp.Stroke> = strokes
         .filter { it.isNotEmpty() }
@@ -45,6 +50,7 @@ class SignaturePadView @JvmOverloads constructor(
         strokes.clear()
         active = null
         invalidate()
+        onInkChanged?.invoke()
     }
     private val history = ArrayDeque<List<MutableList<PointF>>>()
 
@@ -54,6 +60,7 @@ class SignaturePadView @JvmOverloads constructor(
         strokes.addAll(history.removeLast())
         active = null
         invalidate()
+        onInkChanged?.invoke()
     }
 
     override fun onDraw(canvas: Canvas) {
@@ -105,6 +112,7 @@ class SignaturePadView @JvmOverloads constructor(
                 parent?.requestDisallowInterceptTouchEvent(false)
                 active = null
                 invalidate()
+                onInkChanged?.invoke()
             }
         }
         return true

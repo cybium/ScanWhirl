@@ -31,7 +31,7 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:gravity="center"
-        android:paddingHorizontal="@dimen/sw_space_3"
+        android:paddingHorizontal="@dimen/sw_space_6"
         android:paddingVertical="6dp"
         android:textColor="@color/text_hologram_mid"
         android:textSize="14sp"
@@ -63,24 +63,17 @@
         android:layout_height="1dp"
         android:background="@color/sw_cyan_hair" />
 
-    <HorizontalScrollView
-        android:id="@+id/toolScroll"
+    <!-- ST1: the rail is the same full-width surface as the footer. The kit rail allocates its
+         own cells and overflows what cannot fit into More, so it never scrolls sideways; a plain
+         full-width host is the aligned container (the old HorizontalScrollView measured the rail
+         at content width, which left a raised slab ending after More). -->
+    <LinearLayout
+        android:id="@+id/stampToolRow"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:background="@color/void_abyss"
-        android:clipToPadding="false"
-        android:fillViewport="false"
-        android:paddingEnd="24dp"
-        android:scrollbars="none">
-
-        <LinearLayout
-            android:id="@+id/stampToolRow"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:orientation="horizontal"
-            android:paddingHorizontal="@dimen/sw_space_2"
-            android:paddingVertical="@dimen/sw_space_1" />
-    </HorizontalScrollView>
+        android:layout_marginHorizontal="@dimen/sw_space_4"
+        android:orientation="horizontal"
+        android:paddingVertical="@dimen/sw_space_1" />
 
     <LinearLayout
         android:layout_width="match_parent"
@@ -118,7 +111,9 @@
         android:layout_height="wrap_content"
         android:gravity="center_vertical"
         android:orientation="horizontal"
-        android:padding="@dimen/sw_space_3">
+        android:paddingHorizontal="@dimen/sw_space_4"
+        android:paddingVertical="@dimen/sw_space_3"
+        android:paddingTop="2dp">
 
         <TextView
             android:id="@+id/undo"
