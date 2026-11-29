@@ -635,24 +635,57 @@ class PdfBoxEngine @JvmOverloads constructor(
     }
 
     /**
-     * Last-resort structural scan when binary encrypted data desynchronises the lexical
-     * walk: locate `/Filter` tokens and test the enclosing dictionary. It still requires
-     * a Standard/public-key filter and the key material; a bare name is not enough.
+     * Last-resort structural scan when binary encrypted data desynchronises the lexical walk:
+     * visit every `<<` that is not inside a comment, a literal/hex string or a stream body, and
+     * test that dictionary with the tolerant parser. Strings, comments and stream data are
+     * skipped exactly because a bare `/Encrypt` or `/Filter` token there is not evidence.
      */
     private fun scanTolerantEncryptionDictionaries(raw: ByteArray): Boolean {
         var index = 0
-        while (index + 7 < raw.size) {
-            if (matchesAt(raw, index, "/Filter")) {
-                var at = index - 1
-                val floor = maxOf(0, index - 2048)
-                while (at >= floor) {
-                    if (raw[at] == '<'.code.toByte() && raw[at + 1] == '<'.code.toByte()) {
-                        if (tolerantEncryptionDictionary(raw, at)) return true
-                    }
-                    at--
+        while (index + 1 < raw.size) {
+            val ch = raw[index].toInt() and 0xFF
+            when {
+                ch == '%'.code -> {
+                    while (index < raw.size && raw[index] != 0x0A.toByte() &&
+                        raw[index] != 0x0D.toByte()
+                    ) index++
                 }
+                ch == '('.code -> {
+                    index++
+                    var depth = 1
+                    while (index < raw.size && depth > 0) {
+                        val c = raw[index].toInt() and 0xFF
+                        index++
+                        if (c == '\\'.code) {
+                            if (index < raw.size) index++
+                        } else if (c == '('.code) {
+                            depth++
+                        } else if (c == ')'.code) {
+                            depth--
+                        }
+                    }
+                }
+                ch == '<'.code && raw[index + 1] == '<'.code.toByte() -> {
+                    if (tolerantEncryptionDictionary(raw, index)) return true
+                    index += 2
+                }
+                ch == '<'.code -> {
+                    index++
+                    while (index < raw.size && raw[index] != '>'.code.toByte()) index++
+                    if (index < raw.size) index++
+                }
+                ch == 's'.code && matchesAt(raw, index, "stream") &&
+                    (index == 0 || isPdfWhitespace(raw[index - 1]) ||
+                        raw[index - 1] == '>'.code.toByte()) -> {
+                    val c = ProbeCursor(raw, index + "stream".length)
+                    if (skipProbeStream(c)) {
+                        index = c.pos
+                    } else {
+                        index += "stream".length
+                    }
+                }
+                else -> index++
             }
-            index++
         }
         return false
     }

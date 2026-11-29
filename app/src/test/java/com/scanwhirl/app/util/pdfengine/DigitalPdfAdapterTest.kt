@@ -557,6 +557,40 @@ class DigitalPdfAdapterTest {
     }
 
     @Test
+    fun PlainEncryptTokensInCommentsAreNotProtectionEvidence() {
+        val source = digitalPdf("plain-encrypt-decoy.pdf", 1, "W7B1-PLAIN-DECOY")
+        val original = raw(source)
+        val eof = original.lastIndexOf("%%EOF")
+        assertTrue("the plain fixture has an EOF marker", eof > 0)
+        val decoy = original.substring(0, eof) +
+            "% /Encrypt 9 0 R << /Filter /Standard /O <00> /U <00> /P 0 >>\n" +
+            original.substring(eof)
+        val file = File(root, "plain-encrypt-decoy-comment.pdf").apply { writeText(decoy, latin) }
+
+        val probe = PdfBoxEngine(
+            ApplicationProvider.getApplicationContext(),
+            File(root, "probe-decoy"),
+            enforceWorkerThread = false
+        )
+        try {
+            assertFalse(
+                "a commented /Encrypt and dictionary shape are not structural protection evidence",
+                probe.protectionEvidenceForTests(file.readBytes())
+            )
+        } finally {
+            probe.close()
+        }
+        val inspection = requireEngine().inspect(file)
+        assertFalse("a plain decoy is not reported as encrypted", inspection.sourceWasEncrypted)
+        requireEngine().open(file).use { handle ->
+            assertFalse("the decoy opens as plain", handle.sourceWasEncrypted)
+            requireEngine().extractText(handle).use { cursor ->
+                assertTrue(checkNotNull(cursor.next()).text.contains("W7B1-PLAIN-DECOY"))
+            }
+        }
+    }
+
+    @Test
     fun StandardHandlerCoversCompressedEncryptedLayoutsAndPermissions() {
         val source = digitalPdf("compressed-protected-source.pdf", 1, "W7B1-COMPRESSED-PROTECTED")
         val compressed = File(root, "compressed-protected.pdf")
