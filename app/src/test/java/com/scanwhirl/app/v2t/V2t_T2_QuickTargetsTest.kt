@@ -15,6 +15,7 @@ import com.scanwhirl.app.store.ScanRepository
 import com.scanwhirl.app.tools.CompressionPresentation
 import com.scanwhirl.app.ui.tools.ToolResultActivity
 import com.scanwhirl.app.ui.tools.ToolSetupActivity
+import com.scanwhirl.app.util.StatusLine
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -54,6 +55,16 @@ class V2t_T2_QuickTargetsTest {
             Thread.sleep(25L)
         }
         idle()
+    }
+
+    @Test
+    fun `displayed sizes use decimal KB like the Files app`() {
+        // 1 KB = 1000 bytes for display; the target parse is pinned separately at
+        // 200 KB = 200,000 bytes, so a max target also fits a 1024-byte-KB portal.
+        assertEquals("200 KB", StatusLine.formatBytes(200_000L))
+        assertEquals("1 KB", StatusLine.formatBytes(1_000L))
+        assertEquals("1.0 MB", StatusLine.formatBytes(1_000_000L))
+        assertEquals("500 B", StatusLine.formatBytes(500L))
     }
 
     @Test
