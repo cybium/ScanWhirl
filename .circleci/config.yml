@@ -144,6 +144,7 @@ commands:
       - store_artifacts:
           path: artifacts/<< parameters.leg >>
           destination: atlas/<< parameters.leg >>
+          when: always
 
 jobs:
   build:
@@ -209,6 +210,7 @@ jobs:
       - store_artifacts:
           path: test-apk
           destination: test-apk
+          when: always
 
       - save_cache:
           key: gradle-v1-{{ arch }}-{{ checksum "gradle/wrapper/gradle-wrapper.properties" }}
