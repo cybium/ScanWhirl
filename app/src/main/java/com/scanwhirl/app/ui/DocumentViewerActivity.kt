@@ -2553,7 +2553,7 @@ class DocumentViewerActivity : BaseActivity(), HomeHost {
         ).apply { topMargin = SwStyle.dp(this@DocumentViewerActivity, 8f) })
         fun choice(label: Int, icon: Int, safe: Boolean): TextView =
             SwStyle.text(this, 16f, SwStyle.color(this,
-                if (safe) R.color.sw_disc_ink else R.color.text_hologram_mid), bold = true).apply {
+                if (safe) R.color.sw_disc_ink else R.color.laser_danger), bold = true).apply {
                 text = getString(label)
                 this.id = if (safe) R.id.swSheetPrimary else R.id.swSheetSecondary
                 gravity = if (safe) Gravity.CENTER else Gravity.START or Gravity.CENTER_VERTICAL
@@ -2562,11 +2562,13 @@ class DocumentViewerActivity : BaseActivity(), HomeHost {
                 val p = SwStyle.dp(this@DocumentViewerActivity, 8f)
                 setPadding(p, p, p, p)
                 compoundDrawablePadding = p
-                val glyph = ContextCompat.getDrawable(context, icon)?.mutate()
-                glyph?.setTint(currentTextColor)
-                val size = SwStyle.dp(this@DocumentViewerActivity, 24f)
-                glyph?.setBounds(0, 0, size, size)
-                setCompoundDrawablesRelative(glyph, null, null, null)
+                if (icon != 0) {
+                    val glyph = ContextCompat.getDrawable(context, icon)?.mutate()
+                    glyph?.setTint(currentTextColor)
+                    val size = SwStyle.dp(this@DocumentViewerActivity, 24f)
+                    glyph?.setBounds(0, 0, size, size)
+                    setCompoundDrawablesRelative(glyph, null, null, null)
+                }
                 if (safe) background = SwStyle.rounded(context,
                     SwStyle.color(context, R.color.cyan_primary), radiusDp = 16f)
                 isFocusable = true
@@ -2578,15 +2580,16 @@ class DocumentViewerActivity : BaseActivity(), HomeHost {
                 }
             }
         val discard = choice(R.string.u1_import_discard, R.drawable.ic_sym_delete, false)
-        val keep = choice(R.string.fixflow_keep, R.drawable.ic_sym_check, true)
+        // S2-13: the compound check sat at the far left while the label was centred, so it
+        // read as a stranded icon. Keep is a centred label; the row gap is one 12 dp token.
+        val keep = choice(R.string.fixflow_keep, 0, true)
         choices.addView(discard, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
         ).apply { topMargin = SwStyle.dp(this@DocumentViewerActivity, 8f) })
         choices.addView(keep, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
         ).apply {
-            // Reserve the entire former Scan/nav zone AND its 24dp exclusion gap for Keep.
-            topMargin = SwStyle.dp(this@DocumentViewerActivity, 96f)
+            topMargin = SwStyle.dp(this@DocumentViewerActivity, 12f)
         })
         val scroll = androidx.core.widget.NestedScrollView(this).apply {
             isVerticalScrollBarEnabled = true
