@@ -102,17 +102,28 @@
         <item name="android:letterSpacing">0.04</item>
     </style>
 
-    <!-- App Button System -->
+    <!-- App Button System. C1: one action look for the commit/primary. The selector keeps a
+         real disabled fill (surface_3 + secondary ink), not diluted cyan. -->
     <style name="Widget.ScanWhirl.Button.Primary" parent="Widget.Material3.Button">
-        <!-- UX L5-04: the working accent is the calm sw_scan. The neon #00F0FF stays
-             a small capture-disc detail only; SW buttons no longer carry it. -->
-        <item name="backgroundTint">@color/sw_scan</item>
-        <item name="android:textColor">@color/void_abyss</item>
-        <item name="iconTint">@color/void_abyss</item>
+        <item name="backgroundTint">@color/sel_kit_primary_bg</item>
+        <item name="android:textColor">@color/sel_kit_primary_text</item>
+        <item name="iconTint">@color/sel_kit_primary_text</item>
+        <item name="android:fontFamily">@font/manrope</item>
+        <item name="android:textSize">@dimen/sw_text_body</item>
         <item name="android:textStyle">bold</item>
-        <item name="android:letterSpacing">0.04</item>
-        <item name="cornerRadius">@dimen/sw_radius_control</item>
-        <item name="android:minHeight">48dp</item>
+        <item name="android:letterSpacing">0</item>
+        <item name="android:insetTop">0dp</item>
+        <item name="android:insetBottom">0dp</item>
+        <item name="android:insetLeft">0dp</item>
+        <item name="android:insetRight">0dp</item>
+        <item name="android:paddingLeft">@dimen/sw_primary_pad_h</item>
+        <item name="android:paddingRight">@dimen/sw_primary_pad_h</item>
+        <item name="android:paddingTop">@dimen/sw_primary_pad_v</item>
+        <item name="android:paddingBottom">@dimen/sw_primary_pad_v</item>
+        <item name="cornerRadius">@dimen/sw_primary_radius</item>
+        <item name="android:minHeight">@dimen/sw_primary_height</item>
+        <item name="iconSize">20dp</item>
+        <item name="iconPadding">8dp</item>
         <item name="android:stateListAnimator">@animator/sw_press</item>
     </style>
 
@@ -153,7 +164,7 @@
 
     <style name="Widget.ScanWhirl.Button.Dock" parent="Widget.Material3.Button.TextButton">
         <item name="android:textColor">@color/text_hologram_hi</item>
-        <item name="iconTint">@color/sw_scan</item>
+        <item name="iconTint">@color/tok_accent</item>
         <!-- UX L5-04: dock metadata has a 12sp floor and wraps instead of shrinking. -->
         <item name="android:textSize">12sp</item>
         <item name="android:letterSpacing">0.04</item>
@@ -162,24 +173,29 @@
         <item name="android:stateListAnimator">@animator/sw_press</item>
     </style>
 
-    <!-- test26 T3.12 (§5.4): icon-over-label dock item. The selection action
-         bar uses it now; T5.1 reuses it for the document screen dock. Width,
-         weight and height stay on the item in XML (repo convention). -->
+    <!-- DEPRECATED for workspace tool rows: use SwEditorToolRail (C2). This style survives for
+         legacy destination docks until their lane migrates; it no longer sets 12sp one-line
+         labels that ellipsize ("Compres/s"), and its cell geometry matches the rail. -->
     <style name="Widget.ScanWhirl.Button.DockItem" parent="Widget.Material3.Button.TextButton">
         <item name="android:fontFamily">@font/manrope</item>
-        <item name="android:minHeight">56dp</item>
+        <item name="android:minHeight">@dimen/sw_rail_cell_min_h</item>
+        <item name="android:minWidth">@dimen/sw_rail_cell_min_w</item>
         <item name="android:insetTop">0dp</item>
         <item name="android:insetBottom">0dp</item>
-        <item name="android:paddingTop">6dp</item>
-        <item name="android:paddingBottom">6dp</item>
-        <item name="android:textSize">12sp</item>
-        <item name="android:maxLines">1</item>
-        <item name="android:ellipsize">end</item>
-        <item name="android:textColor">@color/text_hologram_hi</item>
-        <item name="iconTint">@color/cyan_primary</item>
+        <item name="android:paddingLeft">@dimen/sw_rail_pad</item>
+        <item name="android:paddingRight">@dimen/sw_rail_pad</item>
+        <item name="android:paddingTop">@dimen/sw_rail_pad</item>
+        <item name="android:paddingBottom">@dimen/sw_rail_pad</item>
+        <item name="android:textSize">@dimen/sw_text_label</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:maxLines">3</item>
+        <item name="android:ellipsize">none</item>
+        <item name="android:textColor">@color/tok_text_2</item>
+        <item name="iconTint">@color/tok_text_2</item>
         <item name="iconGravity">textTop</item>
         <item name="iconPadding">4dp</item>
         <item name="iconSize">24dp</item>
+        <item name="cornerRadius">@dimen/sw_radius_control</item>
         <item name="android:stateListAnimator">@animator/sw_press</item>
     </style>
 
@@ -245,19 +261,22 @@
         <item name="actionOverflowButtonStyle">@style/Widget.ScanWhirl.ActionButton.Overflow</item>
     </style>
 
-    <!-- test26 T3.4: Home category filter chip (§5.3: 36dp min height, full
-         radius, hairline stroke). Checked tint is per-category and applied in
-         code (CategoryStyle), because the colour depends on which chip it is. -->
+    <!-- test26 T3.4 / C5: choice chip. >=48dp target, 12dp radius, 14sp/600, and an ON state
+         that is unmistakable: accent-soft fill, accent 1dp stroke, a visible check and primary
+         ink. A checked chip never relies on a faint fill or a cyan label alone. -->
     <style name="Widget.ScanWhirl.Chip" parent="Widget.Material3.Chip.Filter">
-        <item name="chipMinHeight">36dp</item>
-        <item name="chipCornerRadius">18dp</item>
+        <item name="chipMinHeight">@dimen/sw_touch_min</item>
+        <item name="chipCornerRadius">@dimen/sw_radius_control</item>
         <item name="chipStrokeWidth">1dp</item>
-        <item name="chipBackgroundColor">@color/chip_void</item>
-        <item name="chipStrokeColor">@color/cyan_border_idle</item>
-        <item name="android:textColor">@color/text_hologram_mid</item>
-        <item name="android:textSize">12sp</item>
+        <item name="chipBackgroundColor">@color/sel_chip_choice_bg</item>
+        <item name="chipStrokeColor">@color/sel_chip_choice_stroke</item>
+        <item name="android:textColor">@color/sel_chip_choice_text</item>
+        <item name="android:textSize">@dimen/sw_text_label</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:letterSpacing">0</item>
         <item name="android:checkable">true</item>
-        <item name="checkedIconVisible">false</item>
+        <item name="checkedIconVisible">true</item>
+        <item name="checkedIconTint">@color/tok_accent</item>
         <item name="android:maxLines">1</item>
         <item name="android:ellipsize">end</item>
     </style>
@@ -269,26 +288,29 @@
     <style name="ThemeOverlay.ScanWhirl.ChipRail" parent="">
         <item name="chipStyle">@style/Widget.ScanWhirl.Chip</item>
     </style>
-    <!-- Review slice 1: labelled photo-editor tools (icon over label, 60dp tall,
-         one line; the row scrolls at large font sizes, never ellipsized). -->
+    <!-- Review slice 1: labelled photo-editor tools (icon over label, one row, no ellipsis).
+         C2 cell geometry: >=56x64, 8dp inside, 24dp glyph, 14sp/600, 12dp face. -->
     <style name="Widget.ScanWhirl.Button.ReviewTool" parent="Widget.Material3.Button.TextButton">
-        <item name="android:minHeight">60dp</item>
-        <item name="android:minWidth">60dp</item>
-        <item name="android:maxLines">1</item>
+        <item name="android:minHeight">@dimen/sw_rail_cell_min_h</item>
+        <item name="android:minWidth">@dimen/sw_rail_cell_min_w</item>
+        <item name="android:maxLines">3</item>
+        <item name="android:ellipsize">none</item>
         <item name="android:insetTop">0dp</item>
         <item name="android:insetBottom">0dp</item>
-        <item name="android:paddingLeft">8dp</item>
-        <item name="android:paddingRight">8dp</item>
-        <item name="android:paddingTop">6dp</item>
-        <item name="android:paddingBottom">6dp</item>
-        <item name="android:textSize">12sp</item>
+        <item name="android:paddingLeft">@dimen/sw_rail_pad</item>
+        <item name="android:paddingRight">@dimen/sw_rail_pad</item>
+        <item name="android:paddingTop">@dimen/sw_rail_pad</item>
+        <item name="android:paddingBottom">@dimen/sw_rail_pad</item>
+        <item name="android:textSize">@dimen/sw_text_label</item>
+        <item name="android:textStyle">bold</item>
         <item name="android:letterSpacing">0</item>
+        <item name="android:fontFamily">@font/manrope</item>
         <item name="android:textColor">@color/rv_tool_text</item>
         <item name="iconTint">@color/rv_tool_text</item>
         <item name="iconGravity">textTop</item>
         <item name="iconPadding">4dp</item>
-        <item name="iconSize">24dp</item>
-        <item name="cornerRadius">12dp</item>
+        <item name="iconSize">@dimen/sw_rail_glyph</item>
+        <item name="cornerRadius">@dimen/sw_radius_control</item>
         <item name="rippleColor">@color/rv_accent_fill</item>
         <item name="android:stateListAnimator">@animator/sw_press</item>
     </style>
@@ -298,42 +320,31 @@
         <item name="iconTint">@color/rv_tool_danger</item>
     </style>
 
-    <!-- Ink means commit: the one Save action. -->
-    <style name="Widget.ScanWhirl.Button.Commit" parent="Widget.Material3.Button">
-        <item name="backgroundTint">@color/rv_commit</item>
-        <item name="android:textColor">@color/rv_on_commit</item>
-        <item name="iconTint">@color/rv_on_commit</item>
-        <item name="iconGravity">textStart</item>
-        <item name="iconSize">24dp</item>
-        <item name="iconPadding">10dp</item>
-        <item name="android:textSize">16sp</item>
-        <item name="android:textStyle">bold</item>
-        <item name="android:letterSpacing">0.01</item>
-        <item name="cornerRadius">16dp</item>
-        <item name="android:minHeight">56dp</item>
-        <item name="android:insetTop">0dp</item>
-        <item name="android:insetBottom">0dp</item>
-        <item name="android:stateListAnimator">@animator/sw_press</item>
-    </style>
+    <!-- Ink means commit: the one Save action. C1 shares Primary's geometry, type and selector. -->
+    <style name="Widget.ScanWhirl.Button.Commit" parent="Widget.ScanWhirl.Button.Primary" />
 
-    <!-- Focus / Arrange segmented switch: ink segment = current mode. -->
+    <!-- Focus / Arrange segmented switch: C5 selected segment. -->
     <style name="Widget.ScanWhirl.Button.ModeToggle" parent="Widget.Material3.Button.OutlinedButton">
         <item name="backgroundTint">@color/rv_toggle_bg</item>
         <item name="android:textColor">@color/rv_toggle_text</item>
         <item name="iconTint">@color/rv_toggle_text</item>
-        <item name="strokeColor">@color/rv_hairline</item>
+        <item name="strokeColor">@color/rv_toggle_stroke</item>
         <item name="strokeWidth">1dp</item>
         <item name="iconSize">20dp</item>
         <item name="iconPadding">6dp</item>
-        <item name="android:textSize">14sp</item>
+        <item name="android:textSize">@dimen/sw_text_label</item>
         <item name="android:textStyle">bold</item>
-        <item name="android:minHeight">48dp</item>
+        <item name="android:minHeight">@dimen/sw_touch_min</item>
         <item name="android:minWidth">0dp</item>
-        <item name="android:paddingLeft">12dp</item>
-        <item name="android:paddingRight">14dp</item>
+        <item name="android:paddingLeft">@dimen/sw_space_3</item>
+        <item name="android:paddingRight">@dimen/sw_space_3</item>
+        <item name="android:paddingTop">@dimen/sw_space_2</item>
+        <item name="android:paddingBottom">@dimen/sw_space_2</item>
         <item name="android:insetTop">0dp</item>
         <item name="android:insetBottom">0dp</item>
         <item name="android:letterSpacing">0</item>
+        <item name="android:checkable">true</item>
+        <item name="cornerRadius">10dp</item>
     </style>
     <!-- Home slice 2: paper thumbnail = 3dp corners with the folded (cut) top-right
          corner every ScanWhirl page glyph shares. -->
@@ -344,15 +355,17 @@
         <item name="cornerSizeTopRight">9dp</item>
     </style>
 
-    <!-- Home slice 2: filter chips are 10dp-radius tabs, not pills; tonal at rest,
-         accent-washed when checked (colours applied in MainActivity.paintChip). -->
+    <!-- Home slice 2 / C5: filter chips are 12dp-radius tabs, not pills; the checked state is
+         the shared accent-soft + accent boundary grammar. Category tints may still be applied
+         in code, but ON is never a faint tonal wash alone. -->
     <style name="Widget.ScanWhirl.Chip.Home" parent="Widget.ScanWhirl.Chip">
-        <item name="chipMinHeight">40dp</item>
-        <item name="chipCornerRadius">10dp</item>
-        <item name="chipStrokeWidth">0dp</item>
-        <item name="chipBackgroundColor">@color/rv_surface</item>
-        <item name="android:textColor">@color/rv_ink_2</item>
-        <item name="android:textSize">14sp</item>
+        <item name="chipMinHeight">@dimen/sw_touch_min</item>
+        <item name="chipCornerRadius">@dimen/sw_radius_control</item>
+        <item name="chipStrokeWidth">1dp</item>
+        <item name="chipBackgroundColor">@color/sel_chip_choice_bg</item>
+        <item name="chipStrokeColor">@color/sel_chip_choice_stroke</item>
+        <item name="android:textColor">@color/sel_chip_choice_text</item>
+        <item name="android:textSize">@dimen/sw_text_label</item>
         <item name="chipIconSize">8dp</item>
         <item name="iconStartPadding">4dp</item>
         <item name="textStartPadding">6dp</item>
