@@ -178,6 +178,8 @@ class FullBackup(
     }
 
     private fun writeWhileActive(target: File, secret: String, wrap: Wrap): Report {
+        // S4: the low-level writer never replaces an existing archive.
+        if (target.exists() && target.length() > 0) throw IOException("The backup file already exists")
         val plain = File(context.cacheDir, "fullbackup-${UUID.randomUUID().toString().take(8)}.tmp")
         try {
             // Review VAULT-F1: a Vault whose one-time recovery code has not passed its check is
@@ -191,10 +193,10 @@ class FullBackup(
             val key = secretKey(secret, wrap, salt, VaultCrypto.PBKDF2_ITERATIONS)
             try {
                 val digitalSnapshot = repo.withImportDiscardLock { snapshotDigital() }
-                // W7b-7: a digital Vault entry also needs the v3 container, even when no live
-                // digital document exists. Unknown (locked Vault) is treated as digital.
-                val vaultDigital = vault.digitalEntryCountOrUnknown()
-                val archiveVersion = if (digitalSnapshot.isEmpty() && vaultDigital == 0) 2 else VERSION
+                // W7b-7: any Vault entry can be digital (its manifest is encrypted), so any
+                // Vault payload forces the v3 container. A locked Vault with entries counts too.
+                val vaultHasEntries = runCatching { vault.count() > 0 }.getOrDefault(true)
+                val archiveVersion = if (digitalSnapshot.isEmpty() && !vaultHasEntries) 2 else VERSION
                 val digitalCount = digitalSnapshot.size
                 DataOutputStream(BufferedOutputStream(FileOutputStream(plain), BUFFER)).use { out ->
                     writeEntry(out, "manifest.json", manifest(archiveVersion, digitalCount).toByteArray(Charsets.UTF_8))
@@ -239,14 +241,23 @@ class FullBackup(
                         }
                     }
                     Durable.syncFile(part)
+                    // Reopen the header before publication: a short or wrong-version write is
+                    // never renamed over the chosen target.
+                    DataInputStream(part.inputStream().buffered()).use { check ->
+                        val magic = ByteArray(MAGIC.size).also { check.readFully(it) }
+                        if (!magic.contentEquals(MAGIC) || check.readUnsignedByte() != archiveVersion) {
+                            throw IOException("The backup header could not be verified")
+                        }
+                    }
                     repo.withImportDiscardLock {
                         checkDigitalSnapshot(digitalSnapshot)
+                        if (target.exists() && target.length() > 0) throw IOException("The backup file already exists")
                         if (!part.renameTo(target)) throw IOException("Could not write the backup file")
                         Durable.syncDir(target.parentFile)
                     }
                 } catch (e: Exception) {
+                    // Only our own partial staging is removed; an existing target is untouched.
                     part.delete()
-                    target.delete()
                     throw e
                 }
                 return Report(
@@ -468,6 +479,17 @@ class FullBackup(
                 ByteArray(32).also { bytes -> DataInputStream(it.inputStream()).use { input -> input.readFully(bytes) } }
             }
             staging.resolve(VAULT_KEY_ENTRY).delete()
+            // W7b-7: an old-framed archive must never carry a digital Vault payload. Authenticate
+            // the staged manifests and refuse before documents/settings are applied.
+            val stagedVault = staging.resolve("vault2")
+            if (header.version < VERSION && oldVaultKey != null && stagedVault.isDirectory) {
+                val digitalVault = stagedVault.listFiles().orEmpty().any { dir ->
+                    dir.isDirectory && !dir.name.startsWith(".") && runCatching {
+                        vault.entryIsDigital(dir, oldVaultKey)
+                    }.getOrDefault(true)
+                }
+                if (digitalVault) throw VaultAuthException("This backup is too old for a digital Vault entry")
+            }
             val counters = ApplyCounters()
             counters.textSkipped = skippedText
             if (skippedText > 0) {
@@ -829,13 +851,19 @@ class FullBackup(
             }
                 renamed || try {
                 // B1: a rename can fail across storage volumes or on a locked source. Copy the
-                // whole document first, then drop the staging copy; never leave a half document.
-                dir.copyRecursively(target, overwrite = false)
-                dir.deleteRecursively()
-                true
-            } catch (_: Exception) {
-                target.deleteRecursively()
-                false
+                // whole document into a hidden staging folder first, then publish by rename;
+                // a crash never leaves half a document visible in the Library.
+                val stage = File(docsDir, ".restore-$targetId-${UUID.randomUUID().toString().take(8)}")
+                try {
+                    dir.copyRecursively(stage, overwrite = false)
+                    if (!stage.renameTo(target)) throw IOException("Could not publish the restored document")
+                    dir.deleteRecursively()
+                    true
+                } catch (_: Exception) {
+                    stage.deleteRecursively()
+                    target.deleteRecursively()
+                    false
+                }
             }
             }
             if (placed) {
@@ -955,6 +983,12 @@ class FullBackup(
                     File(vaultDir, name).delete()
                     File(vaultDir, "$name.tmp").delete()
                 }
+                // W7b-7: a durable adoption receipt. If the process dies before recovery.bin is
+                // installed, startup removes the unreadable adopted entries; the archive remains.
+                val adoptIds = restoredVault.listFiles { f -> f.isDirectory && isSafeId(f.name) && !f.name.startsWith(".") }
+                    .orEmpty().map { it.name }
+                Durable.atomicWriteText(File(vaultDir, ".adopting"), adoptIds.joinToString("\n", postfix = "\n"))
+                Durable.syncDir(vaultDir)
                 var rejected = 0
                 restoredVault.listFiles()?.sortedBy { it.name }?.forEach { from ->
                     val to = File(vaultDir, from.name)
@@ -991,6 +1025,10 @@ class FullBackup(
                 if (rejected > 0) {
                     c.warnings.add(context.getString(R.string.backup_vault_entries_rejected, rejected))
                 }
+                // The adoption transaction is committed once recovery.bin (the key wrap) is in
+                // place; an interrupted one is rolled back by VaultStore.recover.
+                File(vaultDir, ".adopting").delete()
+                Durable.syncDir(vaultDir)
                 // The restore typed the backup's recovery code, so the adopted Vault is known:
                 // a pending marker left by an interrupted setup is not owed any more.
                 if (File(vaultDir, "recovery.bin").isFile) {

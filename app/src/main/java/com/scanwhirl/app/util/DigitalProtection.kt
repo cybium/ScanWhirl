@@ -359,6 +359,9 @@ object DigitalProtection {
      */
     fun previewVaultCopy(context: Context, pdf: File, lock: File, password: String): File {
         if (!PdfProtection.isEncodable(password)) throw PdfProtection.WrongPassword("Empty password")
+        // The decrypted preview belongs to exactly one Vault session and never to a provider tree.
+        val session = com.scanwhirl.app.store.vault.VaultSession.sessionIdentity()
+            ?: throw IOException("The Vault is locked")
         val record = readLock(lock) ?: throw IOException("The lock record is not readable")
         val hash = DigitalStorage.boundedHash(pdf)
         if (record.pdfSha256 != hash || PdfProtection.isEncrypted(pdf) != true) {
@@ -371,12 +374,16 @@ object DigitalProtection {
             } catch (e: PdfEngineError.InvalidPassword) {
                 throw PdfProtection.WrongPassword("Wrong password")
             }
-            val outDir = File(context.cacheDir, "documents").apply { mkdirs() }
-            val out = File(outDir, "preview_${record.id}.pdf")
-            val tmp = File(outDir, "preview_${record.id}.pdf.tmp")
+            val outDir = File(context.cacheDir.canonicalFile, "vault_preview/$session").apply { mkdirs() }
+            val out = File(outDir, "${record.id}.pdf")
+            val tmp = File(outDir, "${record.id}.pdf.tmp")
             try {
                 Durable.copyFile(handle.file, tmp)
                 if (tmp.length() !in 1..DigitalStorage.MAX_PDF_BYTES) throw IOException("The preview is too large")
+                // A relock or a different unlock while we were decrypting invalidates the copy.
+                if (com.scanwhirl.app.store.vault.VaultSession.sessionIdentity() != session) {
+                    throw IOException("The Vault session changed")
+                }
                 if (!tmp.renameTo(out)) throw IOException("Could not prepare the preview")
                 return out
             } finally {

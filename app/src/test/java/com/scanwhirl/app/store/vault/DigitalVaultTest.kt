@@ -96,7 +96,7 @@ class DigitalVaultTest {
 
     private fun clearAll() {
         roots.forEach { File(app.filesDir, it).deleteRecursively() }
-        listOf("vault_open", "vault_verify", "vault_import", "vault_move", "documents").forEach {
+        listOf("vault_open", "vault_verify", "vault_import", "vault_move", "vault_preview", "documents").forEach {
             File(app.cacheDir, it).deleteRecursively()
         }
         app.cacheDir.listFiles().orEmpty()
@@ -376,6 +376,44 @@ class DigitalVaultTest {
     }
 
     @Test
+    fun SameLengthVaultCorruptionKeepsThePlaintext() {
+        val vault = DigitalVaultFixture.setUp(app, repo, confirm = true)
+        val doc = publishDigital(marker = "W7B7-CORRUPT")
+        OpFaults.hook = { if (it == "vault:published") throw SimulatedProcessDeath(it) }
+        assertThrows(SimulatedProcessDeath::class.java) { vault.addDocumentWithResult(doc.id) }
+        OpFaults.reset()
+        val entry = File(app.filesDir, "vault2/${doc.id}")
+        val member = entry.listFiles().orEmpty().first { it.name.startsWith("f") }
+        val bytes = member.readBytes()
+        bytes[10] = (bytes[10].toInt() xor 1).toByte()
+        member.writeBytes(bytes)
+        vault.recover()
+        assertNotNull("same-length corruption must not delete the plaintext",
+            repo.getDocument(doc.id))
+        assertTrue("no private purge was attempted", repo.vaultPendingPurgeIds().isEmpty())
+        assertTrue("no ordinary Trash entry", digitalTrash().isEmpty())
+    }
+
+    @Test
+    fun VaultAddRefusesAChangedSourceRevision() {
+        val vault = DigitalVaultFixture.setUp(app, repo, confirm = true)
+        val doc = publishDigital(marker = "W7B7-CASVAULT")
+        VaultStore.beforePurgeForTests = { id ->
+            if (id == doc.id) File(repo.resolveDocDir(id)!!, DigitalStorage.PDF)
+                .appendBytes(byteArrayOf(0))
+        }
+        assertThrows(DigitalProtection.StaleRevision::class.java) {
+            vault.addDocumentWithResult(doc.id)
+        }
+        VaultStore.beforePurgeForTests = null
+        assertNotNull("the changed library revision is not purged", repo.getDocument(doc.id))
+        assertTrue("the encrypted entry exists but no purge was made",
+            File(app.filesDir, "vault2/${doc.id}/manifest.enc").isFile)
+        assertTrue("no private purge", repo.vaultPendingPurgeIds().isEmpty())
+        assertTrue("no Trash", digitalTrash().isEmpty())
+    }
+
+    @Test
     fun VaultBackupRefusesExistingDestination() {
         val vault = DigitalVaultFixture.setUp(app, repo, confirm = true)
         val doc = publishDigital(marker = "W7B7-OVERWRITE")
@@ -400,11 +438,12 @@ class DigitalVaultTest {
         val preview = DigitalProtection.previewVaultCopy(
             app, opened.pdfFile, File(opened.dir, DigitalStorage.LOCK), "W7b7-vault-pass"
         )
+        assertTrue("the preview is session-private, not provider-visible",
+            preview.canonicalPath.contains("vault_preview"))
         assertTrue("the locked entry opens with its password",
             org.apache.pdfbox.Loader.loadPDF(preview).use {
                 org.apache.pdfbox.text.PDFTextStripper().getText(it).contains("W7B7-VAULT-OPEN page 1")
             })
-        preview.delete()
         assertThrows(PdfProtection.WrongPassword::class.java) {
             DigitalProtection.previewVaultCopy(
                 app, opened.pdfFile, File(opened.dir, DigitalStorage.LOCK), "wrong-password"
@@ -412,6 +451,11 @@ class DigitalVaultTest {
         }
         assertFalse("a wrong password leaves no viewer copy",
             File(app.cacheDir, "documents/preview_${doc.id}.pdf").exists())
+        // Relock must wipe the decrypted preview with the session.
+        VaultSession.close()
+        assertFalse("relock wipes the Vault preview", preview.exists())
+        assertFalse("no session preview root survives",
+            File(app.cacheDir, "vault_preview").listFiles().orEmpty().isNotEmpty())
         opened.dir.deleteRecursively()
     }
 

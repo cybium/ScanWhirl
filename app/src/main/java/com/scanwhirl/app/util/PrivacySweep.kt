@@ -58,8 +58,10 @@ object PrivacySweep {
         "vault_verify",
         // W7b-7: the private plaintext assembly of a direct Vault import.
         "vault_import",
-        // W7b-7: the private decrypted session of an explicit Vault move-out.
+        // W7b-7: the private decrypted session of an explicit Vault move-out and the
+        // session-scoped Vault reader preview (never FileProvider-visible).
         "vault_move",
+        "vault_preview",
         "pdfa",
         "exports",
         "fullbackup",

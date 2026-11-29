@@ -318,7 +318,9 @@ class PdfViewerActivity : BaseActivity() {
 
     /** True when [file] is a decrypted Vault copy (`cacheDir/vault_open/...`). */
     private fun isVaultOpenCopy(file: File): Boolean = try {
-        file.canonicalFile.startsWith(File(cacheDir, "vault_open").canonicalFile)
+        val target = file.canonicalFile
+        target.startsWith(File(cacheDir, "vault_open").canonicalFile) ||
+            target.startsWith(File(cacheDir, "vault_preview").canonicalFile)
     } catch (e: Exception) {
         false
     }
@@ -449,16 +451,28 @@ class PdfViewerActivity : BaseActivity() {
     private fun deleteVaultCopy() {
         val path = intent.getStringExtra(EXTRA_PATH) ?: return
         try {
-            val root = File(cacheDir, "vault_open").canonicalFile
             val file = File(path).canonicalFile
-            // Never delete an arbitrary caller-supplied original.
-            if (!file.startsWith(root)) return
-            // openDocument decrypts the PDF *and* the page images into one per-document folder.
-            // Deleting only the PDF leaves those pages in plaintext until lock or cold start.
-            val dir = file.parentFile?.canonicalFile ?: return
-            // Never wipe the shared root (or, via a symlink, anything outside vault_open).
-            if (dir == root || !dir.startsWith(root)) return
-            dir.deleteRecursively()
+            val openRoot = File(cacheDir, "vault_open").canonicalFile
+            val previewRoot = File(cacheDir, "vault_preview").canonicalFile
+            when {
+                file.startsWith(previewRoot) -> {
+                    // W7b-7: the scoped decrypted Vault preview is one file under a
+                    // session directory; never delete the shared root.
+                    val dir = file.parentFile?.canonicalFile
+                    file.delete()
+                    if (dir != null && dir != previewRoot && dir.startsWith(previewRoot) &&
+                        dir.list()?.isEmpty() == true) {
+                        dir.delete()
+                    }
+                }
+                file.startsWith(openRoot) -> {
+                    // openDocument decrypts the PDF *and* the page images into one per-document
+                    // folder. Deleting only the PDF leaves those pages in plaintext until lock.
+                    val dir = file.parentFile?.canonicalFile ?: return
+                    if (dir == openRoot || !dir.startsWith(openRoot)) return
+                    dir.deleteRecursively()
+                }
+            }
         } catch (_: Exception) {
         }
     }

@@ -113,6 +113,15 @@ object VaultBackup {
                 out.flush()
                 Durable.syncStream(fos, part)
             }
+            // S4/V: read the staged archive back before it gets the final name. Framing,
+            // version, recovery blob and every declared member must parse again.
+            val check = File(dest.parentFile, "${dest.name}.check-${UUID.randomUUID().toString().take(8)}")
+            try {
+                val contents = extract(part, check)
+                if (contents.entryIds.size != dirs.size) throw IOException("The backup could not be verified")
+            } finally {
+                check.deleteRecursively()
+            }
             // S4: recheck immediately before publishing; a destination that gained content
             // while this archive was written is never overwritten.
             if (dest.exists() && dest.length() > 0) throw IOException("The backup file already exists")

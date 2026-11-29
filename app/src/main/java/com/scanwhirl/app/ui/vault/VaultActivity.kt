@@ -2377,13 +2377,29 @@ class VaultActivity : BaseActivity() {
         lifecycleScope.launch {
             try {
                 withContext(ioWork) {
+                    val expected = recoveryFileText(code).toByteArray(Charsets.UTF_8)
                     val out = contentResolver.openOutputStream(uri)
                         ?: throw IOException("The chosen file cannot be opened")
                     out.use {
-                        it.write(recoveryFileText(code).toByteArray(Charsets.UTF_8))
+                        it.write(expected)
                         it.flush()
                         (it as? java.io.FileOutputStream)?.fd?.sync()
                     }
+                    // S3: prove the chosen file holds exactly the code the user was shown.
+                    val readBack = contentResolver.openInputStream(uri)?.use { input ->
+                        val buffer = java.io.ByteArrayOutputStream()
+                        val chunk = ByteArray(8192)
+                        var total = 0
+                        while (true) {
+                            val n = input.read(chunk)
+                            if (n < 0) break
+                            total += n
+                            if (total > 64 * 1024) throw IOException("The recovery file is too large")
+                            buffer.write(chunk, 0, n)
+                        }
+                        buffer.toByteArray()
+                    } ?: throw IOException("The recovery file cannot be read back")
+                    if (!readBack.contentEquals(expected)) throw IOException("The recovery file does not match")
                 }
                 if (!saveStillValid(save)) {
                     deleteQuietly(uri)

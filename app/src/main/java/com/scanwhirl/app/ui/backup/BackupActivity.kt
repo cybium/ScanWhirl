@@ -587,6 +587,13 @@ class BackupActivity : BaseActivity() {
             .setInput(hint = getString(R.string.backup_code_hint))
             .build()
         val input = checkNotNull(sheet.inputView)
+        // W7b-7: this field carries the Vault recovery key. It is a password field, not
+        // learnable/autofillable, and its window is flagged private BEFORE it is shown.
+        input.inputType = android.text.InputType.TYPE_CLASS_TEXT or
+            android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
+        input.isSaveEnabled = false
+        input.importantForAutofill = android.view.View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS
+        sheet.secure()
         sheet.bindCredentialSubmit(
             this, input, R.string.backup_continue, dispatcher = ioWork,
             read = {

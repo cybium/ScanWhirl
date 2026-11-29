@@ -3235,6 +3235,11 @@ class ScanRepository(private val context: Context) {
      */
     fun recoverImports(now: Long = System.currentTimeMillis()): Int {
         var removed = 0
+        // W7b-7: a hidden restore staging folder belongs to an interrupted Full Backup
+        // restore; it was never visible as a document.
+        docsDir.listFiles { f -> f.isDirectory && f.name.startsWith(".restore-") }?.forEach {
+            if (it.deleteRecursively()) removed++
+        }
         val cutoff = now - STALE_IMPORT_MS
         File(context.filesDir, "import_staging").listFiles()?.forEach {
             if (it.lastModified() < cutoff && it.deleteRecursively()) removed++
