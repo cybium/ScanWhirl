@@ -162,12 +162,19 @@ class C1SaveTimeoutTest {
             firstController.pause().stop().destroy()
             idle()
             gate.complete(Unit)
+            // The receipt is the LAST step of the runner's process-scoped coroutine (after the
+            // write, on Main). The old code waited for the copy, then slept a fixed 150 ms and
+            // hoped the Toast had been shown; under load (6 concurrent gates, shard bench) the
+            // Toast landed after that sleep and the count read 0. Wait for the flow's real end
+            // state - the copy exists AND its one receipt is on screen - then assert. No sleep,
+            // same 5 s helper, no bound changed.
             assertTrue(
-                "the single write creates one copy",
-                waitFor("the copy") { repo.listDocuments(includeVaulted = true).size == before + 1 }
+                "the single write creates one copy and delivers its receipt",
+                waitFor("the copy and its receipt") {
+                    repo.listDocuments(includeVaulted = true).size == before + 1 &&
+                        ShadowToast.shownToastCount() == 1
+                }
             )
-            Thread.sleep(150)
-            idle()
             assertEquals("exactly one stampDocument write", 1, writes)
             assertEquals("exactly one copy", before + 1, repo.listDocuments(includeVaulted = true).size)
             assertEquals("exactly one receipt toast", 1, ShadowToast.shownToastCount())
@@ -222,12 +229,16 @@ class C1SaveTimeoutTest {
         )
 
         gate.complete(Unit)
+        // Same end condition as the first test: the copy is published and the runner's single
+        // receipt has been delivered. No fixed sleep: on a loaded runner the Toast continuation
+        // can land after one, which is exactly how this class flaked (SHARD-BENCH-REPORT.md).
         assertTrue(
-            "the single write completes",
-            waitFor("the copy") { repo.listDocuments(includeVaulted = true).size >= before + 1 }
+            "the single write completes with its receipt",
+            waitFor("the copy and its receipt") {
+                repo.listDocuments(includeVaulted = true).size == before + 1 &&
+                    ShadowToast.shownToastCount() == 1
+            }
         )
-        Thread.sleep(200)
-        idle()
         assertEquals("the gated write ran exactly once", 1, writes)
         assertEquals(
             "reopening and pressing Save must not create a second copy",
