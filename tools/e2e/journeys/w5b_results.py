@@ -4,18 +4,21 @@ Only the documented `ctx` helpers from tools/e2e/journeys/README.md are used.
 
 * PDF result: Compress the imported fictional fixture, selected EXPLICITLY by name.
 * Image result: Form photo -> the seeded fictional photo through the system picker.
-  The picker is driven explicitly (roots navigation + waits) because on API 24
-  DocumentsUI opens on an empty "Recent" and the one-shot helper selects nothing
-  there; the app itself is fine (logcat: GET_CONTENT resolves to
-  com.android.documentsui/.DocumentsActivity and opens in ~330 ms).
+  On API 24 the picker is DocumentsUI, which restores its last stack on launch (the
+  fixture-provider stack left by the PDF import throws FileNotFoundException and the
+  picker finishes before it can be driven). The walker clears that state, re-stamps and
+  re-scans the seeded photo so it is at the top of Recent/Images, then matches the row
+  by its text/content-desc or its `android:id/title` row id from a dump taken here.
 """
 
 LEGS = ()          # every leg: light, dark, font200, small24 and hindi
 NEEDS_FIXTURE = True
 
 FIXTURE = "atlas-qa-fixture"
-PHOTO_ROOTS = ("Images", "Pictures", "Recent", "Downloads", "Download")
+PHOTO = "/sdcard/Pictures/atlas-photo-1.png"
+PHOTO_ROOTS = ("Images", "Pictures", "Recent")
 EDIT_RIDS = [{"rid": "formReadyCrop"}, {"rid": "formReadyApplyBar"}]
+EDIT_WAIT = 25.0
 
 REQUIRED = [
     {"name": "w5b-result-pdf", "activity": "ToolResultActivity"},
@@ -30,37 +33,34 @@ OPTIONAL = [
 MUST_DIFFER = [("w5b-result-pdf", "w5b-result-image")]
 
 
-def _photo_item(node):
-    """A selectable seeded photo in the Media picker or in API-24 DocumentsUI."""
-    label = ((node.get("text") or "") + " " + (node.get("content-desc") or "")).lower()
-    if "atlas-photo-" in label:
-        return True
-    if node.get("clickable") != "true":
-        return False
-    for child in node.iter("node"):
-        if (child.get("resource-id") or "").endswith("icon_thumbnail"):
-            return True
-    return label.strip().endswith((".png", ".jpg", ".jpeg"))
+def _label(node):
+    return ((node.get("text") or "") + " " + (node.get("content-desc") or "")).lower()
 
 
-def _photo_items(root):
+def _photo_rows(root):
+    """Photo rows in the Media picker or API-24 DocumentsUI (list or grid)."""
+    rows = []
     if root is None:
-        return []
-    return [node for node in root.iter("node") if _photo_item(node)]
+        return rows
+    for node in root.iter("node"):
+        label = _label(node)
+        if "atlas-photo" in label:
+            rows.append(node)
+            continue
+        rid = (node.get("resource-id") or "")
+        # DocumentsUI's list row title (the clickable row is its parent; tap_node falls
+        # back to this node's own bounds, which is the row a finger would hit).
+        if rid.endswith("android:id/title") and label.strip().endswith((".png", ".jpg", ".jpeg")):
+            rows.append(node)
+    return rows
 
 
 def _open_photo_picker(ctx):
-    """Opens the system image picker and proves it is the resumed activity.
-
-    API 24's DocumentsUI restores its last stack on launch; when that stack points at the
-    test fixture provider (left over from the PDF import) it throws FileNotFoundException and
-    the picker finishes before it can be driven. Clearing DocumentsUI's own state opens a fresh
-    picker; the loop re-taps Choose photo if it closes again.
-    """
+    """Opens the system image picker and proves it stayed on screen."""
     for _attempt in range(2):
         try:
             ctx.adb("shell", "pm", "clear", "com.android.documentsui", timeout=30)
-        except Exception:  # noqa: BLE001 - a locked-down build just keeps its state
+        except Exception:  # noqa: BLE001 - a locked build keeps its own state
             pass
         ctx.sleep(0.8)
         if ctx.wait_for(rid="formReadyPick", timeout=10) is None:
@@ -69,7 +69,7 @@ def _open_photo_picker(ctx):
             return False
         if not ctx.wait_for_picker(timeout=25):
             continue
-        ctx.sleep(1.2)
+        ctx.sleep(1.5)
         window = ctx.current_window() or ""
         if ("documentsui" in window or "photopicker" in window or
                 "media.module" in window):
@@ -78,39 +78,43 @@ def _open_photo_picker(ctx):
 
 
 def _pick_photo(ctx):
-    """Opens a photo and returns True once the crop/edit screen is on top."""
-    # API 24's Recent only lists scanned media: make sure the seeded photo is indexed.
+    """Picks the seeded photo and returns True once the crop/edit screen is on top."""
+    # Newest mtime first: DocumentsUI's Recent/Images lists the seeded photo at the top.
     try:
+        ctx.adb("shell", "touch", PHOTO, timeout=20)
         ctx.adb("shell", "am", "broadcast", "-a",
                 "android.intent.action.MEDIA_SCANNER_SCAN_FILE", "-d",
-                "file:///sdcard/Pictures/atlas-photo-1.png", timeout=20)
-    except Exception:  # noqa: BLE001 - a missing photo is reported by the pick itself
+                "file://" + PHOTO, timeout=20)
+    except Exception:  # noqa: BLE001 - the pick below reports a missing photo
         pass
-    ctx.sleep(1.0)
-    for _attempt in range(3):
+    ctx.sleep(3.0)
+    for _attempt in range(4):
         root = ctx.hierarchy()
-        items = _photo_items(root)
-        if items:
-            ctx.tap_node(root, items[0])
-            ctx.sleep(1.2)
-            if ctx.wait_for_any(EDIT_RIDS, timeout=12) is not None:
+        rows = _photo_rows(root)
+        if rows:
+            ctx.tap_node(root, rows[0])
+            ctx.sleep(1.5)
+            if ctx.wait_for_any(EDIT_RIDS, timeout=EDIT_WAIT) is not None:
+                return True
+            # A selection that did not open the file: confirm it (multi-select picker).
+            ctx.confirm_picker()
+            if ctx.wait_for_any(EDIT_RIDS, timeout=EDIT_WAIT) is not None:
                 return True
             continue
-        # DocumentsUI starts on Recent; go to a root that lists Pictures.
-        if ctx.tap(desc="Show roots", timeout=3):
-            ctx.sleep(1.2)
+        # DocumentsUI opens on Recent; walk to a root that lists the seeded photo.
+        if ctx.tap(desc="Show roots", timeout=4):
+            ctx.sleep(1.8)
             for label in PHOTO_ROOTS:
-                if ctx.tap(text=label, timeout=2):
-                    ctx.sleep(1.5)
+                if ctx.tap(text=label, timeout=3):
+                    ctx.sleep(2.0)
                     break
         else:
-            ctx.sleep(1.0)
-    # API-24 DocumentsUI grid items are not always exposed as clickable nodes; the same
-    # TAB-until-focused / ENTER path the PDF import uses works there (bounded, name-checked).
-    if ctx.tab_to_fixture(name="atlas-photo", tries=14):
+            ctx.sleep(1.5)
+    # Last resort: the bounded TAB-until-focused / ENTER path the PDF import uses.
+    if ctx.tab_to_fixture(name="atlas-photo", tries=16):
         ctx.adb("shell", "input", "keyevent", "KEYCODE_ENTER")
-        ctx.sleep(1.2)
-        if ctx.wait_for_any(EDIT_RIDS, timeout=12) is not None:
+        ctx.sleep(1.5)
+        if ctx.wait_for_any(EDIT_RIDS, timeout=EDIT_WAIT) is not None:
             return True
     return False
 
@@ -157,7 +161,9 @@ def walk(ctx):
             return "Choose photo unavailable"
         if not _open_photo_picker(ctx):
             return "photo picker did not stay open"
+        ctx.capture("journeys", "w5b-photo-picker", ["Tools", "Form photo", "Pick"])
         if not _pick_photo(ctx):
+            ctx.capture("journeys", "w5b-photo-stuck", ["Tools", "Form photo", "Pick", "open"])
             return "no seeded photo could be picked"
         if not ctx.tap(rid="formReadyApply", timeout=15):
             return "Make photo unavailable"
