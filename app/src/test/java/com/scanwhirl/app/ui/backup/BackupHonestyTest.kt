@@ -176,6 +176,15 @@ class BackupHonestyTest {
                 val bytes = sink.toByteArray()
                 return if (index < bytes.size) bytes[index++].toInt() and 0xFF else -1
             }
+
+            override fun read(b: ByteArray, off: Int, len: Int): Int {
+                val bytes = sink.toByteArray()
+                if (index >= bytes.size || len <= 0) return -1
+                val count = minOf(len, bytes.size - index)
+                System.arraycopy(bytes, index, b, off, count)
+                index += count
+                return count
+            }
         })
         shadowOf(app.contentResolver).registerOutputStream(uri, sink)
         assertEquals("nothing is recorded before the save", 0L, lastBackupPref())
