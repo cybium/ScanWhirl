@@ -29,6 +29,15 @@ internal fun saveRecoveryFileForTest(
     val uri = Uri.parse("content://com.scanwhirl.app.test/recovery-confirm.txt")
     val output = ByteArrayOutputStream()
     shadowOf(activity.contentResolver).registerOutputStream(uri, output)
+    // W7b-7: the screen reads the chosen file back before enabling Finish; the fake provider
+    // must therefore serve exactly the bytes it accepted.
+    shadowOf(activity.contentResolver).registerInputStream(uri, object : java.io.InputStream() {
+        private var index = 0
+        override fun read(): Int {
+            val bytes = output.toByteArray()
+            return if (index < bytes.size) bytes[index++].toInt() and 0xFF else -1
+        }
+    })
     val main = shadowOf(Looper.getMainLooper())
     recovery.findViewById<View>(R.id.vaultRecoveryCopy).performClick()
     main.idle()
