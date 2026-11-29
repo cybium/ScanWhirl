@@ -12,6 +12,7 @@ import androidx.test.core.app.ApplicationProvider
 import com.scanwhirl.app.R
 import com.scanwhirl.app.store.DocFixtures
 import com.scanwhirl.app.store.ScanRepository
+import com.scanwhirl.app.ui.kit.SwStyle
 import com.scanwhirl.app.util.ProGate
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -107,8 +108,13 @@ class ToolSetupRangeFieldOverlapTest {
         assertNotNull("the range field exists", field)
         assertNotNull("Continue is pinned", run)
 
-        scroll.scrollTo(0, Int.MAX_VALUE)
-        val fieldRect = boundsIn(root, field!!).apply { offset(0, -scroll.scrollY) }
+        // The field is no longer the last content: its live preview and the pinned-bar
+        // clearance follow it, so scrolling to the very end would legitimately take the field
+        // above the viewport. Bring the field itself into view (what a person does) and then
+        // prove it clears Continue with the keyboard closed and open.
+        val fieldTop = boundsIn(root, field!!).top
+        scroll.scrollTo(0, (fieldTop - SwStyle.dp(activity, 8f)).coerceAtLeast(0))
+        val fieldRect = boundsIn(root, field).apply { offset(0, -scroll.scrollY) }
         val runRect = boundsIn(root, run!!)
         val barRect = boundsIn(root, bar!!)
         assertFalse(

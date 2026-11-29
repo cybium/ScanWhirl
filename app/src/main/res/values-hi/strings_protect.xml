@@ -52,6 +52,8 @@
     <!-- L3: the Tools/Home Protect and Unlock tiles' document chooser. -->
     <string name="lock_from_pdf">PDF फ़ाइल से</string>
     <string name="lock_no_documents">कोई बिना पासवर्ड वाली PDF नहीं है। पहले स्कैन करें या फ़ोन में लाएँ।</string>
+    <!-- review -->
+    <string name="lock_no_locked_body">फ़ोन से पासवर्ड वाली PDF चुनें।</string>
     <string name="lock_choose_document">दस्तावेज़ चुनें</string>
 
     <!-- L3 + L2: remembered PDF passwords in the तिजोरी. -->

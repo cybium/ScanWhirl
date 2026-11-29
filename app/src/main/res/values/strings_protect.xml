@@ -52,6 +52,8 @@
     <!-- L3: the Tools/Home Protect and Unlock tiles' document chooser. -->
     <string name="lock_from_pdf">From a PDF file</string>
     <string name="lock_no_documents">No unprotected PDFs. Scan or import one first.</string>
+    <!-- S2 Unlock empty state: a scan cannot create a password-protected source. -->
+    <string name="lock_no_locked_body">Choose a password-protected PDF from your phone.</string>
     <string name="lock_choose_document">Choose a document</string>
 
     <!-- L3 + L2: remembered PDF passwords in the Vault. Short, plain lines. -->

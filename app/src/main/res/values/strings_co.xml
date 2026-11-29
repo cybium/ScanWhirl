@@ -5,5 +5,7 @@
     <string name="co_name_hint">Document name</string>
     <string name="co_name_extension">.pdf</string>
     <string name="co_new_copy_receipt">New copy saved. Original kept.</string>
+    <!-- S2 merge receipt: shown BEFORE a copy exists, so it is prospective, never a receipt. -->
+    <string name="co_new_copy_prospective">Saves a new copy. Your original stays as it is.</string>
     <string name="co_name_required">Enter a name</string>
 </resources>

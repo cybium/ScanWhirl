@@ -66,6 +66,7 @@ class DocumentPicker private constructor(
     private val dialog: BottomSheetDialog,
     private val docs: List<ScanDocument>,
     @StringRes private val noEligibleTitle: Int?,
+    @StringRes private val noEligibleBody: Int?,
     private val onPick: (ScanDocument) -> Unit,
     private val onDismiss: (() -> Unit)?
 ) {
@@ -367,7 +368,9 @@ class DocumentPicker private constructor(
             )
             emptyBody.text = when {
                 noMatch -> view.context.getString(R.string.w6_picker_no_match_body)
-                noEligible -> view.context.getString(R.string.kt1_no_eligible_body)
+                noEligible -> view.context.getString(
+                    noEligibleBody ?: R.string.kt1_no_eligible_body
+                )
                 emptyLibrary -> view.context.getString(R.string.w6_picker_empty_body)
                 else -> null
             }
@@ -765,6 +768,7 @@ class DocumentPicker private constructor(
          * @param onEmptyImport what the empty state's Import action does; null hides it.
          * @param noEligibleTitle title for a nonempty library with no eligible documents.
          * Pass it only when the library is not empty and [docs] is the empty filtered list.
+         * @param noEligibleBody the host's own truthful line for that no-eligible state.
          * @param onPick runs after the sheet closes, with the exact [ScanDocument] tapped.
          * @param onDismiss runs only when the sheet closes without a pick (Back, Close, outside).
          */
@@ -776,11 +780,14 @@ class DocumentPicker private constructor(
             onEmptyScan: (() -> Unit)? = null,
             onEmptyImport: (() -> Unit)? = null,
             @StringRes noEligibleTitle: Int? = null,
+            @StringRes noEligibleBody: Int? = null,
             onPick: (ScanDocument) -> Unit,
             onDismiss: (() -> Unit)? = null
         ): DocumentPicker {
             val dialog = BottomSheetDialog(activity)
-            val picker = DocumentPicker(activity, dialog, docs, noEligibleTitle, onPick, onDismiss)
+            val picker = DocumentPicker(
+                activity, dialog, docs, noEligibleTitle, noEligibleBody, onPick, onDismiss
+            )
             picker.view.findViewById<TextView>(R.id.docPickerTitle)?.text = title
             picker.hasScanAction = onEmptyScan != null
             picker.hasImportAction = onEmptyImport != null
