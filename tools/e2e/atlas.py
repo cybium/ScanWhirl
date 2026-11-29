@@ -485,6 +485,29 @@ def iter_parents(node, parents):
         seen += 1
 
 
+def page_art_present(record):
+    """True only when the central page region carries real art, not blank cards."""
+    try:
+        width, height, rows, channels = _png_pixels(OUT / record["png"])
+        x0, x1 = int(width * 0.12), int(width * 0.88)
+        y0, y1 = int(height * 0.12), int(height * 0.88)
+        step_x = max(1, (x1 - x0) // 120)
+        step_y = max(1, (y1 - y0) // 120)
+        colours = set()
+        low, high = 255, 0
+        for y in range(y0, y1, step_y):
+            row = rows[y]
+            for x in range(x0, x1, step_x):
+                base = x * channels
+                r, g, b = row[base], row[base + 1], row[base + 2]
+                colours.add((r >> 4, g >> 4, b >> 4))
+                value = (r + g + b) // 3
+                low, high = min(low, value), max(high, value)
+        return len(colours) >= 12 and (high - low) >= 20
+    except Exception:  # noqa: BLE001 - a missing/broken frame is not art
+        return False
+
+
 def png_stats(path):
     """Mean brightness and sampled unique colours (secure/blank screenshot hint)."""
     try:
@@ -1745,6 +1768,8 @@ def step(area, slug, path, action, required=True):
         return None
     try:
         result = action()
+        if result is False:
+            raise AssertionError("action returned False")
         print("step ok: %s %s" % (slug, result or ""), flush=True)
         return result
     except Exception as exc:  # noqa: BLE001 - one bad screen must not stop the walk
@@ -1960,6 +1985,15 @@ def walk_library():
     step("library", "selection", ["Library"], selection)
 
 
+def library_top():
+    """Scroll the Library to its first row; at 200 % font the header scrolls away."""
+    for _ in range(4):
+        if wait_for({"rid": "swHomeSearch"}, timeout=1.5) is not None:
+            return True
+        scroll_page(up=True)
+    return wait_for({"rid": "swHomeSearch"}, timeout=2) is not None
+
+
 def walk_tabs():
     for name, rid, anchor in (
         ("tools", "swNavTools", "swToolsSearch"),
@@ -1970,6 +2004,8 @@ def walk_tabs():
         def action(rid=rid, anchor=anchor, name=name):
             if not tap({"rid": rid}, timeout=8):
                 return "tab %s missing" % name
+            if name == "library":
+                library_top()
             wait_for({"rid": anchor}, timeout=12)
             capture("shell", "tab-" + name, ["Library", "Tab: " + name.title()],
                     state="core-tab-" + name)
@@ -2359,7 +2395,9 @@ def walk_viewer():
     def open():
         if not open_viewer():
             return "no imported document available"
-        capture("viewer", "main", ["Library", FIXTURE, "Viewer"], state="viewer-main")
+        record = capture("viewer", "main", ["Library", FIXTURE, "Viewer"], state="viewer-main")
+        if not page_art_present(record):
+            raise AssertionError("viewer page region is blank (no page art)")
         return "viewer opened"
 
     step("viewer", "main", ["Library"], open)
@@ -2772,7 +2810,10 @@ def walk_journeys(plugins):
             print("journey %s does not run on the %s leg" % (name, LEG), flush=True)
             continue
         if (time.monotonic() - STARTED) / 60 > MAX_MINUTES:
-            print("atlas deadline reached, skipping journey %s" % name, flush=True)
+            detail = "atlas deadline reached before journey %s" % name
+            ERRORS.append({"slug": "journey-" + name, "error": detail,
+                           "required": True, "trace": ""})
+            print("journey FAILED: %s %s" % (name, detail), flush=True)
             continue
         try:
             module.walk(JourneyContext(name))
@@ -3150,7 +3191,10 @@ def main():
         def final_launch():
             if not launch():
                 raise RuntimeError("relaunch for the final state failed")
-            return "launched"
+            tap({"rid": "swNavLibrary"}, timeout=5)
+            if not library_top():
+                raise RuntimeError("final Library home did not reach the top")
+            return "library home at top"
 
         step("shell", "final-launch", [], final_launch)
         capture("shell", "final", ["Library"], "Final state after the walk",
