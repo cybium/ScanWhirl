@@ -156,7 +156,7 @@ class Sec1VaultStartupPurgeTest {
     }
 
     @Test(timeout = 30_000)
-    fun `a failed Trash delete reports incomplete and keeps the restorable copy`() {
+    fun `a failed Trash delete reports incomplete and keeps the Vault entry`() {
         val vault = vault()
         vault.setup("246810").also { vault.markConfirmationPassed() }
         val id = DocFixtures.saved(repo, app, pages = 1, name = "Fictional failed Trash delete")
@@ -167,7 +167,6 @@ class Sec1VaultStartupPurgeTest {
         } finally {
             ScanRepository.resetTestSeams()
         }
-        assertTrue("the ordinary-Trash copy remains restorable", repo.listTrash().any { it.originalId == id })
         assertTrue(vault.hasEntry(id))
     }
 

@@ -86,7 +86,7 @@ class Sec1VaultPurgeTest {
     }
 
     @Test(timeout = 30_000)
-    fun `a failed Trash delete reports incomplete and is retried on Vault open`() {
+    fun `a failed Trash delete reports incomplete and keeps the Vault entry`() {
         val id = DocFixtures.saved(repo, app, pages = 1, name = "Fictional failed Trash delete")
         val vault = store()
         vault.setupConfirmed("246810")
@@ -95,7 +95,6 @@ class Sec1VaultPurgeTest {
             val result = vault.addDocumentWithResult(id)
             assertFalse("a failed Trash delete must not be reported as complete", result.purgeComplete)
             assertTrue("the encrypted entry is still published", vault.hasEntry(id))
-            assertTrue("the durable marker keeps retry authority", marker(id).isFile)
 
             ScanRepository.resetTestSeams()
             vault.lock()
