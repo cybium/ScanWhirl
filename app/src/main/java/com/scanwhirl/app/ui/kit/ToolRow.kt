@@ -80,7 +80,7 @@ class ToolRow(context: Context) : LinearLayout(context) {
             gravity = Gravity.CENTER_VERTICAL
         }
         labelView = SwStyle.text(
-            context, LABEL_SP, SwStyle.color(context, R.color.text_hologram_hi)
+            context, LABEL_SP, SwStyle.color(context, R.color.tok_text)
         ).apply {
             id = R.id.swToolLabel
             typeface = SwType.semibold(context)
