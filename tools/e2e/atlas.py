@@ -12,6 +12,9 @@ Outputs in OUT (default artifacts/<leg>):
   index.html          thumbnail grid grouped by area, with the flags under each
 """
 import html
+import hashlib
+import base64
+import importlib.util
 import json
 import os
 import re
@@ -20,12 +23,27 @@ import subprocess
 import sys
 import time
 import traceback
+import urllib.request
 import zlib
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
 from make_pdf import build
 from uitool import dump_xml, _png_pixels
+
+import uitool
+
+# Every adb call (harness and uiautomator dumps) is counted for the leg report.
+_UITOOL_ADB = uitool.adb
+
+
+def _counted_uitool_adb(*args, **kwargs):
+    global ADB_CALLS
+    ADB_CALLS += 1
+    return _UITOOL_ADB(*args, **kwargs)
+
+
+uitool.adb = _counted_uitool_adb
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent.parent
@@ -42,6 +60,142 @@ FIXTURE_PDF = FIXTURE + ".pdf"
 MIN_TARGET_DP = 48.0
 INSTRUCTION_WORD_LIMIT = 25
 MAX_MINUTES = float(os.environ.get("ATLAS_MAX_MINUTES", "34"))
+# Targeted correction-round mode: ATLAS_JOURNEYS=j5[,j34] runs the core smoke
+# (launch, library, the shell tabs) plus only those journey plugins. A targeted
+# run is NOT merge evidence; the full atlas stays mandatory for merge/release.
+JOURNEY_FILTER = tuple(
+    name.strip() for name in os.environ.get("ATLAS_JOURNEYS", "").split(",")
+    if name.strip())
+MODE = "targeted" if JOURNEY_FILTER else "full"
+# CircleCI's slower machine executor runs the core scope (all required states and
+# journeys) and skips the exploratory Me/Settings/Photos tail; GitHub runs the
+# full scope. The report states the scope and the merge evidence is the GitHub
+# full atlas plus this CI gate.
+SCOPE = os.environ.get("ATLAS_SCOPE", "full")
+# A leg that claims a 320 dp phone must prove it: the dp width read from
+# `wm size`/`wm density` has to match this (±1 dp) or the leg fails.
+EXPECT_DP_WIDTH = float(os.environ.get("EXPECT_DP_WIDTH") or 0)
+# Hierarchy reuse: one dump serves every read until an input or a short TTL.
+XML_CACHE_SECONDS = 0.4
+_XML = {"raw": None, "root": None, "at": 0.0}
+ADB_CALLS = 0
+SCREENCAP_ATTEMPTS = 3
+SECURE_LABEL = "secure (by design)"
+# These activities call SecureView.apply() unconditionally, so their windows are
+# FLAG_SECURE even when `dumpsys window windows` does not spell the flag out
+# (notably on the API 24 image). They are evidence, never a reason to bypass it.
+SECURE_ACTIVITIES = ("VaultActivity", "BackupActivity")
+DEEP_TOOLS = ("form_ready", "compress", "sign", "redact", "organize_pages")
+# English search aliases live in ToolRegistry.keywords, so the same query finds
+# the same tile in the English and Hindi legs (resource ids are locale-free).
+# Every tile has one: a title is translated in values-hi, so falling back to the
+# English title only works while the title happens to be in the English keywords
+# ("Add pages" and "PDF to JPG" silently found nothing in the Hindi leg).
+TOOL_ALIASES = {
+    "scan": "camera",
+    "id_card": "aadhaar",
+    "import_pdf": "import",
+    "passport": "passport crop",
+    "qr_code": "wifi",
+    "merge": "merge",
+    "split": "split",
+    "extract": "extract",
+    "organize_pages": "organize pages reorder",
+    "insert_pages": "insert",
+    "folders": "folders",
+    "batch_tools": "batch tools",
+    "compress": "compress smaller",
+    "resize": "resize",
+    "form_ready": "form ready",
+    "pdf_to_images": "pdf to images",
+    "long_image": "long image",
+    "to_word": "to word",
+    "to_powerpoint": "to powerpoint",
+    "to_excel": "to excel",
+    "zip": "zip export",
+    "searchable_pdf": "searchable pdf",
+    "pdfa": "pdfa",
+    "sign": "sign signature ink",
+    "add_text": "add text type",
+    "draw": "freehand",
+    "highlight": "highlight marker",
+    "watermark": "watermark diagonal",
+    "page_numbers": "page numbers footer",
+    "stamp": "stamp paid",
+    "redact": "confidential",
+    "protect": "protect pdf password",
+    "unlock": "unlock pdf password",
+    "vault": "vault private",
+    "remove_metadata": "clear metadata",
+    "read_text": "ocr extract text",
+    "link_index": "link index contents",
+}
+
+# Positive tool-opened gate (ATLAS2 review §2): a tile only counts as reached when
+# the top activity/root is that tool's own screen. This map is hand-written per
+# tool so a renamed or new tile cannot pass silently; a test proves it covers
+# every id in TOOLS.
+#   activities    our activities that are this tool's first screen
+#   roots         resource-id anchors for an in-app sheet / tab over the shell
+#   picker        the app's own document-picker sheet is the tool's first step
+#   system_picker a system document / photo picker is the tool's first step
+#   system        an external package whose own UI is the tool's screen
+# "scan" is the ML Kit document scanner: its UI is delivered by Play services, so
+# a GMS module-download/error page is a failed capture, never the Scan screen.
+TOOL_SCREENS = {
+    # The GMS scanner UI is the Scan screen; where Play services cannot deliver
+    # its module, the app's own "Scanner not available" sheet is the honest
+    # fallback screen (recorded as a fallback, never as the camera).
+    "scan": {"system": ("com.google.android.gms",),
+             "system_activity_hints": ("documentscanner", "documentscan",
+                                       "docscan", "mlkit", "scanner"),
+             "activities": ("ScanReviewActivity",), "fallback_sheet": True},
+    "id_card": {"activities": ("IdCardActivity",)},
+    "import_pdf": {"system_picker": True},
+    "passport": {"activities": ("PassportActivity",), "system_picker": True},
+    "qr_code": {"activities": ("QrActivity",)},
+    "merge": {"activities": ("ToolSetupActivity",)},
+    "split": {"activities": ("ToolSetupActivity",)},
+    "extract": {"activities": ("ToolSetupActivity",)},
+    "organize_pages": {"activities": ("DocumentViewerActivity",), "picker": True},
+    "insert_pages": {"activities": ("DocumentViewerActivity",), "picker": True},
+    "folders": {"roots": ("swFolderSheet",)},
+    "batch_tools": {"activities": ("BatchActivity",)},
+    "compress": {"activities": ("ToolSetupActivity",)},
+    "resize": {"system_picker": True},
+    "form_ready": {"activities": ("FormReadyActivity",)},
+    "pdf_to_images": {"activities": ("ToolSetupActivity",)},
+    "long_image": {"activities": ("ToolSetupActivity",)},
+    "to_word": {"activities": ("ToolSetupActivity",)},
+    "to_powerpoint": {"activities": ("ToolSetupActivity",)},
+    "to_excel": {"activities": ("ToolSetupActivity",)},
+    "zip": {"activities": ("ToolSetupActivity",)},
+    "searchable_pdf": {"picker": True},
+    "pdfa": {"picker": True},
+    "sign": {"activities": ("StampEditorActivity",), "picker": True},
+    "add_text": {"activities": ("StampEditorActivity",), "picker": True},
+    "draw": {"activities": ("StampEditorActivity",), "picker": True},
+    "highlight": {"activities": ("StampEditorActivity",), "picker": True},
+    "watermark": {"activities": ("StampEditorActivity",), "picker": True},
+    "page_numbers": {"activities": ("StampEditorActivity",), "picker": True},
+    "stamp": {"activities": ("StampEditorActivity",), "picker": True},
+    "redact": {"activities": ("StampEditorActivity",), "picker": True},
+    "protect": {"activities": ("LockToolsActivity",)},
+    "unlock": {"activities": ("LockToolsActivity",)},
+    "vault": {"activities": ("VaultActivity",)},
+    "remove_metadata": {"activities": ("ToolSetupActivity",)},
+    "read_text": {"picker": True},
+    "link_index": {"activities": ("LinkIndexActivity",)},
+}
+# The app's own document chooser: DocumentPicker (docPickerSheetRoot) and the
+# older searchable sheet (swDocPickerList). Both are in-app, never system screens.
+PICKER_ROOTS = ("docPickerSheetRoot", "docPickerName", "swDocPickerList")
+SYSTEM_PICKER_PACKAGES = frozenset({
+    "com.google.android.documentsui", "com.android.documentsui",
+    "com.google.android.providers.media.module",
+    "com.android.providers.media.module",
+    "com.android.providers.downloads.ui",
+})
 
 BOUNDS_RE = re.compile(r"\[(-?\d+),(-?\d+)\]\[(-?\d+),(-?\d+)\]")
 PRIMARY_RE = re.compile(
@@ -75,6 +229,11 @@ TOOLS = [
 
 SCREENS = []
 ERRORS = []
+CAPTURE_FAILURES = []
+REQUIRED_STATES = {}
+OPTIONAL_STATES = {}
+STATE_RESULTS = {}
+MUST_DIFFER = set()  # frozenset({name_a, name_b}) that must not have equal hashes
 COVERAGE = {"tools_total": len(TOOLS), "tools_visited": [], "tools_failed": []}
 N = 0
 DIALOGS = 0
@@ -82,10 +241,16 @@ CURRENT_STEP = "startup"
 LAST_SCREEN = None
 ANRS = []
 CRASHES = []
+HINDI_NODES = 0
+HINDI_RATIO = 0.0
+HINDI_MIN_CHARS = 20  # the always-visible "A/अ" chip is one character, not a Hindi UI
+HINDI_MIN_RATIO = 0.25  # Devanagari share of letters in real labels (English UI is 0)
 DENSITY = 1.0
 WIDTH = 1080
 HEIGHT = 2400
 STARTED = time.monotonic()
+STARTED_WALL = time.time()
+PUSH_AT_RAW = os.environ.get("ATLAS_PUSH_AT", "").strip()
 
 
 # ---------------------------------------------------------------- pure helpers
@@ -330,7 +495,430 @@ def png_stats(path):
         return {"mean": round(total / max(1, count), 1),
                 "unique": len(colours), "size": "%dx%d" % (width, height)}
     except Exception as exc:  # noqa: BLE001 - a broken PNG must not stop the walk
-        return {"mean": 255.0, "unique": 999, "error": str(exc)}
+        # Never return a friendly mean here: a corrupt capture is a failure, not
+        # a false green. classify_capture() turns this into a leg-report finding.
+        return {"mean": None, "unique": 0, "error": str(exc)}
+
+
+def secure_activity(window):
+    """Activity name known to set FLAG_SECURE unconditionally, or None."""
+    text = window or ""
+    for name in SECURE_ACTIVITIES:
+        if re.search(r"\b" + re.escape(name) + r"\b", text):
+            return name
+    return None
+
+
+def is_blank_capture(stats):
+    """All-black (or undecodable) frame, i.e. no visual evidence was captured."""
+    if not stats or stats.get("error"):
+        return True
+    mean, unique = stats.get("mean"), stats.get("unique", 0)
+    return mean is not None and mean <= 8 and unique <= 12
+
+
+def classify_capture(payload, stats, secure, attempts=1):
+    """Decide if a capture is OK, secure-by-design, or a leg-report failure.
+
+    Pure so the offline gate can prove that a secure window is never a defect and
+    that a 0-byte / all-black non-secure frame always fails the leg's report.
+    """
+    if secure:
+        return {"status": "secure-by-design", "label": SECURE_LABEL,
+                "failure": None, "secure": True}
+    if not payload or not payload.startswith(b"\x89PNG\r\n\x1a\n"):
+        return {"status": "capture-failed", "label": "capture failed (empty)",
+                "failure": {"kind": "empty", "attempts": attempts,
+                            "detail": "screencap produced no PNG after %d attempt(s)" % attempts},
+                "secure": False}
+    if is_blank_capture(stats):
+        return {"status": "capture-failed", "label": "capture failed (all black)",
+                "failure": {"kind": "black", "attempts": attempts,
+                            "detail": "non-secure capture is all black or undecodable"},
+                "secure": False}
+    return {"status": "ok", "label": "ok", "failure": None, "secure": False}
+
+
+def tool_search_focused(root):
+    """W5e self-check: a tool capture still sitting in the focused search box."""
+    if root is None:
+        return False
+    return any(rid_name(node) == "swToolsSearch" and node.get("focused") == "true"
+               for node in root.iter("node"))
+
+
+def top_screen(window):
+    """(package, simple activity name) from a `dumpsys activity` line, or ("", "")."""
+    match = re.search(r"([A-Za-z][A-Za-z0-9_.]*)/([A-Za-z0-9_.$]+)", window or "")
+    if not match:
+        return "", ""
+    return match.group(1), match.group(2).rsplit(".", 1)[-1]
+
+
+def _tool_failure(kind, detail):
+    return {"screen": None,
+            "failure": {"kind": kind, "attempts": 1, "detail": detail}}
+
+
+def tool_screen_verdict(tool_id, window, root):
+    """Positive tool gate: is the top screen this tool's own first screen?
+
+    Pure (no adb) so the offline gate can prove that a GMS error page, another
+    tool's activity (QrActivity for add_text), or the Tools search results are
+    failed captures, while a real activity/picker for the right tool counts.
+    """
+    contract = TOOL_SCREENS.get(tool_id)
+    if contract is None:
+        return _tool_failure("unknown-tool-contract",
+                             "no expected screen is declared for %s" % tool_id)
+    package, activity = top_screen(window)
+    rids = {rid_name(node) for node in root.iter("node")} if root is not None else set()
+    text = " ".join(node.get("text") or "" for node in root.iter("node")) \
+        if root is not None else ""
+    # Positive matches first: an in-app picker sheet can sit over the Tools hub,
+    # so the search field may still be focused while the tool HAS opened.
+    if package == PKG:
+        if activity in contract.get("activities", ()):
+            return {"screen": "own screen", "failure": None}
+        if contract.get("roots") and rids.intersection(contract["roots"]):
+            return {"screen": "own screen", "failure": None}
+        if contract.get("picker") and rids.intersection(PICKER_ROOTS):
+            return {"screen": "picker", "failure": None}
+        if (contract.get("fallback_sheet") and {"swSheetRoot", "swSheetPrimary"}
+                <= rids):
+            return {"screen": "fallback sheet", "failure": None}
+    if contract.get("system_picker") and package in SYSTEM_PICKER_PACKAGES:
+        return {"screen": "system picker", "failure": None}
+    if package and package in contract.get("system", ()):
+        if "moduledownload" in activity.lower() or "something went wrong" in text.lower():
+            return _tool_failure(
+                "gms-module",
+                "Play services module download failed (%s); the tool screen never opened"
+                % (activity or package))
+        hints = contract.get("system_activity_hints")
+        if hints and not any(hint in activity.lower() for hint in hints):
+            return _tool_failure(
+                "system-screen",
+                "GMS screen %s is not the known document scanner" % (activity or package))
+        return {"screen": "system screen", "failure": None}
+    # Only now the negatives: search results, another activity, a system page.
+    if tool_search_focused(root):
+        return _tool_failure("tool-search-focused",
+                             "tool capture still shows the focused Tools search field")
+    if package == PKG:
+        if "swToolsSearch" in rids or "swToolLabel" in rids:
+            return _tool_failure("tool-search-screen",
+                                 "still on the Tools search results, not the tool")
+        if activity:
+            return _tool_failure("wrong-activity",
+                                 "top activity %s is not this tool's screen" % activity)
+    if package and package != PKG:
+        return _tool_failure("system-screen",
+                             "top package %s is not this tool's screen" % package)
+    return _tool_failure("tool-not-opened", "the tool screen did not open")
+
+
+def capture_succeeded(record):
+    """Only a real capture (own screen or secure by design) counts as reached."""
+    return (record is not None
+            and record.get("capture_status") in ("ok", "secure-by-design"))
+
+
+def normalize_query(text):
+    return " ".join((text or "").split()).casefold()
+
+
+def search_query_matches(root, alias):
+    """The search field must hold exactly the alias before a result is tapped."""
+    node = find(root, rid="swToolsSearch") if root is not None else None
+    return (node is not None
+            and normalize_query(node.get("text")) == normalize_query(alias))
+
+
+def focused_text(root):
+    """Text/description of the focused node and its children (API 24 TAB focus)."""
+    if root is None:
+        return ""
+    for node in root.iter("node"):
+        if node.get("focused") != "true":
+            continue
+        parts = [node.get("text") or "", node.get("content-desc") or ""]
+        for child in node.iter("node"):
+            parts.append(child.get("text") or "")
+            parts.append(child.get("content-desc") or "")
+        return " ".join(part for part in parts if part)
+    return ""
+
+
+def focused_matches(root, name):
+    """True only when the focused row is exactly the file we mean to open."""
+    return name in focused_text(root)
+
+
+# ------------------------------------------------------- required-state manifest
+# A leg only passes when every declared required state was reached and captured.
+# The core shell/tools walk declares its own states here; journey plugins declare
+# theirs in journeys/<name>.py (REQUIRED/OPTIONAL), registered on discovery.
+def sha256_file(path):
+    digest = hashlib.sha256()
+    with open(path, "rb") as handle:
+        for chunk in iter(lambda: handle.read(65536), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def iso_utc(timestamp):
+    return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(timestamp))
+
+
+def parse_timestamp(text):
+    """Epoch seconds for an ISO-8601 'Z' timestamp, else None."""
+    if not text:
+        return None
+    try:
+        from datetime import datetime
+        return datetime.fromisoformat(str(text).replace("Z", "+00:00")).timestamp()
+    except ValueError:
+        return None
+
+
+def declare_state(name, optional=False, legs=None, modes=("full",), activity=None,
+                  root=None, text=None, package=None, tool=None,
+                  system_picker=False, fallback_sheet=False, hindi=False,
+                  system_activity_hints=None):
+    """Register one expected screen/state. Returns the declaration."""
+    entry = {"name": name, "legs": tuple(legs) if legs else None,
+             "modes": tuple(modes), "activity": activity, "root": root,
+             "text": text, "package": package, "tool": tool,
+             "system_picker": system_picker, "fallback_sheet": fallback_sheet,
+             "hindi": hindi,
+             "system_activity_hints": tuple(system_activity_hints or ())}
+    (OPTIONAL_STATES if optional else REQUIRED_STATES)[name] = entry
+    return entry
+
+
+def state_decl_applies(decl, leg, mode):
+    if decl.get("legs") and leg not in decl["legs"]:
+        return False
+    return mode in decl.get("modes", ("full",))
+
+
+def state_matches(decl, window, root):
+    """(ok, detail, gate verdict) for one declared expected screen."""
+    if decl.get("tool"):
+        verdict = tool_screen_verdict(decl["tool"], window, root)
+        if verdict["failure"] is not None:
+            return False, verdict["failure"]["detail"], verdict
+    if decl.get("hindi"):
+        if not hindi_active(root):
+            return (False, "UI is not Hindi (%d Devanagari chars, ratio %.2f)"
+                    % (hindi_node_count(root), hindi_ratio(root)), None)
+    package, activity = top_screen(window)
+    rids = {rid_name(node) for node in root.iter("node")} if root is not None else set()
+    text = " ".join(node.get("text") or "" for node in root.iter("node")) \
+        if root is not None else ""
+    if decl.get("package") and package != decl["package"]:
+        return False, "package is %r, expected %r" % (package, decl["package"]), None
+    if decl.get("activity") and activity != decl["activity"]:
+        return False, "top activity is %r, expected %r" % (activity, decl["activity"]), None
+    if decl.get("root") and decl["root"] not in rids:
+        return False, "anchor %r is not on screen" % decl["root"], None
+    if decl.get("text") and not re.search(decl["text"], text, re.I):
+        return False, "text %r is not on screen" % decl["text"], None
+    if decl.get("system_picker") and package not in SYSTEM_PICKER_PACKAGES:
+        return False, "system picker not on top (%r)" % package, None
+    if decl.get("fallback_sheet") and not {"swSheetRoot", "swSheetPrimary"} <= rids:
+        return False, "app fallback sheet not on top", None
+    return True, "", None
+
+
+def record_state(name, captured, detail="", window="", root=None, png=None,
+                 sha256=None, xml=None):
+    """Store one required/optional state result with its evidence and file hash."""
+    if name not in REQUIRED_STATES and name not in OPTIONAL_STATES:
+        raise KeyError("state %r was not declared" % name)
+    rids = {rid_name(node) for node in root.iter("node")} if root is not None else set()
+    package, activity = top_screen(window)
+    decl = REQUIRED_STATES.get(name) or OPTIONAL_STATES.get(name) or {}
+    entry = {
+        "name": name, "status": "captured" if captured else "failed",
+        "detail": detail, "window": window, "package": package, "activity": activity,
+        "anchors_found": [decl["root"]] if decl.get("root") in rids else [],
+        "png": png.name if png is not None else "",
+        "sha256": sha256 or (sha256_file(png) if png is not None else ""),
+        "xml": xml.name if xml is not None else "",
+        "xml_sha256": sha256_file(xml) if xml is not None else "",
+        "at": time.time(),
+    }
+    STATE_RESULTS[name] = entry
+    print("state %-22s %-8s %s" % (name, entry["status"], detail or entry["window"]),
+          flush=True)
+    return entry
+
+
+def checked_out_commit():
+    """The commit actually checked out (matters for workflow_dispatch inputs.ref)."""
+    try:
+        result = subprocess.run(["git", "-C", str(ROOT), "rev-parse", "HEAD"],
+                                stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                                timeout=15)
+        sha = result.stdout.decode("utf-8", "replace").strip()
+        return sha if re.fullmatch(r"[0-9a-f]{40}", sha) else ""
+    except Exception:  # noqa: BLE001 - fall back to the event SHA
+        return ""
+
+
+def build_provenance():
+    """Exact commit, APK, harness files and the leg's look for this report."""
+    files = {}
+    atlas_path = Path(__file__).resolve()
+    files["tools/e2e/atlas.py"] = sha256_file(atlas_path)
+    for path in sorted((HERE / "journeys").glob("*.py")):
+        files["tools/e2e/journeys/" + path.name] = sha256_file(path)
+    for rel in ("tools/e2e/atlas.sh", "tools/e2e/uitool.py",
+                "tools/e2e/make_pdf.py", "tools/e2e/test_atlas.py",
+                ".github/workflows/atlas.yml", ".circleci/config.yml"):
+        path = ROOT / rel
+        if path.exists():
+            files[rel] = sha256_file(path)
+    apk = os.environ.get("APK", "")
+    apk_sha = ""
+    if apk and Path(apk).exists():
+        apk_sha = sha256_file(apk)
+    return {"commit": checked_out_commit() or os.environ.get("GITHUB_SHA", ""),
+            "event_sha": os.environ.get("GITHUB_SHA", ""),
+            "apk_sha256": apk_sha, "files": files,
+            "leg_setup": os.environ.get("LEG_SETUP", ""),
+            "leg_teardown": os.environ.get("LEG_TEARDOWN", ""),
+            "scope": SCOPE, "max_minutes": MAX_MINUTES,
+            "journeys": list(JOURNEY_FILTER)}
+
+
+def frame_audit(report):
+    """(must-differ failures, identical-frame INFO) for captured required states.
+
+    Identical images are only a failure inside a declared must_differ pair/group;
+    an unchanged screen captured for two unrelated reasons is INFO.
+    """
+    required = report.get("required") or {}
+    declared = required.get("declared", [])
+    results = {rec["name"]: rec for rec in required.get("results", [])}
+    names = [decl["name"] for decl in declared
+             if decl["name"] in results
+             and results[decl["name"]].get("status") == "captured"]
+    must = {frozenset(pair) for pair in required.get("must_differ", [])}
+    failures, infos = [], []
+    for index, first in enumerate(names):
+        for second in names[index + 1:]:
+            left, right = results[first], results[second]
+            if not left.get("sha256") or left["sha256"] != right.get("sha256"):
+                continue
+            if frozenset((first, second)) in must:
+                failures.append("must differ but identical: %s and %s share sha256"
+                                % (first, second))
+            elif len(infos) < 20:
+                infos.append("identical frame (undeclared, INFO): %s and %s"
+                             % (first, second))
+    return failures, infos
+
+
+def report_infos(report):
+    """INFO-only observations (do not fail the leg)."""
+    return frame_audit(report)[1]
+
+
+def report_failures(report, leg=None, mode=None, expected_commit=None,
+                    expected_dp_width=0.0, out_dir=None, check_files=True):
+    """Every reason this leg report is not a pass (pure; negative-testable)."""
+    reasons = []
+    leg = leg or report.get("leg")
+    mode = mode or (report.get("mode") or {}).get("name", "full")
+    declared = (report.get("required") or {}).get("declared", [])
+    results = {rec["name"]: rec for rec in
+               (report.get("required") or {}).get("results", [])}
+    for decl in declared:
+        if not state_decl_applies(decl, leg, mode):
+            continue
+        rec = results.get(decl["name"])
+        if rec is None:
+            reasons.append("missing required state: %s" % decl["name"])
+            continue
+        if rec.get("status") != "captured":
+            reasons.append("required state failed: %s (%s)"
+                           % (decl["name"], rec.get("detail", "")))
+        png = rec.get("png")
+        if png and out_dir is not None and check_files:
+            path = Path(out_dir) / png
+            if not path.exists():
+                reasons.append("stale capture: %s is missing" % png)
+            elif not rec.get("sha256"):
+                reasons.append("capture has no sha256: %s" % png)
+            elif sha256_file(path) != rec["sha256"]:
+                reasons.append("stale capture: %s hash changed" % png)
+        xml = rec.get("xml")
+        if xml and out_dir is not None and check_files:
+            xpath = Path(out_dir) / xml
+            if not xpath.exists():
+                reasons.append("stale xml: %s is missing" % xml)
+            elif rec.get("xml_sha256") and sha256_file(xpath) != rec["xml_sha256"]:
+                reasons.append("stale xml: %s hash changed" % xml)
+    for failure in (report.get("capture") or {}).get("failures", []):
+        reasons.append("capture failure: %s %s (%s)" % (
+            failure.get("kind"), failure.get("slug"), failure.get("detail")))
+    for error in report.get("navigation_errors", []):
+        if error.get("required"):
+            reasons.append("required navigation failure: %s (%s)"
+                           % (error.get("slug"), error.get("error")))
+        if error.get("timeout"):
+            reasons.append("timeout: %s" % error.get("slug"))
+    if leg == "hindi" and report.get("hindi_ratio", 0.0) < HINDI_MIN_RATIO:
+        reasons.append("wrong locale: Devanagari ratio %.2f is not Hindi"
+                       % report.get("hindi_ratio", 0.0))
+    if expected_dp_width and abs(report.get("dp_width", 0.0) - expected_dp_width) > 1.0:
+        reasons.append("wrong width: %.1f dp, expected %.0f ±1"
+                       % (report.get("dp_width", 0.0), expected_dp_width))
+    reasons.extend(frame_audit(report)[0])
+    provenance = report.get("provenance") or {}
+    commit = provenance.get("commit") or ""
+    if expected_commit and commit != expected_commit:
+        reasons.append("wrong commit: report %s, expected %s"
+                       % (commit or "missing", expected_commit))
+    if not re.fullmatch(r"[0-9a-f]{40}", commit):
+        reasons.append("provenance: commit is not a 40-hex SHA")
+    if not re.fullmatch(r"[0-9a-f]{64}", provenance.get("apk_sha256") or ""):
+        reasons.append("provenance: APK sha256 missing")
+    files = provenance.get("files") or {}
+    if not re.fullmatch(r"[0-9a-f]{64}", files.get("tools/e2e/atlas.py") or ""):
+        reasons.append("provenance: atlas.py sha256 missing")
+    for name, digest in files.items():
+        if not re.fullmatch(r"[0-9a-f]{64}", digest or ""):
+            reasons.append("provenance: %s sha256 invalid" % name)
+    return list(dict.fromkeys(reasons))
+
+
+def declare_core_states():
+    """The core shell/tools walk's required screens (always declared)."""
+    for name, anchor in (("tools", "swToolsSearch"), ("vault", "swVaultStatus"),
+                         ("me", "swMeList"), ("library", "swHomeSearch")):
+        declare_state("core-tab-" + name, activity="ShellActivityCyan", root=anchor,
+                      modes=("full", "targeted"))
+    declare_state("shell-final", activity="ShellActivityCyan", root="swHomeSearch",
+                  modes=("full", "targeted"))
+    declare_state("leg-width", modes=("full", "targeted"))
+    declare_state("fixture-imported", activity="DocumentViewerActivity",
+                  root="btnMore")
+    declare_state("viewer-main", root="btnMore")
+    declare_state("locale-hindi", legs=("hindi",), modes=("full", "targeted"),
+                  hindi=True)
+    for tool_id, _title in TOOLS:
+        declare_state("tool-" + tool_id, tool=tool_id)
+
+
+def display_dimensions(rotation):
+    """uiautomator reports portrait/landscape separately from `wm size`."""
+    if str(rotation) in ("1", "3") and WIDTH < HEIGHT:
+        return HEIGHT, WIDTH
+    return WIDTH, HEIGHT
 
 
 def write_fictional_png(path, width, height, accent):
@@ -359,6 +947,8 @@ def write_fictional_png(path, width, height, accent):
 
 # ------------------------------------------------------------------- adb layer
 def adb(*args, binary=False, timeout=45):
+    global ADB_CALLS
+    ADB_CALLS += 1
     command = ["adb"] + (["-s", SERIAL] if SERIAL else []) + [str(a) for a in args]
     result = subprocess.run(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                             timeout=timeout)
@@ -373,15 +963,37 @@ def adb_ok(*args, timeout=30):
         return False
 
 
+def parse_wm_size(text):
+    """Logical (width, height) from `wm size`; an Override beats the Physical line."""
+    override = re.search(r"Override size:\s*(\d+)x(\d+)", text or "")
+    if override:
+        return int(override.group(1)), int(override.group(2))
+    physical = re.search(r"(?:Physical size:\s*)?(\d+)x(\d+)", text or "")
+    return (int(physical.group(1)), int(physical.group(2))) if physical else None
+
+
+def parse_wm_density(text):
+    """Overridden dpi from `wm density`, else the physical dpi, else None."""
+    override = re.search(r"Override density:\s*(\d+)", text or "")
+    if override:
+        return int(override.group(1))
+    physical = re.search(r"(?:Physical density:\s*)?(\d+)", text or "")
+    return int(physical.group(1)) if physical else None
+
+
+def dp_width(width, density_scale):
+    """Usable width in dp: pixels / (dpi / 160)."""
+    return float(width) / float(density_scale) if density_scale else 0.0
+
+
 def device_size_and_density():
     global WIDTH, HEIGHT, DENSITY
-    size = adb("shell", "wm", "size", timeout=20)
-    match = re.search(r"(\d+)x(\d+)", size)
-    if match:
-        WIDTH, HEIGHT = int(match.group(1)), int(match.group(2))
-    density = re.findall(r"\d+", adb("shell", "wm", "density", timeout=20))
-    if density:
-        DENSITY = max(1, int(density[-1])) / 160.0
+    size = parse_wm_size(adb("shell", "wm", "size", timeout=20))
+    if size:
+        WIDTH, HEIGHT = size
+    dpi = parse_wm_density(adb("shell", "wm", "density", timeout=20))
+    if dpi:
+        DENSITY = max(1, dpi) / 160.0
 
 
 def current_window():
@@ -397,11 +1009,16 @@ def current_window():
 
 
 def has_secure_flag():
+    """FLAG_SECURE on one of OUR windows (not a system window that mentions it)."""
     try:
         output = adb("shell", "dumpsys", "window", "windows", timeout=20)
     except Exception:  # noqa: BLE001
         return False
-    return "FLAG_SECURE" in output
+    for block in re.split(r"(?=Window #)", output):
+        if PKG in block and "FLAG_SECURE" in block:
+            return True
+    return bool(re.search(r"%s[^\n]*FLAG_SECURE|FLAG_SECURE[^\n]*%s" % (
+        re.escape(PKG), re.escape(PKG)), output))
 
 
 def collect_anr_evidence(title, step, screen):
@@ -433,20 +1050,35 @@ def collect_anr_evidence(title, step, screen):
 
 
 # -------------------------------------------------------- uiautomator navigation
-def hierarchy():
-    """Fresh hierarchy; tap 'Wait' on a system ANR dialog that stole focus.
+def invalidate_hierarchy():
+    """Any tap, scroll, key or transition makes the cached dump stale."""
+    _XML.update(raw=None, root=None, at=0.0)
+
+
+def hierarchy(force=False):
+    """Hierarchy with a short cache; tap 'Wait' on a system ANR dialog.
+
+    A dump is reused only while no input has happened since and it is younger
+    than XML_CACHE_SECONDS. tap_node/back/type_text/scroll_node/launch call
+    invalidate_hierarchy(), so a cached tree can never describe a screen that a
+    tap or scroll has already replaced.
 
     The Pixel Launcher routinely ANRs on a cold runner and its dialog becomes the
     focused window, hiding the app from every dump. It is emulator noise, not an
     app finding; smoke.sh handles it the same way. Never tap 'Close app'.
     """
     global DIALOGS
+    if (not force and _XML["root"] is not None
+            and time.monotonic() - _XML["at"] <= XML_CACHE_SECONDS):
+        return _XML["root"]
     data = dump_xml()
     if not data:
+        invalidate_hierarchy()
         return None
     try:
         root = ET.fromstring(data)
     except ET.ParseError:
+        invalidate_hierarchy()
         return None
     for _ in range(4):
         dialog = find(root, rid="aerr_wait")
@@ -472,20 +1104,55 @@ def hierarchy():
         time.sleep(1.2)
         data = dump_xml()
         if not data:
+            invalidate_hierarchy()
             return None
         try:
             root = ET.fromstring(data)
         except ET.ParseError:
+            invalidate_hierarchy()
             return None
+    # API 24 can show a system "keyboard wants contacts" prompt over the app.
+    # Deny (never allow) so the walk is not blocked by a permissions dialog.
+    for _ in range(2):
+        prompt = find(root, regex=r"Allow .{1,80} to access|Allow .{1,80} to use")
+        deny = system_deny_node(root)
+        if prompt is None or deny is None:
+            break
+        tap_node(root, deny)
+        DIALOGS += 1
+        print("denied system permission prompt (no data granted)", flush=True)
+        time.sleep(0.8)
+        data = dump_xml()
+        if not data:
+            invalidate_hierarchy()
+            return None
+        try:
+            root = ET.fromstring(data)
+        except ET.ParseError:
+            invalidate_hierarchy()
+            return None
+    _XML.update(raw=data, root=root, at=time.monotonic())
     return root
 
 
+def system_deny_node(root):
+    """The Deny button of a system permission prompt (never its Allow button)."""
+    if root is None:
+        return None
+    for node in root.iter("node"):
+        if (node.get("clickable") == "true"
+                and (node.get("text") or "").strip().lower() in ("deny", "don't allow")
+                and (node.get("package") or "").startswith(
+                    ("com.android.", "com.google.android."))):
+            return node
+    return None
+
+
 def match(node, rid=None, desc=None, text=None, regex=None, cls=None,
-          text_contains=None, pkg=None):
+          text_contains=None):
     resource_id = node.get("resource-id") or ""
     return (
-        (pkg is None or (node.get("package") or "") == pkg)
-        and (rid is None or rid_name(node) == rid or resource_id.endswith("/" + rid))
+        (rid is None or rid_name(node) == rid or resource_id.endswith("/" + rid))
         and (desc is None or (node.get("content-desc") or "") == desc)
         and (text is None or (node.get("text") or "") == text)
         and (text_contains is None or text_contains in (node.get("text") or ""))
@@ -537,6 +1204,7 @@ def tap_node(root, node):
         return False
     x, y = (bounds[0] + bounds[2]) // 2, (bounds[1] + bounds[3]) // 2
     adb("shell", "input", "tap", x, y)
+    invalidate_hierarchy()
     time.sleep(0.4)
     return True
 
@@ -552,15 +1220,182 @@ def tap(want, timeout=8.0):
 
 def back():
     adb("shell", "input", "keyevent", "KEYCODE_BACK")
+    invalidate_hierarchy()
     time.sleep(0.45)
 
 
-def type_text(text):
-    escaped = str(text).replace("\\", "\\\\").replace(" ", "%s")
+def _escape_input(text):
+    escaped = str(text).replace("\\", "\\\\")
     for char in "()<>|&;\"'*?":
         escaped = escaped.replace(char, "\\" + char)
-    adb("shell", "input", "text", escaped)
+    return escaped
+
+
+def type_text(text, chunked=False):
+    """Type into the focused field; chunked sends one word at a time.
+
+    `input text` drops leading characters while the field takes focus (the
+    Hindi "ID card" -> " card" flake). Callers verify the field and retry here.
+    """
+    words = str(text).split(" ") if chunked else [str(text)]
+    for index, word in enumerate(words):
+        prefix = "%s" if index and chunked else ""
+        adb("shell", "input", "text", prefix + _escape_input(word))
+        invalidate_hierarchy()
+        if chunked:
+            time.sleep(0.25)
     time.sleep(0.3)
+
+
+# Hardware keycodes bypass the soft IME, which on the Hindi leg transliterates or
+# autocorrects typed text ("aadhaar" -> आधार, "id" -> "I'd", "to powerpoint" ->
+# "to power p"). Every search alias is lowercase letters, digits and spaces.
+KEYCODE_SPACE = 62
+KEYCODE_LETTERS = {chr(ord("a") + i): 29 + i for i in range(26)}
+KEYCODE_DIGITS = {str(i): 7 + i for i in range(10)}
+
+
+def keycodes_for(text):
+    codes = []
+    for char in str(text).lower():
+        if char == " ":
+            codes.append(KEYCODE_SPACE)
+        elif char in KEYCODE_LETTERS:
+            codes.append(KEYCODE_LETTERS[char])
+        elif char in KEYCODE_DIGITS:
+            codes.append(KEYCODE_DIGITS[char])
+    return codes
+
+
+def type_keys(text):
+    """Type with hardware keyevents: the soft IME cannot rewrite it."""
+    for code in keycodes_for(text):
+        adb("shell", "input", "keyevent", code)
+        invalidate_hierarchy()
+        time.sleep(0.05)
+    time.sleep(0.2)
+
+
+# The Hindi leg's IME transliterates recognised words even through hardware key
+# events ("aadhaar" -> आधार). The pinned ADBKeyBoard test helper commits base64
+# text exactly, with no prediction. Installed ONLY on the throwaway CI emulator,
+# never shipped; licence GPL-2.0 (third-party test helper).
+ADBKEYBOARD_URL = ("https://raw.githubusercontent.com/senzhk/ADBKeyBoard/"
+                   "d7b27288bc8c1c8348a79ea6896bd7352c30a9fc/ADBKeyboard.apk")
+ADBKEYBOARD_SHA256 = "e698adea5633135a067b038f9a0cf41baa4de09888713a81593fb2b9682cdc59"
+ADBKEYBOARD_IME = "com.android.adbkeyboard/.AdbIME"
+ADBKEYBOARD_LICENCE = "GPL-2.0"
+ADBKEYBOARD = {"active": False, "original": "", "sha256": "", "installed": False,
+               "restored_to": "", "restored_ok": None}
+
+
+def adbkeyboard_b64(text):
+    return base64.b64encode(str(text).encode("utf-8")).decode("ascii")
+
+
+def activate_adb_keyboard():
+    """Install the pinned ADBKeyBoard on this throwaway Hindi emulator.
+
+    If the download, hash or install fails, normal typing stays in place and the
+    leg verdict judges the result; the helper is never trusted without its hash.
+    """
+    path = OUT / "ADBKeyboard.apk"
+    try:
+        with urllib.request.urlopen(ADBKEYBOARD_URL, timeout=30) as response:
+            path.write_bytes(response.read())
+    except Exception as exc:  # noqa: BLE001 - best effort helper
+        print("ADBKeyBoard download failed: %s" % exc, flush=True)
+        return False
+    digest = sha256_file(path)
+    if digest != ADBKEYBOARD_SHA256:
+        print("ADBKeyBoard sha256 mismatch: %s (refusing to install)" % digest,
+              flush=True)
+        return False
+    try:
+        adb("install", "-r", str(path), timeout=180)
+        original = adb("shell", "settings", "get", "secure", "default_input_method")
+        adb("shell", "ime", "enable", ADBKEYBOARD_IME)
+        adb("shell", "ime", "set", ADBKEYBOARD_IME)
+        time.sleep(1.0)
+    except Exception as exc:  # noqa: BLE001
+        print("ADBKeyBoard install failed: %s" % exc, flush=True)
+        return False
+    ADBKEYBOARD.update(active=True, original=original.strip(), sha256=digest,
+                       installed=True)
+    print("ADBKeyBoard active sha256=%s ime=%s licence=%s"
+          % (digest[:12], ADBKEYBOARD_IME, ADBKEYBOARD_LICENCE), flush=True)
+    return True
+
+
+def restore_adb_keyboard():
+    if not ADBKEYBOARD["active"]:
+        return
+    original = ADBKEYBOARD["original"]
+    current = ""
+    try:
+        if original and "/" in original:
+            adb("shell", "ime", "set", original)
+        adb("shell", "ime", "disable", ADBKEYBOARD_IME)
+        current = adb("shell", "settings", "get", "secure",
+                      "default_input_method").strip()
+    except Exception as exc:  # noqa: BLE001
+        print("ADBKeyBoard restore failed: %s" % exc, flush=True)
+    restored_ok = (not original) or current == original
+    ADBKEYBOARD.update(active=False, restored_to=current, restored_ok=restored_ok)
+    if not restored_ok:
+        ERRORS.append({"slug": "ime-restore", "required": True, "trace": "",
+                       "error": "IME restore mismatch: %r != original %r"
+                                % (current, original)})
+        print("ADBKeyBoard restore mismatch: %r != %r" % (current, original),
+              flush=True)
+    else:
+        print("ADBKeyBoard restored the original IME (%s)" % (original or "none"),
+              flush=True)
+
+
+def type_with_adbkeyboard(text):
+    adb("shell", "am", "broadcast", "-a", "ADB_INPUT_B64", "--es", "msg",
+        adbkeyboard_b64(text))
+    invalidate_hierarchy()
+    time.sleep(0.4)
+
+
+def ime_shown():
+    try:
+        output = adb("shell", "dumpsys", "input_method", timeout=15)
+    except Exception:  # noqa: BLE001 - absence of the IME is fine
+        return False
+    return ("mInputShown=true" in output or "mInputShown: true" in output
+            or "mIsInputViewShown=true" in output)
+
+
+def close_ime():
+    """Hide the soft IME so injected key events go straight to the field."""
+    deadline = time.monotonic() + 2.0
+    while time.monotonic() < deadline:
+        if ime_shown():
+            back()
+            time.sleep(0.35)
+            return True
+        time.sleep(0.2)
+    return False
+
+
+def clear_search_field():
+    """Empty the Tools search box even if the clear (X) button was missed."""
+    for _ in range(2):
+        root = hierarchy()
+        node = find(root, rid="swToolsSearch") if root is not None else None
+        if node is None or not (node.get("text") or ""):
+            return True
+        tap({"rid": "swToolsClear"}, timeout=2)
+        time.sleep(0.3)
+    for _ in range(40):
+        adb("shell", "input", "keyevent", "KEYCODE_DEL")
+    invalidate_hierarchy()
+    root = hierarchy()
+    node = find(root, rid="swToolsSearch") if root is not None else None
+    return node is not None and not (node.get("text") or "")
 
 
 def scroll_node(node, up=False, horizontal=False, duration=420):
@@ -577,6 +1412,7 @@ def scroll_node(node, up=False, horizontal=False, duration=420):
         y1, y2 = bounds[1], bounds[3]
         pad = max(24, (y2 - y1) // 6)
         adb("shell", "input", "swipe", x, y2 - pad, x, y1 + pad, duration)
+    invalidate_hierarchy()
     time.sleep(0.5)
     return True
 
@@ -610,7 +1446,117 @@ def dismiss_sheet():
 def launch():
     adb("shell", "am", "force-stop", PKG, timeout=25)
     adb("shell", "am", "start", "-W", "-f", "0x10008000", "-n", SHELL, timeout=40)
-    return wait_for({"rid": "swNavLibrary"}, timeout=40) is not None
+    invalidate_hierarchy()
+    deadline = time.monotonic() + 40
+    while time.monotonic() < deadline:
+        root = hierarchy()
+        if root is not None and find(root, rid="swNavLibrary") is not None:
+            return True
+        # A stale sheet from the last session (e.g. "Resume unsaved scan?")
+        # covers the nav dock. Its secondary is the dismissive choice; tapping
+        # it clears the sheet so the walk can continue.
+        secondary = find(root, rid="swSheetSecondary") if root is not None else None
+        if secondary is not None:
+            tap_node(root, secondary)
+            continue
+        time.sleep(0.35)
+    return False
+
+
+def discard_staged_scan():
+    """Leave the scan fallback without an unfinished scan blocking future launches.
+
+    Back on ScanReviewActivity opens its discard confirmation (SwSheet primary is
+    "Discard"); tapping it clears PendingScans and finishes the activity.
+    """
+    back()
+    time.sleep(0.6)
+    root = hierarchy()
+    node = find(root, rid="swSheetPrimary") if root is not None else None
+    if node is None:
+        return False
+    tap_node(root, node)
+    time.sleep(1.0)
+    return True
+
+
+HINDI_TEXT_RE = re.compile(r"[\u0900-\u097f]")
+
+
+def hindi_node_count(root):
+    """Devanagari characters in real labels (not the persistent A/अ chip)."""
+    if root is None:
+        return 0
+    return sum(len(HINDI_TEXT_RE.findall(node.get("text") or ""))
+               for node in root.iter("node")
+               if rid_name(node) != "swLanguageChip")
+
+
+def hindi_ratio(root):
+    """Devanagari share of all letters in real labels; an English UI scores 0."""
+    if root is None:
+        return 0.0
+    letters = devanagari = 0
+    for node in root.iter("node"):
+        if rid_name(node) == "swLanguageChip":
+            continue
+        for char in node.get("text") or "":
+            if char.isalpha():
+                letters += 1
+                if HINDI_TEXT_RE.match(char):
+                    devanagari += 1
+    return round(devanagari / letters, 3) if letters else 0.0
+
+
+def hindi_active(root):
+    """Hindi leg passes only with enough real Devanagari text in the UI."""
+    return (hindi_node_count(root) >= HINDI_MIN_CHARS
+            and hindi_ratio(root) >= HINDI_MIN_RATIO)
+
+
+def ensure_hindi_locale():
+    """Make the Hindi leg Hindi and verify it in the first dump.
+
+    Order: the workflow's per-app locale (`cmd locale set-app-locales`) first,
+    then the app's own A/अ language setting, then Settings > App language. The
+    locale is deliberately NOT restored: this leg's emulator is thrown away and
+    the whole leg is supposed to be Hindi. Main() fails the leg when the UI is
+    still not Hindi, so this can never be a silent English false green.
+    """
+    global HINDI_NODES, HINDI_RATIO
+    path = ["Library"]
+    launch()
+    first = hierarchy()
+    HINDI_NODES = hindi_node_count(first)
+    HINDI_RATIO = hindi_ratio(first)
+    if not hindi_active(first):
+        # The Home A/अ chip is the shortest human route to the app language.
+        if tap({"rid": "swLanguageChip"}, timeout=7):
+            path += ["A/अ language", "हिन्दी"]
+            time.sleep(0.7)
+            root = hierarchy()
+            node = find(root, regex="हिन्दी") if root else None
+            if node is not None:
+                tap_node(root, node)
+                time.sleep(2.5)
+                HINDI_NODES = hindi_node_count(hierarchy())
+                HINDI_RATIO = hindi_ratio(hierarchy())
+        if not hindi_active(hierarchy()):  # older build: Settings > App language
+            tap({"rid": "swNavMe"}, timeout=8)
+            tap({"rid": "swMeSettings"}, timeout=7)
+            if tap({"rid": "rowLanguage"}, timeout=7):
+                time.sleep(0.8)
+                root = hierarchy()
+                node = find(root, regex="हिन्दी") if root else None
+                if node is not None:
+                    tap_node(root, node)
+                    time.sleep(2.5)
+                    HINDI_NODES = hindi_node_count(hierarchy())
+                    HINDI_RATIO = hindi_ratio(hierarchy())
+    capture("shell", "hindi-locale", path,
+            "Hindi label characters: %d, Devanagari ratio %.2f"
+            % (HINDI_NODES, HINDI_RATIO), state="locale-hindi")
+    return "Hindi characters: %d ratio %.2f" % (HINDI_NODES, HINDI_RATIO)
 
 
 def open_create_sheet():
@@ -639,57 +1585,138 @@ def recover(reason):
 
 
 # ----------------------------------------------------------------- capture step
-def capture(area, slug, path, note=None, image_bytes=None):
+def wait_for_any(wants, timeout=12.0):
+    """First matching node from a list of matchers, or None (bounded wait)."""
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        root = hierarchy()
+        for want in wants:
+            node = find(root, **want) if root is not None else None
+            if node is not None:
+                return node
+        time.sleep(0.35)
+    return None
+
+
+def read_screencap(path, secure=False):
+    """Retry a transient screencap race; never bypass FLAG_SECURE.
+
+    A secure window on the API 24 x86 image can return zero bytes instead of a
+    black PNG (V048). Retrying a truly secure window cannot help, so we take one
+    frame and label it. Non-secure races get a short, bounded retry.
+    """
+    attempts = 0
+    payload = b""
+    for _ in range(1 if secure else SCREENCAP_ATTEMPTS):
+        attempts += 1
+        try:
+            payload = adb("exec-out", "screencap", "-p", binary=True, timeout=30)
+        except Exception as exc:  # noqa: BLE001 - report it, never stop the walk
+            print("screencap attempt %d failed: %s" % (attempts, exc), flush=True)
+            payload = b""
+        if payload.startswith(b"\x89PNG\r\n\x1a\n"):
+            break
+        time.sleep(0.6)
+    path.write_bytes(payload)
+    return payload, attempts
+
+
+def capture(area, slug, path, note=None, tool_id=None, state=None, image_bytes=None):
     global N, LAST_SCREEN
     N += 1
     name = "%03d-%s" % (N, slugify(slug))
     png_path = OUT / (name + ".png")
     xml_path = OUT / (name + ".xml")
-    hierarchy()  # dismiss a launcher ANR dialog before the evidence is taken
-    data = dump_xml()
+    root = hierarchy(force=True)  # dismiss a launcher ANR dialog; one dump for evidence
+    data = _XML["raw"] if root is not None else None
     if data:
         xml_path.write_bytes(data)
     else:
         xml_path.write_text("<!-- uiautomator dump unavailable -->\n", encoding="utf-8")
-    try:
-        png_path.write_bytes(image_bytes if image_bytes is not None else
-                             adb("exec-out", "screencap", "-p", binary=True, timeout=30))
-    except Exception as exc:  # noqa: BLE001
-        print("screencap failed for %s: %s" % (name, exc), flush=True)
-        png_path.write_bytes(b"")
-    stats = png_stats(png_path) if png_path.stat().st_size else {"mean": -1, "unique": 0}
-    secure = (0 <= stats.get("mean", 255) <= 8 and stats.get("unique", 99) <= 12)
-    if secure and has_secure_flag():
-        note = ((note + "; ") if note else "") + "FLAG_SECURE confirmed"
-    root = None
-    if data:
-        try:
-            root = ET.fromstring(data)
-        except ET.ParseError:
-            pass
-    flags = analyze(root, DENSITY, WIDTH, HEIGHT)
+    window = current_window()
+    window_secure = secure_activity(window)
+    if image_bytes is not None:
+        # A plugin may supply its own fictional frame (e.g. a bitmap it rendered);
+        # it still goes through the same secure/black/state verdicts.
+        payload = bytes(image_bytes)
+        png_path.write_bytes(payload)
+        attempts = 0
+    else:
+        # dumpsys window windows is only needed when a frame is blank or the
+        # activity is known to set FLAG_SECURE; every normal capture skips it.
+        payload, attempts = read_screencap(png_path, secure=window_secure is not None)
+    stats = png_stats(png_path)
+    blank = (not payload.startswith(b"\x89PNG\r\n\x1a\n")
+             or is_blank_capture(stats))
+    flag_confirmed = has_secure_flag() if (blank or window_secure) else False
+    secure = flag_confirmed or window_secure is not None
+    verdict = classify_capture(payload, stats, secure, attempts)
+    if flag_confirmed:
+        reason = "FLAG_SECURE confirmed on the app window"
+    elif window_secure:
+        reason = "%s always sets FLAG_SECURE" % window_secure
+    else:
+        reason = ""
+    if secure:
+        note = ((note + "; ") if note else "") + SECURE_LABEL + " (" + reason + ")"
+    if tool_id is not None:
+        # Positive tool gate: the captured tree itself must be the tool's screen,
+        # so a GMS error, another tool's activity or the search results fail.
+        gate = tool_screen_verdict(tool_id, window, root)
+        if gate["failure"] is not None:
+            verdict = {"status": "capture-failed",
+                       "label": "capture failed (%s)" % gate["failure"]["kind"],
+                       "failure": dict(gate["failure"], attempts=attempts),
+                       "secure": secure}
+            note = ((note + "; ") if note else "") + "FAILED: " + gate["failure"]["detail"]
+        elif gate["screen"] != "own screen":
+            note = ((note + "; ") if note else "") + "tool screen: " + gate["screen"]
+    width, height = display_dimensions(root.get("rotation") if root is not None else None)
+    flags = analyze(root, DENSITY, width, height)
     score = sum(len(v) if isinstance(v, list) else 1 for v in flags.values() if v)
     record = {
         "n": N, "slug": slug, "area": area,
         "path": " > ".join(path), "png": png_path.name, "xml": xml_path.name,
-        "window": current_window(), "secure": secure, "screenshot": stats,
+        "window": window, "secure": secure, "secure_reason": reason,
+        "capture_status": verdict["status"], "capture_label": verdict["label"],
+        "screenshot": stats, "screen_size": [width, height],
         "flags": flags, "score": score, "note": note or "",
         "step": CURRENT_STEP, "captured_at": time.time(),
     }
     SCREENS.append(record)
     LAST_SCREEN = record
-    print("screen %s [%s] secure=%s score=%d flags=%s" % (
-        name, area, secure, score,
+    if verdict["failure"] is not None:
+        failure = dict(verdict["failure"], leg=LEG, slug=slug, area=area,
+                       png=png_path.name, window=window)
+        CAPTURE_FAILURES.append(failure)
+        print("CAPTURE FAILURE (leg report): %s %s" % (slug, failure), flush=True)
+    if state is not None:
+        # The declared required/optional state is judged on this very tree and
+        # frame: its status, positive-open evidence, file and sha256 are recorded.
+        decl = REQUIRED_STATES.get(state) or OPTIONAL_STATES.get(state)
+        if decl is None:
+            raise KeyError("state %r was not declared" % state)
+        matched, detail, _gate = state_matches(decl, window, root)
+        if verdict["failure"] is not None:
+            matched = False
+            detail = verdict["failure"]["detail"]
+        record_state(state, matched, detail, window=window, root=root,
+                     png=png_path, xml=xml_path)
+        record["state"] = state
+    print("screen %s [%s] capture=%s secure=%s score=%d flags=%s" % (
+        name, area, verdict["status"], secure, score,
         {k: len(v) if isinstance(v, list) else v.get("words", 0)
          for k, v in flags.items() if v}), flush=True)
     return record
 
 
-def step(area, slug, path, action):
+def step(area, slug, path, action, required=True):
     """Run one navigation action; a failure is evidence, never a full-stop."""
     global CURRENT_STEP
     CURRENT_STEP = slug
     if (time.monotonic() - STARTED) / 60 > MAX_MINUTES:
+        ERRORS.append({"slug": slug, "error": "atlas deadline reached",
+                       "timeout": True, "required": required, "trace": ""})
         print("atlas deadline reached, skipping %s" % slug, flush=True)
         return None
     try:
@@ -698,7 +1725,8 @@ def step(area, slug, path, action):
         return result
     except Exception as exc:  # noqa: BLE001 - one bad screen must not stop the walk
         detail = "%s: %s" % (type(exc).__name__, exc)
-        ERRORS.append({"slug": slug, "error": detail, "trace": traceback.format_exc()[-1200:]})
+        ERRORS.append({"slug": slug, "error": detail, "required": required,
+                       "trace": traceback.format_exc()[-1200:]})
         print("step FAILED: %s %s" % (slug, detail), flush=True)
         try:
             capture(area, slug + "-error", path + ["ERROR"], note=detail)
@@ -718,21 +1746,24 @@ def seed():
     ]))
     adb("shell", "mkdir", "-p", "/sdcard/Download")
     adb("shell", "mkdir", "-p", "/sdcard/Pictures")
-    # API 24's Downloads root is DownloadManager-backed and lists "No items" for
-    # adb-pushed files. The test APK's FixtureDocumentsProvider is a root on every
-    # API, so seed the same fictional PDF in both places and let the picker try both.
+    # The test APK's FixtureDocumentsProvider is the root DocumentsUI lists on
+    # API 24 ("ScanWhirl test fixtures"); its Downloads root is DownloadManager
+    # backed and shows "No items" for adb-pushed files. Seed BOTH locations.
     provider_dir = "/sdcard/Android/data/%s/files/m07_fixtures" % PKG
     adb("shell", "mkdir", "-p", provider_dir)
     adb("push", fixture, "/sdcard/Download/" + FIXTURE_PDF, timeout=40)
     adb("push", fixture, provider_dir + "/" + FIXTURE_PDF, timeout=40)
-    adb_ok("shell", "am", "broadcast", "-a", "android.intent.action.MEDIA_SCANNER_SCAN_FILE",
-           "-d", "file:///sdcard/Download/" + FIXTURE_PDF)
     for index, accent in enumerate(((40, 120, 200), (200, 90, 60)), 1):
         photo = OUT / ("atlas-photo-%d.png" % index)
         write_fictional_png(photo, 640, 480, accent)
         adb("push", photo, "/sdcard/Pictures/atlas-photo-%d.png" % index, timeout=40)
-        adb_ok("shell", "am", "broadcast", "-a", "android.intent.action.MEDIA_SCANNER_SCAN_FILE",
-               "-d", "file:///sdcard/Pictures/atlas-photo-%d.png" % index)
+        # Make the pushed photos visible to Recent / the photo picker on every API.
+        adb_ok("shell", "am", "broadcast", "-a",
+               "android.intent.action.MEDIA_SCANNER_SCAN_FILE", "-d",
+               "file:///sdcard/Pictures/atlas-photo-%d.png" % index)
+    adb_ok("shell", "am", "broadcast", "-a",
+           "android.intent.action.MEDIA_SCANNER_SCAN_FILE", "-d",
+           "file:///sdcard/Download/" + FIXTURE_PDF)
     ok = (adb_ok("shell", "test", "-s", "/sdcard/Download/" + FIXTURE_PDF)
           and adb_ok("shell", "test", "-s", provider_dir + "/" + FIXTURE_PDF))
     print("fixtures seeded: pdf=%s (Downloads + fixture provider)" % ok, flush=True)
@@ -752,46 +1783,53 @@ def choose_picker_root(labels):
     return None
 
 
+def tab_to_fixture(tries=10, name=None):
+    """TAB until the focused row is the fixture itself, then stop (bounded).
+
+    Blind "4 x TAB then ENTER" can activate another row or the drawer; the
+    mistake is only seen by the following long wait. Only ENTER when the focused
+    node's own text matches the fixture name.
+    """
+    wanted = name or FIXTURE_PDF
+    for _ in range(tries):
+        adb("shell", "input", "keyevent", "KEYCODE_TAB")
+        time.sleep(0.2)
+        if focused_matches(hierarchy(), wanted):
+            return True
+    return False
+
+
 def import_fixture():
-    """Import the generated PDF through DocumentsUI, as a person would."""
+    """Import the generated PDF through DocumentsUI, as a person would.
+
+    API 24's Downloads root is DownloadManager-backed and lists "No items" for
+    adb-pushed files; the test APK's fixture-provider root is listed on every
+    API and serves the same file from m07_fixtures. Try both, then open the
+    file by tap or (on API 24) by TAB-to-focus / ENTER.
+    """
     launch()
     if not open_create_sheet():
         return False
     capture("create", "create-sheet", ["Library", "Create"], "Create sheet before import")
     if not tap({"rid": "swCreateImport"}, timeout=6):
         return False
-    root = hierarchy()
-    if find(root, rid="swSheetTitle", regex=r"Before you import|आयात से पहले") is not None:
-        capture("import", "raster-notice", ["Library", "Create", "Import PDF", "Before import"])
-        if not tap({"rid": "swSheetPrimary"}, timeout=5):
-            return False
-    wait_for({"desc": "Show roots"}, timeout=15)
+    # D1: a first-import notice ("Before you import") sits before DocumentsUI.
+    first = wait_for_any(({"rid": "swSheetPrimary"}, {"desc": "Show roots"}),
+                         timeout=10)
+    if first is not None and rid_name(first) == "swSheetPrimary":
+        tap({"rid": "swSheetPrimary"}, timeout=5)
+    wait_for({"desc": "Show roots"}, timeout=20)
     capture("import", "picker-roots", ["Library", "Create", "Import PDF"])
-    # The seeded PDF appears in DocumentsUI "Recent files". Take it directly when it is
-    # offered; navigating roots first used to leave the picker and lose the fixture.
-    if tap({"text": FIXTURE_PDF}, timeout=5):
-        accept_fixture_import_plan()
-        opened = (wait_for({"rid": "ux130_l4_select_pages"}, timeout=70) is not None
-                  or wait_for({"rid": "btnMore"}, timeout=8) is not None)
-        if opened:
-            capture("viewer", "imported-document", ["Library", "Create", "Import PDF", "Viewer"],
-                    "Fictional PDF opened straight from Recent files")
-            dismiss_sheet()
-            launch()
-            return True
-    tap({"desc": "Show roots"}, timeout=4)
     choose_picker_root(("Downloads", "Download", "This device", "Internal storage"))
     for label in ("Download", "Downloads"):
-        if wait_for({"text": label}, timeout=5) is not None:
+        if wait_for({"text": label}, timeout=4) is not None:
             tap({"text": label}, timeout=4)
             break
-    if wait_for({"text": FIXTURE_PDF}, timeout=8) is None:
-        # API 24's Downloads root is DownloadManager-backed, so the adb-pushed file is
-        # absent. The test APK's fixture provider is listed on every API and serves the
-        # same fictional PDF from m07_fixtures.
-        if choose_picker_root(("ScanWhirl test fixtures",)) is not None:
-            if (wait_for({"text": FIXTURE_PDF}, timeout=6) is None and
-                    wait_for({"text": "fixtures"}, timeout=4) is not None):
+    if wait_for({"text": FIXTURE_PDF}, timeout=6) is None:
+        root = choose_picker_root(("ScanWhirl test fixtures",))
+        if root and wait_for({"text": FIXTURE_PDF}, timeout=6) is None:
+            # Some DocumentsUI versions open the root's "fixtures" directory node.
+            if wait_for({"text": "fixtures"}, timeout=4) is not None:
                 tap({"text": "fixtures"}, timeout=4)
     if wait_for({"text": FIXTURE_PDF}, timeout=8) is None:
         capture("import", "picker-no-fixture", ["Library", "Create", "Import PDF"],
@@ -800,20 +1838,17 @@ def import_fixture():
     capture("import", "picker-fixture", ["Library", "Create", "Import PDF", FIXTURE_PDF])
     opened = False
     for _ in range(2):
-        tap({"text": FIXTURE_PDF}, timeout=6)
-        accept_fixture_import_plan()
-        opened = (wait_for({"rid": "ux130_l4_select_pages"}, timeout=70) is not None
-                  or wait_for({"rid": "btnMore"}, timeout=8) is not None)
+        tap({"text": FIXTURE_PDF}, timeout=5)
+        opened = (wait_for({"rid": "ux130_l4_select_pages"}, timeout=45) is not None
+                  or wait_for({"rid": "btnMore"}, timeout=6) is not None)
         if opened:
             break
-        # API 24: tap can miss the DocumentsUI row; focus it and activate with ENTER.
-        for _ in range(4):
-            adb("shell", "input", "keyevent", "KEYCODE_TAB")
-            time.sleep(0.15)
-        adb("shell", "input", "keyevent", "KEYCODE_ENTER")
-        time.sleep(1.5)
-        opened = (wait_for({"rid": "ux130_l4_select_pages"}, timeout=20) is not None
-                  or wait_for({"rid": "btnMore"}, timeout=5) is not None)
+        # Keyboard route that works on API 24: focus the exact row, then activate it.
+        if tab_to_fixture():
+            adb("shell", "input", "keyevent", "KEYCODE_ENTER")
+            time.sleep(1.5)
+            opened = (wait_for({"rid": "ux130_l4_select_pages"}, timeout=20) is not None
+                      or wait_for({"rid": "btnMore"}, timeout=5) is not None)
         if opened:
             break
     if not opened:
@@ -821,152 +1856,13 @@ def import_fixture():
                 "Viewer did not appear after import")
         return False
     capture("viewer", "imported-document", ["Library", "Create", "Import PDF", "Viewer"],
-            "Fictional PDF opened after import")
+            "Fictional PDF opened after import", state="fixture-imported")
     dismiss_sheet()
     launch()
     return True
 
 
-def accept_fixture_import_plan():
-    """Only the known fixture import plan, never an arbitrary sheet's primary action."""
-    if wait_for({"rid": "toolImportChoosePages"}, timeout=8) is not None:
-        capture("import", "fixture-import-plan", ["Import PDF", FIXTURE_PDF, "Import plan"])
-        if not tap({"rid": "swSheetPrimary"}, timeout=5):
-            raise AssertionError("Fictional fixture import plan could not be confirmed")
-
-
 # ------------------------------------------------------------------------ walks
-def apply_leg_language():
-    """The Hindi leg must actually prove the Hindi UI.
-
-    `cmd locale set-app-locales` is accepted by the shell on this image but the app
-    still draws English, so switch through the app's own Me > Settings > App language
-    path (the real user route) and refuse a leg that is still English afterwards.
-    """
-    if LEG != "hindi":
-        return True
-    launch()
-    if not tap({"rid": "swNavMe"}, timeout=12):
-        raise AssertionError("Hindi leg: Me tab missing")
-    root = hierarchy()
-    node = find(root, regex=r"Settings|सेटिंग", pkg=PKG)
-    if node is None or not tap_node(root, clickable_ancestor(root, node) or node):
-        raise AssertionError("Hindi leg: Settings row missing")
-    if not tap_reachable({"rid": "rowLanguage"}, swipes=3):
-        raise AssertionError("Hindi leg: App language row missing")
-    # Establish a known English state first: the shell may already claim `hi` while the
-    # app still draws English, and choosing an unchanged value would skip re-creation.
-    root = hierarchy()
-    english = find(root, text="English", pkg=PKG)
-    if english is not None:
-        tap_node(root, clickable_ancestor(root, english) or english)
-        time.sleep(1.5)
-        if not tap_reachable({"rid": "rowLanguage"}, swipes=3):
-            raise AssertionError("Hindi leg: App language row missing after English")
-    root = hierarchy()
-    node = find(root, regex=r"हिन्दी", pkg=PKG)
-    if node is None or not tap_node(root, clickable_ancestor(root, node) or node):
-        raise AssertionError("Hindi leg: हिन्दी option missing")
-    time.sleep(2.0)
-    launch()
-    if find(hierarchy(), regex=r"[\u0900-\u097F]", pkg=PKG) is None:
-        raise AssertionError("Hindi leg: UI is still English after choosing Hindi")
-    return True
-
-
-def tap_reachable(want, swipes=8):
-    """Scroll actual visible containers, never guess coordinates of an offscreen control."""
-    for _ in range(swipes + 1):
-        if tap(want, timeout=1):
-            return True
-        if not scroll_page():
-            return False
-    return False
-
-
-def open_tool(title):
-    launch()
-    if not tap({"rid": "swNavTools"}, timeout=8):
-        return False
-    tap({"rid": "swToolsSearch"}, timeout=8)
-    type_text(title)
-    back()
-    # A tool row is a custom TextView, not a Button. Match the app's own node only:
-    # the IME suggestion strip repeats the typed word and swallowed the old tap.
-    # The search EditText's own text is the query, so match the row's content-desc.
-    return tap_reachable({"desc": title, "pkg": PKG}, swipes=2)
-
-
-def capture_result(kind):
-    if wait_for({"rid": "toolResultName"}, timeout=70) is None:
-        capture("result", kind + "-not-reached", ["Tools", kind],
-                "Result was not reached; this is a coverage failure, not result evidence")
-        return False
-    # Wait for the real output image decoder, not an artificial product delay.
-    time.sleep(1)
-    capture("result", kind + "-preview", ["Tools", kind, "Result", "Preview"])
-    scroll_page()
-    capture("result", kind + "-where", ["Tools", kind, "Result", "Facts and location"])
-    return True
-
-
-def walk_results():
-    """W5b: reach both kinds through their real picker and processing UI."""
-    def compress():
-        if not open_tool("Compress"):
-            return "Compress tile unavailable"
-        if wait_for({"rid": "toolSetupDocName"}, timeout=12) is None:
-            capture("result", "compress-no-input", ["Tools", "Compress"],
-                    "No imported document; result coverage unavailable")
-            return "no input"
-        if not tap_reachable({"rid": "toolSetupRun"}):
-            return "Compress action unavailable"
-        if capture_result("compress"):
-            tap({"text": "Done"}, timeout=3)
-            wait_for({"rid": "swHomeSearch"}, timeout=12)
-            capture("library", "result-new-copy", ["Compress", "Result", "Done", "Library"])
-        return "compression attempted"
-
-    step("result", "compress", ["Tools", "Compress"], compress)
-
-    def form():
-        if not open_tool("Form photo"):
-            return "Form photo tile unavailable"
-        if wait_for({"rid": "formReadyPick"}, timeout=12) is None:
-            capture("result", "form-photo-no-pick", ["Tools", "Form photo"],
-                    "Setup did not expose Choose photo")
-            return "Choose photo unavailable"
-        if not tap_reachable({"rid": "formReadyPick"}):
-            return "Choose photo unavailable"
-        # The Android Photo Picker labels tiles "Photo taken on ...", not by filename;
-        # older SAF pickers show the file name. Accept either before browsing roots.
-        photo_tile = {"regex": r"Photo taken on|atlas-photo-1(?:\.png)?"}
-        if not tap(photo_tile, timeout=6):
-            tap({"text": "Files"}, timeout=1)
-            if tap({"desc": "Show roots"}, timeout=5):
-                if not tap({"text": "Images"}, timeout=3):
-                    tap({"text": "Pictures"}, timeout=2)
-            tap({"text": "Pictures"}, timeout=2)
-        if not tap(photo_tile, timeout=8):
-            capture("result", "form-photo-picker-no-input", ["Tools", "Form photo", "Picker"],
-                    "Seeded fictional photo not listed")
-            back()
-            return "photo unavailable"
-        if not tap_reachable({"rid": "formReadyApply"}):
-            capture("result", "form-photo-no-apply", ["Tools", "Form photo", "Setup"],
-                    "Processing action was not reachable")
-            return "Make photo unavailable"
-        if capture_result("form-photo"):
-            # Capture Adjust and the unchanged workspace as well as the unsaved receipt.
-            if tap_reachable({"text": "Adjust"}, swipes=3):
-                capture("result", "form-photo-adjust", ["Form photo", "Result", "Adjust"],
-                        "Original workspace retained; no new selection")
-        return "form photo attempted"
-
-    step("result", "form-photo", ["Tools", "Form photo"], form)
-    recover("after shared result walk")
-
-
 def walk_library():
     launch()
 
@@ -1026,8 +1922,9 @@ def walk_library():
         if wait_for({"rid": "swSelectionBar"}, timeout=8) is None:
             return "selection bar did not appear"
         capture("library", "selection", ["Library", "Select document"])
-        tap({"rid": "swSelMore"}, timeout=4)
-        wait_for({"rid": "swSheetRoot"}, timeout=5)
+        tap({"rid": "cbSelMore"}, timeout=4)
+        if wait_for({"rid": "swSheetRoot"}, timeout=5) is None:
+            return "selection overflow sheet did not open"
         capture("library", "selection-overflow-sheet", ["Library", "Selection", "More"])
         dismiss_sheet()
         tap({"rid": "swSelDone"}, timeout=4)
@@ -1047,47 +1944,357 @@ def walk_tabs():
             if not tap({"rid": rid}, timeout=8):
                 return "tab %s missing" % name
             wait_for({"rid": anchor}, timeout=12)
-            capture("shell", "tab-" + name, ["Library", "Tab: " + name.title()])
+            capture("shell", "tab-" + name, ["Library", "Tab: " + name.title()],
+                    state="core-tab-" + name)
             return name
         step("shell", "tab-" + name, ["Library"], action)
+
+
+def open_tool_tile(tool_id, title):
+    """Search the Tools hub, verify the query, and tap the real result row.
+
+    The row is the clickable ancestor of R.id.swToolLabel. The old regex match
+    also hit the EditText containing the query, so the "tool" captures were
+    really search-result screens. IDs work in the Hindi leg too. The search
+    field's text is verified before the tap, so a lost keystroke cannot open a
+    different tool (the Hindi "text" -> QR-code sheet failure).
+    """
+    alias = TOOL_ALIASES.get(tool_id, title)
+    launch()
+    if not tap({"rid": "swNavTools"}, timeout=10):
+        return False, "Tools tab missing"
+    if wait_for({"rid": "swToolsSearch"}, timeout=12) is None:
+        return False, "Tools search missing"
+    root = None
+    for attempt in range(2):
+        if attempt:
+            clear_search_field()
+        tap({"rid": "swToolsSearch"}, timeout=4)
+        time.sleep(0.4)
+        if ADBKEYBOARD["active"]:
+            # Exact base64 commit through the pinned helper; verify below.
+            type_with_adbkeyboard(alias)
+        else:
+            # Never type through the soft IME on the Hindi leg: close it, then
+            # send hardware key events straight to the focused field.
+            close_ime()
+            type_keys(alias)
+        root = hierarchy()
+        if not search_query_matches(root, alias):
+            continue  # lost/mangled keystroke: clear and retype once
+        node = find(root, rid="swToolLabel")
+        if node is None:
+            node = wait_for({"rid": "swToolLabel"}, timeout=4)
+            root = hierarchy()
+        if node is None:
+            continue
+        if not tap_node(root, node):
+            return False, "result row not tappable"
+        time.sleep(1.0)  # let the activity/sheet start before the walk looks
+        return True, alias
+    if root is not None and not search_query_matches(root, alias):
+        return False, "search text did not become %r" % alias
+    return False, "no result for %s" % alias
+
+
+# One-step in-app notices shown before a tool's real screen; the walk reads and
+# continues past them (Import PDF explains that pages become images).
+TOOL_NOTICES = frozenset({"import_pdf"})
+
+
+def pass_tool_notice(tool_id):
+    """Tap the primary of the tool's own one-step notice, if it is showing."""
+    if tool_id not in TOOL_NOTICES:
+        return False
+    root = hierarchy()
+    if root is None or find(root, rid="swSheetRoot") is None:
+        return False
+    node = find(root, rid="swSheetPrimary")
+    if node is None:
+        return False
+    tap_node(root, node)
+    return True
+
+
+def wait_for_tool_screen(tool_id, timeout=12.0):
+    """Bounded wait for the tool's own screen; returns the last gate verdict."""
+    deadline = time.monotonic() + timeout
+    verdict = tool_screen_verdict(tool_id, current_window(), hierarchy())
+    passed_notice = False
+    while verdict["failure"] is not None and time.monotonic() < deadline:
+        if not passed_notice and pass_tool_notice(tool_id):
+            passed_notice = True
+        time.sleep(0.5)
+        verdict = tool_screen_verdict(tool_id, current_window(), hierarchy())
+    return verdict
 
 
 def walk_tools():
     for tool_id, title in TOOLS:
         def action(tool_id=tool_id, title=title):
-            launch()
-            if not tap({"rid": "swNavTools"}, timeout=10):
-                return "Tools tab missing"
-            wait_for({"rid": "swToolsSearch"}, timeout=12)
-            tap({"rid": "swToolsSearch"}, timeout=4)
-            type_text(title)
-            back()  # keyboard only: the results stay, as in flow_driver F2
-            time.sleep(0.5)
-            root = hierarchy()
-            node = None
-            if root:
-                for candidate in root.iter("node"):
-                    if match(candidate, regex=re.escape(title)) and candidate.get("clickable") == "true":
-                        node = candidate
-                        break
-            if node is None:
-                node = wait_for({"regex": re.escape(title), "cls": "Button"}, timeout=5)
-            if node is None:
-                COVERAGE["tools_failed"].append(tool_id + " (no search result)")
+            opened, detail = open_tool_tile(tool_id, title)
+            if not opened:
+                COVERAGE["tools_failed"].append(tool_id + " (" + detail + ")")
                 capture("tools", "tool-" + tool_id + "-missing",
-                        ["Library", "Tools", "Search: " + title],
-                        "Search result tile not found")
-                return "no result for %s" % title
-            root = hierarchy()  # fresh tree for the clickable ancestor lookup
-            tap_node(root, node)
-            time.sleep(1.4)
-            capture("tools", "tool-" + tool_id, ["Library", "Tools", "Search: " + title, title],
-                    "Tile opened; first screen after launch")
-            COVERAGE["tools_visited"].append(tool_id)
-            dismiss_sheet()
-            back()
+                        ["Library", "Tools", "Search: " + detail], "Search result tile not found")
+                return detail
+            gate = wait_for_tool_screen(tool_id)
+            if gate["failure"] is not None and tool_id != "scan":
+                # API 24 sometimes swallows the first tap on a search result (the
+                # keyboard/animation eats it). Tap the same row again on the same
+                # screen, then, if the tool still has not opened, reopen it once.
+                # The positive gate must pass on the final screen either way.
+                retry_root = hierarchy()
+                retry_row = find(retry_root, rid="swToolLabel") if retry_root else None
+                if retry_row is not None:
+                    tap_node(retry_root, retry_row)
+                    gate = wait_for_tool_screen(tool_id, timeout=8.0)
+                if gate["failure"] is not None:
+                    back()
+                    time.sleep(0.8)
+                    retried, _detail = open_tool_tile(tool_id, title)
+                    if retried:
+                        gate = wait_for_tool_screen(tool_id, timeout=12.0)
+            note = None
+            fallback_used = False
+            if tool_id == "scan" and gate["failure"] is not None:
+                # The google_apis runner cannot install the Play services scanner
+                # module. Follow the app's own documented photo fallback to its
+                # real scan review; the GMS error page is never recorded as Scan.
+                back()
+                time.sleep(1.0)
+                fallback_used = scan_photo_fallback()
+                if fallback_used:
+                    gate = tool_screen_verdict("scan", current_window(), hierarchy())
+                    note = ("Play services scanner module unavailable; app's own "
+                            "photo-fallback scan review (ScanReviewActivity)")
+            picker = gate["screen"] in ("picker", "system picker")
+            failed_kind = (gate["failure"] or {}).get("kind", "")
+            if picker:
+                suffix = "-picker"
+            elif failed_kind == "gms-module":
+                suffix = "-gms"
+            elif failed_kind == "system-screen":
+                suffix = "-system"
+            else:
+                suffix = ""
+            record = capture(
+                "tools", "tool-" + tool_id + suffix,
+                ["Library", "Tools", "Search: " + title, title]
+                + (["Picker"] if picker else []),
+                "Tile opened its document picker first (labelled picker)" if picker
+                else (note or "Tile opened; first screen after launch"),
+                tool_id=tool_id, state="tool-" + tool_id)
+            # Coverage counts only a real capture of this tool's own screen.
+            if capture_succeeded(record):
+                COVERAGE["tools_visited"].append(tool_id)
+            else:
+                COVERAGE["tools_failed"].append(
+                    tool_id + " (" + record.get("capture_label", "not opened") + ")")
+            if fallback_used:
+                discard_staged_scan()
+            else:
+                dismiss_sheet()
+                back()
             return title
         step("tools", "tool-" + tool_id, ["Library", "Tools"], action)
+
+
+def node_at_bounds(root, bounds):
+    if root is None:
+        return None
+    for node in root.iter("node"):
+        if node.get("bounds") == bounds:
+            return node
+    return None
+
+
+def picker_items(root):
+    """Selectable fictional photos in either the Media picker or DocumentsUI."""
+    items = []
+    if root is None:
+        return items
+    for node in root.iter("node"):
+        if node.get("clickable") != "true":
+            continue
+        label = (node.get("text") or "") + " " + (node.get("content-desc") or "")
+        media_thumb = any(rid_name(child) == "icon_thumbnail"
+                          for child in node.iter("node"))
+        if media_thumb or "atlas-photo-" in label:
+            items.append(node)
+    return items
+
+
+def wait_for_picker(timeout=12):
+    """Modern Media picker or API 24 DocumentsUI image picker."""
+    return wait_for_any(({"rid": "picker_tab_recyclerview"},
+                         {"desc": "Show roots"}, {"text": "Open from"},
+                         {"text": "Recent"}, {"text": "Photos"}), timeout)
+
+
+def select_picker_photos(count=2):
+    """Select the two fictional photos; returns how many were tapped."""
+    root = hierarchy()
+    if not picker_items(root) and tap({"desc": "Show roots"}, timeout=3):
+        for label in ("Recent", "Downloads", "Download", "Pictures", "Images"):
+            if wait_for({"text": label}, timeout=3) is not None:
+                tap({"text": label}, timeout=3)
+                break
+        root = hierarchy()
+    targets = [(node.get("bounds"), (node.get("text") or "") + " " +
+                (node.get("content-desc") or "")) for node in picker_items(root)[:count]]
+    tapped = 0
+    for bounds, _label in targets:
+        fresh = hierarchy()
+        node = node_at_bounds(fresh, bounds)
+        if node is not None and tap_node(fresh, node):
+            tapped += 1
+            time.sleep(0.3)
+    return tapped
+
+
+def confirm_picker():
+    """Press the picker's Add/Done control, or ENTER if it has no label.
+
+    The Media picker also has a clickable "Selected" checkbox; matching "select"
+    here would toggle it instead of the "Add (2)" button (observed in run 1).
+    """
+    root = hierarchy()
+    if root is not None:
+        candidates = []
+        for node in root.iter("node"):
+            if node.get("clickable") != "true":
+                continue
+            rid = rid_name(node)
+            text = (node.get("text") or "").strip().lower()
+            score = (2 if re.search(r"(confirm|apply|add|done)", rid, re.I)
+                     or text.startswith("add") else
+                     1 if text in ("done", "use", "ok", "open") else 0)
+            if score:
+                candidates.append((score, node))
+        if candidates:
+            tap_node(root, sorted(candidates, key=lambda pair: -pair[0])[0][1])
+            return True
+    adb("shell", "input", "keyevent", "KEYCODE_ENTER")
+    time.sleep(0.5)
+    return False
+
+
+def walk_deep_tools():
+    """Two steps past the first screen for the J1 journeys named in ATLAS-README."""
+    def photo_form():
+        opened, detail = open_tool_tile("form_ready", "Form photo")
+        if not opened:
+            return detail
+        capture("tools", "tool-form-ready-setup",
+                ["Library", "Tools", "Form photo", "Setup"], "J1 setup with presets")
+        if not tap({"rid": "formReadyPick"}, timeout=7):
+            return "Form photo pick button missing"
+        wait_for_picker()
+        count = select_picker_photos(1)
+        capture("tools", "tool-form-ready-photo-picker",
+                ["Library", "Tools", "Form photo", "Pick", "Selected %d" % count],
+                "Fictional photo selected in the system picker")
+        edit_wants = ({"rid": "formReadyCrop"}, {"rid": "formReadyApplyBar"},
+                      {"rid": "formReadyReadout"})
+        # A single-photo picker returns on the tap; a multi-photo picker needs Add.
+        arrived = wait_for_any(edit_wants, timeout=6)
+        if arrived is None:
+            confirm_picker()
+            arrived = wait_for_any(edit_wants, timeout=15)
+        if arrived is None:
+            capture("tools", "tool-form-ready-photo-stuck",
+                    ["Library", "Tools", "Form photo", "Pick", "open"],
+                    "Photo edit screen did not appear")
+            return "photo edit screen not reached"
+        capture("tools", "tool-form-ready-photo-edit",
+                ["Library", "Tools", "Form photo", "Pick", "Photo edit"],
+                "J1: fictional photo picked, edit screen reached")
+        return "photo edit reached"
+
+    def setup_tool(tool_id, title):
+        opened, detail = open_tool_tile(tool_id, title)
+        if not opened:
+            return detail
+        if wait_for_any(({"rid": "toolSetupRun"}, {"rid": "toolSetupScroll"}),
+                        timeout=15) is None:
+            return "%s setup screen missing" % tool_id
+        root = hierarchy()
+        fixture = (find(root, regex=FIXTURE) if root else None)
+        capture("tools", "tool-%s-setup" % tool_id,
+                ["Library", "Tools", title, "Setup"],
+                "Fixture source: %s" % ("yes" if fixture else "not visible"))
+        scroll_page()
+        capture("tools", "tool-%s-options" % tool_id,
+                ["Library", "Tools", title, "Setup", "Options"],
+                "Setup screen scrolled to the tool options")
+        return "%s setup and options captured" % tool_id
+
+    def picker_tool(tool_id, title, arrive_rids, slug):
+        opened, detail = open_tool_tile(tool_id, title)
+        if not opened:
+            return detail
+        if wait_for_any(({"rid": "docPickerSheetRoot"}, {"rid": "docPickerName"}),
+                        timeout=12) is None:
+            return "%s document picker missing" % tool_id
+        capture("tools", "tool-%s-picker" % tool_id,
+                ["Library", "Tools", title, "Pick a document"])
+        node = wait_for({"rid": "docPickerName", "text_contains": FIXTURE}, timeout=6)
+        if node is None:
+            root = hierarchy()
+            node = find(root, text_contains=FIXTURE) if root else None
+        if node is None:
+            return "fixture not offered by %s picker" % tool_id
+        root = hierarchy()
+        tap_node(root, find(root, rid="docPickerName", text_contains=FIXTURE) or node)
+        time.sleep(1.2)
+        if wait_for_any([{"rid": rid} for rid in arrive_rids], timeout=20) is None:
+            return "%s editor/grid did not appear" % tool_id
+        capture("tools", slug, ["Library", "Tools", title, "Pick " + FIXTURE, "Editor"],
+                "Fixture picked; setup/editor screen reached")
+        return "%s editor reached" % tool_id
+
+    step("tools", "deep-form-ready", ["Library", "Tools", "Form photo"], photo_form)
+    step("tools", "deep-compress", ["Library", "Tools", "Compress"],
+         lambda: setup_tool("compress", "Compress"))
+    # StampEditorActivity's layout is activity_stamp_editor.xml: stampToolRow / canvas.
+    step("tools", "deep-sign", ["Library", "Tools", "Sign"],
+         lambda: picker_tool("sign", "Sign", ("stampToolRow", "canvas", "saveCopy"),
+                             "tool-sign-editor"))
+    step("tools", "deep-redact", ["Library", "Tools", "Redact"],
+         lambda: picker_tool("redact", "Redact", ("stampToolRow", "canvas", "saveCopy"),
+                             "tool-redact-editor"))
+    step("tools", "deep-organize-pages", ["Library", "Tools", "Reorder"],
+         lambda: picker_tool("organize_pages", "Reorder",
+                             ("ux130_l4_select_pages", "btnMore", "pageDock"),
+                             "tool-organize-pages-grid"))
+
+
+def walk_photos():
+    """Import both fictional photos through the system photo picker."""
+    def action():
+        launch()
+        if not open_create_sheet():
+            return "Create sheet missing"
+        if not tap({"rid": "swCreatePhotos"}, timeout=7):
+            return "Photos entry missing"
+        wait_for_picker()
+        count = select_picker_photos(2)
+        capture("create", "photos-picker-selected",
+                ["Library", "Create", "Photos", "Selected %d" % count],
+                "Both fictional photos selected in the system picker")
+        confirm_picker()
+        arrived = wait_for_any(({"rid": "swDocMore"}, {"rid": "btnMore"},
+                                {"rid": "toolResultName"}, {"rid": "swHomeSearch"}),
+                               timeout=20)
+        capture("create", "photos-imported",
+                ["Library", "Create", "Photos", "Imported %d" % count],
+                "Photo picker returned to the app%s" %
+                ("" if arrived is not None else " (no app anchor within 20s)"))
+        if count < 2:
+            return "only %d/2 photos selected" % count
+        return "photos imported"
+    step("create", "photos-imported", ["Library", "Create", "Photos"], action)
 
 
 def open_viewer():
@@ -1109,7 +2316,7 @@ def walk_viewer():
     def open():
         if not open_viewer():
             return "no imported document available"
-        capture("viewer", "main", ["Library", FIXTURE, "Viewer"])
+        capture("viewer", "main", ["Library", FIXTURE, "Viewer"], state="viewer-main")
         return "viewer opened"
 
     step("viewer", "main", ["Library"], open)
@@ -1168,135 +2375,6 @@ def walk_viewer():
 
     step("viewer", "select-pages", ["Library", FIXTURE, "Viewer"], selection)
     recover("after viewer walk")
-
-
-def walk_j5_organize():
-    """Additive J5 coverage through the real tool picker; never launch an internal activity."""
-    def journey():
-        launch()
-        if not tap({"rid": "swNavTools"}, timeout=10):
-            raise AssertionError("J5 Tools entry missing")
-        tap({"rid": "swToolsSearch"}, timeout=8)
-        type_text("Reorder")
-        back()
-        root = hierarchy()
-        tile = find(root, rid="swToolLabel", regex=r"Reorder|क्रम|व्यवस्थित")
-        if tile is None:
-            raise AssertionError("J5 reorder search result missing")
-        tap_node(root, tile)
-        if wait_for({"rid": "docPickerList"}, timeout=12) is None:
-            raise AssertionError("J5 document picker missing")
-        if not tap({"regex": FIXTURE}, timeout=8):
-            raise AssertionError("J5 fictional fixture missing")
-        if wait_for({"rid": "btnDraftSave"}, timeout=15) is None:
-            raise AssertionError("J5 workspace missing")
-        path = ["Tools", "Reorder", FIXTURE, "Organize pages"]
-        capture("j5", "j5-grid", path)
-
-        root = hierarchy()
-        third = find(root, rid="pageNum", text="3")
-        if third is None:
-            # At font 2.0 page 3's paper may be visible while its lower label is clipped
-            # by the scrolling viewport. Its accessible page identity still names the card.
-            # No leading ^: content-desc-only nodes are matched after a "\n" in match().
-            third = find(root, regex=r"Page 3 of |पेज 3|पन्ना 3", pkg=PKG)
-        first = find(root, rid="pageNum", text="1")
-        if first is None:
-            first = find(root, regex=r"Page 1 of |पेज 1|पन्ना 1", pkg=PKG)
-        if third is None or first is None:
-            raise AssertionError("J5 real page identities unavailable")
-        a = parse_bounds(clickable_ancestor(root, third).get("bounds"))
-        b = parse_bounds(clickable_ancestor(root, first).get("bounds"))
-        grid = parse_bounds(find(root, rid="pageList").get("bounds"))
-        sx = (a[0] + a[2]) // 2
-        sy = min((a[1] + a[3]) // 2, grid[3] - int(24 * DENSITY))
-        tx = b[0] + int((b[2] - b[0]) * 0.35)
-        ty = grid[1] + int(24 * DENSITY)
-        command = ["adb", "-s", SERIAL, "shell", "input", "draganddrop",
-                   str(sx), str(sy), str(tx), str(ty), "12000"]
-        drag = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
-        try:
-            time.sleep(1.2)
-            # Capture pixels immediately: waiting for uiautomator's idle dump can miss a lift.
-            lifted = adb("exec-out", "screencap", "-p", binary=True, timeout=15)
-            capture("j5", "j5-lifted-mid-drag", path + ["Hold page 3"],
-                    "Pixels captured during the live 12s drag; hierarchy sampled afterwards.",
-                    image_bytes=lifted)
-            drag.communicate(timeout=25)
-        finally:
-            if drag.poll() is None:
-                drag.kill()
-                drag.communicate(timeout=5)
-        time.sleep(1)
-        root = hierarchy()
-        was = find(root, regex=r"was p\.3|originally page 3|पन्ना 3 था|मूल पन्ना 3")
-        first = find(root, rid="pageNum", text="1")
-        if (was is None or first is None or
-                clickable_ancestor(root, was) is not clickable_ancestor(root, first)):
-            raise AssertionError("J5 drop did not put page 3 first with provenance")
-        capture("j5", "j5-after-drop-was-p3", path + ["Drop page 3 first"])
-        # Let the "Page moved" snackbar expire: it anchors over the selection bar and must
-        # not appear in the selection/group-stack evidence.
-        time.sleep(6.5)
-        tap({"rid": "pageNum", "text": "2"}, timeout=5)
-        if wait_for({"rid": "selectionActionBar"}, timeout=5) is None:
-            raise AssertionError("J5 selection bar missing")
-        capture("j5", "j5-selection-bar", path + ["Select page"])
-        # Group count-stack: two selected pages lift as one block. Cancel with Back so the
-        # flow below still rotates/saves the same order.
-        tap({"rid": "pageNum", "text": "3"}, timeout=5)
-        time.sleep(0.5)
-        root = hierarchy()
-        holder = find(root, rid="pageNum", text="2")
-        if holder is not None:
-            cell = parse_bounds(clickable_ancestor(root, holder).get("bounds"))
-            gx = (cell[0] + cell[2]) // 2
-            gy = (cell[1] + cell[3]) // 2
-            command = ["adb", "-s", SERIAL, "shell", "input", "draganddrop",
-                       str(gx), str(gy), str(gx), str(gy + int(24 * DENSITY)), "8000"]
-            group_drag = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
-            try:
-                time.sleep(1.2)
-                stack = adb("exec-out", "screencap", "-p", binary=True, timeout=15)
-                capture("j5", "j5-group-stack",
-                        path + ["Select pages 2 and 3", "Hold a selected page"],
-                        "Pixels captured during the live group drag; hierarchy sampled afterwards.",
-                        image_bytes=stack)
-                adb("shell", "input", "keyevent", "KEYCODE_BACK")
-            finally:
-                if group_drag.poll() is None:
-                    group_drag.kill()
-                    group_drag.communicate(timeout=5)
-            time.sleep(1)
-            dismiss_sheet()
-        tap({"rid": "btnSelClose"}, timeout=4)
-        tap({"rid": "pageNum", "text": "2"}, timeout=5)
-        tap({"rid": "btnSelRotate"}, timeout=5)
-        time.sleep(1)
-        capture("j5", "j5-rotated", path + ["Rotate"])
-        tap({"rid": "btnDraftSave"}, timeout=5)
-        if wait_for({"rid": "swSheetInput"}, timeout=8) is None:
-            raise AssertionError("J5 save name sheet missing")
-        ime = adb("shell", "dumpsys", "input_method", timeout=15)
-        if "mInputShown=true" in ime or "inputShown=true" in ime:
-            back()  # keyboard only, never dismiss the name sheet itself
-        capture("j5", "j5-save-name-sheet", path + ["Save copy", "Name"])
-        tap({"rid": "swSheetPrimary"}, timeout=5)
-        if wait_for({"rid": "toolResultShare"}, timeout=40) is None:
-            raise AssertionError("J5 verified result missing")
-        capture("j5", "j5-result", path + ["Save copy", "Result"])
-        if not tap({"rid": "rsDone"}, timeout=8):
-            tap({"rid": "rsBack"}, timeout=5)
-        if wait_for({"rid": "swNavLibrary"}, timeout=20) is None:
-            raise AssertionError("J5 library did not return after Done")
-        if wait_for({"regex": r"\(organized\)|\(क्रम बदला\)"}, timeout=15) is None:
-            raise AssertionError("J5 new organized copy is not in the library")
-        capture("j5", "j5-library-first", ["Library", "New organized copy"])
-        return ("J5 grid, lift, provenance, selection, group stack, save sheet, result "
-                "and library-first captured")
-    result = step("j5", "j5-complete-organize", ["Tools", "Reorder"], journey)
-    recover("after J5")
-    return result is not None
 
 
 def walk_vault():
@@ -1396,31 +2474,245 @@ def walk_me():
         step("settings", slug, ["Library", "Me", "Settings"], action)
 
 
-def walk_create():
-    def action():
-        launch()
-        if not open_create_sheet():
-            return "Create disc missing"
-        capture("create", "sheet", ["Library", "Create"])
-        dismiss_sheet()
-        return "create sheet"
 
-    step("create", "sheet", ["Library"], action)
 
-    for rid, slug in (("swCreatePhotos", "photo-picker"),
-                      ("swCreateImport", "import-picker")):
-        def picker(rid=rid, slug=slug):
-            launch()
-            if not open_create_sheet():
-                return "Create sheet missing"
-            if not tap({"rid": rid}, timeout=6):
-                return "%s missing" % rid
-            time.sleep(1.4)
-            capture("create", slug, ["Library", "Create", slug],
-                    "System picker; fictional fixtures were seeded")
-            back()
-            return slug
-        step("create", slug, ["Library", "Create"], picker)
+# ------------------------------------------------------------ journey plugins
+# A lane adds a walker as tools/e2e/journeys/<name>.py with walk(ctx) instead of
+# editing this core file. See tools/e2e/journeys/README.md for the ctx helpers.
+def wait_activity(name, timeout=10.0):
+    """Wait until the top activity has this simple name (bounded)."""
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        _package, activity = top_screen(current_window())
+        if activity == name:
+            return True
+        time.sleep(0.4)
+    return False
+
+
+def scan_photo_fallback():
+    """The app's own no-scanner path: Create > Photos -> ScanReviewActivity.
+
+    The google_apis runner cannot install the Play services document-scanner
+    module, so the GMS page is never the Scan screen. The app documents the
+    gallery route on its own "Scanner not available" sheet; following it reaches
+    the app's real scan review. The capture says exactly that.
+    """
+    launch()
+    if not open_create_sheet():
+        return False
+    if not tap({"rid": "swCreatePhotos"}, timeout=8):
+        return False
+    if wait_for_picker() is None:
+        return False
+    select_picker_photos(1)
+    confirm_picker()
+    return wait_activity("ScanReviewActivity", timeout=25)
+
+
+def discover_journeys(folder=None):
+    """(plugins, failures): every journeys/*.py with a callable walk(ctx)."""
+    folder = Path(folder) if folder is not None else HERE / "journeys"
+    plugins, failures = [], []
+    if not folder.is_dir():
+        return plugins, failures
+    for path in sorted(folder.glob("*.py")):
+        if path.name.startswith("_"):
+            continue
+        spec = importlib.util.spec_from_file_location("atlas_journey_" + path.stem, path)
+        if spec is None or spec.loader is None:
+            failures.append((path.stem, "cannot load %s" % path))
+            continue
+        module = importlib.util.module_from_spec(spec)
+        try:
+            spec.loader.exec_module(module)
+        except Exception as exc:  # noqa: BLE001 - one broken plugin must not hide others
+            failures.append((path.stem, "%s: %s" % (type(exc).__name__, exc)))
+            continue
+        if callable(getattr(module, "walk", None)):
+            plugins.append((path.stem, module))
+        else:
+            failures.append((path.stem, "no callable walk(ctx)"))
+    return plugins, failures
+
+
+class JourneyContext:
+    """The stable helpers a journey plugin may use (see journeys/README.md)."""
+
+    def __init__(self, name="journey"):
+        self.name = name
+
+    # -- navigation
+    def tap(self, rid=None, text=None, desc=None, regex=None, timeout=8.0):
+        want = {}
+        for key, value in (("rid", rid), ("text", text), ("desc", desc),
+                           ("regex", regex)):
+            if value is not None:
+                want[key] = value
+        if not want:
+            raise ValueError("tap needs one of rid/text/desc/regex")
+        return tap(want, timeout)
+
+    def wait_for(self, rid=None, text=None, desc=None, regex=None, timeout=8.0):
+        want = {}
+        for key, value in (("rid", rid), ("text", text), ("desc", desc),
+                           ("regex", regex)):
+            if value is not None:
+                want[key] = value
+        if not want:
+            raise ValueError("wait_for needs one of rid/text/desc/regex")
+        return wait_for(want, timeout)
+
+    def wait_activity(self, name, timeout=10.0):
+        return wait_activity(name, timeout)
+
+    def back(self):
+        back()
+
+    def launch(self):
+        return launch()
+
+    def sleep(self, seconds):
+        time.sleep(seconds)
+
+    def hierarchy(self):
+        return hierarchy()
+
+    def current_window(self):
+        return current_window()
+
+    def open_tool_tile(self, tool_id, title):
+        return open_tool_tile(tool_id, title)
+
+    def open_create_sheet(self):
+        return open_create_sheet()
+
+    def dismiss_sheet(self):
+        return dismiss_sheet()
+
+    def import_fixture(self):
+        return import_fixture()
+
+    def wait_for_picker(self, timeout=12):
+        return wait_for_picker(timeout)
+
+    def tab_to_fixture(self, name=FIXTURE_PDF, tries=10):
+        """Bounded TAB-until-focused picker; True only when the fixture is focused."""
+        return tab_to_fixture(tries, name)
+
+    def type_text(self, text):
+        """Type into the focused field: ADBKeyBoard when active (exact Hindi),
+        otherwise the harness's normal ASCII typing."""
+        if ADBKEYBOARD["active"]:
+            return type_with_adbkeyboard(text)
+        return type_text(text)
+
+    def type_keys(self, text):
+        return type_keys(text)
+
+    def scroll_page(self, up=False):
+        return scroll_page(up=up)
+
+    def scroll_node(self, node, up=False, horizontal=False):
+        return scroll_node(node, up=up, horizontal=horizontal)
+
+    def find(self, root, **want):
+        return find(root, **want)
+
+    def tap_node(self, root, node):
+        return tap_node(root, node)
+
+    def wait_for_any(self, wants, timeout=12.0):
+        return wait_for_any(wants, timeout)
+
+    def select_picker_photos(self, count=2):
+        return select_picker_photos(count)
+
+    def confirm_picker(self):
+        return confirm_picker()
+
+    def recover(self, reason):
+        return recover(reason)
+
+    # -- evidence
+    def step(self, area, slug, path, action, required=True):
+        return step(area, slug, path, action, required=required)
+
+    def capture(self, area, slug, path, note=None, tool_id=None, state=None,
+                image_bytes=None):
+        return capture(area, slug, path, note, tool_id=tool_id, state=state,
+                       image_bytes=image_bytes)
+
+    def capture_tool(self, tool_id, title, area="journeys", note=None, state=None):
+        """Capture the tool screen with the positive-open gate; (record, reached).
+
+        Pass ``state=`` to satisfy a declared REQUIRED state from this capture.
+        """
+        record = capture(area, "tool-" + tool_id, ["Journey", title], note,
+                         tool_id=tool_id, state=state)
+        return record, capture_succeeded(record)
+
+    def tool_screen_verdict(self, tool_id, window=None, root=None):
+        return tool_screen_verdict(tool_id, window or current_window(),
+                                   hierarchy() if root is None else root)
+
+    def deadline_reached(self):
+        return (time.monotonic() - STARTED) / 60 > MAX_MINUTES
+
+
+def register_journey_states(plugins):
+    """Register each selected plugin's REQUIRED/OPTIONAL state declarations."""
+    for name, module in plugins:
+        legs = tuple(getattr(module, "LEGS", ()) or ()) or None
+        for optional, attr in ((False, "REQUIRED"), (True, "OPTIONAL")):
+            for decl in getattr(module, attr, []):
+                data = dict(decl)
+                data.setdefault("legs", legs)
+                data.setdefault("modes", ("full", "targeted"))
+                data["optional"] = optional
+                unknown = set(data) - {"name", "optional", "legs", "modes", "activity",
+                                       "root", "text", "package", "tool",
+                                       "system_picker", "fallback_sheet", "hindi",
+                                       "system_activity_hints"}
+                if unknown:
+                    raise KeyError("journey %s declares unknown state keys %s"
+                                   % (name, sorted(unknown)))
+                declare_state(**data)
+        for group in getattr(module, "MUST_DIFFER", []):
+            names = tuple(group)
+            if len(names) < 2:
+                raise KeyError("journey %s must_differ needs a pair or group" % name)
+            for state in names:
+                if state in OPTIONAL_STATES:
+                    raise KeyError("journey %s must_differ names optional state %r"
+                                   % (name, state))
+                if state not in REQUIRED_STATES:
+                    raise KeyError("journey %s must_differ names undeclared state %r"
+                                   % (name, state))
+            for first in range(len(names)):
+                for second in range(first + 1, len(names)):
+                    MUST_DIFFER.add(frozenset((names[first], names[second])))
+
+
+def walk_journeys(plugins):
+    """Run the selected journey plugins after the core walks (deadline-aware)."""
+    for name, module in plugins:
+        legs = tuple(getattr(module, "LEGS", ()) or ())
+        if legs and LEG not in legs:
+            print("journey %s does not run on the %s leg" % (name, LEG), flush=True)
+            continue
+        if (time.monotonic() - STARTED) / 60 > MAX_MINUTES:
+            print("atlas deadline reached, skipping journey %s" % name, flush=True)
+            continue
+        try:
+            module.walk(JourneyContext(name))
+            print("journey ok: %s" % name, flush=True)
+        except Exception as exc:  # noqa: BLE001 - a plugin must not stop the walk
+            detail = "%s: %s" % (type(exc).__name__, exc)
+            ERRORS.append({"slug": "journey-" + name, "error": detail,
+                           "required": True,
+                           "trace": traceback.format_exc()[-1200:]})
+            print("journey FAILED: %s %s" % (name, detail), flush=True)
 
 
 # ---------------------------------------------------------------- report output
@@ -1457,20 +2749,78 @@ def write_outputs():
               "flags": {k: (len(v) if isinstance(v, list) else v.get("words", 0))
                         for k, v in s["flags"].items() if v}}
              for s in sorted(SCREENS, key=lambda s: -s["score"])[:10]]
+    capture_verdict = "FAIL" if CAPTURE_FAILURES else "PASS"
+    verdict_wall = time.time()
+    push_at = parse_timestamp(PUSH_AT_RAW)
+    timing = {
+        "push_at": PUSH_AT_RAW or None,
+        "leg_started_at": iso_utc(STARTED_WALL),
+        "verdict_at": iso_utc(verdict_wall),
+        "leg_minutes": round((verdict_wall - STARTED_WALL) / 60, 1),
+        "push_to_verdict_minutes": (round((verdict_wall - push_at) / 60, 1)
+                                    if push_at is not None else None),
+    }
+    declared = [decl for decl in REQUIRED_STATES.values()
+                if state_decl_applies(decl, LEG, MODE)]
+    results = [STATE_RESULTS[decl["name"]] for decl in declared
+               if decl["name"] in STATE_RESULTS]
+    optional_declared = [decl for decl in OPTIONAL_STATES.values()
+                         if state_decl_applies(decl, LEG, MODE)]
+    optional_results = [STATE_RESULTS[decl["name"]] for decl in optional_declared
+                        if decl["name"] in STATE_RESULTS]
+    provenance = build_provenance()
     report = {
-        "leg": LEG, "api": API, "sha": os.environ.get("GITHUB_SHA", "unknown"),
+        "leg": LEG, "api": API, "sha": provenance["commit"] or "unknown",
         "device": (adb("shell", "getprop", "ro.product.model") if SERIAL else "unknown"),
         "generated_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
         "density": round(DENSITY, 3), "screen_size": [WIDTH, HEIGHT],
+        "dp_width": round(dp_width(WIDTH, DENSITY), 1),
+        "expected_dp_width": EXPECT_DP_WIDTH or None,
         "elapsed_minutes": round((time.monotonic() - STARTED) / 60, 1),
+        "timing": timing,
+        "mode": {"name": MODE, "scope": SCOPE, "journeys": list(JOURNEY_FILTER),
+                 "merge_evidence": MODE == "full" and SCOPE == "full"},
+        "provenance": provenance,
+        "ime_helper": ({"name": "ADBKeyBoard", "sha256": ADBKEYBOARD["sha256"],
+                        "licence": ADBKEYBOARD_LICENCE,
+                        "installed": ADBKEYBOARD["installed"],
+                        "original": ADBKEYBOARD["original"],
+                        "restored_to": ADBKEYBOARD["restored_to"],
+                        "restored_ok": ADBKEYBOARD["restored_ok"],
+                        "active_at_end": ADBKEYBOARD["active"]}
+                       if LEG == "hindi" else None),
+        "adb_calls": ADB_CALLS,
         "screens": SCREENS, "coverage": COVERAGE, "navigation_errors": ERRORS,
+        "hindi_labels": HINDI_NODES, "hindi_ratio": HINDI_RATIO,
         "anrs": [{k: v for k, v in item.items() if k != "_t"} for item in ANRS],
         "crashes": CRASHES,
+        "required": {"declared": declared, "results": results,
+                     "must_differ": sorted((sorted(pair) for pair in MUST_DIFFER),
+                                           key=lambda pair: pair),
+                     "missing": [d["name"] for d in declared
+                                 if d["name"] not in STATE_RESULTS],
+                     "failed": [r["name"] for r in results
+                                if r.get("status") != "captured"]},
+        "optional": {"declared": optional_declared, "results": optional_results},
+        "capture": {"verdict": capture_verdict, "failures": CAPTURE_FAILURES,
+                    "secure_by_design": [s["slug"] for s in SCREENS if s["secure"]]},
         "totals": {"screens": len(SCREENS), "secure": sum(1 for s in SCREENS if s["secure"]),
                    "system_dialogs_dismissed": DIALOGS,
                    "anrs": len(ANRS), "crashes": len(CRASHES),
+                   "capture_failures": len(CAPTURE_FAILURES),
+                   "tools_visited": len(COVERAGE["tools_visited"]),
+                   "tools_failed": len(COVERAGE["tools_failed"]),
                    "by_flag": by_flag, "worst": worst},
     }
+    reasons = report_failures(
+        report, leg=LEG, mode=MODE,
+        expected_commit=provenance["commit"] or None,
+        expected_dp_width=EXPECT_DP_WIDTH, out_dir=OUT)
+    infos = report_infos(report)
+    verdict = {"status": "PASS" if not reasons else "FAIL",
+               "reasons": reasons, "infos": infos,
+               "merge_evidence": report["mode"]["merge_evidence"]}
+    report["verdict"] = verdict
     (OUT / "report.json").write_text(json.dumps(report, indent=2, ensure_ascii=False),
                                      encoding="utf-8")
 
@@ -1483,15 +2833,54 @@ def write_outputs():
            ".card{background:#14202a;border:1px solid #27404d;border-radius:10px;padding:10px}"
            ".card img{width:100%;border-radius:6px;background:#000}.card b{display:block;margin:6px 0}"
            ".path{color:#9fb3bf;font-size:12px;word-break:break-word}.flag{color:#ffb86b;font-size:12px}"
-           ".secure{color:#8fd3ff}table{border-collapse:collapse}td,th{padding:4px 10px;border:1px solid #27404d}"
+           ".secure{color:#8fd3ff}.failure{color:#ff7b7b;font-weight:bold}table{border-collapse:collapse}td,th{padding:4px 10px;border:1px solid #27404d}"
            "</style></head><body>",
            "<h1>ScanWhirl screen atlas - %s (API %s)</h1>" % (html.escape(LEG), html.escape(str(API))),
-           "<p>%d screens, %d secure, %d system dialogs dismissed, %.1f min. "
-           "Density %.2f, %dx%d. Commit %s.</p>" % (
-               len(SCREENS), report["totals"]["secure"], DIALOGS,
+           "<p>%d screens, %d secure (by design), %d capture failures, "
+            "%d system dialogs dismissed, %.1f min. "
+           "Density %.2f, %dx%d (%.1f dp). Commit %s.</p>" % (
+               len(SCREENS), report["totals"]["secure"],
+                report["totals"]["capture_failures"], DIALOGS,
                report["elapsed_minutes"], DENSITY, WIDTH, HEIGHT,
-               html.escape(str(report["sha"])[:12])),
-           "<h2>Flags by type</h2><table><tr><th>check</th><th>hits</th></tr>"]
+               report["dp_width"], html.escape(str(report["sha"])[:12])),
+           "<p>Mode: <b>%s</b>/<b>%s</b>%s. Merge evidence: <b>%s</b>.</p>" % (
+               html.escape(MODE), html.escape(SCOPE),
+               "" if not JOURNEY_FILTER else " (journeys: " + html.escape(
+                   ", ".join(JOURNEY_FILTER)) + ")",
+               "yes" if (MODE == "full" and SCOPE == "full")
+               else "no - correction round / supplementary provider"),
+           "<p>Leg report: <b class='%s'>%s</b> - every required state must be "
+            "reached and captured; %d/%d required states, %d reasons.</p>" % (
+               "failure" if verdict["status"] == "FAIL" else "secure",
+               verdict["status"], len(results), len(declared), len(reasons)),
+           "<p>Tool coverage: <b>%d/%d</b> reached%s</p>" % (
+               len(COVERAGE["tools_visited"]), COVERAGE["tools_total"],
+               ("" if not COVERAGE["tools_failed"] else " - failed: " + html.escape(
+                   ", ".join(COVERAGE["tools_failed"])))),
+           "<h2>Verdict reasons (%d)</h2><ul>" % len(reasons)]
+    for reason in reasons:
+        doc.append("<li class='failure'>%s</li>" % html.escape(reason))
+    doc.append("</ul>")
+    if infos:
+        doc.append("<h2>INFO (identical frames outside a must_differ)</h2><ul>")
+        for info in infos:
+            doc.append("<li>%s</li>" % html.escape(info))
+        doc.append("</ul>")
+    doc.append("<h2>Required states (%d/%d)</h2><table>"
+               "<tr><th>state</th><th>status</th><th>evidence</th></tr>"
+               % (len(results), len(declared)))
+    for rec in results:
+        doc.append("<tr><td>%s</td><td class='%s'>%s</td><td>%s</td></tr>" % (
+            html.escape(rec["name"]),
+            "" if rec["status"] == "captured" else "failure", rec["status"],
+            html.escape((rec.get("activity") or "") + " " + (rec.get("detail") or "")
+                        + " " + (rec.get("sha256") or "")[:12])))
+    doc.append("</table><h2>Capture failures (%d)</h2><ul>" % len(CAPTURE_FAILURES))
+    for failure in CAPTURE_FAILURES:
+        doc.append("<li class='failure'>%s / %s: %s (%s attempts)</li>" % (
+            html.escape(failure["area"]), html.escape(failure["slug"]),
+            html.escape(failure["detail"]), failure["attempts"]))
+    doc.append("</ul><h2>Flags by type</h2><table><tr><th>check</th><th>hits</th></tr>")
     for key, count in by_flag.items():
         doc.append("<tr><td>%s</td><td>%d</td></tr>" % (html.escape(key), count))
     doc.append("</table><h2>Worst 10 screens</h2><ol>")
@@ -1525,7 +2914,12 @@ def write_outputs():
                            html.escape(screen["slug"]), screen["n"],
                            html.escape(screen["slug"]), html.escape(screen["path"])))
             if screen["secure"]:
-                doc.append("<div class='secure'>SECURE (black screenshot expected)</div>")
+                doc.append("<div class='secure'>secure (by design) - %s; black/empty "
+                           "screenshot expected, not a defect</div>" %
+                           html.escape(screen["secure_reason"] or "FLAG_SECURE"))
+            if screen["capture_status"] == "capture-failed":
+                doc.append("<div class='failure'>CAPTURE FAILURE: %s</div>" %
+                           html.escape(screen["capture_label"]))
             for key, value in screen["flags"].items():
                 if not value:
                     continue
@@ -1542,19 +2936,62 @@ def write_outputs():
 
     if os.environ.get("GITHUB_STEP_SUMMARY"):
         with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as handle:
-            handle.write("\n### Atlas %s\n\n- screens: %d\n- secure: %d\n- flags: %s\n"
-                         "- tools visited: %d/%d\n- navigation errors: %d\n"
-                         "- ANRs (recovered): %d\n- crashes: %d\n" % (
-                             LEG, len(SCREENS), report["totals"]["secure"], by_flag,
+            handle.write("\n### Atlas %s (%s)\n\n- screens: %d\n- secure (by design): %d\n"
+                         "- leg verdict: %s (%d reasons, %d required states, %d missing)\n"
+                         "- mode: %s/%s%s (merge evidence: %s)\n"
+                         "- timing: leg %.1f min; push-to-verdict %s\n"
+                         "- flags: %s\n- width: %.1f dp (%dx%d at %.2f)\n"
+                         "- tools reached: %d/%d%s\n- navigation errors: %d\n"
+                         "- adb calls: %d\n- ANRs (recovered): %d\n- crashes: %d\n"
+                         "- INFO: %s\n" % (
+                             LEG, API, len(SCREENS), report["totals"]["secure"],
+                             verdict["status"], len(reasons), len(declared),
+                             len(report["required"]["missing"]),
+                             MODE, SCOPE,
+                             ("" if not JOURNEY_FILTER else " " + ",".join(JOURNEY_FILTER)),
+                             "yes" if (MODE == "full" and SCOPE == "full") else "no",
+                             timing["leg_minutes"],
+                             ("%.1f min" % timing["push_to_verdict_minutes"]
+                              if timing["push_to_verdict_minutes"] is not None else "n/a"),
+                             by_flag,
+                             report["dp_width"], WIDTH, HEIGHT, DENSITY,
                              len(COVERAGE["tools_visited"]), COVERAGE["tools_total"],
-                             len(ERRORS), len(ANRS), len(CRASHES)))
+                             ("" if not COVERAGE["tools_failed"] else
+                              " (failed: %s)" % "; ".join(COVERAGE["tools_failed"])),
+                             len(ERRORS), ADB_CALLS, len(ANRS), len(CRASHES),
+                             ("; ".join(verdict["infos"]) if verdict["infos"] else "none")))
+            for reason in reasons[:20]:
+                handle.write("- FAIL: %s\n" % reason)
     print(json.dumps({"screens": len(SCREENS), "by_flag": by_flag,
                       "tools": len(COVERAGE["tools_visited"]),
-                      "errors": len(ERRORS)}, sort_keys=True), flush=True)
+                      "errors": len(ERRORS), "verdict": verdict["status"],
+                      "reasons": len(reasons), "mode": MODE,
+                      "adb_calls": ADB_CALLS,
+                      "capture_failures": len(CAPTURE_FAILURES)}, sort_keys=True), flush=True)
+    return verdict
 
 
 # ------------------------------------------------------------------------- main
+def run_leg_teardown():
+    """Undo LEG_SETUP after the walk (e.g. reset wm size/density on a throwaway emulator)."""
+    command = os.environ.get("LEG_TEARDOWN", "").strip()
+    if not command:
+        return
+    try:
+        result = subprocess.run(["bash", "-c", command], timeout=90,
+                                stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+        print("leg teardown exit=%d %s" % (
+            result.returncode,
+            result.stdout.decode("utf-8", "replace").strip()[:300]), flush=True)
+    except Exception as exc:  # noqa: BLE001 - teardown is best effort
+        print("leg teardown failed: %s" % exc, flush=True)
+
+
 def main():
+    global HINDI_NODES, HINDI_RATIO
+    # A plugin that still writes `import atlas` must get THIS module, not a
+    # second copy with separate SCREENS/STATE_RESULTS.
+    sys.modules.setdefault("atlas", sys.modules[__name__])
     if os.environ.get("GITHUB_ACTIONS") != "true":
         raise AssertionError("CI-only: atlas never runs on a local/physical device")
     if not SERIAL:
@@ -1567,27 +3004,83 @@ def main():
     OUT.mkdir(parents=True, exist_ok=True)
     adb_ok("logcat", "-c")
     device_size_and_density()
-    print("atlas leg=%s api=%s device=%s %dx%d density=%.2f" % (
-        LEG, API, adb("shell", "getprop", "ro.product.model"),
-        WIDTH, HEIGHT, DENSITY), flush=True)
+    measured_dp = dp_width(WIDTH, DENSITY)
+    print("atlas leg=%s api=%s mode=%s device=%s %dx%d density=%.2f dp_width=%.1f" % (
+        LEG, API, MODE, adb("shell", "getprop", "ro.product.model"),
+        WIDTH, HEIGHT, DENSITY, measured_dp), flush=True)
+
+    declare_core_states()
+    plugins, plugin_failures = discover_journeys()
+    for name, detail in plugin_failures:
+        ERRORS.append({"slug": "journey-" + name, "error": detail,
+                       "required": True, "trace": ""})
+        print("journey plugin problem: %s %s" % (name, detail), flush=True)
+    selected = plugins if MODE == "full" else [
+        pair for pair in plugins if pair[0] in JOURNEY_FILTER]
+    register_journey_states(selected)
+
+    width_ok = (not EXPECT_DP_WIDTH
+                or abs(measured_dp - EXPECT_DP_WIDTH) <= 1.0)
+    record_state("leg-width", width_ok, "%.1f dp" % measured_dp, window="")
+    if not width_ok:
+        CAPTURE_FAILURES.append({
+            "kind": "wrong-width", "attempts": 1, "leg": LEG, "slug": "leg-width",
+            "area": "leg", "png": "", "window": current_window(),
+            "detail": ("leg is %.1f dp wide (%dx%d at %.2f density); expected %.0f ±1"
+                       % (measured_dp, WIDTH, HEIGHT, DENSITY, EXPECT_DP_WIDTH)),
+        })
 
     try:
-        apply_leg_language()
         step("fixtures", "seed", [], lambda: seed())
-        step("import", "fixture", ["Library", "Create", "Import PDF"], import_fixture)
-        if not walk_j5_organize():
-            # A green atlas without the requested journey is not acceptance evidence.
-            # Fail early instead of spending the rest of a paid emulator walk on other tools.
-            return 1
-        walk_library()
-        walk_tabs()
-        walk_results()
-        walk_tools()
-        walk_viewer()
-        walk_vault()
-        walk_me()
-        walk_create()
-        capture("shell", "final", ["Library"], "Final state after the full walk")
+        if LEG == "hindi":
+            step("locale", "hindi", ["Library", "Me", "Settings", "Language"],
+                 ensure_hindi_locale)
+            root = hierarchy()
+            HINDI_NODES = hindi_node_count(root)
+            HINDI_RATIO = hindi_ratio(root)
+            if not hindi_active(root):
+                # The capture above records locale-hindi as a failed state; this
+                # is the leg-level print, not a second failure entry.
+                print("HINDI LEG FAILED: not Hindi", flush=True)
+        if MODE == "targeted":
+            # Correction rounds: a short core smoke, then only the named plugins.
+            step("shell", "smoke-launch", [], lambda: launch() and "launched")
+            walk_tabs()
+            if any(getattr(module, "NEEDS_FIXTURE", False)
+                   for _name, module in selected):
+                # A plugin that declares NEEDS_FIXTURE gets the imported PDF.
+                step("import", "fixture", ["Library", "Create", "Import PDF"],
+                     import_fixture)
+        else:
+            step("import", "fixture", ["Library", "Create", "Import PDF"], import_fixture)
+            walk_library()
+            walk_tabs()
+            try:
+                if LEG == "hindi":
+                    activate_adb_keyboard()
+                walk_tools()
+                walk_deep_tools()
+            finally:
+                if LEG == "hindi":
+                    restore_adb_keyboard()
+            walk_viewer()
+            walk_vault()
+            walk_journeys(selected)
+            if SCOPE == "full":
+                walk_me()
+                walk_photos()
+        if MODE == "targeted":
+            walk_journeys(selected)
+        # The last flow (Photos) can leave the system picker on top; the declared
+        # final state is the app's own shell, so land on Library first.
+        def final_launch():
+            if not launch():
+                raise RuntimeError("relaunch for the final state failed")
+            return "launched"
+
+        step("shell", "final-launch", [], final_launch)
+        capture("shell", "final", ["Library"], "Final state after the walk",
+                state="shell-final")
     finally:
         try:
             logs = adb("logcat", "-d", "-v", "brief", timeout=30)
@@ -1598,8 +3091,10 @@ def main():
             collect_crashes()
         except Exception:  # noqa: BLE001
             traceback.print_exc()
-        write_outputs()
-    return 0 if len(SCREENS) >= 10 else 1
+        run_leg_teardown()
+        restore_adb_keyboard()
+        verdict = write_outputs()
+    return 0 if verdict["status"] == "PASS" else 2
 
 
 if __name__ == "__main__":
