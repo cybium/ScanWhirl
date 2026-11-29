@@ -3,9 +3,9 @@ package com.scanwhirl.app.util
 import android.app.Activity
 import android.content.Intent
 import android.net.Uri
-import android.os.Looper
 import android.provider.OpenableColumns
 import androidx.test.core.app.ApplicationProvider
+import org.junit.After
 import org.junit.Assert.*
 import org.junit.Before
 import org.junit.Test
@@ -24,10 +24,13 @@ class SingleFileShareRetentionTest {
     private val bytes = ByteArray(128 * 1024) { (it * 31).toByte() }
 
     @Before fun resetProvider() {
+        WorkIdle.install()
         val cache = androidx.core.content.FileProvider::class.java.getDeclaredField("sCache")
         cache.isAccessible = true
         (cache.get(null) as MutableMap<*, *>).clear()
     }
+
+    @After fun resetSeams() = WorkIdle.reset()
 
     private fun source(name: String, root: String = "documents/tools/run"): File =
         File(app.cacheDir, "$root/$name").apply { parentFile!!.mkdirs(); writeBytes(bytes) }
@@ -36,12 +39,9 @@ class SingleFileShareRetentionTest {
         val controller = Robolectric.buildActivity(Activity::class.java).setup()
         try {
             ShareUtils.shareFile(controller.get(), file, mime)
-            val deadline = System.nanoTime() + 10_000_000_000L
-            while (shadowOf(controller.get()).peekNextStartedActivity() == null &&
-                System.nanoTime() < deadline) {
-                shadowOf(Looper.getMainLooper()).idle()
-                Thread.sleep(10)
-            }
+            // The single-file share copies on ShareUtils' seam (WorkIdle's one worker) and posts
+            // the chooser on Main afterwards: drain joins the copy, then runs that post. No poll.
+            WorkIdle.drain()
             val chooser = shadowOf(controller.get()).nextStartedActivity
             assertNotNull("completed share starts a chooser", chooser)
             @Suppress("DEPRECATION")
@@ -155,11 +155,8 @@ class SingleFileShareRetentionTest {
         val controller = Robolectric.buildActivity(Activity::class.java).setup()
         try {
             ShareUtils.shareFile(controller.get(), file, "application/zip")
-            val deadline = System.nanoTime() + 10_000_000_000L
-            while (ShadowToast.getTextOfLatestToast() == null && System.nanoTime() < deadline) {
-                shadowOf(Looper.getMainLooper()).idle()
-                Thread.sleep(10)
-            }
+            // A refused copy toasts on Main after the copy attempt: drain joins it, then reads.
+            WorkIdle.drain()
             assertEquals(app.getString(com.scanwhirl.app.R.string.nothing_to_share),
                 ShadowToast.getTextOfLatestToast())
             assertNull("failed copy must never grant a URI", shadowOf(controller.get()).nextStartedActivity)
