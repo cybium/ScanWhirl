@@ -94,9 +94,7 @@ class J34EditorRenderTest {
         decor.draw(Canvas(workspace))
         save(workspace, "editor-$suffix")
 
-        J34TestFlow.all(decor).filterIsInstance<TextView>()
-            .first { it.text.toString() == app.getString(R.string.j34_more) }
-            .performClick()
+        activity.findViewById<View>(R.id.toolMore).performClick()
         shadowOf(Looper.getMainLooper()).idle()
         val dialog = ShadowDialog.getLatestDialog()!!
         val sheet = dialog.window!!.decorView

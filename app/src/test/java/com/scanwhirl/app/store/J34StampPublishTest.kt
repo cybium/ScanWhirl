@@ -75,6 +75,9 @@ class J34StampPublishTest {
         OpFaults.reset()
         assertTrue(failed)
         assertEquals(before, repo.listDocuments().map { it.name }.toSet())
+        // A real process death loses the in-memory live set; emulate the next start, then sweep.
+        val live = OpStaging::class.java.getDeclaredField("live").apply { isAccessible = true }
+        (live.get(OpStaging) as MutableSet<*>).clear()
         OpStaging.sweep(app.filesDir)
         assertEquals(0, OpStaging.root(app.filesDir).listFiles()?.size ?: 0)
     }

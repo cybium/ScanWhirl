@@ -76,6 +76,7 @@ class C1RedactionFindTest {
     private fun activity(id: String): StampEditorActivity {
         val intent = Intent(app, StampEditorActivity::class.java)
             .putExtra(StampEditorActivity.EXTRA_DOC_ID, id)
+            .putExtra(StampEditorActivity.EXTRA_TOOL, StampEditorActivity.TOOL_REDACT)
         return Robolectric.buildActivity(StampEditorActivity::class.java, intent).setup().get()
     }
 

@@ -42,6 +42,7 @@ class V2vFindEmptyTest {
         val controller = Robolectric.buildActivity(StampEditorActivity::class.java,
             Intent(app, StampEditorActivity::class.java)
                 .putExtra(StampEditorActivity.EXTRA_DOC_ID, id)
+            .putExtra(StampEditorActivity.EXTRA_TOOL, StampEditorActivity.TOOL_REDACT)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         try {
             val screen = controller.setup().get()

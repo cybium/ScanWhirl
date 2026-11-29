@@ -68,8 +68,8 @@ class V2ReceiptAndSignatureTest {
             assertFalse("the screen must stay open behind the receipt", screen.isFinishing)
             val labels = (sheet.window?.decorView
                 ?: sheet.findViewById<View>(android.R.id.content)).texts()
-            assertTrue("a named Trash route must be offered: $labels",
-                labels.any { it.contains("Move original to Trash") })
+            assertTrue("original management lives behind More: $labels",
+                labels.any { it == app.getString(R.string.j34_more) })
             StampSaveRunner.consume(id)
         } finally {
             controller.destroy()
@@ -96,8 +96,18 @@ class V2ReceiptAndSignatureTest {
                 .filterIsInstance<TextView>()
                 .first { it.text.toString() == app.getString(R.string.v2v_move_original_to_trash) }
                 .performClick()
-            shadowOf(android.os.Looper.getMainLooper()).idle()
-            val confirm = ShadowDialog.getLatestDialog()
+            var confirm: android.app.Dialog? = null
+            val deadline = System.currentTimeMillis() + 4000L
+            while (System.currentTimeMillis() < deadline) {
+                shadowOf(android.os.Looper.getMainLooper()).idle()
+                val candidate = ShadowDialog.getLatestDialog()
+                val title = candidate?.findViewById<TextView>(R.id.swSheetTitle)?.text?.toString()
+                if (title == app.getString(R.string.v2v_trash_original_confirm)) {
+                    confirm = candidate
+                    break
+                }
+                Thread.sleep(20)
+            }
             assertNotNull("a confirm sheet must appear before any deletion", confirm)
             assertTrue("original still exists before confirmation", repo.getDocument(id) != null)
             assertEquals("confirm also keeps Keep primary", app.getString(R.string.v2v_keep_original),

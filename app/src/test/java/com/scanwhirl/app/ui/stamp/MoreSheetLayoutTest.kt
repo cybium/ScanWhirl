@@ -46,9 +46,7 @@ class MoreSheetLayoutTest {
             StampEditorActivity::class.java,
             StampEditorActivity.intent(app, id, StampEditorActivity.TOOL_REDACT)
         ).setup().get()
-        val more = J34TestFlow.all(activity.window.decorView).filterIsInstance<TextView>()
-            .first { it.text.toString() == app.getString(R.string.j34_more) }
-        more.performClick()
+        activity.findViewById<View>(R.id.toolMore).performClick()
         val dialog = ShadowDialog.getLatestDialog()!!
         val root = dialog.window!!.decorView
         val width = res.displayMetrics.widthPixels
@@ -65,7 +63,8 @@ class MoreSheetLayoutTest {
     private fun assertMore(fontScale: Float) {
         val (root, viewport) = openMore(fontScale)
         val content = viewport.getChildAt(0)
-        val rows = J34TestFlow.all(viewport).filter { it is TextView && it.parent === content }
+        val rows = (0 until content.childCount).map { content.getChildAt(it) }
+            .filter { it is android.widget.LinearLayout }
         val density = app.resources.displayMetrics.density
         assertTrue("the sheet offers every action (${rows.size})", rows.size >= 8)
         rows.forEach { row ->

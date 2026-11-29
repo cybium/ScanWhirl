@@ -662,7 +662,7 @@ class StampEditorActivity : BaseActivity() {
         cell.addView(SwStyle.text(this, SwType.SMALL_SP,
             SwStyle.color(this, R.color.text_hologram_mid)).apply {
             setText(label)
-            maxLines = 1
+            maxLines = 2
             ellipsize = null
             gravity = Gravity.CENTER
         })

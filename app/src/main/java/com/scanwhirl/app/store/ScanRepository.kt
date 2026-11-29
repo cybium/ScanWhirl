@@ -2221,9 +2221,9 @@ class ScanRepository(private val context: Context) {
             throw IOException(context.getString(R.string.op_no_space))
         }
         val staging = OpStaging.create(context.filesDir)
-        OpFaults.at("op:staged")
         var id: String
         try {
+            OpFaults.at("op:staged")
             build(staging)
             currentCoroutineContext().ensureActive()
 

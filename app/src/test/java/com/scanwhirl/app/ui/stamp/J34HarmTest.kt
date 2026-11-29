@@ -142,8 +142,7 @@ class J34HarmTest {
         cAdd(s)
         s.editor.select(0)
         s.refresh()
-        J34TestFlow.all(s.window.decorView).filterIsInstance<TextView>()
-            .first { it.text == s.getString(R.string.j34_more) }.performClick()
+        s.findViewById<View>(R.id.toolMore).performClick()
         val more = ShadowDialog.getLatestDialog()!!
         J34TestFlow.all(more.window!!.decorView).filterIsInstance<TextView>()
             .first { it.text == s.getString(R.string.j34_position) }.performClick()

@@ -79,6 +79,7 @@ class C1SaveTimeoutTest {
         StampEditorActivity::class.java,
         Intent(app, StampEditorActivity::class.java)
             .putExtra(StampEditorActivity.EXTRA_DOC_ID, id)
+            .putExtra(StampEditorActivity.EXTRA_TOOL, StampEditorActivity.TOOL_REDACT)
     ).setup()
 
     private fun activity(id: String): StampEditorActivity = controller(id).get()

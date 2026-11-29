@@ -1,12 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Material "remove": the minus for the Zoom out sheet row. -->
+<!-- Material glyph, 960-unit Material Symbols viewport (kit icon contract). -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:width="24dp"
-    android:height="24dp"
-    android:viewportWidth="24"
-    android:viewportHeight="24"
+    android:width="24dp" android:height="24dp"
+    android:viewportWidth="960" android:viewportHeight="960"
     android:tint="?attr/colorControlNormal">
-    <path
-        android:fillColor="@android:color/white"
-        android:pathData="M19,13H5v-2h14v2z" />
+    <group android:scaleX="40" android:scaleY="40">
+        <path android:fillColor="@android:color/white" android:pathData="M19,13H5v-2h14v2z" />
+    </group>
 </vector>
