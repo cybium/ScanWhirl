@@ -112,6 +112,7 @@ class FormF2ActivityTest {
                         R.id.formReadyPresetThumb, R.id.formReadyPresetDeclaration,
                         R.id.formReadyPresetPassport, R.id.formReadyPresetCustom
                     ).map { a.findViewById<TextView>(it) }
+                    // Six presets: Passport is merged into Form photo, so the row is 2/2/2.
                     val expected = listOf(
                         R.string.form1_preset_photo, R.string.form1_preset_signature,
                         R.string.form1_preset_thumb, R.string.form1_preset_declaration,
@@ -136,7 +137,7 @@ class FormF2ActivityTest {
                     }
                     // Council title, not the old long "Form-ready photo and signature".
                     assertEquals(
-                        if (lang == "en") "Form photo" else "à¤«à¤¼à¥‰à¤°à¥à¤® à¤«à¤¼à¥‹à¤Ÿà¥‹",
+                        if (lang == "en") "Form photo" else "फ़ॉर्म फ़ोटो",
                         textOf(a, R.id.formReadyTitle)
                     )
                 } finally {
@@ -427,7 +428,7 @@ class FormF2ActivityTest {
             } finally {
                 src.recycle()
             }
-            // FX2 old->new: the note is one hero line + OK/âœ• statuses measured from the saved file.
+            // FX2 old->new: the note is one hero line + OK/✕ statuses measured from the saved file.
             a.setCustomValuesForTest(140f, 60f, FormUnit.PX, 200, 1, 20)
             idle()
             val sizeText = FormPresets.formatKb(result.sizeBytes)
