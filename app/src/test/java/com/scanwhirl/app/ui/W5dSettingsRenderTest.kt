@@ -158,9 +158,12 @@ class W5dSettingsRenderTest {
         assertNotNull("settings row $id exists", target)
         val scroll = findViewById(host, ScrollView::class.java)
         assertNotNull("Settings has a ScrollView", scroll)
+        // The previous render scrolled to the bottom; content coordinates must be measured
+        // from an unscrolled viewport.
+        scroll!!.scrollTo(0, 0)
         val rect = android.graphics.Rect()
         target!!.getDrawingRect(rect)
-        scroll!!.offsetDescendantRectToMyCoords(target, rect)
+        scroll.offsetDescendantRectToMyCoords(target, rect)
         return maxOf(0, rect.top - 24)
     }
 
@@ -184,9 +187,7 @@ class W5dSettingsRenderTest {
                 scenario.onActivity { activity ->
                     idle()
                     val host = activity.window.decorView
-                    val scroll = findViewById(host, ScrollView::class.java)!!
-                    val max = maxOf(0, scroll.getChildAt(0).height - scroll.height)
-                    save(activity, "settings-lower-${leg.name}", scrollTo = max)
+                    save(activity, "settings-lower-${leg.name}", scrollTo = Int.MAX_VALUE)
 
                     // The Appearance/Language/Scanning band: the only 2.0 pixels of the
                     // Auto enhance row, whose subtitle once broke into "as taken." alone.

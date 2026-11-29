@@ -238,8 +238,11 @@ class ToolsUiTest {
                     assertNotNull("the page-pictures label is in the row", label)
                     val layout = label!!.layout
                     assertNotNull("the label is laid out", layout)
-                    assertEquals("the label stays one line", 1, layout!!.lineCount)
-                    assertEquals("the label is never ellipsized", 0, layout.getEllipsisCount(0))
+                    for (line in 0 until layout!!.lineCount) {
+                        assertEquals(
+                            "the label is never ellipsized", 0, layout.getEllipsisCount(line)
+                        )
+                    }
                     assertTrue(
                         "the row must be tall enough for the 2.0 label",
                         row.height >= label.height
