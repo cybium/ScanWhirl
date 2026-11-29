@@ -146,11 +146,17 @@ class OcrEmptyStateTest {
     }
 
     @Test @Config(qualifiers = "w320dp-h640dp-xhdpi")
-    fun `large type uses compact page tabs so no chip is cut`() {
+    fun `at the 130 percent cap full page tabs stay on one row`() {
         RuntimeEnvironment.setFontScale(2f)
         try {
             val id = DocFixtures.saved(repo, app, pages = 3, name = "Invoice 0231")
             launch(id) { a ->
+                assertEquals(
+                    "the phone's 200 % is capped",
+                    com.scanwhirl.app.util.FontScaleCap.MAX_FONT_SCALE,
+                    a.resources.configuration.fontScale,
+                    0.001f
+                )
                 val group = a.findViewById<com.google.android.material.chip.ChipGroup>(R.id.pageTabs)
                 val root = a.findViewById<android.view.ViewGroup>(android.R.id.content).getChildAt(0)
                 val dm = a.resources.displayMetrics
@@ -158,8 +164,9 @@ class OcrEmptyStateTest {
                     View.MeasureSpec.makeMeasureSpec(dm.heightPixels, View.MeasureSpec.EXACTLY))
                 root.layout(0, 0, dm.widthPixels, dm.heightPixels)
                 val first = group.getChildAt(0) as TextView
-                assertEquals("compact tab keeps the not-read marker", "1 !", first.text.toString())
-                assertEquals("the full label is still announced", "Page 1 · not read",
+                val full = a.getString(R.string.ocr_page_label_unread, 1)
+                assertEquals("the full tab label is kept at the cap", full, first.text.toString())
+                assertEquals("the full label is announced", full,
                     first.contentDescription.toString())
                 assertTrue("all three tabs share one row",
                     (group.getChildAt(2) as TextView).top == first.top)

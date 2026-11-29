@@ -176,34 +176,34 @@ class DocumentViewerReaderUiTest {
     }
 
     @Test
-    fun `at 200 percent the panel is two growing columns above the pages`() {
+    fun `at the 130 percent cap the panel stays one compact row above the pages`() {
         RuntimeEnvironment.setFontScale(2.0f)
         try {
             open { activity ->
-                val scroll = activity.findViewById<View>(R.id.actionFlowScroll)
-                assertTrue("the content scrolls at 200 %", scroll.isShown)
-                assertNotNull(
-                    "the panel moved into the scroll flow",
-                    scroll.findViewById<View>(R.id.bottomDock)
+                assertEquals(
+                    "the phone's 200 % is capped",
+                    com.scanwhirl.app.util.FontScaleCap.MAX_FONT_SCALE,
+                    activity.resources.configuration.fontScale,
+                    0.001f
                 )
-                val column = activity.findViewById<ViewGroup>(R.id.actionFlowColumn)
-                assertEquals(R.id.bottomDock, column.getChildAt(0).id)
-                assertEquals(R.id.pageList, column.getChildAt(1).id)
+                val scroll = activity.findViewById<View>(R.id.actionFlowScroll)
+                assertFalse("the capped type keeps the pinned dock, not the scroller", scroll.isShown)
+                assertTrue("the pinned dock is shown", panel(activity).isShown)
 
                 val grid = activity.findViewById<ViewGroup>(R.id.actionGrid)
                 val rows = (0 until grid.childCount).map { grid.getChildAt(it) as ViewGroup }
-                assertEquals("two columns at 200 %", listOf(2, 2), rows.map { it.childCount })
+                assertEquals("one compact row of four at 130 %", listOf(4), rows.map { it.childCount })
                 for (row in rows) {
                     for (i in 0 until row.childCount) {
                         val item = row.getChildAt(i) as TextView
-                        assertNotNull("a 200 % cell is laid out", item.layout)
+                        assertNotNull("a capped cell is laid out", item.layout)
                         assertEquals(
                             "grid label '${item.text}' is not truncated",
                             0,
                             item.layout!!.getEllipsisCount(0)
                         )
                         assertTrue(
-                            "a 200 % cell stays a 48 dp target, was ${item.height}px",
+                            "a capped cell stays a 48 dp target, was ${item.height}px",
                             item.height >= dp(48f)
                         )
                     }

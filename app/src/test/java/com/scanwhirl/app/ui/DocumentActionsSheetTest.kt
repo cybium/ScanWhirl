@@ -487,7 +487,13 @@ class DocumentActionsSheetTest {
             idle()
             val sheet = requireNotNull(ShadowDialog.getLatestDialog()) { "the Actions sheet must open" }
             val badge = tag(sheet, "thumb-pages") as TextView
-            assertEquals("compact badge at 200 %", "3", badge.text.toString())
+            // 1.3.1 fallback: 200 % is capped to 130 %, so the badge keeps its full label
+            // (the compact numeral is only the >160 % design) and must still fit whole.
+            assertEquals(
+                "the full page-count badge at the 130 % cap",
+                app.resources.getQuantityString(R.plurals.pages, 3, 3),
+                badge.text.toString()
+            )
             badge.measure(0, 0)
             badge.layout(0, 0, badge.measuredWidth, badge.measuredHeight)
             val drawn = badge.layout

@@ -49,6 +49,12 @@ class J5ReflowTest {
                     Thread.sleep(20)
                 }
                 assertTrue(a.findViewById<TextView>(R.id.pageCount).text.isNotEmpty())
+                assertEquals(
+                    "the 2.0 leg renders at the 130 % cap",
+                    com.scanwhirl.app.util.FontScaleCap.apply(font),
+                    a.resources.configuration.fontScale,
+                    0.001f
+                )
                 a.toggleSelected(0)
                 val root = a.findViewById<ViewGroup>(android.R.id.content).getChildAt(0)
                 val dm = a.resources.displayMetrics
@@ -176,12 +182,12 @@ class J5ReflowTest {
     fun `320dp moves secondary actions to More instead of clipping`() = check(2)
     @Test @Config(qualifiers = "w412dp-h900dp-night-xhdpi")
     fun `dark 412dp keeps the page grid dominant`() = check(3)
-    @Test fun `font two keeps labels reachable without shrinking page coordinates`() =
-        check(2, 2f)
+    @Test fun `font two at the cap keeps labels reachable without shrinking to one column`() =
+        check(3, 2f)
     @Test @Config(qualifiers = "w320dp-h640dp-xhdpi")
     fun `font two at 320dp keeps whole labels with an 8dp gap`() = check(2, 2f)
     @Test @Config(qualifiers = "w412dp-h900dp-xhdpi")
-    fun `font two at 412dp uses two equal action columns`() = check(2, 2f)
+    fun `font two at 412dp keeps three equal action columns at the cap`() = check(3, 2f)
     @Test @Config(qualifiers = "hi-rIN-w360dp-h800dp-xhdpi")
     fun `Hindi page actions fit without ellipses`() = check(3)
     @Test @Config(qualifiers = "hi-rIN-w320dp-h640dp-xhdpi")

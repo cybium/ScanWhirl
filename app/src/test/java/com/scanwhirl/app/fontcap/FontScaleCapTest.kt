@@ -1,7 +1,6 @@
 package com.scanwhirl.app.fontcap
 
 import android.app.Application
-import android.content.pm.PackageManager
 import android.os.Looper
 import android.view.View
 import android.widget.TextView
@@ -25,6 +24,9 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowDialog
+import org.w3c.dom.Element
+import java.io.File
+import javax.xml.parsers.DocumentBuilderFactory
 
 /**
  * 1.3.1 fontcap fallback: the system font scale is capped at 130 % in the one shared
@@ -66,6 +68,12 @@ class FontScaleCapTest {
                     effective,
                     activity.resources.configuration.fontScale,
                     0.001f
+                )
+                assertEquals(
+                    "text metrics must follow the capped configuration",
+                    activity.resources.displayMetrics.density * effective,
+                    activity.resources.displayMetrics.scaledDensity,
+                    0.01f
                 )
             } finally {
                 controller.pause().stop().destroy()
@@ -145,21 +153,36 @@ class FontScaleCapTest {
         }
     }
 
+    private fun manifestFile(): File {
+        var dir = File(System.getProperty("user.dir") ?: ".").absoluteFile
+        repeat(8) {
+            for (rel in listOf("app/src/main/AndroidManifest.xml", "src/main/AndroidManifest.xml")) {
+                val candidate = File(dir, rel)
+                if (candidate.isFile) return candidate
+            }
+            dir = dir.parentFile ?: return@repeat
+        }
+        throw AssertionError(
+            "AndroidManifest.xml not found from ${System.getProperty("user.dir")}"
+        )
+    }
+
+    private fun androidAttr(element: Element, name: String): String? =
+        element.getAttributeNS("http://schemas.android.com/apk/res/android", name)
+            .takeIf { it.isNotEmpty() }
+
+    private fun resolve(raw: String): String =
+        if (raw.startsWith(".")) app.packageName + raw else raw
+
     @Test(timeout = 60_000)
     fun `every activity declared in the manifest uses the shared capped base`() {
-        val packageInfo = app.packageManager.getPackageInfo(
-            app.packageName,
-            PackageManager.GET_ACTIVITIES
-        )
-        val declared = packageInfo.activities.orEmpty()
-        assertTrue("the manifest must list the app activities", declared.size >= 20)
-
+        val doc = DocumentBuilderFactory.newInstance().newDocumentBuilder()
+            .parse(manifestFile())
+        val activities = doc.getElementsByTagName("activity")
         val checked = mutableSetOf<String>()
-        for (info in declared) {
-            // activity-alias entries point at their target; check the real implementation.
-            val raw = info.targetActivity ?: info.name
-            val className = if (raw.startsWith(".")) app.packageName + raw else raw
-            if (!className.startsWith(app.packageName)) continue
+        for (index in 0 until activities.length) {
+            val raw = androidAttr(activities.item(index) as Element, "name") ?: continue
+            val className = resolve(raw)
             val cls = Class.forName(className)
             assertTrue(
                 "$className must extend BaseActivity so it receives the 1.3 cap",
@@ -171,6 +194,17 @@ class FontScaleCapTest {
         // Every one of the 24 app screens is a BaseActivity; the launcher aliases add no
         // screen of their own.
         assertEquals(24, checked.size)
+
+        // The launcher aliases must target the same capped implementation.
+        val aliases = doc.getElementsByTagName("activity-alias")
+        for (index in 0 until aliases.length) {
+            val raw = androidAttr(aliases.item(index) as Element, "targetActivity") ?: continue
+            val target = resolve(raw)
+            assertTrue(
+                "activity-alias target $target must extend BaseActivity",
+                BaseActivity::class.java.isAssignableFrom(Class.forName(target))
+            )
+        }
     }
 
     @Test(timeout = 30_000)

@@ -390,9 +390,15 @@ class LibraryCreateSheetTest {
     }
 
     @Test
-    fun `entries become full width rows at 200 percent font`() {
+    fun `entries become full width rows at the 130 percent cap`() {
         RuntimeEnvironment.setFontScale(2.0f)
         launch { activity ->
+            assertEquals(
+                "the phone's 200 % is capped",
+                com.scanwhirl.app.util.FontScaleCap.MAX_FONT_SCALE,
+                activity.resources.configuration.fontScale,
+                0.001f
+            )
             val dialog = openSheet(activity)
             val root = dialog.window!!.decorView
             val dm = activity.resources.displayMetrics

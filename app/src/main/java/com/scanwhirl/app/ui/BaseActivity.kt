@@ -37,7 +37,14 @@ abstract class BaseActivity : AppCompatActivity() {
         } else {
             val config = Configuration(newBase.resources.configuration)
             config.fontScale = effective
-            newBase.createConfigurationContext(config)
+            val wrapped = newBase.createConfigurationContext(config)
+            // Keep DisplayMetrics in lockstep with the Configuration. Some Resources copies
+            // retain the base scaledDensity after only fontScale changes; text would then
+            // still be measured at the phone's 200 % while layouts read the capped 130 %.
+            // Only scaledDensity (density × fontScale) is derived here; density is untouched.
+            wrapped.resources.displayMetrics.scaledDensity =
+                wrapped.resources.displayMetrics.density * effective
+            wrapped
         }
         super.attachBaseContext(base)
     }

@@ -189,11 +189,11 @@ abstract class HomeLargeFontBase {
                     }
                     if (label.text.isBlank()) problems += "Create entry ${idName(root, id)} has no text"
                     problems += labelProblems(label, "create \"${label.text}\"")
-                    // At the 130 % cap the sheet uses its tile grid, not the 200 % full-width
-                    // rows. The label/word/touch invariants above still run in both cases.
-                    if (row.width >= content!!.width * 0.9f) {
-                        problems += "create \"${label.text}\" is a full width row (${row.width}px) " +
-                            "at the 130 % cap, not a tile (${content.width}px)"
+                    // At the 130 % cap the sheet uses the full-width row layout (its large-text
+                    // branch); the label/word/touch invariants above still run unchanged.
+                    if (row.width < content!!.width * 0.9f) {
+                        problems += "create \"${label.text}\" is a tile (${row.width}px) at the " +
+                            "130 % cap, not a full width row (${content.width}px)"
                     }
                     if (AppLanguage.showingHindi(activity) && label.letterSpacing != 0f) {
                         problems += "Hindi create \"${label.text}\" has letter-spacing ${label.letterSpacing}"
