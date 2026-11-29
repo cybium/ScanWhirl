@@ -39,6 +39,10 @@ gradle.settingsEvaluated { settings ->
         settings.pluginManagement.repositories.maven { repo ->
             repo.name = "googleMavenCentralMirror"
             repo.url = MAVEN_MIRROR
+            // Artifacts only, same reasoning as the dependencyManagement mirror below: the plugin
+            // marker and POM stay on gradlePluginPortal()/google()/mavenCentral(), where a 429 is a
+            // retryable error, and the mirror is only tried for the plugin's jar bytes.
+            repo.metadataSources { sources -> sources.artifact() }
         }
     } catch (Throwable ignored) {
         logger.lifecycle("shard.init.gradle: could not add the Maven Central mirror to pluginManagement (${ignored.message})")

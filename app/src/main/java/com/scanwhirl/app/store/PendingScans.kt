@@ -1,6 +1,7 @@
 package com.scanwhirl.app.store
 
 import android.content.Context
+import com.scanwhirl.app.util.BoundedReads
 import com.scanwhirl.app.util.CategoryRules
 import com.scanwhirl.app.util.Durable
 import com.scanwhirl.app.util.PageOrder
@@ -156,7 +157,12 @@ internal object PendingScans {
      */
     fun identity(dir: File): SaveFormat.Identity? {
         val pages = pages(dir).ifEmpty { return null }
-        val saved = File(dir, FILTERS_FILE).takeIf { it.isFile }?.readLines()
+        // Audit item 14: filters are one short line per page, so a huge file is corrupt, not a
+        // bigger review. Refuse to allocate it; the page order and digests still fail closed
+        // because the identity would no longer match the staged bytes.
+        val saved = File(dir, FILTERS_FILE).takeIf { it.isFile }
+            ?.let { BoundedReads.readTextOrNull(it, MAX_FILTERS_BYTES, "review filters") }
+            ?.lines()
             ?.mapNotNull { line -> line.split('=', limit = 2).takeIf { it.size == 2 }?.let { it[0] to it[1] } }
             ?.toMap() ?: emptyMap()
         return SaveFormat.identity(
@@ -166,6 +172,9 @@ internal object PendingScans {
     }
 
     private const val FILTERS_FILE = "filters.txt"
+
+    /** Audit item 14: one short line per page; this is a corrupt-file guard, not a page budget. */
+    private const val MAX_FILTERS_BYTES = 1L * 1024 * 1024
 
     fun pageCount(dir: File): Int = dir.listFiles { p -> p.extension.equals("jpg", true) }?.size ?: 0
 

@@ -16,6 +16,13 @@ import java.util.zip.ZipFile
  */
 object OfficeFileCounts {
 
+    /**
+     * Audit item 14: `word/document.xml` is a deflated entry, so `readBytes()` inflates whatever
+     * the archive declares into RAM. A small hostile package can expand to gigabytes. The count
+     * is cosmetic, so an oversized part simply yields no count instead of an allocation.
+     */
+    private const val MAX_PART_XML_BYTES = 8L * 1024 * 1024
+
     fun count(file: File): Int? = try {
         when (file.extension.lowercase()) {
             "docx" -> docxPages(file)
@@ -30,7 +37,10 @@ object OfficeFileCounts {
 
     private fun docxPages(file: File): Int? = ZipFile(file).use { zip ->
         val entry = zip.getEntry("word/document.xml") ?: return@use null
-        val xml = zip.getInputStream(entry).use { String(it.readBytes(), Charsets.UTF_8) }
+        if (entry.size > MAX_PART_XML_BYTES) return@use null
+        val xml = zip.getInputStream(entry).use {
+            String(BoundedReads.readBytes(it, MAX_PART_XML_BYTES, "docx part"), Charsets.UTF_8)
+        }
         PAGE_BREAK.findAll(xml).count() + 1
     }
 

@@ -53,7 +53,7 @@ class O1OfficeResultNoteTest {
     fun `a pptx with no recognised text does not claim there are speaker notes`() {
         val jpeg = ImportFixtures.image(width = 120, height = 160)
         val deck = File(app.cacheDir, "o1_no_notes_${System.nanoTime()}.pptx")
-        PptxWriter.write(deck, 1, true, { jpeg }) { null }
+        PptxWriter.write(deck, 1, true, { jpeg }, pageNotes = { null })
 
         launch(deck) { activity ->
             assertTrue(
@@ -67,7 +67,7 @@ class O1OfficeResultNoteTest {
     fun `a pptx with recognised text still says the notes hold it`() {
         val jpeg = ImportFixtures.image(width = 120, height = 160)
         val deck = File(app.cacheDir, "o1_notes_${System.nanoTime()}.pptx")
-        PptxWriter.write(deck, 1, true, { jpeg }) { "recognized line" }
+        PptxWriter.write(deck, 1, true, { jpeg }, pageNotes = { "recognized line" })
 
         launch(deck) { activity ->
             assertTrue(
