@@ -210,12 +210,14 @@ class PdfStructureScanTest {
         )
         var parserEntries = 0
         adapter.beforeDelegateOpen = { parserEntries++ }
-        // The declared /Count is a stale hint; the actual tree has no leaves, so this is
-        // an empty document, not a page bomb. The post-load actual-count cap still owns
-        // the 10-page budget.
-        adapter.open(huge).use { handle ->
-            assertEquals(0, handle.pageCount)
-        }
+        // The declared /Count is only a hint; it no longer refuses before the parser.
+        // This fixture has no catalog, so the post-load path is a typed malformed
+        // refusal, not an untyped crash.
+        val failure = expectTyped("a huge /Count without a catalog") { adapter.open(huge) }
+        assertTrue(
+            "the post-load refusal is typed: $failure",
+            failure is PdfEngineError.MalformedDocument || failure is PdfEngineError.LimitExceeded
+        )
         assertEquals(1, parserEntries)
         assertNotNull(adapter.gate.lastFacts)
     }
