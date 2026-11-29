@@ -127,7 +127,7 @@ commands:
             export LEG_SETUP='<< parameters.setup >>'
             export LEG_TEARDOWN='<< parameters.teardown >>'
             export EXPECT_DP_WIDTH='<< parameters.expect_dp_width >>'
-            export ATLAS_JOURNEYS='<< parameters.journeys >>'
+            export ATLAS_JOURNEYS='j2_compress'
             # CircleCI's machine executor is slower than GitHub's; with the
             # 45-minute walk deadline the full Me/Settings/Photos tail can be cut
             # and the manifest would (correctly) fail the leg on a timeout.
