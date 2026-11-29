@@ -441,13 +441,16 @@ class ToolSetupActivity : BaseActivity() {
         bar.addView(
             SwStyle.text(this, 24f, SwStyle.color(this, R.color.text_hologram_hi), bold = true).apply {
                 text = getString(tool.title)
+                // A single-word title ("Pages") must never break mid-word.
+                breakStrategy = android.text.Layout.BREAK_STRATEGY_SIMPLE
+                hyphenationFrequency = android.text.Layout.HYPHENATION_FREQUENCY_NONE
             },
             LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
                 marginStart = SwStyle.dp(this@ToolSetupActivity, 10f)
             }
         )
         // V2T T1: the durable result can always be reopened from setup.
-        bar.addView(SwStyle.text(this, 13f, SwStyle.color(this, R.color.rv_accent), bold = true).apply {
+        val lastResult = SwStyle.text(this, 13f, SwStyle.color(this, R.color.rv_accent), bold = true).apply {
             text = getString(R.string.v2t_last_result)
             contentDescription = text
             minimumHeight = SwStyle.dp(this@ToolSetupActivity, 48f)
@@ -455,11 +458,9 @@ class ToolSetupActivity : BaseActivity() {
             isClickable = true
             isFocusable = true
             setOnClickListener { startActivity(ToolResultActivity.intentLastResult(this@ToolSetupActivity)) }
-        }, LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
-        ))
-        if (tool.pro) {
-            bar.addView(SwStyle.text(this, 10f, SwStyle.color(this, R.color.gold_pro_primary), bold = true).apply {
+        }
+        val proView = if (tool.pro) {
+            SwStyle.text(this, 10f, SwStyle.color(this, R.color.gold_pro_primary), bold = true).apply {
                 text = getString(R.string.badge_pro)
                 setPadding(
                     SwStyle.dp(this@ToolSetupActivity, 8f), SwStyle.dp(this@ToolSetupActivity, 3f),
@@ -471,7 +472,46 @@ class ToolSetupActivity : BaseActivity() {
                     SwStyle.color(this@ToolSetupActivity, R.color.gold_pro_glow),
                     SwStyle.color(this@ToolSetupActivity, R.color.gold_tile_border)
                 )
-            }, LinearLayout.LayoutParams(
+            }
+        } else {
+            null
+        }
+
+        // POLISH1 R2: at 2.0 the title must not be squeezed into a mid-word break by the
+        // secondary controls. They move to their own row, exactly as the design's header
+        // rule asks, leaving the title the full width.
+        if (resources.configuration.fontScale >= 1.6f) {
+            val meta = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.END or Gravity.CENTER_VERTICAL
+                setPadding(
+                    SwStyle.dp(this@ToolSetupActivity, 16f), 0,
+                    SwStyle.dp(this@ToolSetupActivity, 16f), SwStyle.dp(this@ToolSetupActivity, 4f)
+                )
+            }
+            meta.addView(lastResult, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ))
+            proView?.let {
+                meta.addView(it, LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply { marginStart = SwStyle.dp(this@ToolSetupActivity, 8f) })
+            }
+            val outer = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+            outer.addView(bar, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ))
+            outer.addView(meta, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ))
+            return outer
+        }
+
+        bar.addView(lastResult, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ))
+        proView?.let {
+            bar.addView(it, LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
             ).apply {
                 // POLISH1: at 2.0 "Last result" touched the PRO pill; 8 dp keeps the two
