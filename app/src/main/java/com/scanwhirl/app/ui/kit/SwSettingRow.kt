@@ -21,9 +21,10 @@ import com.scanwhirl.app.R
  * giant chip: the group card supplies the 16dp radius, the row supplies a 12dp state layer.
  *
  * [Trailing.SWITCH] exposes ONE named toggle on the row (the switch itself is decorative to
- * TalkBack), so a Settings row never becomes two nested stops. [Trailing.RADIO]/[Trailing.CHECK]
- * carry a real checked state, not colour alone. A plain command row keeps a functional chevron
- * in `tok_chevron` (never the old faint outline), or no affordance at all when nothing follows.
+ * TalkBack), so a Settings row never becomes two nested stops. At font 2.0 the switch moves to a
+ * second line, right-aligned, instead of squeezing the label into a mid-word break.
+ * [Trailing.RADIO]/[Trailing.CHECK] carry a real checked state, not colour alone. A plain command
+ * row keeps a functional chevron in `tok_chevron`, or no affordance when nothing follows.
  */
 class SwSettingRow(context: Context) : LinearLayout(context) {
 
@@ -35,6 +36,7 @@ class SwSettingRow(context: Context) : LinearLayout(context) {
     val chevronView: ImageView
     val valueView: TextView
     val switchView: com.google.android.material.materialswitch.MaterialSwitch
+    private val mainRow: LinearLayout
 
     var trailing: Trailing = Trailing.CHEVRON
         private set
@@ -45,8 +47,7 @@ class SwSettingRow(context: Context) : LinearLayout(context) {
 
     init {
         id = R.id.swRow
-        orientation = HORIZONTAL
-        gravity = Gravity.CENTER_VERTICAL
+        orientation = VERTICAL
         isClickable = true
         isFocusable = true
         minimumHeight = SwStyle.dp(context, SwStyle.TOUCH_MIN_DP)
@@ -57,13 +58,19 @@ class SwSettingRow(context: Context) : LinearLayout(context) {
             foreground = if (hasFocus) SwStyle.focusOutline(context) else null
         }
 
+        mainRow = LinearLayout(context).apply {
+            orientation = HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        addView(mainRow, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
+
         iconView = ImageView(context).apply {
             id = R.id.swRowIcon
             importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
             scaleType = ImageView.ScaleType.CENTER_INSIDE
             imageTintList = ColorStateList.valueOf(SwStyle.color(context, R.color.tok_accent))
         }
-        addView(
+        mainRow.addView(
             iconView,
             LayoutParams(SwStyle.dp(context, 24f), SwStyle.dp(context, 24f)).apply {
                 marginEnd = SwStyle.dp(context, 12f)
@@ -89,7 +96,7 @@ class SwSettingRow(context: Context) : LinearLayout(context) {
             LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
                 .apply { topMargin = SwStyle.dp(context, 4f) }
         )
-        addView(texts, LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        mainRow.addView(texts, LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
 
         valueView = SwStyle.text(
             context, SwType.LABEL_SP, SwStyle.color(context, R.color.tok_text_2)
@@ -100,7 +107,7 @@ class SwSettingRow(context: Context) : LinearLayout(context) {
             ellipsize = null
             visibility = GONE
         }
-        addView(
+        mainRow.addView(
             valueView,
             LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
                 .apply { marginStart = SwStyle.dp(context, 12f) }
@@ -113,7 +120,7 @@ class SwSettingRow(context: Context) : LinearLayout(context) {
             imageTintList = ColorStateList.valueOf(SwStyle.color(context, R.color.tok_chevron))
             visibility = GONE
         }
-        addView(
+        mainRow.addView(
             chevronView,
             LayoutParams(SwStyle.dp(context, 24f), SwStyle.dp(context, 24f)).apply {
                 marginStart = SwStyle.dp(context, 12f)
@@ -126,13 +133,14 @@ class SwSettingRow(context: Context) : LinearLayout(context) {
             isFocusable = false
             importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
             visibility = GONE
-            layoutParams = LayoutParams(SwStyle.dp(context, 48f), SwStyle.dp(context, 48f))
             // One named toggle lives on the row, never on a nested duplicate stop.
             setOnCheckedChangeListener { _, checked ->
                 if (!binding && trailing == Trailing.SWITCH) onSwitchChanged?.invoke(checked)
             }
         }
-        addView(switchView)
+        addView(switchView, LayoutParams(
+            SwStyle.dp(context, 48f), SwStyle.dp(context, 48f)
+        ).apply { gravity = Gravity.END })
 
         setOnClickListener {
             if (trailing == Trailing.SWITCH) {
@@ -170,10 +178,8 @@ class SwSettingRow(context: Context) : LinearLayout(context) {
         titleView.text = title
         subtitleView.text = subtitle?.toString().orEmpty()
         subtitleView.visibility = if (subtitle.isNullOrBlank()) GONE else VISIBLE
-        minimumHeight = SwStyle.dp(
-            context,
-            if (subtitle.isNullOrBlank()) 56f else 64f
-        )
+        minimumHeight = SwStyle.dp(context, if (subtitle.isNullOrBlank()) 56f else 64f)
+        mainRow.minimumHeight = minimumHeight
         isChecked = checked
         isEnabled = enabled
         isClickable = enabled
@@ -189,18 +195,13 @@ class SwSettingRow(context: Context) : LinearLayout(context) {
         switchView.isChecked = checked
         binding = false
         switchView.isEnabled = enabled
+        placeSwitch(stacked = trailing == Trailing.SWITCH && isLargeType())
         paintState(destructive)
         contentDescription = buildString {
             append(title)
             if (!subtitle.isNullOrBlank()) append(", ").append(subtitle)
             when (trailing) {
-                Trailing.SWITCH -> append(", ").append(
-                    context.getString(
-                        if (checked) R.string.kit_a11y_checked else R.string.kit_a11y_not_checked,
-                        ""
-                    ).trim().trim(',')
-                )
-                Trailing.RADIO, Trailing.CHECK -> append(", ").append(
+                Trailing.SWITCH, Trailing.RADIO, Trailing.CHECK -> append(", ").append(
                     context.getString(
                         if (checked) R.string.kit_a11y_checked else R.string.kit_a11y_not_checked,
                         ""
@@ -245,6 +246,28 @@ class SwSettingRow(context: Context) : LinearLayout(context) {
                     ""
                 ).trim().trim(',')
             )
+        }
+    }
+
+    private fun isLargeType(): Boolean = resources.configuration.fontScale >= 1.5f
+
+    private fun placeSwitch(stacked: Boolean) {
+        val parent = switchView.parent as? ViewGroup
+        if (stacked) {
+            if (parent === this) return
+            parent?.removeView(switchView)
+            addView(switchView, LayoutParams(
+                SwStyle.dp(context, 48f), SwStyle.dp(context, 48f)
+            ).apply {
+                gravity = Gravity.END
+                topMargin = SwStyle.dp(context, 4f)
+            })
+        } else {
+            if (parent === mainRow) return
+            parent?.removeView(switchView)
+            mainRow.addView(switchView, LayoutParams(
+                SwStyle.dp(context, 48f), SwStyle.dp(context, 48f)
+            ).apply { marginStart = SwStyle.dp(context, 12f) })
         }
     }
 

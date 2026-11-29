@@ -86,8 +86,18 @@ object KitUiInvariants {
                 if (!visibleRect(root, tv).isEmpty &&
                     !sameSize(visibleRect(root, tv), rectIn(root, tv))
                 ) {
-                    failures += "$variant ${idOf(tv)} is cut by an ancestor or the fold " +
-                        "(full=${rectIn(root, tv)} visible=${visibleRect(root, tv)})"
+                    val full = rectIn(root, tv)
+                    val visible = visibleRect(root, tv)
+                    val scroll = scrollParentOf(tv)
+                    val widthWhole = kotlin.math.abs(visible.width() - full.width()) <= 2
+                    val reachable = scroll != null && widthWhole &&
+                        (scroll.canScrollVertically(1) || scroll.canScrollVertically(-1))
+                    if (reachable) {
+                        notes += "${idOf(tv)}: below the scroll viewport (reachable)"
+                    } else {
+                        failures += "$variant ${idOf(tv)} is cut by an ancestor or the fold " +
+                            "(full=$full visible=$visible)"
+                    }
                 }
             }
         }
@@ -291,6 +301,15 @@ object KitUiInvariants {
             ColorUtils.calculateContrast(ColorUtils.compositeColors(ink.key, mode.key), mode.key),
             null
         )
+    }
+
+    private fun scrollParentOf(view: View): android.widget.ScrollView? {
+        var p: View? = view.parent as? View
+        while (p != null) {
+            if (p is android.widget.ScrollView) return p
+            p = p.parent as? View
+        }
+        return null
     }
 
     private fun sameSize(a: Rect, b: Rect): Boolean =

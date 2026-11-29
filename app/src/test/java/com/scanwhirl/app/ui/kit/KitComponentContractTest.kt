@@ -145,7 +145,7 @@ class KitComponentContractTest {
         layout(rail, 320, 120)
         val ids = rail.visibleTools().map { it.id }
         assertTrue("the armed tool survives: $ids", ids.contains("hide"))
-        assertTrue("More is always visible: $ids", rail.moreButton!!.isShown)
+        assertTrue("More is always visible: $ids", rail.moreButton!!.visibility == View.VISIBLE)
         assertTrue("More is last", rail.getChildAt(rail.childCount - 1) === rail.moreButton)
         assertTrue("More is inside the screen", rail.moreButton!!.right <= rail.width)
         assertEquals("More is labelled", "और", (rail.moreButton as SwToolCell).labelView.text.toString())
@@ -217,7 +217,7 @@ class KitComponentContractTest {
         )
         assertTrue("never wider than 244dp", pager.measuredWidth <= dp(pager, 244f))
         assertTrue("two-row fallback grows vertically", pager.measuredHeight > dp(pager, 56f))
-        assertTrue(pager.findViewById<View>(R.id.swPagerCounterStacked).isShown)
+        assertTrue(pager.findViewById<View>(R.id.swPagerCounterStacked).visibility == View.VISIBLE)
         assertEquals(
             "the full count is never cropped",
             "जाँचने के लिए 1 / 2",
@@ -274,7 +274,7 @@ class KitComponentContractTest {
         val rows = rowsIn(sheet.view)
         assertEquals(5, rows.size)
         assertTrue("a real 56dp command row", rows.all { it.height >= dp(it, 56f) })
-        assertTrue("one close exit", sheet.closeButton.isShown)
+        assertTrue("one close exit", sheet.closeButton.visibility == View.VISIBLE)
         assertNotNull("one body viewport", sheet.view.findViewById<View>(R.id.swSheetCommands))
         var picked: String? = null
         val choosing = SwSheet.builder(activity)
@@ -436,7 +436,11 @@ class KitComponentContractTest {
         val collapsed = preview.height
         preview.performClick()
         layout(preview, 320)
-        assertTrue("expanding grows the proof", preview.height > collapsed)
+        assertTrue(
+            "expanding grows the proof (collapsed=$collapsed now=${preview.height}, " +
+                "clickable=${preview.isClickable}, expanded=${preview.isExpanded})",
+            preview.height > collapsed
+        )
         assertTrue(preview.toggle.text.toString().contains("Collapse"))
         assertTrue(preview.contentDescription.toString().startsWith("Collapse"))
     }

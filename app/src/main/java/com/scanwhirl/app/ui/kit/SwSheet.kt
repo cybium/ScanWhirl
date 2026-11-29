@@ -540,15 +540,16 @@ class SwSheet private constructor(
             group.commands.forEach { command ->
                 val row = SwSheetActionRow(context)
                 row.bind(command)
-                row.setOnClickListener {
-                    if (!command.enabled) return@setOnClickListener
-                    if (command.checked != null) {
-                        group.commands.forEach { sibling ->
-                            list.findViewWithTag<SwSheetActionRow>(sibling.id)
-                                ?.setChecked(sibling.id == command.id)
+                if (command.enabled) {
+                    row.setOnClickListener {
+                        if (command.checked != null) {
+                            group.commands.forEach { sibling ->
+                                list.findViewWithTag<SwSheetActionRow>(sibling.id)
+                                    ?.setChecked(sibling.id == command.id)
+                            }
                         }
+                        onCommand(command.id)
                     }
-                    onCommand(command.id)
                 }
                 list.addView(
                     row,

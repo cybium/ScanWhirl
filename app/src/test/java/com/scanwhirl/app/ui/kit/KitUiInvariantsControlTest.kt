@@ -51,6 +51,13 @@ class KitUiInvariantsControlTest {
         root.layout(0, 0, root.measuredWidth, root.measuredHeight)
     }
 
+    /** Invariants use isShown(); a bare view tree is not attached and would be skipped. */
+    private fun attach(activity: Activity, root: View): View {
+        activity.setContentView(root)
+        org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+        return root
+    }
+
     private fun bitmap(root: View): Bitmap =
         Bitmap.createBitmap(root.width, root.height, Bitmap.Config.ARGB_8888).also {
             root.draw(Canvas(it))
@@ -67,6 +74,7 @@ class KitUiInvariantsControlTest {
         layout(tap, 32, 32)
         assertTrue("the helper sees the small target", KitUiInvariants.targetTooSmall(tap))
         val root = FrameLayout(activity).apply { addView(tap) }
+        attach(activity, root)
         layout(root, 320, 200)
         val error = assertThrows(AssertionError::class.java) {
             KitUiInvariants.check(
@@ -92,6 +100,7 @@ class KitUiInvariantsControlTest {
             setPadding(SwStyle.dp(activity, 16f), 0, SwStyle.dp(activity, 16f), 0)
             addView(label)
         }
+        attach(activity, root)
         layout(root, 320, 200)
         assertNotNull("the narrow label wraps", label.layout)
         val harm = KitUiInvariants.midWordBreak(label, label.layout!!)
@@ -106,6 +115,7 @@ class KitUiInvariantsControlTest {
             setBackgroundColor(android.graphics.Color.GRAY)
         }
         val root = FrameLayout(activity).apply { addView(wide) }
+        attach(activity, root)
         layout(root, 320, 200)
         assertEquals(SwStyle.dp(activity, 320f), wide.width)
         val error = assertThrows(AssertionError::class.java) {
@@ -132,6 +142,7 @@ class KitUiInvariantsControlTest {
                 setPrimary("Save $index")
             })
         }
+        attach(activity, root)
         layout(root, 320, 300)
         assertEquals(2, KitUiInvariants.filledActions(root).size)
         val error = assertThrows(AssertionError::class.java) {
@@ -159,6 +170,7 @@ class KitUiInvariantsControlTest {
             FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT,
             android.view.Gravity.BOTTOM
         ))
+        attach(activity, root)
         layout(root, 320, 500)
         val error = assertThrows(AssertionError::class.java) {
             KitUiInvariants.check(

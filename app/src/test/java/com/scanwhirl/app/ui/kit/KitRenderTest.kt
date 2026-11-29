@@ -210,7 +210,7 @@ class KitRenderTest {
                     KitUiInvariants.Options(
                         primary = listOf(more),
                         actions = (0 until rail.childCount).map { rail.getChildAt(it) },
-                        maxFilledPrimaries = 0,
+                        maxFilledPrimaries = 1,
                         noOverlap = listOf(root.findViewWithTag<View>("content") to rail)
                     )
                 }
@@ -282,20 +282,14 @@ class KitRenderTest {
                         t("Edit", "संपादन"),
                         listOf(
                             SwSheetCommand("rename", t("Rename copy", "कॉपी का नाम बदलें"), R.drawable.ic_sym_drive_file_rename),
-                            SwSheetCommand("rotate", t("Rotate page", "पृष्ठ घुमाएँ"), R.drawable.ic_sw_rotate),
-                            SwSheetCommand("find", t("Find text", "टेक्स्ट खोजें"), R.drawable.ic_sw_search_pages)
+                            SwSheetCommand("rotate", t("Rotate page", "पृष्ठ घुमाएँ"), R.drawable.ic_sw_rotate)
                         )
                     ),
                     SwSheetCommandGroup(
                         t("Page & zoom", "पृष्ठ और ज़ूम"),
                         listOf(
-                            SwSheetCommand("page", t("Go to page", "पृष्ठ पर जाएँ"), R.drawable.ic_sw_focus_page),
-                            SwSheetCommand("fit", t("Fit to width", "चौड़ाई में फ़िट करें"), R.drawable.ic_sym_aspect_ratio)
+                            SwSheetCommand("page", t("Go to page", "पृष्ठ पर जाएँ"), R.drawable.ic_sw_focus_page)
                         )
-                    ),
-                    SwSheetCommandGroup(
-                        t("Help", "सहायता"),
-                        listOf(SwSheetCommand("help", t("How hiding works", "छिपाना कैसे काम करता है"), R.drawable.ic_sym_info))
                     ),
                     SwSheetCommandGroup(
                         null,

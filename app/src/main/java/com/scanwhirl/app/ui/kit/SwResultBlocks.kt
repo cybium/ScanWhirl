@@ -623,6 +623,7 @@ class SwPreviewCard @JvmOverloads constructor(
         val next = !expanded
         expanded = next
         if (inPlace) paintSize()
+        updateDescription()
         onToggle?.invoke(next)
     }
 

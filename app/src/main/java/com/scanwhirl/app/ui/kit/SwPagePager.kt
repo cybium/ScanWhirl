@@ -83,7 +83,7 @@ class SwPagePager @JvmOverloads constructor(
 
         counterView = counter(R.id.swPagerCounter)
         counterStacked = counter(R.id.swPagerCounterStacked).apply {
-            minHeight = SwStyle.dp(context, 32f)
+            minHeight = SwStyle.dp(context, 48f)
         }
 
         singleRow = LinearLayout(context).apply {

@@ -148,7 +148,7 @@ class SwEditorToolRail @JvmOverloads constructor(
             val minimum = minimumWidth(cell, minW, maxCellWidth)
             val count = chosenTools.size + 1
             fun fits(width: Int): Boolean =
-                count * width + (count - 1) * gap + moreNeed <= available
+                (count + 1) * width + count * gap <= available
             val nextIdeal = maxOf(equal, ideal, moreNeed)
             val nextMinimum = maxOf(equal, minimum, moreNeed)
             when {
