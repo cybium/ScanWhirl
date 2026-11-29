@@ -944,9 +944,10 @@ private class ActionStack(context: Context) : LinearLayout(context) {
             applyOrientation(wanted)
             if (wanted == VERTICAL) {
                 // Enforce on every pass: a stacked pair must share the exact same edges.
-                // Creation-time 4dp start/end margins otherwise survive an early return.
+                // setMargins clears both the absolute and the relative start/end margins.
                 for (i in 0 until childCount) {
                     val lp = getChildAt(i).layoutParams as LayoutParams
+                    lp.setMargins(0, lp.topMargin, 0, lp.bottomMargin)
                     lp.marginStart = 0
                     lp.marginEnd = 0
                 }
@@ -965,15 +966,21 @@ private class ActionStack(context: Context) : LinearLayout(context) {
                 lp.width = 0
                 lp.weight = 1f
                 lp.height = LayoutParams.MATCH_PARENT
+                lp.setMargins(
+                    if (i == 0) 0 else SwStyle.dp(context, 4f), 0,
+                    if (i == 0) SwStyle.dp(context, 4f) else 0, 0
+                )
+                lp.marginStart = if (i == 0) 0 else SwStyle.dp(context, 4f)
+                lp.marginEnd = if (i == 0) SwStyle.dp(context, 4f) else 0
             } else {
                 lp.width = LayoutParams.MATCH_PARENT
                 lp.weight = 0f
                 lp.height = LayoutParams.WRAP_CONTENT
-                // A stacked pair shares the exact same left/right edges: the only gap is
-                // vertical. The old 4dp start/end margins shifted Restore by 8px.
+                // A stacked pair shares the exact same left/right edges: only the vertical
+                // gap differs. setMargins clears the relative start/end pair too.
+                lp.setMargins(0, if (i == 0) 0 else SwStyle.dp(context, 8f), 0, 0)
                 lp.marginStart = 0
                 lp.marginEnd = 0
-                lp.topMargin = if (i == 0) 0 else SwStyle.dp(context, 8f)
             }
         }
     }
