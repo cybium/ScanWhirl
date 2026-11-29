@@ -18,9 +18,11 @@ import com.scanwhirl.app.util.ImportFixtures
 import com.scanwhirl.app.util.ImageTools
 import com.scanwhirl.app.util.ScanFilter
 import com.scanwhirl.app.util.Sha256
+import com.scanwhirl.app.util.WorkIdle
 import com.scanwhirl.app.ui.pagegrid.PageGridView
 import org.junit.After
 import org.junit.Assert.*
+import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -48,7 +50,18 @@ class ScanReviewRecoveryTest {
         val rail = activity.findViewById<ChipGroup>(R.id.categoryRail)
         return (0 until rail.childCount).map { rail.getChildAt(it) as Chip }.first { it.tag == category }
     }
+    /**
+     * The review screen writes its state on the seam WorkIdle installs (its own IO in the app):
+     * drain joins that write and runs its Main continuation, so the state is read after it
+     * finished instead of polled for. A condition that includes the library save itself
+     * (`repo.saveScan`) still needs [awaitSaved]: that suspend call owns its own IO pool.
+     */
     private fun await(condition: () -> Boolean) {
+        if (!WorkIdle.await(condition)) fail("Timed out waiting for review state")
+    }
+
+    /** The save-to-library path runs inside ScanRepository's own `Dispatchers.IO`; keep its bound. */
+    private fun awaitSaved(condition: () -> Boolean) {
         val deadline = System.nanoTime() + 8_000_000_000L
         while (System.nanoTime() < deadline) {
             shadowOf(Looper.getMainLooper()).idle()
@@ -57,7 +70,25 @@ class ScanReviewRecoveryTest {
         }
         fail("Timed out waiting for review state")
     }
-    @After fun cleanup() { Durable.resetForTests(); dirs.forEach { it.deleteRecursively() } }
+
+    /**
+     * The title/category write is debounced by a real 350 ms `Handler.postDelayed`, so a
+     * drain-only read can land before the timer fires (integration gate 46222082358: "Timed out
+     * waiting for review state"). Advance Robolectric's clock past the debounce, then drain the
+     * write it starts. The loop stays bounded for the case where the debounce is only scheduled
+     * once the screen has finished loading (a drain alone cannot advance the clock).
+     */
+    private fun awaitDebounced(condition: () -> Boolean) {
+        val deadline = System.currentTimeMillis() + 5_000
+        while (System.currentTimeMillis() < deadline) {
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(400))
+            WorkIdle.drain()
+            if (condition()) return
+        }
+        fail("Timed out waiting for review state")
+    }
+    @Before fun installSeams() = WorkIdle.install()
+    @After fun cleanup() { WorkIdle.reset(); Durable.resetForTests(); dirs.forEach { it.deleteRecursively() } }
 
     @Test(timeout = 60_000) fun `one and five page reviews restore title and manual choice after recreation and cold launch`() {
         for (count in listOf(1, 5)) {
@@ -123,7 +154,7 @@ class ScanReviewRecoveryTest {
         }
         ActivityScenario.launch<ScanReviewActivity>(ScanReviewActivity.intent(app, dir.path, null, "Doc")).use { scenario ->
             shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(400))
-            await { PendingScans.readReviewState(dir)?.title == "Doc" }
+            awaitDebounced { PendingScans.readReviewState(dir)?.title == "Doc" }
             val initialWrites = writes.get()
             scenario.onActivity {
                 repeat(10) { n -> it.findViewById<EditText>(R.id.titleInput).setText("typing $n") }
@@ -133,7 +164,7 @@ class ScanReviewRecoveryTest {
                 // Save immediately, before the 350ms debounce fires.
                 it.findViewById<android.view.View>(R.id.btnSavePdf).performClick()
             }
-            await { repo.listDocuments().size == before + 1 && !dir.exists() }
+            awaitSaved { repo.listDocuments().size == before + 1 && !dir.exists() }
             val doc = repo.listDocuments().first { it.name == title }
             assertEquals(CategoryRules.IDS, doc.category)
             assertEquals(5, doc.pageCount)
@@ -199,8 +230,7 @@ class ScanReviewRecoveryTest {
                 it.findViewById<EditText>(R.id.titleInput).setText("Keep rotation नाम")
                 chip(it, CategoryRules.FORMS).performClick()
             }
-            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(400))
-            await { PendingScans.readReviewState(dir)?.title == "Keep rotation नाम" }
+            awaitDebounced { PendingScans.readReviewState(dir)?.title == "Keep rotation नाम" }
             assertTrue(PendingScans.readReviewState(dir)!!.categoryPickedByHand)
             scenario.onActivity {
                 it.toggleSelect(0)
