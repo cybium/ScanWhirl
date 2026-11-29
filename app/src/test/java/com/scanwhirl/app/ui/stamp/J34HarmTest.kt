@@ -208,11 +208,8 @@ class J34HarmTest {
         J34TestFlow.completeReview()
         assertEquals(1, repo.listDocuments().size)
         J34TestFlow.confirmName("Fictional hidden copy")
-        val deadline = System.currentTimeMillis()+10000
-        while (repo.listDocuments().size < 2 && System.currentTimeMillis()<deadline) {
-            shadowOf(Looper.getMainLooper()).idle()
-            Thread.sleep(20)
-        }
+        // Wait on the runner's own completion promise, not a wall clock.
+        StampSaveRunner.pendingFor(id)?.let { assertTrue("the save completes", awaitCompletion(it)) }
         assertEquals(2,repo.listDocuments().size)
         val output = repo.listDocuments().first { it.id != id }
         assertEquals("Fictional hidden copy", output.name)
@@ -337,11 +334,7 @@ class J34HarmTest {
         J34TestFlow.completeReview()
         J34TestFlow.confirmName()
         release.complete(Unit)
-        val deadline = System.currentTimeMillis()+10000
-        while (StampSaveRunner.pendingFor(id) != null && System.currentTimeMillis()<deadline) {
-            shadowOf(Looper.getMainLooper()).idle()
-            Thread.sleep(20)
-        }
+        StampSaveRunner.pendingFor(id)?.let { assertTrue("the failed save reports", awaitCompletion(it)) }
         assertEquals(before,s.editor.edits())
         assertEquals(1,repo.listDocuments().size)
         assertTrue(s.findViewById<View>(R.id.saveCopy).isEnabled)
@@ -369,5 +362,15 @@ class J34HarmTest {
         var view: View? = label
         while (view != null && !view.isClickable) view = view.parent as? View
         (view ?: label).performClick()
+    }
+
+    /** Drives the main looper until the process-scoped save promise completes. */
+    private fun awaitCompletion(promise: kotlinx.coroutines.CompletableDeferred<*>): Boolean {
+        repeat(200_000) {
+            shadowOf(Looper.getMainLooper()).idle()
+            if (promise.isCompleted) return true
+            Thread.yield()
+        }
+        return promise.isCompleted
     }
 }
