@@ -2864,11 +2864,10 @@ class LibraryScreen(
             com.scanwhirl.app.R.plurals.pages, doc.pageCount, doc.pageCount
         ).replace(' ', '\u00A0')
         val tags = if (doc.tags.isEmpty()) "" else " · " + doc.tags.take(2).joinToString(" ") { "#$it" }
-        // V025: at 200 % a dangling "·" left "Today" on its own line. Keep the size and
-        // date together at large font; the default-font wording stays byte-for-byte unchanged.
-        return if (largeFont())
-            "$pages · ${size(doc)}\u00A0·\u00A0${whenDay(doc)}$tags"
-        else "$pages · ${size(doc)} · ${whenDay(doc)}$tags"
+        // V025/S3: keep each fact's number and unit together (NBSP inside pages/size) but never
+        // glue two facts together — that made "142 KB · Today" one unbreakable token, which the
+        // line breaker then split inside "Today" at 200 % on a 320 dp phone.
+        return "$pages · ${size(doc)} · ${whenDay(doc)}$tags"
     }
 
     /**

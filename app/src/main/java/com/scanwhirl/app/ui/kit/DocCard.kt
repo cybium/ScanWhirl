@@ -265,14 +265,10 @@ class DocCard(context: Context) : LinearLayout(context) {
         ).apply {
             id = R.id.swDocMeta
             // At 200 % the three facts can need more than three lines on a 320 dp phone; the
-            // card grows with its text instead of cutting "Today" inside the word.
-            maxLines = when {
-                resources.configuration.fontScale >= 1.6f -> Int.MAX_VALUE
-                resources.configuration.fontScale >= 1.15f -> 2
-                else -> 1
-            }
-            ellipsize = if (resources.configuration.fontScale >= 1.6f) null
-            else android.text.TextUtils.TruncateAt.END
+            // card grows with its text instead of cutting "Today" inside the word. At 100 %
+            // two lines are enough everywhere and an ellipsis would hide a fact.
+            maxLines = if (resources.configuration.fontScale >= 1.6f) Int.MAX_VALUE else 2
+            ellipsize = null
             hyphenationFrequency = android.text.Layout.HYPHENATION_FREQUENCY_NONE
             //noinspection WrongConstant
             breakStrategy = android.text.Layout.BREAK_STRATEGY_SIMPLE

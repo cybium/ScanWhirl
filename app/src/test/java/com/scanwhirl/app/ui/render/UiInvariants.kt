@@ -141,6 +141,12 @@ object UiInvariants {
                 }
                 midWordBreak(tv, layout)?.let { failures += "$variant $label $it" }
                 clippedText(root, tv, safe)?.let { failures += "$variant $label $it" }
+                val ellipsized = (0 until layout.lineCount).firstOrNull {
+                    layout.getEllipsisCount(it) > 0
+                }
+                if (ellipsized != null) {
+                    failures += "$variant $label is ellipsized on line $ellipsized: '${tv.text}'"
+                }
                 val needed = layout.height + tv.totalPaddingTop + tv.totalPaddingBottom
                 if (tv.height + 1 < needed) {
                     failures += "$variant $label is ${tv.height}px tall but its " +
