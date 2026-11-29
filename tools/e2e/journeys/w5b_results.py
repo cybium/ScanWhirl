@@ -1,18 +1,21 @@
 """Journey plugin: the W5b shared result screen, reached through real tools.
 
-Only the documented `ctx` helpers from tools/e2e/journeys/README.md are used (integration's
-JourneyContext has no `ctx.adb`), so the walk cannot break on the next atlas2 merge.
+Only the documented `ctx` helpers from tools/e2e/journeys/README.md are used.
 
-* PDF result: Compress the imported fictional fixture, selected EXPLICITLY by name (the setup
-  screen preselects the newest document, which may be an output copy from an earlier walk).
-* Image result: Form photo -> the seeded fictional photo through
-  `ctx.select_picker_photos` (the system picker helper), then Make photo.
+* PDF result: Compress the imported fictional fixture, selected EXPLICITLY by name.
+* Image result: Form photo -> the seeded fictional photo through the system picker.
+  The picker is driven explicitly (roots navigation + waits) because on API 24
+  DocumentsUI opens on an empty "Recent" and the one-shot helper selects nothing
+  there; the app itself is fine (logcat: GET_CONTENT resolves to
+  com.android.documentsui/.DocumentsActivity and opens in ~330 ms).
 """
 
 LEGS = ()          # every leg: light, dark, font200, small24 and hindi
 NEEDS_FIXTURE = True
 
 FIXTURE = "atlas-qa-fixture"
+PHOTO_ROOTS = ("Images", "Pictures", "Recent", "Downloads", "Download")
+EDIT_RIDS = [{"rid": "formReadyCrop"}, {"rid": "formReadyApplyBar"}]
 
 REQUIRED = [
     {"name": "w5b-result-pdf", "activity": "ToolResultActivity"},
@@ -25,6 +28,63 @@ OPTIONAL = [
 
 # The two states must be different screens, never the same frame twice.
 MUST_DIFFER = [("w5b-result-pdf", "w5b-result-image")]
+
+
+def _photo_item(node):
+    """A selectable seeded photo in the Media picker or in API-24 DocumentsUI."""
+    label = ((node.get("text") or "") + " " + (node.get("content-desc") or "")).lower()
+    if "atlas-photo-" in label:
+        return True
+    if node.get("clickable") != "true":
+        return False
+    for child in node.iter("node"):
+        if (child.get("resource-id") or "").endswith("icon_thumbnail"):
+            return True
+    return label.strip().endswith((".png", ".jpg", ".jpeg"))
+
+
+def _photo_items(root):
+    if root is None:
+        return []
+    return [node for node in root.iter("node") if _photo_item(node)]
+
+
+def _pick_photo(ctx):
+    """Opens a photo and returns True once the crop/edit screen is on top."""
+    # API 24's Recent only lists scanned media: make sure the seeded photo is indexed.
+    try:
+        ctx.adb("shell", "am", "broadcast", "-a",
+                "android.intent.action.MEDIA_SCANNER_SCAN_FILE", "-d",
+                "file:///sdcard/Pictures/atlas-photo-1.png", timeout=20)
+    except Exception:  # noqa: BLE001 - a missing photo is reported by the pick itself
+        pass
+    ctx.sleep(1.0)
+    for _attempt in range(3):
+        root = ctx.hierarchy()
+        items = _photo_items(root)
+        if items:
+            ctx.tap_node(root, items[0])
+            ctx.sleep(1.2)
+            if ctx.wait_for_any(EDIT_RIDS, timeout=12) is not None:
+                return True
+            continue
+        # DocumentsUI starts on Recent; go to a root that lists Pictures.
+        if ctx.tap(desc="Show roots", timeout=3):
+            ctx.sleep(1.2)
+            for label in PHOTO_ROOTS:
+                if ctx.tap(text=label, timeout=2):
+                    ctx.sleep(1.5)
+                    break
+        else:
+            ctx.sleep(1.0)
+    # API-24 DocumentsUI grid items are not always exposed as clickable nodes; the same
+    # TAB-until-focused / ENTER path the PDF import uses works there (bounded, name-checked).
+    if ctx.tab_to_fixture(name="atlas-photo", tries=14):
+        ctx.adb("shell", "input", "keyevent", "KEYCODE_ENTER")
+        ctx.sleep(1.2)
+        if ctx.wait_for_any(EDIT_RIDS, timeout=12) is not None:
+            return True
+    return False
 
 
 def walk(ctx):
@@ -69,21 +129,11 @@ def walk(ctx):
             return "Choose photo unavailable"
         if not ctx.tap(rid="formReadyPick", timeout=8):
             return "Choose photo unavailable"
-        if not ctx.wait_for_picker(timeout=20):
+        if not ctx.wait_for_picker(timeout=25):
             return "photo picker did not open"
-        picked = ctx.select_picker_photos(count=1)
-        if not picked:
-            return "no fictional photo selected"
-        # A single-photo picker returns on the tap; a multi-photo picker needs Add/Done.
-        edit_wants = [{"rid": "formReadyCrop"}, {"rid": "formReadyApplyBar"},
-                      {"rid": "formReadyReadout"}]
-        arrived = ctx.wait_for_any(edit_wants, timeout=8)
-        if arrived is None:
-            ctx.confirm_picker()
-            arrived = ctx.wait_for_any(edit_wants, timeout=20)
-        if arrived is None:
-            return "photo edit screen not reached"
-        if not ctx.tap(rid="formReadyApply", timeout=10):
+        if not _pick_photo(ctx):
+            return "no seeded photo could be picked"
+        if not ctx.tap(rid="formReadyApply", timeout=15):
             return "Make photo unavailable"
         if ctx.wait_activity("ToolResultActivity", timeout=90) is None:
             return "the shared result did not open"

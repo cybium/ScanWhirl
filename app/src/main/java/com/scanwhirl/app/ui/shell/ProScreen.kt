@@ -398,10 +398,15 @@ class ProScreen(
                 )
             )
         }
-        buyButton = SwStyle.text(context, 16f, SwStyle.color(context, R.color.sw_on_gold), bold = true).apply {
+        // Kit C1 (adopted): the Pro commit is the shared SwPrimaryBar. The offer keeps its gold
+        // identity (the host owns the face) and the app's id, so every existing finder, the
+        // purchasable state and the entrance animation keep working on the real control.
+        val buyBar = com.scanwhirl.app.ui.kit.SwPrimaryBar(context)
+        buyButton = buyBar.primaryButton.apply {
             id = R.id.swProBuy
             text = context.getString(R.string.ux130_l5_pro_buy)
             gravity = Gravity.CENTER
+            setTextColor(SwStyle.color(context, R.color.sw_on_gold))
             background = SwStyle.gradient(
                 context,
                 SwStyle.color(context, R.color.sw_gold_light),
@@ -411,11 +416,15 @@ class ProScreen(
             isClickable = true
             setOnClickListener { onUnlockPro() }
         }
+        // The price card owns the surface: the kit bar contributes the one 56 dp commit only.
+        buyBar.setBackgroundColor(android.graphics.Color.TRANSPARENT)
+        buyBar.findViewById<View>(R.id.swPrimaryDivider)?.visibility = View.GONE
+        buyBar.setPadding(0, 0, 0, 0)
         buyWrap = FrameLayout(context).apply {
             addView(
-                buyButton,
+                buyBar,
                 FrameLayout.LayoutParams(
-                    FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT
+                    FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT
                 )
             )
         }
@@ -730,7 +739,7 @@ class ProScreen(
         )
         row.addView(
             buyWrap,
-            LayoutParams(LayoutParams.MATCH_PARENT, SwStyle.dp(context, 54f))
+            LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT)
                 .apply { topMargin = SwStyle.dp(context, 8f) }
         )
         // UX5-1: keep the pinned offer two rows (price + purchase). The free exit, Restore and

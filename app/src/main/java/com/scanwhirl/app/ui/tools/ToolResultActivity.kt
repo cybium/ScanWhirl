@@ -850,11 +850,36 @@ class ToolResultActivity : BaseActivity() {
             morePanel.findViewById<View>(id)?.isVisible =
                 docIds.size == 1 && outputIdentity != null && !outputIdentity!!.startsWith(CHEAP_IDENTITY_PREFIX)
         }
-        val primary = if (resultSpec.primary == ResultSpec.Action.SHARE) share else
+        val saveButton = if (resultSpec.primary == ResultSpec.Action.SHARE) null else
             button(getString(R.string.rs_save_to_phone), tag = "result-primary", primary = true,
-                icon = R.drawable.ic_sym_download) { alsoSave() }.also { phonePrimary = it }
+                icon = R.drawable.ic_sym_download) { alsoSave() }
+        val primary = saveButton ?: share
         primary.tag = "result-primary"
-        bottomBar.addView(primary, LinearLayout.LayoutParams(
+        // Kit C1 (adopted): the one commit is the shared SwPrimaryBar. The host keeps the app's
+        // pinned fill/ink tokens and gives the kit's button the app's id and tag, so the suite's
+        // finders and the "exactly one filled action" pin still hold.
+        val primaryBar = com.scanwhirl.app.ui.kit.SwPrimaryBar(this).apply {
+            primaryButton.id = primary.id
+            primaryButton.tag = primary.tag
+            primaryButton.text = primary.text
+            primaryButton.compoundDrawablesRelative.firstOrNull { it != null }?.let { icon ->
+                primaryButton.setCompoundDrawablesRelativeWithIntrinsicBounds(icon, null, null, null)
+            }
+            primaryButton.setTextColor(SwStyle.color(this@ToolResultActivity, R.color.sw_disc_ink))
+            primaryButton.background = SwStyle.rounded(
+                this@ToolResultActivity,
+                SwStyle.color(this@ToolResultActivity, R.color.cyan_primary), radiusDp = 16f
+            )
+            primaryButton.foreground = SwStyle.pressRipple(this@ToolResultActivity, 16f)
+            primaryButton.setOnClickListener { primary.performClick() }
+        }
+        // The host's rsBottomBar already supplies the surface: no second dock box inside it.
+        primaryBar.setBackgroundColor(android.graphics.Color.TRANSPARENT)
+        primaryBar.findViewById<View>(R.id.swPrimaryDivider)?.isVisible = false
+        primaryBar.setPadding(0, 0, 0, 0)
+        // All later text/enabled edits keep hitting the real control.
+        if (saveButton != null) phonePrimary = primaryBar.primaryButton
+        bottomBar.addView(primaryBar, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
         ))
         root.addView(bottomBar, LinearLayout.LayoutParams(

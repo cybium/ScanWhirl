@@ -1360,69 +1360,55 @@ class LibraryScreen(
     }
 
     /**
-     * V018/S3: More opens a real action sheet. Rename is neutral; Move to Trash uses the same
-     * destructive language as the document-actions sheet (red label and trash glyph) instead
-     * of a plain text row that reads like a second Rename. Both rows are 48 dp.
+     * V018/S3 + kit C4 (adopted): More opens the shared commands sheet. The groups keep the
+     * round-4 grammar - a neutral Share/Rename group and one destructive Move to Trash group -
+     * rendered by [com.scanwhirl.app.ui.kit.SwSheet.setCommands] instead of hand-built rows.
      */
     private fun showSelectionMoreSheet(
         rename: () -> Unit,
         trash: () -> Unit,
         share: (() -> Unit)? = null
     ) {
-        var sheet: SwSheet? = null
-        val rows = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
-        fun addRow(labelRes: Int, iconRes: Int?, danger: Boolean, action: () -> Unit) {
-            val ink = SwStyle.color(
-                context, if (danger) R.color.laser_danger else R.color.text_hologram_hi
-            )
-            val ripple = TypedValue().also {
-                context.theme.resolveAttribute(android.R.attr.selectableItemBackground, it, true)
-            }
-            val row = LinearLayout(context).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
-                isClickable = true
-                isFocusable = true
-                minimumHeight = SwStyle.dp(context, 48f)
-                setBackgroundResource(ripple.resourceId)
-                val pad = SwStyle.dp(context, 6f)
-                setPadding(pad, pad, pad, pad)
-                setOnClickListener {
-                    sheet?.dismiss()
-                    action()
-                }
-            }
-            if (iconRes != null) {
-                row.addView(
-                    ImageView(context).apply {
-                        setImageResource(iconRes)
-                        imageTintList = ColorStateList.valueOf(ink)
-                        importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
-                    },
-                    LinearLayout.LayoutParams(
-                        SwStyle.dp(context, 20f), SwStyle.dp(context, 20f)
-                    ).apply { marginEnd = SwStyle.dp(context, 10f) }
+        val neutral = buildList {
+            share?.let {
+                add(
+                    com.scanwhirl.app.ui.kit.SwSheetCommand(
+                        "share", context.getString(R.string.sel_share),
+                        R.drawable.ic_sym_share
+                    )
                 )
             }
-            row.addView(
-                SwStyle.text(context, 15f, ink).apply { text = context.getString(labelRes) },
-                LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
-            )
-            rows.addView(
-                row,
-                LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            add(
+                com.scanwhirl.app.ui.kit.SwSheetCommand(
+                    "rename", context.getString(R.string.sel_rename),
+                    R.drawable.ic_sym_drive_file_rename
                 )
             )
         }
-        share?.let { addRow(R.string.sel_share, R.drawable.ic_sym_share, false, it) }
-        addRow(R.string.sel_rename, null, false, rename)
-        addRow(R.string.ux130_l1_move_to_trash, R.drawable.ic_sym_delete, true, trash)
-        sheet = SwSheet.builder(context)
+        SwSheet.builder(context)
             .setTitle(context.getString(R.string.cb_more_actions))
-            .setContent(rows)
+            .setCommands(
+                listOf(
+                    com.scanwhirl.app.ui.kit.SwSheetCommandGroup(null, neutral),
+                    com.scanwhirl.app.ui.kit.SwSheetCommandGroup(
+                        null,
+                        listOf(
+                            com.scanwhirl.app.ui.kit.SwSheetCommand(
+                                "trash", context.getString(R.string.ux130_l1_move_to_trash),
+                                R.drawable.ic_sym_delete, destructive = true
+                            )
+                        )
+                    )
+                )
+            ) { id ->
+                when (id) {
+                    "share" -> share?.invoke()
+                    "rename" -> rename()
+                    "trash" -> trash()
+                }
+            }
             .build()
-        sheet.show()
+            .show()
     }
 
     /**
