@@ -283,9 +283,9 @@ object UiInvariants {
                         b.right <= a.left -> a.left - b.right
                         else -> continue
                     }
-                    if (gap < dp(4f)) {
+                    if (gap < (4 * dp).toInt()) {
                         failures += "$variant ${idOf(runs[i])} touches ${idOf(runs[j])} " +
-                            "(horizontal gap ${gap}px, needs ${dp(4f).toInt()}px)"
+                            "(horizontal gap ${gap}px, needs ${(4 * dp).toInt()}px)"
                     }
                 }
             }
