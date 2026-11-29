@@ -1,0 +1,1 @@
+com.scanwhirl.app.store.ProtectionStateTest,com.scanwhirl.app.store.SelectionExtractProtectionTest,com.scanwhirl.app.ui.PdfViewerFindTest,com.scanwhirl.app.ui.ExportActionsFixResultTest,com.scanwhirl.app.ui.SavedSnackbarFixOpenTest
