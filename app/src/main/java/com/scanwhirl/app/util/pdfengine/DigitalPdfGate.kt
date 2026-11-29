@@ -56,7 +56,7 @@ data class DigitalPdfCaps(
     val maxParseObjects: Int = 50_000,
     /** A 65k-row xref table costs hundreds of MiB before the post-load walk runs. */
     val maxParseXrefRows: Int = 50_000,
-    val maxNesting: Int = 512,
+    val maxNesting: Int = 8192,
     val maxDictionaryEntries: Int = 4096,
     val maxContainers: Int = 100_000,
     val maxPrevEntries: Int = 64,
@@ -213,9 +213,20 @@ class DigitalPdfGate(val caps: DigitalPdfCaps = DigitalPdfCaps()) {
             val pagesRoot = resolveDictionary(catalog.getDictionaryObject(COSName.PAGES))
                 ?: throw PdfEngineError.MalformedDocument("the PDF has no page tree")
             // The actual bounded tree walk, not the declared /Count, is authoritative.
-            // Real-world repair cases carry a stale /Count; the walk still caps every
-            // page, node and array width, so the actual count is the safe bound.
-            val pageCount = countPagesBounded(pagesRoot, started)
+            // Real-world repair cases carry a stale /Count or a dangling kid; PDFBox's
+            // repaired page tree is the fallback when our conservative walk finds no
+            // leaf, and the maxPages cap still bounds the result.
+            var pageCount = countPagesBounded(pagesRoot, started)
+            if (pageCount == 0) {
+                pageCount = try {
+                    doc.numberOfPages
+                } catch (e: OutOfMemoryError) {
+                    throw PdfEngineError.LimitExceeded("memory")
+                } catch (e: StackOverflowError) {
+                    throw PdfEngineError.MalformedDocument("a recursive PDF structure")
+                }
+            }
+            if (pageCount <= 0) throw PdfEngineError.MalformedDocument("the PDF has no pages")
             if (pageCount > caps.maxPages) throw PdfEngineError.LimitExceeded("page count")
 
             val seen = Collections.newSetFromMap(IdentityHashMap<COSBase, Boolean>())
@@ -281,7 +292,6 @@ class DigitalPdfGate(val caps: DigitalPdfCaps = DigitalPdfCaps()) {
                 stack.addLast(child)
             }
         }
-        if (pages <= 0) throw PdfEngineError.MalformedDocument("the PDF has no pages")
         return pages
     }
 

@@ -993,21 +993,37 @@ class PdfBoxEngine @JvmOverloads constructor(
             loadLenient(input, password)
         } catch (t: Throwable) {
             val mapped = mapError(t)
-            if (mapped is PdfEngineError.MalformedDocument &&
-                mapped.message.orEmpty().contains("Header", ignoreCase = true) &&
-                !hasPdfHeader(input) &&
-                !containsBytes(input, "/Encrypt", started)
-            ) {
-                val repaired = prependPdfHeader(input, started)
-                headerRepair = repaired
-                try {
-                    loadLenient(repaired, password)
-                } catch (t2: Throwable) {
-                    repaired.delete()
-                    throw mapError(t2)
+            val message = mapped.message.orEmpty()
+            val encryptedSource = containsBytes(input, "/Encrypt", started)
+            val repaired = when {
+                mapped is PdfEngineError.MalformedDocument &&
+                    message.contains("Header", ignoreCase = true) &&
+                    !hasPdfHeader(input) && !encryptedSource ->
+                    prependPdfHeader(input, started)
+                mapped is PdfEngineError.MalformedDocument &&
+                    message.contains("Unknown dir object", ignoreCase = true) &&
+                    !encryptedSource -> {
+                    val offset = Regex("offset (\\d+)").find(message)
+                        ?.groupValues?.get(1)?.toIntOrNull()
+                    if (offset == null || offset !in 0 until input.length().toInt()) {
+                        throw mapped
+                    }
+                    val byte = readByteAt(input, offset, started)
+                    if (byte != '>'.code.toByte()) throw mapped
+                    replaceByte(input, offset, ' '.code.toByte(), started)
                 }
-            } else {
-                throw mapped
+                mapped is PdfEngineError.MalformedDocument &&
+                    message.contains("Missing root object", ignoreCase = true) &&
+                    !encryptedSource ->
+                    repairMissingRoot(input, started) ?: throw mapped
+                else -> throw mapped
+            }
+            headerRepair = repaired
+            try {
+                loadLenient(repaired, password)
+            } catch (t2: Throwable) {
+                repaired.delete()
+                throw mapError(t2)
             }
         }
         var out: File? = null
@@ -1110,6 +1126,162 @@ class PdfBoxEngine @JvmOverloads constructor(
                         val read = input.read(buffer)
                         if (read < 0) break
                         output.write(buffer, 0, read)
+                    }
+                }
+            }
+        } catch (e: PdfEngineError) {
+            repaired.delete()
+            throw e
+        } catch (e: IOException) {
+            repaired.delete()
+            throw PdfEngineError.Io(e)
+        }
+        return repaired
+    }
+
+    /**
+     * A classic trailer can name a catalog without the generation (`/Root 5 R`) or omit
+     * `/Root` entirely. Find a real `/Catalog` object and splice a valid `/Root` into
+     * the trailer; the xref offsets are before the trailer and stay valid.
+     */
+    private fun repairMissingRoot(file: File, started: Long): File? {
+        if (file.length() <= 0L || file.length() > 16L * 1024 * 1024) return null
+        deadline(started)
+        val raw = try {
+            file.readBytes()
+        } catch (e: IOException) {
+            throw PdfEngineError.Io(e)
+        }
+        val catalog = findCatalogObject(raw)
+        val trailer = findTrailerDictionary(raw) ?: return null
+        val (open, close) = trailer
+        val existing = indexOfAscii(raw, "/Root", open, close)
+        val replacement = "/Root $catalog 0 R".toByteArray(Charsets.ISO_8859_1)
+        val patched = if (existing >= 0) {
+            var end = existing + 5
+            while (end < close && raw[end].toInt().toChar().isWhitespace()) end++
+            while (end < close && raw[end].toInt().toChar().isDigit()) end++
+            while (end < close && raw[end].toInt().toChar().isWhitespace()) end++
+            if (end >= close || raw[end] != 'R'.code.toByte()) return null
+            splice(raw, existing, end + 1, replacement)
+        } else {
+            splice(raw, close, close, " $replacement ".toByteArray(Charsets.ISO_8859_1))
+        }
+        val repaired = temp("root")
+        try {
+            Durable.writeFile(repaired, patched)
+        } catch (e: PdfEngineError) {
+            repaired.delete()
+            throw e
+        }
+        return repaired
+    }
+
+    private fun findCatalogObject(raw: ByteArray): Int? {
+        var index = 0
+        while (true) {
+            index = indexOfAscii(raw, "/Catalog", index, raw.size)
+            if (index < 0) return null
+            val from = maxOf(0, index - 2048)
+            val prefix = String(raw, from, index - from, Charsets.ISO_8859_1)
+            val match = Regex("(\\d+)\\s+\\d+\\s+obj\\b").findAll(prefix).lastOrNull()
+            if (match != null) {
+                match.groupValues[1].toIntOrNull()?.let { return it }
+            }
+            index += "/Catalog".length
+        }
+    }
+
+    private fun findTrailerDictionary(raw: ByteArray): Pair<Int, Int>? {
+        val trailer = lastIndexOfAscii(raw, "trailer")
+        if (trailer < 0) return null
+        var open = trailer + "trailer".length
+        while (open + 1 < raw.size && !(raw[open] == '<'.code.toByte() && raw[open + 1] == '<'.code.toByte())) {
+            open++
+        }
+        if (open + 1 >= raw.size) return null
+        var depth = 0
+        var index = open
+        while (index + 1 < raw.size) {
+            if (raw[index] == '<'.code.toByte() && raw[index + 1] == '<'.code.toByte()) {
+                depth++
+                index += 2
+            } else if (raw[index] == '>'.code.toByte() && raw[index + 1] == '>'.code.toByte()) {
+                depth--
+                if (depth == 0) return (open + 2) to index
+                index += 2
+            } else {
+                index++
+            }
+        }
+        return null
+    }
+
+    private fun indexOfAscii(raw: ByteArray, token: String, from: Int, to: Int): Int {
+        val needle = token.toByteArray(Charsets.ISO_8859_1)
+        val last = to - needle.size
+        outer@ for (index in from..last) {
+            for (offset in needle.indices) {
+                if (raw[index + offset] != needle[offset]) continue@outer
+            }
+            return index
+        }
+        return -1
+    }
+
+    private fun lastIndexOfAscii(raw: ByteArray, token: String): Int {
+        val needle = token.toByteArray(Charsets.ISO_8859_1)
+        for (index in raw.size - needle.size downTo 0) {
+            var match = true
+            for (offset in needle.indices) {
+                if (raw[index + offset] != needle[offset]) {
+                    match = false
+                    break
+                }
+            }
+            if (match) return index
+        }
+        return -1
+    }
+
+    private fun splice(raw: ByteArray, start: Int, end: Int, replacement: ByteArray): ByteArray {
+        val out = ByteArray(raw.size - (end - start) + replacement.size)
+        System.arraycopy(raw, 0, out, 0, start)
+        System.arraycopy(replacement, 0, out, start, replacement.size)
+        System.arraycopy(raw, end, out, start + replacement.size, raw.size - end)
+        return out
+    }
+
+    private fun readByteAt(file: File, offset: Int, started: Long): Byte {
+        deadline(started)
+        try {
+            java.io.RandomAccessFile(file, "r").use { random ->
+                random.seek(offset.toLong())
+                return random.readByte()
+            }
+        } catch (e: IOException) {
+            throw PdfEngineError.Io(e)
+        }
+    }
+
+    /** Replace one bad delimiter in a temp copy; every xref offset stays the same. */
+    private fun replaceByte(file: File, offset: Int, value: Byte, started: Long): File {
+        val repaired = temp("repair")
+        try {
+            java.io.FileInputStream(file).use { input ->
+                FileOutputStream(repaired).use { output ->
+                    val buffer = ByteArray(64 * 1024)
+                    var position = 0L
+                    while (true) {
+                        checkCancelled()
+                        deadline(started)
+                        val read = input.read(buffer)
+                        if (read < 0) break
+                        if (offset >= position && offset < position + read) {
+                            buffer[(offset - position).toInt()] = value
+                        }
+                        output.write(buffer, 0, read)
+                        position += read
                     }
                 }
             }
