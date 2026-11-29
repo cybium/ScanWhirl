@@ -63,24 +63,34 @@ def _photo_rows(root):
 
 
 def _open_photo_picker(ctx):
-    """Opens the system image picker and proves it stayed on screen."""
-    for _attempt in range(2):
-        try:
-            ctx.adb("shell", "pm", "clear", "com.android.documentsui", timeout=30)
-        except Exception:  # noqa: BLE001 - a locked build keeps its own state
-            pass
-        ctx.sleep(0.8)
-        if ctx.wait_for(rid="formReadyPick", timeout=10) is None:
-            return False
+    """Opens the system image picker and proves it stayed on screen.
+
+    API 24 DocumentsUI can restore a stale fixture-provider stack, throw
+    FileNotFoundException and finish; clearing its data and re-tapping Choose photo opens a
+    fresh picker. The picker's own toolbar text ("Show roots" / "Recent" / "Photos") is the
+    proof it is on screen; a dumpsys window filter rejected a real picker on API 24.
+    """
+    for attempt in range(3):
+        if attempt > 0:
+            try:
+                ctx.adb("shell", "pm", "clear", "com.android.documentsui", timeout=30)
+            except Exception:  # noqa: BLE001 - a locked build keeps its own state
+                pass
+            ctx.sleep(1.0)
+            # Drop any dead picker window, then come back to the Form photo setup.
+            ctx.back()
+            ctx.sleep(0.6)
+        if ctx.wait_for(rid="formReadyPick", timeout=15) is None:
+            ctx.back()
+            ctx.sleep(0.5)
+            if ctx.wait_for(rid="formReadyPick", timeout=10) is None:
+                continue
         if not ctx.tap(rid="formReadyPick", timeout=8):
-            return False
+            continue
         if not ctx.wait_for_picker(timeout=25):
             continue
         ctx.sleep(1.5)
-        window = ctx.current_window() or ""
-        if ("documentsui" in window or "photopicker" in window or
-                "media.module" in window):
-            return True
+        return True
     return False
 
 

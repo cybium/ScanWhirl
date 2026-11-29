@@ -971,7 +971,7 @@ class ToolResultActivity : BaseActivity() {
 
     /**
      * S3: a dimension pair never strands its unit. "1000 × 1414 px" is one word; the facts
-     * line still wraps at its " · " separators. (Page/size facts are left byte-stable so
+     * line still wraps at its "\u00A0· " separators. (Page/size facts are left byte-stable so
      * existing copy pins keep their exact wording.)
      */
     private fun keepUnits(text: String): String = text
@@ -1098,7 +1098,7 @@ class ToolResultActivity : BaseActivity() {
             val fact = measuredFactFromNote(note)
                 ?: intent.getStringExtra(EXTRA_COMPARE_OUTCOME)?.takeIf { it.isNotBlank() }
                 ?: (if (pages > 0) resources.getQuantityString(R.plurals.rs_fact_pages, pages, pages) +
-                    " · " + StatusLine.formatBytes(measured) else null)
+                    "\u00A0· " + StatusLine.formatBytes(measured) else null)
                 ?: (if (measured > 0L) getString(R.string.compress_result_size, StatusLine.formatBytes(measured)) else null)
                 ?: getString(R.string.tools_result_nothing)
             summary.text = fact
@@ -1211,11 +1211,11 @@ class ToolResultActivity : BaseActivity() {
         renderSavedLine(name)
         moreLocation?.let { view ->
             val text = chosenLocationName?.let { name ->
-                getString(R.string.rs_where_chosen) + " · " + name
+                getString(R.string.rs_where_chosen) + "\u00A0· " + name
             } ?: documentsExistingName?.let { name ->
-                getString(R.string.rs_where_documents_existing) + " · " + name
+                getString(R.string.rs_where_documents_existing) + "\u00A0· " + name
             } ?: savedCopy?.let { copy ->
-                getString(R.string.rs_where_documents) + " · " + copy.name
+                getString(R.string.rs_where_documents) + "\u00A0· " + copy.name
             } ?: when {
                 // The saved row plus Show in library already establish this copy's location.
                 docIds.isNotEmpty() -> null
@@ -1237,7 +1237,7 @@ class ToolResultActivity : BaseActivity() {
             "${it.groupValues[1]} × ${it.groupValues[2]} px"
         }
         val size = Regex("""\b\d+(?:\.\d+)?\s*(?:KB|MB|GB|B)\b""").find(note)?.value
-        return listOfNotNull(px, size).joinToString(" · ").takeIf { it.isNotBlank() }
+        return listOfNotNull(px, size).joinToString("\u00A0· ").takeIf { it.isNotBlank() }
     }
 
     /** UX_RULES_SCANNER: status by vector icon, never a glyph in shipped text. */
@@ -1379,7 +1379,7 @@ class ToolResultActivity : BaseActivity() {
             preview.isVisible = true
             syncProofVisibility()
             summary.text = resources.getQuantityString(R.plurals.rs_fact_pages, rendered.second, rendered.second) +
-                " · " + StatusLine.formatBytes(file.length())
+                "\u00A0· " + StatusLine.formatBytes(file.length())
             resultSpec = resultSpec.copy(facts = ResultSpec.Facts(file.length(), pages = rendered.second))
         }
     }
