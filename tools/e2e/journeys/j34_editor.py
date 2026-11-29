@@ -68,8 +68,24 @@ def _screen(root):
     return (b[2], b[3]) if b else (1080, 2400)
 
 
-def reach(ctx, regex, up=True, tries=8):
-    """Tap a sheet control, scrolling until its centre is actually visible."""
+def _smallest_scroll(root):
+    nodes = [n for n in root.iter("node") if n.get("scrollable") == "true"]
+    if not nodes:
+        return None
+    def area(n):
+        b = _b(n) or (0, 0, 0, 0)
+        return (b[2] - b[0]) * (b[3] - b[1])
+    return min(nodes, key=area)
+
+
+def scroll_body(ctx):
+    root = ctx.hierarchy()
+    node = _smallest_scroll(root) if root is not None else None
+    return bool(node is not None and ctx.scroll_node(node))
+
+
+def reach(ctx, regex, up=True, tries=10):
+    """Tap a sheet control, scrolling the sheet body (the smallest scroller) until visible."""
     for _ in range(tries):
         root = ctx.hierarchy()
         if root is None:
@@ -79,8 +95,12 @@ def reach(ctx, regex, up=True, tries=8):
             b = _b(node)
             w, h = _screen(root)
             if b and 0 <= (b[0] + b[2]) // 2 <= w and 0 <= (b[1] + b[3]) // 2 <= h:
-                return ctx.tap_node(root, node)
-        ctx.scroll_page(up=up)
+                body = _smallest_scroll(root)
+                bb = _b(body) if body is not None else None
+                cx, cy = (b[0] + b[2]) // 2, (b[1] + b[3]) // 2
+                if bb is None or (bb[0] <= cx <= bb[2] and bb[1] <= cy <= bb[3]):
+                    return ctx.tap_node(root, node)
+        scroll_body(ctx)
         ctx.sleep(.3)
     return False
 
@@ -196,19 +216,17 @@ def hide(ctx):
     if reach(ctx, ZOOM_IN):
         ctx.capture("journeys", "j34-review-zoomed", ["Hide", "Review", "Zoomed"],
                     state="j34-review-zoomed")
-    if reach(ctx, NEXT_PAGE, up=True):
-        if reach(ctx, HIDDEN, up=False):
-            pass
-    if reach(ctx, ORIGINAL, up=True):
-        ctx.capture("journeys", "j34-review-original", ["Hide", "Review", "Original"],
-                    state="j34-review-original")
+    # Capture both modes before scrolling down: the pager only scrolls forward.
+    reach(ctx, ORIGINAL, up=False)
+    ctx.capture("journeys", "j34-review-original", ["Hide", "Review", "Original"],
+                state="j34-review-original")
     reach(ctx, HIDDEN, up=False)
+    reach(ctx, NEXT_PAGE, up=True)
     if not reach(ctx, CHECKED, up=True):
         return "acknowledgement unreachable"
     ctx.capture("journeys", "j34-review-ack", ["Hide", "Review", "Checked"],
                 state="j34-review-ack")
-    ctx.tap_node(ctx.hierarchy(), ctx.find(ctx.hierarchy(), regex=CHECKED))
-    ctx.sleep(.4)
+    # reach() already tapped the checkbox: tapping again would clear the acknowledgement.
     ctx.tap(rid="swSheetPrimary", timeout=4)
     ctx.sleep(1)
     if ctx.wait_for(regex=r"^Save as a new copy$|^नई प्रति सहेजें$", timeout=10) is None:
