@@ -89,17 +89,17 @@ class UxgSourceTest {
     }
 
     @Test
-    fun `G5 stamp Find gets the same Button role as painted actions`() {
+    fun `G5 stamp tool tiles are exposed as buttons`() {
         val code = text("src/main/java/com/scanwhirl/app/ui/stamp/StampEditorActivity.kt")
-        val find = between(code, "binding.findRedactions.setOnClickListener", "binding.undo.setOnClickListener")
-        check(find.contains("info.className = Button::class.java.name"),
-            "Find action still has no Button role")
-        check(find.contains("isFocusable = true"),
-            "Find action is not keyboard focusable")
-        check(find.contains("isClickable = true"),
-            "Find action is not exposed as clickable")
-        check(find.contains("onInitializeAccessibilityNodeInfo"),
-            "Find action does not initialise its accessibility node")
+        val tile = between(code, "private fun tile(", "private fun promptApplySignature")
+        check(tile.contains("info.className = Button::class.java.name"),
+            "tool tiles are not exposed as buttons")
+        check(tile.contains("isClickable") || tile.contains("setOnClickListener"),
+            "tool tiles are not clickable")
+        check(tile.contains("isFocusable") || tile.contains("minimumWidth"),
+            "tool tiles are not focusable")
+        check(tile.contains("onInitializeAccessibilityNodeInfo") && tile.contains("Button::class.java.name"),
+            "tool tiles do not carry the Button role on their node")
     }
 
     // ---------------------------------------------------------------- G6

@@ -75,6 +75,7 @@ class RedactFindHonestyTest {
     private fun activity(id: String): StampEditorActivity {
         val intent = Intent(app, StampEditorActivity::class.java)
             .putExtra(StampEditorActivity.EXTRA_DOC_ID, id)
+            .putExtra(StampEditorActivity.EXTRA_TOOL, StampEditorActivity.TOOL_REDACT)
         return Robolectric.buildActivity(StampEditorActivity::class.java, intent).setup().get()
     }
 
@@ -86,7 +87,7 @@ class RedactFindHonestyTest {
     private fun runFind(screen: StampEditorActivity) {
         screen.findViewById<View>(R.id.toolRedact).performClick()
         idle()
-        screen.findViewById<View>(R.id.findRedactions).performClick()
+        screen.findViewById<View>(R.id.toolFind).performClick()
         idle()
         val find = requireNotNull(ShadowDialog.getLatestDialog()) { "Find sheet" }
         find.findViewById<View>(R.id.swSheetPrimary).performClick()
@@ -137,7 +138,7 @@ class RedactFindHonestyTest {
         )
         assertEquals(
             View.VISIBLE,
-            screen.findViewById<View>(R.id.findRedactions).visibility
+            screen.findViewById<View>(R.id.toolFind).visibility
         )
     }
 

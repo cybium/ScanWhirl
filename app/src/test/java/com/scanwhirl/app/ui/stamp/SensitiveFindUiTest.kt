@@ -71,6 +71,7 @@ class SensitiveFindUiTest {
     private fun activity(id: String): StampEditorActivity {
         val intent = Intent(app, StampEditorActivity::class.java)
             .putExtra(StampEditorActivity.EXTRA_DOC_ID, id)
+            .putExtra(StampEditorActivity.EXTRA_TOOL, StampEditorActivity.TOOL_REDACT)
         val c = Robolectric.buildActivity(StampEditorActivity::class.java, intent).setup()
         controller = c
         return c.get()
@@ -83,7 +84,7 @@ class SensitiveFindUiTest {
     private fun openFind(screen: StampEditorActivity): android.app.Dialog {
         screen.findViewById<View>(R.id.toolRedact).performClick()
         idle()
-        val find = screen.findViewById<View>(R.id.findRedactions)
+        val find = screen.findViewById<View>(R.id.toolFind)
         assertTrue("the Redact editor shows Find", find.isShown)
         find.performClick()
         idle()

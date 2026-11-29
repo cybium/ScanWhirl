@@ -42,13 +42,14 @@ class V2vFindEmptyTest {
         val controller = Robolectric.buildActivity(StampEditorActivity::class.java,
             Intent(app, StampEditorActivity::class.java)
                 .putExtra(StampEditorActivity.EXTRA_DOC_ID, id)
+            .putExtra(StampEditorActivity.EXTRA_TOOL, StampEditorActivity.TOOL_REDACT)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         try {
             val screen = controller.setup().get()
             screen.findScanner = { StampEditorActivity.FindOutcome(emptyList(), emptyList()) }
             screen.findViewById<View>(R.id.toolRedact).performClick()
             shadowOf(android.os.Looper.getMainLooper()).idle()
-            screen.findViewById<View>(R.id.findRedactions).performClick()
+            screen.findViewById<View>(R.id.toolFind).performClick()
             shadowOf(android.os.Looper.getMainLooper()).idle()
             val find = requireNotNull(ShadowDialog.getLatestDialog()) { "Find sheet" }
             find.findViewById<View>(R.id.swSheetPrimary).performClick()

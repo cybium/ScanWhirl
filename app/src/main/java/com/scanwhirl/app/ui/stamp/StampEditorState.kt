@@ -17,10 +17,14 @@ import kotlin.math.min
  * Marks are immutable data objects and the history holds shallow copies of each page's list,
  * so an undo can never mutate a mark the screen is still drawing.
  */
-class StampEditorState(val pageCount: Int) {
+class StampEditorState(
+    val pageCount: Int,
+    private val pageIds: List<String> = List(pageCount) { "page-$it" }
+) {
 
     init {
         require(pageCount > 0) { "A document needs at least one page" }
+        require(pageIds.size == pageCount && pageIds.distinct().size == pageCount)
     }
 
     private val pages: List<MutableList<PageStamp.Mark>> = List(pageCount) { mutableListOf() }
@@ -36,6 +40,16 @@ class StampEditorState(val pageCount: Int) {
     private var gestureActive = false
     private var gestureChanged = false
     private var gestureSnapshot: Snapshot? = null
+    /** Monotonic: even undoing back to the same geometry requires a fresh privacy review. */
+    var revision: Long = 0
+        private set
+
+    fun cancelGesture() {
+        gestureSnapshot?.let(::restore)
+        gestureActive = false
+        gestureChanged = false
+        gestureSnapshot = null
+    }
 
     /** Opens one coalesced undo step. Safe to call again while a gesture is already open. */
     fun beginGesture() {
@@ -73,6 +87,7 @@ class StampEditorState(val pageCount: Int) {
         pages[page.coerceIn(0, pageCount - 1)].toList()
 
     fun isEmpty(): Boolean = pages.all { it.isEmpty() }
+    fun pageId(page: Int = currentPage): String = pageIds[page]
 
     /** True when any page carries a redaction: the copy then destroys pixels and OCR text. */
     fun hasRedaction(): Boolean = pages.any { page -> page.any { it is PageStamp.Mark.Redact } }
@@ -137,6 +152,7 @@ class StampEditorState(val pageCount: Int) {
 
     fun undo(): Boolean {
         if (undoStack.isEmpty()) return false
+        revision++
         redoStack.addLast(snapshot())
         restore(undoStack.removeLast())
         return true
@@ -144,6 +160,7 @@ class StampEditorState(val pageCount: Int) {
 
     fun redo(): Boolean {
         if (redoStack.isEmpty()) return false
+        revision++
         undoStack.addLast(snapshot())
         restore(redoStack.removeLast())
         return true
@@ -173,9 +190,19 @@ class StampEditorState(val pageCount: Int) {
     }
 
     /** Resize handle: replaces the box of a boxed mark, keeping it on the page and usable. */
-    fun resizeTo(index: Int, box: PageStamp.Box): Boolean {
+    fun resizeTo(index: Int, box: PageStamp.Box, precise: Boolean = false): Boolean {
         val mark = pages[currentPage].getOrNull(index) ?: return false
-        val fitted = fitted(box)
+        val requested = fitted(box, if (precise) EPSILON else MIN_SIZE)
+        val old = when (mark) {
+            is PageStamp.Mark.Signature -> mark.box
+            is PageStamp.Mark.Picture -> mark.box
+            else -> null
+        }
+        val fitted = if (old == null) requested else {
+            val ratio = (old.right - old.left) / (old.bottom - old.top)
+            val w = min(requested.right - requested.left, (requested.bottom - requested.top) * ratio)
+            PageStamp.Box(requested.left, requested.top, requested.left + w, requested.top + w / ratio)
+        }
         val resized = when (mark) {
             is PageStamp.Mark.Text -> mark.copy(box = fitted)
             is PageStamp.Mark.Signature -> mark.copy(box = fitted)
@@ -219,6 +246,7 @@ class StampEditorState(val pageCount: Int) {
         out.writeInt(pageCount)
         out.writeInt(currentPage)
         out.writeInt(selected ?: -1)
+        pageIds.forEach(out::writeUTF)
         for (list in pages) {
             out.writeInt(list.size)
             for (mark in list) writeMark(out, mark)
@@ -227,16 +255,20 @@ class StampEditorState(val pageCount: Int) {
 
     /** Restores what [writeTo] wrote; throws when the bytes are not a matching editor state. */
     fun readFrom(input: DataInputStream) {
-        check(input.readInt() == VERSION) { "Unknown stamp editor state" }
+        val version = input.readInt()
+        check(version in 1..VERSION) { "Unknown stamp editor state" }
         check(input.readInt() == pageCount) { "The stamp editor state belongs to another document" }
         val page = input.readInt().coerceIn(0, pageCount - 1)
         val selectedIndex = input.readInt()
-        for (index in pages.indices) {
+        val savedIds = if (version >= 2) List(pageCount) { input.readUTF() } else pageIds
+        check(savedIds.toSet() == pageIds.toSet()) { "The source pages changed" }
+        for (savedIndex in pages.indices) {
+            val index = pageIds.indexOf(savedIds[savedIndex])
             val count = input.readInt()
             pages[index].clear()
             repeat(count) { pages[index] += readMark(input) }
         }
-        currentPage = page
+        currentPage = pageIds.indexOf(savedIds[page])
         selected = selectedIndex.takeIf { it in pages[currentPage].indices }
         // The undo history is per-screen work; a recreation restores the marks, not the steps.
         undoStack.clear()
@@ -416,6 +448,7 @@ class StampEditorState(val pageCount: Int) {
     private fun snapshot() = Snapshot(pages.map { it.toList() }, currentPage, selected)
 
     private fun record() {
+        revision++
         if (gestureActive) {
             // A transform already opened a gesture: do not add a step for every move. The
             // pre-gesture snapshot kept by beginGesture is committed once by endGesture.
@@ -448,17 +481,17 @@ class StampEditorState(val pageCount: Int) {
         return PageStamp.Box(left, top, left + width, top + height)
     }
 
-    private fun fitted(box: PageStamp.Box): PageStamp.Box {
+    private fun fitted(box: PageStamp.Box, minimum: Float = MIN_SIZE): PageStamp.Box {
         var left = min(box.left, box.right).coerceIn(0f, 1f)
         var top = min(box.top, box.bottom).coerceIn(0f, 1f)
         var right = max(box.left, box.right).coerceIn(0f, 1f)
         var bottom = max(box.top, box.bottom).coerceIn(0f, 1f)
         // The epsilon keeps the width genuinely ≥ MIN_SIZE after float rounding.
-        if (right - left < MIN_SIZE) right = (left + MIN_SIZE + EPSILON).coerceAtMost(1f)
-        if (bottom - top < MIN_SIZE) bottom = (top + MIN_SIZE + EPSILON).coerceAtMost(1f)
+        if (right - left < minimum) right = (left + minimum + EPSILON).coerceAtMost(1f)
+        if (bottom - top < minimum) bottom = (top + minimum + EPSILON).coerceAtMost(1f)
         // A corner drag can pin a box to the far edge; keep the minimum by moving the near edge.
-        if (right - left < MIN_SIZE) left = (right - MIN_SIZE - EPSILON).coerceAtLeast(0f)
-        if (bottom - top < MIN_SIZE) top = (bottom - MIN_SIZE - EPSILON).coerceAtLeast(0f)
+        if (right - left < minimum) left = (right - minimum - EPSILON).coerceAtLeast(0f)
+        if (bottom - top < minimum) top = (bottom - minimum - EPSILON).coerceAtLeast(0f)
         return PageStamp.Box(left, top, right, bottom)
     }
 
@@ -490,7 +523,7 @@ class StampEditorState(val pageCount: Int) {
         const val MAX_HISTORY = 50
 
         /** Bumped only when [writeTo] / [readFrom] change layout. */
-        const val VERSION = 1
+        const val VERSION = 2
 
         const val TAG_SIGNATURE = "signature"
         const val TAG_PICTURE = "picture"
