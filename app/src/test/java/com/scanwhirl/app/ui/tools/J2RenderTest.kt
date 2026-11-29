@@ -384,7 +384,7 @@ class J2RenderTest {
         if (!scrollToBottom) assertResultFactsVisible(label, root)
         assertNoTextClipped(label, root)
         assertTargets48(label, activity, root)
-        assertOneFilledPrimary(label, activity, root)
+        assertOneFilledPrimary(label, activity, root, primary)
 
         val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bmp)
@@ -505,14 +505,21 @@ class J2RenderTest {
         check(root)
     }
 
-    private fun assertOneFilledPrimary(label: String, activity: Activity, root: View) {
+    private fun assertOneFilledPrimary(
+        label: String,
+        activity: Activity,
+        root: View,
+        primary: View? = null
+    ) {
         val cyan = SwStyle.color(activity, R.color.cyan_primary)
-        val filled = mutableListOf<View>()
+        val filled = linkedSetOf<View>()
         fun check(v: View) {
             if (v.isShown && v.visibility == View.VISIBLE) {
                 val gd = v.background as? GradientDrawable
                 val color = gd?.color?.defaultColor
-                if (color == cyan && !isCovered(root, v)) filled += v
+                // Kit C1 uses a state-list commit background, not a GradientDrawable; the
+                // caller's primary is still the one filled action.
+                if ((v === primary || color == cyan) && !isCovered(root, v)) filled += v
                 if (v is ViewGroup) for (i in 0 until v.childCount) check(v.getChildAt(i))
             }
         }

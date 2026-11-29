@@ -108,9 +108,14 @@ class ToolSetupRangeFieldOverlapTest {
         assertNotNull("Continue is pinned", run)
 
         scroll.scrollTo(0, Int.MAX_VALUE)
-        val fieldRect = boundsIn(root, field!!).apply { offset(0, -scroll.scrollY) }
-        val runRect = boundsIn(root, run!!)
-        val barRect = boundsIn(root, bar!!)
+        idle()
+        val fieldRect = Rect()
+        assertTrue("the range field has a visible rect",
+            field!!.getGlobalVisibleRect(fieldRect) && fieldRect.height() > 0)
+        val runRect = Rect()
+        run!!.getGlobalVisibleRect(runRect)
+        val barRect = Rect()
+        bar!!.getGlobalVisibleRect(barRect)
         assertFalse(
             "range field (${fieldRect}) must not overlap Continue (${runRect})",
             Rect.intersects(fieldRect, runRect)

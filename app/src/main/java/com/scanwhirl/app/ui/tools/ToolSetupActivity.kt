@@ -662,7 +662,7 @@ class ToolSetupActivity : BaseActivity() {
             })
             return list
         }
-        if (tool.id == "compress" && selected.size == 1 && !docPickerExpanded) {
+        if (tool.id == "compress" && docs.size == 1 && selected.size == 1 && !docPickerExpanded) {
             val picked = docs.firstOrNull { it.id in selected } ?: docs.first()
             list.addView(pickedFileRow(picked))
             return list
