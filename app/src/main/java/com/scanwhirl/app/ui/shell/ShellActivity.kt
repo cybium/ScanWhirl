@@ -261,10 +261,6 @@ class ShellActivity : com.scanwhirl.app.ui.BaseActivity(), ToolHost, HomeHost {
         root.addView(contentHost, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
         navHost = buildNav()
         navHost.minimumHeight = SwStyle.dp(this, 100f)
-        // At 200 % the Scan disc is lifted above the pill; let it draw there while the pill
-        // keeps its own hit area and the four labels keep their full-width cells.
-        (navHost as? ViewGroup)?.clipChildren = false
-        root.clipChildren = false
         root.addView(navHost, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         setContentView(root)
         // The gradient above is the first background. The optional photo decode starts only
@@ -508,15 +504,12 @@ class ShellActivity : com.scanwhirl.app.ui.BaseActivity(), ToolHost, HomeHost {
 
     private fun buildNav(): View {
         val container = FrameLayout(this)
-        // U5: at 200 % the four labels stay on one line each in weighted cells. The wider
-        // Library cell keeps "Library"/"कागज़ात" whole; the disc is lifted out of the pill.
-        val largeFont = resources.configuration.fontScale >= 1.6f
         val bar = LinearLayout(this).apply {
             id = R.id.swShellNav
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             // G6: the dock grows with wrapped labels instead of clipping them.
-            minimumHeight = SwStyle.dp(this@ShellActivity, if (largeFont) 56f else 64f)
+            minimumHeight = SwStyle.dp(this@ShellActivity, 64f)
             background = SwStyle.rounded(
                 this@ShellActivity,
                 // W5a: the nav is a themed surface, not a navy literal.
@@ -601,18 +594,14 @@ class ShellActivity : com.scanwhirl.app.ui.BaseActivity(), ToolHost, HomeHost {
             id = R.id.swNavMe
         }
         // G6: cells wrap their labels; the bar (and dock) grows with them at 200 %.
-        // U5: the disc no longer steals a mid-bar gap — it sits above the pill at 200 %.
-        // Library gets the widest cell at both scales because its single word is the longest.
-        bar.addView(libraryItem, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT,
-            if (largeFont) 1.3f else 1f))
-        bar.addView(toolsItem, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT,
-            if (largeFont) 1f else 1f))
-        val discGap = if (largeFont) 0f else 86f
+        bar.addView(libraryItem, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        bar.addView(toolsItem, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        // V2L device reflow: at 200 % a 86dp disc gap starves "Library" and "Tools" into
+        // mid-word breaks on a 393-411dp phone. Reclaim most of it for the four cells.
+        val discGap = if (resources.configuration.fontScale >= 1.6f) 36f else 86f
         bar.addView(View(this), LinearLayout.LayoutParams(SwStyle.dp(this, discGap), 1))
-        bar.addView(vaultItem, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT,
-            if (largeFont) 1f else 1f))
-        bar.addView(meItem, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT,
-            if (largeFont) 0.7f else 1f))
+        bar.addView(vaultItem, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        bar.addView(meItem, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         navItems = items
 
         container.addView(
@@ -621,19 +610,15 @@ class ShellActivity : com.scanwhirl.app.ui.BaseActivity(), ToolHost, HomeHost {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
             ).apply {
                 gravity = Gravity.BOTTOM
-                // U5: the lifted disc occupies the space above the pill, so the pill sits
-                // flush at the bottom in large type; its labels still own 48dp+ hit areas.
-                val side = SwStyle.dp(this@ShellActivity, if (largeFont) 4f else 12f)
-                val bottom = SwStyle.dp(this@ShellActivity, if (largeFont) 0f else 12f)
-                setMargins(side, 0, side, bottom)
+                val m = SwStyle.dp(this@ShellActivity, 12f)
+                setMargins(m, 0, m, SwStyle.dp(this@ShellActivity, 12f))
             }
         )
         container.addView(buildDisc(), FrameLayout.LayoutParams(
             SwStyle.dp(this, 84f), SwStyle.dp(this, 84f)
         ).apply {
             gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
-            // Lift only the action, never the label row: its bottom meets the pill's top.
-            topMargin = SwStyle.dp(this@ShellActivity, if (largeFont) -40f else 2f)
+            topMargin = SwStyle.dp(this@ShellActivity, 2f)
         })
         return container
     }
@@ -678,7 +663,7 @@ class ShellActivity : com.scanwhirl.app.ui.BaseActivity(), ToolHost, HomeHost {
             isClickable = false
             isFocusable = false
         }
-        val iconSize = if (resources.configuration.fontScale >= 1.6f) SwStyle.SPACE_4_DP else 32f
+        val iconSize = if (resources.configuration.fontScale >= 1.6f) 24f else 32f
         column.addView(
             ImageView(ctx).apply {
                 setImageResource(R.drawable.ic_scan_capture)
@@ -1010,23 +995,53 @@ class ShellActivity : com.scanwhirl.app.ui.BaseActivity(), ToolHost, HomeHost {
         // is the existing trust string, now stated on About and on the empty Library).
         // C1 (2026-11-20 owner): about_message carries the complete short privacy line too;
         // this last line keeps the shared trust pill on About.
-        val message = getString(R.string.about_message, versionName()) +
-            "\n\n" + getString(R.string.trust_offline_no_ads)
+        // W5d V068 (minimal hunk, owner W5b): the About body already carries the privacy
+        // promise; the old trailing "Private · No ads" pill text was an orphaned fragment
+        // above Privacy policy / Licences. The pill itself is unchanged elsewhere.
+        val message = getString(R.string.about_message, versionName())
+        // W5d round 4: these are navigation, not a choice. The kit's setOptions drew an
+        // empty radio, so build two named rows with a chevron instead.
+        val destination = android.widget.LinearLayout(this).apply {
+            orientation = android.widget.LinearLayout.VERTICAL
+        }
+        fun navRow(labelRes: Int, onClick: () -> Unit) {
+            val row = android.widget.LinearLayout(this).apply {
+                orientation = android.widget.LinearLayout.HORIZONTAL
+                gravity = android.view.Gravity.CENTER_VERTICAL
+                minimumHeight = SwStyle.dp(this@ShellActivity, 48f)
+                isClickable = true
+                isFocusable = true
+                setBackgroundResource(android.R.drawable.list_selector_background)
+                setPadding(0, 0, 0, 0)
+                contentDescription = getString(labelRes)
+                setOnClickListener { onClick() }
+            }
+            row.addView(
+                SwStyle.text(this@ShellActivity, 15f, SwStyle.color(this@ShellActivity, R.color.text_hologram_hi))
+                    .apply { text = getString(labelRes) },
+                android.widget.LinearLayout.LayoutParams(0, android.view.ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+            )
+            row.addView(
+                android.widget.ImageView(this@ShellActivity).apply {
+                    setImageResource(R.drawable.ic_chevron_right)
+                    imageTintList = android.content.res.ColorStateList.valueOf(
+                        SwStyle.color(this@ShellActivity, R.color.sf_outline)
+                    )
+                    importantForAccessibility = android.view.View.IMPORTANT_FOR_ACCESSIBILITY_NO
+                },
+                android.widget.LinearLayout.LayoutParams(
+                    SwStyle.dp(this@ShellActivity, 20f), SwStyle.dp(this@ShellActivity, 20f)
+                )
+            )
+            destination.addView(row)
+        }
+        navRow(R.string.settings_privacy) { openPrivacyPolicy() }
+        navRow(R.string.about_licences) { showLicences() }
         SwSheet.builder(this)
             .setTitle(getString(R.string.about_title))
-            .setMessage(getString(R.string.rs_about_short, versionName()) + "\n" + getString(R.string.trust_offline_no_ads))
-            .setOptions(
-                listOf(getString(R.string.settings_privacy), getString(R.string.about_licences),
-                    getString(R.string.rs_more)),
-                -1
-            ) { which, _ ->
-                when (which) {
-                    0 -> openPrivacyPolicy()
-                    1 -> showLicences()
-                    else -> SwSheet.note(this, getString(R.string.about_title), message)
-                }
-            }
-            .setPrimary(R.string.sheet_got_it)
+            .setMessage(message)
+            .setContent(destination)
+            // D5: the header X is the one dismissal.
             .build()
             .show()
     }
@@ -1048,7 +1063,7 @@ class ShellActivity : com.scanwhirl.app.ui.BaseActivity(), ToolHost, HomeHost {
         SwSheet.builder(this)
             .setTitle(R.string.about_licences)
             .setMessage(R.string.about_licences_body)
-            .setPrimary(R.string.sheet_got_it)
+            // D5: the header X is the one dismissal (no duplicate "Got it").
             .build()
             .show()
     }

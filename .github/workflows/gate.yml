@@ -1,12 +1,22 @@
-# ScanWhirl cloud gate: the full Robolectric suite (+ lint on integration) on GitHub's 16 GB runners,
-# and the minified release build (R8 + resource shrinking) without the owner's keystore.
-# Triggered by tools/gate.ps1 -Cloud (pushes a working-tree snapshot to ci/<lane>) and by pushes to integration.
-# No secrets are used: release signing stays on the owner's PC ([release] signs with the debug key),
-# test builds (-PtestBuild) need no keystore.
+# ScanWhirl cloud gate: the FULL Robolectric suite, sharded 4 ways, with lint and the merged
+# release-manifest privacy gate beside it, then one fail-closed verdict job.
+#
+# Why: the whole suite is ~17 min of Robolectric test time in one 2-fork job. Splitting the same
+# classes into 4 time-balanced shards (tools/ci/shard-map.txt) and running lint+manifest in parallel
+# takes the wall time from ~13 min to ~6.5 min without dropping a single test: the verdict job
+# rebuilds the merged result set and checks it against an independent inventory of every @Test class
+# in app/src/test (tools/ci/test_inventory.py) before handing it to the tightened
+# tools/ci/gate_verdict.py (floor 3800; a filtered run can only ever print TARGETED, never GATE).
+#
+# Triggered by tools/gate.ps1 (pushes a working-tree snapshot to ci/<lane>; -Tests snapshots go to
+# ci/<lane>-t and are the only refs where TARGETED PASS is accepted) and by pushes to integration.
+# No secrets are used: release signing stays on the owner's PC.
 name: gate
 
 on:
   push:
+    # All lane gate branches and integration, exactly as before. The atlas screenshot lanes keep
+    # their gate: a duplicated gate costs runner-minutes, and removing it silently breaks lanes.
     branches: ["ci/**", "integration"]
   workflow_dispatch:
     inputs:
@@ -22,11 +32,22 @@ concurrency:
 permissions:
   contents: read
 
+env:
+  # The shard count lives here, in one place, and must equal the tests matrix length below.
+  # tools/ci/merge_evidence.py and tools/ci/shard_verdict.py read SHARD_TOTAL; there is no
+  # hardcoded count in the scripts.
+  SHARD_TOTAL: "4"
+
 jobs:
-  test:
+  tests:
+    # One shard of the suite. SHARD_INDEX is 0-based; shard.init.gradle excludes every sole
+    # top-level class assigned to another shard and writes the shard's universe for the verdict.
     runs-on: ubuntu-latest
-    # 3,500+ Robolectric tests + lint + the merged-manifest privacy build exceed 20 minutes.
     timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1, 2, 3]
     steps:
       - uses: actions/checkout@v4
 
@@ -50,108 +71,96 @@ jobs:
 
       # Fetch the android-all jars up front with retry/backoff so a Maven 429 cannot fail 3,000 tests.
       - name: Prefetch Robolectric android-all jars (retry)
-        run: |
-          set -euo pipefail
-          # Google's Maven Central mirror first (many parallel lanes made repo1 answer HTTP 429),
-          # Maven Central second. Integrity is still proven by the sha512 check below.
-          mirrors="https://maven-central.storage-download.googleapis.com/maven2 https://repo1.maven.org/maven2"
-          path=org/robolectric/android-all-instrumented
-          for v in 15-robolectric-12650502-i7 12.1-robolectric-8229987-i7 9-robolectric-4913185-2-i7 8.1.0-robolectric-4611349-i7; do
-            dir="$HOME/.m2/repository/org/robolectric/android-all-instrumented/$v"
-            mkdir -p "$dir"
-            for f in "android-all-instrumented-$v.pom" "android-all-instrumented-$v.pom.sha512" "android-all-instrumented-$v.jar.sha512" "android-all-instrumented-$v.jar"; do
-              if [ ! -s "$dir/$f" ]; then
-                ok=0
-                for m in $mirrors; do
-                  if curl -fsSL --retry 5 --retry-delay 10 --retry-all-errors --connect-timeout 30 -o "$dir/$f.part" "$m/$path/$v/$f"; then ok=1; break; fi
-                  echo "::warning::$m failed for $f, trying next mirror"
-                done
-                [ "$ok" = 1 ] || { echo "::error::all mirrors failed for $f"; exit 1; }
-                mv "$dir/$f.part" "$dir/$f"
-              fi
-            done
-            want=$(cut -c1-128 "$dir/android-all-instrumented-$v.jar.sha512")
-            got=$(sha512sum "$dir/android-all-instrumented-$v.jar" | cut -c1-128)
-            if [ "$want" != "$got" ]; then echo "::error::sha512 mismatch for $v"; rm -f "$dir/android-all-instrumented-$v.jar"; exit 1; fi
-          done
+        run: bash tools/ci/prefetch_robolectric.sh
 
-      # The verdict script must reject every known false-green case before it judges this run.
-      - name: Verdict self-test (control cases)
-        run: python3 tools/ci/test_gate_verdict.py
-
-      - name: Unit tests
+      - name: Unit tests (shard ${{ matrix.shard }}/${{ env.SHARD_TOTAL }})
         id: tests
         continue-on-error: true
-        # gate.ps1 -Tests "<pattern>" (when the PC's build slot is busy) injects .ci/test-filter.txt.
+        env:
+          SHARD_INDEX: ${{ matrix.shard }}
+        run: bash tools/ci/run_shard_tests.sh
+
+      - name: Shard status
+        if: always()
+        # The verdict job reads this file, not the job conclusion, so the gate stays fail closed even
+        # with continue-on-error: a crash, a timeout or a missing artifact is a GATE FAIL there.
         run: |
-          set +e
-          FILTER=""
-          if [ -f .ci/test-filter.txt ]; then FILTER=$(head -n1 .ci/test-filter.txt | tr -d '\r'); echo "test filter: $FILTER"; fi
-          ARGS=()
-          if [ -n "$FILTER" ]; then
-            # "A,B" -> --tests A --tests B (Gradle takes one pattern per flag)
-            IFS=',' read -ra PATS <<< "$FILTER"
-            for p in "${PATS[@]}"; do p="$(echo "$p" | xargs)"; [ -n "$p" ] && ARGS+=(--tests "$p"); done
-          fi
-          run_tests() {
-            ./gradlew :app:testDebugUnitTest -PtestBuild -PtestHeap=4g -PtestForkEvery=200 --continue --no-daemon -q "${ARGS[@]}" 2>&1 | tee tests.log
-            return ${PIPESTATUS[0]}
-          }
-          run_tests; code=$?
-          # Robolectric's native graphics runtime sometimes aborts a whole test JVM
-          # ("JniConstants: Class not found: java/nio/DoubleBuffer", exit 134) depending on which
-          # tests share a fork. That is a test-infrastructure crash, not a test result: retry ONCE,
-          # and only for that exact signature. Real test failures are never retried.
-          # A snapshot that contains .ci/no-retry (root-cause investigation) never retries.
-          if [ $code -ne 0 ] && [ ! -f .ci/no-retry ] && grep -q "JniConstants: Class not found" tests.log; then
-            echo "::warning::Robolectric native runtime abort (DoubleBuffer) - retrying the test task once"
-            rm -rf app/build/test-results/testDebugUnitTest
-            run_tests; code=$?
-          fi
-          # Known runner-sensitive tests (wall-clock budget on a shared runner, a deliberate OOM
-          # probe, a timing-sensitive export check). If they are the ONLY failing classes, re-run
-          # just those classes once and keep every other result from the full run. Any other
-          # failure is never retried.
-          if [ $code -ne 0 ] && [ ! -f .ci/no-retry ]; then
-            FLAKY=$(python3 - <<'PY'
-          import glob, xml.etree.ElementTree as ET
-          known = {"ScanEnhanceQualityTest", "PageNormalizationTest", "ExportHygieneTest"}
-          failing = set()
-          for f in glob.glob("app/build/test-results/testDebugUnitTest/*.xml"):
-              r = ET.parse(f).getroot()
-              if int(r.get("failures", 0)) + int(r.get("errors", 0)) > 0:
-                  failing.add(r.get("name"))
-          short = {n.split(".")[-1] for n in failing}
-          print(",".join(sorted(failing)) if failing and short <= known else "")
-          PY
-            )
-            if [ -n "$FLAKY" ]; then
-              echo "::warning::only known runner-sensitive tests failed ($FLAKY) - re-running just those once"
-              rm -rf /tmp/keep && mkdir -p /tmp/keep && cp -r app/build/test-results/testDebugUnitTest /tmp/keep/
-              RARGS=(); IFS=',' read -ra FL <<< "$FLAKY"; for c in "${FL[@]}"; do RARGS+=(--tests "$c"); done
-              ./gradlew :app:testDebugUnitTest -PtestBuild -PtestHeap=4g --continue --no-daemon -q "${RARGS[@]}" 2>&1 | tee -a tests.log
-              code=${PIPESTATUS[0]}
-              cp app/build/test-results/testDebugUnitTest/*.xml /tmp/keep/testDebugUnitTest/ 2>/dev/null || true
-              rm -rf app/build/test-results/testDebugUnitTest && cp -r /tmp/keep/testDebugUnitTest app/build/test-results/
-            fi
-          fi
-          exit $code
+          echo "${{ steps.tests.outcome }}" > shard-status.txt
+          [ -f shard-classes.txt ] || { echo "::error::no shard-classes.txt"; echo "failure" > shard-status.txt; }
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: shard-${{ matrix.shard }}
+          if-no-files-found: warn
+          retention-days: 7
+          path: |
+            shard-status.txt
+            shard-classes.txt
+            tests.log
+            gate-result/**
+            app/build/test-results/testDebugUnitTest/*.xml
+            app/build/test-results/testDebugUnitTest/**/renders/**
+            app/build/test-results/testDebugUnitTest/**/*-renders/**
+
+  lint:
+    # Lint on integration AND on every full lane gate (ci/<lane>), so a lane cannot report DONE with
+    # a lint error. Targeted -t runs skip it; they report TARGETED PASS/FAIL and are never a gate.
+    if: github.ref == 'refs/heads/integration' || inputs.lint || (startsWith(github.ref, 'refs/heads/ci/') && !endsWith(github.ref, '-t'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: false
 
       - name: Lint
         id: lint
-        # Lint on integration AND on every full lane gate (ci/<lane>), so a lane cannot report
-        # DONE with a lint error (11-18: uiicons slipped a WrongConstant). Targeted -Tests runs
-        # (ci/<lane>-t) stay fast and skip it.
-        if: github.ref == 'refs/heads/integration' || inputs.lint || (startsWith(github.ref, 'refs/heads/ci/') && !endsWith(github.ref, '-t'))
         continue-on-error: true
         run: ./gradlew :app:lintDebug -PtestBuild --no-daemon -q
 
+      - name: Lint status
+        if: always()
+        run: echo "${{ steps.lint.outcome }}" > lint-status.txt
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: lint-result
+          if-no-files-found: warn
+          retention-days: 7
+          path: |
+            lint-status.txt
+            app/build/reports/lint-results-debug.txt
+
+  manifest:
+    # P lane, fail closed: build the RELEASE manifest and generated BuildConfig (no -PtestBuild),
+    # then reject INTERNET / ACCESS_NETWORK_STATE / FOREGROUND_SERVICE* / AD_ID / QUERY_ALL_PACKAGES
+    # and any test-build value. No signing key is used. Deliberately NOT continue-on-error: a
+    # failure fails the workflow, which gate.ps1 turns into GATE FAIL even if a summary printed PASS.
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: false
+
       - name: Merged release manifest privacy gate
-        # P lane, fail closed: build the RELEASE manifest and generated BuildConfig (no
-        # -PtestBuild), then reject INTERNET / ACCESS_NETWORK_STATE / FOREGROUND_SERVICE* /
-        # AD_ID / QUERY_ALL_PACKAGES and any test-build value. No signing key is used.
-        # Deliberately NOT continue-on-error: a failure must fail the whole run, which
-        # gate.ps1 turns into GATE FAIL even if the test Summary printed GATE PASS.
+        id: manifest
         run: |
           set -e
           ./gradlew :app:processReleaseManifest :app:generateReleaseBuildConfig -PciUnsignedRelease --no-daemon --stacktrace > manifest-gate-build.log 2>&1 || {
@@ -165,45 +174,153 @@ jobs:
           python3 tools/release/check_release_manifest.py "$MANIFEST" --build-config "$BUILDCONFIG"
           python3 -m unittest tools.release.tests.test_release -v
 
-      - name: Summary
+      - name: Manifest status
         if: always()
-        # Fail closed (tools/ci/gate_verdict.py): PASS needs the real Gradle step outcomes, complete
-        # test XML, and - wherever lint is required - a successful lint step WITH its report.
-        # "|| true": this step only writes gate-result.txt; the Verdict step decides.
+        run: echo "${{ steps.manifest.outcome }}" > privacy-status.txt
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: privacy-result
+          if-no-files-found: warn
+          retention-days: 7
+          path: |
+            privacy-status.txt
+            manifest-gate-build.log
+
+  verdict:
+    # The only job that decides PASS/FAIL. Runs every control case first, then re-merges the four
+    # shard result sets and requires: all four present and successful, identical universes, an exact
+    # partition, no skips, no duplicate class, every @Test class of app/src/test present exactly once
+    # with at least its declared number of cases, and then gate_verdict.py (floor + lint) on the merge.
+    needs: [tests, lint, manifest]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Clear stale artifact dirs
+        # Only the downloaded artifacts may satisfy the verdict: a committed shards/ or gate-result/
+        # tree in the lane snapshot must not be able to take part.
+        run: rm -rf shards lint-result privacy-result gate-result evidence-problems.txt
+
+      - uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          pattern: shard-*
+          path: shards
+
+      - uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          name: lint-result
+          path: lint-result
+
+      - uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          name: privacy-result
+          path: privacy-result
+
+      - name: Merge render evidence
+        if: always()
+        # Runs BEFORE the verdict and even when a shard is missing: the W5d/RenderMatrix renders, the
+        # JUnit XMLs and the W5e renders all land in the gate-result artifact on RED runs too.
+        # A collision, symlink or merge error is written to evidence-problems.txt and the verdict
+        # turns every line into GATE FAIL - the step itself must not block the verdict, and it must
+        # not swallow a failure either.
+        run: python3 tools/ci/merge_evidence.py --results-dir shards --dest gate-result --problems evidence-problems.txt --shards "$SHARD_TOTAL"
+
+      - name: Verdict self-test (control cases)
+        run: |
+          python3 tools/ci/test_gate_verdict.py
+          python3 tools/ci/test_shard_verdict.py
+          python3 tools/ci/test_resolve_retry.py
+          python3 tools/ci/test_gate_overlay.py
+
+      - name: Summary
+        # Fail closed (tools/ci/shard_verdict.py + tools/ci/gate_verdict.py): PASS needs the real
+        # Gradle step outcomes, complete test XML, an inventory-identical merged set, and - wherever
+        # lint is required - a successful lint step WITH its report. "|| true": this step only writes
+        # gate-result.txt; the Verdict step decides.
         env:
-          TESTS_OUTCOME: ${{ steps.tests.outcome }}
-          LINT_OUTCOME: ${{ steps.lint.outcome }}
+          SHARD_RESULTS_DIR: shards
+          SHARD_MAP: tools/ci/shard-map.txt
+          # Targeted mode is bound to the ref, not to the presence of a file: only a ci/<lane>-t run
+          # may be a subset. A stray .ci/test-filter.txt on any other ref is a GATE FAIL.
+          SHARD_FILTERED: ${{ endsWith(github.ref, '-t') && '1' || '0' }}
+          GATE_REF: ${{ github.ref }}
           LINT_REQUIRED: ${{ github.ref == 'refs/heads/integration' || inputs.lint == true || (startsWith(github.ref, 'refs/heads/ci/') && !endsWith(github.ref, '-t')) }}
-          # A full (unfiltered) run with fewer tests than this is an incomplete run (crashed fork etc.).
-          # Baseline cd571b4 ran 1822 tests; lower this only together with a deliberate test removal.
-          MIN_FULL_TESTS: "1800"
-        run: python3 tools/ci/gate_verdict.py test || true
+          # A full (unfiltered) run with fewer tests than this is an incomplete run (crashed fork,
+          # dropped shard). 3800 is just under the 3914 the suite had on 28 Nov; it may only be
+          # lowered together with a deliberate, reviewed test removal. shard_verdict rejects any
+          # value below this and defaults to 3800 when the variable is missing.
+          MIN_FULL_TESTS: "3800"
+        run: |
+          n=$(ls -1d shards/*/ 2>/dev/null | wc -l)
+          [ "$n" = "$SHARD_TOTAL" ] || { echo "expected exactly $SHARD_TOTAL shard result sets, found $n"; exit 1; }
+          cp -r lint-result/app . 2>/dev/null || true
+          LINT_OUTCOME=$(cat lint-result/lint-status.txt 2>/dev/null || echo missing)
+          PRIVACY_OUTCOME=$(cat privacy-result/privacy-status.txt 2>/dev/null || echo missing)
+          export LINT_OUTCOME PRIVACY_OUTCOME
+          echo "lint outcome: $LINT_OUTCOME / privacy outcome: $PRIVACY_OUTCOME"
+          python3 tools/ci/shard_verdict.py || true
 
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: gate-result
+          if-no-files-found: warn
+          retention-days: 7
           path: |
             gate-result.txt
+            shard-result.txt
+            evidence-problems.txt
+            gate-result/**
             app/build/test-results/testDebugUnitTest/*.xml
-            app/build/test-results/testDebugUnitTest/w5e-renders/*.png
-            app/build/test-results/testDebugUnitTest/w5e-renders/manifest.txt
-            app/build/test-results/testDebugUnitTest/w5e-renders/tool-manifest.txt
-            gate-result/renders/j2/*.png
-            gate-result/renders/j2/manifest.txt
+            app/build/test-results/testDebugUnitTest/**/renders/**
+            app/build/test-results/testDebugUnitTest/**/*-renders/**
             app/build/reports/lint-results-debug.txt
-          retention-days: 7
 
       - name: Verdict
         if: always()
-        run: grep -q "^GATE PASS" gate-result.txt
+        # Exact, anchored, single-line verdict. A full ref (anything not ending in -t) must print
+        # GATE PASS and must NOT carry a test filter at all; a -t ref is the only place TARGETED PASS
+        # is accepted. This is enforced here, independently of tools/gate.ps1.
+        run: |
+          set -e
+          # A snapshot built by an old lane-local tools/gate.ps1 lacks the shard tooling. That is a
+          # hard FAIL (never a green): builders must always run the INTEGRATION copy of gate.ps1.
+          [ -f tools/ci/shard.init.gradle ] && [ -f tools/ci/shard_verdict.py ] || {
+            echo "snapshot missing shard tools: run the integration gate.ps1 (ScanWhirl-HQ/current), not a lane copy"; exit 1; }
+          [ -f gate-result.txt ] && [ -f shard-result.txt ] || { echo "no verdict files"; exit 1; }
+          [ "$(grep -cE '^(GATE|TARGETED) (PASS|FAIL) ' gate-result.txt)" = "1" ] || { echo "verdict lines: expected exactly 1"; exit 1; }
+          [ "$(tail -n1 gate-result.txt)" = "$(tail -n1 shard-result.txt)" ] || { echo "gate-result/shard-result disagree"; exit 1; }
+          LINE=$(tail -n1 gate-result.txt)
+          echo "$LINE"
+          case "$GITHUB_REF" in
+            *-t)
+              case "$LINE" in
+                "TARGETED PASS "*) echo "targeted pass (not a gate)";;
+                *) echo "fail: a -t ref must print TARGETED PASS"; exit 1;;
+              esac
+              ;;
+            *)
+              if [ -f .ci/test-filter.txt ]; then echo "filtered run on a full-gate branch"; exit 1; fi
+              case "$LINE" in
+                "GATE PASS "*) echo "gate pass";;
+                "TARGETED PASS "*) echo "TARGETED PASS on a full-gate branch"; exit 1;;
+                *) echo "fail"; exit 1;;
+              esac
+              ;;
+          esac
 
   release:
-    # Production build as shipped to Play apart from the signing key: R8
-    # minification and resource shrinking run exactly as in a store build. The
-    # runner never has the owner's keystore, so -PciUnsignedRelease swaps in the
-    # debug signing config: the APK installs for a device smoke test and must
-    # never be distributed. Fails on R8 errors or unresolved (missing) classes.
+    # Production build as shipped to Play apart from the signing key: R8 minification and resource
+    # shrinking run exactly as in a store build. The runner never has the owner's keystore, so
+    # -PciUnsignedRelease swaps in the debug signing config: the APK installs for a device smoke test
+    # and must never be distributed. Fails on R8 errors or unresolved (missing) classes.
     # Only where it matters: integration merges, manual runs, and lanes that ask for it (ci/<lane>-rel*).
     if: github.ref == 'refs/heads/integration' || github.event_name == 'workflow_dispatch' || contains(github.ref, '-rel')
     runs-on: ubuntu-latest
