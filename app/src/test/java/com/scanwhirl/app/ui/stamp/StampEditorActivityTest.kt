@@ -229,12 +229,24 @@ class StampEditorActivityTest {
     }
 
     @Test
-    fun `the stamp tool row scrolls clear of the last tile`() {
+    fun `the stamp tool row is one full-width surface`() {
         val id = DocFixtures.saved(repo, context, pages = 1)
         val screen = activity(id)
-        val scroll = screen.findViewById<android.widget.HorizontalScrollView>(R.id.toolScroll)
-        assertFalse("end padding must be drawn outside the clip", scroll.clipToPadding)
-        assertTrue("the last tool tile needs end padding", scroll.paddingEnd > 0)
+        val row = screen.findViewById<android.widget.LinearLayout>(R.id.stampToolRow)
+        val rail = screen.findViewById<com.scanwhirl.app.ui.kit.SwEditorToolRail>(
+            R.id.swEditorToolRail
+        )
+        // ST1: the rail container is the full-width footer's partner, not a slab ending after
+        // More. The kit rail overflows tools into More, so it never needs a sideways scroller.
+        assertEquals(
+            "the rail row spans the editor",
+            android.view.ViewGroup.LayoutParams.MATCH_PARENT, row.layoutParams.width
+        )
+        assertEquals(
+            "the rail fills its row instead of wrapping after More",
+            android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+            (rail.layoutParams as android.widget.LinearLayout.LayoutParams).width
+        )
     }
 
     @Test
