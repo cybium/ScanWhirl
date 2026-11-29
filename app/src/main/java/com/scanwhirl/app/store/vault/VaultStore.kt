@@ -647,9 +647,9 @@ class VaultStore(
         var published = false
         try {
             if (!docDir.mkdirs() || !stage.mkdirs()) throw IOException("Could not prepare the Vault import")
-            val doc = DigitalStorage.writeVerified(
+            val doc = DigitalStorage(context).writeVerified(
                 docDir, source, name, UUID.randomUUID().toString(),
-                copyPdf = { src, dest ->
+                copyPdf = { src: File, dest: File ->
                     val pdf = File(dest, DigitalStorage.PDF)
                     if (pdf.exists()) throw IOException("Digital staging PDF already exists")
                     Durable.copyFile(src, pdf)
@@ -954,7 +954,7 @@ class VaultStore(
                 // private purge area, never into the ordinary Trash.
                 val live = repo.resolveDocDir(id)
                 if (live != null) {
-                    val digitalRoot = DigitalStorage.existingRoot(DigitalStorage.LIVE)
+                    val digitalRoot = repo.digitalStorage.existingRoot(DigitalStorage.LIVE)
                     if (live.parentFile?.canonicalFile == digitalRoot) moveDigitalToPrivatePurge(id)
                     else repo.moveOriginalToVaultPendingPurge(id)
                 }

@@ -429,8 +429,9 @@ object DigitalProtection {
             Durable.syncDir(pendingDir(context))
             dropPreviewCaches(context, grant.docId)
             OpFaults.at("digital_unlock:done")
-            DigitalStorage.verify(dir) ?: throw IOException("Unlocked document could not be verified")
+            val unlocked = DigitalStorage.verify(dir) ?: throw IOException("Unlocked document could not be verified")
             dropEmptyStaging(grant)
+            unlocked
         } finally {
             grant.discard()
             engine.close()
