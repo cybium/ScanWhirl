@@ -10,6 +10,7 @@ import android.net.Uri
 import android.os.Looper
 import android.provider.MediaStore
 import android.view.View
+import android.widget.TextView
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.test.core.app.ActivityScenario
@@ -263,7 +264,16 @@ class ExportActionsFixResultTest {
      */
     private fun launchViewerAndSave(name: String, check: (android.app.Activity, Uri) -> Unit) {
         val id = seedDoc(name)
+        val loadedName = repo.getDocument(id)?.name ?: name
         ActivityScenario.launch<DocumentViewerActivity>(DocumentViewerActivity.intent(app, id)).use { scenario ->
+            // `savePdfToDocuments()` starts with `document ?: return`, and `document` is set by the
+            // off-main load: a click before it lands saves nothing at all and this helper's 8 s row
+            // poll then fails (the flake W5b saw). The name is painted right after `document` is
+            // set, so it is the screen's loaded signal.
+            assertTrue(
+                "the reader loads the document before Save",
+                pollUntil { documentLoaded(scenario, loadedName) }
+            )
             scenario.onActivity { activity -> activity.findViewById<android.view.View>(R.id.btnSavePdf).performClick() }
             assertTrue(
                 "the save must create exactly one Documents/ScanWhirl row",
@@ -300,6 +310,15 @@ class ExportActionsFixResultTest {
     private fun drainStarted(activity: android.app.Activity) {
         val shadow = shadowOf(activity)
         while (shadow.peekNextStartedActivity() != null) shadow.getNextStartedActivity()
+    }
+
+    /** The screen has really loaded the document (the name is painted after `document` is set). */
+    private fun documentLoaded(scenario: ActivityScenario<DocumentViewerActivity>, name: String): Boolean {
+        var loaded = false
+        scenario.onActivity {
+            loaded = it.findViewById<TextView>(R.id.docName)?.text?.toString() == name
+        }
+        return loaded
     }
 
     private fun idle() = shadowOf(Looper.getMainLooper()).idle()

@@ -24,6 +24,7 @@ import com.scanwhirl.app.util.PdfProtection
 import com.scanwhirl.app.util.Prefs
 import com.scanwhirl.app.util.ProGate
 import com.scanwhirl.app.util.ResetDialogShadowsRule
+import com.scanwhirl.app.util.WorkIdle
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -61,6 +62,7 @@ class G1PrivacyFixTest {
 
     @Before
     fun setUp() {
+        WorkIdle.install()
         app = ApplicationProvider.getApplicationContext()
         repo = ScanRepository(app)
         ProGate.setTestOverride(app, true)
@@ -73,6 +75,7 @@ class G1PrivacyFixTest {
     @After
     fun tearDown() {
         ProGate.setTestOverride(app, null)
+        WorkIdle.reset()
     }
 
     private fun idle() = shadowOf(Looper.getMainLooper()).idle()
@@ -88,14 +91,14 @@ class G1PrivacyFixTest {
         return condition()
     }
 
-    /** R09 F3: the chooser is posted after the IO copies; a single idle() races it. */
+    /**
+     * R09 F3: the chooser is posted after the IO copies. The copy runs on WorkIdle's one worker
+     * (the existing ShareUtils seam), so draining joins the copies and then runs their Main
+     * continuation — no 5 s poll for a post that is deterministically behind the barrier.
+     */
     private fun chooserAfterCopy(activity: Activity): Intent? {
-        var chooser: Intent? = null
-        waitUntil(5_000) {
-            chooser = shadowOf(activity).nextStartedActivity
-            chooser != null
-        }
-        return chooser
+        WorkIdle.drain()
+        return shadowOf(activity).nextStartedActivity
     }
 
     private fun dirOf(id: String) = File(repo.docsDir, id)

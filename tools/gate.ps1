@@ -56,9 +56,34 @@ if ((-not $Tests -and -not $Apk -and -not $Local) -or $cloudTests) {
     $env:GIT_INDEX_FILE = $tmpIndex
     git -C $root read-tree HEAD
     git -C $root add -A -- . ':!60_CORE_ENGINE_GUIDE.md' ':!LANE_BLOCKED.md' 2>$null
-    # Always run the lead's current workflow (and the fail-closed verdict script it calls),
-    # even if the lane has not merged them yet.
-    $overlay = @(".github/workflows/gate.yml", "tools/ci/gate_verdict.py", "tools/ci/test_gate_verdict.py")
+    # Always run the lead's current workflow AND every script it calls, even if the lane has not
+    # merged them yet. The new sharded gate runs the shard init script, the shard runner, the
+    # prefetch, the shard map and the verdict/inventory code from the snapshot: overlaying them is
+    # what makes a lane's own (possibly stale or weakened) copy unable to change the verdict, and it
+    # is also what lets a lane that predates the change gate at all.
+    $overlay = @(
+        ".github/workflows/gate.yml",
+        "tools/ci/gate_verdict.py",
+        "tools/ci/test_gate_verdict.py",
+        "tools/ci/shard_verdict.py",
+        "tools/ci/test_shard_verdict.py",
+        "tools/ci/test_inventory.py",
+        "tools/ci/shard.init.gradle",
+        "tools/ci/shard-map.txt",
+        "tools/ci/run_shard_tests.sh",
+        "tools/ci/prefetch_robolectric.sh",
+        "tools/ci/make_shard_map.py",
+        "tools/ci/test_gate_overlay.py",
+        "tools/ci/merge_evidence.py",
+        "tools/ci/resolve_retry.py",
+        "tools/ci/test_resolve_retry.py",
+        "tools/ci/robolectric_sdks.py",
+        "tools/ci/test_robolectric_sdks.py",
+        "tools/ci/robolectric-sdks.txt",
+        # gate.ps1 overlays itself: the snapshot must carry the lead's overlay list, not the lane's
+        # old one, so the verdict job's overlay test proves the list that actually produced the tree.
+        "tools/gate.ps1"
+    )
     # The workflow also calls the release manifest privacy check; overlay the whole tools/release folder.
     $relDir = "C:\Users\Cybium\Desktop\ScanWhirl-HQ\current\tools\release"
     if (Test-Path $relDir) {
@@ -71,6 +96,13 @@ if ((-not $Tests -and -not $Apk -and -not $Local) -or $cloudTests) {
         if (-not (Test-Path $src)) { continue }
         $blob = git -C $root hash-object -w $src
         git -C $root update-index --add --cacheinfo "100644,$blob,$rel"
+    }
+    # Prove, on the lead's tree, that this overlay list covers every file gate.yml calls (the
+    # verdict job runs the same test on the snapshot, where gate.ps1 is now the overlaid copy).
+    $ovPy = "C:\Users\Cybium\Desktop\ScanWhirl-HQ\current\tools\ci\test_gate_overlay.py"
+    if (Test-Path $ovPy) {
+        & python $ovPy 2>&1 | ForEach-Object { Write-Output "  overlay: $_" }
+        if ($LASTEXITCODE -ne 0) { Write-Output "GATE FAIL $Lane cloud: gate.ps1 overlay list does not cover gate.yml; nothing pushed"; exit 2 }
     }
     $ciBranch = "ci/$Lane"
     if (-not $cloudTests) {
@@ -111,13 +143,14 @@ if ((-not $Tests -and -not $Apk -and -not $Local) -or $cloudTests) {
     & $gh run download $run.databaseId -R cybium/ScanWhirl -n gate-result -D $dl 2>$null | Out-Null
     $resFile = Join-Path $dl "gate-result.txt"
     if (-not (Test-Path $resFile)) {
-        # Artifact downloads can be refused (11-19: "Egress is over the account limit"). The Summary step prints the
-        # same lines, so read them from the test job log. Still fail-closed: PASS also needs run conclusion success.
+        # Artifact downloads can be refused (11-19: "Egress is over the account limit"). The Summary
+        # step prints the same lines, so read them from the verdict job log (job renamed from "test"
+        # to "verdict" by the sharded gate). Still fail-closed: PASS also needs run conclusion success.
         $logLines = & $gh run view $run.databaseId -R cybium/ScanWhirl --log 2>$null |
-            Where-Object { $_ -match '^test\s+Summary\s' } |
+            Where-Object { $_ -match '^(test|verdict)\s+Summary\s' } |
             ForEach-Object { ($_ -split 'Z ', 2)[1] } |
-            Where-Object { $_ -match '^(FAIL |LINT |     |REASON |GATE (PASS|FAIL) )' }
-        if ($logLines -and (($logLines | Select-Object -Last 1) -match '^GATE (PASS|FAIL) ')) {
+            Where-Object { $_ -match '^(FAIL |LINT |     |REASON |SHARD REASON |GATE (PASS|FAIL) |TARGETED (PASS|FAIL) )' }
+        if ($logLines -and (($logLines | Select-Object -Last 1) -match '^(GATE|TARGETED) (PASS|FAIL) ')) {
             New-Item -ItemType Directory -Force $dl | Out-Null
             $logLines | Set-Content $resFile -Encoding utf8
             Write-Output "cloud: artifact download refused; verdict read from the run log"
@@ -127,15 +160,20 @@ if ((-not $Tests -and -not $Apk -and -not $Local) -or $cloudTests) {
     if (Test-Path $resFile) {
         $lines = Get-Content $resFile
         $lines | Select-Object -SkipLast 1 | Select-Object -First 30 | ForEach-Object { Write-Output "  $_" }
-        $verdict = ($lines | Select-Object -Last 1) -replace '^GATE (PASS|FAIL)', "GATE `$1 $Lane"
+        # A full run ends with "GATE PASS|FAIL", a targeted -Tests run with "TARGETED PASS|FAIL".
+        # A targeted line can never be mistaken for a gate, and the lane name is added to both.
+        $verdict = ($lines | Select-Object -Last 1) -replace '^(GATE|TARGETED) (PASS|FAIL)', "`$1 `$2 $Lane"
         Write-Output "cloud: run $($run.databaseId) finished in $minutes min (https://github.com/cybium/ScanWhirl/actions/runs/$($run.databaseId))"
         Remove-Item -Recurse -Force $dl -ErrorAction SilentlyContinue; Remove-Item Env:GH_TOKEN
         # Fail closed: a PASS line only counts if the whole GitHub run also concluded 'success'.
-        if ($verdict -match '^GATE PASS' -and $run.conclusion -ne 'success') {
-            $verdict = $verdict -replace '^GATE PASS', 'GATE FAIL'
+        if ($verdict -match '^(GATE|TARGETED) PASS' -and $run.conclusion -ne 'success') {
+            $verdict = $verdict -replace '^(GATE|TARGETED) PASS', "`$1 FAIL"
             $verdict += " (run concluded '$($run.conclusion)')"
         }
         Write-Output $verdict
+        if ($cloudTests) {
+            if ($verdict -match '^TARGETED PASS') { exit 0 } else { exit 1 }
+        }
         if ($verdict -match '^GATE PASS') { exit 0 } else { exit 1 }
     }
     Remove-Item Env:GH_TOKEN
@@ -227,8 +265,8 @@ try {
         $lintMsg = if ($rep) { (Get-Content $rep.FullName -Tail 1) } else { "lint report missing" }
         if ($lintMsg -notmatch '^0 errors') { $ok = $false }
     }
-    if ($ok) { Write-Output "GATE PASS $Lane tests=$t lint=[$lintMsg]"; exit 0 }
-    else { Write-Output "GATE FAIL $Lane tests=$t failures=$f skipped=$s lint=[$lintMsg]"; exit 1 }
+    if ($ok) { Write-Output "$(if ($Tests) { 'TARGETED' } else { 'GATE' }) PASS $Lane tests=$t lint=[$lintMsg]"; exit 0 }
+    else { Write-Output "$(if ($Tests) { 'TARGETED' } else { 'GATE' }) FAIL $Lane tests=$t failures=$f skipped=$s lint=[$lintMsg]"; exit 1 }
 } finally {
     if ($held) { $held.Close() }
     Remove-Item $lock, $holderFile -Force -ErrorAction SilentlyContinue

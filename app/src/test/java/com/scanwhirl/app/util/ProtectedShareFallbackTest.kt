@@ -2,9 +2,9 @@ package com.scanwhirl.app.util
 
 import android.app.Activity
 import android.content.Intent
-import android.os.Looper
 import androidx.test.core.app.ApplicationProvider
 import com.scanwhirl.app.model.ScanDocument
+import org.junit.After
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Before
@@ -29,10 +29,13 @@ class ProtectedShareFallbackTest {
     private val app = ApplicationProvider.getApplicationContext<android.app.Application>()
 
     @Before fun resetFileProviderCache() {
+        WorkIdle.install()
         val f = androidx.core.content.FileProvider::class.java.getDeclaredField("sCache")
         f.isAccessible = true
         (f.get(null) as MutableMap<*, *>).clear()
     }
+
+    @After fun resetSeams() = WorkIdle.reset()
 
     private fun docWithoutPdf(locked: Boolean, vaulted: Boolean): ScanDocument {
         val dir = File(app.filesDir, "documents/fallback-" + System.nanoTime()).apply { mkdirs() }
@@ -48,19 +51,12 @@ class ProtectedShareFallbackTest {
         val controller = Robolectric.buildActivity(Activity::class.java).setup()
         try {
             ShareUtils.share(controller.get(), doc)
-            // R09 F3: the page-fallback chooser is posted after the IO copies; one idle() races
-            // it. Wait a bounded time, then return null just as before for the protected cases.
-            val deadline = System.currentTimeMillis() + 5_000L
-            var started: Intent? = null
-            while (System.currentTimeMillis() < deadline) {
-                shadowOf(Looper.getMainLooper()).idle()
-                started = shadowOf(controller.get()).nextStartedActivity
-                if (started != null) break
-                Thread.sleep(10)
-            }
-            shadowOf(Looper.getMainLooper()).idle()
-            if (started == null) started = shadowOf(controller.get()).nextStartedActivity
-            return started
+            // R09 F3: the page-fallback chooser is posted after the IO copies. WorkIdle puts those
+            // copies on its one worker (the ShareUtils seam) and drain() joins it, then runs the
+            // Main continuation that posts the chooser: no 5 s poll, and a protected document
+            // still returns null because no chooser is ever posted for it.
+            WorkIdle.drain()
+            return shadowOf(controller.get()).nextStartedActivity
         } finally {
             controller.pause().stop().destroy()
         }
