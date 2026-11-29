@@ -223,9 +223,10 @@ jobs:
               echo "skipped: no NEEDS_OLD_APK journey" > old-apk/README.txt
               exit 0
             fi
-            # No 1.3.0 tag exists; 42bafb0f is "release: 1.3.0 (versionCode 26112001)".
+            # No 1.3.0 tag exists; 42bafb0f237f is "release: 1.3.0 (versionCode 26112001)".
+            # The full SHA is required: GitHub refuses an abbreviated one.
             REF="$(git tag -l 'v1.3.0' '1.3.0' | head -n1)"
-            [ -n "$REF" ] || REF=42bafb0f
+            [ -n "$REF" ] || REF=42bafb0f237f671370ccf0b65ff4c8d4a4483897
             git fetch --no-tags --depth 1 origin "$REF"
             rm -rf "$HOME/old-130" && mkdir -p "$HOME/old-130"
             git archive "$REF" | tar -x -C "$HOME/old-130"
