@@ -113,6 +113,32 @@ is not reintroduced. `VaultScreen` was inspected and has no outlined unavailable
 Before: `w5e-renders/vault-setup-font200.png` (two tinted outline plates behind the setup sheet).
 After: same name in the new gate.
 
+## Review C additions (same lane)
+
+* **S1-1 long sheets** — `SwSheet` body is now a bounded `MATCH_PARENT × 0dp` weight-1 viewport
+  (not `WRAP_CONTENT`), `isFitToContents` + `skipCollapsed`, scrollbar on, and the root adds the
+  navigation-bar inset to its 16dp bottom pad. The pinned footer therefore stays above the nav
+  for the Backup choice/More/About sheets at 2.0. Shared: every `SwSheet` render (kit C4, J34
+  More, document actions, backup, About) is re-checked by the gate.
+* **S1-6 switch** — `sel_switch_track.xml` / `sel_switch_thumb.xml` reverted exactly to 1.3.0
+  (`#6600F0FF`/`cyan_border_idle` track, `cyan_primary`/`text_hologram_mid` thumb). OFF is no
+  longer a heavy grey pill with a white thumb; ON is cyan with the accent thumb in night.
+* **S1-4 Restore** — `ActionStack` stacks when `fontScale ≥ 1.6` as well as when the measured
+  labels do not fit, so 320/2.0 and Hindi get two full-width actions with two-line labels.
+* **S2-8 Backup status** — Vault status and “No backup yet” use `tok_text_hologram_mid`, not
+  `rv_accent`; only real links (More) keep accent ink.
+* **S2-9 recovery code** — a 14sp caption “Vault recovery code (24 letters, 4 per group)” sits
+  above the field; the field hint/format is kept as its content description.
+* **S2-11 About** — `about_message` restored to the 1.3.0 body (no ads, Play-services
+  disclosure, Developer, support email, privacy URL) with the single `\n` gap after the version;
+  the nav rows stay in the scrollable body bounded by S1-1.
+* **S1-5** — as above: disabled `tok_surface_3`/`tok_text_2`, enabled dark `tok_on_accent` on the
+  night accent; the dark label matches “Create backup”.
+
+Not in this lane: S1-2/S1-3/S2-12 (Library empty, OCR chip, OCR Save) belong to the Library/OCR
+owners; S2-1/S2-2/S2-3 (Me/Settings row copy and icons) are not in the kit-colour/row files
+handed to this lane; S2-6 needs the eighth Pro tool data and is left for the Pro owner.
+
 ## Shared-kit collateral check (SwSheet / SwPrimaryBar)
 
 These two components are shared by the result, viewer, J1/J5 and backup screens. The change is

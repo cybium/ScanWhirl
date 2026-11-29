@@ -302,9 +302,10 @@ class W5bScreensRenderTest {
         for ((screen, pro) in listOf("w5b-pro" to true, "w5b-pro-free" to false)) {
             RenderMatrix.render(
                 screen = screen,
-                // Round 5: the FREE screen's real primary is "Get Pro"; naming only the CTA
-                // let the gate miss the buy button sitting under the Scan disc.
-                primary = if (pro) listOf(R.id.swProMore) else listOf(R.id.swProBuy),
+                // PR1: without a Play price there is no Get Pro surface; the page's only filled
+                // action is the counted "All 15 Pro tools" row. Name it as the primary in both
+                // states so the gate still checks the real CTA against the Scan disc.
+                primary = listOf(R.id.swProMore),
                 actions = listOf(R.id.swProMore),
                 // The offer page paints the CTA link and (when free) the Unlock action; both
                 // are intentional, so this screen allows at most those two. The result screens
