@@ -81,7 +81,9 @@ public final class ContainedEngineInstrumentation extends Instrumentation {
             finish(Activity.RESULT_OK, result);
         } catch (Throwable failure) {
             Log.e(TAG, "contained engine workflow FAILED", failure);
-            result.putString("result", "contained engine workflow FAILED: " + failure);
+            java.io.StringWriter writer = new java.io.StringWriter();
+            failure.printStackTrace(new java.io.PrintWriter(writer));
+            result.putString("result", "contained engine workflow FAILED: " + writer.toString());
             finish(Activity.RESULT_CANCELED, result);
         } finally {
             if (engine != null) {
