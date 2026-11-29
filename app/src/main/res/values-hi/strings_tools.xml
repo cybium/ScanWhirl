@@ -11,7 +11,7 @@
         <item quantity="one">%1$d पन्ना · %2$s</item>
         <item quantity="other">%1$d पन्ने · %2$s</item>
     </plurals>
-    <string name="tools_setup_no_docs">अभी कोई दस्तावेज़ नहीं। पहले स्कैन करें।</string>
+    <string name="tools_setup_no_docs">अभी कोई दस्तावेज़ नहीं।\nपहले स्कैन करें।</string>
     <string name="tools_setup_pick_one">पहले दस्तावेज़ चुनें।</string>
     <string name="tools_setup_locked">ताला लगा है</string>
     <string name="tools_setup_unlock_consent_title">यह PDF सुरक्षित है</string>

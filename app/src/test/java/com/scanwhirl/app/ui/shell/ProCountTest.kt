@@ -47,6 +47,17 @@ class ProCountTest {
     private fun idle() = shadowOf(Looper.getMainLooper()).idle()
 
     @Test
+    fun `a SOON Pro entry is excluded from the count`() {
+        // There is no visible SOON entry now, so exercise the rule directly: one on-sale
+        // Pro tool + the held-off Pro entry must count as one.
+        val onSale = ToolRegistry.all.first { it.pro }
+        val heldOff = ToolRegistry.dormant.first {
+            it.pro && it.status == com.scanwhirl.app.ui.kit.ToolStatus.SOON
+        }
+        assertEquals(1, ToolRegistry.proCountOf(listOf(onSale, heldOff)))
+    }
+
+    @Test
     fun `the See all label counts the Pro tools on sale`() {
         val expected = ToolRegistry.proCount()
         // LAUNCH DECISION 29 Nov: no visible entry is Coming soon (Batch rename is held off

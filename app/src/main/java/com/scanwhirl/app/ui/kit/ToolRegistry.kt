@@ -419,7 +419,12 @@ object ToolRegistry {
      * [ToolStatus.SOON] is not counted (and must never be sold): "See all N Pro tools" and the
      * hub's PRO tags then agree.
      */
-    fun proCount(): Int = all.count { it.pro && it.status != ToolStatus.SOON }
+    fun proCount(): Int = proCountOf(all)
+
+    /** The same rule, exposed so a unit test can prove a SOON Pro entry is excluded. */
+    @androidx.annotation.VisibleForTesting
+    internal fun proCountOf(tools: List<SwTool>): Int =
+        tools.count { it.pro && it.status != ToolStatus.SOON }
 
     /**
      * The tools a person can actually use: every visible catalogue entry is READY (34 at
@@ -456,12 +461,9 @@ object ToolRegistry {
         "form_ready" to ToolJob.SMALLER,
         // Combine & organize
         "merge" to ToolJob.ORGANISE,
-        "split" to ToolJob.ORGANISE,
-        "extract" to ToolJob.ORGANISE,
+        "pages_by_range" to ToolJob.ORGANISE,
         "organize_pages" to ToolJob.ORGANISE,
-        "insert_pages" to ToolJob.ORGANISE,
         "folders" to ToolJob.ORGANISE,
-        "batch_rename" to ToolJob.ORGANISE,
         "batch_tools" to ToolJob.ORGANISE,
         // Sign & mark up
         "sign" to ToolJob.MARKUP,
@@ -493,7 +495,6 @@ object ToolRegistry {
         "scan" to ToolJob.NEW,
         "id_card" to ToolJob.NEW,
         "import_pdf" to ToolJob.NEW,
-        "passport" to ToolJob.NEW,
         "qr_code" to ToolJob.NEW
     )
 
@@ -561,6 +562,15 @@ object ToolRegistry {
             }
             rank?.let { index to it }
         }
-        return hits.sortedWith(compareBy({ it.second }, { it.first })).map { all[it.first] }
+        // The old acronym "ocr" lands on Read text first, then Text PDF: the text-reading
+        // tool is what the habit means; the PDF builder is its output.
+        val preferred = if (q == "ocr") "read_text" else null
+        return hits.sortedWith(
+            compareBy(
+                { if (preferred != null && all[it.first].id == preferred) 0 else 1 },
+                { it.second },
+                { it.first }
+            )
+        ).map { all[it.first] }
     }
 }

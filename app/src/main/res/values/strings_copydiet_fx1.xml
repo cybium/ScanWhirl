@@ -39,7 +39,7 @@
     <string name="cdf1_text_size_preview">%1$d%% of phone text size</string>
     <string name="cdf1_language_summary">%1$s</string>
     <string name="cdf1_ocr_language_summary">%1$s</string>
-    <string name="cdf1_ocr_language">OCR language</string>
+    <string name="cdf1_ocr_language">Text reading language</string>
     <string name="cdf1_auto_enhance_summary">Improve scanned photos automatically</string>
     <string name="cdf1_auto_copy_summary">Documents/ScanWhirl</string>
     <string name="cdf1_searchable_pdf_summary">Search PDF text in other apps</string>

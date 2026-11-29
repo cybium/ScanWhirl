@@ -162,7 +162,10 @@ abstract class ToolsJobsBase {
         val table = ToolRegistry.jobTable()
         assertEquals("one entry per tool id", table.size, table.map { it.first }.toSet().size)
         for ((id, _) in table) {
-            assertNotNull("$id is mapped to a job but is not in the catalogue", ToolRegistry.byId(id))
+            assertTrue(
+                "$id is mapped to a job but has no visible catalogue entry",
+                ToolRegistry.all.any { it.id == id }
+            )
         }
     }
 
