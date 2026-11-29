@@ -241,13 +241,19 @@ class IdCardActivity : BaseActivity() {
                     loadRestoredPreviews()
                     resumeCropPreparation(cropSourceUri!!, cropSide)
                 }
-                backPath != null -> {
-                    loadRestoredPreviews()
-                    showLayoutSheet()
-                }
-                frontPath != null -> {
-                    loadRestoredPreviews()
-                    showBackSheet()
+                frontPath != null || backPath != null -> {
+                    // Audit item 14: the photos load on IO; the step sheet follows the bytes it
+                    // will act on (Layout needs both, the back step needs a front), so a tap can
+                    // never land on a half-restored card.
+                    lifecycleScope.launch {
+                        loadRestoredBytes()
+                        render()
+                        when {
+                            back != null -> showLayoutSheet()
+                            front != null -> showBackSheet()
+                            else -> showFrontSheet()
+                        }
+                    }
                 }
                 else -> showFrontSheet()
             }

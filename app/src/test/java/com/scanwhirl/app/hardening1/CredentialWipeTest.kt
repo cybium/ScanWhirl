@@ -7,6 +7,11 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 
 /**
  * Audit item 14 / BUILD item 3: a credential buffer this code owns is zeroed after use.
@@ -14,7 +19,12 @@ import org.junit.Test
  * The harm: `pin.toCharArray()` handed a copy to PBKDF2 and then let the copy reach the GC
  * unzeroed, so the PIN lived on in the heap beyond the call. Now the derivation consumes the
  * buffer and wipes it in a `finally`, including the legacy-hash upgrade path.
+ *
+ * Robolectric is required because the record format uses `android.util.Base64`; the test drives
+ * the real hash path, not a stub.
  */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35])
 class CredentialWipeTest {
 
     private val captured = mutableListOf<CharArray>()
