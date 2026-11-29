@@ -1128,16 +1128,9 @@ class ToolResultActivity : BaseActivity() {
         }
         renderV2tStatus()
         bindCompare()
-        // No proof surface for state-only tools: no empty band, no dead tap.
+        // No proof surface for state-only tools: no empty band, no dead tap. This also sets
+        // the compact/expanded proof height from the same decision.
         syncProofVisibility()
-        // #6: a compare stack is already the proof and must never be squeezed by the compact
-        // frame; the single image preview is the one that starts compact and expands on tap.
-        if (!idCardFlow && visualHost.layoutParams is LinearLayout.LayoutParams) {
-            visualHost.layoutParams = (visualHost.layoutParams as LinearLayout.LayoutParams).apply {
-                height = if (proofIsCompare || expanded) ViewGroup.LayoutParams.WRAP_CONTENT
-                else SwStyle.dp(this@ToolResultActivity, PREVIEW_COMPACT_DP)
-            }
-        }
     }
 
     /**
