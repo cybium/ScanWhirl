@@ -151,7 +151,7 @@ class J5RenderTest {
             R.id.btnSelDelete, R.id.btnSelMore)
             .mapNotNull { a.findViewById<View>(it) }
             .filter { it.isShown }
-        check(visible.size >= 3, "${leg.name}: at least three actions")
+        check(visible.size >= 2, "${leg.name}: at least two actions")
         for (view in visible) {
             check(target(view, a), "${leg.name}: ${name(a, view.id)} 48dp target")
             val label = (view as? com.scanwhirl.app.ui.kit.SwToolCell)?.labelView

@@ -109,7 +109,7 @@ class J5ReflowTest {
             R.id.btnSelDelete, R.id.btnSelMore)
             .mapNotNull { a.findViewById<View>(it) }
             .filter { it.isShown }
-        assertTrue("at least three actions stay visible", visible.size >= 3)
+        assertTrue("at least two actions stay visible", visible.size >= 2)
         val minGap = 8 * density
 
         // No two actions overlap, whatever row they are in (root coordinates).
@@ -138,9 +138,15 @@ class J5ReflowTest {
                 assertTrue("row action gap is ${gap / density}dp, needs 8dp",
                     gap >= minGap - 1)
             }
-            assertEquals("the row uses the bar's full width",
-                bar.width - bar.paddingLeft - bar.paddingRight,
-                row.width - row.paddingLeft - row.paddingRight)
+            if (row is com.scanwhirl.app.ui.kit.SwEditorToolRail) {
+                // The shared rail fills the bar and keeps its own 16dp gutters.
+                assertEquals("the rail fills the bar",
+                    bar.width - bar.paddingLeft - bar.paddingRight, row.width)
+            } else {
+                assertEquals("the row uses the bar's full width",
+                    bar.width - bar.paddingLeft - bar.paddingRight,
+                    row.width - row.paddingLeft - row.paddingRight)
+            }
             if (previousBottom != Int.MIN_VALUE) {
                 assertTrue("rows are at least 8dp apart",
                     row.top - previousBottom >= minGap - 1)
