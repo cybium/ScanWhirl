@@ -101,7 +101,9 @@ class ToolSetupPagesByRangeOutcomeTest {
                 idle()
                 assertTrue(
                     "$door (separate=$separate) produced output",
-                    waitUntil { repo.listDocuments().any { it.id !in before } }
+                    waitUntil {
+                        repo.listDocuments().count { it.id !in before } >= if (separate) 2 else 1
+                    }
                 )
             }
         }

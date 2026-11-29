@@ -3,7 +3,7 @@
     <!-- VQA V103–V107 / V114: हर नाम वाले टूल की पहली स्क्रीन पर एक सरल पंक्ति कि काम क्या करता है।
          फ़ॉन्ट 2.0 पर 320 dp में न कटने के लिए पंक्तियाँ छोटी रखी गई हैं। -->
     <string name="w5e_purpose_split">PDF को पन्नों के अनुसार बाँटें।</string>
-    <string name="w5e_purpose_pages_by_range">पन्ने बाँटें या एक PDF में रखें।</string>
+    <string name="w5e_purpose_pages_by_range">पन्ने बाँटें या एक PDF बनाएँ।</string>
     <string name="w5e_purpose_to_word">पन्नों को Word फ़ाइल में बदलें।</string>
     <string name="w5e_purpose_to_excel">तालिकाओं को Excel शीट में बदलें।</string>
     <string name="w5e_purpose_to_powerpoint">पन्नों को स्लाइडें बनाएँ।</string>
