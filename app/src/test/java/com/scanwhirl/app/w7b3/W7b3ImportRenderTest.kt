@@ -32,6 +32,8 @@ import com.tom_roush.pdfbox.pdmodel.common.PDRectangle
 import com.tom_roush.pdfbox.pdmodel.font.PDType1Font
 import kotlinx.coroutines.runBlocking
 import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -187,7 +189,7 @@ class W7b3ImportRenderTest {
                     "$label: ${name(view)} is below 48 dp " +
                         "(min=${view.minimumHeight}, h=${view.height})",
                     view.minimumHeight >= 48 * density || view.height >= 48 * density ||
-                        view.layoutParams.height >= 48 * density
+                        (view.layoutParams?.height ?: 0) >= 48 * density
                 )
             }
             if (view is android.widget.TextView) {
