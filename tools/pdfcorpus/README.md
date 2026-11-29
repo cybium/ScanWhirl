@@ -78,9 +78,12 @@ package is excluded from the gate and the harness is dormant. With it,
 runs with `forkEvery = 1`, `maxParallelForks = 1` and `maxHeapSize = 900m`, so each
 file gets a fresh JVM and a hard process cap.
 
-The runner uses the merged W7a engine API (`com.scanwhirl.app.pdf.engine.PdfBoxEngine`,
-`PdfEngineBudgets` 64 MiB input / 500 pages / 30 s). It does not use the unmerged
-W7b-1 adapter, so it stays valid when that branch gains its containment layer.
+The runner has two engines behind the same classifier: the merged W7a
+`PdfBoxEngine` (default) and, on a branch that contains W7b-1,
+`-PpdfCorpusEngine=adapter` (`RemoteDigitalPdfEngine` over the adapter's own
+`InProcessTransport`, i.e. the `:pdfengine` transport faked in-JVM the way its tests do).
+The adapter driver is loaded by class name, so the tooling branch keeps compiling against
+W7a alone.
 
 ## Results
 
