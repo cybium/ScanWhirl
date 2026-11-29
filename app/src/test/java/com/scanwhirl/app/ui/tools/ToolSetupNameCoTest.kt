@@ -81,13 +81,14 @@ class ToolSetupNameCoTest {
 
             val receipt = findByTag(scroll, RECEIPT_TAG) as? TextView
             assertNotNull("the new-copy note sits under the field", receipt)
+            val note = requireNotNull(receipt)
             assertEquals(
                 activity.getString(R.string.co_new_copy_prospective),
-                receipt!!.text.toString()
+                note.text.toString()
             )
             assertFalse(
                 "a setup screen must not claim a copy already exists",
-                receipt.text.toString() == activity.getString(R.string.co_new_copy_receipt)
+                note.text.toString() == activity.getString(R.string.co_new_copy_receipt)
             )
         } finally {
             controller.pause().stop().destroy()
@@ -130,11 +131,12 @@ class ToolSetupNameCoTest {
             val activity = controller.get()
             val receipt = findByTag(activity.findViewById(R.id.toolSetupScroll), RECEIPT_TAG) as? TextView
             assertNotNull(receipt)
-            assertEquals(activity.getString(R.string.co_new_copy_prospective), receipt!!.text.toString())
-            assertTrue("purna viram in Hindi", receipt.text.toString().contains("।"))
+            val note = requireNotNull(receipt)
+            assertEquals(activity.getString(R.string.co_new_copy_prospective), note.text.toString())
+            assertTrue("purna viram in Hindi", note.text.toString().contains("।"))
             assertFalse(
                 "the completion receipt is not setup copy",
-                receipt.text.toString() == activity.getString(R.string.co_new_copy_receipt)
+                note.text.toString() == activity.getString(R.string.co_new_copy_receipt)
             )
         } finally {
             controller.pause().stop().destroy()
