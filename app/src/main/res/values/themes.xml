@@ -277,8 +277,8 @@
         <item name="android:checkable">true</item>
         <item name="checkedIconVisible">true</item>
         <item name="checkedIconTint">@color/tok_accent</item>
-        <item name="android:maxLines">2</item>
-        <item name="android:ellipsize">none</item>
+        <item name="android:maxLines">1</item>
+        <item name="android:ellipsize">end</item>
     </style>
 
     <!-- Applies Widget.ScanWhirl.Chip to chips created through this context

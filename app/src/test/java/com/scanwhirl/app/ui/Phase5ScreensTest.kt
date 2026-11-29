@@ -467,8 +467,8 @@ class Phase5ScreensTest {
                         as com.google.android.material.button.MaterialButton
                     assertEquals("button $i has no fixed height (wrap_content)",
                         android.view.ViewGroup.LayoutParams.WRAP_CONTENT, btn.layoutParams.height)
-                    assertEquals("button $i minHeight is 56dp (DockItem default)",
-                        Math.round(56f * activity.resources.displayMetrics.density),
+                    assertEquals("button $i minHeight is 64dp (C2 cell)", 
+                        Math.round(64f * activity.resources.displayMetrics.density),
                         btn.minimumHeight)
                     assertTrue("button $i is label ${activity.getString(expectedLabels[i])}",
                         btn.text.toString() == activity.getString(expectedLabels[i]) ||

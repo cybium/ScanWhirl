@@ -59,7 +59,7 @@ class SwSheet private constructor(
             setPadding(padH, (8 * density).toInt(), padH, (16 * density).toInt())
             background = SwStyle.roundedTop(
                 context,
-                SwStyle.color(context, R.color.tok_surface),
+                SwStyle.color(context, R.color.rv_surface),
                 SwStyle.RADIUS_SHEET_DP
             )
         }
@@ -155,7 +155,8 @@ class SwSheet private constructor(
             setTextColor(androidx.core.content.ContextCompat.getColorStateList(
                 context, R.color.sel_kit_primary_text
             ))
-            background = commitBackground(context)
+            background = SwStyle.commitBackground(context)
+            foreground = SwStyle.pressRipple(context, 16f)
             minHeight = (56 * density).toInt()
             maxLines = 2
             ellipsize = null
@@ -479,26 +480,6 @@ class SwSheet private constructor(
             }
         }
 
-    /** C1's commit surface, inside the sheet: accent, 12% press layer, neutral disabled. */
-    private fun commitBackground(context: Context): RippleDrawable {
-        val states = StateListDrawable().apply {
-            addState(
-                intArrayOf(-android.R.attr.state_enabled),
-                SwStyle.rounded(context, SwStyle.color(context, R.color.tok_surface_3), 16f)
-            )
-            addState(
-                intArrayOf(),
-                SwStyle.rounded(context, SwStyle.color(context, R.color.tok_accent), 16f)
-            )
-        }
-        val press = ColorStateList.valueOf(
-            androidx.core.graphics.ColorUtils.setAlphaComponent(
-                SwStyle.color(context, R.color.tok_on_accent), 30
-            )
-        )
-        return RippleDrawable(press, states, SwStyle.rounded(context, Color.WHITE, 16f))
-    }
-
     /**
      * C4: grouped, scrollable command rows with one pinned header and one exit. Commands execute
      * on tap; a `checked` command is a one-of radio and updates its siblings before the host
@@ -625,6 +606,7 @@ class SwSheet private constructor(
         dialog.setCancelable(false)
         // A grab bar that cannot drag is a lie: hide its whole gesture region.
         view.findViewById<View>(R.id.swSheetGrabHost)?.isVisible = false
+        view.findViewById<View>(R.id.swSheetGrab)?.isVisible = false
     }
 
     fun dismiss() = dismissActions.dismiss()

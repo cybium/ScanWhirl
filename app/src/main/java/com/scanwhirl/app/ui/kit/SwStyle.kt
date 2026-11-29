@@ -294,6 +294,38 @@ object SwStyle {
             includeFontPadding = AppLanguage.showingHindi(context)
         }
 
+    /** C1 commit surface: accent, a visible focus ring, and a real disabled fill. */
+    fun commitBackground(context: Context): android.graphics.drawable.StateListDrawable {
+        val accent = color(context, R.color.tok_accent)
+        val radius = 16f
+        return android.graphics.drawable.StateListDrawable().apply {
+            addState(
+                intArrayOf(-android.R.attr.state_enabled),
+                rounded(context, color(context, R.color.tok_surface_3), radius)
+            )
+            addState(
+                intArrayOf(android.R.attr.state_focused),
+                rounded(
+                    context, accent, radius,
+                    stroke = color(context, R.color.tok_boundary), strokeDp = 2f
+                )
+            )
+            addState(intArrayOf(), rounded(context, accent, radius))
+        }
+    }
+
+    /** The bounded press layer for a filled action; content is null, the mask is the shape. */
+    fun pressRipple(context: Context, radiusDp: Float = RADIUS_CONTROL_DP):
+        android.graphics.drawable.RippleDrawable = android.graphics.drawable.RippleDrawable(
+        android.content.res.ColorStateList.valueOf(
+            androidx.core.graphics.ColorUtils.setAlphaComponent(
+                color(context, R.color.tok_on_accent), 30
+            )
+        ),
+        null,
+        rounded(context, Color.WHITE, radiusDp)
+    )
+
     /** Section header: uppercase label + count, on a glass card. */
     fun sectionHeader(context: Context, title: String, count: Int): LinearLayout =
         LinearLayout(context).apply {

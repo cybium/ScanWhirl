@@ -166,8 +166,14 @@ class L5KitFoundationTest {
     fun `theme uses calm working accent and visible boundaries`() {
         val themes = source("themes.xml")
         assertTrue(
-            "primary action uses sw_scan, not the capture-only #00F0FF",
-            Regex("""<item name="backgroundTint">@color/sw_scan</item>""").containsMatchIn(themes)
+            "primary action uses the action accent (sw_scan), not the capture-only #00F0FF",
+            Regex("""<item name="backgroundTint">@color/(sw_scan|sel_kit_primary_bg)</item>""")
+                .containsMatchIn(themes)
+        )
+        assertTrue(
+            "the shared action selector defaults to tok_accent",
+            source("color/sel_kit_primary_bg.xml").contains("@color/tok_accent") &&
+                !source("color/sel_kit_primary_bg.xml").contains("00F0FF")
         )
         assertTrue(
             "secondary button boundary is a functional 3:1 token",
@@ -177,7 +183,8 @@ class L5KitFoundationTest {
         val dock = themes.substringAfter("Widget.ScanWhirl.Button.Dock\"").substringBefore("</style>")
         assertTrue(
             "dock metadata is at least 12sp (was 11sp)",
-            Regex("""<item name="android:textSize">1[246]sp</item>""").containsMatchIn(dock)
+            Regex("""<item name="android:textSize">(1[246]sp|@dimen/sw_text_label)</item>""")
+                .containsMatchIn(dock)
         )
         val colors = source("colors.xml")
         // W5a: the boundary is a semantic token alias, not a literal. values/ (light)

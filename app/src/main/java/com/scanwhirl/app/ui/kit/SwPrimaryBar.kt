@@ -70,10 +70,8 @@ open class SwPrimaryBar @JvmOverloads constructor(
             ellipsize = null
             hyphenationFrequency = android.text.Layout.HYPHENATION_FREQUENCY_NONE
             breakStrategy = android.graphics.text.LineBreaker.BREAK_STRATEGY_SIMPLE
-            background = commitBackground()
-            setOnFocusChangeListener { _, hasFocus ->
-                foreground = if (hasFocus) SwStyle.focusOutline(context, 16f) else null
-            }
+            background = SwStyle.commitBackground(context)
+            foreground = SwStyle.pressRipple(context, 16f)
             SwMotion.press(this)
         }
         addView(
@@ -84,25 +82,6 @@ open class SwPrimaryBar @JvmOverloads constructor(
                 marginEnd = SwStyle.dp(context, 16f)
             }
         )
-    }
-
-    private fun commitBackground(): RippleDrawable {
-        val states = StateListDrawable().apply {
-            addState(
-                intArrayOf(-android.R.attr.state_enabled),
-                SwStyle.rounded(context, SwStyle.color(context, R.color.tok_surface_3), 16f)
-            )
-            addState(
-                intArrayOf(),
-                SwStyle.rounded(context, SwStyle.color(context, R.color.tok_accent), 16f)
-            )
-        }
-        val press = ColorStateList.valueOf(
-            androidx.core.graphics.ColorUtils.setAlphaComponent(
-                SwStyle.color(context, R.color.tok_on_accent), 30
-            )
-        )
-        return RippleDrawable(press, states, SwStyle.rounded(context, Color.WHITE, 16f))
     }
 
     /** The one commit. [iconRes] is optional and 20dp; the group stays centred. */
