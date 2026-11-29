@@ -148,6 +148,18 @@ class W5a2KitFixesTest {
     }
 
     @Test
+    fun `Import PDF uses the import arrow on the hub and the Create sheet`() {
+        // W5e round 1/2 carried this as S2: the hub tile still drew the export-looking up
+        // arrow while the Create sheet's Import PDF tile drew the down-into-tray arrow,
+        // so one action had two import icons.
+        assertEquals(R.drawable.ic_sym_download, checkNotNull(ToolRegistry.byId("import_pdf")).icon)
+        assertTrue(
+            "the Create sheet keeps the same import glyph",
+            source("java/com/scanwhirl/app/ui/shell/CreateSheet.kt").contains("ic_sym_download")
+        )
+    }
+
+    @Test
     fun `tool meanings that collided now have distinct icons`() {
         fun icon(id: String) = checkNotNull(ToolRegistry.byId(id)).icon
         assertNotEquals("Page numbers vs Link index", icon("page_numbers"), icon("link_index"))
