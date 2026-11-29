@@ -951,7 +951,23 @@ def write_fictional_png(path, width, height, accent):
 
 
 # ------------------------------------------------------------------- adb layer
+def ci_runner():
+    """True only on a GitHub Actions or CircleCI runner."""
+    return (os.environ.get("GITHUB_ACTIONS") == "true"
+            or os.environ.get("CIRCLECI") == "true")
+
+
+def assert_ci_emulator():
+    """Re-checked by every adb entry point, not just main(): a plugin imported
+    outside main() (or a local harness) must never reach a physical device."""
+    if not ci_runner():
+        raise AssertionError("CI-only: adb runs only on a GitHub Actions or CircleCI runner")
+    if not SERIAL or not re.fullmatch(r"emulator-\d+", SERIAL):
+        raise AssertionError("Emulator serial required (ANDROID_SERIAL=emulator-N)")
+
+
 def adb(*args, binary=False, timeout=45):
+    assert_ci_emulator()
     global ADB_CALLS
     ADB_CALLS += 1
     command = ["adb"] + (["-s", SERIAL] if SERIAL else []) + [str(a) for a in args]
@@ -2592,7 +2608,8 @@ class JourneyContext:
         return launch()
 
     def adb(self, *args, timeout=45):
-        """One counted adb call (for install/launch/version checks in a plugin)."""
+        """One counted adb call; the guard runs here too, not only in main()."""
+        assert_ci_emulator()
         return adb(*args, timeout=timeout)
 
     def sleep(self, seconds):
@@ -3027,7 +3044,7 @@ def main():
     if "--needs-old-apk" in sys.argv:
         print("true" if journeys_need_old_apk() else "false")
         return 0
-    if os.environ.get("GITHUB_ACTIONS") != "true":
+    if not ci_runner():
         raise AssertionError("CI-only: atlas never runs on a local/physical device")
     if not SERIAL:
         raise AssertionError("Emulator serial required (ANDROID_SERIAL=emulator-N)")
