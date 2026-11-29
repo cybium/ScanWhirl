@@ -64,6 +64,7 @@ class FullBackupTest {
     fun tearDown() {
         VaultSession.close()
         OpFaults.reset()
+        FullBackup.rasterRestoreRename = null
         out.delete()
         listOf("documents", "vault2", "signatures", "stamps", "drafts").forEach {
             File(app.filesDir, it).deleteRecursively()
@@ -617,6 +618,33 @@ class FullBackupTest {
         assertNull(backup.daysSinceLastBackup())
         backup.markBackedUp(System.currentTimeMillis() - 3 * 86_400_000L)
         assertEquals(3L, backup.daysSinceLastBackup())
+    }
+
+    @Test
+    fun `a false rename skips the item and a retry restores it`() {
+        val id = "raster_restore_false_rename"
+        doc(id, "Fictional restore")
+        backup.write(out, password, FullBackup.Wrap.PASSWORD)
+        File(docsDir, id).deleteRecursively()
+
+        FullBackup.rasterRestoreRename = { _, _ -> false }
+        try {
+            val report = backup.restore(out, password)
+            assertEquals("the failed item is skipped", 0, report.documents)
+            assertTrue("the failure is reported", report.docsFailed >= 1)
+            assertFalse("no partial live document", File(docsDir, id).exists())
+            assertFalse(
+                "only restore-owned staging was created",
+                docsDir.listFiles().orEmpty().any { it.name.startsWith(".restore-") }
+            )
+        } finally {
+            FullBackup.rasterRestoreRename = null
+        }
+
+        val retry = backup.restore(out, password)
+        assertEquals("the retry restores the item", 1, retry.documents)
+        assertTrue(File(File(docsDir, id), "scan.pdf").isFile)
+        assertEquals("no duplicate", 1, docsDir.listFiles().orEmpty().count { it.name == id })
     }
 
     @Test

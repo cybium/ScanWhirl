@@ -43,7 +43,7 @@ class Sec1VaultStartupPurgeTest {
     }
 
     @Test(timeout = 30_000)
-    fun `startup recovery keeps a pending original left by an interrupted vault add`() {
+    fun `startup recovery purges an original left pending by an interrupted vault add`() {
         val id = DocFixtures.saved(repo, app, pages = 1, name = "Fictional interrupted purge")
         val vault = VaultStore(
             app, repo, FakeVaultKeys(), VaultPasscodeGate(clock = { 0L }), 2_000
@@ -65,12 +65,16 @@ class Sec1VaultStartupPurgeTest {
             Robolectric.buildActivity(ShellActivity::class.java)
         try {
             controller.setup()
-            shadowOf(Looper.getMainLooper()).idle()
-            assertTrue(
-                "the launcher's startup recovery keeps the pending Vault original",
+            val deadline = System.nanoTime() + 5_000_000_000L
+            while (repo.vaultPendingPurgeExists(id) && System.nanoTime() < deadline) {
+                shadowOf(Looper.getMainLooper()).idle()
+                Thread.sleep(10)
+            }
+            assertFalse(
+                "the launcher's startup recovery must purge a pending Vault original",
                 repo.vaultPendingPurgeExists(id)
             )
-            assertTrue("the durable marker is kept",
+            assertFalse("the durable marker is cleared only after the purge",
                 File(app.filesDir, "vault2/.adding-$id").exists())
             assertTrue("the encrypted Vault entry survives", vault.hasEntry(id))
         } finally {

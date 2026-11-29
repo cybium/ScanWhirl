@@ -58,7 +58,7 @@ class Sec2VaultRemovalPurgeTest {
     private fun marker(id: String) = File(app.filesDir, "vault2/.adding-$id")
 
     @Test(timeout = 30_000)
-    fun `removing an entry after a partial purge keeps the private plaintext`() {
+    fun `removing an entry after a partial purge still purges the original on restart`() {
         val id = DocFixtures.saved(repo, app, pages = 1, name = "Fictional stranded original")
         val vault = store()
         vault.setupConfirmed("246810")
@@ -74,7 +74,8 @@ class Sec2VaultRemovalPurgeTest {
         assertFalse("the encrypted entry is gone", vault.hasEntry(id))
         assertTrue("the plaintext original is still on disk", repo.vaultPendingPurgeExists(id))
 
-        // Restart: the deletion-free fallback keeps the private plaintext and the marker.
+        // Restart: no encrypted entry exists, so the old marker alone cannot be
+        // authority. A locally owned pending-purge sweep must finish the job.
         vault.lock()
         VaultSession.close()
         ScanRepository.resetTestSeams()
@@ -82,14 +83,15 @@ class Sec2VaultRemovalPurgeTest {
         if (!restarted.isSetUp()) restarted.unlockWithPasscode("246810")
         restarted.recover()
 
-        assertTrue(
-            "the private plaintext is kept",
+        assertFalse(
+            "removal must not strand a partially purged plaintext original",
             repo.vaultPendingPurgeExists(id)
         )
+        assertFalse(marker(id).exists())
     }
 
     @Test(timeout = 30_000)
-    fun `a pending-purge folder with no live add marker is kept on recovery`() {
+    fun `a pending-purge folder with no live add marker is swept on recovery`() {
         val id = DocFixtures.saved(repo, app, pages = 1, name = "Fictional orphaned purge")
         val vault = store()
         vault.setupConfirmed("246810")
@@ -103,9 +105,6 @@ class Sec2VaultRemovalPurgeTest {
         VaultSession.close()
         store().recover()
 
-        assertTrue(
-            "recovery keeps the private plaintext",
-            repo.vaultPendingPurgeExists(id)
-        )
+        assertFalse("an unowned pending-purge folder must be purged", repo.vaultPendingPurgeExists(id))
     }
 }

@@ -792,7 +792,7 @@ class FullBackup(
                 // partial document that blocks retry.
                 OpFaults.at("fullbackup:raster_before_publish")
                 val renamed = try {
-                    dir.renameTo(target)
+                    rasterRestoreRename?.invoke(dir, target) ?: dir.renameTo(target)
                 } catch (_: SecurityException) {
                     false
                 } catch (_: Exception) {
@@ -1076,6 +1076,8 @@ class FullBackup(
         const val MAX_ARCHIVE_BYTES = 2L * 1024 * 1024 * 1024
         internal const val MAX_SETTINGS_BYTES = 1024L * 1024
         internal const val MAX_META_BYTES = 64L * 1024
+        /** Test seam: the raster restore rename primitive; null in production. */
+        @Volatile internal var rasterRestoreRename: ((File, File) -> Boolean)? = null
 
         private val MAGIC = "SWFULLB1".toByteArray(Charsets.UTF_8)
         private const val VERSION = 3

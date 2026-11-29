@@ -1865,9 +1865,10 @@ class VaultActivity : BaseActivity() {
                     opened = store.openDocument(entry.id)
                     val expected = opened!!.pageFiles.size
                     // The rebuild would turn a password-protected PDF into plain page images.
-                    // Keep the independent lock: refuse the move and leave the entry untouched.
-                    val sourcePdf = opened!!.pdfFile
-                    if (sourcePdf != null && com.scanwhirl.app.util.PdfProtection.isEncrypted(sourcePdf) != false) {
+                    // Refuse every protected state: LOCKED, UNKNOWN_PASSWORD, UNREADABLE, and
+                    // the interrupted-protection NEEDS_REPAIR state (locked.meta + plain PDF).
+                    val protection = com.scanwhirl.app.util.PdfProtection.state(opened!!.dir)
+                    if (protection != com.scanwhirl.app.util.PdfProtection.State.NONE) {
                         pdfLocked = true
                         throw VaultPdfPassword()
                     }
