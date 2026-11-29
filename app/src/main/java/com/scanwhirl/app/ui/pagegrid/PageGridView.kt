@@ -4,7 +4,6 @@ import android.content.Context
 import android.graphics.Typeface
 import android.graphics.Bitmap
 import android.graphics.Canvas
-import android.graphics.Color
 import android.graphics.RectF
 import android.os.Build
 import android.os.SystemClock
@@ -688,15 +687,29 @@ class PageGridView @JvmOverloads constructor(
             // 1.3.0: 14 dp, the same radius the card face drawable uses, so the card's
             // one outline and its clipping match.
             binding.root.radius = px(14f)
+            paintCheck(selected = false)
+        }
+
+        /**
+         * N3: the check overlays arbitrary page art. Give it an opaque circular face and a
+         * texture-independent ring: neutral `tok_surface` + `tok_text_2` when unchecked, the
+         * existing `tok_accent`/`tok_on_accent` pair when checked. Both pairs are >=3:1 in
+         * either theme, so a green photo cannot swallow the mark.
+         */
+        private fun paintCheck(selected: Boolean) {
+            val face = if (selected) R.color.tok_accent else R.color.tok_surface
+            val ring = if (selected) R.color.tok_accent else R.color.tok_text_2
+            binding.checkSelect.background = SwStyle.rounded(
+                context, SwStyle.color(context, face), 999f,
+                SwStyle.color(context, ring), strokeDp = 1.5f)
             binding.checkSelect.imageTintList = android.content.res.ColorStateList.valueOf(
-                SwStyle.color(context, R.color.cyan_primary))
-            binding.checkSelect.background = SwStyle.rounded(context, Color.TRANSPARENT, 999f,
-                SwStyle.color(context, R.color.sw_boundary_functional))
+                SwStyle.color(context, if (selected) R.color.tok_on_accent else R.color.tok_text_2))
         }
 
         fun bindLabels(file: File, index: Int) {
             val originalIndex = drag?.before?.indexOf(file)?.takeIf { it >= 0 } ?: index
             val selected = checkedAt(originalIndex)
+            paintCheck(selected)
             binding.pageNum.text = (index + 1).toString()
             val was = provenanceFor(file, index)
             provenance.text = was?.let { context.getString(R.string.j5_was_page, it) }
