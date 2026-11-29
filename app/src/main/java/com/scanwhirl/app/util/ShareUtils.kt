@@ -6,15 +6,22 @@ import android.content.ClipDescription
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.os.Handler
+import android.os.Looper
 import android.widget.Toast
 import androidx.core.content.FileProvider
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.lifecycleScope
 import com.scanwhirl.app.R
 import com.scanwhirl.app.model.ScanDocument
+import com.scanwhirl.app.store.ExportAuthorization
+import com.scanwhirl.app.store.ExportAuthorization.Decision
+import com.scanwhirl.app.store.ExportAuthorization.Proof
+import com.scanwhirl.app.store.ExportAuthorization.Route
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -51,30 +58,38 @@ object ShareUtils {
     }
 
     fun share(context: Context, doc: ScanDocument) {
-        when {
-            doc.pdfFile.exists() -> {
-                shareCopy(context, doc.pdfFile, "application/pdf", documentFileName(doc))
-            }
-            // S2: a protected or Vault document may only leave as its (encrypted) PDF. Its page
-            // JPEGs are plaintext, so a missing PDF must never fall back to sharing them.
-            doc.isLocked || doc.isVaulted ->
-                Toast.makeText(context, R.string.nothing_to_share, Toast.LENGTH_SHORT).show()
-            doc.pageFiles.isNotEmpty() -> sharePages(context, doc)
-            else -> Toast.makeText(context, R.string.nothing_to_share, Toast.LENGTH_SHORT).show()
+        ExportAuthorization.quickRefusal(doc, doc.revision, Route.SHARE)?.let {
+            toastRefusal(context, it)
+            return
         }
+        launchShare(context) {
+            val decision = withContext(shareCopyDispatcher) {
+                ExportAuthorization.authorize(doc, doc.revision, Route.SHARE)
+            }
+            when (decision) {
+                is Decision.Allowed -> when (val proof = decision.proof) {
+                    is Proof.Pdf -> shareCopyNow(
+                        context, proof.file, "application/pdf", documentFileName(doc), proof.sha256
+                    )
+                    is Proof.Bytes -> shareCopyNow(
+                        context, proof.file, "application/pdf", documentFileName(doc), proof.sha256
+                    )
+                    is Proof.Images -> shareImageProofNow(context, doc.name, proof)
+                    else -> Toast.makeText(context, R.string.nothing_to_share, Toast.LENGTH_SHORT).show()
+                }
+                is Decision.Refused -> toastRefusal(context, decision)
+            }
+        }
+    }
+
+    /** The one refusal wording shared by every route. */
+    fun toastRefusal(context: Context, decision: Decision.Refused) {
+        Toast.makeText(context, ExportAuthorization.message(context, decision.reason), Toast.LENGTH_LONG).show()
     }
 
     /** The name a document's PDF carries when it leaves the app: its own name, never `scan.pdf`. */
     private fun documentFileName(doc: ScanDocument): String =
         ExportNames.fileName(doc.name, "pdf", "scan")
-
-    /** (stored file, outgoing name) for each document that has a PDF, for shares and ZIPs. */
-    fun documentItems(docs: List<ScanDocument>): List<Pair<File, String>> =
-        docs.filter { it.pdfFile.isFile }.map { it.pdfFile to documentFileName(it) }
-
-    /** (file, outgoing name) for files that already carry the name they should be handed out under. */
-    fun fileItems(files: List<File>): List<Pair<File, String>> =
-        files.filter { it.isFile }.map { it to it.name }
 
     /**
      * H2-1: copies every item into ONE fresh share folder under its own display name and returns
@@ -82,17 +97,22 @@ object ShareUtils {
      * ("Rent.pdf", "Rent (2).pdf"). The stored library files are never exposed or renamed. An
      * item that cannot be copied is skipped, like an unreadable one always was.
      */
-    suspend fun namedUris(context: Context, items: List<Pair<File, String>>): List<Uri> =
+    suspend fun namedUris(context: Context, items: List<ExportAuthorization.Item>): List<Uri> =
         withContext(shareCopyDispatcher) {
-            val usable = items.filter { it.first.isFile }
+            val usable = items.filter { it.file.isFile }
             if (usable.isEmpty()) return@withContext emptyList()
             val dir = newShareDirectory(context)
             val names = ExportNames.Allocator()
             val uris = ArrayList<Uri>(usable.size)
-            for ((file, displayName) in usable) {
-                val out = File(dir, names.file(shareFileName(displayName)))
+            for (item in usable) {
+                val out = File(dir, names.file(shareFileName(item.displayName)))
                 val uri = runCatching {
-                    namedShareCopy(file, out)
+                    namedShareCopy(item.file, out)
+                    // The recipient must receive exactly the bytes the gate proved.
+                    check(out.length() == item.size) { "Incomplete share copy" }
+                    check(Sha256.of(out).equals(item.sha256, ignoreCase = true)) {
+                        "Share copy does not match its authorization"
+                    }
                     FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", out)
                 }.getOrNull()
                 if (uri != null) uris += uri else out.delete()
@@ -102,15 +122,58 @@ object ShareUtils {
 
     /** Library multi-select Share: every document's PDF under its own name in one chooser. */
     fun shareDocuments(context: Context, docs: List<ScanDocument>) {
-        val items = documentItems(docs)
-        launchShare(context) {
+        val scope = (context as? LifecycleOwner)?.lifecycleScope ?: CoroutineScope(Dispatchers.Default)
+        scope.launch(Dispatchers.Default) {
+            val items = try {
+                withContext(shareCopyDispatcher) {
+                    val allCache = docs.all { doc ->
+                        !doc.isLocked && !doc.isVaulted && doc.pdfFile.isFile &&
+                            doc.pdfFile.parentFile?.parentFile?.name == "cache"
+                    }
+                    if (allCache) {
+                        val proofs = ExportAuthorization.fileItems(
+                            docs.map { it.pdfFile }, Route.MULTI_SHARE
+                        )
+                        docs.zip(proofs).map { (doc, item) ->
+                            item.copy(displayName = documentFileName(doc))
+                        }
+                    } else {
+                        ExportAuthorization.documentItems(docs, Route.MULTI_SHARE)
+                    }
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (e: ExportAuthorization.RefusedException) {
+                onMain { toastRefusal(context, e.decision) }
+                return@launch
+            } catch (e: Exception) {
+                onMain {
+                    Toast.makeText(context, shareFailureMessage(context, e), Toast.LENGTH_LONG).show()
+                }
+                return@launch
+            }
+            if (items.isEmpty()) {
+                onMain {
+                    Toast.makeText(context, R.string.nothing_to_share, Toast.LENGTH_SHORT).show()
+                }
+                return@launch
+            }
             val uris = namedUris(context, items)
-            if (uris.isEmpty()) {
-                Toast.makeText(context, R.string.nothing_to_share, Toast.LENGTH_SHORT).show()
-            } else {
-                startChooser(context, multiShareIntent(context, uris, "application/pdf"), R.string.share_pdf)
+            onMain {
+                if (uris.isEmpty()) {
+                    Toast.makeText(context, R.string.nothing_to_share, Toast.LENGTH_SHORT).show()
+                } else {
+                    startChooser(
+                        context, multiShareIntent(context, uris, "application/pdf"), R.string.share_pdf
+                    )
+                }
             }
         }
+    }
+
+    /** Post UI work to the real main looper, independent of a replaced test dispatcher. */
+    private fun onMain(block: () -> Unit) {
+        Handler(Looper.getMainLooper()).post(block)
     }
 
     /**
@@ -121,7 +184,10 @@ object ShareUtils {
     internal fun launchShare(context: Context, block: suspend () -> Unit) {
         val scope = (context as? LifecycleOwner)?.lifecycleScope
             ?: CoroutineScope(Dispatchers.Main.immediate)
-        scope.launch(Dispatchers.Main.immediate) {
+        // UNDISPATCHED lets the block reach its first withContext(copy dispatcher)
+        // before returning, so the disk work starts even when the caller is not the
+        // main thread; the chooser still resumes on Main.
+        scope.launch(Dispatchers.Main.immediate, start = CoroutineStart.UNDISPATCHED) {
             try {
                 block()
             } catch (cancelled: CancellationException) {
@@ -142,7 +208,23 @@ object ShareUtils {
 
     /** Shares any file with an explicit MIME type (ZIP, PDF, image, …). */
     fun shareFile(context: Context, file: File, mime: String) {
-        shareCopy(context, file, mime, file.name)
+        ExportAuthorization.quickFileRefusal(file, Route.SHARE)?.let {
+            // Scratch-file routes keep their long-standing neutral wording; the gate
+            // still records the typed refusal for the caller/tests.
+            Toast.makeText(context, R.string.nothing_to_share, Toast.LENGTH_SHORT).show()
+            return
+        }
+        launchShare(context) {
+            when (val decision = withContext(shareCopyDispatcher) {
+                ExportAuthorization.authorizeFile(file, Route.SHARE)
+            }) {
+                is Decision.Allowed -> {
+                    val proof = decision.proof as Proof.Bytes
+                    shareCopyNow(context, proof.file, mime, proof.displayName, proof.sha256)
+                }
+                is Decision.Refused -> toastRefusal(context, decision)
+            }
+        }
     }
 
     /**
@@ -152,7 +234,13 @@ object ShareUtils {
      * Vault-open plaintext is deliberately excluded by FileProvider's configured roots.
      * Do not bypass that boundary by making a 24-hour plaintext copy.
      */
-    private fun shareCopy(context: Context, source: File, mime: String, displayName: String) {
+    private suspend fun shareCopyNow(
+        context: Context,
+        source: File,
+        mime: String,
+        displayName: String,
+        expectedSha256: String? = null
+    ) {
         val vaultOpen = runCatching {
             source.canonicalFile.startsWith(File(context.cacheDir, "vault_open").canonicalFile)
         }.getOrElse {
@@ -163,41 +251,43 @@ object ShareUtils {
             Toast.makeText(context, R.string.nothing_to_share, Toast.LENGTH_SHORT).show()
             return
         }
-        val scope = (context as? LifecycleOwner)?.lifecycleScope
-            ?: CoroutineScope(Dispatchers.Main.immediate)
-        scope.launch {
-            var target: File? = null
-            var issued = false
-            try {
-                withContext(shareCopyDispatcher) {
-                    val out = newShareTarget(context, displayName)
-                    target = out
-                    val staging = File(out.parentFile, ".copying")
-                    try {
-                        val size = source.length()
-                        check(source.isFile && size > 0) { "No shareable file" }
-                        BoundedCopy.requireOk(
-                            BoundedCopy.copy(staging, size, open = { source.inputStream() }), context
-                        )
-                        check(staging.length() == size && staging.renameTo(out)) { "Incomplete share copy" }
-                    } finally {
-                        BoundedCopy.release(staging)
+        var target: File? = null
+        var issued = false
+        try {
+            withContext(shareCopyDispatcher) {
+                val out = newShareTarget(context, displayName)
+                target = out
+                val staging = File(out.parentFile, ".copying")
+                try {
+                    val size = source.length()
+                    check(source.isFile && size > 0) { "No shareable file" }
+                    BoundedCopy.requireOk(
+                        BoundedCopy.copy(staging, size, open = { source.inputStream() }), context
+                    )
+                    check(staging.length() == size) { "Incomplete share copy" }
+                    if (expectedSha256 != null) {
+                        check(Sha256.of(staging).equals(expectedSha256, ignoreCase = true)) {
+                            "Share copy does not match its authorization"
+                        }
                     }
+                    check(staging.renameTo(out)) { "Incomplete share copy" }
+                } finally {
+                    BoundedCopy.release(staging)
                 }
-                if (context is Activity && (context.isFinishing || context.isDestroyed)) return@launch
-                shareSingle(context, checkNotNull(target), mime)
-                issued = true
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (e: Exception) {
-                // No chooser, URI grant or misleading success after a failed/partial copy.
-                // A bounded-copy refusal carries the real reason (no space / too large), so say
-                // that instead of pretending there was simply nothing to share.
-                Toast.makeText(context, shareFailureMessage(context, e), Toast.LENGTH_LONG).show()
-            } finally {
-                if (!issued) withContext(kotlinx.coroutines.NonCancellable + shareCopyDispatcher) {
-                    target?.parentFile?.deleteRecursively()
-                }
+            }
+            if (context is Activity && (context.isFinishing || context.isDestroyed)) return
+            shareSingle(context, checkNotNull(target), mime)
+            issued = true
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (e: Exception) {
+            // No chooser, URI grant or misleading success after a failed/partial copy.
+            // A bounded-copy refusal carries the real reason (no space / too large), so say
+            // that instead of pretending there was simply nothing to share.
+            Toast.makeText(context, shareFailureMessage(context, e), Toast.LENGTH_LONG).show()
+        } finally {
+            if (!issued) withContext(kotlinx.coroutines.NonCancellable + shareCopyDispatcher) {
+                target?.parentFile?.deleteRecursively()
             }
         }
     }
@@ -218,19 +308,87 @@ object ShareUtils {
         }
     }
 
-    /** Shares a chosen set of page images (Organize selection). */
-    fun shareImages(context: Context, files: List<File>, docName: String) {
+    /**
+     * Shares a chosen set of page images (Organize selection). The document snapshot
+     * and its revision are part of the gate: a locked, Vaulted, changed or unreadable
+     * document exports no plaintext page.
+     */
+    fun shareImages(
+        context: Context,
+        files: List<File>,
+        docName: String,
+        doc: ScanDocument? = null,
+        revision: Long = 0L
+    ) {
         if (files.isEmpty()) {
             Toast.makeText(context, R.string.nothing_to_share, Toast.LENGTH_SHORT).show()
             return
         }
+        val quick = if (doc != null) {
+            ExportAuthorization.quickRefusal(doc, revision, Route.SELECTED_PAGES, files)
+        } else {
+            files.firstNotNullOfOrNull { ExportAuthorization.quickFileRefusal(it, Route.SELECTED_PAGES) }
+        }
+        if (quick != null) {
+            toastRefusal(context, quick)
+            return
+        }
         launchShare(context) {
-            val uris = ArrayList<Uri>(files.size)
-            files.forEachIndexed { i, page ->
-                val named = namedCopy(context, page, "${sanitize(docName)} - page ${i + 1}.jpg")
-                uris.add(FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", named))
+            val decision = withContext(shareCopyDispatcher) {
+                if (doc != null) {
+                    ExportAuthorization.authorize(doc, revision, Route.SELECTED_PAGES, files)
+                } else {
+                    val items = ExportAuthorization.fileItems(files, Route.SELECTED_PAGES)
+                    Decision.Allowed(
+                        Proof.Images(null, 0L, items.map { Proof.Page(it.file, it.sha256, it.size) })
+                    )
+                }
             }
+            when (decision) {
+                is Decision.Allowed -> {
+                    val proof = decision.proof as? Proof.Images
+                    if (proof == null) {
+                        Toast.makeText(context, R.string.nothing_to_share, Toast.LENGTH_SHORT).show()
+                    } else {
+                        shareImageProofNow(context, docName, proof)
+                    }
+                }
+                is Decision.Refused -> toastRefusal(context, decision)
+            }
+        }
+    }
+
+    private suspend fun shareImageProofNow(context: Context, docName: String, proof: Proof.Images) {
+        val uris = ArrayList<Uri>(proof.pages.size)
+        for ((i, page) in proof.pages.withIndex()) {
+            val named = copyVerifiedPage(context, page, "${sanitize(docName)} - page ${i + 1}.jpg")
+                ?: return
+            uris.add(FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", named))
+        }
+        if (uris.isEmpty()) {
+            Toast.makeText(context, R.string.nothing_to_share, Toast.LENGTH_SHORT).show()
+        } else {
             startChooser(context, multiShareIntent(context, uris, "image/*"), R.string.share_pdf)
+        }
+    }
+
+    /** Copies one authorized page and refuses bytes that no longer match the proof. */
+    private suspend fun copyVerifiedPage(
+        context: Context,
+        page: Proof.Page,
+        displayName: String
+    ): File? = withContext(shareCopyDispatcher) {
+        val out = newShareTarget(context, displayName)
+        try {
+            namedShareCopy(page.file, out)
+            check(out.length() == page.size) { "Incomplete page share copy" }
+            check(Sha256.of(out).equals(page.sha256, ignoreCase = true)) {
+                "Page share copy does not match its authorization"
+            }
+            out
+        } catch (_: Exception) {
+            out.delete()
+            null
         }
     }
 
@@ -278,17 +436,6 @@ object ShareUtils {
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
         context.startActivity(Intent.createChooser(intent, context.getString(R.string.share_pdf)))
-    }
-
-    private fun sharePages(context: Context, doc: ScanDocument) {
-        launchShare(context) {
-            val uris = ArrayList<Uri>(doc.pageFiles.size)
-            doc.pageFiles.forEachIndexed { i, page ->
-                val named = namedCopy(context, page, "${sanitize(doc.name)} - page ${i + 1}.jpg")
-                uris.add(FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", named))
-            }
-            startChooser(context, multiShareIntent(context, uris, "image/*"), R.string.share_pdf)
-        }
     }
 
     /**
@@ -345,14 +492,6 @@ object ShareUtils {
         }
         return entry.lastModified()
     }
-
-    /** Copies [src] into a fresh share folder under its display name, off the main thread. */
-    private suspend fun namedCopy(context: Context, src: File, displayName: String): File =
-        withContext(shareCopyDispatcher) {
-            val out = newShareTarget(context, displayName)
-            namedShareCopy(src, out)
-            out
-        }
 
     /** A name without an extension: illegal characters replaced, 60 code points at most (H2-3). */
     private fun sanitize(name: String): String = ExportNames.sanitizeBase(name, "scan")

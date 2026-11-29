@@ -26,6 +26,7 @@ import com.scanwhirl.app.R
 import com.scanwhirl.app.ScanWhirlApp
 import com.scanwhirl.app.model.OcrPage
 import com.scanwhirl.app.model.ScanDocument
+import com.scanwhirl.app.store.ExportAuthorization
 import com.scanwhirl.app.store.ScanRepository
 import com.scanwhirl.app.ui.BaseActivity
 import com.scanwhirl.app.ui.DocumentViewerActivity
@@ -219,7 +220,13 @@ class LinkIndexActivity : BaseActivity() {
         v<View>(R.id.lxOpen).setOnClickListener {
             newCopy?.let { startActivity(DocumentViewerActivity.intent(this, it.id)) }
         }
-        v<View>(R.id.lxShare).setOnClickListener { newCopy?.let { ShareUtils.share(this, it) } }
+        v<View>(R.id.lxShare).setOnClickListener {
+            newCopy?.let {
+                if (ExportAuthorization.guard(this, it, ExportAuthorization.Route.SHARE)) {
+                    ShareUtils.share(this, it)
+                }
+            }
+        }
         v<View>(R.id.lxDone).setOnClickListener { finish() }
     }
 

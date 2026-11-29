@@ -18,6 +18,7 @@ import androidx.core.content.FileProvider
 import androidx.lifecycle.lifecycleScope
 import com.scanwhirl.app.R
 import com.scanwhirl.app.databinding.ActivityExportResultBinding
+import com.scanwhirl.app.store.ExportAuthorization
 import com.scanwhirl.app.store.ScanRepository
 import com.scanwhirl.app.ui.kit.CompareMode
 import com.scanwhirl.app.ui.kit.CompareModel
@@ -314,7 +315,35 @@ class ExportResultActivity : BaseActivity() {
         )
     }
 
+    /**
+     * The output is either the document's own PDF (whole-PDF route) or a derived
+     * file. A derived file from a locked document is plaintext and is refused.
+     */
+    private fun exportAllowed(route: ExportAuthorization.Route): Boolean {
+        val id = docId
+        if (id != null) {
+            val doc = runCatching { ScanRepository(this).getDocument(id) }.getOrNull()
+            if (doc == null) {
+                Toast.makeText(this, R.string.sharegate_refused_unreadable, Toast.LENGTH_LONG).show()
+                return false
+            }
+            val file = outputPath?.let { File(it) }
+            val whole = file != null && runCatching {
+                file.canonicalFile == doc.pdfFile.canonicalFile
+            }.getOrDefault(false)
+            val effective = if (whole) route else ExportAuthorization.Route.EXPORT_DERIVED
+            return ExportAuthorization.guard(this, doc, effective)
+        }
+        val file = outputPath?.let { File(it) }
+        if (file == null) {
+            Toast.makeText(this, R.string.sharegate_refused_unverifiable, Toast.LENGTH_LONG).show()
+            return false
+        }
+        return ExportAuthorization.guardFile(this, file, route)
+    }
+
     private fun openResult() {
+        if (!exportAllowed(ExportAuthorization.Route.OPEN_WITH)) return
         val file = outputPath?.let { File(it) } ?: return
         if (!file.isFile || file.length() == 0L) {
             Toast.makeText(this, R.string.resize_failed, Toast.LENGTH_LONG).show()
@@ -333,6 +362,7 @@ class ExportResultActivity : BaseActivity() {
     }
 
     private fun saveResult() {
+        if (!exportAllowed(ExportAuthorization.Route.SAVE_COPY)) return
         val file = outputPath?.let { File(it) } ?: return
         if (!file.exists() || file.length() == 0L) {
             Toast.makeText(this, R.string.resize_failed, Toast.LENGTH_LONG).show()
@@ -390,6 +420,7 @@ class ExportResultActivity : BaseActivity() {
     }
 
     private fun shareResult() {
+        if (!exportAllowed(ExportAuthorization.Route.SHARE)) return
         val file = outputPath?.let { File(it) } ?: return
         if (!file.exists()) return
         try {

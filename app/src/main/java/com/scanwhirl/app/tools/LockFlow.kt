@@ -12,6 +12,7 @@ import androidx.lifecycle.lifecycleScope
 import com.scanwhirl.app.R
 import com.scanwhirl.app.ScanWhirlApp
 import com.scanwhirl.app.model.ScanDocument
+import com.scanwhirl.app.store.ExportAuthorization
 import com.scanwhirl.app.store.ScanRepository
 import com.scanwhirl.app.store.vault.VaultStore
 import com.scanwhirl.app.ui.DocumentViewerActivity
@@ -333,6 +334,7 @@ class LockFlow(
     /** "Protect & share" shares the protected PDF; "Save protected copy" opens the save screen. */
     private fun offerProtectedCopy(doc: ScanDocument, share: Boolean) {
         if (share) {
+            if (!ExportAuthorization.guard(activity, doc, ExportAuthorization.Route.SHARE)) return
             ShareUtils.share(activity, doc)
             return
         }
@@ -435,7 +437,10 @@ class LockFlow(
                 Toast.makeText(activity, R.string.protect_done, Toast.LENGTH_LONG).show()
                 val present = {
                     if (share) {
-                        ShareUtils.share(activity, locked)
+                        if (ExportAuthorization.guard(
+                                activity, locked, ExportAuthorization.Route.SHARE
+                            )
+                        ) ShareUtils.share(activity, locked)
                     } else {
                         activity.startActivity(
                             ExportResultActivity.intent(
