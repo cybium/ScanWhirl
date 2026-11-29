@@ -43,10 +43,12 @@ class ToolTileQuickEdgeTest {
         tile.layout(0, 0, tile.measuredWidth, tile.measuredHeight)
 
         val expectedLeft = dp(20f)
+        // iconBox is a child of iconSlot, so its own left is always 0; the plate's position
+        // in the tile is the slot's left.
         assertEquals(
             "the 48dp icon plate is centred in the 88dp column",
             expectedLeft,
-            tile.iconBox.left
+            tile.iconSlot.left
         )
         assertEquals(
             "the label is centred on the same column",
