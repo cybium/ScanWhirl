@@ -243,63 +243,48 @@ class SweepFixScreensTest {
                 val root = contentRoot(a)
                 layoutAt360(a, root)
 
-                val price = a.findViewById<View>(R.id.swProPrice)
-                val buy = a.findViewById<View>(R.id.swProBuy)
+                val status = a.findViewById<View>(R.id.swProPriceStatus)
+                val retry = a.findViewById<View>(R.id.swProPriceRetry)
+                val offer = a.findViewById<View>(R.id.swProOffer)
                 val pill = a.findViewById<View>(R.id.swShellNav)
-                val disc = a.findViewById<View>(R.id.swNavScan)
-                assertNotNull("the Free paywall shows its price line", price)
-                assertNotNull("the Free paywall shows Unlock Pro", buy)
+                assertNotNull("the Free paywall shows the price status", status)
+                assertNotNull("the Free paywall shows Try again", retry)
                 assertNotNull("the floating dock is on screen", pill)
 
                 val pillRect = rootBounds(pill)
                 val dockTop = minOf(
                     pillRect.top,
-                    disc?.let { rootBounds(it).top } ?: pillRect.top
+                    a.findViewById<View>(R.id.swNavScan)?.let { rootBounds(it).top } ?: pillRect.top
                 )
 
                 assertTrue(
-                    "the price panel is not shown without a swipe (H3)",
-                    fullyVisible(price)
+                    "Price unavailable is not shown without a swipe",
+                    fullyVisible(status)
                 )
-                assertTrue(
-                    "Unlock Pro is not shown without a swipe (H3)",
-                    fullyVisible(buy)
-                )
-                val priceRect = rootBounds(price)
-                val buyRect = rootBounds(buy)
+                assertTrue("Try again is not shown without a swipe", fullyVisible(retry))
+                val statusRect = rootBounds(status)
+                val retryRect = rootBounds(retry)
                 assertFalse(
-                    "the price panel sits under the floating dock (H3): " +
-                        "$priceRect vs dock top ${dockTop}",
-                    Rect.intersects(priceRect, pillRect) || priceRect.bottom > dockTop
+                    "the price status sits under the floating dock: " +
+                        "$statusRect vs dock top ${dockTop}",
+                    Rect.intersects(statusRect, pillRect) || statusRect.bottom > dockTop
                 )
                 assertFalse(
-                    "Unlock Pro sits under the floating dock (H3): " +
-                        "$buyRect vs dock top ${dockTop}",
-                    Rect.intersects(buyRect, pillRect) || buyRect.bottom > dockTop
+                    "Try again sits under the floating dock: " +
+                        "$retryRect vs dock top ${dockTop}",
+                    Rect.intersects(retryRect, pillRect) || retryRect.bottom > dockTop
                 )
-                // A pinned bar that floats far above the dock reads as a broken screen: it must
-                // hug the dock, leaving only the shell's own breathing room.
-                val d = a.resources.displayMetrics.density
-                val gapDp = Math.round((dockTop - buyRect.bottom) / d)
-                assertTrue(
-                    "the pinned offer hugs the dock: ${gapDp}dp between Unlock Pro " +
-                        "(bottom ${buyRect.bottom}) and the dock (top $dockTop), " +
-                        "page ${root.height}, price ${priceRect}, buy ${buyRect}",
-                    gapDp in 0..24
+                // PR1: no pinned offer and no disabled purchase surface without a real price.
+                assertFalse("no offer is painted without a Play price", offer != null && offer.isShown)
+                assertFalse(
+                    "no disabled purchase surface without a Play price",
+                    a.findViewById<View>(R.id.swProBuy)?.isShown == true
                 )
-                // …and it must not eat the page: the promise and the tool grid still scroll in
-                // their own area above it.
-                val screen = a.findViewById<View>(R.id.swProScreen)
-                val kids = (0 until (screen as ViewGroup).childCount).map { screen.getChildAt(it) }
-                val scroller = kids.filterIsInstance<android.widget.ScrollView>().firstOrNull()
-                val bar = kids.firstOrNull { it !== scroller && it.isShown }
-                assertNotNull("the paywall scrolls its copy in its own area", scroller)
-                assertNotNull("the price and Unlock sit in a pinned bar", bar)
-                assertTrue(
-                    "the pinned offer leaves room for the promise: bar ${bar!!.height}px of " +
-                        "${screen.height}px",
-                    bar.height * 5 <= screen.height * 2
-                )
+                for (name in listOf("swProContinueFree", "swProRestoreAction")) {
+                    val action = a.findViewById<View>(a.resources.getIdentifier(name, "id", a.packageName))
+                    assertNotNull("$name is in the page flow", action)
+                    assertTrue("$name has a real target", action!!.height > 0)
+                }
             }
         }
     }
@@ -314,17 +299,22 @@ class SweepFixScreensTest {
                 val root = contentRoot(a)
                 layoutAt360(a, root)
 
-                val buy = a.findViewById<View>(R.id.swProBuy)
-                val pill = a.findViewById<View>(R.id.swShellNav)
-                val dockTop = rootBounds(pill).top
-                assertTrue("Unlock Pro is on screen at 2.0x", fullyVisible(buy))
-                assertTrue(
-                    "Unlock Pro is above the dock at 2.0x (bottom ${rootBounds(buy).bottom}, " +
-                        "dock top $dockTop)",
-                    rootBounds(buy).bottom <= dockTop
+                val status = a.findViewById<View>(R.id.swProPriceStatus)
+                val retry = a.findViewById<View>(R.id.swProPriceRetry)
+                val offer = a.findViewById<View>(R.id.swProOffer)
+                assertTrue("Price unavailable is on screen at 2.0x", status.isShown)
+                assertTrue("Try again is on screen at 2.0x", retry.isShown)
+                // PR1: no pinned offer or disabled purchase surface without a Play price.
+                assertFalse("no offer is painted without a Play price", offer != null && offer.isShown)
+                assertFalse(
+                    "no disabled purchase surface without a Play price",
+                    a.findViewById<View>(R.id.swProBuy)?.isShown == true
                 )
-                val min = Math.round(48f * a.resources.displayMetrics.density)
-                assertTrue("Unlock Pro keeps a 48dp target at 2.0x", buy.height >= min)
+                for (name in listOf("swProContinueFree", "swProRestoreAction")) {
+                    val action = a.findViewById<View>(a.resources.getIdentifier(name, "id", a.packageName))
+                    assertNotNull("$name is reachable at 2.0x", action)
+                    assertTrue("$name has a real target", action!!.height >= Math.round(48f * a.resources.displayMetrics.density))
+                }
             }
         }
     }

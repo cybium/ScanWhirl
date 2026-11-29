@@ -552,10 +552,12 @@ class VaultActivity : BaseActivity() {
         }
         recoveryButton = outlineButton(R.string.vault_recovery_button, R.drawable.ic_sym_key).apply {
             id = R.id.vaultRecoveryButton
+            tag = R.drawable.ic_sym_key
             setOnClickListener { showRecoveryInfo() }
         }
         backupButton = outlineButton(R.string.vault_backup_button, R.drawable.ic_sw_backup).apply {
             id = R.id.vaultBackupButton
+            tag = R.drawable.ic_sw_backup
             setOnClickListener { startBackup() }
         }
         row.addView(recoveryButton, LinearLayout.LayoutParams(0, SwStyle.dp(this, 64f), 1f))
@@ -838,11 +840,48 @@ class VaultActivity : BaseActivity() {
         lockedPlaceholder.isVisible = setUp && !unlocked
         list.isVisible = unlocked && entries.isNotEmpty()
         empty.isVisible = unlocked && entries.isEmpty()
-        recoveryButton.isEnabled = setUp
-        backupButton.isEnabled = setUp && !pending
-        recoveryButton.alpha = if (setUp) 1f else 0.5f
-        backupButton.alpha = if (setUp && !pending) 1f else 0.5f
+        // VA1: before setup these are plain status, not outlined action plates.
+        paintVaultAction(recoveryButton, plain = !setUp, enabled = setUp)
+        paintVaultAction(backupButton, plain = !setUp, enabled = setUp && !pending)
         paintEntries(entries, pending)
+    }
+
+    /**
+     * VA1: Recovery code / Backup file are real outlined actions only when the Vault exists.
+     * While unavailable they are plain non-action status text, never a disabled plate.
+     */
+    private fun paintVaultAction(button: TextView, plain: Boolean, enabled: Boolean) {
+        if (plain) {
+            // Status text, not a control: no press, no focus, no disabled-action dimming.
+            button.isEnabled = true
+            button.isClickable = false
+            button.isFocusable = false
+            button.alpha = 1f
+            button.setTextColor(SwStyle.color(this, R.color.text_hologram_mid))
+            button.background = null
+            button.gravity = Gravity.START or Gravity.CENTER_VERTICAL
+            button.setCompoundDrawablesRelativeWithIntrinsicBounds(0, 0, 0, 0)
+            return
+        }
+        button.isEnabled = enabled
+        button.isClickable = enabled
+        button.isFocusable = enabled
+        button.alpha = if (enabled) 1f else 0.5f
+        button.setTextColor(SwStyle.color(this, R.color.text_hologram_hi))
+        button.gravity = Gravity.CENTER
+        button.background = SwStyle.rounded(
+            this,
+            SwStyle.color(this, R.color.sw_cyan_soft),
+            radiusDp = 14f,
+            stroke = SwStyle.color(this, R.color.sw_cyan_hair_strong)
+        )
+        (button.tag as? Int)?.let {
+            button.setCompoundDrawablesRelativeWithIntrinsicBounds(0, it, 0, 0)
+            button.compoundDrawablePadding = SwStyle.dp(this, 2f)
+            button.compoundDrawableTintList = ColorStateList.valueOf(
+                SwStyle.color(this, R.color.cyan_primary)
+            )
+        }
     }
 
     private fun paintEntries(entries: List<VaultStore.Entry>, pending: Boolean) {

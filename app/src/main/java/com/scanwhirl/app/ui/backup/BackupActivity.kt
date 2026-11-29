@@ -16,6 +16,7 @@ import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.FileProvider
+import androidx.core.widget.doAfterTextChanged
 import androidx.lifecycle.lifecycleScope
 import com.scanwhirl.app.R
 import com.scanwhirl.app.ScanWhirlApp
@@ -414,7 +415,7 @@ class BackupActivity : BaseActivity() {
                 .apply { topMargin = dp(6f) }
         )
         root.addView(
-            SwStyle.text(this, 12f, SwStyle.color(this, R.color.rv_accent), metadata = true).apply {
+            SwStyle.text(this, 12f, SwStyle.color(this, R.color.text_hologram_mid), metadata = true).apply {
                 id = R.id.uxL5BackupVaultStatus
                 text = getString(
                     if (vaultReady()) R.string.ux130_l5_backup_vault_ready
@@ -425,7 +426,7 @@ class BackupActivity : BaseActivity() {
             LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
                 .apply { topMargin = dp(6f) }
         )
-        lastLine = SwStyle.text(this, 13f, SwStyle.color(this, R.color.rv_accent), bold = true).apply {
+        lastLine = SwStyle.text(this, 13f, SwStyle.color(this, R.color.text_hologram_mid), bold = true).apply {
             id = R.id.backupLastLine
         }
         root.addView(
@@ -540,11 +541,26 @@ class BackupActivity : BaseActivity() {
     // Backup
     // ------------------------------------------------------------------
 
+    /**
+     * B2: keep one short protect-fact on the sheet and move the storage sentence behind More.
+     * Splits at the last sentence boundary in either language ('.' or Devanagari '।').
+     */
+    private fun splitProtectFact(note: String): Pair<String, String> {
+        val trimmed = note.trim()
+        val last = maxOf(trimmed.lastIndexOf('.'), trimmed.lastIndexOf('\u0964'))
+        val prev = maxOf(
+            trimmed.lastIndexOf('.', last - 1),
+            trimmed.lastIndexOf('\u0964', last - 1)
+        )
+        if (last < 0 || prev < 0) return trimmed to ""
+        return trimmed.substring(0, prev + 1) to trimmed.substring(prev + 1).trim()
+    }
+
     private fun startBackup() {
         val canUseCode = runCatching { vault.isSetUp() }.getOrDefault(false)
         // W5d V053/V054: one short, plain message — what protects the file, what is needed to
-        // restore it, and an explicit answer on Vault files. The longer honest detail lives
-        // behind "More" instead of padding this sheet past the 25-word limit.
+        // restore it. The longer storage detail lives behind "More".
+        val (shortFact, storageDetail) = splitProtectFact(getString(R.string.backup_choose_note))
         val more = TextView(this).apply {
             id = R.id.backupMore
             text = getString(R.string.backup_more)
@@ -556,29 +572,59 @@ class BackupActivity : BaseActivity() {
             isClickable = true
             isFocusable = true
             setOnClickListener {
-                SwSheet.builder(this@BackupActivity)
+                val builder = SwSheet.builder(this@BackupActivity)
                     .setTitle(R.string.backup_choose)
                     .setMessage(R.string.backup_explain)
+                if (storageDetail.isNotEmpty()) {
+                    builder.setContent(
+                        SwStyle.text(this@BackupActivity, 16f, SwStyle.color(this@BackupActivity, R.color.text_hologram_mid), metadata = true).apply {
+                            text = storageDetail
+                            setLineSpacing(0f, 1.25f)
+                        }
+                    )
+                }
+                builder.build()
                     // D5: the header X is the one dismissal (no duplicate "Got it").
-                    .build()
                     .secure()
                     .show()
             }
         }
         val sheet = SwSheet.builder(this)
             .setTitle(R.string.backup_choose)
-            .setMessage(R.string.backup_choose_note)
+            .setMessage(shortFact)
             .setContent(more)
             .build()
         if (canUseCode) {
             sheet.setPrimary(R.string.backup_use_code) { sheet.dismiss(); askRecoveryCode() }
             sheet.setSecondary(R.string.backup_use_password) { sheet.dismiss(); askPassword() }
+            equalChoiceRows(sheet)
             sheet.secure()
         } else {
             sheet.setPrimary(R.string.backup_use_password) { sheet.dismiss(); askPassword() }
             sheet.setSecondary(R.string.backup_cancel) { }
         }
         sheet.show()
+    }
+
+    /** B2: the two security methods are equal rows; neither is a louder primary. */
+    private fun equalChoiceRows(sheet: SwSheet) {
+        fun row(button: TextView) {
+            button.background = SwStyle.rounded(
+                this@BackupActivity,
+                SwStyle.color(this@BackupActivity, R.color.tok_surface_2),
+                radiusDp = 16f,
+                stroke = SwStyle.color(this@BackupActivity, R.color.tok_line)
+            )
+            button.setTextColor(SwStyle.color(this@BackupActivity, R.color.tok_text))
+            button.typeface = com.scanwhirl.app.ui.kit.SwType.of(
+                this@BackupActivity, com.scanwhirl.app.ui.kit.SwType.SEMIBOLD
+            )
+            button.gravity = Gravity.CENTER
+            button.minHeight = dp(56f)
+            button.setPadding(dp(16f), dp(12f), dp(16f), dp(12f))
+        }
+        row(sheet.primaryButton)
+        row(sheet.secondaryButton)
     }
 
     private fun askRecoveryCode() {
@@ -588,6 +634,20 @@ class BackupActivity : BaseActivity() {
             .setInput(hint = getString(R.string.backup_code_hint))
             .build()
         val input = checkNotNull(sheet.inputView)
+        // S2-9: a real caption above the field; the format stays visible while typing.
+        input.hint = null
+        input.contentDescription = getString(R.string.backup_code_hint)
+        sheet.contentContainer.addView(
+            SwStyle.text(this, 14f, SwStyle.color(this, R.color.text_hologram_mid)).apply {
+                text = getString(R.string.backup_code_title) + " (" +
+                    getString(R.string.backup_code_hint) + ")"
+                setLineSpacing(0f, 1.25f)
+            },
+            0,
+            LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { bottomMargin = dp(4f) }
+        )
         sheet.bindCredentialSubmit(
             this, input, R.string.backup_continue, dispatcher = ioWork,
             read = {
@@ -675,6 +735,16 @@ class BackupActivity : BaseActivity() {
             sheet.dismiss()
             create(secret, FullBackup.Wrap.PASSWORD)
         }
+        // B1: the commit is a real disabled control until both fields hold the same valid password.
+        fun refreshContinue() {
+            val secret = field.text()
+            sheet.setPrimaryEnabled(
+                secret.length >= FullBackup.MIN_PASSWORD && secret == repeat.text()
+            )
+        }
+        field.editText.doAfterTextChanged { refreshContinue() }
+        repeat.editText.doAfterTextChanged { refreshContinue() }
+        refreshContinue()
         sheet.setSecondary(R.string.backup_cancel) { }
         sheet.secure().show()
     }
