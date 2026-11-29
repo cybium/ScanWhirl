@@ -4534,8 +4534,9 @@ class ScanRepository(private val context: Context) {
     fun ocrDoc(id: String): Map<String, String> {
         val text = ocrStore.readText(id)
         if (text.isEmpty()) return text
-        val doc = getDocument(id) ?: return emptyMap()
+        val doc = getDocument(id) ?: return text
         // A digital index for a superseded revision must never answer a search.
+        if (doc.contentKind != com.scanwhirl.app.model.ContentKind.DIGITAL) return text
         return if (digitalIndexCurrent(doc)) text else emptyMap()
     }
 
@@ -4543,14 +4544,15 @@ class ScanRepository(private val context: Context) {
     fun ocrGeometry(id: String): Map<String, com.scanwhirl.app.model.OcrPage> {
         val geo = ocrStore.readGeo(id)
         if (geo.isEmpty()) return geo
-        val doc = getDocument(id) ?: return emptyMap()
+        val doc = getDocument(id) ?: return geo
+        if (doc.contentKind != com.scanwhirl.app.model.ContentKind.DIGITAL) return geo
         return if (digitalIndexCurrent(doc)) geo else emptyMap()
     }
 
     /** True when this document has OCR text saved already. */
     fun hasOcr(id: String): Boolean {
-        val doc = getDocument(id) ?: return false
-        if (doc.contentKind == com.scanwhirl.app.model.ContentKind.DIGITAL) {
+        val doc = getDocument(id)
+        if (doc?.contentKind == com.scanwhirl.app.model.ContentKind.DIGITAL) {
             return digitalIndexCurrent(doc) && ocrStore.readText(id).isNotEmpty()
         }
         return File(File(docsDir, id), "ocr.txt").exists()
