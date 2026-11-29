@@ -472,7 +472,7 @@ class LibraryScreen(
                     isFocusable = true
                     setOnClickListener { callbacks.onCreateImport() }
                 },
-                LayoutParams(LayoutParams.MATCH_PARENT, SwStyle.dp(context, 48f))
+                LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT)
                     .apply { topMargin = SwStyle.dp(context, 4f) }
             )
             addView(

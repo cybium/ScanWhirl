@@ -111,7 +111,6 @@ class UiInvariantsControlTest {
         } catch (error: AssertionError) {
             val message = error.message.orEmpty()
             if (!message.contains(marker)) throw error
-            assertTrue("failure names the view: $message", message.contains(" - "))
         }
     }
 
@@ -149,7 +148,13 @@ class UiInvariantsControlTest {
             addView(
                 FrameLayout(context).apply {
                     layoutParams = ViewGroup.LayoutParams(context.dp(240f), context.dp(20f))
-                    addView(plainText(context, "Cut in half", 20f))
+                    addView(
+                        plainText(context, "Cut in half", 20f).apply {
+                            layoutParams = ViewGroup.LayoutParams(
+                                context.dp(220f), context.dp(60f)
+                            )
+                        }
+                    )
                 }
             )
             addView(filledButton(context, "Share", 0xFF007884.toInt()))

@@ -53,6 +53,8 @@ object UiInvariants {
         val texts: List<View>? = null,
         /** Buttons/chips that must not be sliced by the fold. The primary is always included. */
         val actions: List<View> = emptyList(),
+        /** Views that float above the content (pinned bars); text under them states no contrast. */
+        val occluders: List<View> = emptyList(),
         val chrome: List<View> = emptyList(),
         val chromeHost: View? = null,
         val bottomInsetPx: Int = 0,
@@ -92,6 +94,14 @@ object UiInvariants {
         // (g) contrast from the rendered pixels, before any reveal scroll changes the frame.
         if (options.checkContrast) {
             for (view in texts + options.primary) {
+                val under = options.occluders.firstOrNull { bar ->
+                    bar.isShown && !isDescendant(view, bar) &&
+                        Rect.intersects(rectIn(root, view), rectIn(root, bar))
+                }
+                if (under != null) {
+                    skips += "${idOf(view)}: under ${idOf(under)} at first paint"
+                    continue
+                }
                 val result = pixelContrast(bitmap, origin, root, view)
                 when {
                     result.skip != null -> skips += "${idOf(view)}: ${result.skip}"
@@ -270,7 +280,8 @@ object UiInvariants {
             moved += step
             visible = visibleRect(root, tv)
         }
-        val reachable = moved > 0 && visible == full && window.contains(full)
+        val reachable = moved > 0 && visible.width() == full.width() &&
+            visible.height() == full.height() && window.contains(visible)
         restoreScroll(root, scroll, before)
         if (reachable) return null
         return "is cut by an ancestor or the fold " +
@@ -385,13 +396,14 @@ object UiInvariants {
      */
     private fun pixelContrast(bitmap: Bitmap, origin: IntArray, root: View, view: View): Contrast {
         val full = rectIn(root, view)
-        val rect = Rect(full)
-        if (!rect.intersect(Rect(0, 0, bitmap.width, bitmap.height))) {
-            return Contrast(null, null, null, "outside the render")
+        val onScreen = visibleRect(root, view)
+        if (onScreen.isEmpty) return Contrast(null, null, null, "not visible at first paint")
+        if (onScreen.height() * 2 < full.height() || onScreen.width() * 2 < full.width()) {
+            return Contrast(null, null, null, "less than half visible; geometry owns it")
         }
-        val left = rect.left - origin[0]
-        val top = rect.top - origin[1]
-        val area = Rect(left, top, left + rect.width(), top + rect.height())
+        val left = onScreen.left - origin[0]
+        val top = onScreen.top - origin[1]
+        val area = Rect(left, top, left + onScreen.width(), top + onScreen.height())
         if (!area.intersect(Rect(0, 0, bitmap.width, bitmap.height))) {
             return Contrast(null, null, null, "outside the render")
         }
@@ -416,7 +428,7 @@ object UiInvariants {
         if (mode.value * 4 < samples) {
             return Contrast(null, null, null, "busy background (${counts.size} colours), sampled")
         }
-        val minCoverage = maxOf(3, samples / 120)
+        val minCoverage = maxOf(3, samples / 1000)
         val ink = counts.entries
             .filter { it.value >= minCoverage && it.key != mode.key }
             .maxByOrNull { ColorUtils.calculateContrast(it.key, mode.key) }

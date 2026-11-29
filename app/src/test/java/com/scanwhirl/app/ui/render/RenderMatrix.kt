@@ -102,6 +102,7 @@ object RenderMatrix {
         primaryTag: String? = null,
         texts: List<Int>? = null,
         actions: List<Int> = emptyList(),
+        occluders: List<Int> = emptyList(),
         minFilledPrimaries: Int = 0,
         maxFilledPrimaries: Int = 1,
         scrollToEnd: Boolean = false,
@@ -124,7 +125,8 @@ object RenderMatrix {
                     idle(Duration.ZERO)
                     val outcome = capture(
                         activity, screen, variant, roots, primary, primaryTag, texts, actions,
-                        minFilledPrimaries, maxFilledPrimaries, scrollToEnd, contrast, manifests
+                        occluders, minFilledPrimaries, maxFilledPrimaries, scrollToEnd, contrast,
+                        manifests
                     )
                     outcomes += outcome
                 } finally {
@@ -151,6 +153,7 @@ object RenderMatrix {
         primaryTag: String?,
         texts: List<Int>?,
         actions: List<Int>,
+        occluders: List<Int>,
         minFilledPrimaries: Int,
         maxFilledPrimaries: Int,
         scrollToEnd: Boolean,
@@ -204,6 +207,7 @@ object RenderMatrix {
                 "$screen ${variant.name}: action $id is not in the tree"
             )
         }
+        val occluderViews = occluders.mapNotNull { id -> activity.findViewById<View>(id) }
         val disc = activity.findViewById<View>(com.scanwhirl.app.R.id.swNavScan)
         val navPill = activity.findViewById<View>(com.scanwhirl.app.R.id.swShellNav)
         val chrome = listOfNotNull(disc, navPill)
@@ -237,6 +241,7 @@ object RenderMatrix {
                 primary = primaryViews,
                 texts = textViews,
                 actions = actionViews,
+                occluders = chrome + occluderViews,
                 chrome = chrome,
                 chromeHost = chromeHost,
                 bottomInsetPx = dp(density, NAV_BAR_DP),

@@ -164,6 +164,7 @@ class W5bScreensRenderTest {
             screen = "w5b-result-pdf",
             primary = listOf(R.id.toolResultShare),
             actions = resultActions,
+            occluders = listOf(R.id.rsBottomBar),
             minFilledPrimaries = 1,
             launch = {
                 Robolectric.buildActivity(ToolResultActivity::class.java, pdfResult()).setup()
@@ -189,6 +190,7 @@ class W5bScreensRenderTest {
             screen = "w5b-result-image",
             primaryTag = "result-primary",
             actions = resultActions,
+            occluders = listOf(R.id.rsBottomBar),
             minFilledPrimaries = 1,
             launch = {
                 Robolectric.buildActivity(ToolResultActivity::class.java, imageResult()).setup()
@@ -215,6 +217,7 @@ class W5bScreensRenderTest {
             screen = "w5b-result-pdf-scrolled",
             primary = listOf(R.id.toolResultShare),
             actions = resultActions,
+            occluders = listOf(R.id.rsBottomBar),
             minFilledPrimaries = 1,
             scrollToEnd = true,
             launch = {
@@ -230,6 +233,7 @@ class W5bScreensRenderTest {
             screen = "w5b-result-image-scrolled",
             primaryTag = "result-primary",
             actions = resultActions,
+            occluders = listOf(R.id.rsBottomBar),
             minFilledPrimaries = 1,
             scrollToEnd = true,
             launch = {
@@ -249,6 +253,7 @@ class W5bScreensRenderTest {
             screen = "w5b-library-selection",
             primary = listOf(R.id.swSelDone),
             actions = listOf(R.id.swSelDone, R.id.cbSelMore),
+            occluders = listOf(R.id.swSelectionBar),
             launch = {
                 // The real shell: the Scan disc and the nav bar are part of this window.
                 Robolectric.buildActivity(ShellActivity::class.java).setup()
