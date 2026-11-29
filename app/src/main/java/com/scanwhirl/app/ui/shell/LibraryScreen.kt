@@ -789,8 +789,8 @@ class LibraryScreen(
             }
         }
         fun controlParams(): LayoutParams = if (bandStacked()) {
-            LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT)
-                .apply { topMargin = SwStyle.dp(context, 4f) }
+            // Compact stacked rows: exactly the 48dp touch target, no extra vertical gap.
+            LayoutParams(LayoutParams.MATCH_PARENT, SwStyle.dp(context, 48f))
         } else {
             LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f)
         }
@@ -2157,26 +2157,25 @@ class LibraryScreen(
     internal fun buildQuickRows() {
         quickStrip.removeAllViews()
         val tools = quickIds.mapNotNull { ToolRegistry.byId(it) }
-        // F5 (restored 1.3.0 geometry): the four everyday tools fill the row as equal-width
-        // cells, and each cell centres its 48dp plate and label inside itself. The old RC
-        // strip pinned every tile to x=0, so the row looked slid off the screen. A longer set
-        // stays a scroller; its trailing 18dp inset lets the last tile scroll fully inside
-        // the content gutter.
-        val equalCells = tools.size == 4 && !largeFont()
-        val width = quickTileWidth()
-        quickRow.isFillViewport = equalCells
-        quickStrip.setPadding(0, 0, if (equalCells) 0 else SwStyle.dp(context, 18f), 0)
+        // The default four are ALWAYS four equal-width cells inside the band's inner width,
+        // at every width and font scale: cell = innerWidth / 4. A customized set longer than
+        // four flows onto a second row of the same cells, never a clipped horizontal strip.
+        quickRow.isFillViewport = true
+        quickStrip.orientation = VERTICAL
+        quickStrip.setPadding(0, 0, 0, 0)
         quickStrip.layoutParams = FrameLayout.LayoutParams(
-            if (equalCells) FrameLayout.LayoutParams.MATCH_PARENT
-            else FrameLayout.LayoutParams.WRAP_CONTENT,
+            FrameLayout.LayoutParams.MATCH_PARENT,
             FrameLayout.LayoutParams.WRAP_CONTENT
         )
-        for (tool in tools) {
-            quickStrip.addView(
-                quickTile(tool),
-                if (equalCells) LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f)
-                else LayoutParams(width, LayoutParams.WRAP_CONTENT)
-            )
+        for (chunk in tools.chunked(4)) {
+            val row = LinearLayout(context).apply { orientation = HORIZONTAL }
+            for (tool in chunk) {
+                row.addView(quickTile(tool), LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
+            }
+            repeat(4 - chunk.size) {
+                row.addView(View(context), LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
+            }
+            quickStrip.addView(row, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
         }
         quickRow.isVisible = tools.isNotEmpty()
         updateChrome()
