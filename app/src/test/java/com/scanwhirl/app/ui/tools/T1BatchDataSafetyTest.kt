@@ -68,6 +68,8 @@ class T1BatchDataSafetyTest {
         ActivityScenario.launch<BatchActivity>(BatchActivity.intent(app, emptyList())).use { scenario ->
             scenario.onActivity { activity ->
                 idle()
+                // The document list loads off main; wait for the real end state before asserting.
+                awaitListed(activity, 10)
                 assertNotNull("search must be shown for more than 8 documents",
                     activity.findViewById<EditText>(R.id.batchSearch))
             }
