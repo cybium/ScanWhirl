@@ -165,6 +165,32 @@ class KitComponentContractTest {
     }
 
     @Test
+    fun c2ToolRailSpendsAnExactWidthEvenly() {
+        val activity = activity()
+        val rail = SwEditorToolRail(activity).apply {
+            setTools(
+                listOf(
+                    SwEditorToolRail.EditorTool("sign", "Sign", R.drawable.ic_sym_signature),
+                    SwEditorToolRail.EditorTool("text", "Text", R.drawable.ic_sym_text_fields),
+                    SwEditorToolRail.EditorTool("date", "Date", R.drawable.ic_sym_calendar)
+                )
+            )
+        }
+        layout(rail, 360, 120)
+        val visible = (0 until rail.childCount).map { rail.getChildAt(it) }
+            .filter { it.visibility == View.VISIBLE }
+        val widths = visible.map { it.width }.distinct()
+        assertEquals("one equal cell width per rail: $widths", 1, widths.size)
+        // N9: the Sign controls must not stop two-thirds in and leave a lopsided void.
+        val last = visible.last()
+        val trailing = rail.width - rail.paddingRight
+        assertTrue(
+            "the cells spend the full rail width (${last.right} of $trailing)",
+            last.right <= trailing && last.right >= trailing - visible.size
+        )
+    }
+
+    @Test
     fun c2ToolRailReportsOverflowInsteadOfScrolling() {
         val activity = activity()
         val rail = SwEditorToolRail(activity).apply {

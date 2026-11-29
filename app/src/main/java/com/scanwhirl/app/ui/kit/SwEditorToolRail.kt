@@ -175,7 +175,13 @@ class SwEditorToolRail @JvmOverloads constructor(
 
         // Equal cell widths, never wider than the remaining row after the reserved More.
         val maxRow = ((available - gap * chosen.size) / (chosen.size + 1)).coerceAtLeast(minW)
-        cellWidth = minOf(maxOf(minW, equal, moreNeed), maxRow)
+        // N9: an EXACT-width host (the full-width editor rail) spends its whole width on equal
+        // cells plus More; an intrinsic-width rail keeps its measured needs laid from the left.
+        cellWidth = if (MeasureSpec.getMode(widthSpec) == MeasureSpec.EXACTLY) {
+            maxRow
+        } else {
+            minOf(maxOf(minW, equal, moreNeed), maxRow)
+        }
 
         var height = minH
         for (cell in chosen + more) {
