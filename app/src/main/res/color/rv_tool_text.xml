@@ -1,5 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- C2 tool label: quiet secondary ink at rest, primary ink when checked/armed. The armed
+     state is carried by the cell's fill + check + label, never by link-blue text alone. -->
 <selector xmlns:android="http://schemas.android.com/apk/res/android">
-    <item android:alpha="0.38" android:color="@color/rv_ink" android:state_enabled="false" />
-    <item android:color="@color/rv_ink" />
+    <item android:alpha="0.55" android:color="@color/tok_text_2" android:state_enabled="false" />
+    <item android:color="@color/tok_text" android:state_checked="true" />
+    <item android:color="@color/tok_text" android:state_selected="true" />
+    <item android:color="@color/tok_text_2" />
 </selector>

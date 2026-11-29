@@ -169,7 +169,7 @@ object ShareUtils {
             var target: File? = null
             var issued = false
             try {
-                withContext(Dispatchers.IO) {
+                withContext(shareCopyDispatcher) {
                     val out = newShareTarget(context, displayName)
                     target = out
                     val staging = File(out.parentFile, ".copying")
@@ -195,7 +195,7 @@ object ShareUtils {
                 // that instead of pretending there was simply nothing to share.
                 Toast.makeText(context, shareFailureMessage(context, e), Toast.LENGTH_LONG).show()
             } finally {
-                if (!issued) withContext(kotlinx.coroutines.NonCancellable + Dispatchers.IO) {
+                if (!issued) withContext(kotlinx.coroutines.NonCancellable + shareCopyDispatcher) {
                     target?.parentFile?.deleteRecursively()
                 }
             }
