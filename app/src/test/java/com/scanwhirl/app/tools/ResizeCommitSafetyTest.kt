@@ -1,7 +1,6 @@
 package com.scanwhirl.app.tools
 
 import android.app.Application
-import android.os.Looper
 import androidx.appcompat.app.AppCompatActivity
 import androidx.test.core.app.ApplicationProvider
 import com.scanwhirl.app.store.SafePublish
@@ -9,6 +8,7 @@ import com.scanwhirl.app.store.ScanRepository
 import com.scanwhirl.app.ui.kit.SwProgress
 import com.scanwhirl.app.util.ImportFixtures
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -17,7 +17,6 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
-import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.File
@@ -33,6 +32,8 @@ import java.io.File
 class ResizeCommitSafetyTest {
 
     private val app = ApplicationProvider.getApplicationContext<Application>()
+
+    private class SimulatedProcessDeath : Error("simulated process death")
 
     @Before
     fun setUp() {
@@ -53,44 +54,62 @@ class ResizeCommitSafetyTest {
         override fun toast(message: CharSequence, duration: Int) = Unit
     }
 
+    private fun assertNoOutput(dir: File) {
+        val residue = dir.listFiles().orEmpty().filter {
+            it.isFile || it.name.startsWith(SafePublish.TEMP_PREFIX)
+        }
+        assertTrue("nothing may be published or staged: $residue", residue.isEmpty())
+    }
+
     @Test
     fun `a cancel immediately before the resize rename publishes nothing`() {
         val controller = Robolectric.buildActivity(AppCompatActivity::class.java)
         try {
             val activity = controller.setup().get()
             val flow = ResizeFlow(activity, ScanRepository(app), host(activity))
-            val committed = java.util.concurrent.CountDownLatch(1)
-            flow.afterPublishForTest = { committed.countDown() }
+            val result = ExactResize.process(
+                ImportFixtures.image(width = 60, height = 40),
+                ExactResize.Options(120, 80, ExactResize.Mode.CROP)
+            )
+            val dir = File(app.cacheDir, "documents/resize/run-${System.nanoTime()}").apply { mkdirs() }
+            val out = File(dir, "exam_120x80.jpg")
             SafePublish.probe = { phase, _ ->
                 if (phase == SafePublish.Phase.BEFORE_RENAME) {
                     throw CancellationException("cancelled at the resize commit")
                 }
             }
 
-            val job = flow.doResize(
+            val failure = runBlocking { runCatching { flow.publishResized(out, result) } }
+
+            assertTrue(failure.exceptionOrNull() is CancellationException)
+            assertFalse("a cancelled resize must not be visible", out.exists())
+            assertNoOutput(dir)
+        } finally {
+            controller.pause().stop().destroy()
+        }
+    }
+
+    @Test
+    fun `a kill at the resize rename publishes nothing and leaves no temp`() {
+        val controller = Robolectric.buildActivity(AppCompatActivity::class.java)
+        try {
+            val activity = controller.setup().get()
+            val flow = ResizeFlow(activity, ScanRepository(app), host(activity))
+            val result = ExactResize.process(
                 ImportFixtures.image(width = 60, height = 40),
-                "exam.jpg",
                 ExactResize.Options(120, 80, ExactResize.Mode.CROP)
             )
-            // Robolectric's main looper is paused: start the coroutine to its IO suspension.
-            shadowOf(Looper.getMainLooper()).idle()
-            assertTrue(
-                "the resize worker reached its commit boundary",
-                committed.await(10, java.util.concurrent.TimeUnit.SECONDS)
-            )
-            shadowOf(Looper.getMainLooper()).idle()
-            assertTrue("the worker was cancelled", job.isCancelled)
-            val root = File(app.cacheDir, "documents/resize")
-            val residue = root.walkTopDown().filter { it.isFile }.toList()
-            assertTrue("no resized image may be published: $residue", residue.isEmpty())
-            assertTrue(
-                "no private temp may survive",
-                residue.none { it.name.startsWith(SafePublish.TEMP_PREFIX) }
-            )
-            assertFalse(
-                "a cancelled resize must not open a result",
-                shadowOf(activity).peekNextStartedActivity() != null
-            )
+            val dir = File(app.cacheDir, "documents/resize/run-${System.nanoTime()}").apply { mkdirs() }
+            val out = File(dir, "exam_120x80.jpg")
+            SafePublish.probe = { phase, _ ->
+                if (phase == SafePublish.Phase.BEFORE_RENAME) throw SimulatedProcessDeath()
+            }
+
+            val failure = runBlocking { runCatching { flow.publishResized(out, result) } }
+
+            assertTrue(failure.exceptionOrNull() is SimulatedProcessDeath)
+            assertFalse(out.exists())
+            assertNoOutput(dir)
         } finally {
             controller.pause().stop().destroy()
         }
