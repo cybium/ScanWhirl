@@ -504,6 +504,7 @@ class PdfBoxEngine @JvmOverloads constructor(
                     val at = c.pos
                     val entries = readProbeDictionary(c, 0)
                     if (entries == null) {
+                        if (tolerantEncryptionDictionary(raw, at)) return EncryptionProbe.Present
                         c.pos = at + 2
                     } else {
                         val type = entries["Type"]?.name
