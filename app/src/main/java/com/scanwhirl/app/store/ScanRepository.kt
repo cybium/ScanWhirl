@@ -46,6 +46,7 @@ import com.scanwhirl.app.util.XlsxWriter
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.isActive
@@ -328,7 +329,7 @@ class ScanRepository(private val context: Context) {
         @Volatile internal var trashFault: (TrashStage) -> Unit = {}
 
         /** Points in a PDF import where a test can inject a failure. */
-        enum class ImportStage { COPIED, PAGE_RENDERED, BEFORE_PUBLISH }
+        enum class ImportStage { BEFORE_COPY, COPIED, PAGE_RENDERED, BEFORE_PUBLISH, BEFORE_RENAME }
 
         /** Fault-injection seam (tests only). May throw. */
         @Volatile internal var importFault: (ImportStage) -> Unit = {}
@@ -2918,9 +2919,15 @@ class ScanRepository(private val context: Context) {
         preset: ImportDecision? = null,
         rejectNotSmallerThan: Long = 0L
     ): ScanDocument? = withContext(Dispatchers.IO) {
+        // Cancel must be visible before the first byte and at every irreversible
+        // boundary below, not only when the progress sheet is first dismissed.
+        val coroutine = currentCoroutineContext()
+        ensureImportActive(coroutine)
         val staging = File(importStagingDir, UUID.randomUUID().toString().take(12))
         if (!staging.mkdirs()) throw PdfImport.ImportException(PdfImport.Reason.SAVE_FAILED, "Could not prepare the import")
         try {
+            importFault(ImportStage.BEFORE_COPY)
+            ensureImportActive(coroutine)
             val rendered = withPlannedPdfPages(
                 uris = listOf(uri),
                 dpi = dpi,
@@ -2947,40 +2954,62 @@ class ScanRepository(private val context: Context) {
                 staging.deleteRecursively()
                 return@withContext null
             }
-            currentCoroutineContext().ensureActive()
-            val pdfFile = File(staging, "scan.pdf")
-            try {
-                writePdf(staging, pdfFile)
-            } catch (e: Exception) {
-                throw PdfImport.classifyWrite(e)
-            }
-            if (!pdfFile.isFile || pdfFile.length() == 0L) {
-                throw PdfImport.ImportException(PdfImport.Reason.NO_SPACE, "Could not write the document")
-            }
-            if (rejectNotSmallerThan > 0L) rejectGrownStaged(rejectNotSmallerThan, pdfFile, null, null)
-            val title = name?.trim()?.replace('\n', ' ')?.takeIf { it.isNotBlank() } ?: nextDocumentName()
-            try {
-                writeMeta(staging, title)
-                if (vaulted) Durable.atomicWriteText(File(staging, VAULT_FILE), "1")
-                File(staging, "ocr_pending").writeText("")
-            } catch (e: Exception) {
-                throw PdfImport.classifyWrite(e)
-            }
-            importFault(ImportStage.BEFORE_PUBLISH)
-            currentCoroutineContext().ensureActive()
-            val id = synchronized(TRASH_LOCK) {
-                val id = freeLibraryId()
-                resolveNameBeforePublish(staging)
-                if (!staging.renameTo(File(docsDir, id))) {
-                    throw PdfImport.ImportException(PdfImport.Reason.SAVE_FAILED, "Could not add the document")
+            ensureImportActive(coroutine)
+            // The staging write, the seal and the publish rename are blocking. runInterruptible
+            // turns job.cancel() into a thread interrupt so a cancel that lands while the write
+            // or the rename is in progress is still observed by the checks below.
+            return@withContext runInterruptible(Dispatchers.IO) {
+                val pdfFile = File(staging, "scan.pdf")
+                try {
+                    writePdf(staging, pdfFile)
+                } catch (e: Exception) {
+                    throw PdfImport.classifyWrite(e)
                 }
-                id
+                if (!pdfFile.isFile || pdfFile.length() == 0L) {
+                    throw PdfImport.ImportException(PdfImport.Reason.NO_SPACE, "Could not write the document")
+                }
+                if (rejectNotSmallerThan > 0L) rejectGrownStaged(rejectNotSmallerThan, pdfFile, null, null)
+                val title = name?.trim()?.replace('\n', ' ')?.takeIf { it.isNotBlank() } ?: nextDocumentName()
+                try {
+                    writeMeta(staging, title)
+                    if (vaulted) Durable.atomicWriteText(File(staging, VAULT_FILE), "1")
+                    File(staging, "ocr_pending").writeText("")
+                } catch (e: Exception) {
+                    throw PdfImport.classifyWrite(e)
+                }
+                importFault(ImportStage.BEFORE_PUBLISH)
+                ensureImportActive(coroutine)
+                val id = synchronized(TRASH_LOCK) {
+                    val id = freeLibraryId()
+                    resolveNameBeforePublish(staging)
+                    importFault(ImportStage.BEFORE_RENAME)
+                    // The last reversible instant: after this rename the import is a real
+                    // Library document, so a cancel here can no longer undo it.
+                    ensureImportActive(coroutine)
+                    if (!staging.renameTo(File(docsDir, id))) {
+                        throw PdfImport.ImportException(PdfImport.Reason.SAVE_FAILED, "Could not add the document")
+                    }
+                    id
+                }
+                Durable.syncDir(docsDir)
+                loadDocument(rasterDir(id))
+                    ?: throw PdfImport.ImportException(PdfImport.Reason.DAMAGED, "The imported document could not be opened")
             }
-            Durable.syncDir(docsDir)
-            loadDocument(rasterDir(id))
-                ?: throw PdfImport.ImportException(PdfImport.Reason.DAMAGED, "The imported document could not be opened")
         } finally {
+            // A cancelled import leaves no stage behind, so startup recovery has nothing
+            // to publish later: the cancelled file must never appear in the Library.
             if (staging.exists()) staging.deleteRecursively()
+        }
+    }
+
+    /**
+     * The import's cancellation signal: the caller's real Job plus the interrupt flag set by
+     * [runInterruptible] while the blocking publish is in progress. Checked immediately before
+     * every irreversible step (copy, write, seal, rename), never only at the start.
+     */
+    private fun ensureImportActive(coroutine: kotlin.coroutines.CoroutineContext) {
+        if (!coroutine.isActive || Thread.currentThread().isInterrupted) {
+            throw CancellationException("Import cancelled")
         }
     }
 

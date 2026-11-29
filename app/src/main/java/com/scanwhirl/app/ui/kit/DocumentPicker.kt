@@ -18,6 +18,7 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import android.widget.Toast
 import androidx.activity.result.ActivityResultLauncher
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.StringRes
@@ -39,7 +40,9 @@ import com.scanwhirl.app.ui.tools.DevicePdfGate
 import com.scanwhirl.app.util.CategoryLabels
 import com.scanwhirl.app.util.ScanFilter
 import com.scanwhirl.app.util.StatusLine
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -609,11 +612,24 @@ class DocumentPicker private constructor(
         }
     }
 
-    private fun runDeviceImport(uri: Uri, name: String) {
-        val repo = ScanRepository(activity)
+    /**
+     * Runs the picked device PDF through the shared planned import.
+     *
+     * [repo] is injectable for tests; production always uses the activity's repository.
+     * The progress sheet's Cancel cancels this coroutine's REAL job: the repository checks
+     * that job immediately before the copy, the staged write, the seal and the final rename,
+     * so a cancelled import leaves no document and no staging. When cancellation wins, the
+     * person sees a cancelled state instead of a silent success.
+     */
+    internal fun runDeviceImport(
+        uri: Uri,
+        name: String,
+        repo: ScanRepository = ScanRepository(activity)
+    ) {
         var progress: SwSheet? = null
-        var cancelled = false
-        activity.lifecycleScope.launch {
+        var cancelRequested = false
+        var job: Job? = null
+        job = activity.lifecycleScope.launch {
             try {
                 val doc = repo.importPdfAsScanPlanned(
                     uri = uri,
@@ -622,8 +638,12 @@ class DocumentPicker private constructor(
                         val decision = DevicePdfGate.decide(activity, plan)
                         if (decision != ScanRepository.ImportDecision.Cancel) {
                             progress = withContext(Dispatchers.Main) {
-                                DevicePdfGate.progress(activity) { cancelled = true }
-                                    .also { it.show() }
+                                DevicePdfGate.progress(activity) {
+                                    // Cancel the real job, not a UI flag: the repository
+                                    // observes it at every irreversible boundary.
+                                    cancelRequested = true
+                                    job?.cancel()
+                                }.also { it.show() }
                             }
                         }
                         decision
@@ -635,13 +655,20 @@ class DocumentPicker private constructor(
                     }
                 )
                 progress?.dismiss()
-                if (doc == null || cancelled || picked) return@launch
+                if (doc == null || picked) return@launch
                 picked = true
                 dismissActions.dismiss()
                 onPick(doc)
-            } catch (e: kotlinx.coroutines.CancellationException) {
+            } catch (e: CancellationException) {
                 progress?.dismiss()
-                throw e
+                if (cancelRequested && !activity.isFinishing) {
+                    Toast.makeText(
+                        activity,
+                        R.string.ck_picker_import_cancelled,
+                        Toast.LENGTH_SHORT
+                    ).show()
+                }
+                return@launch
             } catch (e: Exception) {
                 progress?.dismiss()
                 SwDialog.card(activity)
