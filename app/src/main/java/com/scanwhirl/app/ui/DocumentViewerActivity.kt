@@ -51,7 +51,6 @@ import com.scanwhirl.app.ui.kit.SwSheet
 import com.scanwhirl.app.ui.kit.SwStyle
 import com.scanwhirl.app.ui.kit.SwType
 import com.scanwhirl.app.ui.kit.SwMotion
-import com.scanwhirl.app.ui.result.ResultSpec
 import com.scanwhirl.app.ui.tools.ToolResultActivity
 import com.scanwhirl.app.ui.stamp.StampEditorActivity
 import com.scanwhirl.app.ui.pagegrid.PageThumbLoader
@@ -935,14 +934,12 @@ class DocumentViewerActivity : BaseActivity(), HomeHost {
     private fun showOrganizeResult(copy: ScanDocument, summary: String) {
         resultShown = true
         updateDraftBar()
-        startActivity(ToolResultActivity.intent(this, ResultSpec(
-            toolId = "organize_pages", docIds = listOf(copy.id), mime = "application/pdf",
-            note = summary, sourceKept = true,
-            facts = ResultSpec.Facts(copy.pdfFile.length(), pages = copy.pageFiles.size),
-            // Adjust returns to this organizer on the SOURCE document; the saved arrangement
-            // is kept as a valid draft (exact inputs), so another save publishes another copy.
-            adjustIntent = organizeIntent(this, requireNotNull(docId), adjust = true)
-        )))
+        // Clean base (no W5b ResultSpec): the shared result screen's own contract. Adjust is a
+        // W5b-result feature and is exercised on the W5b merge, not on this base.
+        startActivity(ToolResultActivity.intent(
+            this, "organize_pages", docIds = listOf(copy.id), mime = "application/pdf",
+            note = summary, sourceKept = true
+        ))
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
