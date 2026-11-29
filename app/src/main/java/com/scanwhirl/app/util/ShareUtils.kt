@@ -135,8 +135,8 @@ object ShareUtils {
 
     /** Library multi-select Share: every document's PDF under its own name in one chooser. */
     fun shareDocuments(context: Context, docs: List<ScanDocument>) {
-        val scope = (context as? LifecycleOwner)?.lifecycleScope ?: CoroutineScope(Dispatchers.Default)
-        scope.launch(Dispatchers.Default) {
+        val scope = (context as? LifecycleOwner)?.lifecycleScope ?: CoroutineScope(shareCopyDispatcher)
+        scope.launch(shareCopyDispatcher) {
             val items = try {
                 withContext(shareCopyDispatcher) {
                     val allCache = docs.all { doc ->
@@ -385,7 +385,12 @@ object ShareUtils {
         if (uris.isEmpty()) {
             Toast.makeText(context, R.string.nothing_to_share, Toast.LENGTH_SHORT).show()
         } else {
-            startChooser(context, multiShareIntent(context, uris, "image/*"), R.string.share_pdf)
+            // Page files are JPEGs; advertise the exact type unless a mixed set is ever seen.
+            val mime = if (proof.pages.all {
+                    it.file.extension.equals("jpg", true) || it.file.extension.equals("jpeg", true)
+                }
+            ) "image/jpeg" else "image/*"
+            startChooser(context, multiShareIntent(context, uris, mime), R.string.share_pdf)
         }
     }
 
@@ -423,7 +428,8 @@ object ShareUtils {
         label: CharSequence = "pages"
     ): Intent {
         require(uris.isNotEmpty()) { "a multi share needs at least one Uri" }
-        val clip = ClipData.newUri(context.contentResolver, label, uris.first())
+        // Advertise the exact outgoing MIME on every item, not a provider-dependent guess.
+        val clip = ClipData(ClipDescription(label, arrayOf(type)), ClipData.Item(uris.first()))
         for (i in 1 until uris.size) clip.addItem(ClipData.Item(uris[i]))
         return Intent(Intent.ACTION_SEND_MULTIPLE).apply {
             this.type = type

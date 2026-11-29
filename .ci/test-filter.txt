@@ -1,0 +1,3 @@
+com.scanwhirl.app.ui.tools.BatchUiTest
+com.scanwhirl.app.G1PrivacyFixTest
+com.scanwhirl.app.ui.ImageImportPipelineTest

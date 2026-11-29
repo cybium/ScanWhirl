@@ -13,7 +13,7 @@ Unknown state is `UNVERIFIABLE`; stale snapshots are `STALE_REVISION`.
 | Vaulted (`vault.flag`, `vault2/<id>`, pending purge, `vault_open`) | `VAULTED` |
 | Pending protect/unprotect/change/draft/import | `PENDING` |
 | `locked.meta` beside a plain PDF | `NEEDS_REPAIR` |
-| Legacy pre-1.3.0 RC4 lock (`/V 2 /R 3`, inline `/Encrypt`) | allowed as whole PDF after a complete legacy dictionary proof; its current revision is still checked |
+| Legacy pre-1.2.0 RC4 lock (`/V 2 /R 3`, inline `/Encrypt`, 32-byte O/U) | allowed as whole PDF after a complete legacy dictionary proof; its current revision is still checked |
 | Encrypted PDF with no lock record | `UNKNOWN_PASSWORD` |
 | Missing/corrupt PDF or members | `UNREADABLE` |
 | Digital without a matching `pdf_sha256`; non-owned/symlink path; unknown state | `UNVERIFIABLE` |
