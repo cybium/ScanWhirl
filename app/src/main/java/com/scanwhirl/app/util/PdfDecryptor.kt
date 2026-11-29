@@ -696,8 +696,14 @@ object PdfDecryptor {
 
     private fun securityHandler(dict: Pv, trailer: Pv, password: String): Scheme {
         val map = dict.dict ?: throw Unsupported("The PDF /Encrypt value is not a dictionary")
-        if (map["Filter"]?.name != "Standard") {
-            throw UnsupportedScheme("This PDF does not use the standard password format")
+        val handler = map["Filter"]?.name
+        if (handler == "Adobe.PubSec") {
+            throw UnsupportedScheme("This PDF uses certificate protection")
+        }
+        if (handler != "Standard") {
+            throw UnsupportedScheme(
+                "This PDF uses an unsupported security handler (${handler ?: "missing /Filter"})"
+            )
         }
         // /EFF names the filter for embedded-file streams. /Identity leaves those streams
         // plain; the rewriter already refuses every document that actually carries an

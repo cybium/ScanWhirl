@@ -502,10 +502,25 @@ class PdfBoxEngine @JvmOverloads constructor(
                     val entries = readProbeDictionary(c, 0)
                     if (entries == null) {
                         c.pos = at + 2
-                    } else if (entries.containsKey("Encrypt") ||
-                        ("O" in entries && "U" in entries && "P" in entries && "Filter" in entries)
-                    ) {
-                        return EncryptionProbe.Present
+                    } else {
+                        val type = entries["Type"]?.name
+                        val filter = entries["Filter"]?.name
+                        val encryptionDictionary = filter != null &&
+                            entries.containsKey("O") && entries.containsKey("U") &&
+                            entries.containsKey("P")
+                        val publicKey = filter == "Adobe.PubSec" &&
+                            (entries.containsKey("Recipients") || entries.containsKey("SubFilter"))
+                        val xrefEncrypt = type == "XRef" && entries.containsKey("Encrypt")
+                        if (encryptionDictionary || publicKey || xrefEncrypt) {
+                            return EncryptionProbe.Present
+                        }
+                        val after = c.pos
+                        c.skip()
+                        if (c.word("stream")) {
+                            if (!skipProbeStream(c)) c.pos = after
+                        } else {
+                            c.pos = after
+                        }
                     }
                 }
                 c.peek() == '<'.code -> {
@@ -522,6 +537,25 @@ class PdfBoxEngine @JvmOverloads constructor(
                 }
             }
         }
+    }
+
+    /** Skip raw stream data so binary bytes cannot be mistaken for PDF dictionaries. */
+    private fun skipProbeStream(c: ProbeCursor): Boolean {
+        if (c.pos < c.size && c.raw[c.pos] == '\r'.code.toByte()) {
+            c.pos++
+            if (c.pos < c.size && c.raw[c.pos] == '\n'.code.toByte()) c.pos++
+        } else if (c.pos < c.size && c.raw[c.pos] == '\n'.code.toByte()) {
+            c.pos++
+        }
+        var index = c.pos
+        while (index + "endstream".length <= c.size) {
+            if (matchesAt(c.raw, index, "endstream")) {
+                c.pos = index + "endstream".length
+                return true
+            }
+            index++
+        }
+        return false
     }
 
     /**
@@ -770,6 +804,62 @@ class PdfBoxEngine @JvmOverloads constructor(
      * Plain files skip the decryptor entirely; encrypted and unparseable files go through
      * it, and a genuinely unsupported scheme is a typed refusal before PDFBox sees bytes.
      */
+    /**
+     * Verified standard-handler fallback for a structurally protected layout the classic
+     * JCA rewriter cannot reproduce (xref streams, object streams, incremental xrefs).
+     * The password is authenticated by PDFBox's JCA standard handler; a wrong password
+     * never reaches the save, and a repaired plain document is refused rather than
+     * classified as unprotected.
+     */
+    private fun standardDecryptToTemp(source: File, password: String?, started: Long): File? {
+        if (containsBytes(source, PUBLIC_KEY_FILTER, started)) {
+            throw PdfEngineError.UnsupportedFeature("this PDF uses certificate protection")
+        }
+        val doc = try {
+            PDDocument.load(source, password.orEmpty(), memoryUsage())
+        } catch (t: Throwable) {
+            throw mapError(t)
+        }
+        var temp: File? = null
+        try {
+            if (!doc.isEncrypted) {
+                // The structural evidence said protected, but PDFBox did not authenticate a
+                // handler. Never return these bytes as plain.
+                throw PdfEngineError.UnsupportedFeature(
+                    "the password protection could not be authenticated"
+                )
+            }
+            val access = doc.currentAccessPermission
+            lastDecryptAccess = PdfPermissions(
+                owner = access.isOwnerPermission,
+                canExtract = access.isOwnerPermission || access.canExtractContent,
+                canPrint = access.isOwnerPermission || access.canPrint,
+                canModify = access.isOwnerPermission || access.canModify
+            )
+            doc.setAllSecurityToBeRemoved(true)
+            val out = temp("standard")
+            temp = out
+            saveBounded(doc, out, started)
+            val pages = doc.numberOfPages
+            loadDocument(out, started).use { verified ->
+                if (isEncryptedDocument(verified)) {
+                    throw PdfEngineError.UnsupportedFeature(
+                        "an /Encrypt dictionary ScanWhirl cannot read"
+                    )
+                }
+                if (verified.numberOfPages != pages) {
+                    throw PdfEngineError.VerificationFailed("protected page count changed")
+                }
+            }
+            return out
+        } catch (t: Throwable) {
+            temp?.delete()
+            throw mapError(t)
+        } finally {
+            doc.close()
+        }
+    }
+
     private fun decryptToTemp(
         raw: ByteArray,
         password: String,
@@ -794,7 +884,7 @@ class PdfBoxEngine @JvmOverloads constructor(
             )
         } catch (e: PdfDecryptor.Unsupported) {
             if (force || probe == EncryptionProbe.Present || originalProtectionEvidence(raw)) {
-                throw PdfEngineError.UnsupportedFeature("damaged password protection")
+                throw PdfEngineError.UnsupportedFeature("the password protection could not be read")
             }
             throw PdfEngineError.MalformedDocument(e.message ?: "unreadable password protection")
         }
@@ -816,23 +906,13 @@ class PdfBoxEngine @JvmOverloads constructor(
     }
 
     /**
-     * Repair may abandon the original trailer, even one with an escaped or dangling
-     * /Encrypt name. Do not derive a "plain" verdict from a repaired COS graph alone.
+     * Structural protection evidence only: a `/Encrypt` key in a trailer or xref-stream
+     * dictionary, or a standalone object dictionary with an encryption `/Filter` and the
+     * required `/O`, `/U`, `/P` entries. A bare `/Encrypt` name in content, a string, a
+     * comment or a damaged trailer is not evidence.
      */
-    private fun originalProtectionEvidence(raw: ByteArray): Boolean {
-        val cursor = ProbeCursor(raw, 0)
-        while (cursor.pos < raw.size) {
-            if (cursor.peek() == '/'.code) {
-                val before = cursor.pos
-                if (cursor.readName() == "Encrypt") return true
-                if (cursor.pos == before) cursor.pos++
-            } else {
-                cursor.pos++
-            }
-        }
-        return scanEncryptDictionaries(raw) != EncryptionProbe.Absent ||
-            scanMalformedTrailers(raw) != EncryptionProbe.Absent
-    }
+    private fun originalProtectionEvidence(raw: ByteArray): Boolean =
+        encryptionProbe(raw) == EncryptionProbe.Present
 
     /** Replace without deleting the old file first; sync file and both directory entries. */
     private fun atomicReplace(from: File, to: File) {
@@ -979,7 +1059,9 @@ class PdfBoxEngine @JvmOverloads constructor(
             strictOpen(source, password)
         } catch (e: PdfEngineError) {
             // Only plain structural repair is a fallback. A protection refusal is final.
-            if (e is PdfEngineError.MalformedDocument) {
+            if (e is PdfEngineError.MalformedDocument &&
+                !originalProtectionEvidence(source.readBytes())
+            ) {
                 lenientOpen(source)
             } else {
                 throw e
@@ -999,7 +1081,23 @@ class PdfBoxEngine @JvmOverloads constructor(
         val input = checkedInput(source, started)
         val raw = input.readBytes()
         val sourceSawEncrypt = originalProtectionEvidence(raw)
-        val decrypted = decryptToTemp(raw, password.orEmpty(), force = sourceSawEncrypt)
+        val decrypted = try {
+            decryptToTemp(raw, password.orEmpty(), force = sourceSawEncrypt)
+        } catch (e: PdfEngineError) {
+            val handlerRefusal = e is PdfEngineError.UnsupportedFeature &&
+                e.message.orEmpty().let {
+                    it.contains("certificate", ignoreCase = true) ||
+                        it.contains("security handler", ignoreCase = true) ||
+                        it.contains("standard password format", ignoreCase = true)
+                }
+            if (sourceSawEncrypt && !handlerRefusal &&
+                (e is PdfEngineError.UnsupportedFeature || e is PdfEngineError.MalformedDocument)
+            ) {
+                standardDecryptToTemp(input, password, started) ?: throw e
+            } else {
+                throw e
+            }
+        }
         val plain = decrypted ?: input
         val (doc, loaded) = loadPlainGuarded(
             raw, plain, password, decrypted, started, keepDecrypted = false
@@ -1034,7 +1132,9 @@ class PdfBoxEngine @JvmOverloads constructor(
             throw PdfEngineError.UnsupportedFeature("a certificate-protected PDF")
         }
         if (originalProtectionEvidence(input.readBytes())) {
-            throw PdfEngineError.UnsupportedFeature("damaged password protection")
+            throw PdfEngineError.UnsupportedFeature(
+                "the password protection could not be authenticated"
+            )
         }
         var repairedBasis: File? = null
         val loaded: Pair<PDDocument, File?> = try {

@@ -556,6 +556,53 @@ class DigitalPdfAdapterTest {
     }
 
     @Test
+    fun StandardHandlerCoversCompressedEncryptedLayoutsAndPermissions() {
+        val source = digitalPdf("compressed-protected-source.pdf", 1, "W7B1-COMPRESSED-PROTECTED")
+        val compressed = File(root, "compressed-protected.pdf")
+        Loader.loadPDF(source).use { doc ->
+            val access = org.apache.pdfbox.pdmodel.encryption.AccessPermission().apply {
+                setCanExtractContent(false)
+                setCanModify(false)
+                setCanPrint(false)
+            }
+            val policy = org.apache.pdfbox.pdmodel.encryption.StandardProtectionPolicy(
+                "owner-password",
+                "user-password",
+                access
+            )
+            policy.encryptionKeyLength = 256
+            doc.protect(policy)
+            doc.save(
+                compressed,
+                org.apache.pdfbox.pdfwriter.compress.CompressParameters.DEFAULT_COMPRESSION
+            )
+        }
+        assertTrue("the fixture uses an xref stream", raw(compressed).contains("/XRef"))
+
+        requireEngine().open(compressed, "user-password").use { handle ->
+            assertTrue("the source was encrypted", handle.sourceWasEncrypted)
+            assertFalse("user extraction is restricted", handle.permissions.canExtract)
+            assertFalse("user printing is restricted", handle.permissions.canPrint)
+            assertFalse("user editing is restricted", handle.permissions.canModify)
+            val extract = expectTyped("restricted extraction") {
+                requireEngine().extractText(handle)
+            }
+            assertTrue("extraction is a typed permission refusal", extract is PdfEngineError.UnsupportedFeature)
+            val save = expectTyped("restricted save") {
+                requireEngine().saveFull(handle, File(root, "should-not-exist.pdf"))
+            }
+            assertTrue("save is a typed permission refusal", save is PdfEngineError.UnsupportedFeature)
+        }
+        requireEngine().open(compressed, "owner-password").use { handle ->
+            assertTrue("owner has all permissions", handle.permissions.owner)
+            requireEngine().extractText(handle).use { cursor ->
+                assertEquals(1, cursor.pageCount)
+                assertTrue(checkNotNull(cursor.next()).text.contains("W7B1-COMPRESSED-PROTECTED"))
+            }
+        }
+    }
+
+    @Test
     fun TrailerRepairCannotForgetOriginalEncryption() {
         val source = digitalPdf("lost-trailer-source.pdf", 1, "W7B1-PROTECTED")
         val encrypted = File(root, "lost-trailer-encrypted.pdf")
