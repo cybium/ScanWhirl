@@ -619,11 +619,12 @@ class StampEditorActivity : BaseActivity() {
             gravity = Gravity.CENTER_HORIZONTAL
             isClickable = true
             isFocusable = true
-            minimumWidth = dp(64f)
             minimumHeight = dp(64f)
             setPadding(dp(6f), dp(4f), dp(6f), dp(4f))
+            // Fixed cell width: the label then measures and lays out at the same width, so a
+            // wrapped label always grows the cell instead of clipping its own text.
             layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT
+                dp(72f), LinearLayout.LayoutParams.WRAP_CONTENT
             ).apply { marginEnd = dp(SwStyle.SPACE_2_DP) }
             setOnClickListener { if (!saving) run() }
             accessibilityDelegate = object : View.AccessibilityDelegate() {
