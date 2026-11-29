@@ -11,6 +11,7 @@ import android.graphics.Typeface
 import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.Drawable
 import android.os.Bundle
+import android.os.SystemClock
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
@@ -178,7 +179,7 @@ class StampEditorActivity : BaseActivity() {
     private var pager: SwPagePager? = null
     private var rail: SwEditorToolRail? = null
     /** Page identity (name -> sha256) captured when the review opened. */
-    private var reviewedPages: Map<String, String> = emptyMap()
+    private var reviewedPages: LinkedHashMap<String, String> = LinkedHashMap()
     private var reviewSaveButton: TextView? = null
     private var outputName = ""
     private var receiptCopyId: String? = null
@@ -1387,8 +1388,13 @@ class StampEditorActivity : BaseActivity() {
         val gate = StampReview(editor.revision, affected.toSet())
         review = gate
         // P1: the write is bound to the bytes the person actually reviewed.
+        // Unaffected pages are hashed once. An affected page is hashed from the very bytes
+        // decoded for its Hidden preview (filled in update()), never from a second file read.
+        val affectedSet = affected.toSet()
         reviewedPages = LinkedHashMap<String, String>().apply {
-            document.pageFiles.forEach { put(it.name, Sha256.of(it)) }
+            document.pageFiles.forEachIndexed { index, page ->
+                put(page.name, if (index in affectedSet) "" else Sha256.of(page))
+            }
         }
         var cursor = 0
         val content = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
@@ -1474,39 +1480,61 @@ class StampEditorActivity : BaseActivity() {
         sheet.setOnDismissListener { reviewSaveButton = null }
         val handler = android.os.Handler(android.os.Looper.getMainLooper())
         var visitTick: Runnable? = null
+        var visibleSince = 0L
         fun present() {
             preview.post {
                 scroller?.scrollTo(0, (preview.top - dp(8f)).coerceAtLeast(0))
             }
         }
-        /** A page counts only after its Hidden preview rendered and stayed on screen. */
+        /**
+         * A page counts only after the canvas has actually drawn its current Hidden composite
+         * (a non-placeholder frame) and that preview stayed continuously visible for 450 ms.
+         * The clock starts at the draw, never at this schedule call; losing visibility, changing
+         * page/mode or a failed rebuild restarts it.
+         */
         fun scheduleVisit(page: Int) {
             visitTick?.let(handler::removeCallbacks)
+            visibleSince = 0L
+            var ticks = 0
             lateinit var tick: Runnable
             tick = Runnable {
                 if (!gate.hidden || affected.getOrNull(cursor) != page) return@Runnable
-                val bitmap = preview.pageBitmap
-                if (bitmap == null || bitmap.isRecycled || isBlankPreview(bitmap)) {
-                    status.text = getString(R.string.j34_preview_failed)
+                ticks++
+                if (preview.hiddenDrawnFrames == 0L) {
+                    // The canvas is still painting its placeholder: a failed render never counts.
+                    if (ticks >= 40) status.text = getString(R.string.j34_preview_failed)
+                    else handler.postDelayed(tick, 50)
                     return@Runnable
                 }
                 val shown = android.graphics.Rect()
-                if (!preview.getGlobalVisibleRect(shown) || shown.height() < preview.height / 3) {
-                    handler.postDelayed(tick, 300)
+                val whole = preview.isShown && preview.getGlobalVisibleRect(shown) &&
+                    shown.width() >= preview.width / 2 && shown.height() >= preview.height / 2
+                if (!whole) {
+                    visibleSince = 0L
+                    if (ticks < 100) handler.postDelayed(tick, 50)
                     return@Runnable
                 }
-                gate.visit(page)
-                check.isEnabled = gate.hidden && gate.allVisited()
-                val canSave = gate.canSave(editor.revision)
-                sheet.primaryButton.isEnabled = canSave
-                sheet.primaryButton.alpha = if (canSave) 1f else DISABLED_ALPHA
+                val now = SystemClock.uptimeMillis()
+                if (visibleSince == 0L) visibleSince = maxOf(now, preview.hiddenDrawnAt)
+                if (now - visibleSince >= 450L) {
+                    gate.visit(page)
+                    check.isEnabled = gate.hidden && gate.allVisited()
+                    val canSave = gate.canSave(editor.revision)
+                    sheet.primaryButton.isEnabled = canSave
+                    sheet.primaryButton.alpha = if (canSave) 1f else DISABLED_ALPHA
+                } else {
+                    handler.postDelayed(tick, 50)
+                }
             }
             visitTick = tick
-            handler.postDelayed(tick, 450)
+            handler.post(tick)
         }
         fun update() {
             val page = affected[cursor]
-            preview.pageBitmap = loadPreview(document.pageFiles[page])
+            val pageFile = document.pageFiles[page]
+            val (previewBitmap, previewSha) = loadPreviewForReview(pageFile)
+            preview.pageBitmap = previewBitmap
+            if (previewSha.isNotEmpty()) reviewedPages[pageFile.name] = previewSha
             preview.pageNumber = page + 1
             preview.pageCount = document.pageCount
             preview.marks = edits.first { it.pageIndex == page }.marks
@@ -1580,7 +1608,8 @@ class StampEditorActivity : BaseActivity() {
         if (saving || editor.isEmpty()) return
         if (editor.hasRedaction() && review?.canSave(editor.revision) != true) return
         val reviewed = reviewedPages.toMap()
-        if (editor.hasRedaction() && reviewed.isEmpty()) {
+        if (editor.hasRedaction() &&
+            (reviewed.isEmpty() || reviewed.values.any { it.isBlank() })) {
             note(getString(R.string.j34_page_changed))
             return
         }
@@ -2120,27 +2149,6 @@ class StampEditorActivity : BaseActivity() {
     private fun badgeBox() = PageStamp.Box(0.52f, 0.62f, 0.92f, 0.75f)
 
     /** Display copy only: sampled to ≤ 1400 px, freed by [StampCanvasView] when replaced. */
-    private fun isBlankPreview(bitmap: Bitmap): Boolean {
-        val stepX = (bitmap.width / 32).coerceAtLeast(1)
-        val stepY = (bitmap.height / 32).coerceAtLeast(1)
-        var y = 0
-        while (y < bitmap.height) {
-            var x = 0
-            while (x < bitmap.width) {
-                val p = bitmap.getPixel(x, y)
-                if (android.graphics.Color.alpha(p) > 0) {
-                    val lum = (android.graphics.Color.red(p) * 299 +
-                        android.graphics.Color.green(p) * 587 +
-                        android.graphics.Color.blue(p) * 114) / 1000
-                    if (lum < 240) return false
-                }
-                x += stepX
-            }
-            y += stepY
-        }
-        return true
-    }
-
     private fun loadPreview(page: File): Bitmap? {
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeFile(page.path, bounds)
@@ -2158,6 +2166,35 @@ class StampEditorActivity : BaseActivity() {
             inPreferredConfig = Bitmap.Config.ARGB_8888
         }
         return BitmapFactory.decodeFile(page.path, options)
+    }
+
+    /**
+     * J34: read a page once. The same bytes are hashed and decoded into the Hidden preview, so
+     * the save binding names exactly what the person was shown (no hash-then-reopen window).
+     */
+    private fun loadPreviewForReview(page: File): Pair<Bitmap?, String> {
+        val bytes = try {
+            page.readBytes()
+        } catch (_: java.io.IOException) {
+            return null to ""
+        }
+        val sha = Sha256.of(bytes)
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null to sha
+        var sample = 1
+        var w = bounds.outWidth
+        var h = bounds.outHeight
+        while (w > 1400 || h > 1400) {
+            sample *= 2
+            w /= 2
+            h /= 2
+        }
+        val options = BitmapFactory.Options().apply {
+            inSampleSize = sample
+            inPreferredConfig = Bitmap.Config.ARGB_8888
+        }
+        return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options) to sha
     }
 }
 

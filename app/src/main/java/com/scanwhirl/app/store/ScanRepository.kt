@@ -158,6 +158,12 @@ class ScanRepository(private val context: Context) {
         internal var listTagsProbe: ((thread: String) -> Unit)? = null
 
         /**
+         * J34: runs after Stamp authorizes the source and before it takes PDF_LOCK, so a test
+         * can interleave a real Protect and prove the locked source is re-authorized.
+         */
+        internal var stampAuthorizedProbe: (suspend () -> Unit)? = null
+
+        /**
          * PVR test seam: called on the IO thread at the start of one draft page operation,
          * before it touches the manifest, so a concurrency test can hold that operation in
          * flight. Production leaves both null.
@@ -2217,6 +2223,8 @@ class ScanRepository(private val context: Context) {
         seal: SealSpec? = null,
         forceTextLayers: Boolean = false,
         validateOutput: (File) -> Unit = {},
+        /** J34: re-authorize the source under PDF_LOCK immediately before the publish rename. */
+        validatePublish: (() -> Unit)? = null,
         build: suspend (File) -> Unit
     ): ScanDocument {
         if (expectedBytes > 0 && usableSpace(docsDir) < expectedBytes * 2 + (16L shl 20)) {
@@ -2322,6 +2330,7 @@ class ScanRepository(private val context: Context) {
                             if (SaveFormat.pagesDigest(baseDoc.pageFiles) != seal.basePages) {
                                 throw DraftStore.DraftStale(context.getString(R.string.draft_stale))
                             }
+                            validatePublish?.invoke()
                             val key = trashUnderLocks(base, seal.replaces, staging.name)
                             OpFaults.at("replace:base_trashed")
                             if (!staging.renameTo(base)) {
@@ -2341,14 +2350,19 @@ class ScanRepository(private val context: Context) {
                 OpStaging.forget(staging)
                 OpFaults.at("op:after_rename")
             } else {
-                id = synchronized(TRASH_LOCK) {
-                    val newId = freeLibraryId()
-                    OpFaults.at("op:before_rename")
-                    resolveNameBeforePublish(staging)
-                    if (!staging.renameTo(File(docsDir, newId))) {
-                        throw IOException(context.getString(R.string.op_publish_failed))
+                id = synchronized(PDF_LOCK) {
+                    synchronized(TRASH_LOCK) {
+                        // J34: the very last chance to see a Protect/rotate that landed while
+                        // the staged pages were built. Refuse before the rename, under the lock.
+                        validatePublish?.invoke()
+                        val newId = freeLibraryId()
+                        OpFaults.at("op:before_rename")
+                        resolveNameBeforePublish(staging)
+                        if (!staging.renameTo(File(docsDir, newId))) {
+                            throw IOException(context.getString(R.string.op_publish_failed))
+                        }
+                        newId
                     }
-                    newId
                 }
                 OpStaging.forget(staging)
                 OpFaults.at("op:after_rename")
@@ -5112,6 +5126,37 @@ class ScanRepository(private val context: Context) {
     }
 
     /**
+     * J34: re-read and re-authorize the stamp source while holding PDF_LOCK. Protect can acquire
+     * that lock, set locked.meta and replace the PDF without changing the page JPEGs, so an
+     * authorization done before the lock is stale. Refuses a locked/vaulted source and any
+     * revision, page-order or reviewed-byte change.
+     */
+    private fun reauthorizeStamp(
+        id: String,
+        revision: Long,
+        expectedPages: Map<String, String>
+    ): ScanDocument {
+        val current = loadDocument(rasterDir(id))
+            ?: throw IllegalStateException(context.getString(R.string.stamp_not_found))
+        refuseLockedSources(listOf(current))
+        if (current.isVaulted) throw IOException(context.getString(R.string.doc_actions_vault_reason))
+        if (current.revision != revision) {
+            throw IOException(context.getString(R.string.j34_page_changed))
+        }
+        if (expectedPages.isNotEmpty()) {
+            if (current.pageFiles.map { it.name } != expectedPages.keys.toList()) {
+                throw IOException(context.getString(R.string.j34_page_changed))
+            }
+            current.pageFiles.forEach { page ->
+                if (Sha256.of(page) != expectedPages[page.name]) {
+                    throw IOException(context.getString(R.string.j34_page_changed))
+                }
+            }
+        }
+        return current
+    }
+
+    /**
      * L5 Edit & sign: bakes [edits] (vector marks per page) into a **new copy** and returns it.
      *
      * Order matters for data safety:
@@ -5136,6 +5181,9 @@ class ScanRepository(private val context: Context) {
             ?: throw IllegalStateException(context.getString(R.string.stamp_not_found))
         refuseLockedSources(listOf(source))
         if (source.isVaulted) throw IOException(context.getString(R.string.doc_actions_vault_reason))
+        // J34: a Protect/rotate may land between this load and the writer lock; the lock-side
+        // re-authorization below is the one that counts. The probe is test-only (null in prod).
+        stampAuthorizedProbe?.invoke()
 
         val effective = edits.mapNotNull { edit ->
             val marks = edit.marks.filterNot { mark ->
@@ -5164,25 +5212,19 @@ class ScanRepository(private val context: Context) {
             name,
             inherited,
             source.pageFiles.sumOf { it.length() },
-            copyPdf = false
+            copyPdf = false,
+            validatePublish = { reauthorizeStamp(id, source.revision, expectedPages) }
         ) { staging ->
             // S1: the burn and the copy are bound to the reviewed bytes. PDF_LOCK is the same lock
             // rotate/crop/delete hold, so no page can change between verification and read.
             synchronized(PDF_LOCK) {
-                if (expectedPages.isNotEmpty()) {
-                    if (source.pageFiles.map { it.name } != expectedPages.keys.toList()) {
-                        throw IOException(context.getString(R.string.j34_page_changed))
-                    }
-                    source.pageFiles.forEach { page ->
-                        if (Sha256.of(page) != expectedPages[page.name]) {
-                            throw IOException(context.getString(R.string.j34_page_changed))
-                        }
-                    }
-                }
+                // Reload under the writer lock: Protect can take PDF_LOCK, write locked.meta and
+                // swap the PDF without touching the JPEGs, so the pre-lock source is stale.
+                val current = reauthorizeStamp(id, source.revision, expectedPages)
                 val pageMap = LinkedHashMap<String, String>()
                 val redacted = HashSet<String>()
                 val editsByPage = effective.groupBy { it.pageIndex }
-                source.pageFiles.forEachIndexed { i, page ->
+                current.pageFiles.forEachIndexed { i, page ->
                     val pageEdits = editsByPage[i]
                     if (pageEdits == null) {
                         // Untouched pages are copied verbatim (no hidden content).
@@ -5192,7 +5234,7 @@ class ScanRepository(private val context: Context) {
                         // their raw pixels are never written to staging.
                         val pageMarks = pageEdits.flatMap { it.marks }
                         PageStamp.applyPageFromSource(
-                            page, File(staging, page.name), pageMarks, i + 1, source.pageFiles.size
+                            page, File(staging, page.name), pageMarks, i + 1, current.pageFiles.size
                         )
                         if (pageMarks.any { it is PageStamp.Mark.Redact }) redacted += page.name
                         OpFaults.at("stamp:burn:$i")
@@ -5200,7 +5242,7 @@ class ScanRepository(private val context: Context) {
                     pageMap[page.name] = page.name
                     OpFaults.at("stamp:page:$i")
                 }
-                writePageSizes(staging, sourcePageSizes(source.pageFiles))
+                writePageSizes(staging, sourcePageSizes(current.pageFiles))
                 // Search text survives only on pages whose visible text did not change.
                 val keep = pageMap.filterKeys { it !in redacted }
                 carryOcr(id, staging, keep, keep.keys, emptyMap())

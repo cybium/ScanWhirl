@@ -18,16 +18,26 @@ internal object J34TestFlow {
     fun all(view: View): List<View> = listOf(view) + if (view is ViewGroup)
         (0 until view.childCount).flatMap { all(view.getChildAt(it)) } else emptyList()
 
+    /** Robolectric does not rasterise dialogs: paint the review page through its real onDraw. */
+    fun drawReview() {
+        val dialog = requireNotNull(ShadowDialog.getLatestDialog())
+        val preview = all(dialog.window!!.decorView)
+            .firstOrNull { it.tag == "review-page" } as? StampCanvasView ?: return
+        preview.drawHiddenFrameForTest()
+    }
+
     fun completeReview() {
         val dialog = requireNotNull(ShadowDialog.getLatestDialog())
         val root = dialog.window!!.decorView
         val next = all(root).filterIsInstance<TextView>().first {
             it.text.toString() == it.context.getString(R.string.stamp_next_page)
         }
-        // A page counts only after its rendered preview was presented for inspection.
+        // A page counts only after its rendered Hidden frame was presented for inspection.
+        drawReview()
         shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(700))
         while (next.isEnabled) {
             next.performClick()
+            drawReview()
             shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(700))
         }
         val check = all(root).first { it.tag == "review-checked" } as CheckBox

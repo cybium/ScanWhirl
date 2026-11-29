@@ -163,22 +163,44 @@ class J34HarmTest {
             s.findViewById<View>(R.id.saveCopy).isEnabled)
     }
 
-    @Test fun `a blank preview cannot be acknowledged`() {
-        val id = DocFixtures.saved(repo, app, pages = 1, name = "Blank review")
-        val page = repo.getDocument(id)!!.pageFiles.first()
-        val blank = Bitmap.createBitmap(400, 600, Bitmap.Config.ARGB_8888)
-        blank.eraseColor(Color.WHITE)
-        java.io.FileOutputStream(page).use { blank.compress(Bitmap.CompressFormat.JPEG, 95, it) }
-        blank.recycle()
-        val s = Robolectric.buildActivity(StampEditorActivity::class.java,
-            StampEditorActivity.intent(app, id, StampEditorActivity.TOOL_REDACT)).setup().get()
+    @Test fun `a failed preview render cannot be acknowledged`() {
+        val s = screen(1)
         cAdd(s)
         s.openReview()
-        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(1200))
         val dialog = ShadowDialog.getLatestDialog()!!
-        val check = J34TestFlow.all(dialog.window!!.decorView)
-            .first { it.tag == "review-checked" } as CheckBox
-        assertFalse("a blank rendered page never counts as checked", check.isEnabled)
+        val root = dialog.window!!.decorView
+        val preview = J34TestFlow.all(root).first { it.tag == "review-page" } as StampCanvasView
+        // The source decodes, but the Hidden composite allocation fails: onDraw paints the
+        // placeholder, so no frame of the current Hidden preview exists.
+        preview.failHiddenComposite = true
+        preview.rerenderForTest()
+        preview.drawHiddenFrameForTest()
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(2200))
+        val check = J34TestFlow.all(root).first { it.tag == "review-checked" } as CheckBox
+        assertFalse("a placeholder frame never counts as reviewed", check.isEnabled)
+        val status = J34TestFlow.all(root).first { it.tag == "review-status" } as TextView
+        assertEquals("a failed render is named", s.getString(R.string.j34_preview_failed),
+            status.text.toString())
+    }
+
+    @Test fun `protect between the review and the save publishes no unlocked derivative`() = runBlocking {
+        val s = screen(1)
+        cAdd(s)
+        s.openReview()
+        val id = s.intent.getStringExtra(StampEditorActivity.EXTRA_DOC_ID)!!
+        // The interleaving GPT described: Stamp authorized the source, then Protect acquires
+        // PDF_LOCK, writes locked.meta and swaps the PDF before Stamp takes the writer lock.
+        ScanRepository.stampAuthorizedProbe = { repo.protectPdf(id, "delta1234") }
+        try {
+            J34TestFlow.completeReview()
+            J34TestFlow.confirmName()
+            StampSaveRunner.pendingFor(id)?.let { assertTrue(awaitCompletion(it)) }
+        } finally {
+            ScanRepository.stampAuthorizedProbe = null
+        }
+        assertEquals("no derivative next to a protected source", 1,
+            repo.listDocuments(includeVaulted = true).size)
+        assertTrue("the source is protected", repo.getDocument(id)!!.isLocked)
     }
 
     @Test fun `nudge moves one page point and five with coarse on`() {

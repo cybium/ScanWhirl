@@ -9,6 +9,7 @@ import android.graphics.Path
 import android.graphics.PointF
 import android.graphics.RectF
 import android.os.Bundle
+import android.os.SystemClock
 import android.util.AttributeSet
 import android.view.MotionEvent
 import android.view.View
@@ -395,6 +396,20 @@ class StampCanvasView @JvmOverloads constructor(
 
     private var mode = Mode.NONE
     private var moveIndex = -1
+
+    /**
+     * J34 privacy gate: frames where a real Hidden composite (not the placeholder) was painted
+     * since the last [rebuild]. The review counts the page only from [hiddenDrawnAt], never from
+     * the moment the visit was scheduled.
+     */
+    @Volatile var hiddenDrawnFrames: Long = 0L
+        private set
+    @Volatile var hiddenDrawnAt: Long = 0L
+        private set
+
+    /** Test seam: a failed Hidden composite allocation must leave the placeholder frame. */
+    @androidx.annotation.VisibleForTesting
+    internal var failHiddenComposite = false
     private var lastNorm = PointF()
 
     private var resizeIndex = -1
@@ -414,6 +429,12 @@ class StampCanvasView @JvmOverloads constructor(
         val page = pageRect()
         val shown = composite
         if (shown != null && !shown.isRecycled) {
+            // Only a real Hidden composite counts for the privacy review; the placeholder below is
+            // a failed frame and must never satisfy the visit gate.
+            if (!originalReview) {
+                if (hiddenDrawnFrames == 0L) hiddenDrawnAt = SystemClock.uptimeMillis()
+                hiddenDrawnFrames++
+            }
             canvas.drawBitmap(shown, null, page, null)
         } else {
             canvas.drawRect(page, dimPaint)
@@ -933,6 +954,8 @@ class StampCanvasView @JvmOverloads constructor(
     // ------------------------------------------------------------------ rendering
 
     private fun rebuild() {
+        hiddenDrawnFrames = 0L
+        hiddenDrawnAt = 0L
         val base = pageBitmap
         if (base == null || base.isRecycled) {
             composite?.let { if (!it.isRecycled) it.recycle() }
@@ -940,7 +963,7 @@ class StampCanvasView @JvmOverloads constructor(
             invalidate()
             return
         }
-        val next = try {
+        val next = if (failHiddenComposite) null else try {
             base.copy(Bitmap.Config.ARGB_8888, true)
         } catch (_: Throwable) {
             null
@@ -952,6 +975,28 @@ class StampCanvasView @JvmOverloads constructor(
         composite?.let { if (!it.isRecycled && it !== next) it.recycle() }
         composite = next
         invalidate()
+    }
+
+    /** Test seam: rebuild with the current [failHiddenComposite] setting. */
+    internal fun rerenderForTest() = rebuild()
+
+    /**
+     * Test seam: paint through the real [onDraw] path, so the privacy gate observes a frame
+     * exactly as it would on a device (Robolectric does not rasterise the dialog itself).
+     */
+    internal fun drawHiddenFrameForTest() {
+        if (width <= 0 || height <= 0) {
+            val w = 600
+            val h = 900
+            measure(
+                android.view.View.MeasureSpec.makeMeasureSpec(w, android.view.View.MeasureSpec.EXACTLY),
+                android.view.View.MeasureSpec.makeMeasureSpec(h, android.view.View.MeasureSpec.EXACTLY)
+            )
+            layout(0, 0, w, h)
+        }
+        val bitmap = Bitmap.createBitmap(max(1, width), max(1, height), Bitmap.Config.ARGB_8888)
+        draw(Canvas(bitmap))
+        bitmap.recycle()
     }
 
     override fun onDetachedFromWindow() {
