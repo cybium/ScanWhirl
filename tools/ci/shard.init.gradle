@@ -47,6 +47,12 @@ gradle.settingsEvaluated { settings ->
         settings.dependencyResolutionManagement.repositories.maven { repo ->
             repo.name = "googleMavenCentralMirror"
             repo.url = MAVEN_MIRROR
+            // ARTIFACTS ONLY: the mirror intermittently answered a POM request with a body Gradle
+            // could not parse ("Could not parse POM https://maven-central.storage-download…"), and a
+            // parse failure poisons the whole resolution even when repo1 was merely throttled. With
+            // no metadata source here, every POM comes from google()/mavenCentral() (where a 429 is a
+            // retryable error that falls through), and the mirror is only tried for jar/aar bytes.
+            repo.metadataSources { sources -> sources.artifact() }
         }
     } catch (Throwable ignored) {
         logger.lifecycle("shard.init.gradle: could not add the Maven Central mirror to dependencyResolutionManagement (${ignored.message})")
