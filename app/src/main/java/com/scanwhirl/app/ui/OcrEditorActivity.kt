@@ -936,8 +936,8 @@ class OcrEditorActivity : BaseActivity() {
             button.minimumWidth = (48 * d).toInt()
             button.textSize = 13f
             button.gravity = android.view.Gravity.CENTER
-            button.includeFontPadding = false
-            button.setPadding((12 * d).toInt(), 0, (12 * d).toInt(), 0)
+            button.includeFontPadding = true
+            button.setPadding((12 * d).toInt(), (2 * d).toInt(), (12 * d).toInt(), (2 * d).toInt())
             button.insetTop = 0
             button.insetBottom = 0
             button.setTextColor(com.scanwhirl.app.ui.kit.SwStyle.color(
@@ -963,7 +963,7 @@ class OcrEditorActivity : BaseActivity() {
             (12 * d).toInt(), (2 * d).toInt(), (12 * d).toInt(), 0
         )
         binding.ocrActions.setPadding(
-            (12 * d).toInt(), 0, (12 * d).toInt(), (2 * d).toInt()
+            (12 * d).toInt(), (4 * d).toInt(), (12 * d).toInt(), (2 * d).toInt()
         )
         (binding.ocrFootNote.layoutParams as? LinearLayout.LayoutParams)?.let {
             it.bottomMargin = (2 * d).toInt()
@@ -1055,7 +1055,7 @@ class OcrEditorActivity : BaseActivity() {
             buttons.addView(
                 it,
                 LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    0,
                     LinearLayout.LayoutParams.WRAP_CONTENT,
                     1f
                 ).apply { marginEnd = gap }

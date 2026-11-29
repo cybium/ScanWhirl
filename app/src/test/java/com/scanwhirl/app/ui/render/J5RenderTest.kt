@@ -227,6 +227,24 @@ class J5RenderTest {
                     "${leg.name}: read-row actions keep 48dp targets")
                 check(copyAll.background != null && editText.background != null,
                     "${leg.name}: read-row actions are both outlined actions")
+                // S2 (acceptance): the language chip's border stays inside the content inset,
+                // and a wrapped action label's last line clears the button's bottom padding.
+                val segment = a.findViewById<View>(R.id.ocrSegmentRow)
+                val chip = a.findViewById<View>(R.id.ocrLangChip)
+                if (segment != null && chip != null && chip.isShown) {
+                    val chipB = boundsIn(a, chip)
+                    val rowB = boundsIn(a, segment)
+                    check(chipB[2] + dp(a, 1) <= rowB[2] - dp(a, 12),
+                        "${leg.name}: language chip + stroke stays inside the end inset " +
+                            "(${chipB[2] + dp(a, 1)} vs ${rowB[2] - dp(a, 12)})")
+                }
+                val copyText = copyAll as TextView
+                val copyLayout = copyText.layout
+                if (copyLayout != null && copyLayout.lineCount > 0) {
+                    check(copyLayout.getLineBottom(copyLayout.lineCount - 1) +
+                        copyText.totalPaddingTop <= copyText.height - copyText.totalPaddingBottom,
+                        "${leg.name}: Copy all pages label clears the button's bottom padding")
+                }
                 walkLabels(a, leg, "ocr-read")
                 capture(leg, "ocr-read", a)
             } else {

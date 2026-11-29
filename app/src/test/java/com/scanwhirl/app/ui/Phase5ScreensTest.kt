@@ -591,7 +591,7 @@ class Phase5ScreensTest {
                 // document-linked tools — Save copy to Documents, Compress, Sign — before file
                 // management. It never repeats the four dock actions.
                 for (row in listOf(
-                    R.id.rowMoreRename, R.id.rowMoreDuplicate,
+                    R.id.rowMoreRename, R.id.rowMoreMove, R.id.rowMoreDuplicate,
                     R.id.rowMoreCompress, R.id.rowMoreLock,
                     R.id.rowMoreVault, R.id.rowMoreDelete
                 )) assertNotNull("row $row must exist", sheet!!.findViewById<View>(row))
