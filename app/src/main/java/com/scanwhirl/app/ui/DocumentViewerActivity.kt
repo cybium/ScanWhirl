@@ -52,6 +52,7 @@ import com.scanwhirl.app.ui.kit.SwMotion
 import com.scanwhirl.app.ui.result.ResultSpec
 import com.scanwhirl.app.ui.tools.ToolResultActivity
 import com.scanwhirl.app.ui.stamp.StampEditorActivity
+import com.scanwhirl.app.ui.pagegrid.PageThumbLoader
 import com.scanwhirl.app.ui.tools.PhotoCropFlowActivity
 import com.scanwhirl.app.util.DownloadSaver
 import com.scanwhirl.app.util.Durable
