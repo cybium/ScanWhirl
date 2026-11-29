@@ -168,7 +168,7 @@ class Sec1VaultPurgeTest {
         assertTrue(
             "English must say the original is not fully removed yet",
             english.contains("could not be fully removed", ignoreCase = true) &&
-                english.contains("next start", ignoreCase = true)
+                english.contains("open the Vault", ignoreCase = true)
         )
         val hiConfig = Configuration(app.resources.configuration).apply { setLocale(Locale("hi")) }
         val hindi = app.createConfigurationContext(hiConfig).resources
