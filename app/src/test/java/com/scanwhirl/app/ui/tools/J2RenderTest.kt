@@ -678,6 +678,25 @@ class J2RenderTest {
             attach(coveredAdjustRoot)
             expectFailure("covered Adjust") { assertAdjustFullyVisible("negative", coveredAdjustRoot) }
 
+            // 5. facts pushed below the preview/fold
+            val facts = TextView(activity).apply {
+                id = R.id.toolResultSummary
+                text = "18.6 KB"
+            }
+            val factsBelow = FrameLayout(activity).apply {
+                addView(View(activity).apply { setBackgroundColor(Color.DKGRAY) },
+                    FrameLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, dp(600)
+                    ))
+                addView(facts, FrameLayout.LayoutParams(dp(200), dp(48)).apply {
+                    topMargin = dp(650)
+                })
+            }
+            attach(factsBelow)
+            expectFailure("facts below the fold") {
+                assertResultFactsVisible("negative", factsBelow)
+            }
+
             // 5. two filled primaries
             val one = primary("One")
             val two = primary("Two")
@@ -703,7 +722,6 @@ class J2RenderTest {
         while (System.currentTimeMillis() < deadline) {
             idle()
             if (condition()) return true
-            Thread.sleep(20)
         }
         idle()
         return condition()

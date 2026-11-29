@@ -39,6 +39,7 @@ import com.scanwhirl.app.ui.DocumentActionDispatcher
 import com.scanwhirl.app.ui.DocumentViewerActivity
 import com.scanwhirl.app.ui.MergePdfActivity
 import com.scanwhirl.app.ui.applySystemBarsPadding
+import com.scanwhirl.app.ui.kit.SwSegmentedControl
 import com.scanwhirl.app.ui.kit.SwSheet
 import com.scanwhirl.app.ui.kit.SwStyle
 import com.scanwhirl.app.ui.kit.SwTool
@@ -121,8 +122,9 @@ class ToolSetupActivity : BaseActivity() {
     private lateinit var compressQualityBlock: View
     private lateinit var compressSizeBlock: View
     private lateinit var compressSizeError: TextView
-    private lateinit var compressQualityMode: TextView
-    private lateinit var compressSizeMode: TextView
+    private lateinit var compressModes: SwSegmentedControl
+    /** J2 #16: a picked file is a one-line summary until Change expands the chooser. */
+    private var docPickerExpanded = false
 
     /** V2T T2: a caller may hand us one verified output document to act on. */
     private var preselectedDocId: String? = null
@@ -363,40 +365,67 @@ class ToolSetupActivity : BaseActivity() {
         return root
     }
 
+    /**
+     * #21: an opaque, legible progress surface - a titled panel with the real page count and
+     * Cancel inside it, not a dim scrim with a floating button. The surface covers the form so
+     * a busy run cannot be tapped through; the Cancel stops staging before publish.
+     */
     private fun buildProgress(): View = FrameLayout(this).apply {
         id = R.id.toolSetupProgress
         isVisible = false
-        setBackgroundColor(0xCC0E1316.toInt())
+        setBackgroundColor(SwStyle.color(this, R.color.tok_surface))
         isClickable = true
         addView(
             LinearLayout(this@ToolSetupActivity).apply {
                 orientation = LinearLayout.VERTICAL
-                gravity = Gravity.CENTER
-                addView(ProgressBar(this@ToolSetupActivity))
-                // J2: this label carries REAL page numbers only. The quality aim keeps the
-                // honest "N pages" count; the size aim is updated by the engine's onPage.
+                gravity = Gravity.CENTER_HORIZONTAL
+                val pad = SwStyle.dp(this@ToolSetupActivity, 20f)
+                setPadding(pad, pad, pad, pad)
+                background = SwStyle.card(this@ToolSetupActivity, 20f)
+                addView(
+                    SwStyle.text(
+                        this@ToolSetupActivity, 20f,
+                        SwStyle.color(this@ToolSetupActivity, R.color.text_hologram_hi), bold = true
+                    ).apply {
+                        text = getString(R.string.ux130_l3_compress_progress_title)
+                        gravity = Gravity.CENTER_HORIZONTAL
+                        maxLines = Int.MAX_VALUE
+                    }
+                )
+                addView(
+                    ProgressBar(this@ToolSetupActivity, null, android.R.attr.progressBarStyleHorizontal).apply {
+                        isIndeterminate = true
+                        max = 100
+                    },
+                    LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, SwStyle.dp(this@ToolSetupActivity, 4f)
+                    ).apply { topMargin = SwStyle.dp(this@ToolSetupActivity, 16f) }
+                )
+                // This label carries REAL page numbers only. The quality aim keeps the honest
+                // "N pages" count; the size aim is updated by the engine's onPage callback.
                 compressProgressText = SwStyle.text(
-                    this@ToolSetupActivity, 14f,
+                    this@ToolSetupActivity, 15f,
                     SwStyle.color(this@ToolSetupActivity, R.color.text_hologram_mid)
                 ).apply {
                     tag = COMPRESS_PROGRESS_TAG
                     text = getString(R.string.tools_setup_working)
-                    gravity = Gravity.CENTER
+                    gravity = Gravity.CENTER_HORIZONTAL
+                    maxLines = Int.MAX_VALUE
                 }
                 addView(
                     compressProgressText,
                     LinearLayout.LayoutParams(
-                        ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
+                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
                     ).apply { topMargin = SwStyle.dp(this@ToolSetupActivity, 12f) }
                 )
-                // J2: one safe Cancel while the work is still in staging. Cancelling the job
-                // stops the staged encode; no document is published and the inputs stay put.
+                // One safe Cancel while the work is still in staging. Cancelling the job stops
+                // the staged encode; no document is published and the inputs stay put.
                 compressProgressCancel = actionButton(
                     getString(R.string.sheet_cancel), primary = true
                 ).apply {
                     id = View.generateViewId()
                     tag = COMPRESS_CANCEL_TAG
-                    minimumHeight = SwStyle.dp(this@ToolSetupActivity, 48f)
+                    minimumHeight = SwStyle.dp(this@ToolSetupActivity, 56f)
                     isVisible = false
                     setOnClickListener { cancelCompress() }
                 }
@@ -404,14 +433,18 @@ class ToolSetupActivity : BaseActivity() {
                     compressProgressCancel,
                     LinearLayout.LayoutParams(
                         ViewGroup.LayoutParams.MATCH_PARENT,
-                        SwStyle.dp(this@ToolSetupActivity, 48f)
-                    ).apply { topMargin = SwStyle.dp(this@ToolSetupActivity, 16f) }
+                        SwStyle.dp(this@ToolSetupActivity, 56f)
+                    ).apply { topMargin = SwStyle.dp(this@ToolSetupActivity, 20f) }
                 )
             },
             FrameLayout.LayoutParams(
-                SwStyle.dp(this@ToolSetupActivity, 260f),
+                ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply { gravity = Gravity.CENTER }
+            ).apply {
+                gravity = Gravity.CENTER
+                marginStart = SwStyle.dp(this@ToolSetupActivity, 24f)
+                marginEnd = SwStyle.dp(this@ToolSetupActivity, 24f)
+            }
         )
     }
 
@@ -580,6 +613,11 @@ class ToolSetupActivity : BaseActivity() {
             })
             return list
         }
+        if (tool.id == "compress" && selected.size == 1 && !docPickerExpanded) {
+            val picked = docs.firstOrNull { it.id in selected } ?: docs.first()
+            list.addView(pickedFileRow(picked))
+            return list
+        }
         for (doc in docs) {
             list.addView(documentRow(doc), LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
@@ -614,6 +652,69 @@ class ToolSetupActivity : BaseActivity() {
         stroke = Color.parseColor("#3DFFFFFF"),
         strokeDp = 1f
     )
+
+    /**
+     * #16: after a file is picked, one line (name · pages · size) plus Change. The chooser
+     * only expands when the person asks to change it, so the Options start above the fold.
+     */
+    private fun pickedFileRow(doc: ScanDocument): LinearLayout {
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            id = R.id.toolSetupDocRow
+            tag = doc.id
+            minimumHeight = SwStyle.dp(this@ToolSetupActivity, 56f)
+            val pad = SwStyle.dp(this@ToolSetupActivity, 12f)
+            setPadding(pad, 0, pad, 0)
+            background = SwStyle.card(this@ToolSetupActivity, 16f)
+            isClickable = true
+            isFocusable = true
+            setOnClickListener {
+                docPickerExpanded = true
+                render()
+            }
+        }
+        val info = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(0, SwStyle.dp(this@ToolSetupActivity, 8f), 0, SwStyle.dp(this@ToolSetupActivity, 8f))
+        }
+        val name = SwStyle.text(this, 15f, SwStyle.color(this, R.color.text_hologram_hi), bold = true).apply {
+            id = R.id.toolSetupDocName
+            text = doc.name
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
+        }
+        val meta = SwStyle.text(this, 13f, SwStyle.color(this, R.color.text_hologram_dim)).apply {
+            id = R.id.toolSetupDocMeta
+            text = resources.getQuantityString(
+                R.plurals.tools_setup_doc_meta, doc.pageCount, doc.pageCount,
+                StatusLine.formatBytes(doc.pdfFile.length())
+            )
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
+        }
+        info.addView(name)
+        info.addView(meta)
+        row.addView(info, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        val change = SwStyle.text(this, 14f, SwStyle.color(this, R.color.cyan_primary), bold = true).apply {
+            tag = DOC_CHANGE_TAG
+            text = getString(R.string.ux130_l3_compress_change)
+            gravity = Gravity.CENTER
+            isClickable = true
+            isFocusable = true
+            minimumWidth = SwStyle.dp(this@ToolSetupActivity, 48f)
+            minimumHeight = SwStyle.dp(this@ToolSetupActivity, 48f)
+            setPadding(SwStyle.dp(this, 12f), 0, 0, 0)
+            setOnClickListener {
+                docPickerExpanded = true
+                render()
+            }
+        }
+        row.addView(change, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.WRAP_CONTENT, SwStyle.dp(this@ToolSetupActivity, 48f)
+        ))
+        return row
+    }
 
     private fun documentRow(doc: ScanDocument): LinearLayout {
         val selectedHere = doc.id in selected
@@ -880,38 +981,31 @@ class ToolSetupActivity : BaseActivity() {
         compressTargetChips.clear()
         errorView.isVisible = false
 
-        // The aim switch is a two-way choice with selected semantics, not an icon-only tab.
-        // At 2.0, and at 320 dp even at 1.0, two half-width labels cannot both wrap without
-        // one line overflowing; stack the two aims full-width instead.
-        val stackModes = resources.configuration.fontScale > 1.15f ||
-            resources.configuration.screenWidthDp < 360
-        val modes = LinearLayout(this).apply {
-            orientation = if (stackModes) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
+        // #16: one grouped choice (kit2 C5), not two disconnected pills. The control
+        // stacks its peer labels itself when 320 dp / 2.0 cannot share one line.
+        compressModes = SwSegmentedControl(this).apply {
             tag = COMPRESS_MODES_TAG
+            setSegments(
+                listOf(
+                    SwSegmentedControl.Segment(
+                        COMPRESS_MODE_QUALITY_TAG,
+                        getString(R.string.ux130_l3_compress_choose_quality)
+                    ),
+                    SwSegmentedControl.Segment(
+                        COMPRESS_MODE_SIZE_TAG,
+                        getString(CompressionPresentation.aimForSize)
+                    )
+                ),
+                if (compressMode == MODE_SIZE) COMPRESS_MODE_SIZE_TAG else COMPRESS_MODE_QUALITY_TAG
+            ) { id ->
+                val next = if (id == COMPRESS_MODE_SIZE_TAG) MODE_SIZE else MODE_QUALITY
+                if (next != compressMode) {
+                    compressMode = next
+                    applyCompressMode()
+                }
+            }
         }
-        compressQualityMode = compressModeButton(
-            getString(R.string.ux130_l3_compress_choose_quality),
-            MODE_QUALITY, COMPRESS_MODE_QUALITY_TAG
-        )
-        compressSizeMode = compressModeButton(
-            getString(CompressionPresentation.aimForSize), MODE_SIZE, COMPRESS_MODE_SIZE_TAG
-        )
-        if (stackModes) {
-            modes.addView(compressQualityMode, LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply { bottomMargin = SwStyle.dp(this@ToolSetupActivity, 8f) })
-            modes.addView(compressSizeMode, LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-            ))
-        } else {
-            modes.addView(compressQualityMode, LinearLayout.LayoutParams(
-                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f
-            ).apply { marginEnd = SwStyle.dp(this@ToolSetupActivity, 8f) })
-            modes.addView(compressSizeMode, LinearLayout.LayoutParams(
-                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f
-            ))
-        }
-        optionsHost.addView(modes, LinearLayout.LayoutParams(
+        optionsHost.addView(compressModes, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
         ).apply { bottomMargin = SwStyle.dp(this@ToolSetupActivity, 12f) })
 
@@ -934,8 +1028,11 @@ class ToolSetupActivity : BaseActivity() {
         if (::compressSizeError.isInitialized) compressSizeError.isVisible = false
         compressQualityBlock.isVisible = compressMode == MODE_QUALITY
         compressSizeBlock.isVisible = compressMode == MODE_SIZE
-        paintChip(compressQualityMode, compressMode == MODE_QUALITY)
-        paintChip(compressSizeMode, compressMode == MODE_SIZE)
+        if (::compressModes.isInitialized) {
+            compressModes.setSelected(
+                if (compressMode == MODE_SIZE) COMPRESS_MODE_SIZE_TAG else COMPRESS_MODE_QUALITY_TAG
+            )
+        }
         errorView.isVisible = false
         compressRetry.isVisible = false
     }
@@ -1746,6 +1843,7 @@ class ToolSetupActivity : BaseActivity() {
         } else {
             selected.clear()
             selected += docId
+            if (tool.id == "compress") docPickerExpanded = false
         }
         // A new source gets a new prefill, but only while the field still shows our own default;
         // a name the person typed is never silently replaced.
@@ -2332,6 +2430,7 @@ class ToolSetupActivity : BaseActivity() {
         const val NAME_ERROR_TAG = "co_name_required"
         /** J2: tags let tests and the atlas find the two-mode setup without new shared ids. */
         const val COMPRESS_MODES_TAG = "j2:compress-modes"
+        const val DOC_CHANGE_TAG = "j2:doc-change"
         const val COMPRESS_QUALITY_BLOCK_TAG = "j2:compress-quality-block"
         const val COMPRESS_SIZE_BLOCK_TAG = "j2:compress-size-block"
         const val COMPRESS_MODE_QUALITY_TAG = "j2:compress-mode-quality"

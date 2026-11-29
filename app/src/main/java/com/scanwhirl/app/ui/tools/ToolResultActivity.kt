@@ -495,7 +495,13 @@ class ToolResultActivity : BaseActivity() {
             // J2: a miss keeps Back -> library and hides the duplicate Done, so the decision
             // screen and its forty-word receipt stay within budget. At 2.0 the title row
             // cannot also hold Done at 320 dp without clipping "Compress", so Back/More carry it.
-            isVisible = !alreadyCompact && !idCardFlow && !isCompressResult
+            // W5b result pattern: Done stays reachable on a met/no-gain compress result.
+            // A miss keeps Back + Choose another as the decisions (and the 40-word budget).
+            isVisible = !idCardFlow && (
+                !isCompressResult ||
+                    (outcomeClass != OutcomeClass.TARGET_MISSED && !alreadyCompact) ||
+                    alreadyCompact
+                )
             minimumWidth = SwStyle.dp(this@ToolResultActivity, SwStyle.TOUCH_MIN_DP)
             setOnClickListener { showInLibrary() }
         })
@@ -2035,8 +2041,32 @@ class ToolResultActivity : BaseActivity() {
      */
     private fun keepMissedCopy() {
         missKept = true
-        missDecisionRow?.isVisible = false
-        missDecisionRow = null
+        // #5: after Keep the copy is accepted, but the copy is still adjustable and the
+        // size can be changed. Replace the Keep/Choose row with Adjust + Choose another.
+        missDecisionRow?.let { row ->
+            row.removeAllViews()
+            val adjust = button(getString(R.string.rs_adjust), tag = "result-adjust") { adjust() }
+            val choose = button(
+                getString(R.string.ux130_l3_compress_choose_another),
+                tag = "result-choose-another"
+            ) { chooseAnotherSize() }
+            if (stacksActionsAtLargeFont()) {
+                row.addView(adjust, LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply { bottomMargin = SwStyle.dp(this@ToolResultActivity, 8f) })
+                row.addView(choose, LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+                ))
+            } else {
+                row.addView(adjust, LinearLayout.LayoutParams(
+                    0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f
+                ).apply { marginEnd = SwStyle.dp(this@ToolResultActivity, 8f) })
+                row.addView(choose, LinearLayout.LayoutParams(
+                    0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f
+                ))
+            }
+            row.isVisible = true
+        }
         resultPrimaryView?.isVisible = true
         findViewById<TextView>(R.id.rsTitle)?.text = toolName
     }

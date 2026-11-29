@@ -67,7 +67,6 @@ class J2CompressHarmTest {
         while (System.currentTimeMillis() < deadline) {
             idle()
             if (condition()) return true
-            Thread.sleep(20)
         }
         idle()
         return condition()

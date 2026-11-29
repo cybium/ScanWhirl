@@ -93,7 +93,7 @@ class SwSheet private constructor(
         // Only this viewport can shrink. The wrapping actions remain siblings below it,
         // including when ADJUST_RESIZE gives us a shorter window for the keyboard.
         root.addView(bodyScroll, LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, 1f
+            ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f
         ))
         bodyColumn.addView(grabHost)
 
@@ -242,7 +242,7 @@ class SwSheet private constructor(
         ))
         bodyScroll = content
         root.addView(content, 0, LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, 1f
+            ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f
         ))
     }
 

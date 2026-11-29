@@ -59,4 +59,6 @@
     <string name="ux130_l3_failure_unreadable">Could not read this PDF. Choose another file.</string>
     <string name="ux130_l3_failure_no_space">Could not save the copy. Free some space and try again.</string>
     <string name="ux130_l3_failure_generic">Could not create the copy. Try again.</string>
+    <string name="ux130_l3_compress_change">Change</string>
+    <string name="ux130_l3_compress_progress_title">Compressing</string>
 </resources>

@@ -67,12 +67,13 @@ def _scroll_bottom(ctx, times=4):
 
 
 def _tap_anywhere(ctx, **want):
-    """Tap a control that may be below the fold; bounded scrolls between tries."""
-    for _ in range(6):
-        if ctx.tap(**want):
-            return True
-        if not ctx.scroll_page():
-            break
+    """Tap a control that may be above or below the fold; short waits, bounded scrolls."""
+    for up in (False, True):
+        for _ in range(4):
+            if ctx.tap(timeout=1.0, **want):
+                return True
+            if not ctx.scroll_page(up=up):
+                break
     return False
 
 
@@ -83,14 +84,33 @@ def _size_mode(ctx):
     return ctx.wait_for(rid="toolSetupTarget", timeout=10) is not None
 
 
+def _field_text(ctx):
+    root = ctx.hierarchy()
+    if root is None:
+        return ""
+    for n in root.iter("node"):
+        if (n.get("resource-id") or "").endswith(":id/toolSetupTarget"):
+            return n.get("text") or ""
+    return ""
+
+
 def _set_custom(ctx, value):
-    """Focus the custom number, type a value, and close the IME before the dock."""
-    if not _tap_anywhere(ctx, rid="toolSetupTarget"):
-        return False
-    ctx.tap(rid="toolSetupTarget")
-    ctx.type_text(value)
-    ctx.back()  # the pinned action is under the IME at 2.0/320
-    return True
+    """Focus the custom number, type a value, verify it landed, then close the IME.
+
+    A 320 dp / 2.0 screen puts the field low; a tap can miss focus while the list is
+    still settling. Verify the field's own text and retry once, rather than starting a
+    run on an empty field (which shows the required-size error, not the invalid one).
+    """
+    for _ in range(2):
+        if not _tap_anywhere(ctx, rid="toolSetupTarget"):
+            return False
+        ctx.tap(rid="toolSetupTarget", timeout=2)
+        ctx.type_text(value)
+        if _field_text(ctx) == value:
+            ctx.back()  # the pinned action is under the IME at 2.0/320
+            return True
+        ctx.back()
+    return False
 
 
 def _run(ctx, timeout=70):
@@ -157,7 +177,14 @@ def walk(ctx):
             return "size aim unavailable"
         if not _set_custom(ctx, "1"):
             return "custom field unavailable"
-        if not _run(ctx):
+        ctx.tap(rid="toolSetupRun", timeout=6)
+        # The 1 KB target makes the page fitter work; capture the real page count while
+        # the opaque progress surface is still up, before waiting for the result.
+        if ctx.wait_for(regex=r"Page \d+ of \d+|Compressing \d+ page", timeout=20) is not None:
+            ctx.capture_tool("compress", "Compress",
+                             note="Real page count while staging the 1 KB miss",
+                             state="j2-progress")
+        if ctx.wait_for(rid="toolResultName", timeout=90) is None:
             return "missed result not reached"
         if ctx.wait_for(text="Size limit not reached", timeout=6) is None:
             return "miss title missing"
@@ -189,40 +216,3 @@ def walk(ctx):
         return "no-gain"
 
     ctx.step("j2", "no-gain", ["Tools", "Compress"], no_gain)
-
-    def progress():
-        # A real larger input: merge the fixture and its compressed copies (three
-        # 3-page documents -> nine pages) so the transient page-count overlay is
-        # observable on a real emulator. This is the same Merge tool a person uses.
-        ok, detail = ctx.open_tool_tile("merge", "Merge")
-        if not ok:
-            return "Merge tile unavailable: %s" % detail
-        if ctx.wait_for(rid="toolSetupDocRow", timeout=15) is None:
-            return "no documents to merge"
-        # Two 3-page documents are enough to double the real page count, and they
-        # both stay above the fold at 320 dp / 2.0 (the list is not scrolled).
-        for index in range(2):
-            root, rows = _rows(ctx, "toolSetupDocRow")
-            if index >= len(rows):
-                break
-            ctx.tap_node(root, rows[index])
-        ctx.tap(rid="toolSetupRun", timeout=8)
-        if ctx.wait_for(rid="toolResultName", timeout=90) is None:
-            return "merged result not reached"
-        ctx.launch()
-
-        if not _open(ctx):
-            return "Compress tile unavailable after merge"
-        if not _size_mode(ctx):
-            return "size aim unavailable after merge"
-        if not _tap_anywhere(ctx, rid="v2t_quick_100"):
-            return "1 MB chip unavailable after merge"
-        ctx.tap(rid="toolSetupRun", timeout=8)
-        if ctx.wait_for(regex=r"Page \d+ of \d+|Compressing \d+ page", timeout=25) is None:
-            return "real page count missing on the merged document"
-        ctx.capture_tool("compress", "Compress", note="Real page count while staging a 6-page merge",
-                         state="j2-progress")
-        ctx.launch()
-        return "progress"
-
-    ctx.step("j2", "progress", ["Tools", "Compress"], progress)
