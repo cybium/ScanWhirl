@@ -44,7 +44,7 @@ import java.nio.charset.Charset
  */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [24, 34])
+@Config(sdk = [24, 35])
 class DigitalPdfAdapterTest {
 
     private lateinit var root: File
