@@ -80,6 +80,10 @@ class Sec2VaultRemovalPurgeTest {
         val lines = receipt.readLines()
         assertEquals("v3 receipt", 4, lines.size)
         assertEquals("the pending revision hash is bound", repo.vaultPendingRevisionHash(id), lines[3])
+        assertTrue(
+            "the bound revision is purgeable",
+            repo.purgeVaultPendingOriginal(id, lines[3])
+        )
 
         // Restart: no encrypted entry exists, so the old marker alone cannot be
         // authority. The bound receipt must finish the job.
