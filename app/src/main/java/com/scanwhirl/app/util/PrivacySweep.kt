@@ -56,6 +56,8 @@ object PrivacySweep {
     internal val CACHE_DIRS = listOf(
         "vault_open",
         "vault_verify",
+        // W7b-7: the private plaintext assembly of a direct Vault import.
+        "vault_import",
         "pdfa",
         "exports",
         "fullbackup",

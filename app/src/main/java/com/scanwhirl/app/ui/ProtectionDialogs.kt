@@ -33,6 +33,14 @@ object ProtectionDialogs {
         onResolved: () -> Unit = {},
         proceed: () -> Unit
     ) {
+        // W7b-7: digital protection is evaluated by its own transaction rules. A locked digital
+        // PDF may be shared as its verified encrypted bytes (S2); a damaged, unknown-password or
+        // mid-transaction one is refused, never exported as if it were plain.
+        if (doc.contentKind == com.scanwhirl.app.model.ContentKind.DIGITAL) {
+            if (com.scanwhirl.app.util.DigitalProtection.exportAllowed(activity, repo, doc)) proceed()
+            else Toast.makeText(activity, R.string.w7b7_digital_share_blocked, Toast.LENGTH_LONG).show()
+            return
+        }
         when (repo.protectionState(doc.id)) {
             PdfProtection.State.NEEDS_REPAIR,
             PdfProtection.State.UNKNOWN_PASSWORD -> showFor(activity, repo, doc, onResolved)
@@ -44,6 +52,10 @@ object ProtectionDialogs {
 
     /** Shows the repair dialog that fits the document's state; does nothing for any other state. */
     fun showFor(activity: AppCompatActivity, repo: ScanRepository, doc: ScanDocument, onResolved: () -> Unit) {
+        if (doc.contentKind == com.scanwhirl.app.model.ContentKind.DIGITAL) {
+            Toast.makeText(activity, R.string.w7b7_digital_share_blocked, Toast.LENGTH_LONG).show()
+            return
+        }
         when (repo.protectionState(doc.id)) {
             PdfProtection.State.NEEDS_REPAIR -> showNeedsRepair(activity, repo, doc, onResolved)
             PdfProtection.State.UNKNOWN_PASSWORD -> showUnknownPassword(activity, repo, doc, onResolved)

@@ -18,6 +18,7 @@ object PdfProtection {
     const val PDF_FILE = "scan.pdf"
 
     private const val TAIL_BYTES = 4096
+    private val trailerStart = Regex("(?:\\A|[\\r\\n])trailer[\\r\\n\\t ]*<<")
 
     /** A page edit or tool was asked to change a locked document. */
     class DocumentLocked(message: String) : IOException(message)
@@ -47,10 +48,10 @@ object PdfProtection {
         } catch (_: IOException) {
             return null
         }
-        val from = text.lastIndexOf("\ntrailer\n<<")
-        if (from < 0) return null
-        val end = text.indexOf("\nstartxref\n", from).let { if (it < 0) text.length else it }
-        return text.substring(from, end).contains("/Encrypt")
+        val from = trailerStart.findAll(text).lastOrNull() ?: return null
+        val dictStart = from.range.first + (from.value.length - 2)
+        // The effective trailer is the last thing in the file; anything after it is xref/EOF bytes.
+        return text.substring(dictStart).contains("/Encrypt")
     }
 
     /** What a document's lock record and PDF say about each other (PM-3.1c, invariant I3). */

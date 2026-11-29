@@ -11,6 +11,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import com.scanwhirl.app.R
 import com.scanwhirl.app.ScanWhirlApp
+import com.scanwhirl.app.model.ContentKind
 import com.scanwhirl.app.model.ScanDocument
 import com.scanwhirl.app.store.ScanRepository
 import com.scanwhirl.app.store.vault.VaultStore
@@ -25,6 +26,7 @@ import com.scanwhirl.app.ui.protect.TryCooldown
 import com.scanwhirl.app.ui.protect.UnlockSheet
 import com.scanwhirl.app.ui.protect.VaultPasswordsFlow
 import com.scanwhirl.app.ui.showSw
+import com.scanwhirl.app.util.DigitalProtection
 import com.scanwhirl.app.util.DownloadSaver
 import com.scanwhirl.app.util.PdfDecryptor
 import com.scanwhirl.app.util.PdfProtection
@@ -82,6 +84,24 @@ class LockFlow(
 
     /** Mockup 09: the tries-left sheet. "Open" unlocks the stored document in place. */
     private fun promptUnlockScan(doc: ScanDocument) {
+        if (doc.contentKind == ContentKind.DIGITAL) {
+            // W7b-7: the digital lock is a canonical-bytes JCA transaction, not a page rebuild.
+            UnlockSheet.show(
+                activity = activity,
+                documentName = doc.name,
+                verify = { candidate ->
+                    runCatching {
+                        DigitalProtection.checkPassword(activity, repo, doc.id, candidate).use { true }
+                    }.getOrDefault(false)
+                },
+                cooldown = cooldownFor(doc.id),
+                vaultAvailable = VaultPasswordsFlow.has(activity, doc.id),
+                onUnlocked = { password -> runDigitalUnlock(doc, password) },
+                onRemoveProtection = { password -> runDigitalUnlock(doc, password) },
+                onUseVault = { useVaultPasswordForDigital(doc) { pw -> runDigitalUnlock(doc, pw) } }
+            )
+            return
+        }
         val holder = GrantHolder()
         UnlockSheet.show(
             activity = activity,
@@ -95,6 +115,48 @@ class LockFlow(
             onRemoveProtection = { if (!holder.consume(doc.id) { runUnlockScan(doc, it) }) lostGrant() },
             onUseVault = { useVaultPassword(doc) { grant -> runUnlockScan(doc, grant) } }
         )
+    }
+
+    /** W7b-7: removes protection from a digital canonical after the verified password check. */
+    private fun runDigitalUnlock(doc: ScanDocument, password: String) {
+        activity.lifecycleScope.launch {
+            val progress = host.showProgress()
+            try {
+                withContext(Dispatchers.IO) {
+                    val grant = DigitalProtection.checkPassword(activity, repo, doc.id, password)
+                    try {
+                        DigitalProtection.unlock(activity, repo, grant)
+                    } finally {
+                        grant.close()
+                    }
+                }
+                VaultPasswordsFlow.forget(activity, doc.id)
+                progress.dismiss()
+                Toast.makeText(activity, R.string.unlock_pdf_done, Toast.LENGTH_LONG).show()
+                host.refreshList()
+            } catch (e: PdfProtection.WrongPassword) {
+                progress.dismiss()
+                Toast.makeText(activity, R.string.unlock_pdf_wrong, Toast.LENGTH_LONG).show()
+            } catch (e: Exception) {
+                progress.dismiss()
+                Toast.makeText(
+                    activity,
+                    activity.getString(R.string.lock_op_failed),
+                    Toast.LENGTH_LONG
+                ).show()
+            }
+        }
+    }
+
+    /** The Vault copy of a digital PDF's password, checked before any unlock effect. */
+    private fun useVaultPasswordForDigital(doc: ScanDocument, open: (String) -> Unit) {
+        VaultPasswordsFlow.readForUnlock(activity, doc.id) { password ->
+            if (password == null) {
+                Toast.makeText(activity, R.string.vault_password_missing, Toast.LENGTH_LONG).show()
+                return@readForUnlock
+            }
+            open(password)
+        }
     }
 
     private fun runUnlockScan(doc: ScanDocument, grant: ScanRepository.PdfPasswordGrant) {
@@ -127,6 +189,21 @@ class LockFlow(
 
     /** Mockup 05 with the "Change password" title: the current password is checked first. */
     private fun promptChangePassword(doc: ScanDocument) {
+        if (doc.contentKind == ContentKind.DIGITAL) {
+            promptCurrentPassword(
+                activity = activity,
+                docName = doc.name,
+                cooldown = cooldownFor(doc.id),
+                verify = { current ->
+                    runCatching {
+                        DigitalProtection.checkPassword(activity, repo, doc.id, current).use { true }
+                    }.getOrDefault(false)
+                }
+            ) { current ->
+                promptNewPasswordForScan(doc, current = current)
+            }
+            return
+        }
         val holder = GrantHolder()
         promptCurrentPassword(
             activity = activity,
@@ -227,8 +304,13 @@ class LockFlow(
      * for the first time. The sheet only calls back with a password that is long enough and typed
      * twice the same, so no validation happens here.
      */
-    private fun promptNewPasswordForScan(doc: ScanDocument, granted: ScanRepository.PdfPasswordGrant? = null) {
-        val changing = granted != null
+    private fun promptNewPasswordForScan(
+        doc: ScanDocument,
+        granted: ScanRepository.PdfPasswordGrant? = null,
+        current: String? = null
+    ) {
+        val digital = doc.contentKind == ContentKind.DIGITAL
+        val changing = granted != null || (digital && current != null)
         ProtectSheet.show(
             activity = activity,
             doc = ProtectSheet.Doc(
@@ -246,8 +328,19 @@ class LockFlow(
                 val progress = host.showProgress()
                 try {
                     val updated = withContext(Dispatchers.IO) {
-                        if (changing) repo.changePdfPassword(doc.id, granted!!, password)
-                        else repo.protectPdf(doc.id, password)
+                        when {
+                            digital && changing -> {
+                                val grant = DigitalProtection.checkPassword(activity, repo, doc.id, current!!)
+                                try {
+                                    DigitalProtection.changePassword(activity, repo, grant, password)
+                                } finally {
+                                    grant.close()
+                                }
+                            }
+                            digital -> DigitalProtection.protect(activity, repo, doc.id, password)
+                            changing -> repo.changePdfPassword(doc.id, granted!!, password)
+                            else -> repo.protectPdf(doc.id, password)
+                        }
                     }
                     progress.dismiss()
                     Toast.makeText(activity, R.string.protect_done, Toast.LENGTH_LONG).show()
@@ -512,6 +605,23 @@ class LockFlow(
 
     /** Mockup 09 for a file in storage: a right password exports a clean copy next to it. */
     private fun promptDeviceUnlock(doc: ScanDocument, uri: Uri) {
+        if (doc.contentKind == ContentKind.DIGITAL) {
+            UnlockSheet.show(
+                activity = activity,
+                documentName = doc.name,
+                verify = { candidate ->
+                    runCatching {
+                        DigitalProtection.checkPassword(activity, repo, doc.id, candidate).use { true }
+                    }.getOrDefault(false)
+                },
+                cooldown = cooldownFor(doc.id),
+                vaultAvailable = VaultPasswordsFlow.has(activity, doc.id),
+                onUnlocked = { password -> runDigitalUnlockDevicePdf(doc, uri, password) },
+                onRemoveProtection = { password -> runDigitalUnlockDevicePdf(doc, uri, password) },
+                onUseVault = { useVaultPasswordForDigital(doc) { pw -> runDigitalUnlockDevicePdf(doc, uri, pw) } }
+            )
+            return
+        }
         val holder = GrantHolder()
         UnlockSheet.show(
             activity = activity,
@@ -525,6 +635,49 @@ class LockFlow(
             onRemoveProtection = { if (!holder.consume(doc.id) { runUnlockDevicePdf(doc, uri, it) }) lostGrant() },
             onUseVault = { useVaultPassword(doc) { grant -> runUnlockDevicePdf(doc, uri, grant) } }
         )
+    }
+
+    /** W7b-7: a verified plaintext copy of a digital canonical for the unlocked-copy screen. */
+    private fun runDigitalUnlockDevicePdf(doc: ScanDocument, uri: Uri, password: String) {
+        val progress = host.showProgress()
+        activity.lifecycleScope.launch {
+            try {
+                val before = withContext(Dispatchers.IO) {
+                    activity.contentResolver.openFileDescriptor(uri, "r")
+                        ?.use { it.statSize }?.takeIf { it > 0 } ?: 0L
+                }
+                val clean = withContext(Dispatchers.IO) {
+                    DigitalProtection.previewCopy(activity, repo, doc.id, password)
+                }
+                progress.dismiss()
+                activity.startActivity(
+                    ExportResultActivity.intent(
+                        activity,
+                        outputPath = clean.path,
+                        previewPath = null,
+                        mime = "application/pdf",
+                        displayName = DownloadSaver.pdfNameFor("${doc.name} (unlocked)"),
+                        beforeBytes = before,
+                        afterBytes = clean.length(),
+                        width = 0,
+                        height = 0,
+                        title = activity.getString(R.string.unlock_pdf_title),
+                        warning = activity.getString(R.string.unlock_device_note),
+                        docId = doc.id
+                    )
+                )
+            } catch (e: PdfProtection.WrongPassword) {
+                progress.dismiss()
+                Toast.makeText(activity, R.string.unlock_pdf_wrong, Toast.LENGTH_LONG).show()
+            } catch (e: Exception) {
+                progress.dismiss()
+                Toast.makeText(
+                    activity,
+                    activity.getString(R.string.lock_op_failed),
+                    Toast.LENGTH_LONG
+                ).show()
+            }
+        }
     }
 
     /** Exports a clean (password-free) copy of the locked scan's pages. */

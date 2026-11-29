@@ -34,6 +34,8 @@ internal class DigitalStorage(private val context: Context) {
         const val PDF = com.scanwhirl.app.util.PdfProtection.PDF_FILE
         const val META = "meta.txt"
         const val PAGES = "pages.v1"
+        /** W7b-7: the same lock record a raster document uses; it lives beside the encrypted canonical. */
+        const val LOCK = com.scanwhirl.app.util.PdfProtection.LOCK_FILE
         const val PURGE_INTENT = ".purge-intent"
         const val MAX_PDF_BYTES = 64L * 1024 * 1024
         const val MAX_META_BYTES = 64L * 1024
@@ -45,6 +47,8 @@ internal class DigitalStorage(private val context: Context) {
         private val fields = setOf("content_kind", "pdf_sha256", "pdf_bytes", "pdf_pages",
             "pdf_generation", "min_reader", "page_manifest_sha256")
         val members = listOf(PDF, META, PAGES)
+        /** Members a digital authority may carry in addition to [members]. Never mandatory. */
+        val optionalMembers = listOf(LOCK)
         fun safeId(id: String) = idPattern.matches(id)
         fun token(value: String) = uuidPattern.matches(value)
         fun isDirectChild(parent: File, child: File): Boolean =
@@ -188,8 +192,9 @@ internal class DigitalStorage(private val context: Context) {
             val names = dir.listFiles() ?: throw IOException("Cannot list digital document")
             // No locked/Vault or other authoritative members until W7b-7. Markers
             // belong to storage moves, never to a PDF object or legacy raster builder.
+            // W7b-7 adds exactly one optional member: the lock record beside an encrypted canonical.
             require(names.all { owned(it) && it.isFile && it.name in
-                (members + listOf(".ready", ".intent", "meta.txt.tmp", ".ready.tmp", "trashed.txt", "trashed.txt.tmp", ".import-discard", ".import-discard.tmp", PURGE_INTENT, "$PURGE_INTENT.tmp")) })
+                (members + optionalMembers + listOf(".ready", ".intent", "meta.txt.tmp", "pages.v1.tmp", "locked.meta.tmp", ".ready.tmp", "trashed.txt", "trashed.txt.tmp", ".import-discard", ".import-discard.tmp", PURGE_INTENT, "$PURGE_INTENT.tmp")) })
             val meta = File(dir, META)
             val lines = boundedLines(meta, MAX_META_BYTES)
             require(lines.size >= 10 && lines[0].isNotBlank())
@@ -233,6 +238,7 @@ internal class DigitalStorage(private val context: Context) {
             ScanDocument(dir.name, lines[0], created, pages.size, pdf, emptyList(),
                 category = lines[2], folder = organised.folder, tags = organised.tags,
                 revision = revision, cachedSize = bytes, cachedModified = revision,
+                isLocked = File(dir, LOCK).isFile,
                 contentKind = ContentKind.DIGITAL, pageRefs = pages, contentGeneration = generation,
                 contentSha256 = hash, storageBytes = bytes + meta.length() + manifest.length())
         } catch (_: Exception) { null }
@@ -291,7 +297,7 @@ internal class DigitalStorage(private val context: Context) {
         val lines = try { boundedLines(marker, 512) } catch (_: Exception) { return null }
         if (lines.size != 4 || lines[0] != "scanwhirl-digital-purge-v1" ||
             lines[1] != hidden.name || !token(lines[2]) || !shaPattern.matches(lines[3])) return null
-        val allowed = members + listOf(".ready", ".intent", "meta.txt.tmp", ".ready.tmp",
+        val allowed = members + optionalMembers + listOf(".ready", ".intent", "meta.txt.tmp", "pages.v1.tmp", "locked.meta.tmp", ".ready.tmp",
             "trashed.txt", "trashed.txt.tmp", ".import-discard", ".import-discard.tmp", PURGE_INTENT, "$PURGE_INTENT.tmp")
         if (!files.all { owned(it) && it.isFile && it.name in allowed }) return null
         return try { PurgeProof(lines, files.associate { it.name to stamp(it) }) } catch (_: Exception) { null }

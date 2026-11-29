@@ -3627,7 +3627,13 @@ class ScanRepository(private val context: Context) {
 
     fun protectionState(id: String): PdfProtection.State =
         if (digitalStorage.hasLive(id)) {
-            if (getDocument(id) != null) PdfProtection.State.NONE else PdfProtection.State.UNREADABLE
+            val dir = resolveDocDir(id)
+            when {
+                dir == null || getDocument(id) == null -> PdfProtection.State.UNREADABLE
+                // W7b-7: a digital canonical is protected by the same lock record; read it from
+                // the digital folder instead of assuming "not protected".
+                else -> com.scanwhirl.app.util.DigitalProtection.state(context, this, id)
+            }
         } else PdfProtection.state(File(docsDir, id))
 
     /**
@@ -3849,6 +3855,11 @@ class ScanRepository(private val context: Context) {
         var rolledForward = 0
         var swept = 0
         recoveryStep("digital-storage") { rolledForward += digitalTransaction.recover() }
+        // W7b-7: finish or roll back a digital protect/unlock/password swap that died mid-way.
+        // Never scans a PDF; it only re-seals the manifest the verified bytes already match.
+        recoveryStep("digital-protection") {
+            rolledForward += com.scanwhirl.app.util.DigitalProtection.recover(context, this)
+        }
         // Do NOT reset recoveryIncomplete here: it accumulates across the whole startup pass.
 
         val stagingRoot = OpStaging.root(filesDir)

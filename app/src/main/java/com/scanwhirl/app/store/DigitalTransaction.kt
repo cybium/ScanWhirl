@@ -46,6 +46,13 @@ internal class DigitalTransaction(private val repo: ScanRepository) {
                 else Durable.copyFile(File(input, member), File(stage, member))
                 OpFaults.at("digital:restore_member:$member")
             }
+            // W7b-7: the lock record travels with its encrypted canonical, or a restored
+            // protected document would look unprotected.
+            val sourceLock = File(input, DigitalStorage.LOCK)
+            if (sourceLock.isFile) {
+                Durable.copyFile(sourceLock, File(stage, DigitalStorage.LOCK))
+                OpFaults.at("digital:restore_member:${DigitalStorage.LOCK}")
+            }
             val meta = File(stage, DigitalStorage.META)
             val lines = DigitalStorage.boundedLines(meta, DigitalStorage.MAX_META_BYTES)
             // Export ownership is phone-local, not portable authority.
@@ -84,7 +91,8 @@ internal class DigitalTransaction(private val repo: ScanRepository) {
                     return@withImportDiscardLock publishSealed(stage, prepared ?: throw IOException("Digital seal invalid"))
                 }
                 // Retry only our exact source. Do not follow links or delete unknown members.
-                val allowed = DigitalStorage.members + listOf(INTENT, "meta.txt.tmp", ".ready.tmp")
+                val allowed = DigitalStorage.members + DigitalStorage.optionalMembers +
+                    listOf(INTENT, "meta.txt.tmp", ".ready.tmp")
                 if (stage.listFiles()?.all { DigitalStorage.owned(it) && it.isFile && it.name in allowed } != true)
                     throw IOException("Unexpected digital staging member")
                 for (file in stage.listFiles().orEmpty()) {
@@ -191,7 +199,7 @@ internal class DigitalTransaction(private val repo: ScanRepository) {
         if (!DigitalStorage.owned(stage) || !DigitalStorage.safeId(stage.name) ||
             stage.lastModified() <= 0 || now - stage.lastModified() < ORPHAN_AGE_MS) return false
         val files = stage.listFiles() ?: return false
-        val allowed = DigitalStorage.members + listOf(INTENT, "meta.txt.tmp")
+        val allowed = DigitalStorage.members + DigitalStorage.optionalMembers + listOf(INTENT, "meta.txt.tmp")
         if (!files.all { DigitalStorage.owned(it) && it.isFile && it.name in allowed &&
                 it.lastModified() > 0 && now - it.lastModified() >= ORPHAN_AGE_MS }) return false
         if (files.isEmpty()) return repo.withImportDiscardLock {

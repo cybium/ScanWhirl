@@ -15,6 +15,7 @@ import com.scanwhirl.app.store.vault.VaultKeyWrap
 import com.scanwhirl.app.store.vault.VaultSession
 import com.scanwhirl.app.store.vault.VaultStore
 import com.scanwhirl.app.util.Durable
+import com.scanwhirl.app.util.PdfProtection
 import org.json.JSONObject
 import java.io.BufferedInputStream
 import java.io.BufferedOutputStream
@@ -201,6 +202,10 @@ class FullBackup(
                         writeEntry(out, "$prefix/${DigitalStorage.META}", entry.meta)
                         writeFileEntry(out, "$prefix/${DigitalStorage.PDF}", File(entry.dir, DigitalStorage.PDF), entry.identity.hash)
                         writeFileEntry(out, "$prefix/${DigitalStorage.PAGES}", File(entry.dir, DigitalStorage.PAGES), entry.identity.manifestHash)
+                        // W7b-7: the lock record is streamed with its encrypted canonical.
+                        entry.lock?.let { bytes ->
+                            writeEntry(out, "$prefix/${DigitalStorage.LOCK}", bytes)
+                        }
                     }
                     copyTree(out, sigDir, "signatures")
                     copyTree(out, stampDir, "stamps")
@@ -265,7 +270,12 @@ class FullBackup(
         }
     }
 
-    private data class DigitalBackupEntry(val dir: File, val identity: DigitalStorage.Identity, val meta: ByteArray)
+    private data class DigitalBackupEntry(
+        val dir: File,
+        val identity: DigitalStorage.Identity,
+        val meta: ByteArray,
+        val lock: ByteArray?
+    )
 
     private fun snapshotDigital(): List<DigitalBackupEntry> {
         val root = digital.existingRoot(DigitalStorage.LIVE)
@@ -276,18 +286,37 @@ class FullBackup(
             val identity = DigitalStorage.identity(dir)
             if (!DigitalStorage.safeId(dir.name) || doc == null || identity == null ||
                 File(docsDir, dir.name).exists()) throw IOException("Digital document unavailable for backup")
+            // W7b-7: a lock record and an encrypted canonical travel as one unit; a mismatch is
+            // a damaged authority and is never backed up as if it were sound.
+            val lockFile = File(dir, DigitalStorage.LOCK)
+            val lock = lockFile.takeIf { it.isFile }?.let {
+                if (!DigitalStorage.owned(it) || it.length() !in 1..4096L) {
+                    throw IOException("Digital lock record unavailable for backup")
+                }
+                it.readBytes()
+            }
+            if (lock != null) {
+                val record = com.scanwhirl.app.util.DigitalProtection.readLock(lockFile)
+                if (record == null || record.id != dir.name || record.pdfSha256 != identity.hash ||
+                    com.scanwhirl.app.util.PdfProtection.isEncrypted(File(dir, DigitalStorage.PDF)) != true
+                ) {
+                    throw IOException("Digital lock record does not match its PDF")
+                }
+            }
             val meta = File(dir, DigitalStorage.META)
             val bytes = DigitalStorage.boundedLines(meta, DigitalStorage.MAX_META_BYTES)
                 .joinToString("\n", postfix = "\n").toByteArray(Charsets.UTF_8)
             if (DigitalStorage.identity(dir) != identity) throw IOException("Digital document changed during backup snapshot")
-            DigitalBackupEntry(dir, identity, bytes)
+            DigitalBackupEntry(dir, identity, bytes, lock)
         }
     }
 
     private fun checkDigitalSnapshot(snapshot: List<DigitalBackupEntry>) {
         val current = snapshotDigital()
         if (current.size != snapshot.size || current.zip(snapshot).any { (a, b) ->
-                a.dir != b.dir || a.identity != b.identity || !a.meta.contentEquals(b.meta)
+                a.dir != b.dir || a.identity != b.identity || !a.meta.contentEquals(b.meta) ||
+                    (a.lock == null) != (b.lock == null) ||
+                    (a.lock != null && !a.lock.contentEquals(b.lock))
             }) throw IOException("Digital library changed during backup")
     }
 
@@ -653,7 +682,7 @@ class FullBackup(
                         }
                         if (segments.first() == DigitalStorage.LIVE &&
                             (segments.size != 3 || !DigitalStorage.safeId(segments[1]) ||
-                                segments[2] !in DigitalStorage.members))
+                                segments[2] !in DigitalStorage.members + DigitalStorage.optionalMembers))
                             throw VaultAuthException("Invalid digital backup member")
                         // SECURITY_JUDGE 1.3.0 finding 4: format-specific caps for text
                         // that consumers read into memory. Skip oversized entries rather
@@ -679,9 +708,11 @@ class FullBackup(
                                 path.endsWith("/meta.txt") -> MAX_META_BYTES
                                 segments.first() == DigitalStorage.LIVE -> when {
                                     segments.size != 3 || !DigitalStorage.safeId(segments[1]) ||
-                                        segments[2] !in DigitalStorage.members -> throw VaultAuthException("Invalid digital backup member")
+                                        segments[2] !in DigitalStorage.members + DigitalStorage.optionalMembers ->
+                                        throw VaultAuthException("Invalid digital backup member")
                                     segments[2] == DigitalStorage.PAGES -> DigitalStorage.MAX_MANIFEST_BYTES
                                     segments[2] == DigitalStorage.PDF -> DigitalStorage.MAX_PDF_BYTES
+                                    segments[2] == DigitalStorage.LOCK -> 4096L
                                     else -> DigitalStorage.MAX_META_BYTES
                                 }
                                 else -> MAX_ENTRY_BYTES
@@ -825,6 +856,21 @@ class FullBackup(
                 return@forEach
             }
             try {
+                // W7b-7: a digital lock record and its encrypted canonical are restored as one
+                // unit. A record beside a plaintext PDF (or a lock without a PDF) is a damaged
+                // backup, so nothing is published.
+                val lock = File(input, DigitalStorage.LOCK)
+                if (lock.isFile) {
+                    val pdf = File(input, DigitalStorage.PDF)
+                    val record = com.scanwhirl.app.util.DigitalProtection.readLock(lock)
+                    if (!DigitalStorage.owned(lock) || lock.length() !in 1..4096L ||
+                        !pdf.isFile || PdfProtection.isEncrypted(pdf) != true ||
+                        record == null || record.id != input.name ||
+                        record.pdfSha256 != com.scanwhirl.app.util.Sha256.of(pdf)
+                    ) {
+                        throw IOException("Digital library lock does not match its PDF")
+                    }
+                }
                 repo.digitalTransaction.restore(input.canonicalFile)
                 c.documents++
             } catch (_: Exception) {

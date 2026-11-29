@@ -1754,6 +1754,10 @@ class VaultActivity : BaseActivity() {
     }
 
     private fun openEntry(entry: VaultStore.Entry) {
+        if (entry.digital && entry.locked) {
+            Toast.makeText(this, R.string.w7b7_vault_locked_pdf, Toast.LENGTH_LONG).show()
+            return
+        }
         lifecycleScope.launch {
             try {
                 val opened = withContext(ioWork) { store.openDocument(entry.id) }
@@ -1852,6 +1856,13 @@ class VaultActivity : BaseActivity() {
     }
 
     private fun moveBackToLibrary(entry: VaultStore.Entry) {
+        if (entry.digital) {
+            // W7b-7: a digital entry is read-only in the Vault for this slice. It is not
+            // rebuilt from page images, and a plaintext copy never appears without an explicit
+            // authenticated move-out transaction.
+            Toast.makeText(this, R.string.w7b7_vault_digital_readonly, Toast.LENGTH_LONG).show()
+            return
+        }
         lifecycleScope.launch {
             // Declared outside the try so every outcome can be reported exactly as it happened.
             var opened: VaultStore.Opened? = null

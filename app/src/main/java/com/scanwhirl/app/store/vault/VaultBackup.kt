@@ -23,16 +23,22 @@ import java.io.IOException
  *   "SWVAULT1" | int version | int recoveryLen | recovery blob
  *   | int entryCount | { UTF id | int fileCount | { UTF name | long len | bytes } }
  *   | int extraCount | { UTF name | long len | bytes }          (version 2 and later)
+ *   | int digitalCount | { UTF id }                             (version 3 and later)
  *
- * Version 1 files (written before remembered passwords existed) still restore.
+ * Version 1 files (written before remembered passwords existed) still restore. Version 3 is
+ * written only when a digital entry is present; an older reader rejects an unknown version
+ * before it touches any file, so a downgrade can never adopt or destroy a digital entry.
  */
 object VaultBackup {
 
     const val EXTENSION = "swvault"
     const val MIME = "application/octet-stream"
 
+    /** The container version that carries the digital entry list. */
+    const val VERSION_WITH_DIGITAL = 3
+
     private val MAGIC = "SWVAULT1".toByteArray(Charsets.UTF_8)
-    private const val VERSION = 2
+    private const val VERSION = VERSION_WITH_DIGITAL
     private const val MIN_VERSION = 1
     private const val MAX_ENTRIES = 10_000
     private const val MAX_FILES = VaultStore.MAX_ENTRY_RECORDS + 1
@@ -44,29 +50,36 @@ object VaultBackup {
         val recoveryBlob: ByteArray,
         val entryIds: List<String>,
         /** Unencrypted-by-the-container files such as `passwords.bin`, extracted into the staging root. */
-        val extras: List<File> = emptyList()
+        val extras: List<File> = emptyList(),
+        /** Container version 1, 2 or 3. */
+        val version: Int = 2,
+        /** Entry ids declared digital by version 3. */
+        val digitalIds: List<String> = emptyList()
     )
 
     /**
      * Writes [entryDirs] (each `vault2/<id>` directory) and [extraFiles] (already encrypted with
-     * the vault key) into [dest], atomically.
+     * the vault key) into [dest], atomically. [digitalIds] must name the entries whose manifest is
+     * the digital version; only then is the version 3 header written.
      */
     fun write(
         dest: File,
         recoveryBlob: ByteArray,
         entryDirs: List<File>,
-        extraFiles: List<File> = emptyList()
+        extraFiles: List<File> = emptyList(),
+        digitalIds: List<String> = emptyList()
     ) {
         if (recoveryBlob.isEmpty() || recoveryBlob.size > MAX_RECOVERY_BLOB) {
             throw IOException("The Vault key file is not usable for a backup")
         }
+        val version = if (digitalIds.isEmpty()) 2 else VERSION_WITH_DIGITAL
         val part = File(dest.parentFile, "${dest.name}.part")
         try {
             dest.parentFile?.mkdirs()
             FileOutputStream(part).use { fos ->
                 val out = DataOutputStream(BufferedOutputStream(fos))
                 out.write(MAGIC)
-                out.writeInt(VERSION)
+                out.writeInt(version)
                 out.writeInt(recoveryBlob.size)
                 out.write(recoveryBlob)
 
@@ -90,6 +103,10 @@ object VaultBackup {
                 extras.forEach { file ->
                     out.writeUTF(file.name)
                     writeFilePayload(out, file)
+                }
+                if (version == VERSION_WITH_DIGITAL) {
+                    out.writeInt(digitalIds.size)
+                    digitalIds.forEach { out.writeUTF(it) }
                 }
                 out.flush()
                 Durable.syncStream(fos, part)
@@ -180,9 +197,22 @@ object VaultBackup {
                     extras += dest
                 }
             }
+            val digitalIds = ArrayList<String>()
+            if (version >= VERSION_WITH_DIGITAL) {
+                val count = input.readInt()
+                if (count !in 0..MAX_ENTRIES) throw VaultAuthException("Damaged Vault backup")
+                val seen = HashSet<String>()
+                repeat(count) {
+                    val id = input.readUTF()
+                    if (!VaultStore.isSafeEntryId(id) || !seen.add(id) || id !in ids) {
+                        throw VaultAuthException("Damaged Vault backup")
+                    }
+                    digitalIds += id
+                }
+            }
             // Version 1 deliberately stops after the entries and has no extras to publish.
             if (version >= 2 && input.read() != -1) throw VaultAuthException("Damaged Vault backup")
-            return Contents(recoveryBlob, ids, extras)
+            return Contents(recoveryBlob, ids, extras, version, digitalIds)
         }
     }
 

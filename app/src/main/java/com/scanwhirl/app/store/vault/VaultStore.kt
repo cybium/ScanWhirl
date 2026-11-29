@@ -2,8 +2,12 @@ package com.scanwhirl.app.store.vault
 
 import android.content.Context
 import android.util.Base64
+import com.scanwhirl.app.model.ContentKind
+import com.scanwhirl.app.model.PageRef
+import com.scanwhirl.app.store.DigitalStorage
 import com.scanwhirl.app.store.OpFaults
 import com.scanwhirl.app.store.ScanRepository
+import com.scanwhirl.app.util.DigitalProtection
 import com.scanwhirl.app.util.Durable
 import com.scanwhirl.app.util.PageOrder
 import com.scanwhirl.app.util.PdfProtection
@@ -63,6 +67,10 @@ class VaultStore(
         private const val RESTORE_PREFIX = ".restore-"
         private const val ADDING_PREFIX = ".adding-"
         private const val MANIFEST_VERSION = "v1"
+        /** Digital entries carry page/canonical identity; older readers reject this version. */
+        private const val MANIFEST_VERSION_DIGITAL = "v2"
+        private const val KIND_RASTER = "raster-v1"
+        private const val KIND_DIGITAL = "digital-v1"
         // VaultBackup allows 10,000 files per entry, one of which is the manifest.
         internal const val MAX_ENTRY_RECORDS = 9_999
         internal const val MAX_MANIFEST_BYTES = 8L * 1024 * 1024
@@ -133,7 +141,11 @@ class VaultStore(
         val addedAt: Long,
         val pageCount: Int,
         val fileCount: Int,
-        val sizeBytes: Long
+        val sizeBytes: Long,
+        /** W7b-7: a digital authority, read-only in the Vault. */
+        val digital: Boolean = false,
+        /** The canonical PDF still carries its own password. */
+        val locked: Boolean = false
     )
 
     /** A decrypted document in `cacheDir/vault_open/<id>`, deleted by [lock]. */
@@ -142,7 +154,9 @@ class VaultStore(
         val name: String,
         val dir: File,
         val pageFiles: List<File>,
-        val pdfFile: File
+        val pdfFile: File,
+        val digital: Boolean = false,
+        val locked: Boolean = false
     )
 
     data class UnlockResult(val ok: Boolean, val pauseMillis: Long = 0, val triesLeft: Int = 0)
@@ -157,8 +171,15 @@ class VaultStore(
         val pageCount: Int,
         /** Declared PDF member; legacy page-only documents have no PDF. */
         val pdf: String?,
-        val files: List<FileRecord>
+        val files: List<FileRecord>,
+        val kind: String = KIND_RASTER,
+        val locked: Boolean = false,
+        /** W7b-7 digital identity: canonical bytes and the verified page manifest. */
+        val pdfSha256: String? = null,
+        val pageManifestSha256: String? = null
     ) {
+        val digital: Boolean get() = kind == KIND_DIGITAL
+
         fun toEntry() = Entry(
             id = id,
             name = name,
@@ -166,7 +187,9 @@ class VaultStore(
             addedAt = addedAt,
             pageCount = pageCount,
             fileCount = files.size,
-            sizeBytes = files.sumOf { it.size }
+            sizeBytes = files.sumOf { it.size },
+            digital = digital,
+            locked = locked
         )
     }
 
@@ -471,13 +494,29 @@ class VaultStore(
      * Encrypts every file of the library document [docId], verifies the encrypted copy,
      * publishes it, then moves the plain original to a PRIVATE purge area (never the
      * ordinary Trash) and purges it with a checked result.
+     *
+     * W7b-7: the document may be a digital authority. Every authoritative member
+     * (`scan.pdf`, `meta.txt`, `pages.v1` and an optional lock record) is encrypted under
+     * the Vault key; the plaintext digital folder moves to the same private purge area and
+     * is never put in a listable Trash. A protected canonical keeps its password.
      */
     fun addDocumentWithResult(docId: String): AddResult = synchronized(LOCK) {
         val key = requireKey()
         requireCompleted()
         val doc = repo.getDocument(docId) ?: throw IOException("This document no longer exists")
-        val src = File(repo.docsDir, docId)
+        val src = repo.resolveDocDir(docId) ?: throw IOException("This document no longer exists")
         if (!src.isDirectory) throw IOException("This document no longer exists")
+        val digital = doc.contentKind == ContentKind.DIGITAL
+        if (digital && !DigitalProtection.writesEnabled(context, DigitalProtection.FLAG_VAULT)) {
+            throw IOException("The digital Vault is not enabled")
+        }
+        if (digital) {
+            // A damaged or unknown-password digital authority is never adopted.
+            when (DigitalProtection.state(context, repo, docId)) {
+                PdfProtection.State.NONE, PdfProtection.State.LOCKED -> Unit
+                else -> throw IOException("This PDF's protection cannot be verified")
+            }
+        }
         val target = File(vaultDir, docId)
         if (target.exists()) throw IllegalStateException("This document is already in the Vault")
         if (!vaultDir.mkdirs() && !vaultDir.isDirectory) throw IOException("Could not open the Vault folder")
@@ -492,6 +531,9 @@ class VaultStore(
                 .filter { it.isFile }
                 .sortedBy { it.relativeTo(src).invariantSeparatorsPath }
                 .mapIndexed { index, file ->
+                    if (digital && file.name !in DigitalStorage.members + DigitalStorage.optionalMembers) {
+                        throw IOException("Unexpected digital member in the Vault source")
+                    }
                     val stored = "f%04d.enc".format(index)
                     val digest = Sha256.of(file)
                     VaultCrypto.encryptFile(file, File(staging, stored), key)
@@ -505,15 +547,19 @@ class VaultStore(
                 }
                 .toList()
             if (files.isEmpty()) throw IOException("This document has no files")
-
+            val pdfRelative = doc.pdfFile.takeIf { it.isFile }?.relativeTo(src)?.invariantSeparatorsPath
             val manifest = Manifest(
                 id = docId,
                 name = doc.name,
                 createdAt = doc.createdAt,
                 addedAt = System.currentTimeMillis(),
                 pageCount = doc.pageCount,
-                pdf = doc.pdfFile.takeIf { it.isFile }?.relativeTo(src)?.invariantSeparatorsPath,
-                files = files
+                pdf = pdfRelative,
+                files = files,
+                kind = if (digital) KIND_DIGITAL else KIND_RASTER,
+                locked = digital && doc.isLocked,
+                pdfSha256 = if (digital) files.firstOrNull { it.rel == DigitalStorage.PDF }?.sha else null,
+                pageManifestSha256 = if (digital) files.firstOrNull { it.rel == DigitalStorage.PAGES }?.sha else null
             )
             validateManifest(manifest)
             writeManifest(staging, manifest, key)
@@ -542,13 +588,18 @@ class VaultStore(
             // never into the ordinary (listable, restorable) Trash. If the move
             // fails the original stays in the Library, the durable marker is kept
             // for recover(), and the honest result says cleanup is not finished.
-            if (!repo.moveOriginalToVaultPendingPurge(docId)) {
+            val moved = if (digital) moveDigitalToPrivatePurge(docId) else repo.moveOriginalToVaultPendingPurge(docId)
+            if (!moved) {
                 return@synchronized AddResult(manifest.toEntry(), false)
             }
             // Fault name kept so existing process-death recovery tests still
             // exercise the window between the move and the purge.
             OpFaults.at("vault:trashed")
-            val purgeComplete = repo.purgeVaultPendingOriginal(docId)
+            val purgeComplete = if (digital) {
+                repo.purgeVaultPendingOriginal(digitalPurgeName(docId))
+            } else {
+                repo.purgeVaultPendingOriginal(docId)
+            }
             if (purgeComplete) clearCompletedAdd(docId)
             AddResult(manifest.toEntry(), purgeComplete)
         } catch (e: Exception) {
@@ -560,6 +611,87 @@ class VaultStore(
             // finishes moving/purging the plaintext original; never drop the only
             // authority to clean it up.
             throw e
+        }
+    }
+
+    /**
+     * Direct import of a private staged PDF into the Vault. The digital authority is assembled
+     * in a private cache folder, verified, encrypted into the Vault and published; no library
+     * document is ever created and every plaintext staging file is deleted before returning.
+     * The caller owns [source] (an import's own private staging copy) and the feature gate.
+     */
+    fun importStagedDigital(
+        source: File,
+        name: String,
+        id: String,
+        verify: (File) -> List<PageRef>
+    ): Entry = synchronized(LOCK) {
+        val key = requireKey()
+        requireCompleted()
+        if (!DigitalProtection.writesEnabled(context, DigitalProtection.FLAG_VAULT)) {
+            throw IOException("The digital Vault is not enabled")
+        }
+        if (!isSafeEntryId(id) || name.isBlank() || name.length > 512 || '\n' in name || '\r' in name) {
+            throw IOException("Invalid Vault import")
+        }
+        if (!source.isFile || source.length() !in 1..DigitalStorage.MAX_PDF_BYTES) {
+            throw IOException("The staged PDF is unavailable")
+        }
+        if (File(vaultDir, id).exists()) throw IllegalStateException("This document is already in the Vault")
+        if (repo.digitalIdReserved(id, ignoreStage = true)) throw IllegalStateException("This name is not available")
+        if (!vaultDir.mkdirs() && !vaultDir.isDirectory) throw IOException("Could not open the Vault folder")
+
+        val work = containedFile(context.cacheDir, "vault_import/${UUID.randomUUID()}")
+        val docDir = File(work, "doc")
+        val stage = File(vaultDir, "$STAGING_PREFIX$id-${UUID.randomUUID().toString().take(8)}")
+        var published = false
+        try {
+            if (!docDir.mkdirs() || !stage.mkdirs()) throw IOException("Could not prepare the Vault import")
+            val doc = DigitalStorage.writeVerified(
+                docDir, source, name, UUID.randomUUID().toString(),
+                copyPdf = { src, dest ->
+                    val pdf = File(dest, DigitalStorage.PDF)
+                    if (pdf.exists()) throw IOException("Digital staging PDF already exists")
+                    Durable.copyFile(src, pdf)
+                },
+                verify = verify
+            )
+            OpFaults.at("vault:import:assembled")
+            val records = docDir.listFiles().orEmpty().sortedBy { it.name }.mapIndexed { index, file ->
+                val stored = "f%04d.enc".format(index)
+                val digest = Sha256.of(file)
+                VaultCrypto.encryptFile(file, File(stage, stored), key)
+                FileRecord(file.name, stored, file.length(), digest)
+            }
+            val manifest = Manifest(
+                id = id,
+                name = name,
+                createdAt = doc.createdAt,
+                addedAt = System.currentTimeMillis(),
+                pageCount = doc.pageCount,
+                pdf = DigitalStorage.PDF,
+                files = records,
+                kind = KIND_DIGITAL,
+                locked = false,
+                pdfSha256 = records.firstOrNull { it.rel == DigitalStorage.PDF }?.sha,
+                pageManifestSha256 = records.firstOrNull { it.rel == DigitalStorage.PAGES }?.sha
+            )
+            validateManifest(manifest)
+            writeManifest(stage, manifest, key)
+            OpFaults.at("vault:import:encrypted")
+            verifyEntry(stage, manifest, key)
+            OpFaults.at("vault:import:verified")
+            val target = containedFile(vaultDir, id)
+            if (target.exists()) throw IllegalStateException("This document is already in the Vault")
+            if (!stage.renameTo(target)) throw IOException("Could not add this document to the Vault")
+            published = true
+            Durable.syncDir(vaultDir)
+            OpFaults.at("vault:import:published")
+            manifest.toEntry()
+        } finally {
+            // The plaintext assembly is never authority: encrypted or gone.
+            work.deleteRecursively()
+            if (!published) stage.deleteRecursively()
         }
     }
 
@@ -590,6 +722,12 @@ class VaultStore(
                     throw VaultAuthException("The Vault copy does not match the original")
                 }
             }
+            if (manifest.digital) {
+                // W7b-7: a digital authority must still be internally consistent after the
+                // Vault layer is removed: meta/pages bind the canonical digest, the declared
+                // lock state matches the PDF's own encryption, and the lock record names both.
+                verifyDigitalPlain(target, manifest)
+            }
         } catch (t: Throwable) {
             target.deleteRecursively()
             throw t
@@ -599,7 +737,8 @@ class VaultStore(
             .filter { it.rel.startsWith("page_") && it.rel.substringAfterLast('.').lowercase() in setOf("jpg", "jpeg", "png") }
             .map { containedFile(target, it.rel) }
             .sortedWith(PageOrder.comparator)
-        Opened(id = id, name = manifest.name, dir = target, pageFiles = pageFiles, pdfFile = pdf)
+        Opened(id = id, name = manifest.name, dir = target, pageFiles = pageFiles, pdfFile = pdf,
+            digital = manifest.digital, locked = manifest.locked)
     }
 
     /**
@@ -614,6 +753,8 @@ class VaultStore(
         requireCompleted()
         entryDir(id).deleteRecursively()
         File(openDir, id).deleteRecursively()
+        // A digital add keeps its plaintext original in the private purge area.
+        repo.purgeVaultPendingOriginal(digitalPurgeName(id))
         val purged = repo.purgeVaultPendingOriginal(id)
         if (purged) File(vaultDir, "$ADDING_PREFIX$id").delete()
     }
@@ -671,10 +812,17 @@ class VaultStore(
     fun exportBackup(dest: File): File = synchronized(LOCK) {
         if (!isSetUp()) throw IllegalStateException("Set up the Vault first")
         requireCompleted()
+        val key = requireKey()
         val recovery = VaultControlBlobs.read(File(vaultDir, RECOVERY_FILE), VaultControlBlobs.MAX_WRAP_BYTES)
         // Remembered PDF passwords travel with the backup (still encrypted under the vault key).
         val extras = listOf(File(vaultDir, VaultPasswords.FILE_NAME)).filter { it.isFile }
-        VaultBackup.write(dest, recovery, entryDirs(), extras)
+        val dirs = entryDirs()
+        // A digital entry can only be labelled with the key; without it the archive would
+        // claim to be a plain raster Vault that an older reader could try to open.
+        val digitalIds = dirs.mapNotNull { dir ->
+            readManifest(dir, key).takeIf { it.digital }?.id
+        }
+        VaultBackup.write(dest, recovery, dirs, extras, digitalIds)
         dest
     }
 
@@ -700,6 +848,16 @@ class VaultStore(
                 val manifest = readManifest(dir, key)
                 verifyEntry(dir, manifest, key, adopting = true)
                 manifest
+            }
+            // W7b-7: a digital entry needs the v3 container that names it. A v1/v2 archive
+            // cannot have carried one, so refusing here is the downgrade proof: an old
+            // archive never adopts a new authority, and nothing is published.
+            val digitalIds = verified.filter { it.digital }.map { it.id }.toSet()
+            if (contents.version < VaultBackup.VERSION_WITH_DIGITAL && digitalIds.isNotEmpty()) {
+                throw VaultAuthException("This backup is too old for a digital Vault entry")
+            }
+            if (digitalIds != contents.digitalIds.toSet()) {
+                throw VaultAuthException("Damaged Vault backup")
             }
             // The remembered passwords are encrypted with the same key: prove they open before
             // publishing them, so a damaged blob fails the restore instead of the first unlock.
@@ -794,7 +952,12 @@ class VaultStore(
             try {
                 // SEC1 1.3.0: an original still in the Library goes straight to the
                 // private purge area, never into the ordinary Trash.
-                if (File(repo.docsDir, id).exists()) repo.moveOriginalToVaultPendingPurge(id)
+                val live = repo.resolveDocDir(id)
+                if (live != null) {
+                    val digitalRoot = DigitalStorage.existingRoot(DigitalStorage.LIVE)
+                    if (live.parentFile?.canonicalFile == digitalRoot) moveDigitalToPrivatePurge(id)
+                    else repo.moveOriginalToVaultPendingPurge(id)
+                }
                 // Legacy copies that an older build left in ordinary Trash must not
                 // stay restorable; deleting one with a checked result is safe here.
                 repo.listTrash().filter { it.originalId == id }.forEach { item ->
@@ -802,7 +965,8 @@ class VaultStore(
                 }
                 // Only a completed purge clears the durable marker; a partial delete
                 // leaves it for the next open to retry.
-                if (repo.purgeVaultPendingOriginal(id)) clearCompletedAdd(id)
+                val digitalGone = repo.purgeVaultPendingOriginal(digitalPurgeName(id))
+                if (digitalGone && repo.purgeVaultPendingOriginal(id)) clearCompletedAdd(id)
             } catch (_: Exception) {
                 // Keep the local marker so an interrupted purge can be retried.
             }
@@ -859,10 +1023,28 @@ class VaultStore(
     }.getOrDefault(false)
 
     private fun clearCompletedAdd(id: String) {
-        if (!File(repo.docsDir, id).exists() && repo.listTrash().none { it.originalId == id }) {
+        if (repo.resolveDocDir(id) == null && repo.listTrash().none { it.originalId == id }) {
             File(vaultDir, "$ADDING_PREFIX$id").delete()
             Durable.syncDir(vaultDir)
         }
+    }
+
+    /** W7b-7: a digital add's plaintext original, kept out of the ordinary Trash. */
+    private fun digitalPurgeName(id: String): String = ".digital-$id"
+
+    /**
+     * Moves a live digital folder into the private Vault purge area by rename (same volume),
+     * with both parents fsynced. Never creates a Trash entry and never copies plaintext.
+     */
+    private fun moveDigitalToPrivatePurge(id: String): Boolean {
+        val src = repo.resolveDocDir(id) ?: return true
+        val dest = File(repo.vaultPendingPurgeDir, digitalPurgeName(id))
+        if (dest.exists()) return false
+        if (!src.renameTo(dest)) return false
+        src.parentFile?.let { Durable.syncDir(it) }
+        dest.parentFile?.let { Durable.syncDir(it) }
+        OpFaults.at("vault:digital_moved")
+        return true
     }
 
     /** Removes every Vault file and key (used by "remove all" and by restore tests). */
@@ -1048,6 +1230,83 @@ class VaultStore(
         manifest.files.forEachIndexed { index, record ->
             VaultCrypto.verifyFile(sources[index], key, record.size, record.sha)
         }
+        if (manifest.digital) verifyDigitalEntry(entryDir, manifest, key)
+    }
+
+    /**
+     * W7b-7: a digital Vault entry is only adopted when its decrypted authority is coherent —
+     * meta and the page manifest bind the exact canonical digest, and the declared lock state
+     * matches the PDF's own encryption. A plaintext PDF masquerading as a protected one, or an
+     * encrypted one declared plain, is refused before it is published.
+     */
+    private fun verifyDigitalEntry(entryDir: File, manifest: Manifest, key: ByteArray) {
+        val work = containedFile(context.cacheDir, "vault_verify/${UUID.randomUUID()}")
+        try {
+            if (!work.mkdirs()) throw IOException("Could not verify the Vault entry")
+            val byName = manifest.files.associateBy { it.rel }
+            val names = mutableListOf(DigitalStorage.PDF, DigitalStorage.META, DigitalStorage.PAGES)
+            if (manifest.locked) names += DigitalStorage.LOCK
+            for (name in names) {
+                val record = byName[name] ?: throw VaultAuthException("Damaged Vault entry")
+                VaultCrypto.decryptFile(containedFile(entryDir, record.stored), containedFile(work, name), key, record.size)
+            }
+            verifyDigitalPlain(work, manifest)
+        } catch (e: VaultAuthException) {
+            throw e
+        } catch (e: Exception) {
+            throw VaultAuthException("Damaged Vault entry", e)
+        } finally {
+            work.deleteRecursively()
+        }
+    }
+
+    /**
+     * The decrypted digital members in [dir] must be self-consistent and bind [manifest].
+     * [manifest].locked is proven against the canonical trailer, never trusted.
+     */
+    private fun verifyDigitalPlain(dir: File, manifest: Manifest) {
+        val pdf = containedFile(dir, DigitalStorage.PDF)
+        val metaFile = containedFile(dir, DigitalStorage.META)
+        val pagesFile = containedFile(dir, DigitalStorage.PAGES)
+        val pdfRec = manifest.files.firstOrNull { it.rel == DigitalStorage.PDF }
+            ?: throw VaultAuthException("Damaged Vault entry")
+        val metaRec = manifest.files.firstOrNull { it.rel == DigitalStorage.META }
+            ?: throw VaultAuthException("Damaged Vault entry")
+        val pagesRec = manifest.files.firstOrNull { it.rel == DigitalStorage.PAGES }
+            ?: throw VaultAuthException("Damaged Vault entry")
+        if (manifest.pdfSha256 != pdfRec.sha || Sha256.of(pdf) != pdfRec.sha ||
+            manifest.pageManifestSha256 != pagesRec.sha || Sha256.of(metaFile) != metaRec.sha ||
+            Sha256.of(pagesFile) != pagesRec.sha
+        ) {
+            throw VaultAuthException("The Vault copy does not match the original")
+        }
+        if (pdf.length() !in 1..DigitalStorage.MAX_PDF_BYTES ||
+            metaFile.length() !in 1..DigitalStorage.MAX_META_BYTES ||
+            pagesFile.length() !in 1..DigitalStorage.MAX_MANIFEST_BYTES
+        ) throw VaultAuthException("Damaged Vault entry")
+        val meta = DigitalStorage.boundedLines(metaFile, DigitalStorage.MAX_META_BYTES)
+        if (meta.size < 10) throw VaultAuthException("Damaged Vault entry")
+        val fields = meta.drop(3).associate { it.substringBefore('=') to it.substringAfter('=') }
+        if (fields["content_kind"] != "digital-v1" || fields["pdf_sha256"] != pdfRec.sha ||
+            fields["pdf_pages"] != manifest.pageCount.toString() ||
+            fields["page_manifest_sha256"] != pagesRec.sha
+        ) throw VaultAuthException("Damaged Vault entry")
+        val pages = DigitalStorage.boundedLines(pagesFile, DigitalStorage.MAX_MANIFEST_BYTES)
+        if (pages.size != manifest.pageCount + 2 || pages[0] != "scanwhirl-pages-v1" || pages[1] != pdfRec.sha) {
+            throw VaultAuthException("Damaged Vault entry")
+        }
+        val encrypted = PdfProtection.isEncrypted(pdf)
+        // An unusable/unknown trailer shape is never "assume unprotected".
+        if (encrypted == null || encrypted != manifest.locked) {
+            throw VaultAuthException("The Vault copy's protection does not match its record")
+        }
+        if (manifest.locked) {
+            val record = DigitalProtection.readLock(containedFile(dir, DigitalStorage.LOCK))
+                ?: throw VaultAuthException("The Vault copy's lock record is damaged")
+            if (record.id != manifest.id || record.pdfSha256 != pdfRec.sha) {
+                throw VaultAuthException("The Vault copy's lock record does not match its PDF")
+            }
+        }
     }
 
     private fun readManifest(entryDir: File, key: ByteArray): Manifest {
@@ -1072,7 +1331,17 @@ class VaultStore(
     }
 
     private fun Manifest.encode(): ByteArray = buildString {
-        appendLine(MANIFEST_VERSION)
+        if (digital) {
+            // Version 2 exists only for digital entries. An older build rejects this version
+            // before it publishes or deletes anything, so a downgrade cannot touch it.
+            appendLine(MANIFEST_VERSION_DIGITAL)
+            appendLine("kind\t$kind")
+            appendLine("locked\t${if (locked) 1 else 0}")
+            appendLine("pdfsha\t${pdfSha256 ?: throw VaultAuthException("Damaged Vault entry")}")
+            appendLine("pagesha\t${pageManifestSha256 ?: throw VaultAuthException("Damaged Vault entry")}")
+        } else {
+            appendLine(MANIFEST_VERSION)
+        }
         appendLine("id\t$id")
         appendLine("name\t${b64(name)}")
         appendLine("created\t$createdAt")
@@ -1090,13 +1359,23 @@ class VaultStore(
     private fun parseManifest(bytes: ByteArray, expectedId: String): Manifest {
         if (bytes.size > MAX_MANIFEST_BYTES) throw VaultAuthException("Damaged Vault entry")
         val lines = String(bytes, Charsets.UTF_8).lineSequence().iterator()
-        if (!lines.hasNext() || lines.next() != MANIFEST_VERSION) throw VaultAuthException("Unsupported Vault entry")
+        if (!lines.hasNext()) throw VaultAuthException("Unsupported Vault entry")
+        val header = lines.next()
+        val digital = when (header) {
+            MANIFEST_VERSION -> false
+            MANIFEST_VERSION_DIGITAL -> true
+            else -> throw VaultAuthException("Unsupported Vault entry")
+        }
         var id: String? = null
         var name: String? = null
         var created = 0L
         var added = 0L
         var pages = 0
         var pdf: String? = null
+        var kind: String? = null
+        var locked = false
+        var pdfSha: String? = null
+        var pageSha: String? = null
         val files = ArrayList<FileRecord>()
         val fields = HashSet<String>()
         lines.forEach { line ->
@@ -1112,6 +1391,14 @@ class VaultStore(
                 "added" -> added = parts.getOrNull(1)?.toLongOrNull() ?: 0L
                 "pages" -> pages = parts.getOrNull(1)?.toIntOrNull() ?: 0
                 "pdf" -> pdf = parts.getOrNull(1)?.let { decode(it) }
+                "kind" -> kind = parts.getOrNull(1)
+                "locked" -> locked = when (parts.getOrNull(1)) {
+                    "1" -> true
+                    "0" -> false
+                    else -> throw VaultAuthException("Damaged Vault entry")
+                }
+                "pdfsha" -> pdfSha = parts.getOrNull(1)
+                "pagesha" -> pageSha = parts.getOrNull(1)
                 "file" -> {
                     if (parts.size != 5 || files.size >= MAX_ENTRY_RECORDS) throw VaultAuthException("Damaged Vault entry")
                     files += FileRecord(
@@ -1131,6 +1418,16 @@ class VaultStore(
         val pdfMember = pdfField.takeUnless {
             it == PdfProtection.PDF_FILE && files.none { file -> file.rel == PdfProtection.PDF_FILE }
         }
+        if (digital) {
+            if (kind != KIND_DIGITAL || pdfSha == null || pageSha == null ||
+                !SHA256.matches(pdfSha) || !SHA256.matches(pageSha)
+            ) throw VaultAuthException("Damaged Vault entry")
+        } else {
+            // A v1 raster entry can never smuggle digital identity fields.
+            if (kind != null || pdfSha != null || pageSha != null || locked) {
+                throw VaultAuthException("Damaged Vault entry")
+            }
+        }
         return Manifest(
             id = parsedId,
             name = name ?: parsedId,
@@ -1138,7 +1435,11 @@ class VaultStore(
             addedAt = added,
             pageCount = pages,
             pdf = pdfMember,
-            files = files
+            files = files,
+            kind = kind ?: KIND_RASTER,
+            locked = locked,
+            pdfSha256 = pdfSha,
+            pageManifestSha256 = pageSha
         ).also(::validateManifest)
     }
 
@@ -1163,6 +1464,28 @@ class VaultStore(
                 directories.add(record.rel.substring(0, slash))
                 slash = record.rel.indexOf('/', slash + 1)
             }
+        }
+        if (manifest.digital) {
+            // A digital authority is exactly these four members; anything else is not adopted.
+            val required = setOf(DigitalStorage.PDF, DigitalStorage.META, DigitalStorage.PAGES)
+            if (!relatives.containsAll(required)) throw VaultAuthException("Damaged Vault entry")
+            if (manifest.files.any { it.rel !in required + DigitalStorage.LOCK }) {
+                throw VaultAuthException("Damaged Vault entry")
+            }
+            val pdf = manifest.files.first { it.rel == DigitalStorage.PDF }
+            val meta = manifest.files.first { it.rel == DigitalStorage.META }
+            val pages = manifest.files.first { it.rel == DigitalStorage.PAGES }
+            val lock = manifest.files.firstOrNull { it.rel == DigitalStorage.LOCK }
+            if (manifest.pdf != DigitalStorage.PDF || manifest.pdfSha256 != pdf.sha ||
+                manifest.pageManifestSha256 != pages.sha || pdf.size !in 1..DigitalStorage.MAX_PDF_BYTES ||
+                meta.size !in 1..DigitalStorage.MAX_META_BYTES ||
+                pages.size !in 1..DigitalStorage.MAX_MANIFEST_BYTES ||
+                manifest.pageCount !in 1..DigitalStorage.MAX_PAGES ||
+                manifest.locked != (lock != null) || (lock != null && lock.size !in 1..4096L)
+            ) {
+                throw VaultAuthException("Damaged Vault entry")
+            }
+            return
         }
         val validPdf = manifest.pdf?.let { it in relatives } ?: manifest.files.any {
             '/' !in it.rel && it.size > 0 && (it.rel.endsWith(".jpg", true) || it.rel.endsWith(".jpeg", true))

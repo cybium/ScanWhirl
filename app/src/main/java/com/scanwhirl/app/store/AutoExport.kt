@@ -20,12 +20,7 @@ object AutoExport {
      * Call off the main thread.
      */
     fun afterSave(context: Context, repo: ScanRepository, doc: ScanDocument): String? {
-        // W7b-3 owns digital output authority and export routing. No implicit external
-        // copy from a synthetic or newly restored digital authority before that gate.
-        if (doc.contentKind == com.scanwhirl.app.model.ContentKind.DIGITAL) return null
-        if (!Prefs.autoCopyToDocuments(context) || !doc.pdfFile.exists() || doc.pdfFile.length() == 0L) return null
-        // PM-3.1c: never copy a PDF whose lock record says "protected" while the PDF is not.
-        if (PdfProtection.state(doc.pdfFile.parentFile!!) == PdfProtection.State.NEEDS_REPAIR) return null
+        if (!shouldExport(context, repo, doc)) return null
         // H2-4: on Android 7-9 the Documents copy needs the runtime storage grant. This runs right
         // after a scan with no screen of its own to ask on, so it never prompts; it skips the copy
         // and says so, instead of a copy the person switched on silently never appearing.
@@ -47,5 +42,19 @@ object AutoExport {
         } catch (_: Exception) {
             null
         }
+    }
+
+    /**
+     * W7b-7 privacy guard, shared by the automatic copy and its tests. A digital authority is
+     * never copied out implicitly; a document waiting in the private Vault purge area or one
+     * whose lock record does not match its PDF is never exported.
+     */
+    internal fun shouldExport(context: Context, repo: ScanRepository, doc: ScanDocument): Boolean {
+        if (doc.contentKind == com.scanwhirl.app.model.ContentKind.DIGITAL) return false
+        if (doc.isVaulted || repo.vaultPendingPurgeExists(doc.id)) return false
+        if (!Prefs.autoCopyToDocuments(context) || !doc.pdfFile.exists() || doc.pdfFile.length() == 0L) return false
+        // PM-3.1c: never copy a PDF whose lock record says "protected" while the PDF is not.
+        if (PdfProtection.state(doc.pdfFile.parentFile!!) == PdfProtection.State.NEEDS_REPAIR) return false
+        return true
     }
 }
