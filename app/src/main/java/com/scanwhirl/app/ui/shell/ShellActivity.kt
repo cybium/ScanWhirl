@@ -1134,6 +1134,10 @@ class ShellActivity : com.scanwhirl.app.ui.BaseActivity(), ToolHost, HomeHost {
         override fun onMoreDoc(doc: ScanDocument) = showDocActions(doc)
         // T40-FIX-SNACK-ANCHOR: the same anchored notice the single-row path uses.
         override fun onMovedToTrash(moved: TrashActions.Moved) = showMovedNotice(moved)
+        // Design direction #8: no Scan disc over a selection.
+        override fun onSelectionMode(active: Boolean) {
+            findViewById<View>(R.id.swNavScan)?.isVisible = !active
+        }
     }
 
     /**

@@ -100,6 +100,10 @@ class ToolResultActivity : BaseActivity() {
     private lateinit var errorView: TextView
     private lateinit var previewHost: FrameLayout
     private lateinit var preview: ImageView
+    private lateinit var previewHint: TextView
+    private lateinit var visualHost: FrameLayout
+    /** Design direction #6: the proof is compact at first paint and expands on tap. */
+    private var expanded = false
     /** Lane C: the one Before | After surface on this result, GONE until bindCompare succeeds. */
     private var compareView: CompareView? = null
     private lateinit var saveAs: ActivityResultLauncher<String>
@@ -569,8 +573,25 @@ class ToolResultActivity : BaseActivity() {
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
         ))
 
-        // 3. The one visual surface: stacked zoom crops, one After page, or nothing at all.
-        val visualHost = FrameLayout(this).apply { id = R.id.rsVisualHost }
+        // 3. The proof last: outcome, facts and the where-line come first (design direction #6).
+        visualHost = FrameLayout(this).apply {
+            id = R.id.rsVisualHost
+            // Compact at first paint; tapping it expands the real preview in place.
+            isClickable = !idCardFlow
+            isFocusable = !idCardFlow
+            contentDescription = if (idCardFlow) null else getString(R.string.rs_preview_expand)
+            setOnClickListener {
+                if (idCardFlow) return@setOnClickListener
+                expanded = !expanded
+                layoutParams = (layoutParams as LinearLayout.LayoutParams).apply {
+                    height = if (expanded) ViewGroup.LayoutParams.WRAP_CONTENT
+                    else SwStyle.dp(this@ToolResultActivity, PREVIEW_COMPACT_DP)
+                }
+                findViewById<TextView>(R.id.rsPreviewHint)?.text =
+                    getString(if (expanded) R.string.rs_preview_collapse else R.string.rs_preview_expand)
+                requestLayout()
+            }
+        }
         previewHost = FrameLayout(this).apply {
             id = R.id.toolResultPreviewHost
             visibility = if (idCardFlow) View.VISIBLE else View.GONE
@@ -604,12 +625,21 @@ class ToolResultActivity : BaseActivity() {
             id = R.id.ccCompare
             visibility = View.GONE
         }
+        previewHint = SwStyle.text(
+            this, 13f, SwStyle.color(this, R.color.sw_text_secondary), metadata = true
+        ).apply {
+            id = R.id.rsPreviewHint
+            text = getString(R.string.rs_preview_expand)
+            gravity = Gravity.CENTER
+            isVisible = !idCardFlow
+        }
         visualHost.addView(compareView, FrameLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
         ))
-        column.addView(visualHost, LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-        ).apply { topMargin = SwStyle.dp(this@ToolResultActivity, 12f) })
+        visualHost.addView(previewHint, FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT,
+            Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
+        ))
         column.addView(heroBlock, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
         ).apply { topMargin = SwStyle.dp(this@ToolResultActivity, SwStyle.SPACE_3_DP) })
@@ -758,11 +788,10 @@ class ToolResultActivity : BaseActivity() {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
             ).apply { topMargin = SwStyle.dp(this@ToolResultActivity, 8f) }
         )
-        column.addView(morePanel, LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-        ).apply { topMargin = SwStyle.dp(this@ToolResultActivity, 12f) })
+        // The disclosed commands are full-width rows inside this panel (added below).
 
-        // 4. Primary actions are pinned, always visible at 100% on 360/411dp portrait.
+        // 4. One primary. Secondary actions live behind ONE More disclosure (design
+        // direction #6); the dock keeps a single filled action.
         bottomBar = LinearLayout(this).apply {
             id = R.id.rsBottomBar
             orientation = LinearLayout.VERTICAL
@@ -774,82 +803,50 @@ class ToolResultActivity : BaseActivity() {
         val open = button(getString(R.string.tools_result_open), R.id.toolResultOpen,
             icon = R.drawable.ic_sym_folder_open) { open() }
         val share = button(getString(R.string.tools_result_share), R.id.toolResultShare,
-            primary = resultSpec.primary == ResultSpec.Action.SHARE,
             icon = R.drawable.ic_sym_share) { share() }
-        val more = button(getString(R.string.rs_more), R.id.toolResultMore) {
+        // The proof sits after the receipt, compact at first paint, expandable by tapping it.
+        column.addView(visualHost, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            if (idCardFlow) ViewGroup.LayoutParams.WRAP_CONTENT
+            else SwStyle.dp(this@ToolResultActivity, PREVIEW_COMPACT_DP)
+        ).apply { topMargin = SwStyle.dp(this@ToolResultActivity, 12f) })
+        val more = button(getString(R.string.rs_more), R.id.toolResultMore,
+            icon = R.drawable.ic_sym_more_horiz) {
             val opening = morePanel.visibility != View.VISIBLE
             morePanel.visibility = if (opening) View.VISIBLE else View.GONE
-            findViewById<TextView>(R.id.toolResultMore)?.text = getString(
-                R.string.rs_more
-            )
         }
-        val secondary = LinearLayout(this).apply {
-            // At 200 % each label needs its own line; at 100 % one row keeps the whole
-            // secondary group (Adjust · Open · More) on the first paint, so no 16 dp sliver
-            // of a tappable action is left hanging at the fold.
-            orientation = if (stacksActionsAtLargeFont()) LinearLayout.VERTICAL
-            else LinearLayout.HORIZONTAL
-            tag = "result-secondary"
+        // The disclosed commands are full-width rows inside the panel, in one grammar.
+        val adjustRow = if (resultSpec.adjustIntent != null)
+            button(getString(R.string.rs_adjust), tag = "result-adjust") { adjust() } else null
+        adjustRow?.let {
+            morePanel.addView(it, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = SwStyle.dp(this@ToolResultActivity, 8f) })
         }
-        val actions = buildList {
-            if (resultSpec.adjustIntent != null) add(
-                button(getString(R.string.rs_adjust), tag = "result-adjust") { adjust() }
-            )
-            add(open)
-            if (resultSpec.primary != ResultSpec.Action.SHARE) add(share)
-            add(more)
+        morePanel.addView(open, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { topMargin = SwStyle.dp(this@ToolResultActivity, 8f) })
+        if (resultSpec.primary != ResultSpec.Action.SHARE) {
+            morePanel.addView(share, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = SwStyle.dp(this@ToolResultActivity, 8f) })
         }
-        actions.forEach { action ->
-            val params = if (secondary.orientation == LinearLayout.HORIZONTAL) {
-                LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
-            } else {
-                LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-                )
-            }
-            secondary.addView(action, params)
-        }
-        if (secondary.orientation == LinearLayout.HORIZONTAL) {
-            // A narrow phone with four actions has ~71 dp per cell; tighter padding keeps the
-            // label whole, and when even that is not enough the decorative glyph is dropped
-            // (labels are never clipped). 48 dp of height is untouched.
-            val pad = SwStyle.dp(this@ToolResultActivity, 8f)
-            val perCell = (resources.configuration.screenWidthDp - 36) / actions.size.coerceAtLeast(1)
-            val keepIcons = perCell >= 96
-            actions.forEach { action ->
-                action.setPadding(pad, action.paddingTop, pad, action.paddingBottom)
-                if (!keepIcons) {
-                    action.setCompoundDrawablesRelative(null, null, null, null)
-                } else if (action.compoundDrawablesRelative[0] != null) {
-                    action.compoundDrawablePadding = SwStyle.dp(this@ToolResultActivity, 8f)
-                }
-            }
-        }
-        column.addView(secondary)
+        column.addView(more, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { topMargin = SwStyle.dp(this@ToolResultActivity, 8f) })
+        // The panel is the disclosed group the older tests look for by tag.
+        morePanel.tag = "result-secondary"
+        column.addView(morePanel, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { topMargin = SwStyle.dp(this@ToolResultActivity, 4f) })
         listOf(R.id.v2t_compress_copy, R.id.v2t_protect_copy).forEach { id ->
             morePanel.findViewById<View>(id)?.isVisible =
                 docIds.size == 1 && outputIdentity != null && !outputIdentity!!.startsWith(CHEAP_IDENTITY_PREFIX)
         }
-        column.removeView(morePanel)
-        column.addView(morePanel)
         val primary = if (resultSpec.primary == ResultSpec.Action.SHARE) share else
             button(getString(R.string.rs_save_to_phone), tag = "result-primary", primary = true,
                 icon = R.drawable.ic_sym_download) { alsoSave() }.also { phonePrimary = it }
         primary.tag = "result-primary"
-        // S3: at 200 % the stacked action rows were sliced by the scroll fold (the 16 dp `More`
-        // sliver). At large text the whole group moves into the pinned dock above the primary,
-        // so every action is fully visible at first paint at every font.
-        if (stacksActionsAtLargeFont()) {
-            column.removeView(secondary)
-            bottomBar.addView(secondary, LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-            ))
-            for (i in 0 until secondary.childCount) {
-                secondary.getChildAt(i).layoutParams = LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-                )
-            }
-        }
         bottomBar.addView(primary, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
         ))
@@ -1116,6 +1113,8 @@ class ToolResultActivity : BaseActivity() {
         }
         renderV2tStatus()
         bindCompare()
+        // No proof surface for state-only tools: no empty band, no dead tap.
+        visualHost.isVisible = compareView.isVisible || previewHost.isVisible
     }
 
     private fun renderMoreLocation() {
@@ -2223,6 +2222,8 @@ class ToolResultActivity : BaseActivity() {
         /** fixidcrop: the card page's dark preview backdrop (ink fill, 1dp #33FFFFFF line). */
         private const val ID_PREVIEW_LINE = 0x33FFFFFF
         private const val ID_PREVIEW_PADDING_DP = 10f
+        /** Compact proof height before the user expands it (design direction #6). */
+        private const val PREVIEW_COMPACT_DP = 150f
 
         fun intent(
             context: Context,

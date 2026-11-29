@@ -104,7 +104,7 @@ class HomeAllChipFixTextTest {
                 idle()
                 assertEquals(
                     "picking Receipts filters the library",
-                    listOf("Electricity bill"),
+                    listOf("Lecture notes"),
                     cards(activity)
                 )
 

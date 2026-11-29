@@ -118,6 +118,13 @@ class LibraryScreen(
          * phone and the tap opened Me).
          */
         fun onMovedToTrash(moved: TrashActions.Moved)
+
+        /**
+         * Design direction #8: selection mode replaces the shell's normal chrome. The host
+         * hides the Scan disc while a selection is active, so it never advertises Scan over a
+         * selection nor covers the contextual header.
+         */
+        fun onSelectionMode(active: Boolean) = Unit
     }
 
     lateinit var searchInput: EditText
@@ -1156,28 +1163,30 @@ class LibraryScreen(
             id = R.id.swSelCount
         }
         top.addView(selectionCount, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
+        // Design direction #17: the count and the exit share one header row.
+        val done = SwStyle.text(context, 13f, SwStyle.color(context, R.color.cyan_primary), bold = true).apply {
+            id = R.id.swSelDone
+            text = context.getString(R.string.ux130_l1_finish_selection)
+            setPadding(SwStyle.dp(context, 10f), 0, SwStyle.dp(context, 10f), 0)
+            minimumHeight = SwStyle.dp(context, 48f)
+            gravity = Gravity.CENTER
+            isClickable = true
+            isFocusable = true
+            setOnClickListener { exitSelection() }
+        }
+        top.addView(done, LayoutParams(LayoutParams.WRAP_CONTENT, SwStyle.dp(context, 48f)))
         bar.addView(top)
 
-        // Council §7: four named chips + a 5th "More" chip; the rest sit behind it.
+        // Design direction #17: ONE contextual row — the most relevant commands, the rest
+        // behind More. At 200 % only Move, Share and More fit; Tags/Batch/Rename/Trash live in
+        // the More sheet. The named chip views stay in the tree (hidden) for existing callers.
         val overflow = LinearLayout(context).apply {
             id = R.id.cbSelOverflow
             orientation = HORIZONTAL
             isVisible = false
         }
         val scroll = HorizontalScrollView(context).apply { isHorizontalScrollBarEnabled = false }
-        // V017/D5: at 200 % five chips cannot fit a 320 dp row. Wrap two per row so no
-        // label is cut and the More chip is always on screen.
-        // S3: a 320-399 dp phone cannot fit them at 100 % either, and an off-screen More chip
-        // hides Rename/Move to Trash behind a horizontal scroll nobody scrolls. Wrap there too.
-        val wrapChips = largeFont() || resources.configuration.screenWidthDp < 400
-        // A wider 2.0 phone fits three chips in a row; a 320 dp phone still takes two.
-        val chipsPerRow = if (resources.configuration.screenWidthDp >= 380) 3 else 2
-        val chipRows = if (wrapChips) List((5 + chipsPerRow - 1) / chipsPerRow) {
-            LinearLayout(context).apply { orientation = HORIZONTAL }
-        } else emptyList()
-        val chipHost = LinearLayout(context).apply { orientation = VERTICAL }
         val actions = LinearLayout(context).apply { orientation = HORIZONTAL }
-        var chipIndex = 0
         fun action(id: Int, icon: Int, label: Int, onClick: () -> Unit) {
             val chip = SwChip(context).apply {
                 this.id = id
@@ -1186,31 +1195,21 @@ class LibraryScreen(
                 minimumHeight = SwStyle.dp(context, 48f)
                 minimumWidth = SwStyle.dp(context, 48f)
             }
-            val container = if (wrapChips) chipRows[minOf(chipRows.lastIndex, chipIndex++ / chipsPerRow)] else actions
-            container.addView(
+            actions.addView(
                 chip,
                 LayoutParams(LayoutParams.WRAP_CONTENT, SwStyle.dp(context, 48f))
                     .apply { marginEnd = SwStyle.dp(context, 8f) }
             )
         }
         action(R.id.swSelMove, R.drawable.ic_sym_folder_open, R.string.sel_move) { showMoveSheet() }
-        action(R.id.swSelTags, R.drawable.ic_sym_badge, R.string.sel_tags) {
-            requirePro { showTagsSheet() }
+        if (!largeFont()) {
+            action(R.id.swSelTags, R.drawable.ic_sym_badge, R.string.sel_tags) {
+                requirePro { showTagsSheet() }
+            }
         }
         action(R.id.swSelShare, R.drawable.ic_sym_share, R.string.sel_share) {
             val chosen = docs.filter { it.id in selected }
             if (chosen.isNotEmpty()) callbacks.onShareDocs(chosen)
-        }
-        // v2 UI: 03_tools_hub — L4's Batch screen opens with these ids preselected.
-        // W5a-2 (V099): Batch has ONE glyph across tools, results, Pro and selection.
-        action(R.id.swSelBatch, R.drawable.ic_sw_batch, R.string.sel_batch) {
-            val ids = docs.filter { it.id in selected }.map { it.id }
-            if (ids.isEmpty()) return@action
-            requirePro {
-                (context as? android.app.Activity)?.let {
-                    com.scanwhirl.app.ui.tools.BatchLauncher.start(it, ids)
-                }
-            }
         }
         // V017: a short visible label (the spoken name keeps the full one) fits at 200%.
         // V018: More opens a real sheet so the second state is unmistakable; the two chip
@@ -1228,62 +1227,56 @@ class LibraryScreen(
             minimumWidth = SwStyle.dp(context, 48f)
             setOnClickListener { showSelectionMoreSheet(renameSelected, deleteSelected) }
         }
-        val moreHost = if (wrapChips) chipRows[minOf(chipRows.lastIndex, chipIndex++ / chipsPerRow)] else actions
-        moreHost.addView(
+        actions.addView(
             more,
             LayoutParams(LayoutParams.WRAP_CONTENT, SwStyle.dp(context, 48f))
                 .apply { marginEnd = SwStyle.dp(context, 8f) }
         )
-        // The two hidden named chips stay in the tree for existing handlers; they are never
-        // clipped because the sheet owns their visible presentation now.
-        overflow.addView(SwChip(context).apply {
-            id = R.id.swSelRename
-            bind(R.drawable.ic_sym_drive_file_rename, context.getString(R.string.sel_rename))
-            setOnClickListener { renameSelected() }
-        }, LayoutParams(LayoutParams.WRAP_CONTENT, SwStyle.dp(context, 48f)))
-        overflow.addView(SwChip(context).apply {
-            id = R.id.swSelDelete
-            bind(R.drawable.ic_sym_delete, context.getString(R.string.ux130_l1_move_to_trash))
-            setOnClickListener { deleteSelected() }
-        }, LayoutParams(LayoutParams.WRAP_CONTENT, SwStyle.dp(context, 48f)))
-        if (wrapChips) {
-            chipRows.forEach { chipHost.addView(it, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT)) }
-            bar.addView(chipHost, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT)
-                .apply { topMargin = SwStyle.dp(context, 8f) })
-        } else {
-            scroll.addView(actions)
-            bar.addView(
-                scroll,
-                LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT)
-                    .apply { topMargin = SwStyle.dp(context, 8f) }
-            )
+        // The hidden named chips stay in the tree for existing handlers and tests.
+        listOf(
+            R.id.swSelTags to (R.drawable.ic_sym_badge to R.string.sel_tags),
+            R.id.swSelBatch to (R.drawable.ic_sw_batch to R.string.sel_batch),
+            R.id.swSelRename to (R.drawable.ic_sym_drive_file_rename to R.string.sel_rename),
+            R.id.swSelDelete to (R.drawable.ic_sym_delete to R.string.ux130_l1_move_to_trash)
+        ).forEach { (id, spec) ->
+            overflow.addView(SwChip(context).apply {
+                this.id = id
+                bind(spec.first, context.getString(spec.second))
+                setOnClickListener {
+                    when (id) {
+                        R.id.swSelTags -> requirePro { showTagsSheet() }
+                        R.id.swSelBatch -> {
+                            val ids = docs.filter { it.id in selected }.map { it.id }
+                            if (ids.isNotEmpty()) requirePro {
+                                (context as? android.app.Activity)?.let {
+                                    com.scanwhirl.app.ui.tools.BatchLauncher.start(it, ids)
+                                }
+                            }
+                        }
+                        R.id.swSelRename -> renameSelected()
+                        else -> deleteSelected()
+                    }
+                }
+            }, LayoutParams(LayoutParams.WRAP_CONTENT, SwStyle.dp(context, 48f)))
         }
+        scroll.addView(actions)
+        bar.addView(
+            scroll,
+            LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT)
+                .apply { topMargin = SwStyle.dp(context, 4f) }
+        )
         bar.addView(
             overflow,
             LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT)
                 .apply { topMargin = SwStyle.dp(context, 4f) }
-        )
-        // Council §7: "Finish selection" owns its own full-width row.
-        val done = SwStyle.text(context, 13f, SwStyle.color(context, R.color.cyan_primary), bold = true).apply {
-            id = R.id.swSelDone
-            text = context.getString(R.string.ux130_l1_finish_selection)
-            setPadding(SwStyle.dp(context, 10f), 0, SwStyle.dp(context, 10f), 0)
-            minimumHeight = SwStyle.dp(context, 48f)
-            gravity = Gravity.CENTER
-            isClickable = true
-            isFocusable = true
-            setOnClickListener { exitSelection() }
-        }
-        bar.addView(
-            done,
-            LayoutParams(LayoutParams.MATCH_PARENT, SwStyle.dp(context, 48f))
-                .apply { topMargin = SwStyle.dp(context, 8f) }
         )
         selectionBar = bar
         return bar
     }
 
     private fun renderSelectionBar() {
+        val wasSelecting = selectionBar.isVisible
+        if (wasSelecting != selectionMode) callbacks.onSelectionMode(selectionMode)
         selectionBar.isVisible = selectionMode
         // T32 (phone build 3): the bar was inside the scrolling content, so one
         // scroll left only a 6 px sliver of it on screen, and its bottom sat ~19 dp

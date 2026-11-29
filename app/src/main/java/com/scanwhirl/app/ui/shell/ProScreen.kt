@@ -283,22 +283,37 @@ class ProScreen(
             // UX5-12: the feature is Tags; a label/badge glyph, not a folder.
             R.drawable.ic_sym_badge to R.string.pro_feat_folders
         )
-        for (pair in features.chunked(2)) {
-            val row = EqualRow(context)
-            for ((icon, label) in pair) {
-                val cell = feature(icon, label)
+        if (largeFont) {
+            // Design direction #10: at large type the two-column grid becomes full-width
+            // feature rows, so no label is squeezed ("Watermark", "Split by range") and each
+            // row is a single measured line pair.
+            for ((icon, label) in features) {
+                val cell = featureRow(icon, label)
                 featureCells += cell
-                row.addView(
+                feat.addView(
                     cell,
-                    LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f)
-                        .apply { marginEnd = SwStyle.dp(context, 10f) }
+                    LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT)
+                        .apply { bottomMargin = SwStyle.dp(context, 4f) }
                 )
             }
-            feat.addView(
-                row,
-                LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT)
-                    .apply { bottomMargin = SwStyle.dp(context, if (largeFont) 4f else 10f) }
-            )
+        } else {
+            for (pair in features.chunked(2)) {
+                val row = EqualRow(context)
+                for ((icon, label) in pair) {
+                    val cell = feature(icon, label)
+                    featureCells += cell
+                    row.addView(
+                        cell,
+                        LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f)
+                            .apply { marginEnd = SwStyle.dp(context, 10f) }
+                    )
+                }
+                feat.addView(
+                    row,
+                    LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT)
+                        .apply { bottomMargin = SwStyle.dp(context, 10f) }
+                )
+            }
         }
         content.addView(feat)
 
@@ -749,6 +764,44 @@ class ProScreen(
             }
             setMeasuredDimension(measuredWidth, tallest)
         }
+    }
+
+    /** Design direction #10: one full-width feature row for large type. */
+    private fun featureRow(icon: Int, label: Int): View {
+        val cell = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            background = SwStyle.rounded(
+                context, 0x2AFFB800, radiusDp = 16f, stroke = 0x2EFFB800
+            )
+            setPadding(
+                SwStyle.dp(context, 14f), SwStyle.dp(context, 12f),
+                SwStyle.dp(context, 14f), SwStyle.dp(context, 12f)
+            )
+            minimumHeight = SwStyle.dp(context, 64f)
+        }
+        cell.addView(
+            ImageView(context).apply {
+                setImageResource(icon)
+                imageTintList = ColorStateList.valueOf(SwStyle.color(context, R.color.gold_pro_primary))
+                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+            },
+            LayoutParams(SwStyle.dp(context, 24f), SwStyle.dp(context, 24f))
+                .apply { marginEnd = SwStyle.dp(context, 12f) }
+        )
+        cell.addView(
+            SwStyle.text(context, 15f, SwStyle.color(context, R.color.copydiet_pro2_primary), bold = true).apply {
+                text = context.getString(label)
+                maxLines = 2
+                ellipsize = null
+                hyphenationFrequency = android.text.Layout.HYPHENATION_FREQUENCY_NONE
+                //noinspection WrongConstant
+                breakStrategy = android.text.Layout.BREAK_STRATEGY_SIMPLE
+                gravity = Gravity.START
+            },
+            LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f)
+        )
+        return cell
     }
 
     private fun feature(icon: Int, label: Int): View {
