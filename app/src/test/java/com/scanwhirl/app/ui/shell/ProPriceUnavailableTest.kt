@@ -80,8 +80,12 @@ class ProPriceUnavailableTest {
 
     private fun idle() = shadowOf(Looper.getMainLooper()).idle()
 
-    private fun screen(lang: String = "en", active: Boolean = false): Pair<Activity, ProScreen> {
-        org.robolectric.RuntimeEnvironment.setQualifiers("$lang-w360dp-h800dp-xhdpi")
+    private fun screen(
+        lang: String = "en",
+        active: Boolean = false,
+        widthDp: Int = 360
+    ): Pair<Activity, ProScreen> {
+        org.robolectric.RuntimeEnvironment.setQualifiers("$lang-w${widthDp}dp-h800dp-xhdpi")
         controller = Robolectric.buildActivity(Activity::class.java).setup()
         val activity = controller!!.get()
         val counters = Counters()
@@ -114,11 +118,11 @@ class ProPriceUnavailableTest {
         return out
     }
 
-    private fun measure(activity: Activity, pro: ProScreen) {
+    private fun measure(activity: Activity, pro: ProScreen, widthDp: Int = 360) {
         val d = activity.resources.displayMetrics.density
         repeat(2) {
             pro.measure(
-                View.MeasureSpec.makeMeasureSpec((360 * d).toInt(), View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec((widthDp * d).toInt(), View.MeasureSpec.EXACTLY),
                 View.MeasureSpec.makeMeasureSpec((800 * d).toInt(), View.MeasureSpec.EXACTLY)
             )
             pro.layout(0, 0, pro.measuredWidth, pro.measuredHeight)
@@ -200,9 +204,26 @@ class ProPriceUnavailableTest {
         assertTrue("Continue free keeps 48dp", free.height >= SwStyle.dp(activity, 48f))
         assertTrue("Restore keeps 48dp", restore.height >= SwStyle.dp(activity, 48f))
         assertEquals("the two actions are equal height", free.height, restore.height)
-        assertEquals("the two actions are aligned on one row", free.top, restore.top)
+        assertEquals("the two actions are equal width", free.width, restore.width)
         val stack = free.parent as LinearLayout
-        assertEquals(LinearLayout.HORIZONTAL, stack.orientation)
+        assertEquals(LinearLayout.VERTICAL, stack.orientation)
+        assertTrue("Restore purchase sits below Continue free", restore.top > free.top)
+    }
+
+    @Test(timeout = 30_000)
+    fun `stacked free and restore share identical left and right edges`() {
+        for ((widthDp, scale) in listOf(320 to 1f, 360 to 1f, 320 to 1.3f)) {
+            org.robolectric.RuntimeEnvironment.setFontScale(scale)
+            val (activity, pro) = screen(widthDp = widthDp)
+            measure(activity, pro, widthDp)
+            val free = byId(activity, pro, "swProContinueFree") as TextView
+            val restore = byId(activity, pro, "swProRestoreAction") as TextView
+            val label = "@${widthDp}dp/${scale}x"
+            assertEquals("$label free/restore left edges", free.left, restore.left, 1)
+            assertEquals("$label free/restore right edges", free.right, restore.right, 1)
+            controller!!.pause()!!.stop()!!.destroy()
+            controller = null
+        }
     }
 
     @Test(timeout = 30_000)

@@ -937,9 +937,20 @@ private class ActionStack(context: Context) : LinearLayout(context) {
             val needed = naturalWidth(0, available) + naturalWidth(1, available) +
                 SwStyle.dp(context, 8f)
             val wanted = if (
-                resources.configuration.fontScale >= 1.6f || needed > available
+                resources.configuration.fontScale >= 1.6f ||
+                resources.configuration.screenWidthDp <= 360 ||
+                needed > available
             ) VERTICAL else HORIZONTAL
             applyOrientation(wanted)
+            if (wanted == VERTICAL) {
+                // Enforce on every pass: a stacked pair must share the exact same edges.
+                // Creation-time 4dp start/end margins otherwise survive an early return.
+                for (i in 0 until childCount) {
+                    val lp = getChildAt(i).layoutParams as LayoutParams
+                    lp.marginStart = 0
+                    lp.marginEnd = 0
+                }
+            }
         }
         super.onMeasure(widthSpec, heightSpec)
     }
