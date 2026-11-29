@@ -448,44 +448,54 @@ class FormReadyActivity : BaseActivity() {
             orientation = LinearLayout.HORIZONTAL
             setPadding(0, SwStyle.dp(this@FormReadyActivity, 6f), 0, 0)
         }
+        val stackRange = resources.configuration.screenWidthDp <= 320 ||
+            resources.configuration.fontScale >= 1.5f
         minWidthField = rangeNumberField(R.id.formReadyMinWidth, minW) { minW = it }
         maxWidthField = rangeNumberField(R.id.formReadyMaxWidth, maxW) { maxW = it }
         minHeightField = rangeNumberField(R.id.formReadyMinHeight, minH) { minH = it }
         maxHeightField = rangeNumberField(R.id.formReadyMaxHeight, maxH) { maxH = it }
-        listOf(
-            minWidthField to R.string.form1_min_width,
-            maxWidthField to R.string.form1_max_width
-        ).forEachIndexed { index, (field, label) ->
-            val cell = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-            val labelView = fieldLabel(0, label)
-            // Equal label heights keep the paired Min/Max fields on one baseline at 320 dp/2.0.
-            labelView.minLines = 2
-            cell.addView(labelView)
-            cell.addView(field, LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-            ))
-            rangeRow1.addView(cell, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
-                if (index == 0) marginEnd = SwStyle.dp(this@FormReadyActivity, 6f)
-            })
+        fun rangeCell(field: EditText, label: Int): LinearLayout =
+            LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                val labelView = fieldLabel(0, label)
+                // Equal label heights keep a paired Min/Max on one baseline; when a label still
+                // needs a third line the two fields stack instead (see stackRange).
+                labelView.minLines = 2
+                addView(labelView)
+                addView(field, LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+                ))
+            }
+        val widthCells = listOf(
+            rangeCell(minWidthField, R.string.form1_min_width) to R.string.form1_min_width,
+            rangeCell(maxWidthField, R.string.form1_max_width) to R.string.form1_max_width
+        )
+        val heightCells = listOf(
+            rangeCell(minHeightField, R.string.form1_min_height) to R.string.form1_min_height,
+            rangeCell(maxHeightField, R.string.form1_max_height) to R.string.form1_max_height
+        )
+        if (stackRange) {
+            // 320 dp / 2.0 font: Hindi labels need three lines at half width. One field per row,
+            // so the pair is stacked (no unequal baselines, no clipped label).
+            (widthCells + heightCells).forEach { (cell, _) ->
+                rangeFieldsLayout.addView(cell, LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+                ))
+            }
+        } else {
+            widthCells.forEachIndexed { index, (cell, _) ->
+                rangeRow1.addView(cell, LinearLayout.LayoutParams(
+                    0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f
+                ).apply { if (index == 0) marginEnd = SwStyle.dp(this@FormReadyActivity, 6f) })
+            }
+            heightCells.forEachIndexed { index, (cell, _) ->
+                rangeRow2.addView(cell, LinearLayout.LayoutParams(
+                    0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f
+                ).apply { if (index == 0) marginEnd = SwStyle.dp(this@FormReadyActivity, 6f) })
+            }
+            rangeFieldsLayout.addView(rangeRow1)
+            rangeFieldsLayout.addView(rangeRow2)
         }
-        listOf(
-            minHeightField to R.string.form1_min_height,
-            maxHeightField to R.string.form1_max_height
-        ).forEachIndexed { index, (field, label) ->
-            val cell = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-            val labelView = fieldLabel(0, label)
-            // Equal label heights keep the paired Min/Max fields on one baseline at 320 dp/2.0.
-            labelView.minLines = 2
-            cell.addView(labelView)
-            cell.addView(field, LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-            ))
-            rangeRow2.addView(cell, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
-                if (index == 0) marginEnd = SwStyle.dp(this@FormReadyActivity, 6f)
-            })
-        }
-        rangeFieldsLayout.addView(rangeRow1)
-        rangeFieldsLayout.addView(rangeRow2)
         column.addView(rangeFields)
         rangeErrorView = SwStyle.text(this, 14f, SwStyle.color(this, R.color.f2_danger), bold = true).apply {
             id = R.id.formReadyRangeError

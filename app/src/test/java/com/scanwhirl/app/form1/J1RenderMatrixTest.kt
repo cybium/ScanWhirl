@@ -325,18 +325,28 @@ class J1RenderMatrixTest {
                 R.id.formReadyMaxHeight to "Max height",
                 R.id.formReadyApply to "Make file"
             )) assertReachable(a, id, label)
-            // Min/Max pairs share one baseline (equal label heights) at 320 dp/2.0.
+            // Min/Max pairs share one baseline, or stack at 320 dp/2.0 where a Hindi label
+            // needs three lines at half width.
+            val stacked = variant.widthDp <= 320 || variant.fontScale >= 1.5f
             for ((left, right) in listOf(
                 R.id.formReadyMinWidth to R.id.formReadyMaxWidth,
                 R.id.formReadyMinHeight to R.id.formReadyMaxHeight
             )) {
                 val l = rectIn(a.window.decorView, a.findViewById<View>(left))
                 val r = rectIn(a.window.decorView, a.findViewById<View>(right))
-                assertTrue(
-                    "${variant.name}: ${name(a.findViewById(left))} and ${name(a.findViewById(right))} " +
-                        "sit on different baselines ($l vs $r)",
-                    abs(l.top - r.top) <= 1
-                )
+                if (stacked) {
+                    assertTrue(
+                        "${variant.name}: ${name(a.findViewById(left))} and ${
+                            name(a.findViewById(right))} must be stacked ($l vs $r)",
+                        l.top < r.top || r.top < l.top
+                    )
+                } else {
+                    assertTrue(
+                        "${variant.name}: ${name(a.findViewById(left))} and ${
+                            name(a.findViewById(right))} sit on different baselines ($l vs $r)",
+                        abs(l.top - r.top) <= 1
+                    )
+                }
             }
             capture(a, "form-range", variant)
 
