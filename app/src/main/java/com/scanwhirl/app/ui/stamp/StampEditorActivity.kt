@@ -300,23 +300,6 @@ class StampEditorActivity : BaseActivity() {
         binding.deleteMark.setOnClickListener {
             if (editor.removeSelected()) refresh()
         }
-        binding.findRedactions.setOnClickListener { openFindSheet() }
-        // UXG G5: Find is toggled by arm() rather than styled by paint(), so it never received
-        // the Button role the other painted actions get. Give it the same focus/clickable/Button
-        // semantics so TalkBack announces "Find, button" and keyboard focus can reach it.
-        binding.findRedactions.apply {
-            isFocusable = true
-            isClickable = true
-            accessibilityDelegate = object : View.AccessibilityDelegate() {
-                override fun onInitializeAccessibilityNodeInfo(
-                    host: View,
-                    info: android.view.accessibility.AccessibilityNodeInfo
-                ) {
-                    super.onInitializeAccessibilityNodeInfo(host, info)
-                    info.className = Button::class.java.name
-                }
-            }
-        }
         binding.undo.setOnClickListener {
             if (editor.undo()) refresh()
         }
@@ -496,18 +479,19 @@ class StampEditorActivity : BaseActivity() {
             openFindSheet()
         }
         if (hideJourney) {
-            row.addView(action(R.string.j34_select) { disarm(); refresh() })
-        } else row.addView(action(R.string.j34_date) {
+            row.addView(tile(R.id.toolSelect, R.string.j34_select, R.drawable.ic_sym_gesture) {
+                disarm(); refresh()
+            })
+            row.addView(tile(R.id.toolFind, R.string.j34_find, R.drawable.ic_sym_search) {
+                openFindSheet()
+            })
+        } else row.addView(tile(R.id.toolDate, R.string.j34_date, R.drawable.ic_sym_calendar) {
             StampPrompts.text(this, R.string.j34_date, R.string.stamp_text_hint,
                 java.text.DateFormat.getDateInstance(java.text.DateFormat.SHORT).format(java.util.Date())) {
                 addMark(PageStamp.Mark.Text(it, PageStamp.Box(.08f, .7f, .35f, .75f), size = .035f))
             }
         })
-        (binding.findRedactions.parent as ViewGroup).removeView(binding.findRedactions)
-        binding.findRedactions.setText(R.string.j34_find)
-        binding.findRedactions.visibility = if (hideJourney) View.VISIBLE else View.GONE
-        row.addView(binding.findRedactions, if (hideJourney) 1 else row.childCount)
-        row.addView(action(R.string.j34_more) { openMore() })
+        row.addView(tile(R.id.toolMore, R.string.j34_more, R.drawable.ic_sym_more_horiz) { openMore() })
         // Secondary controls live in More, not in two extra rows that consume the form.
         (binding.deleteMark.parent as View).visibility = View.GONE
         (binding.undo.parent as LinearLayout).apply {
@@ -534,36 +518,44 @@ class StampEditorActivity : BaseActivity() {
     private fun openMore() {
         val content = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         lateinit var sheet: SwSheet
-        fun entry(label: Int, run: () -> Unit) {
-            content.addView(fullRow(action(label) { sheet.dismiss(); run() }))
+        fun entry(label: Int, icon: Int, run: () -> Unit) {
+            content.addView(sheetRow(icon, label) { sheet.dismiss(); run() })
         }
-        if (editor.canUndo) entry(R.string.stamp_undo) { if (editor.undo()) refresh() }
-        if (editor.canRedo) entry(R.string.stamp_redo) { if (editor.redo()) refresh() }
-        if (editor.marks().isNotEmpty()) entry(R.string.j34_marks) { marksSheet() }
-        if (binding.canvas.placement != null) entry(R.string.j34_place_signature) {
+        if (editor.canUndo) entry(R.string.stamp_undo, R.drawable.ic_sym_undo) { if (editor.undo()) refresh() }
+        if (editor.canRedo) entry(R.string.stamp_redo, R.drawable.ic_sym_redo) { if (editor.redo()) refresh() }
+        if (editor.marks().isNotEmpty()) entry(R.string.j34_marks, R.drawable.ic_sym_notes_lines) { marksSheet() }
+        if (binding.canvas.placement != null) entry(R.string.j34_place_signature, R.drawable.ic_sym_signature) {
             binding.canvas.placement?.let { editor.add(it) }
             disarm(); refresh(); positionSheet()
         }
-        if (editor.selected != null) entry(R.string.j34_position) { positionSheet() }
-        if (!hideJourney) entry(if (binding.canvas.snapEnabled) R.string.j34_snap_on else R.string.j34_snap_off) {
+        if (editor.selected != null) entry(R.string.j34_position, R.drawable.ic_sym_aspect_ratio) { positionSheet() }
+        if (!hideJourney) entry(
+            if (binding.canvas.snapEnabled) R.string.j34_snap_on else R.string.j34_snap_off,
+            R.drawable.ic_sym_tune
+        ) {
             binding.canvas.snapEnabled = !binding.canvas.snapEnabled
         }
-        entry(R.string.j34_add_box) {
+        entry(R.string.j34_add_box, R.drawable.ic_sym_ink_eraser) {
             editor.add(PageStamp.Mark.Redact(PageStamp.Box(.1f, .1f, .5f, .15f)))
             disarm(); refresh(); positionSheet()
         }
-        if (editor.selected != null) entry(R.string.stamp_delete) { if (editor.removeSelected()) refresh() }
-        entry(R.string.j34_zoom_in) { binding.canvas.setZoom(binding.canvas.zoom * 1.5f) }
-        entry(R.string.j34_zoom_out) { binding.canvas.setZoom(binding.canvas.zoom / 1.5f) }
-        entry(R.string.j34_page_jump) { jumpSheet() }
-        entry(R.string.j34_help) {
+        if (editor.selected != null) entry(R.string.stamp_delete, R.drawable.ic_sym_delete) {
+            if (editor.removeSelected()) refresh()
+        }
+        entry(R.string.j34_zoom_in, R.drawable.ic_sym_add) { binding.canvas.setZoom(binding.canvas.zoom * 1.5f) }
+        entry(R.string.j34_zoom_out, R.drawable.ic_sym_remove) { binding.canvas.setZoom(binding.canvas.zoom / 1.5f) }
+        entry(R.string.j34_page_jump, R.drawable.ic_sym_view_day) { jumpSheet() }
+        entry(R.string.j34_help, R.drawable.ic_sym_info) {
             SwSheet.builder(this).setTitle(R.string.j34_help)
                 .setMessage(R.string.j34_help_body).setPrimary(R.string.sheet_got_it).build().show()
         }
         advancedTools?.let { tools ->
             for (i in 0 until tools.childCount) {
                 val tool = tools.getChildAt(i)
-                if (tool is ToolTile) content.addView(fullRow(action(tool.titleResForEditor()) { tool.performClick() }))
+                if (tool is ToolTile) content.addView(
+                    sheetRow(tool.tool?.icon ?: R.drawable.ic_sym_more_horiz,
+                        tool.titleResForEditor()) { tool.performClick() }
+                )
             }
         }
         // The sheet itself must never grow past the window: rows scroll inside a bounded viewport
@@ -591,14 +583,37 @@ class StampEditorActivity : BaseActivity() {
         }
     }
 
-    /** One consistent, full-width action row inside a sheet (never a ragged text pill). */
-    private fun fullRow(view: TextView): TextView = view.apply {
-        layoutParams = LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-        ).apply { topMargin = dp(SwStyle.SPACE_2_DP) }
-        minHeight = dp(SwStyle.TOUCH_MIN_DP)
-        gravity = Gravity.CENTER_VERTICAL
-        setPadding(dp(12f), 0, dp(12f), 0)
+    /** One consistent, full-width kit action row: icon, label, even spacing, 48 dp floor. */
+    private fun sheetRow(iconRes: Int, label: Int, run: () -> Unit): LinearLayout {
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            isClickable = true
+            isFocusable = true
+            minimumHeight = dp(SwStyle.TOUCH_MIN_DP)
+            setPadding(dp(12f), 0, dp(12f), 0)
+            background = SwStyle.rounded(this@StampEditorActivity,
+                android.graphics.Color.TRANSPARENT, radiusDp = 12f)
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(SwStyle.SPACE_2_DP) }
+            setOnClickListener { if (!saving) run() }
+        }
+        row.addView(ImageView(this).apply {
+            setImageResource(iconRes)
+            imageTintList = android.content.res.ColorStateList.valueOf(
+                SwStyle.color(this@StampEditorActivity, R.color.text_hologram_hi)
+            )
+            layoutParams = LinearLayout.LayoutParams(dp(24f), dp(24f))
+                .apply { marginEnd = dp(SwStyle.SPACE_2_DP) }
+        })
+        row.addView(SwStyle.text(this, SwType.BODY_SP,
+            SwStyle.color(this, R.color.text_hologram_hi)).apply {
+            setText(label)
+            maxLines = 2
+            gravity = Gravity.CENTER_VERTICAL
+        }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        return row
     }
 
     private fun View.titleResForEditor(): Int = when (id) {
@@ -650,6 +665,11 @@ class StampEditorActivity : BaseActivity() {
             (box.right - box.left) * 612f, (box.bottom - box.top) * height)
         val labels = listOf(R.string.j34_x, R.string.j34_y, R.string.j34_width, R.string.j34_height)
         val fields = values.mapIndexed { i, value ->
+            content.addView(SwStyle.text(this, SwType.BODY_SP,
+                SwStyle.color(this, R.color.text_hologram_mid)).apply {
+                setText(labels[i])
+                tag = "position-label-$i"
+            })
             EditText(this).apply {
                 hint = getString(labels[i])
                 contentDescription = hint
@@ -706,15 +726,27 @@ class StampEditorActivity : BaseActivity() {
         return ToolTile(this).apply {
             this.id = id
             bind(tool)
-            // V2V: long labels wrap to three full lines instead of ellipsising at 200%.
-            labelView.maxLines = 3
+            // One row style: icon + label, no fixed width, so "Signature" never breaks mid-word
+            // at font 2.0. The rail scrolls; every tile keeps the same minimum width/height.
+            labelView.maxLines = 2
             labelView.ellipsize = null
             setOnClickListener { if (!saving) action() }
+            // Kit tool tiles are actions: TalkBack hears a Button with its enabled state.
+            accessibilityDelegate = object : View.AccessibilityDelegate() {
+                override fun onInitializeAccessibilityNodeInfo(
+                    host: View,
+                    info: android.view.accessibility.AccessibilityNodeInfo
+                ) {
+                    super.onInitializeAccessibilityNodeInfo(host, info)
+                    info.className = Button::class.java.name
+                }
+            }
+            minimumWidth = dp(84f)
             minimumHeight = dp(68f)
             layoutParams = LinearLayout.LayoutParams(
-                dp(82f), LinearLayout.LayoutParams.WRAP_CONTENT
+                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT
             ).apply {
-                marginEnd = dp(2f)
+                marginEnd = dp(SwStyle.SPACE_2_DP)
             }
         }
     }
@@ -829,8 +861,6 @@ class StampEditorActivity : BaseActivity() {
         binding.canvas.tool = tool
         binding.hint.setText(hintRes)
         binding.hint.visibility = android.view.View.VISIBLE
-        binding.findRedactions.visibility = if (tool == StampCanvasView.Tool.REDACT || hideJourney)
-            View.VISIBLE else View.GONE
         refreshSelection()
     }
 
@@ -838,7 +868,6 @@ class StampEditorActivity : BaseActivity() {
         binding.canvas.placement = null
         binding.canvas.tool = StampCanvasView.Tool.SELECT
         binding.hint.visibility = android.view.View.GONE
-        binding.findRedactions.visibility = if (hideJourney) View.VISIBLE else View.GONE
     }
 
     private fun addMark(mark: PageStamp.Mark) {
@@ -1267,7 +1296,24 @@ class StampEditorActivity : BaseActivity() {
 
     private fun refreshSelection() {
         binding.canvas.selectedIndex = editor.selected
-        findViewById<View>(R.id.toolRedact)?.isSelected = binding.canvas.tool == StampCanvasView.Tool.REDACT
+        // One tool-row style: the armed tool is the tinted tile, the rest stay transparent.
+        val armed = when (binding.canvas.tool) {
+            StampCanvasView.Tool.REDACT -> R.id.toolRedact
+            StampCanvasView.Tool.DRAW -> R.id.toolDraw
+            StampCanvasView.Tool.HIGHLIGHT -> R.id.toolHighlight
+            else -> 0
+        }
+        listOf(R.id.toolRedact, R.id.toolDraw, R.id.toolHighlight).forEach { id ->
+            findViewById<View>(id)?.apply {
+                isSelected = id == armed
+                background = SwStyle.rounded(
+                    this@StampEditorActivity,
+                    if (id == armed) SwStyle.color(this@StampEditorActivity, R.color.sw_cyan_soft)
+                    else android.graphics.Color.TRANSPARENT,
+                    radiusDp = 14f
+                )
+            }
+        }
         findViewById<View>(R.id.toolSignature)?.isSelected = binding.canvas.placement != null
         binding.pageIndicator.text = getString(
             R.string.stamp_page_indicator,
@@ -1283,7 +1329,7 @@ class StampEditorActivity : BaseActivity() {
         binding.canvas.isEnabled = !saving
         binding.undo.isEnabled = editor.canUndo && !saving
         binding.redo.isEnabled = editor.canRedo && !saving
-        binding.findRedactions.isEnabled = !saving
+        findViewById<View>(R.id.toolFind)?.isEnabled = !saving
         binding.deleteMark.isEnabled = editor.selected != null
         val dirty = !editor.isEmpty() && editor.edits() != savedEdits
         binding.saveCopy.isEnabled = dirty && !saving
@@ -1327,10 +1373,11 @@ class StampEditorActivity : BaseActivity() {
         status.tag = "review-status"
         val preview = StampCanvasView(this).apply {
             tag = "review-page"
-            isEnabled = false
+            // Review mode must be inspectable: the page is full width and can be pinched/panned.
+            isEnabled = true
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
-                minOf(dp(300f), (resources.displayMetrics.heightPixels * 0.30f).toInt())
+                minOf(dp(360f), (resources.displayMetrics.heightPixels * 0.45f).toInt())
             )
         }
         val hidden = action(R.string.j34_hidden) { }
@@ -1352,6 +1399,17 @@ class StampEditorActivity : BaseActivity() {
             typeface = SwType.regular(this@StampEditorActivity)
         }
         content.addView(hidden); content.addView(original); content.addView(status)
+        // Zoom controls are the accessible/atlas-observable twin of the pinch on the page; they sit
+        // above the page so the effect is visible without scrolling.
+        val zoomRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            addView(action(R.string.j34_zoom_out) { preview.setZoom(preview.zoom / 1.5f) },
+                LinearLayout.LayoutParams(0, dp(SwStyle.TOUCH_MIN_DP), 1f))
+            addView(action(R.string.j34_zoom_in) { preview.setZoom(preview.zoom * 1.5f) },
+                LinearLayout.LayoutParams(0, dp(SwStyle.TOUCH_MIN_DP), 1f)
+                    .apply { marginStart = dp(SwStyle.SPACE_2_DP) })
+        }
+        content.addView(zoomRow)
         content.addView(preview)
         val prev = action(R.string.stamp_prev_page) { }
         val next = action(R.string.stamp_next_page) { }
@@ -1535,7 +1593,9 @@ class StampEditorActivity : BaseActivity() {
                     TrashActions.showMoved(this@StampEditorActivity, root, null, moved) { }
                     note(getString(R.string.v2v_trash_original_done))
                     receiptCopyId = null
-                    openResult(copy)
+                    // The original is in Trash: the result must say so and must not offer Adjust
+                    // back into a missing document.
+                    openResult(copy, sourceKept = false)
                 }
             }
             .build()
@@ -1633,17 +1693,19 @@ class StampEditorActivity : BaseActivity() {
         sheet.show()
     }
 
-    private fun openResult(copy: ScanDocument) {
+    private fun openResult(copy: ScanDocument, sourceKept: Boolean = true) {
         val written = savedEdits.orEmpty()
         val areas = written.sumOf { edit -> edit.marks.count { it is PageStamp.Mark.Redact } }
         val pages = written.count { edit -> edit.marks.any { it is PageStamp.Mark.Redact } }
         val facts = if (areas > 0) getString(R.string.j34_areas_pages, areas, pages)
             else getString(R.string.j34_original_unchanged)
-        val adjust = intent(this, document.id).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+        // Adjust must never reopen a source that was moved to Trash.
+        val adjust = if (sourceKept) intent(this, document.id)
+            .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP) else null
         startActivity(ToolResultActivity.intent(this, ResultSpec(
             toolId = if (areas > 0) TOOL_REDACT else TOOL_SIGN,
             docIds = listOf(copy.id), mime = "application/pdf", note = facts,
-            sourceKept = true, adjustIntent = adjust,
+            sourceKept = sourceKept, adjustIntent = adjust,
             facts = ResultSpec.Facts(copy.pdfFile.length(), pages = copy.pageCount)
         )))
     }
@@ -1895,24 +1957,28 @@ class StampEditorActivity : BaseActivity() {
         )
         paint(
             binding.prevPage,
-            SwStyle.color(this, R.color.glass_surface_high),
+            SwStyle.color(this, R.color.glass_surface_raised),
             SwStyle.color(this, R.color.cyan_primary),
             SwStyle.color(this, R.color.sw_cyan_hair),
-            999f
+            radiusSmall
         )
         paint(
             binding.nextPage,
-            SwStyle.color(this, R.color.glass_surface_high),
+            SwStyle.color(this, R.color.glass_surface_raised),
             SwStyle.color(this, R.color.cyan_primary),
             SwStyle.color(this, R.color.sw_cyan_hair),
-            999f
+            radiusSmall
         )
-        binding.pageNav.background = SwStyle.rounded(
+        // Compact, inset pager: the row itself is not a pill; only the page count is a chip.
+        binding.pageNav.background = null
+        binding.pageNav.setPadding(dp(16f), dp(4f), dp(16f), dp(4f))
+        binding.pageIndicator.background = SwStyle.rounded(
             this,
             SwStyle.color(this, R.color.glass_surface_raised),
-            radiusDp = radiusLarge,
-            stroke = SwStyle.color(this, R.color.sw_cyan_hair_strong)
+            radiusDp = 999f,
+            stroke = SwStyle.color(this, R.color.sw_cyan_hair)
         )
+        binding.pageIndicator.setPadding(dp(12f), dp(4f), dp(12f), dp(4f))
         binding.hint.background = SwStyle.rounded(
             this,
             SwStyle.color(this, R.color.glass_surface),

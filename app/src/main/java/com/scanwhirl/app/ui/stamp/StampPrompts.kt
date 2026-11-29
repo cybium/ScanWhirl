@@ -140,9 +140,11 @@ object StampPrompts {
             id = R.id.stampSignaturePad
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
-                SwStyle.dp(activity, 240f)
+                SwStyle.dp(activity, 180f)
             )
-            background = SwStyle.rounded(activity, Color.WHITE, radiusDp = 14f)
+            // A white drawing area needs a hairline on light sheets, else it is invisible.
+            background = SwStyle.rounded(activity, Color.WHITE, radiusDp = 14f,
+                stroke = SwStyle.color(activity, R.color.sw_cyan_hair))
         }
         val content = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL; addView(pad) }
         val remember = CheckBox(activity).apply {
@@ -162,7 +164,14 @@ object StampPrompts {
             setText(R.string.stamp_undo)
             setOnClickListener { pad.undo() }
         }
-        content.addView(clear); content.addView(undo)
+        val actions = LinearLayout(activity).apply {
+            orientation = LinearLayout.HORIZONTAL
+            // Clear and Undo side by side: the sheet body must fit 320x568 with lockDrag on.
+            addView(clear, LinearLayout.LayoutParams(0, SwStyle.dp(activity, SwStyle.TOUCH_MIN_DP), 1f))
+            addView(undo, LinearLayout.LayoutParams(0, SwStyle.dp(activity, SwStyle.TOUCH_MIN_DP), 1f)
+                .apply { marginStart = SwStyle.dp(activity, SwStyle.SPACE_2_DP) })
+        }
+        content.addView(actions)
         val sheet = SwSheet.builder(activity)
             .setTitle(R.string.stamp_signature_sheet_title)
             .setContent(content)

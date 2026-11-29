@@ -137,8 +137,31 @@ class J34HarmTest {
         assertNotEquals(captured.first { it.pageIndex == 0 }.marks, preview().marks)
     }
 
-    @Test fun `an edit invalidates the review`() {
-        val s = StampEditorState(3)
+    @Test fun `nudge moves one page point and five with coarse on`() {
+        val s = screen(1)
+        cAdd(s)
+        s.editor.select(0)
+        s.refresh()
+        J34TestFlow.all(s.window.decorView).filterIsInstance<TextView>()
+            .first { it.text == s.getString(R.string.j34_more) }.performClick()
+        val more = ShadowDialog.getLatestDialog()!!
+        J34TestFlow.all(more.window!!.decorView).filterIsInstance<TextView>()
+            .first { it.text == s.getString(R.string.j34_position) }.performClick()
+        val dialog = ShadowDialog.getLatestDialog()!!
+        val root = dialog.window!!.decorView
+        fun left() = (s.editor.marks().single() as PageStamp.Mark.Redact).box.left * 612f
+        val start = left()
+        J34TestFlow.all(root).filterIsInstance<TextView>()
+            .first { it.text == s.getString(R.string.a11y_move_right) }.performClick()
+        assertEquals("one tap is one page point", start + 1f, left(), 0.02f)
+        J34TestFlow.all(root).filterIsInstance<CheckBox>()
+            .first { it.text == s.getString(R.string.j34_nudge_five) }.isChecked = true
+        J34TestFlow.all(root).filterIsInstance<TextView>()
+            .first { it.text == s.getString(R.string.a11y_move_right) }.performClick()
+        assertEquals("coarse tap is five page points", start + 6f, left(), 0.02f)
+    }
+
+    @Test fun `an edit invalidates the review`() {        val s = StampEditorState(3)
         s.add(PageStamp.Mark.Redact(PageStamp.Box(.1f,.2f,.4f,.3f)))
         val gate = StampReview(s.revision, setOf(0,2))
         gate.visit(0); gate.acknowledged = true

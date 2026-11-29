@@ -114,7 +114,7 @@ class C1SaveTimeoutTest {
         }
         screen.findViewById<View>(R.id.toolRedact).performClick()
         idle()
-        screen.findViewById<View>(R.id.findRedactions).performClick()
+        screen.findViewById<View>(R.id.toolFind).performClick()
         idle()
         ShadowDialog.getLatestDialog()!!.findViewById<View>(R.id.swSheetPrimary).performClick()
         assertTrue("find results appear", waitFor("find results") { resultsSheet() != null })

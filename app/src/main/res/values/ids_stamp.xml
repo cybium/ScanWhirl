@@ -15,4 +15,8 @@
     <item name="toolStamp" type="id" />
     <item name="toolRedact" type="id" />
     <item name="toolSuggest" type="id" />
+    <item name="toolFind" type="id" />
+    <item name="toolSelect" type="id" />
+    <item name="toolDate" type="id" />
+    <item name="toolMore" type="id" />
 </resources>

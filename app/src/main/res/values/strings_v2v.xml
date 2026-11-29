@@ -12,7 +12,7 @@
 
     <!-- V2: persistent redaction receipt and Trash route -->
     <string name="v2v_saved_copy_title">Copy saved</string>
-    <string name="v2v_redact_receipt_title">Redacted copy saved</string>
+    <string name="v2v_redact_receipt_title">Hidden copy saved</string>
     <string name="v2v_redact_receipt_body">New copy: %1$s. The original still contains this information.</string>
     <string name="v2v_redact_original_kept">The original is still in your library, unchanged.</string>
     <string name="v2v_move_original_to_trash">Move original to Trash</string>

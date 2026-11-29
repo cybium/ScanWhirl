@@ -298,7 +298,7 @@ class L4PdfStampTest {
             }
             // Every action in this row keeps a >=48dp target (the original L4-04 contract).
             for (viewId in listOf(
-                R.id.deleteMark, R.id.findRedactions, R.id.undo, R.id.redo, R.id.saveCopy
+                R.id.deleteMark, R.id.toolFind, R.id.undo, R.id.redo, R.id.saveCopy
             )) {
                 val action = requireNotNull(activity.findViewById<View>(viewId)) { "stamp action $viewId missing" }
                 assertTrue("$viewId must be at least 48dp tall (${action.minimumHeight})", action.minimumHeight >= min - 1)

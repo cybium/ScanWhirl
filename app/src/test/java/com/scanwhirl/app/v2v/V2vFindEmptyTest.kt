@@ -48,7 +48,7 @@ class V2vFindEmptyTest {
             screen.findScanner = { StampEditorActivity.FindOutcome(emptyList(), emptyList()) }
             screen.findViewById<View>(R.id.toolRedact).performClick()
             shadowOf(android.os.Looper.getMainLooper()).idle()
-            screen.findViewById<View>(R.id.findRedactions).performClick()
+            screen.findViewById<View>(R.id.toolFind).performClick()
             shadowOf(android.os.Looper.getMainLooper()).idle()
             val find = requireNotNull(ShadowDialog.getLatestDialog()) { "Find sheet" }
             find.findViewById<View>(R.id.swSheetPrimary).performClick()

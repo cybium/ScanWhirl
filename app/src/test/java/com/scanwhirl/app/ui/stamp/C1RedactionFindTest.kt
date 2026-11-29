@@ -100,7 +100,7 @@ class C1RedactionFindTest {
         val screen = activity(id)
         screen.findViewById<View>(R.id.toolRedact).performClick()
         idle()
-        screen.findViewById<View>(R.id.findRedactions).performClick()
+        screen.findViewById<View>(R.id.toolFind).performClick()
         idle()
         val find = requireNotNull(ShadowDialog.getLatestDialog()) { "Find sheet" }
         assertFalse(
@@ -131,7 +131,7 @@ class C1RedactionFindTest {
         }
         screen.findViewById<View>(R.id.toolRedact).performClick()
         idle()
-        screen.findViewById<View>(R.id.findRedactions).performClick()
+        screen.findViewById<View>(R.id.toolFind).performClick()
         idle()
         ShadowDialog.getLatestDialog()!!.findViewById<View>(R.id.swSheetPrimary).performClick()
         assertTrue("find results appear", waitFor("find results") { resultsSheet() != null })
@@ -170,7 +170,7 @@ class C1RedactionFindTest {
         // First Find hides one category -> "private info hidden" label is set.
         screen.findViewById<View>(R.id.toolRedact).performClick()
         idle()
-        screen.findViewById<View>(R.id.findRedactions).performClick()
+        screen.findViewById<View>(R.id.toolFind).performClick()
         idle()
         ShadowDialog.getLatestDialog()!!.findViewById<View>(R.id.swSheetPrimary).performClick()
         assertTrue("results appear", waitFor("results") { resultsSheet() != null })
@@ -185,7 +185,7 @@ class C1RedactionFindTest {
         screen.findScanner = {
             StampEditorActivity.FindOutcome(listOf(0 to hit(SensitiveScan.Kind.CARD)))
         }
-        screen.findViewById<View>(R.id.findRedactions).performClick()
+        screen.findViewById<View>(R.id.toolFind).performClick()
         idle()
         ShadowDialog.getLatestDialog()!!.findViewById<View>(R.id.swSheetPrimary).performClick()
         assertTrue("results appear again", waitFor("results") { resultsSheet() != null })

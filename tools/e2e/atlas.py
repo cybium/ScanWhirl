@@ -1006,8 +1006,9 @@ def walk_j34(suffix=""):
     def hide():
         open_editor(True)
         shot("hide-armed")
-        box((.25,.28),(.65,.34))
-        box((.25,.40),(.70,.46))
+        # Cover the fictional phone and ID lines themselves, not the empty space below.
+        box((.06,.155),(.94,.205))
+        box((.06,.21),(.94,.255))
         shot("many-hide-boxes")
         # At font 2.0 the rail is wider than the window; bring More into view first.
         row = find(hierarchy(), rid="stampToolRow")
@@ -1021,7 +1022,7 @@ def walk_j34(suffix=""):
         dismiss_sheet()
         require(tap({"rid": "nextPage"}), "page 2")
         require(tap({"rid": "nextPage"}), "page 3")
-        box((.3,.3),(.65,.37))
+        box((.06,.155),(.94,.255))
         shot("hide-page-3")
         require(tap({"regex": r"^Find$|^खोजें$"}), "Find sheet")
         shot("find-sheet")
@@ -1038,6 +1039,8 @@ def walk_j34(suffix=""):
         dismiss_sheet()
         require(tap({"rid": "saveCopy"}), "Review")
         shot("review-hidden")
+        require(editor_scroll_to({"regex": r"^Zoom in$|^बड़ा करके देखें$"}), "review zoom")
+        shot("review-zoomed")
         require(editor_scroll_to({"regex": r"^Next page$|^अगला पन्ना$|^अगला पृष्ठ$"}), "second affected page")
         require(editor_scroll_to({"regex": r"^Hidden$|^छिपाया हुआ$"}, backwards=True),
                 "second affected page visible in Hidden")
@@ -1048,6 +1051,7 @@ def walk_j34(suffix=""):
         require(primary is not None and primary.get("enabled") == "false", "Original must disable Save")
         require(editor_scroll_to({"regex": r"^Hidden$|^छिपाया हुआ$"}, backwards=True), "Hidden comparison")
         require(editor_scroll_to({"regex": r"^I checked every page$|^मैंने हर पन्ना जाँच लिया है$"}), "acknowledgement")
+        shot("review-acknowledged")
         require(tap({"rid": "swSheetPrimary"}), "Save hidden copy")
         shot("hide-name-sheet")
         require(tap({"rid": "swSheetPrimary"}), "save named hidden copy")

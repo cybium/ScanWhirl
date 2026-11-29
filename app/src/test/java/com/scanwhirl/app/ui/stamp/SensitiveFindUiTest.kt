@@ -83,7 +83,7 @@ class SensitiveFindUiTest {
     private fun openFind(screen: StampEditorActivity): android.app.Dialog {
         screen.findViewById<View>(R.id.toolRedact).performClick()
         idle()
-        val find = screen.findViewById<View>(R.id.findRedactions)
+        val find = screen.findViewById<View>(R.id.toolFind)
         assertTrue("the Redact editor shows Find", find.isShown)
         find.performClick()
         idle()
