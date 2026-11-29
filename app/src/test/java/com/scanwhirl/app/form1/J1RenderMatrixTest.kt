@@ -424,7 +424,7 @@ class J1RenderMatrixTest {
             val intent = ToolResultActivity.intent(app, ResultSpec(
                 "form_ready", files = listOf(file), mime = "image/jpeg",
                 note = app.getString(R.string.form1_result_hero, 200, 230, sizeText) + "\n" +
-                    app.getString(R.string.form1_band_bad, sizeText, band, 200) + "\n" +
+                    app.getString(R.string.form1_result_band_bad, sizeText, band, 200) + "\n" +
                     app.getString(R.string.form1_result_under, sizeText),
                 statusLine = app.getString(R.string.form1_result_under_face, sizeText, band, 200),
                 sourceKept = true,
@@ -548,7 +548,7 @@ class J1RenderMatrixTest {
                     val before = text[start - 1]
                     val after = text[start]
                     if (!before.isWhitespace() && !after.isWhitespace() &&
-                        before != '-' && before != 'Â·' && before.isLetter() && after.isLetter()
+                        before != '-' && before != '\u00B7' && before.isLetter() && after.isLetter()
                     ) {
                         assertTrue(
                             "$screen/${variant.name}: ${name(v)} breaks '${text.substring(
