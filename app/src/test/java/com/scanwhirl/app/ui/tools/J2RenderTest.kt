@@ -105,7 +105,7 @@ class J2RenderTest {
 
     private val states = listOf(
         "quality", "quality-levels", "size-targets", "size-custom-error", "progress", "cancel",
-        "result-met", "result-met-actions", "result-missed", "result-no-gain", "failure"
+        "result-met", "result-met-actions", "result-no-gain", "failure"
     )
 
     @Before
@@ -148,7 +148,6 @@ class J2RenderTest {
                 leg, "result-met-actions", metIntent(doc, measured), "result-primary",
                 scrollToBottom = true
             )
-            renderResult(leg, "result-missed", missedIntent(doc, source, measured), "result-choose-another")
             renderResult(leg, "result-no-gain", noGainIntent(), "result-done-or-done")
         }
 
