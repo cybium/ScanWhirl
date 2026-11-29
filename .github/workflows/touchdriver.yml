@@ -41,11 +41,11 @@ jobs:
           echo "built $(basename "$APK") ($(stat -c %s "$APK") bytes)"
           mkdir -p dist
           cp "$APK" dist/touchdriver-debug.apk
-          ( cd dist && sha256sum touchdriver-debug.apk | tee ../touchdriver-apk.sha256 )
+          ( cd dist && sha256sum touchdriver-debug.apk | tee touchdriver-apk.sha256 )
           {
             echo "### touchdriver APK"
             echo '```'
-            cat touchdriver-apk.sha256
+            cat dist/touchdriver-apk.sha256
             echo '```'
             echo "Install with \`adb install -r touchdriver-debug.apk\`; usage in tools/touchdriver/README.md."
           } >> "$GITHUB_STEP_SUMMARY"
@@ -55,6 +55,4 @@ jobs:
           name: touchdriver-apk
           if-no-files-found: error
           retention-days: 14
-          path: |
-            dist/touchdriver-debug.apk
-            touchdriver-apk.sha256
+          path: dist/

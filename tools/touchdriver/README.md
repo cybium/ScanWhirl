@@ -1,7 +1,7 @@
-# touchdriver — multi-touch injection for the physical-device lab
+﻿# touchdriver â€” multi-touch injection for the physical-device lab
 
 `adb shell input` can only drive **one** pointer. This is a tiny self-instrumenting APK that injects
-**1–3 pointer** gestures through `UiAutomation.injectInputEvent`, with a controlled timeline, on an
+**1â€“3 pointer** gestures through `UiAutomation.injectInputEvent`, with a controlled timeline, on an
 **unrooted** phone. It is a standalone build (`com.scanwhirl.touchdriver`), not part of `:app`, and it
 instruments itself (`targetPackage` = its own package), so no app signing material is involved.
 
@@ -15,7 +15,7 @@ CI builds it and publishes the APK with its sha256 (workflow **touchdriver**, ar
 
 ```
 gh run download <run-id> -R cybium/ScanWhirl -n touchdriver-apk -D /tmp/touchdriver
-cd /tmp/touchdriver && sha256sum -c touchdriver-apk.sha256
+cd /tmp/touchdriver && sha256sum -c touchdriver-apk.sha256   # artifact root: touchdriver-debug.apk + touchdriver-apk.sha256
 ```
 
 Local build (needs JDK 17 and the Android SDK; this is a separate Gradle build, it does **not** touch
@@ -42,11 +42,11 @@ JSON carries `"error"`.
 
 | gesture | what it does | useful args |
 |---|---|---|
-| `pinch` | two fingers at `(cx, cy ∓ from)` move to `(cx, cy ∓ to)`; `from < to` = pinch-out/zoom, `from > to` = pinch-in | `cx cy from to ms` |
+| `pinch` | two fingers at `(cx, cy âˆ“ from)` move to `(cx, cy âˆ“ to)`; `from < to` = pinch-out/zoom, `from > to` = pinch-in | `cx cy from to ms` |
 | `twofinger` (alias `pan`) | two fingers `2*gap` apart, both move by `(dx, dy)` | `cx cy gap dx dy ms` |
 | `longpress` | one finger down, hold, up | `cx cy ms` (or `hold`) |
 | `drag` | one finger from `(cx, cy)` to `(cx+dx, cy+dy)` over `ms`, then holds `hold` before lifting (a fling needs `hold` small, a hold-drag larger) | `cx cy dx dy ms hold` |
-| `secondfinger` | **finger 1 down → moves `(dx, dy)` over `ms` → finger 2 goes down** at `(cx+dx+x2, cy+dy+y2)` → hold → lift | `cx cy dx dy ms x2 y2 hold` |
+| `secondfinger` | **finger 1 down â†’ moves `(dx, dy)` over `ms` â†’ finger 2 goes down** at `(cx+dx+x2, cy+dy+y2)` â†’ hold â†’ lift | `cx cy dx dy ms x2 y2 hold` |
 
 Other args: `steps` (interpolated MOVE count, default `max(2, ms/16)`), `ms` (moving phase, default
 400), `hold` (default 300). Unknown gestures and non-numeric args fail with a clear message.
@@ -102,7 +102,7 @@ MotionEvent action, `p` is `[pointerId, x, y]` per pointer. Use it to prove what
 - `INSTRUMENTATION_CODE: -1` = success (Android's OK), `0` = failure. `am instrument -w` exits 0 in
   both cases, so parse the JSON (`"ok":true`) rather than the shell status.
 - The runner interpolates `steps` MOVEs over `ms` and sleeps to hit each offset, so the app sees the
-  requested timing; very small `ms` values are still limited by the input dispatcher (~8–16 ms).
+  requested timing; very small `ms` values are still limited by the input dispatcher (~8â€“16 ms).
 - Coordinates are pixels (`adb shell wm size`); the lab script should compute them from the screen
   size, not hard-code 1080x2400.
 - The APK is debug-signed and self-instrumenting; it is a lab tool, never shipped.
