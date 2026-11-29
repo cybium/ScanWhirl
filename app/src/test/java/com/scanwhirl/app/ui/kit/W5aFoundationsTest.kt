@@ -416,7 +416,7 @@ class W5aFoundationsTest {
                 }
                 walk(row!!)
                 assertTrue("the row says what it toggles: $words",
-                    words.contains("Save a copy"))
+                    words.contains("Also save to Documents"))
                 assertTrue("the row says where files go: $words",
                     words.any { it.contains("Documents") })
             }

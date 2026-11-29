@@ -2,7 +2,7 @@
 <!-- Full Backup 2.0 (Me -> Backup & restore). -->
 <resources>
     <string name="me_backup">Backup &amp; restore</string>
-    <string name="me_backup_summary">Backup is encrypted.</string>
+    <string name="me_backup_summary">Encrypted backup</string>
 
     <string name="backup_title">Backup &amp; restore</string>
     <string name="backup_explain">The file stays on this phone. Nothing is uploaded. Warnings list anything left out.</string>
