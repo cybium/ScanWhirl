@@ -49,6 +49,12 @@ class J5ReflowTest {
                     Thread.sleep(20)
                 }
                 assertTrue(a.findViewById<TextView>(R.id.pageCount).text.isNotEmpty())
+                assertEquals(
+                    "the 2.0 leg renders at the 130 % cap",
+                    com.scanwhirl.app.util.FontScaleCap.apply(font),
+                    a.resources.configuration.fontScale,
+                    0.001f
+                )
                 a.toggleSelected(0)
                 val root = a.findViewById<ViewGroup>(android.R.id.content).getChildAt(0)
                 val dm = a.resources.displayMetrics

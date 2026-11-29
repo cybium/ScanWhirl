@@ -16,6 +16,7 @@ import androidx.test.core.app.ApplicationProvider
 import com.scanwhirl.app.R
 import com.scanwhirl.app.ui.tools.ToolResultActivity
 import com.scanwhirl.app.ui.tools.form.FormReadyActivity
+import com.scanwhirl.app.util.FontScaleCap
 import com.scanwhirl.app.util.FormPresets
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -257,6 +258,12 @@ class J1RenderMatrixTest {
             controllers += passportController
             val passport = passportController.get()
             idle(); layout(passport)
+            assertEquals(
+                "${variant.name}: effective font scale",
+                FontScaleCap.apply(variant.fontScale),
+                passport.resources.configuration.fontScale,
+                0.001f
+            )
             assertEquals("${variant.name}: passport preset must be chosen", "passport",
                 passport.currentSpecIdForTest())
             assertEquals(413, passport.currentWidthPxForTest())
@@ -347,9 +354,11 @@ class J1RenderMatrixTest {
                 R.id.formReadyMaxHeight to "Max height",
                 R.id.formReadyApply to "Make file"
             )) assertReachable(a, id, label)
-            // Min/Max pairs share one baseline, or stack at 320 dp/2.0 where a Hindi label
-            // needs three lines at half width.
-            val stacked = variant.widthDp <= 320 || variant.fontScale >= 1.5f
+            // Min/Max pairs share one baseline, or stack at 320 dp where a Hindi label needs
+            // three lines at half width. The 2.0 leg now renders at the capped 1.3, so it no
+            // longer stacks on width alone; the invariant is unchanged for the real layout.
+            val stacked = variant.widthDp <= 320 ||
+                FontScaleCap.apply(variant.fontScale) >= 1.5f
             for ((left, right) in listOf(
                 R.id.formReadyMinWidth to R.id.formReadyMaxWidth,
                 R.id.formReadyMinHeight to R.id.formReadyMaxHeight

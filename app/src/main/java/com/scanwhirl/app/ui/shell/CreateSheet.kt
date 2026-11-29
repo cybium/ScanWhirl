@@ -109,7 +109,13 @@ class CreateSheet(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
             ).apply { topMargin = SwStyle.dp(context, 12f) }
         )
-        if (context.resources.configuration.fontScale >= 1.6f) {
+        // 1.3.1 fontcap: 130 % is now the highest scale the app can render, so that is the
+        // point where the sheet must use the full-width row layout. The tile grid cannot
+        // hold "Import photos" in a third of the sheet at 130 % without splitting the word;
+        // the row branch below is the existing, tested large-text layout (one column, every
+        // entry owns the full width and can grow). Below this threshold the tile grid is
+        // unchanged.
+        if (context.resources.configuration.fontScale >= com.scanwhirl.app.util.FontScaleCap.MAX_FONT_SCALE) {
             entries.forEachIndexed { index, entry -> column.addView(row(entry, index)) }
         } else {
             column.addView(tileRow(entries.take(3)))

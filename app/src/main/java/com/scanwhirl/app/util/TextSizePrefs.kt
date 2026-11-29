@@ -6,14 +6,16 @@ import android.content.Context
  * Lane Z (council §8): the in-app text-size choice.
  *
  * The value is a *multiplier on the phone's own font scale*, not an absolute size.
- * Default (1.0) therefore follows the phone exactly — a person who set 200% in
- * Android still gets 200% here, and the existing `fontScale >= 1.6` layout
- * breakpoints keep reading the real configuration. Small/Large/Largest are
- * 0.9/1.15/1.3; the multiplied result is clamped to 0.85-2.0 so a phone already
- * set to 200% cannot be pushed into a 260% layout nobody designed or tested.
+ * Default (1.0) therefore follows the phone up to the release ceiling. Small/Large/Largest
+ * are 0.9/1.15/1.3; the multiplied result is clamped to 0.85-[FontScaleCap.MAX_FONT_SCALE].
+ * That final clamp is the 1.3.1 fallback: a phone set to 200 % renders at 130 %, the
+ * highest scale this release accepts, without touching density or any other
+ * configuration field. The existing `fontScale >= 1.6` layout breakpoints therefore
+ * stay dormant until the cap is raised.
  *
  * Applied once in [com.scanwhirl.app.ui.BaseActivity.attachBaseContext], which
- * every screen extends, so the whole app shares one scale.
+ * every screen extends, so the whole app shares one scale (dialogs and sheets built
+ * from an activity inherit the same context).
  */
 object TextSizePrefs {
     private const val FILE = "scanwhirl_text_size"
@@ -30,7 +32,7 @@ object TextSizePrefs {
     const val FACTOR_LARGEST = 1.3f
 
     const val MIN_FONT_SCALE = 0.85f
-    const val MAX_FONT_SCALE = 2.0f
+    const val MAX_FONT_SCALE = FontScaleCap.MAX_FONT_SCALE
 
     /** Order shown in the Settings chooser, with the exact council labels. */
     val MODES = listOf(MODE_SMALL, MODE_DEFAULT, MODE_LARGE, MODE_LARGEST)
@@ -60,9 +62,15 @@ object TextSizePrefs {
         return if (value.isFinite() && value > 0f) value else 1f
     }
 
-    /** The scale an activity applies: phone scale × chosen factor, clamped. */
+    /**
+     * The scale an activity applies: phone scale × chosen factor, clamped to the release
+     * ceiling. The cap is on the final value, so no in-app choice can bypass it on a phone
+     * already set above 130 %.
+     */
     fun effectiveFontScale(c: Context): Float =
-        (systemFontScale(c) * factor(mode(c))).coerceIn(MIN_FONT_SCALE, MAX_FONT_SCALE)
+        FontScaleCap.apply(
+            (systemFontScale(c) * factor(mode(c))).coerceAtLeast(MIN_FONT_SCALE)
+        )
 
     private fun prefs(c: Context) = c.getSharedPreferences(FILE, Context.MODE_PRIVATE)
 }

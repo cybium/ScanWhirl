@@ -805,11 +805,17 @@ class W7CreateNarrowTest : W7CreateBase() {
 
 
     @Test(timeout = 60_000)
-    fun `every Create entry label is whole at 200 percent on 320dp`() {
+    fun `every Create entry label is whole at the 130 percent cap on 320dp`() {
         RuntimeEnvironment.setFontScale(2.0f)
         ActivityScenario.launch(ShellActivity::class.java).use { scenario ->
             scenario.onActivity { activity ->
                 idle()
+                assertEquals(
+                    "the phone's 200 % is capped",
+                    com.scanwhirl.app.util.FontScaleCap.MAX_FONT_SCALE,
+                    activity.resources.configuration.fontScale,
+                    0.001f
+                )
                 layoutRoot(activity)
                 activity.findViewById<View>(R.id.swNavScan).performClick()
                 idle()

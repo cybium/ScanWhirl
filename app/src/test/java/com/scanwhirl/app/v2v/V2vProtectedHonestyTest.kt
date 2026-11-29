@@ -47,7 +47,8 @@ class V2vProtectedHonestyTest {
             shadowOf(Looper.getMainLooper()).idle()
             val banner = activity.bannerView()
             assertNotNull("the protected-doc banner must exist", banner)
-            assertTrue("the banner must be visible", banner!!.isShown)
+            awaitShown(banner!!)
+            assertTrue("the banner must be visible", banner.isShown)
             assertTrue("the banner must be honest: ${(banner as TextView).text}",
                 (banner.text ?: "").toString() == bannerText())
         } finally {
@@ -65,12 +66,24 @@ class V2vProtectedHonestyTest {
             shadowOf(Looper.getMainLooper()).idle()
             val banner = activity.bannerView()
             assertNotNull("the reader protected-doc banner must exist", banner)
-            assertTrue("the reader banner must be visible", banner!!.isShown)
+            awaitShown(banner!!)
+            assertTrue("the reader banner must be visible", banner.isShown)
             assertTrue("the reader banner must be honest: ${(banner as TextView).text}",
                 (banner.text ?: "").toString() == bannerText())
         } finally {
             controller.destroy()
         }
+    }
+
+    /** The first load is off the main thread; wait for its banner instead of one idle. */
+    private fun awaitShown(view: View) {
+        val deadline = System.currentTimeMillis() + 10_000
+        while (System.currentTimeMillis() < deadline) {
+            shadowOf(Looper.getMainLooper()).idle()
+            if (view.isShown) return
+            Thread.sleep(20)
+        }
+        shadowOf(Looper.getMainLooper()).idle()
     }
 
     private fun android.app.Activity.bannerView(): View? {

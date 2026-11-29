@@ -479,36 +479,36 @@ abstract class DocumentWorkspaceBase {
     }
 
     @Test
-    fun `at 200 percent the panel is two growing columns above the pages in one scroll`() {
+    fun `at the 130 percent cap the panel stays one compact row above the pages`() {
         val id = DocFixtures.saved(repo, app, pages = 3, name = "Rent receipt")
         open(id, 2.0f) { activity, _ ->
+            assertEquals(
+                "the phone's 200 % is capped",
+                com.scanwhirl.app.util.FontScaleCap.MAX_FONT_SCALE,
+                activity.resources.configuration.fontScale,
+                0.001f
+            )
             val scroll = activity.findViewById<View>(R.id.actionFlowScroll)
-            val column = activity.findViewById<ViewGroup>(R.id.actionFlowColumn)
-            assertTrue("the whole content scrolls at 200 %", scroll.isShown)
-            assertTrue("the panel moved into the scroll flow", scroll.findViewById<View>(R.id.bottomDock) != null)
-            assertTrue("the pages scroll with it, not twice", scroll.findViewById<View>(R.id.pageList) != null)
-            assertEquals("the panel is first: above the pages", R.id.bottomDock, column.getChildAt(0).id)
-            assertEquals("the pages follow the panel", R.id.pageList, column.getChildAt(1).id)
-            val pages = activity.findViewById<View>(R.id.pageList)
-            assertFalse(
-                "the grid never scrolls inside the one scroll owner",
-                pages.isNestedScrollingEnabled
+            assertFalse("the capped type keeps the pinned dock, not the scroller", scroll.isShown)
+            assertTrue(
+                "the pinned dock is shown",
+                activity.findViewById<View>(R.id.bottomDock).isShown
             )
 
             val grid = activity.findViewById<ViewGroup>(R.id.actionGrid)
             val rows = (0 until grid.childCount).map { grid.getChildAt(it) as ViewGroup }
-            assertEquals("two columns at 200 %", listOf(2, 2), rows.map { it.childCount })
+            assertEquals("one compact row of four at 130 %", listOf(4), rows.map { it.childCount })
             for (row in rows) {
                 for (i in 0 until row.childCount) {
                     val b = row.getChildAt(i) as MaterialButton
                     assertTrue(
-                        "a 200 % cell grows past 48 dp, was ${b.height}px",
+                        "a capped cell keeps a 48 dp target, was ${b.height}px",
                         b.height >= px(48f)
                     )
-                    val l = requireNotNull(b.layout) { "the 200 % label is laid out" }
+                    val l = requireNotNull(b.layout) { "the capped label is laid out" }
                     for (line in 0 until l.lineCount) {
                         assertEquals(
-                            "'${b.text}' is never ellipsized at 200 %",
+                            "'${b.text}' is never ellipsized at 130 %",
                             0,
                             l.getEllipsisCount(line)
                         )

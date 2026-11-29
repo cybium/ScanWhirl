@@ -18,6 +18,7 @@ import com.scanwhirl.app.R
 import com.scanwhirl.app.store.DocFixtures
 import com.scanwhirl.app.store.ScanRepository
 import org.junit.After
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -307,9 +308,12 @@ class ViewerDockFitTest {
         assertNoProblems()
     }
 
-    /** The dock reflows instead of squeezing: at 200 % a 320 dp phone needs two rows. */
+    /**
+     * The dock reflows instead of squeezing. 1.3.1 caps 200 % to 130 %, where the four
+     * actions still fit one row; the reflow branch (>160 %) stays dormant.
+     */
     @Test
-    fun `page editor dock reflows at 200 percent on a narrow phone`() {
+    fun `page editor dock stays one row at the 130 percent cap on a narrow phone`() {
         val id = seedDoc("Reflow pages")
         RuntimeEnvironment.setQualifiers("en-rUS-w320dp-h640dp-xhdpi")
         RuntimeEnvironment.setFontScale(2.0f)
@@ -327,15 +331,21 @@ class ViewerDockFitTest {
                     View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.EXACTLY)
                 )
                 root.layout(0, 0, w, h)
+                assertEquals(
+                    "the phone's 200 % is capped",
+                    com.scanwhirl.app.util.FontScaleCap.MAX_FONT_SCALE,
+                    activity.resources.configuration.fontScale,
+                    0.001f
+                )
                 val dock = activity.findViewById<ViewGroup>(R.id.pageDock)
                 assertTrue(
                     "the dock must be a reflowing FlowRowLayout, was ${dock.javaClass.simpleName}",
                     dock is FlowRowLayout
                 )
                 assertTrue(
-                    "at 200 % on 320 dp the four actions need more than one row, was " +
+                    "at the 130 % cap on 320 dp the four actions stay one row, was " +
                         "${(dock as FlowRowLayout).rowCount}",
-                    dock.rowCount >= 2
+                    dock.rowCount == 1
                 )
             }
         }

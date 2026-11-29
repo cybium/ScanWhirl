@@ -14,6 +14,7 @@ import com.scanwhirl.app.R
 import com.scanwhirl.app.store.DocFixtures
 import com.scanwhirl.app.store.ScanRepository
 import com.scanwhirl.app.util.AppLanguage
+import com.scanwhirl.app.util.FontScaleCap
 import com.scanwhirl.app.util.Prefs
 import com.scanwhirl.app.util.ProGate
 import org.junit.After
@@ -121,13 +122,19 @@ abstract class HomeLargeFontBase {
     }
 
     @Test
-    fun `create sheet labels wrap between words and are never clipped at 200 percent`() {
+    fun `create sheet labels wrap between words and are never clipped at the 130 percent cap`() {
         ActivityScenario.launch(ShellActivity::class.java).use { scenario ->
             scenario.onActivity { activity ->
                 idle()
                 val root = layoutRoot(activity)
                 val problems = mutableListOf<String>()
                 val density = activity.resources.displayMetrics.density
+                // 1.3.1 fallback: the phone says 200 %, the app renders its capped 130 %.
+                assertEquals(
+                    FontScaleCap.MAX_FONT_SCALE,
+                    activity.resources.configuration.fontScale,
+                    0.001f
+                )
 
                 // UI-B1 (#1): the creation tiles are gone; UX-008 keeps a compact Quick tools
                 // row that must wrap its labels at 200 % without clipping or shrinking them.
@@ -182,9 +189,11 @@ abstract class HomeLargeFontBase {
                     }
                     if (label.text.isBlank()) problems += "Create entry ${idName(root, id)} has no text"
                     problems += labelProblems(label, "create \"${label.text}\"")
+                    // At the 130 % cap the sheet uses the full-width row layout (its large-text
+                    // branch); the label/word/touch invariants above still run unchanged.
                     if (row.width < content!!.width * 0.9f) {
-                        problems += "create \"${label.text}\" is a tile (${row.width}px) at 200 %, " +
-                            "not a full width row (${content.width}px)"
+                        problems += "create \"${label.text}\" is a tile (${row.width}px) at the " +
+                            "130 % cap, not a full width row (${content.width}px)"
                     }
                     if (AppLanguage.showingHindi(activity) && label.letterSpacing != 0f) {
                         problems += "Hindi create \"${label.text}\" has letter-spacing ${label.letterSpacing}"
@@ -204,11 +213,16 @@ abstract class HomeLargeFontBase {
         runCatching { root.resources.getResourceEntryName(id) }.getOrElse { id.toString() }
 
     @Test
-    fun `all chip and clear search are 48dp touch targets at 200 percent`() {
+    fun `all chip and clear search are 48dp touch targets at the 130 percent cap`() {
         ActivityScenario.launch(ShellActivity::class.java).use { scenario ->
             scenario.onActivity { activity ->
                 idle()
                 layoutRoot(activity)
+                assertEquals(
+                    FontScaleCap.MAX_FONT_SCALE,
+                    activity.resources.configuration.fontScale,
+                    0.001f
+                )
                 val density = activity.resources.displayMetrics.density
                 // Council §7: OLD read a face chip rail. NEW reads the "All documents"
                 // row in the shared chooser behind "All folders ▾"; it is still 48dp.
@@ -293,11 +307,16 @@ abstract class HomeLargeFontBase {
     }
 
     @Test
-    fun `home list bottom padding clears the floating dock at 200 percent`() {
+    fun `home list bottom padding clears the floating dock at the 130 percent cap`() {
         ActivityScenario.launch(ShellActivity::class.java).use { scenario ->
             scenario.onActivity { activity ->
                 idle()
                 layoutRoot(activity)
+                assertEquals(
+                    FontScaleCap.MAX_FONT_SCALE,
+                    activity.resources.configuration.fontScale,
+                    0.001f
+                )
                 val list = activity.findViewById<ViewGroup>(R.id.swDocList)
                 val dock = activity.dockClearancePx()
                 assertTrue("the dock has a measured clearance", dock > 0)

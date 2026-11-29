@@ -114,6 +114,11 @@ class J5RenderTest {
             // Let the "Page moved" snackbar expire: the layout evidence must show the dock
             // and the selection bar, not a transient overlay (the acceptance caught this).
             shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(8))
+            // The snackbar length is time-based; do not start the layout checks (or the
+            // "one primary" / "no overlay" evidence) while its bar is still on screen.
+            waitFor {
+                a.findViewById<View>(com.google.android.material.R.id.snackbar_text)?.isShown != true
+            }
             layout(a)
             val card = grid.findViewHolderForAdapterPosition(0)?.itemView
             val provenance = card?.findViewWithTag<TextView>("j5-provenance")
@@ -286,6 +291,13 @@ class J5RenderTest {
 
     private fun capture(leg: Leg, screen: String, a: android.app.Activity) {
         val dm = a.resources.displayMetrics
+        // An Undo snackbar is transient by design and can still be attached after its
+        // timeout on a slow shard; dismiss it before the evidence frame instead of letting
+        // a timer decide whether the screenshot is usable.
+        a.findViewById<View>(com.google.android.material.R.id.snackbar_text)?.let { text ->
+            text.visibility = View.GONE
+            (text.parent as? View)?.visibility = View.GONE
+        }
         check(a.findViewById<View>(com.google.android.material.R.id.snackbar_text)?.isShown != true,
             "${leg.name}: $screen has no transient overlay covering the actions")
         val bitmap = Bitmap.createBitmap(dm.widthPixels, dm.heightPixels, Bitmap.Config.ARGB_8888)

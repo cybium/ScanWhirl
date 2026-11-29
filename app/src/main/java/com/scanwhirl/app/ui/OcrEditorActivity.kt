@@ -682,7 +682,9 @@ class OcrEditorActivity : BaseActivity() {
         val strokeStates = android.content.res.ColorStateList(states, intArrayOf(cyan, hair))
         val textStates = android.content.res.ColorStateList(states, intArrayOf(cyan, ink))
         val strokePx = com.scanwhirl.app.ui.kit.SwStyle.dp(this, 1f).toFloat()
-        val compact = resources.configuration.fontScale > 1.5f
+        // 1.3.1 fontcap: 130 % is the highest scale this release renders; use the compact
+        // page tabs there (full "Page 1 · not read" chips wrap and get cut at 320 dp).
+        val compact = resources.configuration.fontScale >= com.scanwhirl.app.util.FontScaleCap.MAX_FONT_SCALE
 
         for (key in pageTexts.keys.sortedWith(PageOrder.keyComparator)) {
             val full = if (key in unreadKeys) {

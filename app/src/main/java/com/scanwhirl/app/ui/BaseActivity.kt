@@ -19,9 +19,13 @@ abstract class BaseActivity : AppCompatActivity() {
     /**
      * Lane Z (council §8): apply the in-app text-size multiplier before the
      * decor view is inflated, for every screen in the app (all activities extend
-     * this base — including ShellActivity). Default keeps the phone's own scale,
-     * so we pass the original context straight through and existing 200%
-     * breakpoints behave exactly as before.
+     * this base — including ShellActivity). Default keeps the phone's own scale.
+     *
+     * 1.3.1 fontcap fallback: [TextSizePrefs.effectiveFontScale] also clamps the result to
+     * [com.scanwhirl.app.util.FontScaleCap.MAX_FONT_SCALE] (130 %). This one wrap is therefore
+     * the app-wide cap: every activity, and every dialog/sheet inflated from its context,
+     * sees at most 130 %. Only `fontScale` is copied into the new Configuration — density,
+     * screen size and locale are left exactly as the phone reported them.
      *
      * This is the only ShellActivity-side change lane Z makes: it lives here in
      * the shared base and never touches ShellActivity.onCreate (lane fixsh owns it).

@@ -11,6 +11,8 @@ import androidx.core.graphics.Insets
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import com.scanwhirl.app.ui.kit.SwStyle
+import com.scanwhirl.app.util.FontScaleCap
+import com.scanwhirl.app.util.TextSizePrefs
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.robolectric.RuntimeEnvironment
@@ -171,6 +173,22 @@ object RenderMatrix {
         val root = activity.window.decorView
         val dm = activity.resources.displayMetrics
         val density = dm.density
+        // 1.3.1 fontcap fallback: the harness still asks Robolectric for the variant's real
+        // system scale (2.0 included); the app must clamp it to the effective value below.
+        // The 2.0 variants stay in STANDARD on purpose: they prove the cap on every screen.
+        assertEquals(
+            "$screen ${variant.name}: the harness did not request font ${variant.fontScale}",
+            variant.fontScale,
+            RuntimeEnvironment.getApplication().resources.configuration.fontScale,
+            0.001f
+        )
+        assertEquals(
+            "$screen ${variant.name}: effective font scale must be " +
+                "min(${variant.fontScale}, ${FontScaleCap.MAX_FONT_SCALE})",
+            FontScaleCap.apply(variant.fontScale),
+            activity.resources.configuration.fontScale,
+            0.001f
+        )
         assertEquals(
             "$screen ${variant.name}: the configuration is not ${variant.widthDp}dp wide",
             variant.widthDp, activity.resources.configuration.screenWidthDp
@@ -267,6 +285,7 @@ object RenderMatrix {
             append(variant.name)
             append('\t').append(widthPx).append('x').append(heightPx).append("px")
             append('\t').append("font=").append(variant.fontScale)
+            append('\t').append("effectiveFont=").append(FontScaleCap.apply(variant.fontScale))
             append('\t').append(if (variant.dark) "dark" else "light")
             append('\t').append(variant.locale)
             if (scrollToEnd) append("\tscrolled-to-end")
@@ -353,6 +372,8 @@ object RenderMatrix {
                 androidx.appcompat.app.AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM
             )
         }
+        // The matrix pins the system-scale cap, not a carry-over in-app text-size choice.
+        TextSizePrefs.setMode(context, TextSizePrefs.MODE_DEFAULT)
         clearResourceCaches(context)
     }
 

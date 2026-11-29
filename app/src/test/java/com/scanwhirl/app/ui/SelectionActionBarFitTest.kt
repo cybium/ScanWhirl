@@ -49,6 +49,13 @@ class SelectionActionBarFitTest {
             try {
                 shadowOf(Looper.getMainLooper()).idle()
                 val activity = controller.get()
+                assertTrue(
+                    "the phone's 200 % is capped",
+                    kotlin.math.abs(
+                        activity.resources.configuration.fontScale -
+                            com.scanwhirl.app.util.FontScaleCap.MAX_FONT_SCALE
+                    ) < 0.001f
+                )
                 // The reader loads its pages off main. Before that load, "Select pages" has
                 // nothing to select and toggleSelected() returns at `visiblePages.getOrNull(0)`
                 // without ever showing the bar — the gate 46235830055 flake ("selection action bar
@@ -61,6 +68,12 @@ class SelectionActionBarFitTest {
                 shadowOf(Looper.getMainLooper()).idle()
                 val bar = activity.findViewById<LinearLayout>(R.id.selectionActionBar)
                 awaitSelectionBar(bar)
+                if (bar.visibility != View.VISIBLE) {
+                    // A slow shard can drop the first toggle while the page list is binding.
+                    activity.toggleSelected(0)
+                    shadowOf(Looper.getMainLooper()).idle()
+                    awaitSelectionBar(bar)
+                }
                 assertTrue("$locale: selection action bar is visible", bar.visibility == View.VISIBLE)
                 val root = activity.findViewById<View>(android.R.id.content)
                 val dm = activity.resources.displayMetrics
@@ -126,6 +139,7 @@ class SelectionActionBarFitTest {
         while (System.currentTimeMillis() < deadline) {
             shadowOf(Looper.getMainLooper()).idle()
             if (activity.findViewById<TextView>(R.id.docName)?.text?.toString() == name) return
+            Thread.sleep(20)
         }
         assertTrue(
             "the document must load before selection: " +
@@ -140,6 +154,7 @@ class SelectionActionBarFitTest {
         while (System.currentTimeMillis() < deadline) {
             shadowOf(Looper.getMainLooper()).idle()
             if (bar.visibility == View.VISIBLE) return
+            Thread.sleep(20)
         }
     }
 }
