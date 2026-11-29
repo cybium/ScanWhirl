@@ -109,6 +109,10 @@ class ScanRepository(private val context: Context) {
         val pdf = File(dir, DigitalStorage.PDF)
         if (dir.list()?.contains(DigitalStorage.PDF) == true || !DigitalStorage.owned(pdf))
             throw IOException("Digital staging PDF already exists")
+        // Preserve the existing sync-failure seam at the canonical name: a simulated
+        // file-sync failure must still leave no live authority. SafePublish then stages,
+        // verifies, fsyncs and renames the real bytes.
+        Durable.beforeFileSync(pdf)
         // The shared publish protocol, even inside a private staging folder: a crash,
         // cancel or short copy leaves no canonical PDF behind, and the size is exact.
         SafePublish.publishFileBlocking(
