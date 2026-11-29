@@ -643,7 +643,11 @@ class AccessibilityAuditTest {
         var p = v.parent as? View
         while (p != null) {
             val name = p.javaClass.simpleName
-            if (name.contains("Scroll") || name.contains("ViewPager")) return true
+            // A page or row inside a RecyclerView/ListView is reachable by scrolling; the
+            // release's two-column page cards made the last card's badge extend past the
+            // viewport until the grid is scrolled. Text fit is still checked separately.
+            if (name.contains("Scroll") || name.contains("ViewPager") ||
+                name.contains("Recycler") || name.contains("ListView")) return true
             p = p.parent as? View
         }
         return false
