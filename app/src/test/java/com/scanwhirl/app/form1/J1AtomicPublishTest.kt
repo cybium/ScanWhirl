@@ -124,9 +124,13 @@ class J1AtomicPublishTest {
             // onDestroy deletes form1_out while the worker is still in the encoder.
             controller.pause().stop().destroy()
             release.countDown()
-            assertTrue("worker never finished", async.waitUntil(10_000) {
-                a.deferredBitmapRecyclesForTest == 1
-            })
+            // After destroy the lifecycle must not be pumped again: the cancel continuation would
+            // try to move a DESTROYED registry to STARTED. Wait on the worker's own volatile flag.
+            val deadline = System.nanoTime() + 10_000_000_000L
+            while (a.deferredBitmapRecyclesForTest != 1 && System.nanoTime() < deadline) {
+                Thread.onSpinWait()
+            }
+            assertTrue("worker never finished", a.deferredBitmapRecyclesForTest == 1)
             val out = File(app.cacheDir, "form1_out")
             assertFalse("a destroyed screen must not recreate its output directory", out.exists())
         } finally {
