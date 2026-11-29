@@ -188,6 +188,14 @@ class ExportNamesTest {
         )
     }
 
+    @Test fun `an already numbered name is incremented, not numbered again`() {
+        val taken = setOf("test-doc (2).pdf")
+        assertEquals(
+            "test-doc (3).pdf",
+            ExportNames.uniqueName("test-doc (2).pdf") { it in taken }
+        )
+    }
+
     @Test fun `folders get their own numbering`() {
         val alloc = ExportNames.Allocator()
         assertEquals("Invoice", alloc.folder("Invoice"))

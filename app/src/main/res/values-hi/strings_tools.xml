@@ -163,7 +163,7 @@
     <string name="tools_bc_vcard_failed">vCard नहीं भेजा जा सका: %1$s</string>
     <string name="tools_bc_document_name">नाम-पते वाला कागज़</string>
 
-    <string name="tools_result_done">हो गया</string>
+    <string name="tools_result_done">पूर्ण</string>
     <string name="tools_result_preview">नतीजे की झलक</string>
     <string name="tools_result_name_more">%1$s +%2$d और</string>
     <plurals name="tools_result_pages">

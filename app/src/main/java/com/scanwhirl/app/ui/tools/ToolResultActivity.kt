@@ -544,11 +544,10 @@ class ToolResultActivity : BaseActivity() {
             ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
         ).apply { topMargin = SwStyle.dp(this@ToolResultActivity, 6f) })
 
-        savedLine = SwStyle.text(this, SwType.BODY_SP, hi, bold = true).apply {
+        savedLine = SwStyle.text(this, 15f, hi, bold = true).apply {
             id = R.id.toolResultName
-            // P14 role size stays BODY_SP and the row wraps (never truncates). A long
-            // unbreakable file name measured 7 px wider than its box at 1.3x; -0.02 em of
-            // tracking keeps every line inside it without changing a single character.
+            // 1.3.0 name role: 15sp bold high ink. The status is a separate 14sp secondary line;
+            // the file name is never resized inline inside a sentence.
             letterSpacing = -0.02f
             hyphenationFrequency = android.text.Layout.HYPHENATION_FREQUENCY_NONE
             breakStrategy = android.graphics.text.LineBreaker.BREAK_STRATEGY_SIMPLE
@@ -1289,63 +1288,48 @@ class ToolResultActivity : BaseActivity() {
         compareView?.visibility = View.GONE
     }
 
-    /** The one receipt row: a quiet status, a loud file name, and an honest original suffix. */
+    /** The one receipt: a quiet 14sp status line, then the 15sp bold output name on its own line. */
     private fun renderSavedLine(name: String) {
         if (name.isBlank()) {
             savedLine.isVisible = false
             return
         }
         savedLine.isVisible = true
-        val where = (when {
-            docIds.any { repo.getDocument(it) != null } -> getString(R.string.rs_library_as, name) +
-                when {
-                    receiptSourceId?.let { it in docIds } == true -> ""
-                    sourceKept -> getString(R.string.rs_saved_suffix_kept).removePrefix("”")
-                    receiptSourceId != null -> getString(R.string.rs_saved_suffix_missing).removePrefix("”")
-                    else -> ""
-                }
-            chosenLocationName != null -> getString(R.string.rs_where_chosen) + "\n" + chosenLocationName
-            savedCopy != null -> getString(R.string.rs_where_documents) + "\n" + savedCopy!!.name
-            documentsExistingName != null -> getString(R.string.rs_where_documents_existing) + "\n" + documentsExistingName
-            else -> getString(R.string.rs_not_saved_yet) + "\n" + name
-        }).replace(" · ", "\u00A0· ")
-        // R5: 1.3.0's hierarchy — 14 sp secondary status, 18 sp bold primary name, quiet suffix.
-        val styled = SpannableString(where)
-        val at = where.indexOf(name)
-        if (at >= 0) {
-            val secondary = SwStyle.color(this, R.color.sw_text_secondary)
-            val primary = SwStyle.color(this, R.color.sw_text_primary)
-            styled.setSpan(
-                android.text.style.ForegroundColorSpan(secondary), 0, at, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
-            )
-            styled.setSpan(
-                android.text.style.RelativeSizeSpan(0.875f), 0, at, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
-            )
-            styled.setSpan(
-                StyleSpan(Typeface.NORMAL), 0, at, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
-            )
-            val end = at + name.length
-            styled.setSpan(
-                android.text.style.ForegroundColorSpan(primary), at, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
-            )
-            styled.setSpan(
-                android.text.style.RelativeSizeSpan(1.125f), at, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
-            )
-            styled.setSpan(StyleSpan(Typeface.BOLD), at, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-            if (end < where.length) {
-                styled.setSpan(
-                    android.text.style.ForegroundColorSpan(secondary), end, where.length,
-                    Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
-                )
-                styled.setSpan(
-                    android.text.style.RelativeSizeSpan(0.875f), end, where.length,
-                    Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
-                )
-                styled.setSpan(
-                    StyleSpan(Typeface.NORMAL), end, where.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
-                )
+        val libraryStatus = getString(R.string.w3_where_library, "")
+            .trim().trimEnd(':', '：').trim()
+        val status = when {
+            docIds.any { repo.getDocument(it) != null } -> libraryStatus + when {
+                receiptSourceId?.let { it in docIds } == true -> ""
+                sourceKept -> getString(R.string.rs_saved_suffix_kept).removePrefix("”")
+                receiptSourceId != null -> getString(R.string.rs_saved_suffix_missing).removePrefix("”")
+                else -> ""
             }
+            chosenLocationName != null -> getString(R.string.rs_where_chosen)
+            savedCopy != null -> getString(R.string.rs_where_documents)
+            documentsExistingName != null -> getString(R.string.rs_where_documents_existing)
+            else -> getString(R.string.rs_not_saved_yet)
+        }.replace(" · ", "\u00A0· ")
+        val shownName = when {
+            docIds.any { repo.getDocument(it) != null } -> name
+            chosenLocationName != null -> chosenLocationName.orEmpty()
+            savedCopy != null -> savedCopy!!.name
+            documentsExistingName != null -> documentsExistingName.orEmpty()
+            else -> name
         }
+        val where = status + "\n" + shownName
+        // 1.3.0 hierarchy: status 14sp secondary, name 15sp bold primary. No inline size jump.
+        val styled = SpannableString(where)
+        styled.setSpan(
+            android.text.style.ForegroundColorSpan(SwStyle.color(this, R.color.sw_text_secondary)),
+            0, status.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
+        )
+        styled.setSpan(
+            android.text.style.RelativeSizeSpan(14f / 15f),
+            0, status.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
+        )
+        styled.setSpan(
+            StyleSpan(Typeface.NORMAL), 0, status.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
+        )
         savedLine.text = styled
         savedLine.contentDescription = where
     }
