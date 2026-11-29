@@ -792,7 +792,9 @@ class LibraryScreen(
             minimumHeight = SwStyle.dp(context, 48f)
             gravity = Gravity.CENTER_VERTICAL
             maxLines = 1
-            ellipsize = null
+            // maxLines alone still builds a 2-line Layout when nothing ellipsizes; the count
+            // was measured 96px tall for 142px of text at 320dp. END keeps one honest line.
+            ellipsize = TextUtils.TruncateAt.END
             contentDescription = context.getString(R.string.cb_count_talkback)
         }
         band.addView(countLabel, controlParams())
