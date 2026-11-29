@@ -1,10 +1,10 @@
 package com.scanwhirl.app.util
 
 import android.graphics.BitmapFactory
+import com.scanwhirl.app.store.SafePublish
 import java.io.BufferedOutputStream
 import java.io.File
 import java.io.FileOutputStream
-import java.io.IOException
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 import java.util.zip.ZipFile
@@ -62,18 +62,25 @@ object PptxWriter {
         pageCount: Int,
         portrait: Boolean,
         pageJpeg: (Int) -> ByteArray,
-        pageNotes: (Int) -> String? = { null }
+        pageNotes: (Int) -> String? = { null },
+        isCancelled: () -> Boolean = { Thread.currentThread().isInterrupted }
     ) {
         require(pageCount >= 1) { "No pages to present" }
-        outFile.parentFile?.mkdirs()
         val slideW = if (portrait) A4_WIDTH_EMU else A4_HEIGHT_EMU
         val slideH = if (portrait) A4_HEIGHT_EMU else A4_WIDTH_EMU
         val notes = (0 until pageCount).map { pageNotes(it)?.takeIf { text -> text.isNotBlank() } }
         val withNotes = notes.any { it != null }
 
-        val partial = File(outFile.parentFile, outFile.name + ".part")
-        try {
-            ZipOutputStream(BufferedOutputStream(FileOutputStream(partial))).use { zip ->
+        SafePublish.publishFileBlocking(
+            destination = outFile,
+            minBytes = 1L,
+            replace = true,
+            isCancelled = isCancelled,
+            verify = { staged ->
+                OfficeExportVerify.requirePackage(staged, "ppt/presentation.xml")
+            }
+        ) { staged ->
+            ZipOutputStream(BufferedOutputStream(FileOutputStream(staged))).use { zip ->
                 entry(zip, "[Content_Types].xml", contentTypes(pageCount, notes))
                 entry(zip, "_rels/.rels", rootRels())
                 entry(zip, "ppt/presentation.xml", presentation(pageCount, slideW, slideH, withNotes))
@@ -108,11 +115,6 @@ object PptxWriter {
                     }
                 }
             }
-            if (partial.length() <= 0L) throw IOException("The presentation is empty")
-            if (!partial.renameTo(outFile)) throw IOException("Could not save the presentation")
-        } catch (e: Exception) {
-            partial.delete()
-            throw e
         }
     }
 
