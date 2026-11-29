@@ -168,7 +168,7 @@ class ToolTile(context: Context) : FrameLayout(context) {
         )
 
         labelView = SwStyle.text(
-            context, LABEL_SP, SwStyle.color(context, R.color.text_hologram_hi), bold = false
+            context, LABEL_SP, SwStyle.color(context, R.color.tok_text), bold = false
         ).apply {
             id = R.id.swToolLabel
             typeface = SwType.semibold(context)
