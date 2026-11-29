@@ -233,10 +233,10 @@ abstract class ToolsJobsBase {
                 app.getString(R.string.tool_compress),
                 compress!!.labelView.text.toString()
             )
-            // T2 owner 2026-11-21: icon grid
+            // Design #13 / C7: one full-width row per destination.
             assertEquals(
-                "a tile gets one of five columns",
-                cardContentWidth(compress) / 5,
+                "a row fills the group card",
+                cardContentWidth(compress),
                 compress.width
             )
             assertTrue(

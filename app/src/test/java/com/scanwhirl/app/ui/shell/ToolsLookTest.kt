@@ -244,11 +244,8 @@ abstract class ToolsLookBase {
                         bad += "${label.text}: clipped (${layout.height}px in ${label.height}px)"
                     }
                     val sp = label.textSize / scaledDensity
-                    // T2 owner 2026-11-21: icon grid
-                    val expectedPx = android.util.TypedValue.applyDimension(
-                        android.util.TypedValue.COMPLEX_UNIT_SP, 12.5f, label.resources.displayMetrics
-                    )
-                    if (abs(label.textSize - expectedPx) > 1f) bad += "${label.text}: label ${sp}sp"
+                    // Design #13 / C7: destinations are rows with a 15sp row label.
+                    if (sp < 14.5f || sp > 15.5f) bad += "${label.text}: label ${sp}sp"
                 }
                 assertTrue(
                     "row labels at ${scale}x on 360dp: ${bad.joinToString(" | ")}",

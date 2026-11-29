@@ -435,6 +435,13 @@ class ToolsHubScreen(
     private fun jobRow(tool: SwTool): ToolRow = ToolRow(context).apply {
         host = this@ToolsHubScreen.host
         bind(tool)
+        // C7 rows are destinations: expose them as buttons, like the old tile did.
+        accessibilityDelegate = object : View.AccessibilityDelegate() {
+            override fun onInitializeAccessibilityNodeInfo(host: View, info: android.view.accessibility.AccessibilityNodeInfo) {
+                super.onInitializeAccessibilityNodeInfo(host, info)
+                info.className = android.widget.Button::class.java.name
+            }
+        }
     }
 
     private fun tile(tool: SwTool): ToolTile = ToolTile(context).apply {

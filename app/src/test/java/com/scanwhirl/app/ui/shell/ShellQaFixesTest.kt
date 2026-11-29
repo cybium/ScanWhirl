@@ -393,7 +393,10 @@ class ShellQaFixesTest {
                     Rect.intersects(iconRect, tagRect)
                 )
                 assertFalse("${row.tool?.id} tag covers its label", Rect.intersects(tagRect, labelRect))
-                assertTrue("${row.tool?.id} corner badge stays above label", tagRect.bottom <= labelRect.top)
+                assertTrue(
+                    "${row.tool?.id} tag follows the name on its line",
+                    tagRect.left >= labelRect.right - 1 && tagRect.top < labelRect.bottom
+                )
                 checked++
             }
             assertTrue("some rows carry a tag ($checked)", checked > 0)
