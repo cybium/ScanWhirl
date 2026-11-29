@@ -32,9 +32,66 @@ internal class DigitalTransaction(private val repo: ScanRepository) {
         }
     }
 
+    /**
+     * W7b-5: adopt a producer-built stage whose members were written and verified through
+     * `SafePublish`. The stage is already private; this method only applies the same durable
+     * seal + directory rename as an import, so a crash can never expose a half-written copy.
+     * The caller must have verified the contents (J3/J4 oracle) before calling.
+     */
+    fun adoptPrepared(
+        stage: File,
+        token: String,
+        operation: String,
+        isCancelled: () -> Boolean = { false }
+    ): ScanDocument {
+        require(DigitalStorage.token(token) && stage.name == token)
+        val staging = storage.existingRoot(DigitalStorage.STAGING)
+        if (!DigitalStorage.owned(stage) || stage.parentFile?.canonicalFile != staging.canonicalFile ||
+            !stage.isDirectory
+        ) throw IOException("Invalid digital staging")
+        val doc = DigitalStorage.verify(stage) ?: throw IOException("Digital stage verification failed")
+        val identity = DigitalStorage.identity(stage)
+            ?: throw IOException("Digital stage identity unavailable")
+        if (operation !in setOf("overlay", "redact")) throw IOException("Invalid digital operation")
+        val intent = File(stage, INTENT)
+        if (!intent.isFile) {
+            val text = "scanwhirl-digital-intent-v1\n$token\n${doc.contentGeneration}\n" +
+                "${doc.contentSha256}\n$operation\n"
+            Durable.writeFile(intent, text.toByteArray(Charsets.UTF_8))
+            Durable.syncDir(stage)
+        }
+        return repo.withImportDiscardLock {
+            if (stage.path in active) throw IOException("Digital transaction already active")
+            if (repo.digitalIdReserved(token, ignoreStage = true)) {
+                throw IOException("Digital identity conflict")
+            }
+            if (DigitalStorage.identity(stage) != identity || DigitalStorage.read(stage) == null) {
+                throw IOException("Digital stage changed after verification")
+            }
+            active += stage.path
+            try {
+                val existing = File(stage, READY)
+                if (existing.isFile) {
+                    val prepared = verifiedSeal(stage, full = false)
+                        ?: throw IOException("Digital seal invalid")
+                    publishSealed(stage, prepared, isCancelled)
+                } else {
+                    val sealText = seal(doc, identity)
+                    Durable.syncDir(stage)
+                    OpFaults.at("digital:before_seal")
+                    Durable.atomicWriteText(existing, sealText)
+                    Durable.syncDir(stage)
+                    OpFaults.at("digital:sealed")
+                    publishSealed(stage, Prepared(identity, sealText), isCancelled)
+                }
+            } finally {
+                active.remove(stage.path)
+            }
+        }
+    }
+
     /** Re-adopt an authenticated, validated backup authority, even with import disabled. */
-    fun restore(input: File): ScanDocument {
-        val doc = DigitalStorage.verify(input) ?: throw IOException("Digital backup unavailable")
+    fun restore(input: File): ScanDocument {        val doc = DigitalStorage.verify(input) ?: throw IOException("Digital backup unavailable")
         val id = input.name
         require(DigitalStorage.safeId(id))
         val generation = requireNotNull(doc.contentGeneration)
@@ -158,7 +215,11 @@ internal class DigitalTransaction(private val repo: ScanRepository) {
         }
     }
 
-    private fun publishSealed(stage: File, prepared: Prepared): ScanDocument {
+    private fun publishSealed(
+        stage: File,
+        prepared: Prepared,
+        isCancelled: () -> Boolean = { false }
+    ): ScanDocument {
         if (DigitalStorage.identity(stage) != prepared.identity ||
             readMarker(File(stage, READY), 512) != prepared.sealText ||
             DigitalStorage.read(stage) == null) throw IOException("Digital transaction is not verified")
@@ -168,6 +229,9 @@ internal class DigitalTransaction(private val repo: ScanRepository) {
         repo.resolveNameBeforePublish(stage)
         if (DigitalStorage.identity(stage) != prepared.identity)
             throw IOException("Digital identity changed before publish")
+        if (isCancelled()) throw java.util.concurrent.CancellationException(
+            "cancelled immediately before the digital publish"
+        )
         OpFaults.at("digital:before_rename")
         if (!stage.renameTo(dest)) throw IOException("Cannot publish digital document")
         OpFaults.at("digital:renamed")
@@ -201,7 +265,7 @@ internal class DigitalTransaction(private val repo: ScanRepository) {
         val intent = readMarker(File(stage, INTENT), 512)?.lines()?.filter { it.isNotEmpty() }
         if (intent == null || intent.size != 5 || intent[0] != "scanwhirl-digital-intent-v1" ||
             intent[1] != stage.name || !DigitalStorage.token(intent[2]) ||
-            !Regex("[0-9a-f]{64}").matches(intent[3]) || intent[4] !in setOf("import", "restore")) return false
+            !Regex("[0-9a-f]{64}").matches(intent[3]) || intent[4] !in setOf("import", "restore", "overlay", "redact")) return false
         val observed = files.associate { it.name to (it.length() to it.lastModified()) }
         val pdf = File(stage, DigitalStorage.PDF)
         val live = File(storage.existingRoot(DigitalStorage.LIVE), stage.name)

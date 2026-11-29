@@ -1790,6 +1790,17 @@ class ScanRepository(private val context: Context) {
         }
     }
 
+    /**
+     * W7b-5: a fresh id for a produced digital copy. Deterministic uniqueness checks the
+     * raster, digital, Trash, escrow, draft and Vault roots before the producer may stage.
+     */
+    internal fun newDerivedDigitalId(): String {
+        while (true) {
+            val id = UUID.randomUUID().toString()
+            if (!digitalIdReserved(id)) return id
+        }
+    }
+
     private fun isSafeId(id: String): Boolean =
         id.isNotEmpty() && id.length <= 64 && id.all { it.isLetterOrDigit() || it == '-' || it == '_' }
 
