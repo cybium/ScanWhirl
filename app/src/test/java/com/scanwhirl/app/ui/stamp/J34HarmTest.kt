@@ -94,6 +94,8 @@ class J34HarmTest {
         val s = screen(1)
         cAdd(s)
         s.openReview()
+        // The visit gate counts a drawn Hidden frame, not merely an open sheet.
+        J34TestFlow.drawReview()
         shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(700))
         val dialog = ShadowDialog.getLatestDialog()!!
         val views = J34TestFlow.all(dialog.window!!.decorView)
@@ -356,6 +358,7 @@ class J34HarmTest {
         val s = screen(1)
         cAdd(s)
         s.openReview()
+        J34TestFlow.drawReview()
         shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(700))
         val dialog = ShadowDialog.getLatestDialog()!!
         val check = J34TestFlow.all(dialog.window!!.decorView).first { it.tag == "review-checked" } as CheckBox
@@ -432,9 +435,14 @@ class J34HarmTest {
     }
 
     /** Drives the main looper until the process-scoped save promise completes. */
+    /**
+     * Wait for the runner's promise without blocking Main: the save resumes there, and the
+     * Protect interleaving does real IO, so advance the looper clock instead of a fixed spin.
+     */
     private fun awaitCompletion(promise: kotlinx.coroutines.CompletableDeferred<*>): Boolean {
-        repeat(200_000) {
-            shadowOf(Looper.getMainLooper()).idle()
+        val deadline = System.currentTimeMillis() + 25_000L
+        while (System.currentTimeMillis() < deadline) {
+            shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(25))
             if (promise.isCompleted) return true
             Thread.yield()
         }
