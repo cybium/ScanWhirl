@@ -277,6 +277,13 @@ class ToolTile(context: Context) : FrameLayout(context) {
         // 1.3.0 label inset; drop the inset above 100 % so the word stays whole.
         val inset = if (resources.configuration.fontScale >= 1.25f) 0 else SwStyle.dp(context, 2f)
         labelView.setPadding(inset, 0, inset, 0)
+        // At 130 % the 72dp cell is ~2px short of "Compress". A hair of negative tracking
+        // keeps the word whole without changing its 12sp size.
+        if (resources.configuration.fontScale >= 1.25f &&
+            resources.configuration.fontScale < 1.6f
+        ) {
+            labelView.letterSpacing = -0.02f
+        }
         // 1.3.0 look (restored): the glyph plate and the name are centred in the tile's own
         // column, so a row of tiles reads as evenly distributed across the content gutter.
         // (W5c 63c5074f had pinned both to the left edge; that made the row look slid off
