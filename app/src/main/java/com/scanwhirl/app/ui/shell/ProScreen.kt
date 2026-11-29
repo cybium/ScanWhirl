@@ -503,7 +503,7 @@ class ProScreen(
                 // S2 (round 6): the page content ENDS ABOVE the pinned offer, measured from the
                 // offer's own laid-out height, so the trust pills, the price status and Continue
                 // free are whole and reachable instead of being clipped by it.
-                addOnLayoutChangeListener { _, _, _, _, _, top, _, _, bottom ->
+                addOnLayoutChangeListener { _, _, top, _, bottom, _, _, _, _ ->
                     val height = bottom - top
                     if (page.paddingBottom != height) {
                         page.setPadding(page.paddingLeft, page.paddingTop, page.paddingRight, height)

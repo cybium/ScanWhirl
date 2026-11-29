@@ -571,10 +571,23 @@ class ShellActivity : com.scanwhirl.app.ui.BaseActivity(), ToolHost, HomeHost {
                 LinearLayout.LayoutParams(SwStyle.dp(this@ShellActivity, 24f), SwStyle.dp(this@ShellActivity, 24f))
             )
             cell.addView(
-                SwStyle.text(this@ShellActivity, 11f, SwStyle.color(this@ShellActivity, R.color.text_hologram_mid), bold = true).apply {
+                val narrowHindi = com.scanwhirl.app.util.AppLanguage.showingHindi(this@ShellActivity) &&
+                    resources.configuration.screenWidthDp <= 320
+                SwStyle.text(
+                    this@ShellActivity,
+                    if (narrowHindi) 10f else 11f,
+                    SwStyle.color(this@ShellActivity, R.color.text_hologram_mid),
+                    bold = true
+                ).apply {
                     text = getString(label)
                     gravity = Gravity.CENTER
                     tag = "label"
+                    if (narrowHindi) {
+                        // A Devanagari nav label is one word with no break opportunity: keep it
+                        // on one line at a size the equal cell holds, never mid-word.
+                        isSingleLine = true
+                        maxLines = 1
+                    }
                     // LEAD DECISION (G6): no dp cap, no ellipsis. >=12sp and up to two
                     // wrapped lines; the dock grows and clearance is measured from it.
                     maxLines = 2
