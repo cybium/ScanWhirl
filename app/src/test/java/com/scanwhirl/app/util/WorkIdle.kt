@@ -65,6 +65,7 @@ object WorkIdle {
         // a worker that drain() joins, so a test reads the review state after the write finished
         // instead of polling for it (or for the resume sheet it raises).
         ScanReviewActivity.workDispatcherOverride = backgroundWork
+        ScanReviewActivity.focusDecodeExecutorOverride = executor
         ScanLauncher.workDispatcherForTest = backgroundWork
     }
 
@@ -73,6 +74,7 @@ object WorkIdle {
         BackupActivity.workDispatcherOverride = null
         BoundedCopy.dispatcherOverride = null
         ScanReviewActivity.workDispatcherOverride = null
+        ScanReviewActivity.focusDecodeExecutorOverride = null
         ScanLauncher.workDispatcherForTest = null
     }
 

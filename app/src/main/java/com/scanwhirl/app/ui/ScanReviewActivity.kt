@@ -163,9 +163,16 @@ class ScanReviewActivity : BaseActivity() {
     private val filmAdapter = FilmAdapter()
 
     /** One full-size decode at a time for the Focus page (bounded memory). */
-    private val focusExecutor = Executors.newSingleThreadExecutor { r ->
+    private val ownFocusExecutor = Executors.newSingleThreadExecutor { r ->
         Thread(r, "review-focus").apply { isDaemon = true }
     }
+
+    /**
+     * Where the Focus decode runs. [ownFocusExecutor] in the app; a test may install an executor
+     * it can join (see `WorkIdle`), so the decoded-image state is read after the decode finishes.
+     */
+    private val focusExecutor: java.util.concurrent.Executor
+        get() = focusDecodeExecutorOverride ?: ownFocusExecutor
 
     /** The existing full-screen viewer (zoom, crop); reports the page it closed on. */
     private val viewerLauncher =
@@ -391,7 +398,7 @@ class ScanReviewActivity : BaseActivity() {
     }
 
     override fun onDestroy() {
-        focusExecutor.shutdown()
+        ownFocusExecutor.shutdown()
         reviewStateHandler.removeCallbacks(persistReviewStateTask)
         // Leaving the screen makes any pending page delete permanent.
         if (!saved) commitPendingDeletes(pendingDeletes.toList())
@@ -1661,6 +1668,14 @@ class ScanReviewActivity : BaseActivity() {
         @JvmField
         @androidx.annotation.VisibleForTesting
         internal var workDispatcherOverride: kotlinx.coroutines.CoroutineDispatcher? = null
+
+        /**
+         * Test seam: the Focus page's decode executor. Null in the app, which keeps the
+         * per-activity single thread; a test installs an executor it can join (see `WorkIdle`).
+         */
+        @JvmField
+        @androidx.annotation.VisibleForTesting
+        internal var focusDecodeExecutorOverride: java.util.concurrent.Executor? = null
 
         private const val ACTION_SAVE_REVIEW = "review_save"
         private const val ACTION_SAVE_REVIEW_NEW = "review_save_new"
