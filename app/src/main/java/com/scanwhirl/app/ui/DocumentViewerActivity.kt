@@ -1744,23 +1744,13 @@ class DocumentViewerActivity : BaseActivity(), HomeHost {
     }
 
     /**
-     * T4.6: the header category chip — and, until T5.2 removes it (D-F), the
-     * overflow `Categorize` item — open the T4.2 category picker. The old
-     * single-choice "Categorize this document" list dialog is gone; a pick
-     * saves on IO and repaints the chip through [reloadDocument] (the chip
-     * itself is the confirmation, no toast).
+     * V111 (lead decision, round 5): categories are retired app-wide. Folders are the one
+     * organisation system, so this hook no longer opens the picker or writes a category; the
+     * header chip stays as a READ-ONLY label of any legacy value. J5 owns this file — the
+     * change is deliberately this one method so it can be rebased or reverted in isolation.
      */
     private fun promptCategorize() {
-        val doc = document ?: return
-        CategoryPickerSheet.show(this, doc.category) { cat ->
-            lifecycleScope.launch {
-                withContext(kotlinx.coroutines.Dispatchers.IO) {
-                    repo.setCategory(doc.id, cat)
-                }
-                noteImportUsed()
-                reloadDocument()
-            }
-        }
+        // Read-only by design: no picker, no repo.setCategory, no write.
     }
 
     private fun withStoragePermission(kind: String, target: String, action: () -> Unit) {

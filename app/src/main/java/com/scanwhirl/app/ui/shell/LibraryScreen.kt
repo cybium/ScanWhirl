@@ -1164,7 +1164,12 @@ class LibraryScreen(
         selectionCount = SwStyle.text(context, 13.5f, SwStyle.color(context, R.color.cyan_primary), bold = true).apply {
             id = R.id.swSelCount
         }
-        top.addView(selectionCount, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
+        val headerStacked = largeFont()
+        top.addView(
+            selectionCount,
+            if (headerStacked) LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT)
+            else LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f)
+        )
         // Design direction #17: the count and the exit share one header row.
         val done = SwStyle.text(context, 13f, SwStyle.color(context, R.color.cyan_primary), bold = true).apply {
             id = R.id.swSelDone
@@ -1176,7 +1181,11 @@ class LibraryScreen(
             isFocusable = true
             setOnClickListener { exitSelection() }
         }
-        top.addView(done, LayoutParams(LayoutParams.WRAP_CONTENT, SwStyle.dp(context, 48f)))
+        top.addView(
+            done,
+            if (headerStacked) LayoutParams(LayoutParams.MATCH_PARENT, SwStyle.dp(context, 48f))
+            else LayoutParams(LayoutParams.WRAP_CONTENT, SwStyle.dp(context, 48f))
+        )
         bar.addView(top)
 
         // Design direction #17: ONE contextual row — the most relevant commands, the rest
@@ -1204,14 +1213,18 @@ class LibraryScreen(
             )
         }
         action(R.id.swSelMove, R.drawable.ic_sym_folder_open, R.string.sel_move) { showMoveSheet() }
-        if (!largeFont()) {
+        val tagsVisible = !largeFont()
+        if (tagsVisible) {
             action(R.id.swSelTags, R.drawable.ic_sym_badge, R.string.sel_tags) {
                 requirePro { showTagsSheet() }
             }
         }
-        action(R.id.swSelShare, R.drawable.ic_sym_share, R.string.sel_share) {
-            val chosen = docs.filter { it.id in selected }
-            if (chosen.isNotEmpty()) callbacks.onShareDocs(chosen)
+        val shareVisible = !largeFont() || resources.configuration.screenWidthDp >= 340
+        if (shareVisible) {
+            action(R.id.swSelShare, R.drawable.ic_sym_share, R.string.sel_share) {
+                val chosen = docs.filter { it.id in selected }
+                if (chosen.isNotEmpty()) callbacks.onShareDocs(chosen)
+            }
         }
         // V017: a short visible label (the spoken name keeps the full one) fits at 200%.
         // V018: More opens a real sheet so the second state is unmistakable; the two chip
@@ -1221,13 +1234,19 @@ class LibraryScreen(
             else Toast.makeText(context, context.getString(R.string.batch_select_hint), Toast.LENGTH_SHORT).show()
         }
         val deleteSelected: () -> Unit = { confirmDeleteSelection() }
+        val shareSelected: (() -> Unit)? = if (shareVisible) null else {
+            {
+                val chosen = docs.filter { it.id in selected }
+                if (chosen.isNotEmpty()) callbacks.onShareDocs(chosen)
+            }
+        }
         val more = SwChip(context).apply {
             id = R.id.cbSelMore
             bind(R.drawable.ic_sym_more_horiz, context.getString(R.string.rs_more))
             contentDescription = context.getString(R.string.cb_more_actions)
             minimumHeight = SwStyle.dp(context, 48f)
             minimumWidth = SwStyle.dp(context, 48f)
-            setOnClickListener { showSelectionMoreSheet(renameSelected, deleteSelected) }
+            setOnClickListener { showSelectionMoreSheet(renameSelected, deleteSelected, shareSelected) }
         }
         actions.addView(
             more,
@@ -1335,7 +1354,11 @@ class LibraryScreen(
      * destructive language as the document-actions sheet (red label and trash glyph) instead
      * of a plain text row that reads like a second Rename. Both rows are 48 dp.
      */
-    private fun showSelectionMoreSheet(rename: () -> Unit, trash: () -> Unit) {
+    private fun showSelectionMoreSheet(
+        rename: () -> Unit,
+        trash: () -> Unit,
+        share: (() -> Unit)? = null
+    ) {
         var sheet: SwSheet? = null
         val rows = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
         fun addRow(labelRes: Int, iconRes: Int?, danger: Boolean, action: () -> Unit) {
@@ -1382,6 +1405,7 @@ class LibraryScreen(
                 )
             )
         }
+        share?.let { addRow(R.string.sel_share, R.drawable.ic_sym_share, false, it) }
         addRow(R.string.sel_rename, null, false, rename)
         addRow(R.string.ux130_l1_move_to_trash, R.drawable.ic_sym_delete, true, trash)
         sheet = SwSheet.builder(context)

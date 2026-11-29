@@ -22,6 +22,7 @@ import org.junit.Assert.fail
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
@@ -251,4 +252,203 @@ class UiInvariantsControlTest {
             )
         }
     }
+
+    @Test(timeout = 120_000)
+    fun `a primary under the chrome fails`() {
+        lateinit var primary: View
+        val h = host {
+            addView(
+                FrameLayout(context).apply {
+                    layoutParams = ViewGroup.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, context.dp(96f)
+                    )
+                    addView(
+                        filledButton(context, "Share", 0xFF007884.toInt()).also { primary = it },
+                        FrameLayout.LayoutParams(context.dp(200f), context.dp(48f))
+                    )
+                    // A floating bar drawn over the primary, like the shell dock.
+                    addView(
+                        View(context).apply {
+                            setBackgroundColor(Color.BLACK)
+                            tag = "fake-chrome"
+                        },
+                        FrameLayout.LayoutParams(
+                            ViewGroup.LayoutParams.MATCH_PARENT, context.dp(60f)
+                        )
+                    )
+                }
+            )
+            addView(plainText(context, "Ready", 18f))
+        }
+        val chrome = h.content.findViewById<View>(View.generateViewId()) ?: run {
+            val frame = h.content.getChildAt(0) as ViewGroup
+            frame.getChildAt(1)
+        }
+        expectFail("overlapped by") {
+            UiInvariants.check(
+                h.activity, h.root, h.bitmap, "control-covered-primary",
+                UiInvariants.Options(primary = listOf(primary), chrome = listOf(chrome))
+            )
+        }
+    }
+
+    @Test(timeout = 120_000)
+    fun `text clipped inside a scroll with no range fails`() {
+        val h = host {
+            addView(filledButton(context, "Share", 0xFF007884.toInt()))
+            val scroll = ScrollView(context).apply {
+                layoutParams = ViewGroup.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, context.dp(100f)
+                )
+            }
+            val body = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
+            body.addView(
+                FrameLayout(context).apply {
+                    layoutParams = ViewGroup.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, context.dp(20f)
+                    )
+                    addView(
+                        plainText(context, "Cut in a scroll", 20f).apply {
+                            layoutParams = ViewGroup.LayoutParams(
+                                context.dp(220f), context.dp(60f)
+                            )
+                        }
+                    )
+                }
+            )
+            scroll.addView(body)
+            addView(scroll)
+        }
+        val primary = h.content.getChildAt(0)
+        expectFail("cut by an ancestor") {
+            UiInvariants.check(
+                h.activity, h.root, h.bitmap, "control-scroll-clip",
+                UiInvariants.Options(primary = listOf(primary))
+            )
+        }
+    }
+
+    @Test(timeout = 120_000)
+    fun `an action sliver at 2 point 0 still fails`() {
+        RuntimeEnvironment.setFontScale(2f)
+        try {
+            val h = host {
+                addView(filledButton(context, "Share", 0xFF007884.toInt()))
+                val scroll = ScrollView(context).apply {
+                    layoutParams = ViewGroup.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, context.dp(100f)
+                    )
+                }
+                val body = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
+                body.addView(View(context), ViewGroup.LayoutParams(1, context.dp(90f)))
+                val sliver = filledButton(context, "More", 0xFF444444.toInt())
+                body.addView(sliver)
+                body.addView(View(context), ViewGroup.LayoutParams(1, context.dp(200f)))
+                scroll.addView(body)
+                addView(scroll)
+            }
+            val primary = h.content.getChildAt(0)
+            val sliver = ((h.content.getChildAt(1) as ScrollView).getChildAt(0) as ViewGroup)
+                .getChildAt(1)
+            expectFail("sliver at the fold") {
+                UiInvariants.check(
+                    h.activity, h.root, h.bitmap, "control-sliver-200",
+                    UiInvariants.Options(primary = listOf(primary), actions = listOf(sliver))
+                )
+            }
+        } finally {
+            RuntimeEnvironment.setFontScale(1f)
+        }
+    }
+
+    /** A striped backdrop: the per-tile sampler must measure the local stripes, not skip. */
+    private class Stripes(context: Context) : View(context) {
+        override fun onDraw(canvas: Canvas) {
+            for (x in 0 until width step 8) {
+                canvas.drawColor(if ((x / 8) % 2 == 0) Color.BLACK else Color.WHITE)
+                canvas.drawRect(
+                    x.toFloat(), 0f, (x + 8).toFloat(), height.toFloat(),
+                    android.graphics.Paint().apply {
+                        color = if ((x / 8) % 2 == 0) Color.BLACK else Color.WHITE
+                    }
+                )
+            }
+        }
+    }
+
+    @Test(timeout = 120_000)
+    fun `low contrast over a busy background fails locally`() {
+        val h = host {
+            addView(
+                FrameLayout(context).apply {
+                    layoutParams = ViewGroup.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, context.dp(64f)
+                    )
+                    addView(
+                        Stripes(context),
+                        FrameLayout.LayoutParams(
+                            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
+                        )
+                    )
+                    addView(
+                        TextView(context).apply {
+                            text = "Grey on stripes"
+                            setTextColor(0xFF777777.toInt())
+                            setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f)
+                            layoutParams = FrameLayout.LayoutParams(
+                                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
+                            )
+                        }
+                    )
+                }
+            )
+            addView(filledButton(context, "Share", 0xFF007884.toInt()))
+        }
+        val primary = h.content.getChildAt(1)
+        expectFail("text contrast") {
+            UiInvariants.check(
+                h.activity, h.root, h.bitmap, "control-busy-contrast",
+                UiInvariants.Options(primary = listOf(primary))
+            )
+        }
+    }
+
+    @Test(timeout = 120_000)
+    fun `text fully under an occluder is skipped, not failed`() {
+        lateinit var occluder: View
+        val h = host {
+            addView(filledButton(context, "Share", 0xFF007884.toInt()))
+            addView(
+                FrameLayout(context).apply {
+                    layoutParams = ViewGroup.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, context.dp(64f)
+                    )
+                    addView(plainText(context, "Hidden line", 18f))
+                    occluder = View(context).apply {
+                        setBackgroundColor(Color.BLACK)
+                    }
+                    addView(
+                        occluder,
+                        FrameLayout.LayoutParams(
+                            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
+                        )
+                    )
+                }
+            )
+        }
+        val primary = h.content.getChildAt(0)
+        val report = UiInvariants.check(
+            h.activity, h.root, h.bitmap, "control-occluded",
+            UiInvariants.Options(
+                primary = listOf(primary),
+                occluders = listOf(occluder),
+                checkTouchTargets = false
+            )
+        )
+        assertTrue(
+            "the occluded text is recorded as skipped: ${report.notes}",
+            report.notes.any { it.contains("under") }
+        )
+    }
+
 }

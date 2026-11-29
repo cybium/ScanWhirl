@@ -135,6 +135,11 @@ object UiInvariants {
             val label = idOf(view)
             forEachText(view) { tv ->
                 if (!tv.isShown || tv.text.isNullOrEmpty()) return@forEachText
+                if (tv.width <= 0 || tv.height <= 0) {
+                    failures += "$variant $label has text but no laid-out size " +
+                        "(${tv.width}x${tv.height}px)"
+                    return@forEachText
+                }
                 val layout = tv.layout ?: run {
                     failures += "$variant $label has no text layout"
                     return@forEachText
@@ -229,6 +234,7 @@ object UiInvariants {
         // (f) filled primaries: the real background fill of a compact action, not one token.
         val safeSurface = backgroundWindowColor(activity)
         val filled = mutableListOf<String>()
+        val filledViews = mutableListOf<View>()
         val maxControlHeight = (80 * dp).toInt()
         walk(root) { v ->
             if (!v.isShown || !v.isClickable) return@walk
@@ -237,7 +243,18 @@ object UiInvariants {
             val fill = solidFill(v.background) ?: return@walk
             if (Color.alpha(fill) != 255) return@walk
             val behind = effectiveBackground(v.parent as? View ?: root, safeSurface) ?: safeSurface
-            if (colourDistance(fill, behind) > 24) filled += idOf(v)
+            if (colourDistance(fill, behind) > 24) {
+                filled += idOf(v)
+                filledViews += v
+            }
+        }
+        // The filled control must BE the declared primary; a filled secondary is the exact
+        // ambiguity this invariant exists to catch.
+        if (filledViews.isNotEmpty() && options.primary.isNotEmpty() &&
+            filledViews.none { candidate -> options.primary.any { it === candidate } }
+        ) {
+            failures += "$variant the filled primary (${filled.joinToString()}) is not the " +
+                "declared primary (${options.primary.joinToString { idOf(it) }})"
         }
         if (filled.size > options.maxFilledPrimaries) {
             failures += "$variant has ${filled.size} filled primary buttons " +
@@ -427,9 +444,12 @@ object UiInvariants {
     private data class Contrast(val ratio: Double?, val ink: Int?, val background: Int?, val skip: String?)
 
     /**
-     * Samples the rendered window inside [view]: the modal colour is its background, the most
-     * distant colour with real coverage is its ink, and the ratio between them is what a reader
-     * sees. Antialiased single pixels never count as ink.
+     * Samples the rendered window inside [view] in LOCAL tiles: each tile's modal colour is the
+     * background directly behind those glyphs and its most distant covered colour is the ink.
+     * The worst tile wins. A photo or gradient behind the text no longer skips the check — the
+     * background is measured where the letters actually are.
+     *
+     * A view with pixels but no differing ink at all is invisible text: ratio 1.0, which fails.
      */
     private fun pixelContrast(bitmap: Bitmap, origin: IntArray, root: View, view: View): Contrast {
         val full = rectIn(root, view)
@@ -445,37 +465,60 @@ object UiInvariants {
             return Contrast(null, null, null, "outside the render")
         }
         if (area.width() < 3 || area.height() < 3) return Contrast(null, null, null, "too small")
-        val stepX = maxOf(1, area.width() / 80)
-        val stepY = maxOf(1, area.height() / 80)
-        val counts = HashMap<Int, Int>()
-        var samples = 0
+
+        val tileW = (area.width() / 3).coerceAtLeast(4)
+        val tileH = (area.height() / 3).coerceAtLeast(4)
+        var worstRatio: Double? = null
+        var worstInk = 0
+        var worstBg = 0
+        var sawInk = false
         var y = area.top
         while (y < area.bottom) {
             var x = area.left
             while (x < area.right) {
-                val c = bitmap.getPixel(x, y)
-                counts[c] = (counts[c] ?: 0) + 1
-                samples++
-                x += stepX
+                val tile = Rect(x, y, minOf(x + tileW, area.right), minOf(y + tileH, area.bottom))
+                val stepX = maxOf(1, tile.width() / 40)
+                val stepY = maxOf(1, tile.height() / 40)
+                val counts = HashMap<Int, Int>()
+                var samples = 0
+                var ty = tile.top
+                while (ty < tile.bottom) {
+                    var tx = tile.left
+                    while (tx < tile.right) {
+                        val c = bitmap.getPixel(tx, ty)
+                        counts[c] = (counts[c] ?: 0) + 1
+                        samples++
+                        tx += stepX
+                    }
+                    ty += stepY
+                }
+                if (samples >= 6) {
+                    val mode = counts.maxByOrNull { it.value }!!
+                    val ink = counts.entries
+                        .filter { it.value >= 2 && it.key != mode.key }
+                        .maxByOrNull { ColorUtils.calculateContrast(it.key, mode.key) }
+                    if (ink != null) {
+                        val ratio = ColorUtils.calculateContrast(
+                            ColorUtils.compositeColors(ink.key, mode.key), mode.key
+                        )
+                        sawInk = true
+                        if (worstRatio == null || ratio < worstRatio!!) {
+                            worstRatio = ratio
+                            worstInk = ink.key
+                            worstBg = mode.key
+                        }
+                    }
+                }
+                x += tileW
             }
-            y += stepY
+            y += tileH
         }
-        if (samples == 0) return Contrast(null, null, null, "no pixels")
-        val mode = counts.maxByOrNull { it.value }!!
-        if (mode.value * 4 < samples) {
-            return Contrast(null, null, null, "busy background (${counts.size} colours), sampled")
+        if (!sawInk) {
+            // Pixels exist but nothing differs from the background: the text is invisible.
+            val bg = bitmap.getPixel(area.centerX(), area.centerY())
+            return Contrast(1.0, bg, bg, null)
         }
-        val minCoverage = maxOf(3, samples / 1000)
-        val ink = counts.entries
-            .filter { it.value >= minCoverage && it.key != mode.key }
-            .maxByOrNull { ColorUtils.calculateContrast(it.key, mode.key) }
-            ?: return Contrast(null, null, null, "no readable ink in the sampled pixels")
-        return Contrast(
-            ColorUtils.calculateContrast(ColorUtils.compositeColors(ink.key, mode.key), mode.key),
-            ink.key,
-            mode.key,
-            null
-        )
+        return Contrast(worstRatio, worstInk, worstBg, null)
     }
 
     // ---- geometry / discovery --------------------------------------------------------------
@@ -483,8 +526,9 @@ object UiInvariants {
     fun autoTexts(root: View): List<View> {
         val out = mutableListOf<View>()
         walk(root) { v ->
+            // A laid-out zero-size label is a defect, not something to hide from the scan.
             if (v is TextView && v.isShown && v.visibility == View.VISIBLE &&
-                !v.text.isNullOrBlank() && v.height > 0 && v.width > 0
+                !v.text.isNullOrBlank()
             ) {
                 out += v
             }

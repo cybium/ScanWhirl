@@ -1129,17 +1129,34 @@ class ToolResultActivity : BaseActivity() {
         renderV2tStatus()
         bindCompare()
         // No proof surface for state-only tools: no empty band, no dead tap.
+        syncProofVisibility()
+        // #6: a compare stack is already the proof and must never be squeezed by the compact
+        // frame; the single image preview is the one that starts compact and expands on tap.
+        if (!idCardFlow && visualHost.layoutParams is LinearLayout.LayoutParams) {
+            visualHost.layoutParams = (visualHost.layoutParams as LinearLayout.LayoutParams).apply {
+                height = if (proofIsCompare || expanded) ViewGroup.LayoutParams.WRAP_CONTENT
+                else SwStyle.dp(this@ToolResultActivity, PREVIEW_COMPACT_DP)
+            }
+        }
+    }
+
+    /**
+     * S1 (round 5): the one place that decides whether the proof is shown. Called after every
+     * producer path, including the asynchronous image/PDF first-page decode, so a real output
+     * never stays hidden behind a stale GONE.
+     */
+    private fun syncProofVisibility() {
+        if (!::visualHost.isInitialized) return
         val proofIsCompare = compareView?.isVisible == true
-        visualHost.isVisible = proofIsCompare || previewHost.isVisible
+        val proofIsImage = previewHost.isVisible && preview.isVisible && preview.drawable != null
+        visualHost.isVisible = proofIsCompare || proofIsImage
         // The expand affordance belongs to the compact single-image preview only; a compare
         // stack is already full and a hidden host is not a control (no dead button).
-        val canExpand = !idCardFlow && !proofIsCompare && previewHost.isVisible
+        val canExpand = !idCardFlow && !proofIsCompare && proofIsImage && !expanded
         visualHost.isClickable = canExpand
         visualHost.isFocusable = canExpand
         visualHost.contentDescription =
             if (canExpand) getString(R.string.rs_preview_expand) else null
-        // #6: a compare stack is already the proof and must never be squeezed by the compact
-        // frame; the single image preview is the one that starts compact and expands on tap.
         if (!idCardFlow && visualHost.layoutParams is LinearLayout.LayoutParams) {
             visualHost.layoutParams = (visualHost.layoutParams as LinearLayout.LayoutParams).apply {
                 height = if (proofIsCompare || expanded) ViewGroup.LayoutParams.WRAP_CONTENT
@@ -1264,6 +1281,10 @@ class ToolResultActivity : BaseActivity() {
             preview.setImageBitmap(measured.first)
             preview.isVisible = true
             previewHost.isVisible = true
+            // S1 (round 5): the proof host visibility was decided before this decode finished,
+            // so the image result published no preview at all. Recompute it now that the real
+            // output bitmap exists (and after the PDF first-page path below).
+            syncProofVisibility()
             if (docIds.isEmpty()) {
                 val bytes = files.sumOf { it.length() }
                 resultSpec = resultSpec.copy(facts = ResultSpec.Facts(bytes,
@@ -1316,6 +1337,7 @@ class ToolResultActivity : BaseActivity() {
             }
             preview.setImageBitmap(rendered.first)
             preview.isVisible = true
+            syncProofVisibility()
             summary.text = resources.getQuantityString(R.plurals.rs_fact_pages, rendered.second, rendered.second) +
                 " · " + StatusLine.formatBytes(file.length())
             resultSpec = resultSpec.copy(facts = ResultSpec.Facts(file.length(), pages = rendered.second))

@@ -199,6 +199,11 @@ class W5bScreensRenderTest {
                 await("the image preview") {
                     activity.findViewById<ImageView>(R.id.toolResultPreview)?.drawable != null
                 }
+                // S1 (round 5): a real output must be SHOWN, not just decoded — the host's
+                // visibility used to be decided before the decode and stayed GONE.
+                await("the proof host visible") {
+                    activity.findViewById<View>(R.id.rsVisualHost)?.isShown == true
+                }
                 val where = activity.findViewById<android.widget.TextView>(R.id.toolResultName)
                 assertTrue(
                     "an export-only image result never says it is saved: '${where.text}'",
@@ -297,7 +302,9 @@ class W5bScreensRenderTest {
         for ((screen, pro) in listOf("w5b-pro" to true, "w5b-pro-free" to false)) {
             RenderMatrix.render(
                 screen = screen,
-                primary = listOf(R.id.swProMore),
+                // Round 5: the FREE screen's real primary is "Get Pro"; naming only the CTA
+                // let the gate miss the buy button sitting under the Scan disc.
+                primary = if (pro) listOf(R.id.swProMore) else listOf(R.id.swProBuy),
                 actions = listOf(R.id.swProMore),
                 // The offer page paints the CTA link and (when free) the Unlock action; both
                 // are intentional, so this screen allows at most those two. The result screens

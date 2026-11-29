@@ -266,6 +266,10 @@ class ShellActivity : com.scanwhirl.app.ui.BaseActivity(), ToolHost, HomeHost {
         (navHost as? ViewGroup)?.clipChildren = false
         root.clipChildren = false
         root.addView(navHost, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        // Re-measure the disc gap whenever the dock or the disc settles (font scale, insets, a
+        // tab switch that rebuilds the nav).
+        navHost.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> applyDiscGap() }
+        contentHost.post { applyDiscGap() }
         setContentView(root)
         // The gradient above is the first background. The optional photo decode starts only
         // once the screen is resumed, never during create(), so no fast IO can replace it
@@ -821,6 +825,28 @@ class ShellActivity : com.scanwhirl.app.ui.BaseActivity(), ToolHost, HomeHost {
         val dockTop = offsetIn(navHost, root)
         val contentBottom = offsetIn(contentHost, root) + contentHost.height
         return (contentBottom - dockTop).coerceAtLeast(0)
+    }
+
+    /**
+     * Design direction #8 (round 5): at large type the Scan disc is lifted over the page, so the
+     * page viewport must end above the disc itself — not just above the nav host. The gap is
+     * measured from the real nav and disc rects, so content (the empty-state import link, the
+     * Tools header/tiles, the free Pro price card) can never sit under the disc.
+     */
+    private fun applyDiscGap() {
+        if (!::contentHost.isInitialized || !::navHost.isInitialized) return
+        val lp = contentHost.layoutParams as? LinearLayout.LayoutParams ?: return
+        val wanted = if (resources.configuration.fontScale >= 1.6f) {
+            val root = navHost.parent as? View ?: return
+            val disc = findViewById<View>(R.id.swNavScan) ?: return
+            (offsetIn(navHost, root) - offsetIn(disc, root)).coerceAtLeast(0)
+        } else {
+            0
+        }
+        if (lp.bottomMargin != wanted) {
+            lp.bottomMargin = wanted
+            contentHost.layoutParams = lp
+        }
     }
 
     /** S2/D6: how far the lifted disc reaches above the page bottom, plus breathing room. */
