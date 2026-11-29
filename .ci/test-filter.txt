@@ -1,0 +1,1 @@
+com.scanwhirl.app.ui.stamp.ReviewReachabilityTest,com.scanwhirl.app.ui.stamp.StampChromeLayoutTest,com.scanwhirl.app.ui.stamp.MoreSheetLayoutTest,com.scanwhirl.app.ui.stamp.J34HarmTest,com.scanwhirl.app.ui.stamp.StampEditorActivityTest,com.scanwhirl.app.ui.stamp.G3EditorFixesTest
