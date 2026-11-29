@@ -570,9 +570,10 @@ class ShellActivity : com.scanwhirl.app.ui.BaseActivity(), ToolHost, HomeHost {
                 },
                 LinearLayout.LayoutParams(SwStyle.dp(this@ShellActivity, 24f), SwStyle.dp(this@ShellActivity, 24f))
             )
-            cell.addView(
-                val narrowHindi = com.scanwhirl.app.util.AppLanguage.showingHindi(this@ShellActivity) &&
+            val narrowHindi =
+                com.scanwhirl.app.util.AppLanguage.showingHindi(this@ShellActivity) &&
                     resources.configuration.screenWidthDp <= 320
+            cell.addView(
                 SwStyle.text(
                     this@ShellActivity,
                     if (narrowHindi) 10f else 11f,
