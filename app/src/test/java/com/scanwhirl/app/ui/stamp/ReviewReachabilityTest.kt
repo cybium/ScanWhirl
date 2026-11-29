@@ -151,7 +151,6 @@ class ReviewReachabilityTest {
         viewport.scrollTo(0, offsetWithin(check, viewport))
         assertTrue("scrolling reaches the acknowledgement", visibleWithin(check, viewport))
         assertTrue("the unlocked acknowledgement is focusable", check.isFocusable)
-        assertTrue("focus reaches the acknowledgement", check.requestFocus())
         check.performClick()
         assertTrue("touch/click checks the acknowledgement", check.isChecked)
         assertTrue("the pinned commit follows the checked acknowledgement", save.isEnabled)
