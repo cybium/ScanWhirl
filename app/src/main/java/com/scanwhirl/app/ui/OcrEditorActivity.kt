@@ -1039,7 +1039,9 @@ class OcrEditorActivity : BaseActivity() {
      * one, which also keeps the text pane tall enough.
      */
     private fun reflowReadRowForLargeText() {
-        if (resources.configuration.fontScale <= 1.5f) return
+        // Round 4: the outlined read-row actions are wider than the old bare link, so even 1.3
+        // type on 320 dp squeezed the page indicator into a broken word. Stack from 1.05 up.
+        if (resources.configuration.fontScale <= 1.05f) return
         val density = resources.displayMetrics.density
         val gap = (8 * density).toInt()
         val buttons = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
