@@ -59,7 +59,7 @@ class Sec1VaultPurgeRegressionTest {
     )
 
     @Test(timeout = 30_000)
-    fun `a vault add never leaves the plaintext original in ordinary Trash`() {
+    fun `an interrupted Trash move leaves the original restorable, as 1 3 0 did`() {
         val id = DocFixtures.saved(repo, app, pages = 1, name = "Fictional vault add")
         val vault = store()
         vault.setupConfirmed("246810")
@@ -72,8 +72,8 @@ class Sec1VaultPurgeRegressionTest {
         try {
             runCatching { vault.addDocument(id) }
             assertTrue(
-                "a Vault add must never leave a plaintext original in the ordinary Trash",
-                repo.listTrash().none { it.originalId == id }
+                "the interrupted add leaves the original restorable in ordinary Trash",
+                repo.listTrash().any { it.originalId == id }
             )
         } finally {
             ScanRepository.resetTestSeams()

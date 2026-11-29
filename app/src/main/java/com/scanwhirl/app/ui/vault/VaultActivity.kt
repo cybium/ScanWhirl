@@ -78,6 +78,15 @@ import java.util.Locale
 class VaultActivity : BaseActivity() {
 
     companion object {
+        /**
+         * True when the PDF the Vault manifest designates is protected, including the
+         * interrupted-protection state (`locked.meta` beside a plain manifest PDF).
+         */
+        internal fun manifestPdfIsProtected(opened: VaultStore.Opened): Boolean =
+            com.scanwhirl.app.util.PdfProtection.state(opened.dir) !=
+                com.scanwhirl.app.util.PdfProtection.State.NONE ||
+                com.scanwhirl.app.util.PdfProtection.isEncrypted(opened.pdfFile) != false
+
         /** Test seams for the three distinct move-back failure outcomes. Always null/false in the app. */
         @JvmField
         @androidx.annotation.VisibleForTesting
@@ -1858,11 +1867,19 @@ class VaultActivity : BaseActivity() {
             var created: ScanDocument? = null
             var failed = false
             var removeFailed = false
+            var pdfLocked = false
             try {
                 withContext(ioWork) {
                     failCreateForTest?.let { throw it }
                     opened = store.openDocument(entry.id)
                     val expected = opened!!.pageFiles.size
+                    // The rebuild would turn a password-protected PDF into plain page images.
+                    // Check the manifest-designated PDF, plus the dir's lock/repair state
+                    // (LOCKED, UNKNOWN_PASSWORD, UNREADABLE, NEEDS_REPAIR).
+                    if (manifestPdfIsProtected(opened!!)) {
+                        pdfLocked = true
+                        throw VaultPdfPassword()
+                    }
                     // Keep the store's PageOrder; never re-sort by file name. The save path reads
                     // one page at a time, so no list of page bytes is held in memory.
                     // These are this app's own decrypted cache files; the save path reads one
@@ -1900,6 +1917,7 @@ class VaultActivity : BaseActivity() {
             }
             render()
             val body = when {
+                pdfLocked -> getString(R.string.vault_move_back_password)
                 failed && cleanupFailed -> getString(R.string.v2r_vault_move_back_cleanup_failed)
                 failed && created != null -> getString(R.string.v2r_vault_move_back_verify_failed)
                 failed -> getString(R.string.v2r_vault_move_back_failed, entry.name)
@@ -1915,6 +1933,8 @@ class VaultActivity : BaseActivity() {
                 .show()
         }
     }
+
+    private class VaultPdfPassword : IOException("The PDF has its own password")
 
     // ------------------------------------------------------------------
     // Backup, restore

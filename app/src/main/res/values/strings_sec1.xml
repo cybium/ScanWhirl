@@ -2,7 +2,7 @@
 <resources>
     <!-- SECURITY_JUDGE 1.3.0 finding 2: honest outcome when the plaintext original
          could not be fully purged. The retry keeps working from the durable marker. -->
-    <string name="vault_added_purge_pending">Added to the Vault. The original could not be fully removed yet; it will be removed next start.</string>
+    <string name="vault_added_purge_pending">Added to the Vault. The original could not be fully removed yet; it will be removed when you open the Vault.</string>
 
     <!-- SECURITY_JUDGE 1.3.0 finding 4: honest count of oversized text entries skipped at restore. -->
     <plurals name="backup_restore_text_skipped">

@@ -442,6 +442,53 @@ class VaultStoreTest {
     }
 
     @Test
+    fun `an invalid Vault marker leaves the private plaintext untouched`() {
+        val id = DocFixtures.saved(repo, app, pages = 1, name = "Fictional invalid marker")
+        val vault = store()
+        vault.setupConfirmed("246810")
+        Faults.dieAtOp("vault:published")
+        assertThrows(SimulatedProcessDeath::class.java) { vault.addDocument(id) }
+        Faults.resetAll()
+        // Move the live original into the private area, as an earlier private placement did.
+        assertTrue(repo.moveOriginalToVaultPendingPurge(id))
+        assertTrue("the fixture waits privately", repo.vaultPendingPurgeExists(id))
+        // Damaging a payload makes the durable marker structurally invalid.
+        val entry = File(app.filesDir, "vault2/$id")
+        val payload = entry.listFiles()!!.first { it.name.startsWith("f") }
+        payload.writeBytes(byteArrayOf(1))
+
+        vault.lock()
+        VaultSession.close()
+        store().recover()
+
+        assertTrue(
+            "an invalid marker must not authorize a markerless private sweep",
+            repo.vaultPendingPurgeExists(id)
+        )
+    }
+
+    @Test
+    fun `a valid legacy marker still cleans the ordinary Trash copy`() {
+        val id = DocFixtures.saved(repo, app, pages = 1, name = "Fictional legacy Trash")
+        val vault = store()
+        vault.setupConfirmed("246810")
+        Faults.dieAtOp("vault:published")
+        assertThrows(SimulatedProcessDeath::class.java) { vault.addDocument(id) }
+        Faults.resetAll()
+        // The 1.3.0 interrupted add left the plaintext in ordinary Trash.
+        assertNotNull(repo.moveToTrash(id))
+        assertTrue(repo.listTrash().any { it.originalId == id })
+
+        vault.lock()
+        store().recover()
+
+        assertTrue(
+            "a valid legacy marker still removes its ordinary-Trash plaintext",
+            repo.listTrash().none { it.originalId == id }
+        )
+    }
+
+    @Test
     fun `unmarked vault entries never delete matching library or trash documents`() {
         val libraryId = DocFixtures.saved(repo, app, pages = 1, name = "Fictional library collision")
         val trashId = DocFixtures.saved(repo, app, pages = 1, name = "Fictional trash collision")

@@ -2,7 +2,9 @@ package com.scanwhirl.app.store.backup
 
 import android.app.Application
 import androidx.test.core.app.ApplicationProvider
+import com.scanwhirl.app.store.OpFaults
 import com.scanwhirl.app.store.ScanRepository
+import com.scanwhirl.app.store.SimulatedProcessDeath
 import com.scanwhirl.app.store.vault.FakeVaultKeys
 import com.scanwhirl.app.store.vault.VaultAuthException
 import com.scanwhirl.app.store.vault.VaultCrypto
@@ -17,6 +19,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Before
@@ -60,6 +63,8 @@ class FullBackupTest {
     @After
     fun tearDown() {
         VaultSession.close()
+        OpFaults.reset()
+        FullBackup.rasterRestoreRename = null
         out.delete()
         listOf("documents", "vault2", "signatures", "stamps", "drafts").forEach {
             File(app.filesDir, it).deleteRecursively()
@@ -613,5 +618,63 @@ class FullBackupTest {
         assertNull(backup.daysSinceLastBackup())
         backup.markBackedUp(System.currentTimeMillis() - 3 * 86_400_000L)
         assertEquals(3L, backup.daysSinceLastBackup())
+    }
+
+    @Test
+    fun `a false rename skips the item and a retry restores it`() {
+        val id = "raster_restore_false_rename"
+        doc(id, "Fictional restore")
+        backup.write(out, password, FullBackup.Wrap.PASSWORD)
+        File(docsDir, id).deleteRecursively()
+
+        FullBackup.rasterRestoreRename = { _, _ -> false }
+        try {
+            val report = backup.restore(out, password)
+            assertEquals("the failed item is skipped", 0, report.documents)
+            assertTrue("the failure is reported", report.docsFailed >= 1)
+            assertFalse("no partial live document", File(docsDir, id).exists())
+            assertFalse(
+                "only restore-owned staging was created",
+                docsDir.listFiles().orEmpty().any { it.name.startsWith(".restore-") }
+            )
+        } finally {
+            FullBackup.rasterRestoreRename = null
+        }
+
+        val retry = backup.restore(out, password)
+        assertEquals("the retry restores the item", 1, retry.documents)
+        assertTrue(File(File(docsDir, id), "scan.pdf").isFile)
+        assertEquals("no duplicate", 1, docsDir.listFiles().orEmpty().count { it.name == id })
+    }
+
+    @Test
+    fun `a restore rename failure skips the item and a retry restores it`() {
+        val id = "raster_restore_rename"
+        listOf("fullbackup:raster_before_publish", "fullbackup:raster_after_publish").forEach { step ->
+            File(docsDir, id).deleteRecursively()
+            doc(id, "Fictional restore")
+            out.delete()
+            backup.write(out, password, FullBackup.Wrap.PASSWORD)
+            File(docsDir, id).deleteRecursively()
+
+            OpFaults.hook = { if (it == step) throw SimulatedProcessDeath(it) }
+            try {
+                assertThrows(SimulatedProcessDeath::class.java) { backup.restore(out, password) }
+            } finally {
+                OpFaults.reset()
+            }
+            assertTrue(
+                "a kill at $step leaves nothing partial in the Library",
+                !File(docsDir, id).exists() || File(File(docsDir, id), "scan.pdf").isFile
+            )
+
+            val report = backup.restore(out, password)
+            assertTrue("the retry has the complete document at $step", File(File(docsDir, id), "scan.pdf").isFile)
+            assertTrue(
+                "the retry reports success or already-here at $step",
+                report.documents + report.docsAlreadyHere >= 1
+            )
+            assertEquals("no duplicate at $step", 1, docsDir.listFiles().orEmpty().count { it.name == id })
+        }
     }
 }
