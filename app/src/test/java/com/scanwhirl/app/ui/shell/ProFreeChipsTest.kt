@@ -218,13 +218,13 @@ abstract class ProFreeChipsBase {
                     )
                     // PR1: an unknown price has no pinned offer, no placeholder amount and no
                     // disabled purchase surface; the free/restore path is in normal page flow.
-                    assertNull(
-                        "@$scale: a pinned offer must not exist without a real price",
-                        a.findViewById<View>(R.id.swProOffer)
+                    assertFalse(
+                        "@$scale: a pinned offer must not be painted without a real price",
+                        a.findViewById<View>(R.id.swProOffer)!!.isShown
                     )
-                    assertNull(
+                    assertFalse(
                         "@$scale: no disabled purchase surface without a real price",
-                        a.findViewById<View>(R.id.swProBuy)
+                        a.findViewById<View>(R.id.swProBuy)!!.isShown
                     )
                     assertFalse("@$scale: the placeholder amount is not painted", price!!.isShown)
                     assertTrue("@$scale: Continue free is in normal flow", free!!.height > 0)

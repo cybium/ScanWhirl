@@ -415,7 +415,7 @@ class BackupActivity : BaseActivity() {
                 .apply { topMargin = dp(6f) }
         )
         root.addView(
-            SwStyle.text(this, 12f, SwStyle.color(this, R.color.rv_accent), metadata = true).apply {
+            SwStyle.text(this, 12f, SwStyle.color(this, R.color.text_hologram_mid), metadata = true).apply {
                 id = R.id.uxL5BackupVaultStatus
                 text = getString(
                     if (vaultReady()) R.string.ux130_l5_backup_vault_ready
@@ -426,7 +426,7 @@ class BackupActivity : BaseActivity() {
             LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
                 .apply { topMargin = dp(6f) }
         )
-        lastLine = SwStyle.text(this, 13f, SwStyle.color(this, R.color.rv_accent), bold = true).apply {
+        lastLine = SwStyle.text(this, 13f, SwStyle.color(this, R.color.text_hologram_mid), bold = true).apply {
             id = R.id.backupLastLine
         }
         root.addView(
@@ -638,6 +638,20 @@ class BackupActivity : BaseActivity() {
             .setInput(hint = getString(R.string.backup_code_hint))
             .build()
         val input = checkNotNull(sheet.inputView)
+        // S2-9: a real caption above the field; the format stays visible while typing.
+        input.hint = null
+        input.contentDescription = getString(R.string.backup_code_hint)
+        sheet.contentContainer.addView(
+            SwStyle.text(this, 14f, SwStyle.color(this, R.color.text_hologram_mid)).apply {
+                text = getString(R.string.backup_code_title) + " (" +
+                    getString(R.string.backup_code_hint) + ")"
+                setLineSpacing(0f, 1.25f)
+            },
+            0,
+            LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { bottomMargin = dp(4f) }
+        )
         sheet.bindCredentialSubmit(
             this, input, R.string.backup_continue, dispatcher = ioWork,
             read = {

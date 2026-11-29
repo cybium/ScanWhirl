@@ -162,14 +162,15 @@ class L5ProScreenTest {
         measure(activity, pro, 360, 640)
         val kids = (0 until pro.childCount).map { pro.getChildAt(it) }
         val scroller = kids.filterIsInstance<ScrollView>().firstOrNull()
-        val bar = kids.firstOrNull { it !== scroller && it.height > 0 }
+        val bar = kids.firstOrNull { it !== scroller && it.isShown }
         assertNotNull("copy scrolls above the offer", scroller)
-        assertNotNull("the offer stays pinned", bar)
+        // PR1: no price means no pinned offer at all; the page owns the whole height.
+        assertFalse("no offer is pinned without a Play price", bar != null && bar.isShown)
+        assertFalse("Get Pro is not painted without a Play price", pro.buyButton.isShown)
         assertTrue(
             "at 200% the whole paywall can scroll rather than pin a four-row footer",
             (scroller as ScrollView).canScrollVertically(1)
         )
-        assertNotNull("the offer stays pinned above the copy", bar)
         for (name in listOf("swProContinueFree", "swProRestoreAction")) {
             val view = byId(activity, pro, name)
             assertNotNull("$name stays reachable", view)

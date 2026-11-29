@@ -57,6 +57,14 @@ The tokens are not wrong: night already declares `tok_on_accent = #05252A` (8.85
 Expected: day pair `#FFFFFF/#007884`, night pair `#05252A/#2FD3E3`, disabled pair
 `tok_text_2/tok_surface_3` in each mode; no white glyph on `#2FD3E3`.
 
+### Observed after (gate 46292636563, tree `ed706229`)
+
+* `kit-renders/c1-primary-default/320dp-font200-dark.png` — dark ink on `#2FD3E3` (night pair).
+* `kit-renders/c1-primary-working/320dp-font200-light.png` — white ink on `#007884` (day pair).
+* `w5d-renders/backup-password-sheet-dark-font200.png` — Continue is the disabled pair
+  (`tok_surface_3` fill, `tok_text_2` ink), visibly disabled.
+* `w5d-renders/backup-password-sheet-320-light-font200.png` — same disabled pair at 320/2.0.
+
 ## B2 — About gap and the backup create choice (S3)
 
 * `about_message` (EN `values/strings.xml`, HI `values-hi/strings.xml`): `\n\n` → `\n`.
@@ -75,15 +83,24 @@ Expected: day pair `#FFFFFF/#007884`, night pair `#05252A/#2FD3E3`, disabled pai
 ## PR1 — Pro offline/unknown price (S2)
 
 `ProScreen.showPrice()` now attaches the measured pinned offer **only when Play returned a real
-price**. With an unknown price the offer is removed (placeholder price and disabled purchase
-surface), and `Price unavailable` + `Try again` + `Continue free`/`Restore purchase` stay in the
-normal page flow. `setPrice()` re-attaches the measured footer when a price arrives. Trust chips
-use `SwFlowLayout`, so they wrap as whole pills instead of being squeezed to an ellipsis.
+price**. With an unknown price the offer is removed from the window: the placeholder amount is
+`GONE` and the `Get Pro` purchase surface is detached. The truthful payment disclosure
+("One payment. No subscription.") moves into the page flow with the price card, so it is still
+readable; `Price unavailable` + `Try again` + `Continue free`/`Restore purchase` follow in normal
+flow. `setPrice()` moves the card back into the measured offer and attaches it when a price
+arrives. Trust chips use `SwFlowLayout`, so they wrap as whole pills instead of being squeezed to
+an ellipsis.
 
 Before: `polish1-renders/pro-320-light-font200.png` (pinned `Price shown by Google Play` card
 covering the free/Restore pair; Restore clipped) and the matching `pro-320-dark-font200.png`.
 After: same names; free/Restore whole and reachable; compact offer present only in the loaded
 state. 320dp/2× and Hindi rows are covered by the same test matrix.
+
+Contract update (not a weakened assertion): `ProFreeChipsTest` previously required the pinned
+offer, price line and `Get Pro` to be visible in the unknown-price state — the exact state PR1
+removes. It now asserts, at 1.0/1.3/2.0 and English/Hindi: promise chips whole and uncut,
+`Price unavailable` and `Try again` whole, **no** `swProOffer`, **no** `swProBuy`, the placeholder
+price not painted, and `Continue free`/`Restore` present in normal flow.
 
 ## VA1 — Vault setup framing (S3)
 

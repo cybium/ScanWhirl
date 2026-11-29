@@ -495,6 +495,7 @@ class ProScreen(
         if (!active) {
             offer = stickyBar().apply {
                 id = R.id.swProOffer
+                visibility = View.GONE
                 // S2 (round 6): the page content ENDS ABOVE the pinned offer, measured from the
                 // offer's own laid-out height.
                 addOnLayoutChangeListener { _, _, top, _, bottom, _, _, _, _ ->
@@ -504,6 +505,7 @@ class ProScreen(
                     }
                 }
             }
+            addView(offer, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
             applyDockOverlap()
         }
         // PR1: the pinned offer is attached only when Play has returned a real price. An unknown
@@ -626,14 +628,16 @@ class ProScreen(
                     priceInFlow = false
                 }
                 priceValue.visibility = View.VISIBLE
+                offer.visibility = View.VISIBLE
                 if (!attached) {
                     addView(offer, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
+                } else {
+                    offer.requestLayout()
                 }
             } else {
-                if (attached) {
-                    removeView(offer)
-                    page.setPadding(page.paddingLeft, page.paddingTop, page.paddingRight, 0)
-                }
+                // Keep the offer in the tree for its ids, but never paint or pin it.
+                offer.visibility = View.GONE
+                page.setPadding(page.paddingLeft, page.paddingTop, page.paddingRight, 0)
                 if (!priceInFlow) {
                     offerRow.removeView(priceWrap)
                     val index = content.indexOfChild(priceStatus).coerceAtLeast(0)
@@ -931,7 +935,9 @@ private class ActionStack(context: Context) : LinearLayout(context) {
             val available = View.MeasureSpec.getSize(widthSpec)
             val needed = naturalWidth(0, available) + naturalWidth(1, available) +
                 SwStyle.dp(context, 8f)
-            val wanted = if (needed > available) VERTICAL else HORIZONTAL
+            val wanted = if (
+                resources.configuration.fontScale >= 1.6f || needed > available
+            ) VERTICAL else HORIZONTAL
             applyOrientation(wanted)
         }
         super.onMeasure(widthSpec, heightSpec)

@@ -841,8 +841,8 @@ class VaultActivity : BaseActivity() {
         list.isVisible = unlocked && entries.isNotEmpty()
         empty.isVisible = unlocked && entries.isEmpty()
         // VA1: before setup these are plain status, not outlined action plates.
-        paintVaultAction(recoveryButton, available = setUp)
-        paintVaultAction(backupButton, available = setUp && !pending)
+        paintVaultAction(recoveryButton, plain = !setUp, enabled = setUp)
+        paintVaultAction(backupButton, plain = !setUp, enabled = setUp && !pending)
         paintEntries(entries, pending)
     }
 
@@ -850,31 +850,37 @@ class VaultActivity : BaseActivity() {
      * VA1: Recovery code / Backup file are real outlined actions only when the Vault exists.
      * While unavailable they are plain non-action status text, never a disabled plate.
      */
-    private fun paintVaultAction(button: TextView, available: Boolean) {
-        button.isEnabled = available
-        if (available) {
-            button.alpha = 1f
-            button.setTextColor(SwStyle.color(this, R.color.text_hologram_hi))
-            button.gravity = Gravity.CENTER
-            button.background = SwStyle.rounded(
-                this,
-                SwStyle.color(this, R.color.sw_cyan_soft),
-                radiusDp = 14f,
-                stroke = SwStyle.color(this, R.color.sw_cyan_hair_strong)
-            )
-            (button.tag as? Int)?.let {
-                button.setCompoundDrawablesRelativeWithIntrinsicBounds(0, it, 0, 0)
-                button.compoundDrawablePadding = SwStyle.dp(this, 2f)
-                button.compoundDrawableTintList = ColorStateList.valueOf(
-                    SwStyle.color(this, R.color.cyan_primary)
-                )
-            }
-        } else {
+    private fun paintVaultAction(button: TextView, plain: Boolean, enabled: Boolean) {
+        if (plain) {
+            // Status text, not a control: no press, no focus, no disabled-action dimming.
+            button.isEnabled = true
+            button.isClickable = false
+            button.isFocusable = false
             button.alpha = 1f
             button.setTextColor(SwStyle.color(this, R.color.text_hologram_mid))
             button.background = null
             button.gravity = Gravity.START or Gravity.CENTER_VERTICAL
             button.setCompoundDrawablesRelativeWithIntrinsicBounds(0, 0, 0, 0)
+            return
+        }
+        button.isEnabled = enabled
+        button.isClickable = enabled
+        button.isFocusable = enabled
+        button.alpha = if (enabled) 1f else 0.5f
+        button.setTextColor(SwStyle.color(this, R.color.text_hologram_hi))
+        button.gravity = Gravity.CENTER
+        button.background = SwStyle.rounded(
+            this,
+            SwStyle.color(this, R.color.sw_cyan_soft),
+            radiusDp = 14f,
+            stroke = SwStyle.color(this, R.color.sw_cyan_hair_strong)
+        )
+        (button.tag as? Int)?.let {
+            button.setCompoundDrawablesRelativeWithIntrinsicBounds(0, it, 0, 0)
+            button.compoundDrawablePadding = SwStyle.dp(this, 2f)
+            button.compoundDrawableTintList = ColorStateList.valueOf(
+                SwStyle.color(this, R.color.cyan_primary)
+            )
         }
     }
 
