@@ -319,7 +319,7 @@ class Fx1Run5DefectsTest {
             idle()
             val root = layoutRoot(a)
             val canvas = a.findViewById<View>(R.id.canvas)
-            val nav = a.findViewById<View>(R.id.pageNav)
+            val nav = a.findViewById<View>(R.id.swPagePager) ?: a.findViewById(R.id.pageNav)
             fun topIn(v: View, root: View): Int {
                 var y = 0
                 var current: View? = v
@@ -368,9 +368,10 @@ class Fx1Run5DefectsTest {
 
         val editorXml = File("src/main/res/layout/activity_stamp_editor.xml")
             .readText(Charsets.UTF_8)
-        assertTrue("current page is P14 white",
-            editorXml.contains("android:textColor=\"@color/text_hologram_hi\"") &&
-                editorXml.contains("android:textStyle=\"bold\""))
+        // C3: the kit pager owns the counter typography; the editor must use it, not a local pill.
+        val editorSrc = File("src/main/java/com/scanwhirl/app/ui/stamp/StampEditorActivity.kt")
+            .readText(Charsets.UTF_8)
+        assertTrue("the editor uses the shared pager", editorSrc.contains("SwPagePager"))
         val settingsXml = File("src/main/res/layout/activity_settings.xml")
             .readText(Charsets.UTF_8)
         assertTrue("storage bytes are P14 white",

@@ -56,8 +56,7 @@
         android:layout_height="wrap_content"
         android:gravity="center"
         android:orientation="horizontal"
-        android:paddingVertical="@dimen/sw_space_1"
-        android:visibility="gone" />
+        android:paddingVertical="@dimen/sw_space_1" />
 
     <View
         android:layout_width="match_parent"

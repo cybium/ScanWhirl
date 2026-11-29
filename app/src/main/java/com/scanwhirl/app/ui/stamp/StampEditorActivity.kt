@@ -471,10 +471,10 @@ class StampEditorActivity : BaseActivity() {
         val tools = if (hideJourney) listOf(
             SwEditorToolRail.EditorTool("hide", getString(R.string.stamp_tool_redact),
                 R.drawable.ic_sym_ink_eraser, checkable = true, checked = true),
-            SwEditorToolRail.EditorTool("select", getString(R.string.j34_select),
-                R.drawable.ic_sym_gesture),
             SwEditorToolRail.EditorTool("find", getString(R.string.j34_find),
-                R.drawable.ic_sym_search)
+                R.drawable.ic_sym_search),
+            SwEditorToolRail.EditorTool("select", getString(R.string.j34_select),
+                R.drawable.ic_sym_gesture)
         ) else listOf(
             SwEditorToolRail.EditorTool("sign", getString(R.string.j34_sign_short),
                 R.drawable.ic_sym_signature, checkable = true),
@@ -2084,13 +2084,10 @@ class StampEditorActivity : BaseActivity() {
                 }
             }
         }
-        (binding.pageNav.parent as? android.view.ViewGroup)?.let { parent ->
-            parent.addView(kitPager, parent.indexOfChild(binding.pageNav),
-                LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.WRAP_CONTENT,
-                    LinearLayout.LayoutParams.WRAP_CONTENT
-                ).apply { gravity = Gravity.CENTER_HORIZONTAL; topMargin = dp(4f) })
-        }
+        binding.pageNav.addView(kitPager, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.WRAP_CONTENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT
+        ).apply { gravity = Gravity.CENTER })
         pager = kitPager
         binding.hint.background = SwStyle.rounded(
             this,
