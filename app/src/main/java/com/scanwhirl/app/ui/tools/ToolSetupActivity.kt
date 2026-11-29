@@ -1493,7 +1493,7 @@ class ToolSetupActivity : BaseActivity() {
             }
             val check = row.findViewById<ImageView>(R.id.toolSetupLevelCheck)
             check.visibility = View.VISIBLE
-            check.setImageResource(if (on) R.drawable.ic_sym_check else R.drawable.ic_radio_off)
+            check.setImageResource(if (on) R.drawable.ic_sw_radio_on else R.drawable.ic_sw_radio_off)
             check.imageTintList = android.content.res.ColorStateList.valueOf(
                 SwStyle.color(this, if (on) R.color.cyan_primary else R.color.text_hologram_dim)
             )
