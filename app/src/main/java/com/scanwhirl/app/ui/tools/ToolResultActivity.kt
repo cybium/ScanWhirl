@@ -32,6 +32,7 @@ import androidx.core.view.isVisible
 import androidx.lifecycle.lifecycleScope
 import com.scanwhirl.app.R
 import com.scanwhirl.app.ScanWhirlApp
+import com.scanwhirl.app.store.ExportAuthorization
 import com.scanwhirl.app.store.ScanRepository
 import com.scanwhirl.app.store.V2tResultReceiptStore
 import com.scanwhirl.app.tools.HomeHost
@@ -1555,7 +1556,34 @@ class ToolResultActivity : BaseActivity() {
 
     // ---- actions ----------------------------------------------------------
 
+    /** Result bytes leave only when their current source authority allows this route. */
+    private fun authorizeRoute(route: ExportAuthorization.Route): Boolean {
+        val docs = docIds.mapNotNull { runCatching { repo.getDocument(it) }.getOrNull() }
+        if (docs.size != docIds.size) {
+            fail(getString(R.string.sharegate_refused_unreadable))
+            return false
+        }
+        for (doc in docs) {
+            val refusal = ExportAuthorization.quickRefusal(doc, doc.revision, route)
+            if (refusal != null) {
+                fail(ExportAuthorization.message(this, refusal.reason))
+                return false
+            }
+        }
+        if (docs.isEmpty()) {
+            for (file in files) {
+                val refusal = ExportAuthorization.quickFileRefusal(file, route)
+                if (refusal != null) {
+                    fail(ExportAuthorization.message(this, refusal.reason))
+                    return false
+                }
+            }
+        }
+        return true
+    }
+
     private fun open() {
+        if (!authorizeRoute(ExportAuthorization.Route.OPEN_WITH)) return
         val doc = docIds.firstOrNull()?.let { runCatching { repo.getDocument(it) }.getOrNull() }
         if (doc != null) {
             startActivity(DocumentViewerActivity.intent(this, doc.id))
@@ -1578,25 +1606,33 @@ class ToolResultActivity : BaseActivity() {
     }
 
     private fun share() {
+        if (!authorizeRoute(ExportAuthorization.Route.SHARE)) return
         val docs = docIds.mapNotNull { runCatching { repo.getDocument(it) }.getOrNull() }
-        if (docs.size == 1) {
-            ShareUtils.share(this, docs.first())
-            return
-        }
-        if (docs.size > 1) {
-            shareUris(ShareUtils.documentItems(docs), "application/pdf")
-            return
-        }
-        if (files.isEmpty()) return fail(getString(R.string.tools_result_nothing))
-        if (files.size == 1) {
-            ShareUtils.shareFile(this, files.first(), mime)
-        } else {
-            shareUris(ShareUtils.fileItems(files), mime)
+        try {
+            if (docs.size == 1) {
+                ShareUtils.share(this, docs.first())
+                return
+            }
+            if (docs.size > 1) {
+                shareUris(
+                    ExportAuthorization.documentItems(docs, ExportAuthorization.Route.MULTI_SHARE),
+                    "application/pdf"
+                )
+                return
+            }
+            if (files.isEmpty()) return fail(getString(R.string.tools_result_nothing))
+            if (files.size == 1) {
+                ShareUtils.shareFile(this, files.first(), mime)
+            } else {
+                shareUris(ExportAuthorization.fileItems(files, ExportAuthorization.Route.SHARE), mime)
+            }
+        } catch (e: ExportAuthorization.RefusedException) {
+            fail(ExportAuthorization.message(this, e.decision.reason))
         }
     }
 
-    /** H2-1: [items] are (stored file, outgoing name); the receiver sees the names, numbered if equal. */
-    private fun shareUris(items: List<Pair<File, String>>, type: String) {
+    /** H2-1: [items] are authorized (stored file, outgoing name); names are numbered if equal. */
+    private fun shareUris(items: List<ExportAuthorization.Item>, type: String) {
         // R09 F3: copy on IO in the activity scope; the chooser is posted back on main later.
         ShareUtils.launchShare(this) {
             val uris = ShareUtils.namedUris(this@ToolResultActivity, items)
@@ -1625,6 +1661,7 @@ class ToolResultActivity : BaseActivity() {
      */
     private fun alsoSave() {
         if (phoneSaveBusy) return
+        if (!authorizeRoute(ExportAuthorization.Route.SAVE_COPY)) return
         retrySave = { alsoSave() }
         // H2-4: before Android 10 this copy lands in the public Documents folder through a plain
         // file, which needs the runtime storage grant. Ask with a plain reason instead of letting
@@ -1750,20 +1787,30 @@ class ToolResultActivity : BaseActivity() {
         if (doc != null) {
             val documents = docIds.mapNotNull { runCatching { repo.getDocument(it) }.getOrNull() }
             if (documents.size == 1) return documents.first().pdfFile
-            return zipOf(ShareUtils.documentItems(documents))
+            return try {
+                zipOf(ExportAuthorization.documentItems(documents, ExportAuthorization.Route.ZIP_EXPORT))
+            } catch (e: ExportAuthorization.RefusedException) {
+                fail(ExportAuthorization.message(this, e.decision.reason))
+                null
+            }
         }
         if (files.size == 1) return files.first()
-        return zipOf(ShareUtils.fileItems(files))
+        return try {
+            zipOf(ExportAuthorization.fileItems(files, ExportAuthorization.Route.ZIP_EXPORT))
+        } catch (e: ExportAuthorization.RefusedException) {
+            fail(ExportAuthorization.message(this, e.decision.reason))
+            null
+        }
     }
 
     /** H2-1: entries carry the documents' own names (numbered when equal), not the stored scan.pdf. */
-    private fun zipOf(entries: List<Pair<File, String>>): File? {
-        if (entries.none { it.first.isFile }) return null
+    private fun zipOf(entries: List<ExportAuthorization.Item>): File? {
+        if (entries.none { it.file.isFile }) return null
         val out = File(cacheDir, "documents/save/${System.currentTimeMillis()}.zip").apply {
             parentFile?.mkdirs()
         }
         return try {
-            ZipExporter.exportFiles(entries, out)
+            ZipExporter.exportItems(entries, out)
             out.takeIf { it.length() > 0 }
         } catch (e: Exception) {
             out.delete()
@@ -1773,6 +1820,7 @@ class ToolResultActivity : BaseActivity() {
     }
 
     private fun saveTo(uri: Uri) {
+        if (!authorizeRoute(ExportAuthorization.Route.SAVE_COPY)) return
         val source = sourceForSave() ?: return fail(getString(R.string.tools_result_nothing))
         val suggested = suggestedName() ?: source.name
         clearFail()

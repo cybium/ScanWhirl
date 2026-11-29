@@ -38,7 +38,8 @@ class SelectionActionBarFitTest {
     fun `selection labels are 12sp and wrap without clipping or split words at 200 percent`() {
         val app = ApplicationProvider.getApplicationContext<Application>()
         val repo = ScanRepository(app)
-        val id = DocFixtures.saved(repo, app, pages = 2, name = "Invoice 0231")
+        val name = "Invoice 0231"
+        val id = DocFixtures.saved(repo, app, pages = 2, name = name)
         val problems = mutableListOf<String>()
         for (locale in listOf("en-rUS", "hi-rIN")) {
             RuntimeEnvironment.setQualifiers("$locale-w320dp-h640dp-xhdpi")
@@ -48,11 +49,18 @@ class SelectionActionBarFitTest {
             try {
                 shadowOf(Looper.getMainLooper()).idle()
                 val activity = controller.get()
+                // The reader loads its pages off main. Before that load, "Select pages" has
+                // nothing to select and toggleSelected() returns at `visiblePages.getOrNull(0)`
+                // without ever showing the bar — the gate 46235830055 flake ("selection action bar
+                // is visible"). Wait for the loaded screen (its name is painted right after the
+                // load), then drive selection, then wait for the bar's own end state below.
+                awaitLoaded(activity, name)
                 activity.findViewById<View>(R.id.ux130_l4_select_pages).performClick()
                 shadowOf(Looper.getMainLooper()).idle()
                 activity.toggleSelected(0)
                 shadowOf(Looper.getMainLooper()).idle()
                 val bar = activity.findViewById<LinearLayout>(R.id.selectionActionBar)
+                awaitSelectionBar(bar)
                 assertTrue("$locale: selection action bar is visible", bar.visibility == View.VISIBLE)
                 val root = activity.findViewById<View>(android.R.id.content)
                 val dm = activity.resources.displayMetrics
@@ -107,5 +115,31 @@ class SelectionActionBarFitTest {
             "Selection action bar label problems:\n" + problems.joinToString("\n"),
             problems.isEmpty()
         )
+    }
+
+    /**
+     * The reader paints its document name immediately after the off-main load; before that the
+     * page list is empty and a selection toggle is a no-op (see the comment in the test).
+     */
+    private fun awaitLoaded(activity: DocumentViewerActivity, name: String) {
+        val deadline = System.currentTimeMillis() + 10_000
+        while (System.currentTimeMillis() < deadline) {
+            shadowOf(Looper.getMainLooper()).idle()
+            if (activity.findViewById<TextView>(R.id.docName)?.text?.toString() == name) return
+        }
+        assertTrue(
+            "the document must load before selection: " +
+                activity.findViewById<TextView>(R.id.docName)?.text,
+            false
+        )
+    }
+
+    /** Entering selection shows the bar synchronously; wait for that real end state anyway. */
+    private fun awaitSelectionBar(bar: View) {
+        val deadline = System.currentTimeMillis() + 10_000
+        while (System.currentTimeMillis() < deadline) {
+            shadowOf(Looper.getMainLooper()).idle()
+            if (bar.visibility == View.VISIBLE) return
+        }
     }
 }

@@ -7,6 +7,7 @@ import android.os.Looper
 import android.view.View
 import android.view.ViewGroup
 import android.widget.ScrollView
+import android.widget.TextView
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import com.scanwhirl.app.R
@@ -32,8 +33,13 @@ import java.io.FileOutputStream
 /**
  * Round-4 evidence: the atlas Settings captures were all the same unscrolled frame, so
  * these Robolectric view-to-bitmap renders publish the LOWER half (Viewing, Scanning &
- * saving, Storage, Privacy & security, Support) and the About sheet at 1.0 and 2.0.
- * Published under gate-result/w5d-renders/ with the Backup renders.
+ * saving, Storage, Privacy & security, Support), the Appearance/Language/Scanning band
+ * (including the Auto enhance subtitle at 1.0 AND 2.0) and the About sheet, in light and
+ * dark. Published under gate-result/w5d-renders/ with the Backup renders.
+ *
+ * POLISH1 adds the dark legs and the Appearance band: the previous run proved the 1.0
+ * auto-enhance line but had no pixels for it at 2.0, and every About/round-3 fix was
+ * light-only.
  */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -41,6 +47,15 @@ import java.io.FileOutputStream
 class W5dSettingsRenderTest {
 
     @get:Rule val resetDialogShadows = ResetDialogShadowsRule()
+
+    private data class Leg(val name: String, val qualifiers: String, val scale: Float)
+
+    private val legs = listOf(
+        Leg("light-font100", "en-rUS-w360dp-h800dp-notnight-xxhdpi", 1f),
+        Leg("light-font200", "en-rUS-w360dp-h800dp-notnight-xxhdpi", 2f),
+        Leg("dark-font100", "en-rUS-w360dp-h800dp-night-xxhdpi", 1f),
+        Leg("dark-font200", "en-rUS-w360dp-h800dp-night-xxhdpi", 2f)
+    )
 
     private lateinit var app: Application
     private lateinit var outDir: File
@@ -77,7 +92,7 @@ class W5dSettingsRenderTest {
     private fun idle() = shadowOf(Looper.getMainLooper()).idle()
     private fun exactly(px: Int) = View.MeasureSpec.makeMeasureSpec(px, View.MeasureSpec.EXACTLY)
 
-    private fun save(activity: android.app.Activity, name: String, scrolled: Boolean) {
+    private fun save(activity: android.app.Activity, name: String, scrollTo: Int?) {
         val w = 1080
         val h = 2400
         val host = activity.window.decorView
@@ -86,10 +101,11 @@ class W5dSettingsRenderTest {
             host.layout(0, 0, w, h)
         }
         idle()
-        if (scrolled) {
+        if (scrollTo != null) {
             val scroll = findViewById(host, ScrollView::class.java)
             assertNotNull("Settings has a ScrollView", scroll)
-            scroll!!.scrollTo(0, maxOf(0, scroll.getChildAt(0).height - scroll.height))
+            val max = maxOf(0, scroll!!.getChildAt(0).height - scroll.height)
+            scroll.scrollTo(0, scrollTo.coerceIn(0, max))
             idle()
             host.invalidate()
             repeat(2) {
@@ -135,17 +151,69 @@ class W5dSettingsRenderTest {
         return null
     }
 
-    @Test(timeout = 120_000)
-    fun rendersSettingsLowerHalfAndAboutSheetAtFont100And200() {
-        for (scale in listOf(1f, 2f)) {
-            val tag = if (scale == 2f) "font200" else "font100"
-            RuntimeEnvironment.setFontScale(scale)
+    /** y of [id] inside the ScrollView's content, so the render can start at that row. */
+    private fun scrollOffsetFor(activity: android.app.Activity, id: Int): Int {
+        val host = activity.window.decorView
+        val target = host.findViewById<View>(id)
+        assertNotNull("settings row $id exists", target)
+        val scroll = findViewById(host, ScrollView::class.java)
+        assertNotNull("Settings has a ScrollView", scroll)
+        // The previous render scrolled to the bottom; content coordinates must be measured
+        // from an unscrolled viewport.
+        scroll!!.scrollTo(0, 0)
+        val rect = android.graphics.Rect()
+        target!!.getDrawingRect(rect)
+        scroll.offsetDescendantRectToMyCoords(target, rect)
+        return maxOf(0, rect.top - 24)
+    }
+
+    private fun textViews(root: View): List<TextView> {
+        val out = mutableListOf<TextView>()
+        fun walk(v: View) {
+            if (v is TextView) out += v
+            if (v is ViewGroup) for (i in 0 until v.childCount) walk(v.getChildAt(i))
+        }
+        walk(root)
+        return out
+    }
+
+    @Test(timeout = 180_000)
+    fun rendersSettingsBandsAndAboutSheetInLightDarkAtFont100And200() {
+        for (leg in legs) {
+            RuntimeEnvironment.setQualifiers(leg.qualifiers)
+            RuntimeEnvironment.setFontScale(leg.scale)
+
             ActivityScenario.launch(SettingsActivity::class.java).use { scenario ->
                 scenario.onActivity { activity ->
                     idle()
-                    save(activity, "settings-lower-light-$tag", scrolled = true)
+                    val host = activity.window.decorView
+                    save(activity, "settings-top-${leg.name}", scrollTo = 0)
+                    save(activity, "settings-lower-${leg.name}", scrollTo = Int.MAX_VALUE)
+
+                    // The Appearance/Language/Scanning band: the only 2.0 pixels of the
+                    // Auto enhance row, whose subtitle once broke into "as taken." alone.
+                    val autoEnhance = scrollOffsetFor(activity, R.id.rowAutoEnhance)
+                    save(activity, "settings-appearance-${leg.name}", scrollTo = autoEnhance)
+
+                    val summary = activity.getString(R.string.settings_auto_enhance_summary)
+                    val label = textViews(host).firstOrNull { it.text?.toString() == summary }
+                    assertNotNull("the Auto enhance subtitle is on the screen", label)
+                    val lines = checkNotNull(label!!.layout) {
+                        "the Auto enhance subtitle has no laid-out text"
+                    }
+                    for (line in 0 until lines.lineCount) {
+                        assertEquals(
+                            "the Auto enhance subtitle is clipped on line $line at ${leg.name}",
+                            0, lines.getEllipsisCount(line)
+                        )
+                    }
+                    assertTrue(
+                        "the Auto enhance subtitle is cut off at ${leg.name}",
+                        label.height >= label.paddingTop + label.paddingBottom + lines.height
+                    )
                 }
             }
+
             ShadowDialog.reset()
             ActivityScenario.launch(ShellActivity::class.java).use { shell ->
                 shell.onActivity { activity ->
@@ -155,18 +223,25 @@ class W5dSettingsRenderTest {
                 }
                 idle()
                 shell.onActivity { activity ->
-                    save(activity, "about-sheet-light-$tag", scrolled = false)
+                    save(activity, "about-sheet-${leg.name}", scrollTo = null)
                 }
                 shell.onActivity {
                     val content = ShadowDialog.getLatestDialog()!!
                         .findViewById<ViewGroup>(R.id.swSheetContent)
                     assertNotNull("About has destination rows", content)
-                    assertTrue("two navigation rows are drawn", content!!.childCount >= 1)
+                    // POLISH1: the old >= 1 on the wrapper let a dropped Privacy policy
+                    // row pass; the About sheet must always show both destinations.
+                    assertEquals("About shows one destination container", 1, content!!.childCount)
+                    val rows = content.getChildAt(0) as ViewGroup
+                    assertEquals(
+                        "About must show exactly two destination rows",
+                        2, rows.childCount
+                    )
                 }
             }
             ShadowDialog.reset()
         }
-        assertTrue("4 renders expected, got ${names.size}", names.size == 4)
+        assertEquals("16 renders expected, got ${names.size}", 16, names.size)
         for (name in names) assertTrue("$name is present", File(outDir, name).length() > 0L)
     }
 }

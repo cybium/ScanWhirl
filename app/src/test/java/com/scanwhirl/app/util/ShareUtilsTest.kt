@@ -154,9 +154,11 @@ class ShareUtilsTest {
             ScanRepository(app).saveScan(uris, null, "Pages doc")
         }
         doc.pdfFile.delete() // no PDF -> share() falls back to sharePages()
+        // The deletion changed the revision; the screen would re-read before sharing.
+        val fresh = requireNotNull(ScanRepository(app).getDocument(doc.id))
         val controller = Robolectric.buildActivity(Activity::class.java).setup()
         try {
-            ShareUtils.share(controller.get(), doc)
+            ShareUtils.share(controller.get(), fresh)
             val chooser = awaitShareChooser(controller.get())
             @Suppress("DEPRECATION")
             val send = chooser.getParcelableExtra<Intent>(Intent.EXTRA_INTENT)!!

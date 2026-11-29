@@ -39,6 +39,7 @@ import com.scanwhirl.app.databinding.ActivityDocumentViewerBinding
 import com.scanwhirl.app.model.ScanDocument
 import com.scanwhirl.app.store.DerivedData
 import com.scanwhirl.app.store.DraftStore
+import com.scanwhirl.app.store.ExportAuthorization
 import com.scanwhirl.app.store.ScanRepository
 import com.scanwhirl.app.tools.CompressFlow
 import com.scanwhirl.app.tools.FlowUtil
@@ -1551,9 +1552,11 @@ class DocumentViewerActivity : BaseActivity(), HomeHost {
             Toast.makeText(this, R.string.select_pages_first, Toast.LENGTH_SHORT).show()
             return
         }
-        ShareUtils.shareImages(this, files, doc.name)
-        // TODO(sharegate): one-line ExportAuthorization.authorize(this, doc, Action.SHARE)
-        // once the central gate merges; selectionExportSource() is the current fresh check.
+        if (!ExportAuthorization.guard(
+                this, doc, ExportAuthorization.Route.SELECTED_PAGES, files
+            )
+        ) return
+        ShareUtils.shareImages(this, files, doc.name, doc, doc.revision)
         noteImportUsed()
     }
 
@@ -2139,8 +2142,6 @@ class DocumentViewerActivity : BaseActivity(), HomeHost {
      */
     private fun extractSelected() {
         selectionExportSource() ?: return
-        // TODO(sharegate): ExportAuthorization.authorize(this, fresh, Action.EXTRACT);
-        // selectionExportSource() re-reads the record right before this call.
         val paths = requireSelection() ?: return
         val id = docId ?: return
         lifecycleScope.launch {
@@ -2302,13 +2303,15 @@ class DocumentViewerActivity : BaseActivity(), HomeHost {
 
     /** B2: the PDF copy itself, separate from the permission gate so a recreated screen can re-run it. */
     private fun savePdfCopy(bound: ScanDocument) {
+        if (!ExportAuthorization.guard(this, bound, ExportAuthorization.Route.SAVE_COPY)) return
         lifecycleScope.launch {
             try {
                 val saved = withContext(Dispatchers.IO) {
                     DownloadSaver.savePdfFile(
                         this@DocumentViewerActivity,
                         bound.pdfFile,
-                        DownloadSaver.pdfNameFor(bound.name)
+                        DownloadSaver.pdfNameFor(bound.name),
+                        bound
                     ).also {
                         // T4.8: remember the copy so delete can remove it. A failure to
                         // record it must not turn a finished export into a failed one.

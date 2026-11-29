@@ -286,7 +286,12 @@ class ToolsHubScreen(
      * drops an id this build no longer ships (never a dead row) and keeps the list short.
      */
     private fun recentTools(): List<SwTool> = Prefs.recentTools(context)
-        .mapNotNull { ToolRegistry.byId(it) }
+        // LAUNCH DECISION 29 Nov: map an old id to the one surviving entry (Split/Extract ->
+        // Pages by range, Passport -> Form photo, Add pages -> Reorder) and drop a held-off
+        // id, so Recent never shows a duplicate or hidden tile.
+        .mapNotNull { ToolRegistry.canonicalId(it) }
+        .distinct()
+        .mapNotNull { id -> ToolRegistry.all.firstOrNull { it.id == id } }
         .filter { it.status == ToolStatus.READY }
         .take(Prefs.MAX_RECENT_TOOLS)
 

@@ -37,9 +37,11 @@ import com.scanwhirl.app.ScanWhirlApp
 import com.scanwhirl.app.databinding.ActivityOcrEditorBinding
 import com.scanwhirl.app.store.OcrIndexer
 import com.scanwhirl.app.store.OcrReindex
+import com.scanwhirl.app.store.ExportAuthorization
 import com.scanwhirl.app.store.OcrTextEvents
 import com.scanwhirl.app.store.ScanRepository
 import com.scanwhirl.app.ui.kit.SwSheet
+import com.scanwhirl.app.util.ClipboardPrivacy
 import com.scanwhirl.app.util.DownloadSaver
 import com.scanwhirl.app.util.OcrCleanup
 import com.scanwhirl.app.util.OcrEngine
@@ -1469,11 +1471,24 @@ class OcrEditorActivity : BaseActivity() {
     // Copy / Share / Save
     // ------------------------------------------------------------------
 
+    /**
+     * Text and clipboard are exports too. A document-backed editor re-reads its
+     * current state at the tap; a Vault or locked document never sends plaintext.
+     */
+    private fun ocrExportAllowed(route: ExportAuthorization.Route): Boolean {
+        val id = docId ?: return true
+        val doc = runCatching { repo.getDocument(id) }.getOrNull()
+        if (doc == null) {
+            Toast.makeText(this, R.string.sharegate_refused_unreadable, Toast.LENGTH_LONG).show()
+            return false
+        }
+        return ExportAuthorization.guard(this, doc, route)
+    }
+
     private fun copyCurrent() {
-        if (!exportAuthorized()) return
+        if (!ocrExportAllowed(ExportAuthorization.Route.CLIPBOARD)) return
         val text = editText.text.toString()
-        val cb = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-        cb.setPrimaryClip(ClipData.newPlainText("ocr", text))
+        ClipboardPrivacy.copy(this, "ocr", text)
         com.google.android.material.snackbar.Snackbar.make(
             binding.root, R.string.ocr_w5_page_copied,
             com.google.android.material.snackbar.Snackbar.LENGTH_SHORT
@@ -1596,7 +1611,7 @@ class OcrEditorActivity : BaseActivity() {
     }
 
     private fun shareCurrent() {
-        if (!exportAuthorized()) return
+        if (!ocrExportAllowed(ExportAuthorization.Route.OCR_TEXT)) return
         val text = editText.text.toString()
         val send = Intent(Intent.ACTION_SEND).apply {
             type = "text/plain"
@@ -1608,7 +1623,6 @@ class OcrEditorActivity : BaseActivity() {
 
     private fun saveCurrent(finishAfterSave: Boolean = false) {
         if (saving) return
-        if (!exportAuthorized()) return
         val text = editText.text.toString()
         val id = docId
         if (id != null) {
@@ -1640,8 +1654,7 @@ class OcrEditorActivity : BaseActivity() {
      */
     private fun saveDocumentTxt(id: String, finishAfterSave: Boolean) {
         if (saving) return
-        // TODO(sharegate): ExportAuthorization.authorize(this, doc, Action.TEXT_EXPORT)
-        if (!exportAuthorized()) return
+        if (!ocrExportAllowed(ExportAuthorization.Route.OCR_TEXT)) return
         syncWithStore()
         if (pendingNewText.isNotEmpty()) {
             askAboutNewText()
@@ -1694,6 +1707,7 @@ class OcrEditorActivity : BaseActivity() {
 
     /** The `.txt` half of [saveDocumentTxt]; the document text is already stored. */
     private fun writeDocumentTxt(fileName: String, finishAfterSave: Boolean, retried: Boolean = false) {
+        if (!ocrExportAllowed(ExportAuthorization.Route.OCR_TEXT)) return
         lifecycleScope.launch {
             try {
                 val saved = withContext(NonCancellable + Dispatchers.IO) {
@@ -1887,14 +1901,14 @@ class OcrEditorActivity : BaseActivity() {
     // ------------------------------------------------------------------
 
     private fun copyAllPages() {
-        if (!exportAuthorized()) return
+        if (!ocrExportAllowed(ExportAuthorization.Route.CLIPBOARD)) return
         val all = renderAllPages()
-        val cb = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-        cb.setPrimaryClip(ClipData.newPlainText("ocr-all", all))
+        ClipboardPrivacy.copy(this, "ocr-all", all)
         Toast.makeText(this, R.string.ocr_w5_all_copied, Toast.LENGTH_SHORT).show()
     }
 
     private fun shareAllPages() {
+        if (!ocrExportAllowed(ExportAuthorization.Route.OCR_TEXT)) return
         val all = renderAllPages()
         val send = Intent(Intent.ACTION_SEND).apply {
             type = "text/plain"
@@ -1905,6 +1919,7 @@ class OcrEditorActivity : BaseActivity() {
     }
 
     private fun saveAllAsTxt() {
+        if (!ocrExportAllowed(ExportAuthorization.Route.OCR_TEXT)) return
         val title = docTitle ?: "Document"
         val fileName = "${sanitizeTitle(title)}.txt"
         exportText(renderAllPages(), fileName, ACTION_TEMP_TXT_ALL)
@@ -1986,20 +2001,6 @@ class OcrEditorActivity : BaseActivity() {
             .setSecondary(R.string.ocr_w5_keep_editing) { }
             .build()
             .show()
-    }
-
-    /**
-     * #3 (audit): OCR text, clipboard and TXT export are sensitive too. Re-read the record at
-     * the export point; a protect/Vault move since the screen loaded closes the path.
-     * TODO(sharegate): replace with the central ExportAuthorization.authorize(...) call.
-     */
-    private fun exportAuthorized(): Boolean {
-        val doc = docId?.let { runCatching { repo.getDocument(it) }.getOrNull() } ?: return true
-        if (doc.isLocked || doc.isVaulted) {
-            Toast.makeText(this, R.string.locked_edit_refused, Toast.LENGTH_LONG).show()
-            return false
-        }
-        return true
     }
 
     override fun onDestroy() {

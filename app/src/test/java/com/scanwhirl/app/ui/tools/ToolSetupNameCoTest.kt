@@ -60,7 +60,11 @@ class ToolSetupNameCoTest {
             val activity = controller.get()
             val field = activity.findViewById<EditText>(R.id.toolSetupName)
             assertNotNull("the editable name field exists", field)
-            assertEquals("Rent receipt (2)", field!!.text.toString())
+            assertTrue(
+                "the field is prefilled from the source stem",
+                waitForText(field!!, "Rent receipt (2)")
+            )
+            assertEquals("Rent receipt (2)", field.text.toString())
             assertFalse("no forced verb suffix: ${field.text}", field.text.toString().contains(" - "))
             val setupSource = java.io.File(
                 "src/main/java/com/scanwhirl/app/ui/tools/ToolSetupActivity.kt"
@@ -96,7 +100,11 @@ class ToolSetupNameCoTest {
             val activity = controller.get()
             val field = activity.findViewById<EditText>(R.id.toolSetupName)
             assertNotNull(field)
-            assertEquals("Agreement (2)", field!!.text.toString())
+            assertTrue(
+                "the merge field is prefilled from the source stem",
+                waitForText(field!!, "Agreement (2)")
+            )
+            assertEquals("Agreement (2)", field.text.toString())
             assertFalse(field.text.toString().contains("Merged"))
         } finally {
             controller.pause().stop().destroy()
@@ -158,6 +166,18 @@ class ToolSetupNameCoTest {
         child.parent === root -> true
         child.parent is View -> isInside(child.parent as View, root)
         else -> false
+    }
+
+    /** The prefill arrives after the off-main library listing; wait on the real field value. */
+    private fun waitForText(field: EditText, expected: String, timeoutMs: Long = 8_000): Boolean {
+        val deadline = System.currentTimeMillis() + timeoutMs
+        while (System.currentTimeMillis() < deadline) {
+            idle()
+            if (field.text.toString() == expected) return true
+            Thread.sleep(20)
+        }
+        idle()
+        return field.text.toString() == expected
     }
 
     private companion object {

@@ -1,7 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- W5a-2 (V004/U9): one clean palette glyph. The three dots sit INSIDE the ring
-     and the ring is a single closed stroke. House style: 24dp viewport, 1.75dp
-     stroke, round caps/joins, white ink tinted by the host. -->
+<!-- W5a-2 (V004/U9): one clean palette glyph. The ring is a single closed stroke.
+     Polish1: a ring with three dots alone reads as a face at 24 dp (two eyes and a
+     mouth), so the brush wells are scattered on the upper arc and a thumb hole sits
+     at the lower left, which is what makes the mark read as an artist's palette.
+     House style: 24dp viewport, 1.75dp stroke, round caps/joins, white ink tinted
+     by the host. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="24dp"
     android:height="24dp"
@@ -15,6 +18,13 @@
         android:strokeLineJoin="round"
         android:fillColor="#00000000" />
     <path
+        android:pathData="M8.4,14.8a1.9,1.9 0 1,0 0,3.8a1.9,1.9 0 1,0 0,-3.8z"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="1.75"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:fillColor="#00000000" />
+    <path
         android:fillColor="#FFFFFFFF"
-        android:pathData="M9,8.2a1.35,1.35 0 1,0 0,2.7a1.35,1.35 0 1,0 0,-2.7zM14.6,8.6a1.35,1.35 0 1,0 0,2.7a1.35,1.35 0 1,0 0,-2.7zM11.2,14.2a1.35,1.35 0 1,0 0,2.7a1.35,1.35 0 1,0 0,-2.7z" />
+        android:pathData="M9.4,7.6a1.2,1.2 0 1,0 0,2.4a1.2,1.2 0 1,0 0,-2.4zM14.2,7.1a1.2,1.2 0 1,0 0,2.4a1.2,1.2 0 1,0 0,-2.4zM16.2,10.7a1.2,1.2 0 1,0 0,2.4a1.2,1.2 0 1,0 0,-2.4z" />
 </vector>
