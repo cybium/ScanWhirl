@@ -63,6 +63,32 @@ class J34StampPublishTest {
     }
 
     @Test
+    fun `a death during the burn leaves no source pixels in staging`() = runBlocking {
+        val id = DocFixtures.saved(repo, app, pages = 2, name = "Kill during burn")
+        val source = repo.getDocument(id)!!
+        val affected = source.pageFiles.first().readBytes()
+        val edits = listOf(
+            PageStamp.PageEdits(0, listOf(PageStamp.Mark.Redact(PageStamp.Box(0f, 0f, 1f, 0.2f))))
+        )
+        OpFaults.hook = { at ->
+            if (at == "stamp:burn:0") throw SimulatedProcessDeath("killed during burn")
+        }
+        assertTrue(runCatching { repo.stampDocument(id, edits, "Never published") }.isFailure)
+        OpFaults.reset()
+        fun leaks(root: java.io.File): Int = root.walkTopDown().filter { it.isFile }
+            .count { runCatching { it.readBytes().contentEquals(affected) }.getOrDefault(false) }
+        assertEquals("no affected source bytes in staging before recovery",
+            0, leaks(OpStaging.root(app.filesDir)))
+        assertEquals("no affected source bytes in cache", 0, leaks(app.cacheDir))
+        // The next start removes the staging residue; the library still has only the source.
+        val live = OpStaging::class.java.getDeclaredField("live").apply { isAccessible = true }
+        (live.get(OpStaging) as MutableSet<*>).clear()
+        OpStaging.sweep(app.filesDir)
+        assertEquals(0, OpStaging.root(app.filesDir).listFiles()?.size ?: 0)
+        assertEquals(1, repo.listDocuments().size)
+    }
+
+    @Test
     fun `a process death before publish leaves no visible copy and is swept`() = runBlocking {
         val id = DocFixtures.saved(repo, app, pages = 1, name = "Killed source")
         val before = repo.listDocuments().map { it.name }.toSet()
