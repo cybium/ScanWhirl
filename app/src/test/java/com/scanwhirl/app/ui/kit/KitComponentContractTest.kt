@@ -156,9 +156,9 @@ class KitComponentContractTest {
             .distinct()
         assertEquals("one equal cell width per rail: $widths", 1, widths.size)
         val cell = rail.getChildAt(0) as SwToolCell
-        assertTrue("armed check is visible", cell.checkView.isShown)
+        assertTrue("armed check is visible", cell.checkView.visibility == View.VISIBLE)
         cell.isPressed = true
-        assertTrue("a pressed armed cell keeps its check", cell.checkView.isShown)
+        assertTrue("a pressed armed cell keeps its check", cell.checkView.visibility == View.VISIBLE)
         val info = node(cell)
         assertTrue(info.isCheckable)
         assertTrue(info.isChecked)
