@@ -108,6 +108,7 @@ class ToolResultActivity : BaseActivity() {
     /** Lane C: the one Before | After surface on this result, GONE until bindCompare succeeds. */
     private var compareView: CompareView? = null
     private lateinit var saveAs: ActivityResultLauncher<String>
+    private lateinit var morePanelView: LinearLayout
     private var toolId = ""
     private var note: String? = null
 
@@ -487,7 +488,9 @@ class ToolResultActivity : BaseActivity() {
             // ("Compres" / "s"). One line, auto-sized between 11 and 22 sp, so a long tool name
             // shrinks instead of breaking.
             maxLines = 1
-            ellipsize = null
+            // B7: without END the 1-line layout drew past its box ("CompressDone"). END clips
+            // the title inside its own column, so it can never touch the Done action.
+            ellipsize = android.text.TextUtils.TruncateAt.END
             androidx.core.widget.TextViewCompat.setAutoSizeTextTypeUniformWithConfiguration(
                 this, 11, SwType.TITLE_SP.toInt(), 1, android.util.TypedValue.COMPLEX_UNIT_SP
             )
@@ -498,12 +501,27 @@ class ToolResultActivity : BaseActivity() {
                 marginStart = SwStyle.dp(this@ToolResultActivity, 8f)
             }
         )
-        bar.addView(textAction(getString(R.string.tools_result_done)).apply {
+        val done = textAction(getString(R.string.tools_result_done)).apply {
             tag = "result-done"
             isVisible = !alreadyCompact && !idCardFlow
             minimumWidth = SwStyle.dp(this@ToolResultActivity, SwStyle.TOUCH_MIN_DP)
             setOnClickListener { showInLibrary() }
-        })
+        }
+        bar.addView(done, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { marginStart = SwStyle.dp(this@ToolResultActivity, 12f) })
+        // C6/B9: the single More lives in the header, not in the dock.
+        val headerMore = textAction(getString(R.string.rs_more)).apply {
+            id = R.id.toolResultMore
+            tag = "result-more"
+            isVisible = !idCardFlow
+            minimumWidth = SwStyle.dp(this@ToolResultActivity, SwStyle.TOUCH_MIN_DP)
+            contentDescription = getString(R.string.rs_more)
+            setOnClickListener { toggleMorePanel() }
+        }
+        bar.addView(headerMore, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { marginStart = SwStyle.dp(this@ToolResultActivity, 8f) })
         root.addView(bar)
 
         val scroll = ScrollView(this)
@@ -631,6 +649,10 @@ class ToolResultActivity : BaseActivity() {
             text = ""
             isVisible = false
         }
+        visualHost.setPadding(
+            SwStyle.dp(this, 12f), visualHost.paddingTop,
+            SwStyle.dp(this, 12f), visualHost.paddingBottom
+        )
         visualHost.addView(compareView, FrameLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
         ))
@@ -711,6 +733,7 @@ class ToolResultActivity : BaseActivity() {
 
         // Secondary actions live in one collapsible More panel (lane cr adds its Replace row here).
         val morePanel = LinearLayout(this).apply {
+            morePanelView = this
             id = R.id.toolResultMorePanel
             orientation = LinearLayout.VERTICAL
             visibility = View.GONE
@@ -801,10 +824,9 @@ class ToolResultActivity : BaseActivity() {
         bottomBar = LinearLayout(this).apply {
             id = R.id.rsBottomBar
             orientation = LinearLayout.VERTICAL
-            background = SwStyle.rounded(
-                this@ToolResultActivity, SwStyle.color(this@ToolResultActivity, R.color.glass_surface),
-                radiusDp = 16f, stroke = SwStyle.color(this@ToolResultActivity, R.color.sw_cyan_hair)
-            )
+            // B9/C1: the dock is the kit's flat bar (its own surface + 1dp separator), never a
+            // second rounded outline around More and the commit.
+            background = null
         }
         val open = button(getString(R.string.tools_result_open), R.id.toolResultOpen,
             icon = R.drawable.ic_sym_folder_open) { open() }
@@ -817,11 +839,9 @@ class ToolResultActivity : BaseActivity() {
             if (idCardFlow) ViewGroup.LayoutParams.WRAP_CONTENT
             else SwStyle.dp(this@ToolResultActivity, PREVIEW_COMPACT_DP)
         ).apply { topMargin = SwStyle.dp(this@ToolResultActivity, 12f) })
-        val more = button(getString(R.string.rs_more), R.id.toolResultMore,
-            icon = R.drawable.ic_sym_more_horiz) {
-            val opening = morePanel.visibility != View.VISIBLE
-            morePanel.visibility = if (opening) View.VISIBLE else View.GONE
-        }
+        // The disclosed commands are one More group (design #6); its single trigger is in the
+        // header (C6), so no inline More button sits above the primary.
+
         // The disclosed commands are full-width rows inside the panel, in one grammar.
         val adjustRow = if (resultSpec.adjustIntent != null)
             button(getString(R.string.rs_adjust), tag = "result-adjust") { adjust() } else null
@@ -835,16 +855,6 @@ class ToolResultActivity : BaseActivity() {
         ).apply { topMargin = SwStyle.dp(this@ToolResultActivity, 8f) })
         if (resultSpec.primary != ResultSpec.Action.SHARE) {
             morePanel.addView(share, LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply { topMargin = SwStyle.dp(this@ToolResultActivity, 8f) })
-        }
-        if (stacksActionsAtLargeFont() || com.scanwhirl.app.util.AppLanguage.showingHindi(this)) {
-            // At 200 % the disclosure is part of the dock: never a sliver at the scroll fold.
-            bottomBar.addView(more, LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-            ))
-        } else {
-            column.addView(more, LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
             ).apply { topMargin = SwStyle.dp(this@ToolResultActivity, 8f) })
         }
@@ -882,10 +892,6 @@ class ToolResultActivity : BaseActivity() {
             primaryButton.foreground = SwStyle.pressRipple(this@ToolResultActivity, 16f)
             primaryButton.setOnClickListener { primaryContent.performClick() }
         }
-        // The host's rsBottomBar already supplies the surface: no second dock box inside it.
-        primary.setBackgroundColor(android.graphics.Color.TRANSPARENT)
-        primary.findViewById<View>(R.id.swPrimaryDivider)?.isVisible = false
-        primary.setPadding(0, 0, 0, 0)
         // All later text/enabled edits keep hitting the real control.
         if (saveButton != null) phonePrimary = primary.primaryButton
         bottomBar.addView(primary, LinearLayout.LayoutParams(
@@ -1203,6 +1209,13 @@ class ToolResultActivity : BaseActivity() {
                 else SwStyle.dp(this@ToolResultActivity, PREVIEW_COMPACT_DP)
             }
         }
+    }
+
+    /** C6/B9: the header's single More opens the one disclosed command group. */
+    private fun toggleMorePanel() {
+        if (!::morePanelView.isInitialized) return
+        morePanelView.visibility =
+            if (morePanelView.visibility == View.VISIBLE) View.GONE else View.VISIBLE
     }
 
     private fun renderMoreLocation() {

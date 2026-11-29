@@ -498,4 +498,26 @@ class UiInvariantsControlTest {
         }
     }
 
+
+    @Test(timeout = 120_000)
+    fun `two text runs that touch in one row fail`() {
+        val h = host {
+            addView(filledButton(context, "Share", 0xFF007884.toInt()))
+            addView(
+                LinearLayout(context).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    addView(plainText(context, "Compress", 18f))
+                    addView(plainText(context, "Done", 18f))
+                }
+            )
+        }
+        val primary = h.content.getChildAt(0)
+        expectFail("touches") {
+            UiInvariants.check(
+                h.activity, h.root, h.bitmap, "control-text-touch",
+                UiInvariants.Options(primary = listOf(primary))
+            )
+        }
+    }
+
 }

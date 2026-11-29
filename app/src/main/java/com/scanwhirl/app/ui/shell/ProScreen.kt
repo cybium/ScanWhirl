@@ -504,7 +504,9 @@ class ProScreen(
                 // offer's own laid-out height, so the trust pills, the price status and Continue
                 // free are whole and reachable instead of being clipped by it.
                 addOnLayoutChangeListener { _, _, top, _, bottom, _, _, _, _ ->
-                    val height = bottom - top
+                    // B4: the page ends above the offer with a real 8 dp margin so the last
+                    // action's border can never be sliced by the gold price card.
+                    val height = bottom - top + SwStyle.dp(context, 8f)
                     if (page.paddingBottom != height) {
                         page.setPadding(page.paddingLeft, page.paddingTop, page.paddingRight, height)
                     }

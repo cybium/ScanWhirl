@@ -156,6 +156,12 @@ object UiInvariants {
                     return@forEachText
                 }
                 midWordBreak(tv, layout)?.let { failures += "$variant $label $it" }
+                val available = tv.width - tv.totalPaddingLeft - tv.totalPaddingRight
+                if (available > 0 && layout.width > available + 1) {
+                    failures += "$variant $label text overflows its box " +
+                        "(layout ${layout.width}px in ${available}px): it would draw over " +
+                        "the next run"
+                }
                 clippedText(root, tv, safe)?.let { failures += "$variant $label $it" }
                 // A control that declares an ellipsis is a deliberate one-line truncation
                 // (card metadata); titles and labels must not truncate. Recorded, not silent.
@@ -255,6 +261,32 @@ object UiInvariants {
                     }
                 } else if (Rect.intersects(whole, discRect)) {
                     failures += "$variant ${idOf(label)} nav label is overlapped by the scan disc"
+                }
+            }
+        }
+
+        // (c3) sibling text runs in one row never touch: a header title and its action keep a
+        // measured gap, so "CompressDone" cannot read as one word.
+        walk(root) { parent ->
+            if (parent !is ViewGroup || !parent.isShown) return@walk
+            val runs = (0 until parent.childCount)
+                .map { parent.getChildAt(it) }
+                .filterIsInstance<TextView>()
+                .filter { it.isShown && !it.text.isNullOrBlank() }
+            for (i in 0 until runs.size) {
+                for (j in i + 1 until runs.size) {
+                    val a = rectIn(root, runs[i])
+                    val b = rectIn(root, runs[j])
+                    if (a.top >= b.bottom || b.top >= a.bottom) continue
+                    val gap = when {
+                        a.right <= b.left -> b.left - a.right
+                        b.right <= a.left -> a.left - b.right
+                        else -> continue
+                    }
+                    if (gap < dp(4f)) {
+                        failures += "$variant ${idOf(runs[i])} touches ${idOf(runs[j])} " +
+                            "(horizontal gap ${gap}px, needs ${dp(4f).toInt()}px)"
+                    }
                 }
             }
         }
