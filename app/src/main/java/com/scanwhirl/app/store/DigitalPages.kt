@@ -42,10 +42,10 @@ internal class DigitalPages internal constructor(private val repo: ScanRepositor
     // ------------------------------------------------------------------ draft (no PDF writes)
 
     /** The current draft, created from the live page manifest on first use. */
-    fun draft(id: String): Draft {
+    suspend fun draft(id: String): Draft = withContext(Dispatchers.IO) {
         requirePagesEnabled()
         val doc = editableDocument(id)
-        return synchronized(DigitalDraftStore.LOCK) {
+        synchronized(DigitalDraftStore.LOCK) {
             val store = drafts()
             val existing = store.load(id)
             if (existing != null) {
@@ -58,79 +58,88 @@ internal class DigitalPages internal constructor(private val repo: ScanRepositor
     }
 
     /** The draft if one exists; never writes. A stale draft is still returned for Discard. */
-    fun draftOrNull(id: String): Draft? = synchronized(DigitalDraftStore.LOCK) {
-        drafts().load(id)
+    suspend fun draftOrNull(id: String): Draft? = withContext(Dispatchers.IO) {
+        synchronized(DigitalDraftStore.LOCK) { drafts().load(id) }
     }
 
-    fun reorder(id: String, expectedRevision: Long, pageIds: List<String>): Draft =
-        edit(id, expectedRevision) { draft ->
-            if (pageIds.size != draft.entries.size || pageIds.toSet() != draft.entries.map { it.id }.toSet()) {
-                throw IOException("The page order is incomplete")
+    suspend fun reorder(id: String, expectedRevision: Long, pageIds: List<String>): Draft =
+        withContext(Dispatchers.IO) {
+            edit(id, expectedRevision) { draft ->
+                if (pageIds.size != draft.entries.size || pageIds.toSet() != draft.entries.map { it.id }.toSet()) {
+                    throw IOException("The page order is incomplete")
+                }
+                val byId = draft.entries.associateBy { it.id }
+                draft.copy(entries = pageIds.map { byId.getValue(it) })
             }
-            val byId = draft.entries.associateBy { it.id }
-            draft.copy(entries = pageIds.map { byId.getValue(it) })
         }
 
     /** Rotates one page. The crop box and the current selection are deliberately untouched. */
-    fun rotate(id: String, expectedRevision: Long, pageId: String, degrees: Int): Draft =
-        edit(id, expectedRevision) { draft ->
-            if (degrees % 90 != 0) throw IOException("A page rotates in quarter turns")
-            val entry = draft.page(pageId) ?: throw IOException("No such page")
-            val rotation = ((entry.rotation + degrees) % 360 + 360) % 360
-            draft.copy(entries = draft.entries.map { if (it.id == pageId) entry.copy(rotation = rotation) else it })
+    suspend fun rotate(id: String, expectedRevision: Long, pageId: String, degrees: Int): Draft =
+        withContext(Dispatchers.IO) {
+            edit(id, expectedRevision) { draft ->
+                if (degrees % 90 != 0) throw IOException("A page rotates in quarter turns")
+                val entry = draft.page(pageId) ?: throw IOException("No such page")
+                val rotation = ((entry.rotation + degrees) % 360 + 360) % 360
+                draft.copy(entries = draft.entries.map { if (it.id == pageId) entry.copy(rotation = rotation) else it })
+            }
         }
 
     /** Deletes pages. The last page can never be deleted. */
-    fun delete(id: String, expectedRevision: Long, pageIds: Collection<String>): Draft =
-        edit(id, expectedRevision) { draft ->
-            val remove = pageIds.toSet()
-            if (remove.isEmpty()) throw IOException("Choose at least one page")
-            if (!remove.all { draft.page(it) != null }) throw IOException("No such page")
-            val kept = draft.entries.filterNot { it.id in remove }
-            if (kept.isEmpty()) throw IOException("Can't delete the last page")
-            draft.copy(entries = kept, selection = draft.selection - remove)
+    suspend fun delete(id: String, expectedRevision: Long, pageIds: Collection<String>): Draft =
+        withContext(Dispatchers.IO) {
+            edit(id, expectedRevision) { draft ->
+                val remove = pageIds.toSet()
+                if (remove.isEmpty()) throw IOException("Choose at least one page")
+                if (!remove.all { draft.page(it) != null }) throw IOException("No such page")
+                val kept = draft.entries.filterNot { it.id in remove }
+                if (kept.isEmpty()) throw IOException("Can't delete the last page")
+                draft.copy(entries = kept, selection = draft.selection - remove)
+            }
         }
 
     /** Inserts one photo page at [position] without touching any neighbouring digital page. */
-    fun insertPhoto(id: String, expectedRevision: Long, position: Int, photo: File): Draft {
-        requirePagesEnabled()
-        val doc = editableDocument(id)
-        val store = drafts()
-        // The photo is copied into the draft before the manifest names it, so a crash leaves
-        // an unreferenced `ins_*` file (pruned later), never a page pointing at nothing.
-        val current = checkedDraft(id, expectedRevision, doc)
-        val page = store.stagePhoto(id, photo, current.next)
-        return try {
-            synchronized(DigitalDraftStore.LOCK) {
-                editLocked(doc, expectedRevision) { draft ->
-                    if (draft.next != current.next) throw DigitalDraftStore.DigitalDraftStale(DigitalDraftStore.STALE_REVISION)
-                    val at = position.coerceIn(0, draft.entries.size)
-                    draft.copy(
-                        entries = draft.entries.toMutableList().also { it.add(at, page) },
-                        next = draft.next + 1
-                    )
+    suspend fun insertPhoto(id: String, expectedRevision: Long, position: Int, photo: File): Draft =
+        withContext(Dispatchers.IO) {
+            requirePagesEnabled()
+            val doc = editableDocument(id)
+            val store = drafts()
+            // The photo is copied into the draft before the manifest names it, so a crash leaves
+            // an unreferenced `ins_*` file (pruned later), never a page pointing at nothing.
+            val current = checkedDraft(id, expectedRevision, doc)
+            val page = store.stagePhoto(id, photo, current.next)
+            try {
+                synchronized(DigitalDraftStore.LOCK) {
+                    editLocked(doc, expectedRevision) { draft ->
+                        if (draft.next != current.next) throw DigitalDraftStore.DigitalDraftStale(DigitalDraftStore.STALE_REVISION)
+                        val at = position.coerceIn(0, draft.entries.size)
+                        draft.copy(
+                            entries = draft.entries.toMutableList().also { it.add(at, page) },
+                            next = draft.next + 1
+                        )
+                    }
                 }
+            } catch (e: Throwable) {
+                // A processed page that never became part of a committed manifest is not authority.
+                store.deleteStagedPhoto(id, page.image!!)
+                throw e
             }
-        } catch (e: Throwable) {
-            // A processed page that never became part of a committed manifest is not authority.
-            store.deleteStagedPhoto(id, page.image!!)
-            throw e
-        }
-    }
-
-    fun select(id: String, expectedRevision: Long, pageIds: Set<String>): Draft =
-        edit(id, expectedRevision) { draft ->
-            if (!pageIds.all { draft.page(it) != null }) throw IOException("No such page")
-            draft.copy(selection = pageIds)
         }
 
-    fun undo(id: String, expectedRevision: Long): Draft {
+    suspend fun select(id: String, expectedRevision: Long, pageIds: Set<String>): Draft =
+        withContext(Dispatchers.IO) {
+            edit(id, expectedRevision) { draft ->
+                if (!pageIds.all { draft.page(it) != null }) throw IOException("No such page")
+                draft.copy(selection = pageIds)
+            }
+        }
+
+    suspend fun undo(id: String, expectedRevision: Long): Draft = withContext(Dispatchers.IO) {
         requirePagesEnabled()
         val doc = editableDocument(id)
-        return synchronized(DigitalDraftStore.LOCK) { drafts().undo(doc, expectedRevision) }
+        synchronized(DigitalDraftStore.LOCK) { drafts().undo(doc, expectedRevision) }
     }
 
-    fun discardDraft(id: String) {
+    suspend fun discardDraft(id: String) = withContext(Dispatchers.IO) {
         synchronized(DigitalDraftStore.LOCK) { drafts().discard(id) }
     }
 
@@ -217,6 +226,7 @@ internal class DigitalPages internal constructor(private val repo: ScanRepositor
                         // Best effort: recovery can still finish from the Replace marker.
                     }
                     OpFaults.at("digital:replace:before_trash_rename")
+                    ensureNotInterrupted()
                     if (!live.renameTo(trashed)) throw IOException("Could not keep the previous version")
                     baseMoved = true
                     Durable.syncDir(live.parentFile!!)
@@ -224,6 +234,7 @@ internal class DigitalPages internal constructor(private val repo: ScanRepositor
                     OpFaults.at("digital:replace:trashed")
                     repo.resolveNameBeforePublish(stage)
                     OpFaults.at("digital:replace:before_rename")
+                    ensureNotInterrupted()
                     if (!stage.renameTo(live)) throw IOException("Could not save the new version")
                     Durable.syncDir(live.parentFile!!)
                     Durable.syncDir(stagingRoot)
@@ -281,6 +292,7 @@ internal class DigitalPages internal constructor(private val repo: ScanRepositor
                 repo.digitalTrashMarker(id, System.currentTimeMillis(), null)
             )
             OpFaults.at("digital:undo:before_move")
+            ensureNotInterrupted()
             if (!live.renameTo(moved)) throw IOException("Could not keep the current version")
             Durable.syncDir(live.parentFile!!)
             Durable.syncDir(trashRoot)
@@ -469,6 +481,7 @@ internal class DigitalPages internal constructor(private val repo: ScanRepositor
                     if (live.exists()) throw IOException("A document id is reserved")
                     repo.resolveNameBeforePublish(member)
                     OpFaults.at("digital:group:before_rename:$index")
+                    ensureNotInterrupted()
                     if (!member.renameTo(live)) throw IOException("Could not save split part ${index + 1}")
                     Durable.syncDir(liveRoot)
                     Durable.syncDir(group)
@@ -938,6 +951,11 @@ internal class DigitalPages internal constructor(private val repo: ScanRepositor
 
     private fun cleanName(name: String?): String? =
         name?.trim()?.replace('\n', ' ')?.replace('\t', ' ')?.takeIf { it.isNotBlank() && it.length <= 512 }
+
+    /** The last cancellation check before a user-visible rename; the engine has its own. */
+    private fun ensureNotInterrupted() {
+        if (Thread.currentThread().isInterrupted) throw java.io.InterruptedIOException("Cancelled")
+    }
 
     private fun com.scanwhirl.app.pdf.engine.PdfRect.toBox() = PageBox(
         x.toDouble(), y.toDouble(), (x + width).toDouble(), (y + height).toDouble()

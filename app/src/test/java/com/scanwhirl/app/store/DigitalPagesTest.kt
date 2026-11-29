@@ -89,6 +89,8 @@ class DigitalPagesTest {
         flags.edit().clear().commit()
     }
 
+    private fun <T> io(block: suspend () -> T): T = kotlinx.coroutines.runBlocking { block() }
+
     // ---------------------------------------------------------------- fixtures
 
     /** A classic-xref digital fixture with one unique selectable line per page. */
@@ -213,16 +215,16 @@ class DigitalPagesTest {
         val id = publish(makePdf("drag.pdf", 3, "DRAG"))
         val before = repo.getDocument(id)!!
         val originalBytes = before.pdfFile.readBytes()
-        val draft = pages.draft(id)
+        val draft = io { pages.draft(id) }
         val ids = draft.pageIds
         assertEquals(3, ids.size)
 
-        val reordered = pages.reorder(id, draft.revision, listOf(ids[2], ids[0], ids[1]))
+        val reordered = io { pages.reorder(id, draft.revision, listOf(ids[2], ids[0], ids[1])) }
         assertEquals(listOf(ids[2], ids[0], ids[1]), reordered.pageIds)
         assertEquals("a drag writes no PDF", originalBytes.size.toLong(), before.pdfFile.length())
         assertArrayEquals(originalBytes, before.pdfFile.readBytes())
 
-        val saved = runBlocking { pages.saveCopy(id, reordered.revision, "Drag copy") }
+        val saved = io { pages.saveCopy(id, reordered.revision, "Drag copy") }
         assertEquals(ContentKind.DIGITAL, saved.contentKind)
         assertEquals("page lineage follows the drag", listOf(ids[2], ids[0], ids[1]), saved.pageRefs.map { it.id })
         val text = oraclePages(saved.pdfFile)
@@ -236,21 +238,21 @@ class DigitalPagesTest {
     @Test
     fun RotateKeepsCropAndSelection() {
         val id = publish(makePdf("rotate.pdf", 2, "ROTATE", croppedPage = 0))
-        val draft = pages.draft(id)
+        val draft = io { pages.draft(id) }
         val first = draft.entries.first()
         assertEquals(10.0, first.cropBox.left, 0.01)
         assertEquals(20.0, first.cropBox.bottom, 0.01)
         assertEquals(300.0, first.cropBox.right, 0.01)
         assertEquals(400.0, first.cropBox.top, 0.01)
 
-        val selected = pages.select(id, draft.revision, setOf(first.id))
-        val rotated = pages.rotate(id, selected.revision, first.id, 90)
+        val selected = io { pages.select(id, draft.revision, setOf(first.id)) }
+        val rotated = io { pages.rotate(id, selected.revision, first.id, 90) }
         val page = rotated.page(first.id)!!
         assertEquals(90, page.rotation)
         assertEquals("rotation keeps the crop box", first.cropBox, page.cropBox)
         assertEquals("rotation keeps the selection", setOf(first.id), rotated.selection)
 
-        val saved = runBlocking { pages.saveCopy(id, rotated.revision, "Rotate copy") }
+        val saved = io { pages.saveCopy(id, rotated.revision, "Rotate copy") }
         val ref = saved.pageRefs.first { it.id == first.id }
         assertEquals(90, ref.rotation)
         assertEquals(10.0, ref.cropBox.left, 0.01)
@@ -274,12 +276,12 @@ class DigitalPagesTest {
         val id = publish(makePdf("delete.pdf", 3, "DELETE"))
         val original = repo.getDocument(id)!!
         val originalBytes = original.pdfFile.readBytes()
-        val draft = pages.draft(id)
+        val draft = io { pages.draft(id) }
         val ids = draft.pageIds
-        val after = pages.delete(id, draft.revision, listOf(ids[1]))
+        val after = io { pages.delete(id, draft.revision, listOf(ids[1])) }
         assertEquals(listOf(ids[0], ids[2]), after.pageIds)
         assertArrayEquals("delete writes no PDF", originalBytes, original.pdfFile.readBytes())
-        val saved = runBlocking { pages.saveCopy(id, after.revision, "Delete copy") }
+        val saved = io { pages.saveCopy(id, after.revision, "Delete copy") }
         assertEquals(2, saved.pageCount)
         assertEquals(listOf(ids[0], ids[2]), saved.pageRefs.map { it.id })
         val text = oraclePages(saved.pdfFile)
@@ -291,16 +293,16 @@ class DigitalPagesTest {
     @Test
     fun InsertPhotoDoesNotFlattenNeighbor() {
         val id = publish(makePdf("insert.pdf", 2, "INSERT"))
-        val draft = pages.draft(id)
+        val draft = io { pages.draft(id) }
         val ids = draft.pageIds
         val photo = photo()
-        val inserted = pages.insertPhoto(id, draft.revision, 1, photo)
+        val inserted = io { pages.insertPhoto(id, draft.revision, 1, photo) }
         assertEquals(3, inserted.entries.size)
         val imagePage = inserted.entries[1]
         assertEquals(com.scanwhirl.app.model.PageKind.IMAGE, imagePage.kind)
         assertTrue(imagePage.inserted)
 
-        val saved = runBlocking { pages.saveCopy(id, inserted.revision, "Insert copy") }
+        val saved = io { pages.saveCopy(id, inserted.revision, "Insert copy") }
         assertEquals(3, saved.pageCount)
         assertEquals("the digital pages keep their lineage", ids, listOf(saved.pageRefs[0].id, saved.pageRefs[2].id))
         assertEquals(com.scanwhirl.app.model.PageKind.IMAGE, saved.pageRefs[1].kind)
@@ -315,9 +317,9 @@ class DigitalPagesTest {
     fun ExtractOmitsHiddenResources() {
         val secret = "HIDDEN_SECRET_7B4_19"
         val id = publish(makePdf("extract.pdf", 3, "EXTRACT", secret = secret, outlineSecret = true))
-        val draft = pages.draft(id)
+        val draft = io { pages.draft(id) }
         val chosen = listOf(draft.entries[0].id, draft.entries[2].id)
-        val extracted = runBlocking { pages.extract(id, chosen, "Extract copy") }
+        val extracted = io { pages.extract(id, chosen, "Extract copy") }
         assertEquals(2, extracted.pageCount)
         assertEquals(chosen, extracted.pageRefs.map { it.id })
         val text = oraclePages(extracted.pdfFile)
@@ -340,7 +342,7 @@ class DigitalPagesTest {
             if (step == "digital:group:before_rename:1") throw SimulatedProcessDeath(step)
         }
         try {
-            runBlocking { pages.split(id, listOf(0..1, 2..3), "Split copy") }
+            io { pages.split(id, listOf(0..1, 2..3), "Split copy") }
             fail("the simulated death must escape split")
         } catch (_: SimulatedProcessDeath) {
         } finally {
@@ -366,7 +368,7 @@ class DigitalPagesTest {
             if (step == "digital:group:before_rename:1") throw SimulatedProcessDeath(step)
         }
         try {
-            runBlocking { pages.split(id2, listOf(0..1, 2..3), "Split2 copy") }
+            io { pages.split(id2, listOf(0..1, 2..3), "Split2 copy") }
             fail("the simulated death must escape split")
         } catch (_: SimulatedProcessDeath) {
         } finally {
@@ -385,23 +387,23 @@ class DigitalPagesTest {
     fun ReplaceStaleDraftCannotOverwrite() {
         val id = publish(makePdf("replace.pdf", 2, "REPLACE"))
         val original = repo.getDocument(id)!!
-        val draft = pages.draft(id)
-        val edited = pages.rotate(id, draft.revision, draft.pageIds[0], 90)
+        val draft = io { pages.draft(id) }
+        val edited = io { pages.rotate(id, draft.revision, draft.pageIds[0], 90) }
         try {
-            pages.rotate(id, draft.revision, draft.pageIds[1], 90)
+            io { pages.rotate(id, draft.revision, draft.pageIds[1], 90) }
             fail("an old revision must not overwrite the newer draft")
         } catch (_: DigitalDraftStore.DigitalDraftStale) {
         }
-        assertEquals(edited.revision, pages.draftOrNull(id)!!.revision)
+        assertEquals(edited.revision, io { pages.draftOrNull(id) }!!.revision)
 
-        val replaced = runBlocking { pages.replace(id, edited.revision, "Replaced form") }
+        val replaced = io { pages.replace(id, edited.revision, "Replaced form") }
         val currentGeneration = replaced.contentGeneration
         val currentSha = replaced.contentSha256
         assertNotEquals(original.contentGeneration, currentGeneration)
 
         // The draft object from before the Replace cannot commit over the newer revision.
         try {
-            runBlocking { pages.replace(id, edited.revision, "Stale form") }
+            io { pages.replace(id, edited.revision, "Stale form") }
             fail("a stale draft must not overwrite the live revision")
         } catch (_: DigitalDraftStore.DigitalDraftStale) {
         }
@@ -418,16 +420,16 @@ class DigitalPagesTest {
         val originalGeneration = repo.getDocument(id)!!.contentGeneration
         val originalSha = repo.getDocument(id)!!.contentSha256
 
-        val draft = pages.draft(id)
-        val rotated = pages.rotate(id, draft.revision, draft.pageIds[0], 90)
-        val undone = pages.undo(id, rotated.revision)
+        val draft = io { pages.draft(id) }
+        val rotated = io { pages.rotate(id, draft.revision, draft.pageIds[0], 90) }
+        val undone = io { pages.undo(id, rotated.revision) }
         assertEquals("draft undo restores the exact page list", draft.entries, undone.entries)
         assertEquals("draft undo restores the exact selection", draft.selection, undone.selection)
         assertArrayEquals("draft undo never wrote a PDF", originalBytes, repo.getDocument(id)!!.pdfFile.readBytes())
 
-        val replaced = runBlocking { pages.replace(id, undone.revision, "Undo replace") }
+        val replaced = io { pages.replace(id, undone.revision, "Undo replace") }
         assertNotEquals(originalSha, replaced.contentSha256)
-        val restored = runBlocking { pages.undoReplace(id) }
+        val restored = io { pages.undoReplace(id) }
         assertEquals("undo restores the exact generation", originalGeneration, restored.contentGeneration)
         assertEquals("undo restores the exact digest", originalSha, restored.contentSha256)
         assertArrayEquals("undo restores the exact bytes", originalBytes, restored.pdfFile.readBytes())
@@ -440,7 +442,7 @@ class DigitalPagesTest {
         val digital = publish(makePdf("merge-digital.pdf", 2, "MERGE"))
         val raster = DocFixtures.saved(repo, app, pages = 1, name = "Fictional scan")
         val digitalBefore = repo.getDocument(digital)!!.pdfFile.readBytes()
-        val merged = runBlocking { pages.merge(listOf(digital, raster), "Merged copy") }
+        val merged = io { pages.merge(listOf(digital, raster), "Merged copy") }
         assertEquals(3, merged.pageCount)
         assertEquals(
             listOf(com.scanwhirl.app.model.PageKind.DIGITAL, com.scanwhirl.app.model.PageKind.DIGITAL,
@@ -458,12 +460,12 @@ class DigitalPagesTest {
         val digital = publish(makePdf("locked-digital.pdf", 2, "LOCKED"))
         val digitalDir = repo.getDocument(digital)!!.pdfFile.parentFile!!
         // A draft is made while the document is still editable, then the lock is applied.
-        val draft = pages.draft(digital)
+        val draft = io { pages.draft(digital) }
         File(digitalDir, PdfProtection.LOCK_FILE).writeText("v1\n")
         assertTrue(repo.getDocument(digital)!!.isLocked)
         val beforeDigital = DigitalStorage(app).dirs(DigitalStorage.LIVE).map { it.name }.toSet()
         try {
-            runBlocking { pages.extract(digital, listOf(draft.pageIds[0]), "Must not export") }
+            io { pages.extract(digital, listOf(draft.pageIds[0]), "Must not export") }
             fail("a locked digital selection must not export")
         } catch (_: PdfProtection.DocumentLocked) {
         }
@@ -474,7 +476,7 @@ class DigitalPagesTest {
         File(File(repo.docsDir, raster), PdfProtection.LOCK_FILE).writeText("v1\n")
         val beforeRaster = repo.docsDir.listFiles()!!.map { it.name }.toSet()
         try {
-            runBlocking { repo.extractPages(raster, listOf(0)) }
+            io { repo.extractPages(raster, listOf(0)) }
             fail("a locked raster selection must not export")
         } catch (_: PdfProtection.DocumentLocked) {
         }
