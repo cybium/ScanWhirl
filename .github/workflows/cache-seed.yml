@@ -1,0 +1,89 @@
+# Cache seed for the sharded gate.
+#
+# GitHub scopes Actions caches by branch: a cache written on a ci/* branch is invisible to every
+# other branch, so each new lane paid for a cold Gradle resolve (and the Maven 429s that follow from
+# 20 parallel jobs). A cache saved on the DEFAULT branch (master) is restorable by every branch, so
+# this workflow warms it from the integration dependency graph.
+#
+# Key compatibility is the whole trick. setup-gradle's key is
+#     gradle-home-v1|<os>-<arch>|<job>[<hash(workflow, matrix)>]-<sha>
+# and its restore keys are [<job>[<hash>], <job>, <os>-<arch>]. The job id below is `tests` on
+# purpose: gate.yml's shard job is also `tests`, so a shard restores this entry through the bare
+# <job> restore key even though the workflow name and matrix differ. DO NOT RENAME THE JOB.
+#
+# The checkout ref is an input (default release/1.3.1-safety) because the dependency graph and the
+# pinned Robolectric table must be the ones the gate resolves; only this workflow file lives on
+# master. Re-run it after a dependency or tools/ci/robolectric-sdks.txt change.
+name: cache-seed
+
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: "Branch, tag or SHA whose dependency graph to seed"
+        required: false
+        default: "release/1.3.1-safety"
+  push:
+    branches: ["master"]
+
+concurrency:
+  group: cache-seed-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  # Same shard context the gate's tests job uses.
+  SHARD_TOTAL: "4"
+
+jobs:
+  # DO NOT RENAME: the cache key falls back to this job id (see the header).
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref || 'release/1.3.1-safety' }}
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      # Same action and settings as the gate's tests job; cache-read-only false because this is the
+      # one writer that seeds the default-branch entry.
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: false
+          gradle-home-cache-cleanup: true
+
+      # Same key expression as gate.yml. hashFiles() runs after the checkout, so it hashes the
+      # seeded ref's pinned table and build file; the gate branch must carry the same ones.
+      - name: Restore Robolectric android-all jars
+        id: robolectric-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/.robolectric-deps
+          key: robolectric-deps-${{ hashFiles('tools/ci/robolectric-sdks.txt', 'app/build.gradle.kts') }}
+          restore-keys: robolectric-deps-
+
+      - name: Prefetch Robolectric android-all jars
+        run: bash tools/ci/prefetch_robolectric.sh
+
+      - name: Save Robolectric android-all jars
+        if: success() && steps.robolectric-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ~/.robolectric-deps
+          key: ${{ steps.robolectric-cache.outputs.cache-primary-key }}
+
+      # Exactly what run_shard_tests.sh resolves before any test: the same task, init script and
+      # properties (SHARD_INDEX=0, no test task). This populates the Gradle User Home the shards use.
+      - name: Resolve the gate's test runtime classpath
+        env:
+          SHARD_INDEX: "0"
+        run: |
+          ./gradlew :app:ciResolveTestDeps -PtestBuild -PtestHeap=4g \
+            --init-script tools/ci/shard.init.gradle --no-daemon -q
