@@ -171,7 +171,8 @@ class RcpickerPickerCancelTest {
                 ShadowToast.getTextOfLatestToast() !=
                     activity.getString(R.string.ck_picker_import_cancelled)
             )
-            decor.findViewById<View>(R.id.swSheetPrimary).performClick()            assertEquals(
+            decor.findViewById<View>(R.id.swSheetPrimary).performClick()
+            assertEquals(
                 "Open hands the committed document to the picker",
                 doc?.id,
                 picked?.id

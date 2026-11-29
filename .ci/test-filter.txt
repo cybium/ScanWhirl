@@ -1,1 +1,0 @@
-com.scanwhirl.app.store.RcpickerImportCancelTest,com.scanwhirl.app.ui.kit.RcpickerPickerCancelTest
