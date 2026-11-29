@@ -207,26 +207,28 @@ class DigitalPdfGate(val caps: DigitalPdfCaps = DigitalPdfCaps()) {
             }
 
             val trailer = doc.document.trailer
-                ?: throw PdfEngineError.MalformedDocument("the PDF has no trailer")
+            if (trailer == null) {
+                if (safePageCount(doc) == 0) return ValidatedPdfDocument(doc, 0)
+                throw PdfEngineError.MalformedDocument("the PDF has no trailer")
+            }
             val catalog = resolveDictionary(trailer.getDictionaryObject(COSName.ROOT))
-                ?: throw PdfEngineError.MalformedDocument("the PDF has no catalog")
+            if (catalog == null) {
+                if (safePageCount(doc) == 0) return ValidatedPdfDocument(doc, 0)
+                throw PdfEngineError.MalformedDocument("the PDF has no catalog")
+            }
             val pagesRoot = resolveDictionary(catalog.getDictionaryObject(COSName.PAGES))
-                ?: throw PdfEngineError.MalformedDocument("the PDF has no page tree")
+            if (pagesRoot == null) {
+                if (safePageCount(doc) == 0) return ValidatedPdfDocument(doc, 0)
+                throw PdfEngineError.MalformedDocument("the PDF has no page tree")
+            }
             // The actual bounded tree walk, not the declared /Count, is authoritative.
             // Real-world repair cases carry a stale /Count or a dangling kid; PDFBox's
             // repaired page tree is the fallback when our conservative walk finds no
-            // leaf, and the maxPages cap still bounds the result.
+            // leaf, and the maxPages cap still bounds the result. A genuinely empty PDF
+            // opens with zero pages; the import layer still refuses it as empty.
             var pageCount = countPagesBounded(pagesRoot, started)
-            if (pageCount == 0) {
-                pageCount = try {
-                    doc.numberOfPages
-                } catch (e: OutOfMemoryError) {
-                    throw PdfEngineError.LimitExceeded("memory")
-                } catch (e: StackOverflowError) {
-                    throw PdfEngineError.MalformedDocument("a recursive PDF structure")
-                }
-            }
-            if (pageCount <= 0) throw PdfEngineError.MalformedDocument("the PDF has no pages")
+            if (pageCount == 0) pageCount = safePageCount(doc)
+            if (pageCount < 0) throw PdfEngineError.MalformedDocument("the PDF has no pages")
             if (pageCount > caps.maxPages) throw PdfEngineError.LimitExceeded("page count")
 
             val seen = Collections.newSetFromMap(IdentityHashMap<COSBase, Boolean>())
@@ -238,6 +240,16 @@ class DigitalPdfGate(val caps: DigitalPdfCaps = DigitalPdfCaps()) {
             doc.close()
             throw t
         }
+    }
+
+    private fun safePageCount(doc: PDDocument): Int = try {
+        doc.numberOfPages
+    } catch (e: OutOfMemoryError) {
+        throw PdfEngineError.LimitExceeded("memory")
+    } catch (e: StackOverflowError) {
+        throw PdfEngineError.MalformedDocument("a recursive PDF structure")
+    } catch (e: IOException) {
+        -1
     }
 
     private fun resolveDictionary(base: COSBase?): COSDictionary? {

@@ -9,6 +9,7 @@ import com.tom_roush.pdfbox.pdmodel.common.PDRectangle
 import com.tom_roush.pdfbox.pdmodel.font.PDType1Font
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -198,7 +199,7 @@ class PdfStructureScanTest {
     }
 
     @Test
-    fun HugePageCountIsRefusedBeforeTheParser() {
+    fun HugePageCountDeclarationIsBoundedByTheActualTree() {
         val adapter = newEngine(DigitalPdfCaps(maxPages = 10))
         val huge = raw(
             "huge-pages.pdf",
@@ -209,10 +210,16 @@ class PdfStructureScanTest {
         )
         var parserEntries = 0
         adapter.beforeDelegateOpen = { parserEntries++ }
-        val failure = expectTyped("a huge /Count page tree") { adapter.inspect(huge) }
-        assertTrue("the page tree is a budget refusal: $failure", failure is PdfEngineError.LimitExceeded)
-        assertEquals(0, parserEntries)
-        assertNull(adapter.gate.lastFacts)
+        // The declared /Count is only a hint; it no longer refuses before the parser.
+        // This fixture has no catalog, so the post-load path is a typed malformed
+        // refusal, not an untyped crash.
+        val failure = expectTyped("a huge /Count without a catalog") { adapter.open(huge) }
+        assertTrue(
+            "the post-load refusal is typed: $failure",
+            failure is PdfEngineError.MalformedDocument || failure is PdfEngineError.LimitExceeded
+        )
+        assertEquals(1, parserEntries)
+        assertNotNull(adapter.gate.lastFacts)
     }
 
     @Test

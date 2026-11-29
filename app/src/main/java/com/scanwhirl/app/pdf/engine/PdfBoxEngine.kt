@@ -989,42 +989,36 @@ class PdfBoxEngine @JvmOverloads constructor(
             throw PdfEngineError.UnsupportedFeature("a certificate-protected PDF")
         }
         var headerRepair: File? = null
-        val doc = try {
-            loadLenient(input, password)
+        var repairedBasis: File? = null
+        val loaded: Pair<PDDocument, File?> = try {
+            loadWithDelimiterRepairs(input, password, started)
         } catch (t: Throwable) {
             val mapped = mapError(t)
             val message = mapped.message.orEmpty()
             val encryptedSource = containsBytes(input, "/Encrypt", started)
-            val repaired = when {
+            val basis = when {
                 mapped is PdfEngineError.MalformedDocument &&
                     message.contains("Header", ignoreCase = true) &&
                     !hasPdfHeader(input) && !encryptedSource ->
                     prependPdfHeader(input, started)
-                mapped is PdfEngineError.MalformedDocument &&
-                    message.contains("Unknown dir object", ignoreCase = true) &&
-                    !encryptedSource -> {
-                    val offset = Regex("offset (\\d+)").find(message)
-                        ?.groupValues?.get(1)?.toIntOrNull()
-                    if (offset == null || offset !in 0 until input.length().toInt()) {
-                        throw mapped
-                    }
-                    val byte = readByteAt(input, offset, started)
-                    if (byte != '>'.code.toByte()) throw mapped
-                    replaceByte(input, offset, ' '.code.toByte(), started)
-                }
                 mapped is PdfEngineError.MalformedDocument &&
                     message.contains("Missing root object", ignoreCase = true) &&
                     !encryptedSource ->
                     repairMissingRoot(input, started) ?: throw mapped
                 else -> throw mapped
             }
-            headerRepair = repaired
+            repairedBasis = basis
             try {
-                loadLenient(repaired, password)
+                loadWithDelimiterRepairs(basis, password, started)
             } catch (t2: Throwable) {
-                repaired.delete()
+                basis.delete()
                 throw mapError(t2)
             }
+        }
+        val doc = loaded.first
+        headerRepair = loaded.second ?: repairedBasis
+        if (loaded.second != null && repairedBasis != null && loaded.second != repairedBasis) {
+            repairedBasis.delete()
         }
         var out: File? = null
         try {
@@ -1085,6 +1079,44 @@ class PdfBoxEngine @JvmOverloads constructor(
         } else {
             PDDocument.load(file, password, memoryUsage())
         }
+
+    /**
+     * PDFBox 2 sometimes reads one delimiter too many (`... /Type /Catalog >> >>`).
+     * Replace only the reported `>` with a space, preserving every xref offset, and
+     * retry a bounded number of times. Anything else is a typed refusal.
+     */
+    private fun loadWithDelimiterRepairs(
+        file: File,
+        password: String?,
+        started: Long
+    ): Pair<PDDocument, File?> {
+        var current = file
+        var repaired: File? = null
+        var attempts = 0
+        while (true) {
+            try {
+                return loadLenient(current, password) to repaired
+            } catch (t: Throwable) {
+                val mapped = mapError(t)
+                val message = mapped.message.orEmpty()
+                if (attempts >= 4 || mapped !is PdfEngineError.MalformedDocument ||
+                    !message.contains("Unknown dir object", ignoreCase = true) ||
+                    containsBytes(current, "/Encrypt", started)
+                ) {
+                    throw mapped
+                }
+                val offset = Regex("offset (\\d+)").find(message)
+                    ?.groupValues?.get(1)?.toIntOrNull() ?: throw mapped
+                if (offset !in 0 until current.length().toInt()) throw mapped
+                if (readByteAt(current, offset, started) != '>'.code.toByte()) throw mapped
+                val next = replaceByte(current, offset, ' '.code.toByte(), started)
+                repaired?.delete()
+                repaired = next
+                current = next
+                attempts++
+            }
+        }
+    }
 
     private fun hasPdfHeader(file: File): Boolean {
         val length = minOf(file.length(), 1024L).toInt()
