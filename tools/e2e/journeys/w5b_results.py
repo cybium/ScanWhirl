@@ -49,6 +49,34 @@ def _photo_items(root):
     return [node for node in root.iter("node") if _photo_item(node)]
 
 
+def _open_photo_picker(ctx):
+    """Opens the system image picker and proves it is the resumed activity.
+
+    API 24's DocumentsUI restores its last stack on launch; when that stack points at the
+    test fixture provider (left over from the PDF import) it throws FileNotFoundException and
+    the picker finishes before it can be driven. Clearing DocumentsUI's own state opens a fresh
+    picker; the loop re-taps Choose photo if it closes again.
+    """
+    for _attempt in range(2):
+        try:
+            ctx.adb("shell", "pm", "clear", "com.android.documentsui", timeout=30)
+        except Exception:  # noqa: BLE001 - a locked-down build just keeps its state
+            pass
+        ctx.sleep(0.8)
+        if ctx.wait_for(rid="formReadyPick", timeout=10) is None:
+            return False
+        if not ctx.tap(rid="formReadyPick", timeout=8):
+            return False
+        if not ctx.wait_for_picker(timeout=25):
+            continue
+        ctx.sleep(1.2)
+        window = ctx.current_window() or ""
+        if ("documentsui" in window or "photopicker" in window or
+                "media.module" in window):
+            return True
+    return False
+
+
 def _pick_photo(ctx):
     """Opens a photo and returns True once the crop/edit screen is on top."""
     # API 24's Recent only lists scanned media: make sure the seeded photo is indexed.
@@ -127,10 +155,8 @@ def walk(ctx):
             return "Form photo tile unavailable"
         if ctx.wait_for(rid="formReadyPick", timeout=15) is None:
             return "Choose photo unavailable"
-        if not ctx.tap(rid="formReadyPick", timeout=8):
-            return "Choose photo unavailable"
-        if not ctx.wait_for_picker(timeout=25):
-            return "photo picker did not open"
+        if not _open_photo_picker(ctx):
+            return "photo picker did not stay open"
         if not _pick_photo(ctx):
             return "no seeded photo could be picked"
         if not ctx.tap(rid="formReadyApply", timeout=15):
