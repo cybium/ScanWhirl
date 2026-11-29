@@ -131,6 +131,13 @@ class StampEditorActivity : BaseActivity() {
     /** H5-1: the file holding this screen's marks while it is being recreated. */
     private var stateFile: File? = null
 
+    /**
+     * F1/ST1: the Hide box action, its rail cell and its More row all reference the same redact
+     * glyph as the hub (`ic_sym_ink_eraser`). Its 1.3.0 geometry is restored in the drawable by
+     * the icon lane; this screen must never swap in a second box/eraser variant of its own.
+     */
+    private val hideGlyph = R.drawable.ic_sym_ink_eraser
+
     private val inkGallery = registerForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri == null) return@registerForActivityResult
         lifecycleScope.launch {
@@ -462,7 +469,7 @@ class StampEditorActivity : BaseActivity() {
         add(R.id.toolStamp, R.string.stamp_tool_stamp, R.drawable.ic_sym_approval) {
             promptBadges()
         }
-        add(R.id.toolRedact, R.string.stamp_tool_redact, R.drawable.ic_sym_ink_eraser) {
+        add(R.id.toolRedact, R.string.stamp_tool_redact, hideGlyph) {
             arm(StampCanvasView.Tool.REDACT, R.string.stamp_hint_redact)
         }
         add(R.id.toolSuggest, R.string.stamp_suggest, R.drawable.ic_sym_auto_fix_high) {
@@ -470,7 +477,7 @@ class StampEditorActivity : BaseActivity() {
         }
         val tools = if (hideJourney) listOf(
             SwEditorToolRail.EditorTool("hide", getString(R.string.stamp_tool_redact),
-                R.drawable.ic_sym_ink_eraser, checkable = true, checked = true),
+                hideGlyph, checkable = true, checked = true),
             SwEditorToolRail.EditorTool("find", getString(R.string.j34_find),
                 R.drawable.ic_sym_search),
             SwEditorToolRail.EditorTool("select", getString(R.string.j34_select),
@@ -494,7 +501,14 @@ class StampEditorActivity : BaseActivity() {
         )
         tools.forEachIndexed { i, tool -> kitRail.getChildAt(i)?.id = cellIds[tool.id] ?: 0 }
         kitRail.moreButton?.id = R.id.toolMore
-        row.addView(kitRail)
+        // ST1: the rail is the same full-width surface as the footer below it. Left as
+        // wrap-content it painted a raised slab that stopped after More; match_parent makes the
+        // rail's own background span the whole strip, and the toolScroll background (same
+        // token) keeps the remaining end padding continuous. The kit rail never scrolls
+        // sideways, so a full-width child is the intended host layout.
+        row.addView(kitRail, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ))
         rail = kitRail
         // Secondary controls live in More, not in two extra rows that consume the form.
         (binding.deleteMark.parent as View).visibility = View.GONE
@@ -552,7 +566,7 @@ class StampEditorActivity : BaseActivity() {
         ) {
             binding.canvas.snapEnabled = !binding.canvas.snapEnabled
         }
-        entry(R.string.j34_add_box, R.drawable.ic_sym_ink_eraser) {
+        entry(R.string.j34_add_box, hideGlyph) {
             editor.add(PageStamp.Mark.Redact(PageStamp.Box(.1f, .1f, .5f, .15f)))
             disarm(); refresh(); positionSheet()
         }
@@ -1465,26 +1479,34 @@ class StampEditorActivity : BaseActivity() {
                 .apply { marginStart = dp(SwStyle.SPACE_2_DP) })
         })
         content.addView(check)
-        // The review body must never push the footer off the window at 320 dp; it scrolls in a
-        // bounded viewport that still participates in nested scrolling inside the bottom sheet.
-        val viewport = boundedViewport(content, 520f, 0.52f)
-        val scroller = (viewport as? ViewGroup)?.getChildAt(0) as? ViewGroup
+        // ST2: hand SwSheet a bare, normally intercepting viewport instead of a measured frame
+        // inside the sheet's own body scroll. SwSheet re-hosts this view as its body, so the
+        // title, modes, status, zoom, page, pager and acknowledgement are ONE scroll that starts
+        // at the top; nothing auto-scrolls the mode/status rows out of reach. The commit button
+        // stays a sibling below it, so it is pinned while the acknowledgement scrolls to it.
+        val viewport = NestedScrollView(this).apply {
+            tag = "review-body"
+            isFillViewport = false
+            overScrollMode = View.OVER_SCROLL_IF_CONTENT_SCROLLS
+            addView(content, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+        }
         val sheet = SwSheet.builder(this).setTitle(R.string.j34_check_title)
-            .setContent(viewport)
+            .setScrollableContent(viewport)
             .setPrimary(R.string.j34_save_hidden).build()
         // The privacy gate must not collapse under a scroll gesture or an accidental swipe:
         // it closes only through its named X, and its body scrolls inside the sheet.
         sheet.lockDrag()
         sheet.keepOpenOnPrimary()
         reviewSaveButton = sheet.primaryButton
-        sheet.setOnDismissListener { reviewSaveButton = null }
         val handler = android.os.Handler(android.os.Looper.getMainLooper())
         var visitTick: Runnable? = null
         var visibleSince = 0L
-        fun present() {
-            preview.post {
-                scroller?.scrollTo(0, (preview.top - dp(8f)).coerceAtLeast(0))
-            }
+        // The dwell poll holds the canvas and this screen: stop it with the sheet instead of
+        // letting a dismissed dialog keep ticking.
+        sheet.setOnDismissListener {
+            reviewSaveButton = null
+            visitTick?.let(handler::removeCallbacks)
+            visitTick = null
         }
         /**
          * A page counts only after the canvas has actually drawn its current Hidden composite
@@ -1553,8 +1575,15 @@ class StampEditorActivity : BaseActivity() {
             sheet.primaryButton.isEnabled = canSave
             // A flat kit button does not dim itself: make Saving disabled visible in Original.
             sheet.primaryButton.alpha = if (canSave) 1f else DISABLED_ALPHA
-            present()
             scheduleVisit(page)
+        }
+        // A page's dwell clock only starts when its Hidden preview is really on screen. With one
+        // scroll (no auto-jump) the person may take longer than one tick burst to scroll down, so
+        // a scroll restart re-arms the same 450 ms drawn-frame check for the current page.
+        viewport.setOnScrollChangeListener { _, _, _, _, _ ->
+            if (!sheet.isShowing || !gate.hidden) return@setOnScrollChangeListener
+            val page = affected.getOrNull(cursor) ?: return@setOnScrollChangeListener
+            if (!gate.isVisited(page)) scheduleVisit(page)
         }
         hidden.setOnClickListener { gate.showHidden(); update() }
         original.setOnClickListener { gate.showOriginal(); update() }
@@ -2039,7 +2068,6 @@ class StampEditorActivity : BaseActivity() {
      */
     private fun applyKitChrome() {
         val radiusMedium = dimenDp(R.dimen.sw_radius_medium)
-        val radiusSmall = dimenDp(R.dimen.sw_radius_small)
         val radiusLarge = dimenDp(R.dimen.sw_radius_large)
 
         fun paint(view: TextView, fill: Int, ink: Int, stroke: Int?, radius: Float) {
@@ -2117,12 +2145,9 @@ class StampEditorActivity : BaseActivity() {
             LinearLayout.LayoutParams.WRAP_CONTENT
         ).apply { gravity = Gravity.CENTER })
         pager = kitPager
-        binding.hint.background = SwStyle.rounded(
-            this,
-            SwStyle.color(this, R.color.glass_surface),
-            radiusDp = radiusSmall,
-            stroke = SwStyle.color(this, R.color.sw_cyan_hair)
-        )
+        // ST1: the armed hint is inset helper text, never a full-bleed outlined field. It has no
+        // background at all; the XML owns its inset and ink colour.
+        binding.hint.background = null
     }
 
     private fun note(message: String) {

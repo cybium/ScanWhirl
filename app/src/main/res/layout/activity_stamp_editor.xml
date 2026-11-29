@@ -31,7 +31,7 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:gravity="center"
-        android:paddingHorizontal="@dimen/sw_space_3"
+        android:paddingHorizontal="@dimen/sw_space_6"
         android:paddingVertical="6dp"
         android:textColor="@color/text_hologram_mid"
         android:textSize="14sp"
@@ -67,18 +67,17 @@
         android:id="@+id/toolScroll"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:background="@color/void_abyss"
+        android:background="@color/tok_surface"
         android:clipToPadding="false"
         android:fillViewport="false"
-        android:paddingEnd="24dp"
+        android:paddingEnd="@dimen/sw_space_4"
         android:scrollbars="none">
 
         <LinearLayout
             android:id="@+id/stampToolRow"
-            android:layout_width="wrap_content"
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:orientation="horizontal"
-            android:paddingHorizontal="@dimen/sw_space_2"
             android:paddingVertical="@dimen/sw_space_1" />
     </HorizontalScrollView>
 
@@ -118,7 +117,9 @@
         android:layout_height="wrap_content"
         android:gravity="center_vertical"
         android:orientation="horizontal"
-        android:padding="@dimen/sw_space_3">
+        android:paddingHorizontal="@dimen/sw_space_4"
+        android:paddingVertical="@dimen/sw_space_3"
+        android:paddingTop="2dp">
 
         <TextView
             android:id="@+id/undo"

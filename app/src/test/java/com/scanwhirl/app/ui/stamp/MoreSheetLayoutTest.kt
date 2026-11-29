@@ -115,7 +115,12 @@ class MoreSheetLayoutTest {
     @Test @Config(qualifiers = "w320dp-h568dp")
     fun `review body is bounded at 320 dp font 2`() {
         val (root, _) = openReview(2f)
-        val viewport = J34TestFlow.all(root).first { it.tag == "bounded-body" } as ViewGroup
+        val viewport = J34TestFlow.all(root).first { it.tag == "review-body" } as ViewGroup
+        assertTrue(
+            "the review body is the bare, normally intercepting sheet viewport",
+            viewport is androidx.core.widget.NestedScrollView
+        )
+        assertEquals("no fixed nested frame inside the review viewport", 1, viewport.childCount)
         assertTrue(
             "the review body is bounded (${viewport.height} of ${app.resources.displayMetrics.heightPixels})",
             viewport.height < app.resources.displayMetrics.heightPixels
