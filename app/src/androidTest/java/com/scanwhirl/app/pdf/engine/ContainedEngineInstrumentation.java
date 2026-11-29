@@ -11,6 +11,7 @@ import com.scanwhirl.app.pdf.engine.PdfEngineError;
 import com.scanwhirl.app.util.pdfengine.PdfInspection;
 import com.scanwhirl.app.util.pdfengine.PdfTextPage;
 import com.scanwhirl.app.util.pdfengine.RemoteDigitalPdfEngine;
+import com.tom_roush.pdfbox.android.PDFBoxResourceLoader;
 import com.tom_roush.pdfbox.pdmodel.PDDocument;
 import com.tom_roush.pdfbox.pdmodel.PDPage;
 import com.tom_roush.pdfbox.pdmodel.PDPageContentStream;
@@ -42,6 +43,7 @@ public final class ContainedEngineInstrumentation extends Instrumentation {
         RemoteDigitalPdfEngine engine = null;
         try {
             Context context = getTargetContext();
+            PDFBoxResourceLoader.init(context);
             File source = new File(context.getCacheDir(), "contained-smoke.pdf");
             createPdf(source);
 
