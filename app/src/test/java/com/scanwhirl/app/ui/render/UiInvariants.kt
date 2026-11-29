@@ -232,10 +232,30 @@ object UiInvariants {
                 failures += "$variant ${idOf(label)} nav label is clipped " +
                     "(full=$whole visible=$seen)"
             }
-            if (discView != null && discView.isShown &&
-                Rect.intersects(whole, rectIn(root, discView))
-            ) {
-                failures += "$variant ${idOf(label)} nav label is overlapped by the scan disc"
+            if (discView != null && discView.isShown) {
+                // Compare the DRAWN glyph box per line, not the cell-wide view rect: a centred
+                // label's view spans the cell and would "intersect" a disc that only covers the
+                // empty space beside the word.
+                val discRect = rectIn(root, discView)
+                val tv = label as? TextView
+                val layout = tv?.layout
+                if (layout != null && layout.lineCount > 0) {
+                    for (i in 0 until layout.lineCount) {
+                        val line = Rect(
+                            whole.left + tv.totalPaddingLeft + layout.getLineLeft(i).toInt(),
+                            whole.top + tv.totalPaddingTop + layout.getLineTop(i),
+                            whole.left + tv.totalPaddingLeft + layout.getLineRight(i).toInt(),
+                            whole.top + tv.totalPaddingTop + layout.getLineBottom(i)
+                        )
+                        if (Rect.intersects(line, discRect)) {
+                            failures += "$variant ${idOf(label)} nav label is overlapped " +
+                                "by the scan disc (line $i $line vs $discRect)"
+                            break
+                        }
+                    }
+                } else if (Rect.intersects(whole, discRect)) {
+                    failures += "$variant ${idOf(label)} nav label is overlapped by the scan disc"
+                }
             }
         }
 
