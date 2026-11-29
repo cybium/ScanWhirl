@@ -229,6 +229,15 @@ abstract class ProFreeChipsBase {
                             "${rootBounds(buy).bottom} vs $dockTop",
                         rootBounds(buy).bottom <= dockTop
                     )
+                    // Lead ruling (round 6, S2): the page content ends ABOVE the pinned offer,
+                    // measured, so the trust pills, the price status and Continue free are whole
+                    // and reachable instead of being clipped by it.
+                    val offer = a.findViewById<View>(R.id.swProOffer)
+                    assertNotNull("@$scale: the pinned offer is named", offer)
+                    assertEquals(
+                        "@$scale: the page does not end above the pinned offer",
+                        offer!!.height, scroller!!.paddingBottom
+                    )
                 }
             }
         }

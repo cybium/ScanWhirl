@@ -451,4 +451,20 @@ class UiInvariantsControlTest {
         )
     }
 
+
+    @Test(timeout = 120_000)
+    fun `a filled secondary that is not the declared primary fails`() {
+        lateinit var declared: View
+        val h = host {
+            addView(plainText(context, "Ready", 18f).also { declared = it })
+            addView(filledButton(context, "Share", 0xFF007884.toInt()))
+        }
+        expectFail("is not the declared primary") {
+            UiInvariants.check(
+                h.activity, h.root, h.bitmap, "control-filled-secondary",
+                UiInvariants.Options(primary = listOf(declared))
+            )
+        }
+    }
+
 }

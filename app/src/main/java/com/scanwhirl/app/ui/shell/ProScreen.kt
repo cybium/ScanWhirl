@@ -484,26 +484,36 @@ class ProScreen(
 
         // H3: the offer itself never scrolls away. An active build has no price or Unlock row,
         // so there it is simply the scrollable page.
-        addView(
-            ScrollView(context).apply {
-                isFillViewport = true
-                clipToPadding = false
-                addView(
-                    content,
-                    ViewGroup.LayoutParams(
-                        ViewGroup.LayoutParams.MATCH_PARENT,
-                        ViewGroup.LayoutParams.WRAP_CONTENT
-                    )
+        val page = ScrollView(context).apply {
+            isFillViewport = true
+            clipToPadding = false
+            // S2 (round 6): the page content must END ABOVE the pinned offer, measured, so the
+            // last trust pill, price status and Continue free can always sit whole above it.
+            addOnLayoutChangeListener { v, _, _, _, _, _, _, _, _ ->
+                val offerHeight = (getTag(R.id.swProOffer) as? Int) ?: 0
+                if (v.paddingBottom != offerHeight) {
+                    v.setPadding(v.paddingLeft, v.paddingTop, v.paddingRight, offerHeight)
+                }
+            }
+            addView(
+                content,
+                ViewGroup.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT
                 )
-            },
-            LayoutParams(LayoutParams.MATCH_PARENT, 0, 1f)
-        )
+            )
+        }
+        addView(page, LayoutParams(LayoutParams.MATCH_PARENT, 0, 1f))
         if (pinMoreRow) addView(moreRow, moreParams)
         if (!active) {
-            addView(
-                stickyBar(),
-                LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT)
-            )
+            val offer = stickyBar().apply {
+                id = R.id.swProOffer
+                addOnLayoutChangeListener { _, _, _, _, _, top, _, _, bottom ->
+                    page.setTag(R.id.swProOffer, bottom - top)
+                    page.requestLayout()
+                }
+            }
+            addView(offer, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
             applyDockOverlap()
         }
 
