@@ -123,6 +123,7 @@ class J1AtomicPublishTest {
             assertTrue("the encoder never started", entered.await(5, TimeUnit.SECONDS))
             // onDestroy deletes form1_out while the worker is still in the encoder.
             controller.pause().stop().destroy()
+            controllers.remove(controller)
             // destroyed is already true; the worker's pre-publish guard can only throw, and a
             // worker that already made the dir had it swept by onDestroy. Nothing recreates it.
             val out = File(app.cacheDir, "form1_out")
