@@ -367,13 +367,13 @@ object ToolRegistry {
             R.drawable.ic_sym_travel_explore, false, ToolStatus.READY,
             "passport photo crop preset size",
             launch = { host, tool ->
-                val activity = host as? android.app.Activity
-                if (activity != null) {
-                    val intent = com.scanwhirl.app.ui.tools.form.FormReadyActivity.intent(activity)
+                val context = host as? android.content.Context
+                if (context != null) {
+                    val intent = com.scanwhirl.app.ui.tools.form.FormReadyActivity.intent(context)
                     // Contract for J1: Form photo reads this preset ("passport") and preselects
                     // the passport size. The key is literal so this lane owns no J1 file.
                     intent.putExtra("EXTRA_PRESET", "passport")
-                    activity.startActivity(intent)
+                    context.startActivity(intent)
                 } else {
                     host.open(tool)
                 }

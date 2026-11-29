@@ -289,7 +289,7 @@ class ToolsUiTest {
                 idle()
                 assertTrue(
                     "the Split door preselects separate files",
-                    activity.findViewById<View>(R.id.toolSetupRangeSeparate).isSelected
+                    (activity.findViewById<View>(R.id.toolSetupRangeSeparate) as android.widget.CheckBox).isChecked
                 )
                 val title = activity.getString(R.string.tool_pages_by_range)
                 val texts = mutableListOf<String>()

@@ -85,7 +85,7 @@
     <string name="tool_split">बाँटें</string>
     <string name="tool_extract">पन्ने निकालें</string>
     <string name="tool_pages_by_range">पन्ने</string>
-    <string name="range_mode_separate">अलग फ़ाइलें</string>
+    <string name="range_mode_separate">अलग</string>
     <string name="range_mode_one">एक नई PDF</string>
     <string name="tool_organize_pages">क्रम बदलें</string>
     <string name="tool_insert_pages">पन्ने जोड़ें</string>
