@@ -264,8 +264,13 @@ class DocCard(context: Context) : LinearLayout(context) {
             SwStyle.color(context, R.color.text_hologram_dim)
         ).apply {
             id = R.id.swDocMeta
-            // The design keeps ONE meta line at 100 %; only large type may grow the row.
-            maxLines = if (resources.configuration.fontScale >= 1.6f) Int.MAX_VALUE else 1
+            // The design keeps ONE meta line at 100 %; intermediate and large type may grow
+            // the row so no fact is lost, and only the one-line form may ellipsize.
+            maxLines = when {
+                resources.configuration.fontScale >= 1.6f -> Int.MAX_VALUE
+                resources.configuration.fontScale >= 1.15f -> 2
+                else -> 1
+            }
             ellipsize = android.text.TextUtils.TruncateAt.END
             hyphenationFrequency = android.text.Layout.HYPHENATION_FREQUENCY_NONE
             //noinspection WrongConstant
