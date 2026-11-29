@@ -27,6 +27,7 @@ import com.google.mlkit.vision.documentscanner.GmsDocumentScanningResult
 import com.scanwhirl.app.R
 import com.scanwhirl.app.ScanWhirlApp
 import com.scanwhirl.app.model.ScanDocument
+import com.scanwhirl.app.store.ExportAuthorization
 import com.scanwhirl.app.store.ScanRepository
 import com.scanwhirl.app.tools.CompressFlow
 import com.scanwhirl.app.tools.HomeHost
@@ -1240,6 +1241,10 @@ class ShellActivity : com.scanwhirl.app.ui.BaseActivity(), ToolHost, HomeHost {
             ProtectionDialogs.showFor(this, repo, unsafe, onResolved = { library.reload() })
             return
         }
+        if (!ExportAuthorization.guard(
+                this, docs, ExportAuthorization.Route.MULTI_SHARE
+            )
+        ) return
         if (docs.size == 1) {
             ShareUtils.share(this, docs.single())
             return

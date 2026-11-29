@@ -240,6 +240,15 @@
     <string name="merge_title">स्कैन मिलाएँ</string>
     <string name="name_hint">दस्तावेज़ का नाम</string>
     <string name="nothing_to_share">भेजने के लिए कुछ नहीं</string>
+    <string name="sharegate_refused_locked">यह दस्तावेज़ सुरक्षित है। पन्ने या लिखा हुआ भेजने से पहले इसे खोलें।</string>
+    <string name="sharegate_refused_vaulted">यह दस्तावेज़ तिजोरी में है। भेजने से पहले इसे बाहर निकालें।</string>
+    <string name="sharegate_refused_pending">सुरक्षा बदलाव अभी पूरा हो रहा है। थोड़ी देर बाद फिर कोशिश करें।</string>
+    <string name="sharegate_refused_needs_repair">भेजने से पहले इस दस्तावेज़ की सुरक्षा ठीक करनी होगी।</string>
+    <string name="sharegate_refused_unknown_password">इस PDF का पासवर्ड पता नहीं है, इसलिए इसे नहीं भेजा जा सकता।</string>
+    <string name="sharegate_refused_unreadable">यह दस्तावेज़ पढ़ा नहीं जा सका, इसलिए कुछ नहीं भेजा गया।</string>
+    <string name="sharegate_refused_stale">यह दस्तावेज़ बदल गया है। इसे फिर खोलकर कोशिश करें।</string>
+    <string name="sharegate_refused_unverifiable">दस्तावेज़ के बाइट्स की पुष्टि नहीं हो सकी, इसलिए कुछ नहीं भेजा गया।</string>
+    <string name="sharegate_refused_no_content">भेजने के लिए कुछ नहीं</string>
     <string name="ocr_copied">नकल कर ली; अब दूसरी जगह चिपका सकते हैं</string>
     <string name="ocr_copy">नकल करें</string>
     <string name="ocr_copy_all">सभी पन्नों की नकल करें</string>

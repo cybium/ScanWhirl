@@ -8,6 +8,7 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
 import com.scanwhirl.app.R
 import com.scanwhirl.app.model.ScanDocument
+import com.scanwhirl.app.store.ExportAuthorization
 import com.scanwhirl.app.store.SafePublish
 import com.scanwhirl.app.store.ScanRepository
 import com.scanwhirl.app.ui.kit.ProOffer
@@ -180,6 +181,9 @@ class PdfAExport(private val context: Context, private val repo: ScanRepository)
             ?: throw IllegalArgumentException("This document no longer exists")
         require(!doc.isLocked) { context.getString(R.string.pdfa_locked) }
         require(doc.pageFiles.isNotEmpty()) { "This document has no pages" }
+        ExportAuthorization.require(
+            context, doc, doc.revision, ExportAuthorization.Route.EXPORT_DERIVED
+        )
 
         val icc = context.resources.openRawResource(R.raw.srgb).use { it.readBytes() }
         val created = doc.createdAt.takeIf { it > 0 } ?: System.currentTimeMillis()

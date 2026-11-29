@@ -4,7 +4,6 @@ import android.content.Context
 import com.scanwhirl.app.R
 import com.scanwhirl.app.model.ScanDocument
 import com.scanwhirl.app.util.DownloadSaver
-import com.scanwhirl.app.util.PdfProtection
 import com.scanwhirl.app.util.Prefs
 
 /**
@@ -24,8 +23,9 @@ object AutoExport {
         // copy from a synthetic or newly restored digital authority before that gate.
         if (doc.contentKind == com.scanwhirl.app.model.ContentKind.DIGITAL) return null
         if (!Prefs.autoCopyToDocuments(context) || !doc.pdfFile.exists() || doc.pdfFile.length() == 0L) return null
-        // PM-3.1c: never copy a PDF whose lock record says "protected" while the PDF is not.
-        if (PdfProtection.state(doc.pdfFile.parentFile!!) == PdfProtection.State.NEEDS_REPAIR) return null
+        val decision = ExportAuthorization.authorize(doc, doc.revision, ExportAuthorization.Route.AUTO_EXPORT)
+        val proof = (decision as? ExportAuthorization.Decision.Allowed)?.proof
+            as? ExportAuthorization.Proof.Pdf ?: return null
         // H2-4: on Android 7-9 the Documents copy needs the runtime storage grant. This runs right
         // after a scan with no screen of its own to ask on, so it never prompts; it skips the copy
         // and says so, instead of a copy the person switched on silently never appearing.
@@ -33,7 +33,9 @@ object AutoExport {
             return context.getString(R.string.f7save_autocopy_no_permission)
         }
         return try {
-            val copy = DownloadSaver.savePdfFile(context, doc.pdfFile, DownloadSaver.pdfNameFor(doc.name))
+            val copy = DownloadSaver.savePdfFile(
+                context, proof.file, DownloadSaver.pdfNameFor(doc.name), doc
+            )
             // T4.8: remember the copy so delete can remove it; failing to record it is not a failed export.
             try {
                 repo.addExport(doc.id, copy)

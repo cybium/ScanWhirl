@@ -3293,6 +3293,9 @@ class ScanRepository(private val context: Context) {
         synchronized(PDF_LOCK) {
             val work = OpStaging.create(context.filesDir)
             try {
+                // Bind the staging work to its document so an unrelated share is not
+                // refused while this protect/repair is in flight.
+                Durable.atomicWriteText(File(work, ".doc-id"), dir.name)
                 val plain = File(work, "plain.pdf")
                 if (doc.pageFiles.isNotEmpty()) {
                     writePdf(dir, plain)
@@ -4566,6 +4569,14 @@ class ScanRepository(private val context: Context) {
         val chosen = pageIndices?.distinct()?.sorted() ?: doc.pageFiles.indices.toList()
         require(chosen.isNotEmpty()) { "Choose at least one page" }
         require(chosen.all { it in doc.pageFiles.indices }) { "No such page" }
+        ExportAuthorization.require(
+            context,
+            doc,
+            doc.revision,
+            if (pageIndices != null) ExportAuthorization.Route.SELECTED_PAGES
+            else ExportAuthorization.Route.EXPORT_DERIVED,
+            chosen.map { doc.pageFiles[it] }
+        )
         val asZip = zip || chosen.size > 1
         val tmp = File(outFile.parentFile, outFile.name + ".part")
         tmp.parentFile?.mkdirs()
@@ -4626,6 +4637,7 @@ class ScanRepository(private val context: Context) {
         val doc = loadDocument(rasterDir(id)) ?: throw IllegalStateException("Scan not found")
         refuseLockedSources(listOf(doc))
         require(doc.pageFiles.isNotEmpty()) { "This document has no pages" }
+        ExportAuthorization.require(context, doc, doc.revision, ExportAuthorization.Route.EXPORT_DERIVED)
         if (!outDir.exists() && !outDir.mkdirs()) throw IOException("Could not prepare the images")
         // H2-7: only a known extension is removed ("12.05.2025 Rent receipt" stays whole).
         val base = ExportNames.baseName(baseName?.trim()?.takeIf { it.isNotBlank() } ?: doc.name)
@@ -4677,6 +4689,7 @@ class ScanRepository(private val context: Context) {
     ): File = withContext(Dispatchers.IO) {
         val doc = loadDocument(rasterDir(id)) ?: throw IllegalStateException("Scan not found")
         refuseLockedSources(listOf(doc))
+        ExportAuthorization.require(context, doc, doc.revision, ExportAuthorization.Route.EXPORT_DERIVED)
         // N2: a document that has not been read yet is not an error here. Word is a text export,
         // so the pages that have no text are read now with the app's own on-device engine (the
         // same one the Text screen and OcrIndexer use) and the result is kept, so Text shows it
@@ -4788,6 +4801,7 @@ class ScanRepository(private val context: Context) {
         val doc = loadDocument(rasterDir(id)) ?: throw IllegalStateException("Scan not found")
         refuseLockedSources(listOf(doc))
         require(doc.pageFiles.isNotEmpty()) { "This document has no pages" }
+        ExportAuthorization.require(context, doc, doc.revision, ExportAuthorization.Route.EXPORT_DERIVED)
         val text = ocrStore.readText(id)
         val geometry = ocrStore.readGeo(id)
         val firstSize = ImageTools.imageSize(doc.pageFiles.first().readBytes())
@@ -4886,6 +4900,7 @@ class ScanRepository(private val context: Context) {
         val doc = loadDocument(rasterDir(id)) ?: throw IllegalStateException("Scan not found")
         refuseLockedSources(listOf(doc))
         require(doc.pageFiles.isNotEmpty()) { "This document has no pages" }
+        ExportAuthorization.require(context, doc, doc.revision, ExportAuthorization.Route.EXPORT_DERIVED)
         val storedText = ocrStore.readText(id)
         val storedGeo = ocrStore.readGeo(id)
         // H4-5: a page the recogniser never read has no table claim to make, so it says so instead
@@ -5646,8 +5661,11 @@ class ScanRepository(private val context: Context) {
                         }
                     }
                     BatchAction.ExportPdf -> {
+                        ExportAuthorization.require(
+                            context, doc, doc.revision, ExportAuthorization.Route.SAVE_COPY
+                        )
                         val saved = DownloadSaver.savePdfFile(
-                            context, doc.pdfFile, DownloadSaver.pdfNameFor(doc.name)
+                            context, doc.pdfFile, DownloadSaver.pdfNameFor(doc.name), doc
                         )
                         runCatching { addExport(doc.id, saved) }
                         BatchItem(id, name, true, savedName = saved.name)
