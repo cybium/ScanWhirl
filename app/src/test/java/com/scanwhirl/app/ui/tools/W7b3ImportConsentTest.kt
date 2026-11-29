@@ -7,6 +7,7 @@ import android.widget.TextView
 import androidx.test.core.app.ActivityScenario
 import com.scanwhirl.app.R
 import com.scanwhirl.app.store.DigitalCapabilities
+import com.scanwhirl.app.store.DigitalEngineProvider
 import com.scanwhirl.app.store.DigitalOffer
 import com.scanwhirl.app.store.DigitalRefusal
 import com.scanwhirl.app.store.ScanRepository
