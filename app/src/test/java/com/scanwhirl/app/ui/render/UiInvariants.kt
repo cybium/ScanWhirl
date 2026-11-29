@@ -516,8 +516,10 @@ object UiInvariants {
             }
         }
         if (bottom - top < 2) {
-            top = area.top
-            bottom = area.bottom
+            // The laid-out text is outside the visible slice (a row folded under the nav or
+            // clipped by its card). Sampling the container would falsely report invisible text;
+            // the clip/sliver checks own that row.
+            return Contrast(null, null, null, "text band outside the visible fold")
         }
 
         val stepY = maxOf(1, (bottom - top) / 48)
