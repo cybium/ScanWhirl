@@ -1,0 +1,1 @@
+com.scanwhirl.app.store.DigitalPagesTest,com.scanwhirl.app.util.pdfengine.DigitalPdfAdapterTest,com.scanwhirl.app.util.pdfengine.RemoteDigitalPdfEngineTest,com.scanwhirl.app.store.DigitalStorageTest
