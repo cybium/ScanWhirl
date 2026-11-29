@@ -187,8 +187,7 @@ def _card(ctx, root, number):
     ctx_module = ctx
     node = ctx_module.find(root, rid="pageNum", text=str(number))
     if node is None:
-        node = ctx_module.find(root, regex=r"Page %d of |पेज %d|पन्ना %d" % (number, number, number),
-                               pkg=PKG)
+        node = ctx_module.find(root, regex=r"Page %d of |पेज %d|पन्ना %d" % (number, number, number))
     if node is None:
         return None
     # The CardView is the clickable ancestor.
@@ -266,7 +265,7 @@ def walk(ctx):
         root = ctx.hierarchy()
         second = _card(ctx, root, 1)
         if second is not None:
-            target = ctx.find(root, regex=r"Page 1 of |पेज 1|पन्ना 1", pkg=PKG)
+            target = ctx.find(root, regex=r"Page 1 of |पेज 1|पन्ना 1")
             if target is not None:
                 ctx.tap_node(root, target)
             ctx.sleep(0.5)
