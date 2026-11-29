@@ -622,7 +622,9 @@ class ShellActivity : com.scanwhirl.app.ui.BaseActivity(), ToolHost, HomeHost {
             if (wideLibrary) 1.3f else 1f))
         bar.addView(toolsItem, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT,
             if (largeFont) 1f else 1f))
-        val discGap = if (largeFont) 0f else 86f
+        // Measured: the disc is 84 dp wide and sits centred in the container; the gap must
+        // cover it plus a 4 dp reserve on each side so no glyph reaches the disc at 120/130 %.
+        val discGap = if (largeFont) 0f else 84f + 8f
         bar.addView(View(this), LinearLayout.LayoutParams(SwStyle.dp(this, discGap), 1))
         bar.addView(vaultItem, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT,
             if (largeFont) 1f else 1f))
