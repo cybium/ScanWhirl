@@ -781,19 +781,6 @@ def import_fixture():
         tap({"text": "Continue"}, timeout=4)
     wait_for({"desc": "Show roots"}, timeout=15)
     capture("import", "picker-roots", ["Library", "Create", "Import PDF"])
-    # Deterministic route: the test-harness provider lists the seeded PDF regardless of whether
-    # DocumentsUI indexed /sdcard/Download (the empty-Recent failure on 2.0 and API 24).
-    if tap({"text": "ScanWhirl test fixtures"}, timeout=4):
-        if tap({"text": FIXTURE_PDF}, timeout=6):
-            opened = (wait_for({"rid": "ux130_l4_select_pages"}, timeout=70) is not None
-                      or wait_for({"rid": "btnMore"}, timeout=8) is not None)
-            if opened:
-                capture("viewer", "imported-document", ["Library", "Create", "Import PDF", "Viewer"],
-                        "Fictional PDF opened from the test harness provider")
-                dismiss_sheet()
-                launch()
-                return True
-        back()
     # Bounded TAB-to-row next: the picker's own focus model beats guessing a list coordinate.
     if pick_fixture_with_tab():
         opened = (wait_for({"rid": "ux130_l4_select_pages"}, timeout=70) is not None

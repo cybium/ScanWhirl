@@ -4,13 +4,17 @@ import android.app.Activity
 import android.app.Application
 import android.content.Intent
 import android.graphics.Bitmap
+import android.graphics.Color
 import android.graphics.Canvas
 import android.graphics.Rect
 import android.graphics.drawable.GradientDrawable
 import android.os.Looper
+import android.text.TextUtils
 import android.view.View
 import android.view.ViewGroup
 import android.widget.EditText
+import android.widget.FrameLayout
+import android.widget.ImageView
 import android.widget.ScrollView
 import android.widget.TextView
 import androidx.core.content.ContextCompat
@@ -27,10 +31,12 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
@@ -336,8 +342,13 @@ class J2RenderTest {
                 idle()
                 assertTrue("$state: the result rendered",
                     waitUntil { activity.findViewById<TextView>(R.id.toolResultName)?.text?.isNotEmpty() == true })
-                // Let the real compare/preview decode settle; no artificial product delay.
-                Thread.sleep(250)
+                // Wait on the real decoded compare image, never a fixed product delay.
+                val compare = activity.findViewById<View>(R.id.ccCompare)
+                if (compare?.isShown == true) {
+                    waitUntil(3_000) {
+                        activity.findViewById<ImageView>(R.id.ccAfterImage)?.drawable != null
+                    }
+                }
                 idle()
                 val primary = when (primaryTag) {
                     "result-done-or-done" -> activity.findViewById<View>(R.id.rsDone)
@@ -522,6 +533,99 @@ class J2RenderTest {
             }
         }
         return v
+    }
+
+    // ---- negative controls: the invariants must reject broken screens -------
+
+    @Test
+    fun `ui invariants reject broken inputs`() {
+        val controller = Robolectric.buildActivity(Activity::class.java).setup()
+        val activity = controller.get()
+        try {
+            fun attach(root: View, widthDp: Int = 320, heightDp: Int = 640) {
+                activity.setContentView(root)
+                idle()
+                val dm = activity.resources.displayMetrics
+                root.measure(
+                    View.MeasureSpec.makeMeasureSpec((widthDp * dm.density).toInt(), View.MeasureSpec.EXACTLY),
+                    View.MeasureSpec.makeMeasureSpec((heightDp * dm.density).toInt(), View.MeasureSpec.EXACTLY)
+                )
+                root.layout(0, 0, (widthDp * dm.density).toInt(), (heightDp * dm.density).toInt())
+            }
+
+            fun dp(value: Int): Int = (value * activity.resources.displayMetrics.density).toInt()
+
+            fun expectFailure(what: String, block: () -> Unit) {
+                try {
+                    block()
+                    fail("$what: the invariant did not fail")
+                } catch (_: AssertionError) {
+                    // expected
+                }
+            }
+
+            fun primary(label: String): TextView = TextView(activity).apply {
+                text = label
+                isClickable = true
+                isFocusable = true
+                minimumHeight = dp(56)
+                background = SwStyle.rounded(
+                    activity, SwStyle.color(activity, R.color.cyan_primary), radiusDp = 16f
+                )
+            }
+
+            // 1. ellipsized text
+            val clipped = TextView(activity).apply {
+                text = "This deliberately long label cannot fit its narrow box"
+                maxLines = 1
+                ellipsize = TextUtils.TruncateAt.END
+                setTextSize(20f)
+            }
+            val textRoot = FrameLayout(activity).apply {
+                addView(clipped, FrameLayout.LayoutParams(dp(80), dp(48)))
+            }
+            attach(textRoot)
+            expectFailure("ellipsized text") { assertNoTextClipped("negative", textRoot) }
+
+            // 2. a 20 dp target
+            val small = TextView(activity).apply { text = "x"; isClickable = true; isFocusable = true }
+            val smallRoot = FrameLayout(activity).apply {
+                addView(small, FrameLayout.LayoutParams(dp(20), dp(20)))
+            }
+            attach(smallRoot)
+            expectFailure("20 dp target") { assertTargets48("negative", activity, smallRoot) }
+
+            // 3. a covered primary
+            val covered = primary("Go")
+            val overlay = View(activity).apply {
+                setBackgroundColor(Color.BLACK)
+                isClickable = true
+            }
+            val coveredRoot = FrameLayout(activity).apply {
+                addView(covered, FrameLayout.LayoutParams(dp(140), dp(56)))
+                addView(overlay, FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
+                ))
+            }
+            attach(coveredRoot)
+            expectFailure("covered primary") {
+                assertPrimaryVisibleAndUncovered("negative", coveredRoot, covered)
+            }
+
+            // 4. two filled primaries
+            val one = primary("One")
+            val two = primary("Two")
+            val twoRoot = FrameLayout(activity).apply {
+                addView(one, FrameLayout.LayoutParams(dp(140), dp(56)))
+                addView(two, FrameLayout.LayoutParams(dp(140), dp(56)).apply { topMargin = dp(64) })
+            }
+            attach(twoRoot)
+            expectFailure("two filled primaries") {
+                assertOneFilledPrimary("negative", activity, twoRoot)
+            }
+        } finally {
+            controller.close()
+        }
     }
 
     // ---- small helpers -----------------------------------------------------
