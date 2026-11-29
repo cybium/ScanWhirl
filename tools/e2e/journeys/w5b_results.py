@@ -38,7 +38,13 @@ def _label(node):
 
 
 def _photo_rows(root):
-    """Photo rows in the Media picker or API-24 DocumentsUI (list or grid)."""
+    """Photo rows in the Media picker or API-24 DocumentsUI (list or grid).
+
+    On the API 33+ Media picker the tiles are `icon_thumbnail` ImageViews whose tap is handled
+    by a RecyclerView row that uiautomator does not mark clickable; the same is true of an
+    API-24 DocumentsUI row. Matching by the thumbnail/title node and tapping its own bounds
+    (tap_node falls back to the node) is what actually opens the picture.
+    """
     rows = []
     if root is None:
         return rows
@@ -48,8 +54,9 @@ def _photo_rows(root):
             rows.append(node)
             continue
         rid = (node.get("resource-id") or "")
-        # DocumentsUI's list row title (the clickable row is its parent; tap_node falls
-        # back to this node's own bounds, which is the row a finger would hit).
+        if rid.endswith("icon_thumbnail"):
+            rows.append(node)
+            continue
         if rid.endswith("android:id/title") and label.strip().endswith((".png", ".jpg", ".jpeg")):
             rows.append(node)
     return rows
@@ -101,7 +108,8 @@ def _pick_photo(ctx):
             if ctx.wait_for_any(EDIT_RIDS, timeout=EDIT_WAIT) is not None:
                 return True
             continue
-        # DocumentsUI opens on Recent; walk to a root that lists the seeded photo.
+        # API-24 DocumentsUI opens on Recent; walk to a root that lists the seeded photo.
+        # The API 33+ Media picker has no roots drawer, so a failed tap is harmless.
         if ctx.tap(desc="Show roots", timeout=4):
             ctx.sleep(1.8)
             for label in PHOTO_ROOTS:
