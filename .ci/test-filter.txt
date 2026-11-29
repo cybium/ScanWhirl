@@ -1,1 +1,0 @@
-com.scanwhirl.app.ui.ScanReviewFocusArrangeTest,com.scanwhirl.app.ui.ScanReviewRecoveryTest,com.scanwhirl.app.ux130.l2.ScannerFallbackResumeTest,com.scanwhirl.app.ui.tools.T1BatchDataSafetyTest,com.scanwhirl.app.G1PrivacyFixTest,com.scanwhirl.app.util.ProtectedShareFallbackTest,com.scanwhirl.app.util.SingleFileShareRetentionTest,com.scanwhirl.app.B4UtilsFixTest
