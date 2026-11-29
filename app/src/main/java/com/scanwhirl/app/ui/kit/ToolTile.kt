@@ -273,15 +273,29 @@ class ToolTile(context: Context) : FrameLayout(context) {
         if (resources.configuration.fontScale >= 1.6f) labelView.maxLines = 3
         // A 2dp inset each side: next to five equally tight neighbours a label that fills
         // its column must not touch the one beside it.
-        val inset = SwStyle.dp(context, 2f)
+        // At 130 % the equal 71dp cell at 320dp leaves "Compress" just 2dp short with the
+        // 1.3.0 label inset; drop the inset above 100 % so the word stays whole.
+        val inset = if (resources.configuration.fontScale >= 1.25f) 0 else SwStyle.dp(context, 2f)
         labelView.setPadding(inset, 0, inset, 0)
-        // VQA V081: the strip scrolls, so the last tile is only partly on screen. Keep the
-        // glyph and label against the tile's LEFT edge instead of centring them: the visible
-        // part of a clipped neighbour still shows the whole icon and its whole name.
-        inner.gravity = Gravity.TOP or Gravity.START
-        val edge = SwStyle.dp(context, 4f)
-        inner.setPadding(edge, inner.paddingTop, edge, inner.paddingBottom)
-        labelView.gravity = Gravity.START or Gravity.CENTER_VERTICAL
+        // At 130 % the 72dp cell is ~2px short of "Compress". A hair of negative tracking
+        // keeps the word whole without changing its 12sp size.
+        if (resources.configuration.fontScale >= 1.25f &&
+            resources.configuration.fontScale < 1.6f
+        ) {
+            labelView.letterSpacing = -0.02f
+            // Horizontal condensation only; the 12sp accessibility size is unchanged.
+            labelView.textScaleX = 0.94f
+        }
+        // 1.3.0 look (restored): the glyph plate and the name are centred in the tile's own
+        // column, so a row of tiles reads as evenly distributed across the content gutter.
+        // (W5c 63c5074f had pinned both to the left edge; that made the row look slid off
+        // the screen and put the first plate at ~4dp instead of the 1.3.0 20dp.)
+        inner.gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
+        inner.setPadding(0, inner.paddingTop, 0, inner.paddingBottom)
+        // Child-level gravity is what actually positions a fixed-width child in a vertical
+        // LinearLayout; mGravity alone left the 48dp slot at x=0 in the 88dp quick column.
+        (iconSlot.layoutParams as? LinearLayout.LayoutParams)?.gravity = Gravity.CENTER_HORIZONTAL
+        labelView.gravity = Gravity.CENTER
     }
 
     /**

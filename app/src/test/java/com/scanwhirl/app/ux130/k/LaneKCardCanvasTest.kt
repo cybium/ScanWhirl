@@ -217,7 +217,6 @@ class LaneKCardCanvasTest {
         }
         for (path in listOf(
             "res/layout/item_pdf_page.xml",
-            "res/layout/item_page_grid.xml",
             "res/layout/item_scan.xml",
             "res/layout/item_trash.xml",
             "res/layout/dialog_compress.xml",
@@ -238,8 +237,19 @@ class LaneKCardCanvasTest {
         val pdfPage = src("res/layout/item_pdf_page.xml")
         assertFalse("no white ImageView host", pdfPage.contains("android:background=\"#FFFFFFFF\""))
         val pageGrid = src("res/layout/item_page_grid.xml")
-        assertTrue("page grid uses fitCenter + a page edge", pageGrid.contains("fitCenter") &&
-            pageGrid.contains("bg_canvas_page_edge"))
+        // F6 r2: one card per page. The card face (bg_glass_card_ripple, set in
+        // PageGridView) is the canvas; a separate sw_canvas/page-edge box split the
+        // paper from its number strip and is exactly the regression this test pinned.
+        assertTrue("page grid uses fitCenter", pageGrid.contains("fitCenter"))
+        assertTrue(
+            "the page card face is the one host",
+            src("java/com/scanwhirl/app/ui/pagegrid/PageGridView.kt")
+                .contains("bg_glass_card_ripple")
+        )
+        assertFalse(
+            "the page grid has one card, not a separate canvas box",
+            pageGrid.contains("@color/sw_cc_canvas") || pageGrid.contains("bg_canvas_page_edge")
+        )
     }
 
     @Test(timeout = 30_000)

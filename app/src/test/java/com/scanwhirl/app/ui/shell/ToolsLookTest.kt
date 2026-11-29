@@ -12,9 +12,11 @@ import androidx.test.core.app.ApplicationProvider
 import com.scanwhirl.app.R
 import com.scanwhirl.app.store.DocFixtures
 import com.scanwhirl.app.store.ScanRepository
+import com.scanwhirl.app.ui.kit.ToolJob
 import com.scanwhirl.app.ui.kit.ToolRegistry
 import com.scanwhirl.app.ui.kit.ToolStatus
 import com.scanwhirl.app.ui.kit.ToolTile
+import com.scanwhirl.app.util.Prefs
 import com.scanwhirl.app.util.ProGate
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -55,6 +57,7 @@ abstract class ToolsLookBase {
         repo = ScanRepository(app)
         ProGate.setPro(app, false)
         ProGate.setTestOverride(app, false) // a Free build draws every PRO badge
+        Prefs.clearRecentTools(app)
         DocFixtures.saved(repo, app, pages = 1, name = "Look doc")
         RuntimeEnvironment.setFontScale(1.0f)
     }
@@ -286,6 +289,7 @@ class ToolsDensityTest {
         val repo = ScanRepository(app)
         ProGate.setPro(app, false)
         ProGate.setTestOverride(app, null)
+        Prefs.clearRecentTools(app)
         DocFixtures.saved(repo, app, pages = 1, name = "Density doc")
         RuntimeEnvironment.setFontScale(1.0f)
     }
@@ -313,13 +317,13 @@ class ToolsDensityTest {
                 // The tab content stops where the bottom dock starts (780 - 100dp dock).
                 val content = activity.findViewById<View>(R.id.swTabContent)
                 val body = activity.findViewById<ViewGroup>(R.id.swToolsBody)
-                // B3: three named student jobs lead; the grouped catalogue starts below them.
+                // 1.3.0 order (restored): the grouped catalogue is the first card.
                 assertEquals(
-                    "the student jobs are the first card",
-                    ToolsHubScreen.TAG_STUDENT_JOBS,
+                    "the first grouped job leads",
+                    ToolJob.SMALLER,
                     (body.getChildAt(0) as? ViewGroup)?.tag
                 )
-                val firstHeader = ((body.getChildAt(1) as ViewGroup).getChildAt(0) as ViewGroup)
+                val firstHeader = ((body.getChildAt(0) as ViewGroup).getChildAt(0) as ViewGroup)
                     .getChildAt(0) as TextView
                 assertEquals(
                     app.getString(R.string.tools_job_smaller),

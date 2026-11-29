@@ -140,6 +140,12 @@ class OcrEditorActivity : BaseActivity() {
         binding.root.applySystemBarsPadding()
         // UX-L4-02: one short footer line at 100 %, real reflow when text grows.
         binding.ocrFootNote.maxLines = if (resources.configuration.fontScale > 1.05f) 3 else 1
+        // S3: the footnote ended flush at the navigation edge (0 dp inset). The standard
+        // 12 dp gutter applies at every font scale.
+        (binding.ocrFootNote.layoutParams as? LinearLayout.LayoutParams)?.let {
+            it.bottomMargin = (12 * resources.displayMetrics.density).toInt()
+            binding.ocrFootNote.layoutParams = it
+        }
         // N1: opening the text screen is reading, not typing: no keyboard, top of the page.
         window.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_HIDDEN)
 
@@ -535,6 +541,16 @@ class OcrEditorActivity : BaseActivity() {
             isFocusable = true
             setOnClickListener { showLanguageSheet() }
         }
+        // S1-3: 1.3.0 kept 8.7 dp of end inset; the J5 reflow squeezed the label's
+        // right edge onto the chip's hairline. Give the chip a real end inset and its
+        // measured intrinsic width so the host cannot compress the label.
+        val d = resources.displayMetrics.density
+        chip.setPadding(chip.paddingLeft, chip.paddingTop, (12 * d).toInt(), chip.paddingBottom)
+        chip.measure(
+            View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED),
+            View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
+        )
+        chip.minimumWidth = chip.measuredWidth
         binding.ocrLangHost.addView(
             chip,
             LinearLayout.LayoutParams(
@@ -542,6 +558,25 @@ class OcrEditorActivity : BaseActivity() {
                 LinearLayout.LayoutParams.WRAP_CONTENT
             )
         )
+        // S1-3: at 2.0 the Page/Text pair and the language chip cannot share one row;
+        // put the chip on its own row under the pair instead of clipping it.
+        if (resources.configuration.fontScale >= 1.6f) {
+            binding.ocrSegmentRow.orientation = LinearLayout.VERTICAL
+            val segment = binding.ocrSegmentRow.getChildAt(0)
+            (segment.layoutParams as? LinearLayout.LayoutParams)?.let {
+                it.width = LinearLayout.LayoutParams.MATCH_PARENT
+                it.height = LinearLayout.LayoutParams.WRAP_CONTENT
+                it.weight = 0f
+                segment.layoutParams = it
+            }
+            (binding.ocrLangHost.layoutParams as? LinearLayout.LayoutParams)?.let {
+                it.width = LinearLayout.LayoutParams.MATCH_PARENT
+                it.height = LinearLayout.LayoutParams.WRAP_CONTENT
+                it.topMargin = (8 * d).toInt()
+                binding.ocrLangHost.layoutParams = it
+            }
+            binding.ocrLangHost.gravity = android.view.Gravity.END
+        }
         com.scanwhirl.app.ui.A11yTargets.fixChip(chip)
     }
 
@@ -882,7 +917,9 @@ class OcrEditorActivity : BaseActivity() {
         binding.btnCopyAll.isEnabled = any && !editing && !locked
         binding.btnCopyAll.alpha = if (binding.btnCopyAll.isEnabled) 1f else 0.45f
         binding.ocrActions.isVisible = any || editing
-        paintPrimarySave(current && !locked)
+        // S2-12 (1.3.0): Save .txt and To Word · PRO are peer exports; both stay
+        // outlined. There is no filled chip primary in the export pair.
+        paintPrimarySave(false)
         updateStatusPrimary()
     }
 
@@ -929,7 +966,15 @@ class OcrEditorActivity : BaseActivity() {
         // different height. All three read-mode actions use the kit's outlined action at one
         // height with a shared baseline; the only filled primary on this screen is Save .txt.
         val d = resources.displayMetrics.density
-        for (button in listOf(binding.btnCopyAll, binding.btnSaveEdits, binding.btnEditText)) {
+        for ((index, button) in listOf(
+            binding.btnCopyAll, binding.btnSaveEdits, binding.btnEditText
+        ).withIndex()) {
+            // O1: one 8 dp token between the outlined read-row actions; the old row
+            // butted their strokes together.
+            (button.layoutParams as? LinearLayout.LayoutParams)?.let {
+                it.marginStart = if (index == 0) 0 else (8 * d).toInt()
+                button.layoutParams = it
+            }
             button.isSingleLine = false
             button.maxLines = 3
             button.ellipsize = null
@@ -956,19 +1001,29 @@ class OcrEditorActivity : BaseActivity() {
         compactLargeTextSpacing()
     }
 
-    /** W5: at 200 % on 320dp, a few 2–4dp gaps decide whether the Hindi footer fits. */
+    /**
+     * W5: at 200 % on 320dp the groups must still read as groups. O1 (GPT review): the old
+     * pass collapsed every gap to 0–2 dp, so the outlined controls touched each other and
+     * the empty text pane's border met the bottom edge. Keep one existing spacing token
+     * (4/8 dp) between groups and a real bottom clearance under the last empty-state action.
+     */
     private fun compactLargeTextSpacing() {
         if (resources.configuration.fontScale <= 1.5f) return
         val d = resources.displayMetrics.density
-        binding.ocrReadRow.setPadding((12 * d).toInt(), 0, (12 * d).toInt(), 0)
+        binding.ocrReadRow.setPadding((12 * d).toInt(), (4 * d).toInt(), (12 * d).toInt(), (4 * d).toInt())
         binding.ocrSegmentRow.setPadding(
-            (12 * d).toInt(), (2 * d).toInt(), (12 * d).toInt(), 0
+            (12 * d).toInt(), (8 * d).toInt(), (12 * d).toInt(), (4 * d).toInt()
         )
         binding.ocrActions.setPadding(
-            (12 * d).toInt(), (4 * d).toInt(), (12 * d).toInt(), (2 * d).toInt()
+            (12 * d).toInt(), (8 * d).toInt(), (12 * d).toInt(), (4 * d).toInt()
         )
+        (binding.editText.layoutParams as? LinearLayout.LayoutParams)?.let {
+            it.topMargin = (8 * d).toInt()
+            it.bottomMargin = (8 * d).toInt()
+            binding.editText.layoutParams = it
+        }
         (binding.ocrFootNote.layoutParams as? LinearLayout.LayoutParams)?.let {
-            it.bottomMargin = (2 * d).toInt()
+            it.bottomMargin = (12 * d).toInt()
             binding.ocrFootNote.layoutParams = it
         }
     }

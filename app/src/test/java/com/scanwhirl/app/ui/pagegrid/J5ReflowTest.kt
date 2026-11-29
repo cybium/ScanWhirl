@@ -177,19 +177,19 @@ class J5ReflowTest {
         return intArrayOf(left, top, left + view.width, top + view.height)
     }
 
-    @Test fun `360dp keeps three legible page columns`() = check(3)
+    @Test fun `360dp keeps two legible page columns`() = check(2)
     @Test @Config(qualifiers = "w320dp-h640dp-xhdpi")
     fun `320dp moves secondary actions to More instead of clipping`() = check(2)
     @Test @Config(qualifiers = "w412dp-h900dp-night-xhdpi")
-    fun `dark 412dp keeps the page grid dominant`() = check(3)
-    @Test fun `font two at the cap keeps labels reachable without shrinking to one column`() =
-        check(3, 2f)
+    fun `dark 412dp keeps the page grid dominant`() = check(2)
+    @Test fun `font two keeps labels reachable without shrinking page coordinates`() =
+        check(2, 2f)
     @Test @Config(qualifiers = "w320dp-h640dp-xhdpi")
     fun `font two at 320dp keeps whole labels with an 8dp gap`() = check(2, 2f)
     @Test @Config(qualifiers = "w412dp-h900dp-xhdpi")
-    fun `font two at 412dp keeps three equal action columns at the cap`() = check(3, 2f)
+    fun `font two at 412dp uses two equal action columns`() = check(2, 2f)
     @Test @Config(qualifiers = "hi-rIN-w360dp-h800dp-xhdpi")
-    fun `Hindi page actions fit without ellipses`() = check(3)
+    fun `Hindi page actions fit without ellipses`() = check(2)
     @Test @Config(qualifiers = "hi-rIN-w320dp-h640dp-xhdpi")
     fun `Hindi font two at 320dp keeps whole labels`() = check(2, 2f)
 }

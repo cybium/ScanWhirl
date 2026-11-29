@@ -92,11 +92,11 @@ abstract class T2ToolsGridBase {
                             }
                         }
                     }
-                    // B3 adds one student-jobs card above the grouped catalogue.
-                    assertEquals(ToolJob.entries.size + 1, body.childCount)
+                    // 1.3.0 order (restored): only the grouped catalogue; no student-jobs card.
+                    assertEquals(ToolJob.entries.size, body.childCount)
                     assertEquals(
-                        "the student jobs lead the tab in every font/width leg",
-                        ToolsHubScreen.TAG_STUDENT_JOBS,
+                        "the grouped catalogue leads the tab in every font/width leg",
+                        ToolJob.entries.first(),
                         (body.getChildAt(0) as ViewGroup).tag
                     )
                 }
@@ -104,7 +104,7 @@ abstract class T2ToolsGridBase {
         }
     }
 
-    @Test fun `six recent tiles keep order in one scrollable row below the student jobs`() {
+    @Test fun `six recent tools keep order as full-width rows above the jobs`() {
         RuntimeEnvironment.setFontScale(2f)
         val ids = listOf("searchable_pdf", "add_text", "remove_metadata", "pdf_to_images", "batch_tools", "protect")
         ids.forEach { Prefs.recordRecentTool(app, it) }
@@ -124,25 +124,21 @@ abstract class T2ToolsGridBase {
                 }
                 val body = activity.findViewById<ViewGroup>(R.id.swToolsBody)
                 val card = ToolsHubScreen.cardTagged(body, ToolsHubScreen.TAG_RECENT) as ViewGroup
-                // B3: three named student jobs lead; T1's Recent follows them, then the groups.
-                assertEquals("Recent below the student jobs", card, body.getChildAt(1))
-                val tiles = ToolsHubScreen.tiles(card)
-                assertEquals(ids.reversed(), tiles.map { it.tool!!.id })
-                assertEquals("all tiles on same row", setOf(0), tiles.map { it.top }.toSet())
-                val grid = tiles.first().parent as ViewGroup
-                val scroll = grid.parent as android.widget.HorizontalScrollView
-                assertTrue("row can scroll, not squeeze six tiles", grid.width > scroll.width)
-                for (tile in tiles) {
-                    val label = tile.labelView
+                // 1.3.0 order (restored): Recent is the first card and its entries are rows.
+                assertEquals("Recent leads with history", card, body.getChildAt(0))
+                val rows = ToolsHubScreen.rows(card)
+                assertEquals(ids.reversed(), rows.map { it.tool!!.id })
+                for (index in 1 until rows.size) {
+                    assertTrue("vertical reading order", rows[index].top > rows[index - 1].top)
+                }
+                for (row in rows) {
+                    val label = row.labelView
                     val layout = label.layout
                     assertNotNull(layout)
                     assertEquals("full recent label", label.text.length, layout.getLineEnd(layout.lineCount - 1))
                     assertTrue("full recent label height", layout.height <= label.height)
-                    assertTrue("real touch width", tile.width >= 48 * dm.density)
+                    assertTrue("real touch width", row.width >= 48 * dm.density)
                 }
-                scroll.scrollTo(grid.width, 0)
-                assertTrue("last tool can be reached in the same row", scroll.scrollX > 0)
-                assertTrue("last tile visible after scroll", tiles.last().right - scroll.scrollX <= scroll.width)
             }
         }
     }

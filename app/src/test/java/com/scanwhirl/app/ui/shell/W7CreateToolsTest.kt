@@ -400,9 +400,13 @@ class W7ToolsExpansionTest : W7CreateBase() {
                 root(activity).findFocus() === search
             )
             assertEquals(
-                "the B3 student-jobs card and the seven job cards are back",
-                ToolRegistry.jobs().size + 1,
+                "the seven grouped job cards are back",
+                ToolRegistry.jobs().size,
                 body.childCount
+            )
+            assertNull(
+                "the B3 student-jobs card stays removed",
+                ToolsHubScreen.cardTagged(body, ToolsHubScreen.TAG_STUDENT_JOBS)
             )
         }
     }
@@ -583,9 +587,13 @@ abstract class W7ToolsStateBase : W7CreateBase() {
 
             assertTrue("the field is empty again", search.text.isNullOrEmpty())
             assertEquals(
-                "the B3 student-jobs card and the seven job cards are back",
-                ToolRegistry.jobs().size + 1,
+                "the seven grouped job cards are back",
+                ToolRegistry.jobs().size,
                 body.childCount
+            )
+            assertNull(
+                "the B3 student-jobs card stays removed",
+                ToolsHubScreen.cardTagged(body, ToolsHubScreen.TAG_STUDENT_JOBS)
             )
             assertTrue(
                 "focus stays in the field so typing can continue",
@@ -655,8 +663,8 @@ abstract class W7ToolsStateBase : W7CreateBase() {
             layoutRoot(activity)
 
             assertEquals(
-                "the student jobs and the grouped jobs render after a retry",
-                ToolRegistry.jobs().size + 1,
+                "the grouped jobs render after a retry",
+                ToolRegistry.jobs().size,
                 body.childCount
             )
             assertNull(

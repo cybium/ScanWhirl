@@ -482,6 +482,20 @@ class DocumentViewerReaderUiTest {
                     "page number '${number.text}' sits below the paper",
                     numberRect.top >= paperRect.bottom
                 )
+                // F6: the paper is a real portrait 3:4 page, not the collapsed sliver the
+                // self-referential height listener used to leave behind.
+                assertTrue(
+                    "page '${number.text}' art is a portrait box, was ${paper.width}x${paper.height}",
+                    paper.width >= dp(48f) && paper.height > paper.width
+                )
+                val art = paper as? android.widget.ImageView
+                assertTrue(
+                    "page '${number.text}' art settles as real bitmap pixels",
+                    pollUntil {
+                        (art?.drawable as? android.graphics.drawable.BitmapDrawable)
+                            ?.bitmap?.let { it.width > 8 && it.height > 8 } == true
+                    }
+                )
                 assertTrue(
                     "page number '${number.text}' is centred under its page",
                     kotlin.math.abs(numberRect.centerX() - paperRect.centerX()) <= dp(2f)

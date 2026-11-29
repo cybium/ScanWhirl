@@ -107,11 +107,17 @@ object ExportNames {
     /** Appends " (2)", " (3)", ... before the known extension chain until [candidate] is free. */
     fun uniqueName(candidate: String, taken: (String) -> Boolean): String {
         if (!taken(candidate)) return candidate
-        val (stem, suffix) = splitKnownSuffix(candidate)
-        var n = 2
+        val (rawStem, suffix) = splitKnownSuffix(candidate)
+        // R22: "test-doc (2)" is already numbered; bump 2 -> 3 instead of "test-doc (2) (2)".
+        val existing = TRAILING_NUMBER.find(rawStem)
+        val stem = existing?.groupValues?.get(1)?.trimEnd() ?: rawStem
+        var n = (existing?.groupValues?.get(2)?.toIntOrNull() ?: 1) + 1
         while (taken("$stem ($n)$suffix")) n++
         return "$stem ($n)$suffix"
     }
+
+    /** Matches a stem that already ends in the same " (n)" numbering uniqueName adds. */
+    private val TRAILING_NUMBER = Regex("""^(.*?)\s*\((\d+)\)$""")
 
     /** Same as [uniqueName] for a folder name (there is no extension to keep). */
     fun uniqueFolder(candidate: String, taken: (String) -> Boolean): String {

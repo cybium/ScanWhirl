@@ -18,7 +18,6 @@ import androidx.test.core.app.ApplicationProvider
 import com.scanwhirl.app.R
 import com.scanwhirl.app.store.DocFixtures
 import com.scanwhirl.app.store.ScanRepository
-import com.scanwhirl.app.ui.shell.ShellActivity
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -258,12 +257,13 @@ class W6PickerPilotTest {
         }
     }
 
-    // ---- 5. empty state with Scan and Import ------------------------------
+    // ---- 5. empty unlock state has one real route -------------------------
 
     @Test
-    fun `an empty library offers Scan and Import instead of a dead end`() {
-        // Unlock is the surface whose Import route is real (it opens the system PDF picker), so
-        // both empty actions are genuinely wired here.
+    fun `an empty library offers the one real unlock route, not Scan or Import`() {
+        // S2 Unlock picker: scanning cannot create a password-protected source, and the generic
+        // "From this phone" import duplicated "From a PDF file". Only the explicit PDF file
+        // action remains, with the truthful no-eligible title.
         launch(LockToolsActivity.MODE_UNLOCK).use { scenario ->
             scenario.onActivity { activity ->
                 val dialog = picker()
@@ -271,22 +271,30 @@ class W6PickerPilotTest {
                     "an empty library must show an empty state"
                 }
                 assertEquals(View.VISIBLE, empty.visibility)
-                val scan = requireNotNull(dialog.findViewById<TextView>(R.id.docPickerEmptyScan)) {
-                    "the empty state has no Scan action"
-                }
-                val import = requireNotNull(dialog.findViewById<TextView>(R.id.docPickerEmptyImport)) {
-                    "the empty state has no Import action"
-                }
-                assertEquals(activity.getString(R.string.w6_picker_empty_scan), scan.text.toString())
-                assertEquals(activity.getString(R.string.w6_picker_empty_import), import.text.toString())
-                scan.performClick()
-                idle()
-                val started = shadowOf(activity).nextStartedActivity
                 assertEquals(
-                    "Scan leads to the screen that can scan",
-                    ShellActivity::class.java.name,
-                    started?.component?.className
+                    activity.getString(R.string.r3fit_no_locked),
+                    dialog.findViewById<TextView>(R.id.docPickerEmptyTitle)?.text.toString()
                 )
+                assertEquals(
+                    "no Scan button",
+                    View.GONE,
+                    dialog.findViewById<View>(R.id.docPickerEmptyScan).visibility
+                )
+                assertEquals(
+                    "no generic Import button",
+                    View.GONE,
+                    dialog.findViewById<View>(R.id.docPickerEmptyImport).visibility
+                )
+                assertEquals(
+                    "the duplicate generic phone link is hidden",
+                    View.GONE,
+                    dialog.findViewById<View>(R.id.docPickerFromPhone).visibility
+                )
+                val extra = requireNotNull(dialog.findViewById<TextView>(R.id.docPickerExtra)) {
+                    "the explicit PDF file action is missing"
+                }
+                assertEquals(activity.getString(R.string.lock_from_pdf), extra.text.toString())
+                assertEquals(View.VISIBLE, extra.visibility)
             }
         }
     }

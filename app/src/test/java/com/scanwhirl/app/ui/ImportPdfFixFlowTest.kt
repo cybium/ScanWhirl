@@ -246,10 +246,12 @@ class ImportPdfFixFlowTest {
                                 }
                                 val keep = dialog.findViewById<TextView>(R.id.swSheetPrimary)
                                 val keepNode = keep.createAccessibilityNodeInfo()
-                                if (keep.compoundDrawablesRelative[0] == null ||
-                                    keepNode.className != Button::class.java.name || !keepNode.isClickable ||
+                                // S2-13 (1.3.0): Keep is a centred label, not a compound
+                                // check stranded at the far left. The role and 48 dp target
+                                // are the contract; the glyph is intentionally gone.
+                                if (keepNode.className != Button::class.java.name || !keepNode.isClickable ||
                                     keep.height < minimum || keep.width < minimum) {
-                                    problems += "$case: Keep needs check glyph, Button role and 48dp target"
+                                    problems += "$case: Keep needs Button role and 48dp target"
                                 }
                                 val node = action.createAccessibilityNodeInfo()
                                 if (node.text?.toString() != expected || !node.isClickable ||

@@ -178,7 +178,14 @@ class MeScreen(
         }
         info.addView(
             SwStyle.text(context, SwType.BODY_SP,
-                SwStyle.color(context, R.color.text_hologram_hi), bold = true).apply { text = title }
+                SwStyle.color(context, R.color.text_hologram_hi), bold = true).apply {
+                text = title
+                // S2-3: at 320dp/2.0 the four-word title got a third line and detached the
+                // switch. 14sp at large text keeps it to two lines inside the info column.
+                if (largeFont) setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 14f)
+                maxLines = 2
+                isSingleLine = false
+            }
         )
         info.addView(
             SwStyle.text(context,
@@ -206,6 +213,11 @@ class MeScreen(
         card.addView(
             toggle,
             LayoutParams(LayoutParams.WRAP_CONTENT, SwStyle.dp(context, SwStyle.TOUCH_MIN_DP))
+                .apply {
+                    // S2-3: the switch belongs to the title line, not the middle of a
+                    // multi-line block.
+                    if (largeFont) gravity = Gravity.TOP
+                }
         )
         toggle.setOnCheckedChangeListener { _, value -> onToggle(value) }
         card.isClickable = true

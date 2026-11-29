@@ -39,7 +39,7 @@ abstract class U4CopyIconsBase {
     }
 
     @Test fun resultHeaderIsReadyNotDone() {
-        assertEquals(if (hi) "हो गया" else "Done", app.getString(R.string.tools_result_done))
+        assertEquals(if (hi) "पूर्ण" else "Done", app.getString(R.string.tools_result_done))
     }
 
     @Test fun restoreNotesRequestExistingSecrets() {
@@ -162,7 +162,13 @@ abstract class U4CopyIconsBase {
             val buttons = listOf(R.id.toolResultOpen, R.id.toolResultShare, R.id.toolResultAlsoSave, R.id.toolResultUndo)
                 .map { activity.findViewById<TextView>(it) }
             for (button in buttons) {
-                assertNotNull("leading decorative glyph: ${button.text}", button.compoundDrawablesRelative[0])
+                val inline = (button.text as? android.text.Spanned)?.getSpans(
+                    0, button.text.length.coerceAtLeast(1), android.text.style.ImageSpan::class.java
+                )?.isNotEmpty() == true
+                assertTrue(
+                    "leading decorative glyph: ${button.text}",
+                    button.compoundDrawablesRelative[0] != null || inline
+                )
                 assertNull("no redundant spoken glyph", button.contentDescription)
                 assertEquals("button accessibility role", "android.widget.Button", button.createAccessibilityNodeInfo().className)
                 assertTrue("48dp minimum", button.height >= 48 * density)

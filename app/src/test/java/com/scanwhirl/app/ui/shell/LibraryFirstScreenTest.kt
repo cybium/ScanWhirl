@@ -248,7 +248,7 @@ abstract class LibraryFirstScreenBase {
                 "About must not repeat the orphan trust fragment (found \"${message.text}\")",
                 message.text.contains(trust)
             )
-            val promise = activity.getString(R.string.about_message, "1.0").substringAfter("\n\n")
+            val promise = activity.getString(R.string.about_message, "1.0").substringAfter("\n")
             assertTrue("About keeps the on-phone promise", message.text.contains(promise))
             dialog.dismiss()
         }

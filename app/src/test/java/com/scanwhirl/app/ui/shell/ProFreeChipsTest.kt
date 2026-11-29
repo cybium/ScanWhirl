@@ -19,6 +19,7 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -178,67 +179,56 @@ abstract class ProFreeChipsBase {
 
                     val chips = trustRow(root)
                     val price = a.findViewById<View>(R.id.swProPrice)
-                    val buy = a.findViewById<View>(R.id.swProBuy)
+                    val status = a.findViewById<View>(R.id.swProPriceStatus)
+                    val retry = a.findViewById<View>(R.id.swProPriceRetry)
+                    val free = a.findViewById<View>(R.id.swProContinueFree)
+                    val restore = a.findViewById<View>(R.id.swProRestoreAction)
                     val pill = a.findViewById<View>(R.id.swShellNav)
                     val screen = a.findViewById<View>(R.id.swProScreen)
                     assertNotNull("@$scale: the promise chips are on screen", chips)
-                    assertNotNull("@$scale: the price line is on screen", price)
-                    assertNotNull("@$scale: Unlock Pro is on screen", buy)
+                    assertNotNull("@$scale: the price status is on screen", status)
+                    assertNotNull("@$scale: Try again is on screen", retry)
+                    assertNotNull("@$scale: Continue free is on screen", free)
+                    assertNotNull("@$scale: Restore is on screen", restore)
                     assertNotNull("@$scale: the floating dock is on screen", pill)
                     assertNotNull("@$scale: the paywall screen exists", screen)
 
-                    val scroller = (0 until (screen as ViewGroup).childCount)
-                        .map { screen.getChildAt(it) }
-                        .filterIsInstance<android.widget.ScrollView>()
-                        .firstOrNull()
-                    val bar = (0 until screen.childCount)
-                        .map { screen.getChildAt(it) }
-                        .firstOrNull { it !== scroller && it.isShown }
-                    assertNotNull("@$scale: the offer sits in a pinned bar (T22)", bar)
-
                     val chipsRect = rootBounds(chips!!)
-                    val priceRect = rootBounds(price!!)
-                    val barRect = rootBounds(bar!!)
+                    val statusRect = rootBounds(status!!)
                     val dockTop = rootBounds(pill!!).top
-                    diag += "@$scale chips=$chipsRect bar=$barRect price=$priceRect dockTop=$dockTop"
+                    diag += "@$scale chips=$chipsRect status=$statusRect dockTop=$dockTop"
 
                     assertTrue(
                         "@$scale: the promise chips are not shown whole (B2-M4): chips " +
-                            "$chipsRect, bar $barRect, price card $priceRect",
+                            "$chipsRect",
                         fullyVisible(chips)
                     )
                     assertTrue(
-                        "@$scale: the price line is not shown without a swipe (T22)",
-                        fullyVisible(price)
+                        "@$scale: Price unavailable is not shown whole: $statusRect",
+                        fullyVisible(status)
                     )
                     assertTrue(
-                        "@$scale: Unlock Pro is not shown without a swipe (T22)",
-                        fullyVisible(buy!!)
+                        "@$scale: Try again is not shown whole",
+                        fullyVisible(retry!!)
                     )
                     assertFalse(
-                        "@$scale: the price card covers the promise chips (B2-M4): " +
-                            "chips $chipsRect vs card $priceRect",
-                        Rect.intersects(chipsRect, priceRect)
+                        "@$scale: the promise chips are cut by the price status: " +
+                            "chips $chipsRect vs status $statusRect",
+                        Rect.intersects(chipsRect, statusRect)
+                    )
+                    // PR1: an unknown price has no pinned offer, no placeholder amount and no
+                    // disabled purchase surface; the free/restore path is in normal page flow.
+                    assertFalse(
+                        "@$scale: a pinned offer must not be painted without a real price",
+                        a.findViewById<View>(R.id.swProOffer)!!.isShown
                     )
                     assertFalse(
-                        "@$scale: the pinned bar covers the promise chips (B2-M4): " +
-                            "chips $chipsRect vs bar $barRect",
-                        Rect.intersects(chipsRect, barRect)
+                        "@$scale: no disabled purchase surface without a real price",
+                        a.findViewById<View>(R.id.swProBuy)!!.isShown
                     )
-                    assertTrue(
-                        "@$scale: Unlock Pro is not above the dock (T22): " +
-                            "${rootBounds(buy).bottom} vs $dockTop",
-                        rootBounds(buy).bottom <= dockTop
-                    )
-                    // Lead ruling (round 6, S2): the page content ends ABOVE the pinned offer,
-                    // measured, so the trust pills, the price status and Continue free are whole
-                    // and reachable instead of being clipped by it.
-                    val offer = a.findViewById<View>(R.id.swProOffer)
-                    assertNotNull("@$scale: the pinned offer is named", offer)
-                    assertEquals(
-                        "@$scale: the page does not end above the pinned offer",
-                        offer!!.height, scroller!!.paddingBottom
-                    )
+                    assertFalse("@$scale: the placeholder amount is not painted", price!!.isShown)
+                    assertTrue("@$scale: Continue free is in normal flow", free!!.height > 0)
+                    assertTrue("@$scale: Restore is in normal flow", restore!!.height > 0)
                 }
             }
         }

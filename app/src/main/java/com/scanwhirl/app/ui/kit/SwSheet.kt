@@ -91,10 +91,13 @@ class SwSheet private constructor(
             addView(bodyColumn)
         }
         // Only this viewport can shrink. The wrapping actions remain siblings below it,
-        // including when ADJUST_RESIZE gives us a shorter window for the keyboard.
+        // including when ADJUST_RESIZE gives us a shorter window for the keyboard. S1-1: the
+        // body is a bounded 0dp/weight-1 viewport (not WRAP_CONTENT), so a long sheet scrolls
+        // and its pinned footer always stays above the navigation inset.
         root.addView(bodyScroll, LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, 1f
+            ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f
         ))
+        bodyScroll.isVerticalScrollBarEnabled = true
         bodyColumn.addView(grabHost)
 
         val header = LinearLayout(context).apply {
@@ -160,9 +163,7 @@ class SwSheet private constructor(
             gravity = Gravity.CENTER
             setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, SwType.BODY_SP)
             typeface = SwType.bold(context)
-            setTextColor(androidx.core.content.ContextCompat.getColorStateList(
-                context, R.color.sel_kit_primary_text
-            ))
+            setTextColor(commitInkColors(context))
             background = SwStyle.commitBackground(context)
             foreground = SwStyle.pressRipple(context, 16f)
             minHeight = (56 * density).toInt()
@@ -204,7 +205,21 @@ class SwSheet private constructor(
         dialog.setContentView(root)
         dialog.window?.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
         dialog.window?.setDimAmount(0.66f)
+        dialog.behavior.isFitToContents = true
+        dialog.behavior.skipCollapsed = true
         dialog.behavior.peekHeight = (context.resources.displayMetrics.heightPixels * 0.45f).toInt()
+        // S1-1: a bottom sheet keeps its own navigation-bar inset; the last row/footer may never
+        // sit under the gesture area.
+        androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(root) { v, insets ->
+            val nav = insets.getInsets(
+                androidx.core.view.WindowInsetsCompat.Type.navigationBars()
+            ).bottom
+            v.setPadding(
+                padH, (8 * density).toInt(), padH, (16 * density).toInt() + nav
+            )
+            insets
+        }
+        androidx.core.view.ViewCompat.requestApplyInsets(root)
         // KT1: a sheet must not outlive its Activity (WindowLeaked + a callback into a dead screen).
         context.attachDialogLifecycle(dialog, dismissActions)
     }
@@ -460,6 +475,12 @@ class SwSheet private constructor(
 
     fun setSecondary(res: Int, onClick: (() -> Unit)? = null): SwSheet =
         setSecondary(view.context.getString(res), onClick)
+
+    /** Bind the one commit's enabled look to a form that validates itself. */
+    fun setPrimaryEnabled(enabled: Boolean): SwSheet = apply {
+        primaryButton.isEnabled = enabled
+        primaryButton.isClickable = enabled
+    }
 
     fun setSecondary(res: Int, iconRes: Int?, onClick: (() -> Unit)? = null): SwSheet =
         setSecondary(view.context.getString(res), iconRes, onClick)

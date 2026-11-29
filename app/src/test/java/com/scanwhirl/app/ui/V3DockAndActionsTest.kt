@@ -186,8 +186,16 @@ class V3DockAndActionsTest {
     fun `page hosts keep the dark canvas with an eight dp inset`() {
         val canvas = app.getColor(R.color.sw_cc_canvas)
         val xml = sourceOf("src/main/res/layout/item_page_grid.xml")
-        assertTrue("the page host uses sw_cc_canvas", xml.contains("@color/sw_cc_canvas"))
         assertTrue("the page host keeps its 8 dp inset", xml.contains("android:padding=\"8dp\""))
+        // F6 r2: 1.3.0 had ONE card per page. The card face (bg_glass_card_ripple, set in
+        // PageGridView) is the canvas; a separate square sw_canvas box split the paper from
+        // its number strip, which is the defect this test used to pin.
+        assertFalse("no separate square canvas box", xml.contains("@color/sw_cc_canvas"))
+        assertTrue(
+            "the page card face is the one host",
+            sourceOf("src/main/java/com/scanwhirl/app/ui/pagegrid/PageGridView.kt")
+                .contains("bg_glass_card_ripple")
+        )
         // W5a: the canvas is a theme token; the old literal was dark-only.
         assertEquals(app.getColor(R.color.tok_canvas), canvas)
     }

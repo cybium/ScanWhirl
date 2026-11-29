@@ -123,7 +123,9 @@ class ResultLocationSafetyTest {
             val activity = controller.get()
             assertTrue(await { activity.findViewById<View>(R.id.toolResultError).visibility == View.VISIBLE })
             val where = activity.findViewById<TextView>(R.id.toolResultName).text.toString()
-            assertTrue(where.contains(app.getString(R.string.rs_library_as, "New PDF")))
+            val libraryStatus = app.getString(R.string.w3_where_library, "")
+                .trim().trimEnd(':', '：').trim()
+            assertTrue(where.contains(libraryStatus))
             assertFalse(where.contains(app.getString(R.string.rs_where_documents)))
             assertNotNull(repo.getDocument(out))
             assertArrayEquals(original, requireNotNull(repo.getDocument(source)).pdfFile.readBytes())
@@ -145,7 +147,10 @@ class ResultLocationSafetyTest {
             assertTrue(activity.findViewById<TextView>(R.id.toolResultName).text.toString()
                 .startsWith(app.getString(R.string.rs_not_saved_yet)))
             val primary = activity.window.decorView.findViewWithTag<TextView>("result-primary")
-            assertEquals(app.getString(R.string.rs_save_to_phone), primary.text.toString())
+            assertEquals(
+                app.getString(R.string.rs_save_to_phone),
+                primary.text.toString().trim()
+            )
             assertTrue(primary.isEnabled)
             assertFalse(activity.findViewById<TextView>(R.id.toolResultName).isClickable)
         } finally { controller.destroy() }

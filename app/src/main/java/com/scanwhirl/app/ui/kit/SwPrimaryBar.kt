@@ -65,7 +65,7 @@ open class SwPrimaryBar @JvmOverloads constructor(
             val innerH = SwStyle.dp(context, 16f)
             val innerV = SwStyle.dp(context, 12f)
             setPadding(innerH, innerV, innerH, innerV)
-            setTextColor(ContextCompat.getColorStateList(context, R.color.sel_kit_primary_text))
+            setTextColor(commitInkColors(context))
             compoundDrawablePadding = SwStyle.dp(context, 8f)
             maxLines = 2
             ellipsize = null
@@ -207,3 +207,16 @@ open class SwPrimaryBar @JvmOverloads constructor(
 
     private data class Rectish(val left: Int, val top: Int, val right: Int, val bottom: Int)
 }
+
+/**
+ * C1 ink. Resolve the enabled and disabled ink from the SAME host that paints the fill
+ * (`SwStyle.commitBackground`), so a stale colour-state-list config can never pair light ink
+ * with the night accent. The accent fill and this ink must be read from one context.
+ */
+internal fun commitInkColors(context: Context): ColorStateList = ColorStateList(
+    arrayOf(intArrayOf(-android.R.attr.state_enabled), intArrayOf()),
+    intArrayOf(
+        SwStyle.color(context, R.color.tok_text_2),
+        SwStyle.color(context, R.color.tok_on_accent)
+    )
+)

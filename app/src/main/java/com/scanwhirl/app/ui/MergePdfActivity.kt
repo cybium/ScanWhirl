@@ -194,7 +194,9 @@ class MergePdfActivity : BaseActivity() {
         )
         sheet.contentContainer.addView(
             TextView(this).apply {
-                text = getString(R.string.co_new_copy_receipt)
+                // S2 misleading merge receipt: this sheet is before any write, so it states
+                // the prospective outcome. `co_new_copy_receipt` belongs to a finished copy.
+                text = getString(R.string.co_new_copy_prospective)
                 contentDescription = text
                 textSize = 13f
                 setLineSpacing(0f, 1.25f)

@@ -14,6 +14,7 @@ import android.widget.ScrollView
 import android.widget.TextView
 import androidx.core.view.doOnPreDraw
 import com.scanwhirl.app.R
+import com.scanwhirl.app.ui.kit.SwFlowLayout
 import com.scanwhirl.app.ui.kit.SwStyle
 import com.scanwhirl.app.ui.kit.SwType
 import com.scanwhirl.app.ui.kit.ToolRegistry
@@ -62,6 +63,10 @@ class ProScreen(
     private lateinit var priceStatus: TextView
     private lateinit var retryButton: TextView
     private lateinit var moreRow: TextView
+    private lateinit var page: ScrollView
+    private lateinit var offer: View
+    private lateinit var offerRow: LinearLayout
+    private var priceInFlow = false
     private var entrancePlayed = false
 
     /** True only when Play has actually returned a price. Get Pro is purchasable only then. */
@@ -82,7 +87,7 @@ class ProScreen(
     // PRO2 critic: the decorative ring hero ate too much of the first screen. Shrink the rings
     // (the real brand mark stays) so the honest tool list starts higher. At 200% it gives up more
     // height so the promise and the actions stay whole above the pinned offer (B2-M4).
-    private val heroDp = if (largeFont) 32f else 96f
+    private val heroDp = if (largeFont) 72f else 96f
 
     /** Test seam: the order in which the entrance phases actually ran. */
     internal val entranceSteps = mutableListOf<String>()
@@ -150,8 +155,8 @@ class ProScreen(
         hero.addView(
             mark,
             FrameLayout.LayoutParams(
-                SwStyle.dp(context, 56f * heroScale).coerceAtLeast(1),
-                SwStyle.dp(context, 56f * heroScale).coerceAtLeast(1)
+                SwStyle.dp(context, (56f * heroScale).coerceAtLeast(28f)),
+                SwStyle.dp(context, (56f * heroScale).coerceAtLeast(28f))
             )
                 .apply { gravity = Gravity.CENTER }
         )
@@ -199,12 +204,11 @@ class ProScreen(
                 .apply { topMargin = SwStyle.dp(context, 6f) }
         )
 
-        val trustRow = LinearLayout(context).apply {
+        val trustRow = SwFlowLayout(context).apply {
             id = R.id.swProTrust
-            // At 200 % three pills cannot share one line on a 320 dp phone; stacking them gives
-            // every promise the full width, so none is ellipsized or broken inside a word.
-            orientation = if (largeFont) VERTICAL else HORIZONTAL
-            gravity = Gravity.CENTER
+            // PR1: pills keep their natural width and wrap inside the content inset.
+            val inset = SwStyle.dp(context, 18f)
+            setPadding(inset, 0, inset, 0)
         }
         val pills = listOf(
             TrustPill.noAds(context),
@@ -215,14 +219,6 @@ class ProScreen(
             trustRow.addView(
                 pill,
                 LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT)
-                    .apply {
-                        marginStart = SwStyle.dp(context, 4f)
-                        marginEnd = SwStyle.dp(context, 4f)
-                        if (largeFont) {
-                            topMargin = SwStyle.dp(context, 4f)
-                            bottomMargin = SwStyle.dp(context, 4f)
-                        }
-                    }
             )
         }
         content.addView(
@@ -428,9 +424,8 @@ class ProScreen(
                 )
             )
         }
-        // Fail closed: no amount until Play answers, never a built-in number. Must run after the
-        // buy button exists — the status also drives its purchasable (enabled) state.
-        showPrice(null)
+        // Fail closed: no amount until Play answers, never a built-in number. Called after the
+        // page and the measured offer exist; it attaches the offer only for a real price.
 
         if (!active) {
             // UX5-1: Restore is no longer buried below the feature grid. It and Continue free
@@ -495,14 +490,15 @@ class ProScreen(
                 )
             )
         }
+        this.page = page
         addView(page, LayoutParams(LayoutParams.MATCH_PARENT, 0, 1f))
         if (pinMoreRow) addView(moreRow, moreParams)
         if (!active) {
-            val offer = stickyBar().apply {
+            offer = stickyBar().apply {
                 id = R.id.swProOffer
+                visibility = View.GONE
                 // S2 (round 6): the page content ENDS ABOVE the pinned offer, measured from the
-                // offer's own laid-out height, so the trust pills, the price status and Continue
-                // free are whole and reachable instead of being clipped by it.
+                // offer's own laid-out height.
                 addOnLayoutChangeListener { _, _, top, _, bottom, _, _, _, _ ->
                     val height = bottom - top
                     if (page.paddingBottom != height) {
@@ -513,6 +509,9 @@ class ProScreen(
             addView(offer, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
             applyDockOverlap()
         }
+        // PR1: the pinned offer is attached only when Play has returned a real price. An unknown
+        // price leaves Price unavailable/Retry and free/Restore in normal page flow.
+        showPrice(null)
 
         // Every animated part starts in its start state before the first frame.
         // the pinned bar is left alone so it is at the bottom from frame 1.
@@ -615,6 +614,46 @@ class ProScreen(
         val showError = !known && !active
         priceStatus.visibility = if (showError) View.VISIBLE else View.GONE
         retryButton.visibility = if (showError) View.VISIBLE else View.GONE
+        // PR1: no pinned offer without a real Play price. The payment disclosure stays visible in
+        // normal page flow; the amount and the purchase surface do not paint. A loaded price
+        // re-attaches the measured offer.
+        if (!active && ::page.isInitialized && ::offer.isInitialized) {
+            val attached = offer.parent != null
+            if (known) {
+                if (priceInFlow) {
+                    content.removeView(priceWrap)
+                    offerRow.addView(
+                        priceWrap, 0,
+                        LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT)
+                    )
+                    priceInFlow = false
+                }
+                priceValue.visibility = View.VISIBLE
+                offer.visibility = View.VISIBLE
+                if (!attached) {
+                    addView(offer, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
+                } else {
+                    offer.requestLayout()
+                }
+            } else {
+                // Keep the offer in the tree for its ids, but never paint or pin it.
+                offer.visibility = View.GONE
+                page.setPadding(page.paddingLeft, page.paddingTop, page.paddingRight, 0)
+                if (!priceInFlow) {
+                    offerRow.removeView(priceWrap)
+                    val index = content.indexOfChild(priceStatus).coerceAtLeast(0)
+                    content.addView(
+                        priceWrap, index,
+                        LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
+                            val m = SwStyle.dp(context, 18f)
+                            setMargins(m, SwStyle.dp(context, 12f), m, 0)
+                        }
+                    )
+                    priceInFlow = true
+                }
+                priceValue.visibility = View.GONE
+            }
+        }
         refreshBuyAvailability()
     }
 
@@ -737,6 +776,7 @@ class ProScreen(
                 SwStyle.dp(context, 18f), SwStyle.dp(context, 8f)
             )
         }
+        offerRow = row
         row.addView(priceWrap, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
         // The shine is clipped to the button's rounded bounds, never the screen.
         buyWrap.clipChildren = true
@@ -896,8 +936,22 @@ private class ActionStack(context: Context) : LinearLayout(context) {
             val available = View.MeasureSpec.getSize(widthSpec)
             val needed = naturalWidth(0, available) + naturalWidth(1, available) +
                 SwStyle.dp(context, 8f)
-            val wanted = if (needed > available) VERTICAL else HORIZONTAL
+            val wanted = if (
+                resources.configuration.fontScale >= 1.6f ||
+                resources.configuration.screenWidthDp <= 360 ||
+                needed > available
+            ) VERTICAL else HORIZONTAL
             applyOrientation(wanted)
+            if (wanted == VERTICAL) {
+                // Enforce on every pass: a stacked pair must share the exact same edges.
+                // setMargins clears both the absolute and the relative start/end margins.
+                for (i in 0 until childCount) {
+                    val lp = getChildAt(i).layoutParams as LayoutParams
+                    lp.setMargins(0, lp.topMargin, 0, lp.bottomMargin)
+                    lp.marginStart = 0
+                    lp.marginEnd = 0
+                }
+            }
         }
         super.onMeasure(widthSpec, heightSpec)
     }
@@ -912,10 +966,21 @@ private class ActionStack(context: Context) : LinearLayout(context) {
                 lp.width = 0
                 lp.weight = 1f
                 lp.height = LayoutParams.MATCH_PARENT
+                lp.setMargins(
+                    if (i == 0) 0 else SwStyle.dp(context, 4f), 0,
+                    if (i == 0) SwStyle.dp(context, 4f) else 0, 0
+                )
+                lp.marginStart = if (i == 0) 0 else SwStyle.dp(context, 4f)
+                lp.marginEnd = if (i == 0) SwStyle.dp(context, 4f) else 0
             } else {
                 lp.width = LayoutParams.MATCH_PARENT
                 lp.weight = 0f
                 lp.height = LayoutParams.WRAP_CONTENT
+                // A stacked pair shares the exact same left/right edges: only the vertical
+                // gap differs. setMargins clears the relative start/end pair too.
+                lp.setMargins(0, if (i == 0) 0 else SwStyle.dp(context, 8f), 0, 0)
+                lp.marginStart = 0
+                lp.marginEnd = 0
             }
         }
     }

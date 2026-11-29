@@ -272,7 +272,7 @@ object Prefs {
     // Council §7: the newcomer-safe default row is five tiles — Merge, Compress, Sign,
     // Protect and OCR (`read_text`). `to_word` is no longer a default; it stays reachable
     // in the Tools hub and can be added back with Customize.
-    val DEFAULT_QUICK_TOOLS = listOf("merge", "compress", "sign", "protect", "read_text")
+    val DEFAULT_QUICK_TOOLS = listOf("merge", "compress", "sign", "protect")
 
     /** The tool ids on Home; defaults to the council's five, capped at two rows. */
     fun quickTools(c: Context): List<String> {

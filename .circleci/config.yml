@@ -141,8 +141,9 @@ commands:
             # journeys); GitHub runs the full scope and is the merge evidence.
             export ATLAS_SCOPE=core
             export ATLAS_PUSH_AT="${CIRCLE_PIPELINE_CREATED_AT:-${CIRCLE_WORKFLOW_CREATED_AT:-}}"
-            # Same 45-minute walk deadline as .github/workflows/atlas.yml.
-            export ATLAS_MAX_MINUTES=45
+            # 75 minutes: the core walk alone is ~27 min and the journeys need
+            # their own time; 45 min cut light/dark/font200 at the deadline.
+            export ATLAS_MAX_MINUTES=75
             export APK="$PWD/test-apk/app-debug.apk"
             export OLD_APK="$PWD/old-apk/app-1.3.0-debug.apk"
             export OUT="$PWD/artifacts/<< parameters.leg >>"
