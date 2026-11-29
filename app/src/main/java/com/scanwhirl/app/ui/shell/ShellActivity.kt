@@ -1377,6 +1377,7 @@ class ShellActivity : com.scanwhirl.app.ui.BaseActivity(), ToolHost, HomeHost {
         // Lead merge: L4's planned import (page count, range, progress sheet) + L3's protected-PDF path.
         var job: kotlinx.coroutines.Job? = null
         var name: String? = null
+        var keepText = false
         // L4's gate shows its own kit progress sheet after the page decision (no legacy spinner).
         var progress: SwSheet? = null
         job = lifecycleScope.launch {
@@ -1389,19 +1390,28 @@ class ShellActivity : com.scanwhirl.app.ui.BaseActivity(), ToolHost, HomeHost {
                     uri = uri,
                     name = name,
                     onPlan = { plan ->
+                        keepText = plan.digital is com.scanwhirl.app.store.DigitalOffer.KeepText
                         val decision = DevicePdfGate.decide(this@ShellActivity, plan.plan, plan.digital)
+                        if (decision == ScanRepository.ImportDecision.ChooseAnother) {
+                            withContext(Dispatchers.Main) {
+                                pickImportPdf.launch(arrayOf("application/pdf"))
+                            }
+                            return@importPdfAsScanPlanned ScanRepository.ImportDecision.Cancel
+                        }
                         if (decision != ScanRepository.ImportDecision.Cancel) {
                             progress = withContext(Dispatchers.Main) {
                                 DevicePdfGate.progress(
                                     this@ShellActivity,
-                                    keepText = plan.digital is com.scanwhirl.app.store.DigitalOffer.KeepText
+                                    keepText = keepText
                                 ) { job?.cancel() }.also { it.show() }
                             }
                         }
                         decision
                     },
                     onPage = { done, total ->
-                        runOnUiThread {
+                        // A byte-exact copy never renders pages: keep the "Keeping the
+                        // original PDF…" line instead of a false page counter.
+                        if (!keepText) runOnUiThread {
                             progress?.setMessage(
                                 DevicePdfGate.progressText(this@ShellActivity, done, total)
                             )

@@ -1611,7 +1611,7 @@ class ToolSetupActivity : BaseActivity() {
                 execute({
                     val chosen = ids.mapNotNull { id -> docs.firstOrNull { it.id == id } }
                     val out = File(outputDir(), "${getString(R.string.tools_setup_zip_name)}.zip")
-                    ZipExporter.export(chosen, out)
+                    ZipExporter.export(chosen, out, this@ToolSetupActivity)
                     val result = ResultFiles(listOf(out), "application/zip")
                     result to captureFiles(result.files)
                 }) { (result, identity) -> openFiles(result.files, result.mime, outputIdentity = identity) }

@@ -2,6 +2,7 @@ package com.scanwhirl.app.ui.tools
 
 import androidx.appcompat.app.AppCompatActivity
 import com.scanwhirl.app.R
+import com.scanwhirl.app.store.DigitalCapabilities
 import com.scanwhirl.app.store.DigitalOffer
 import com.scanwhirl.app.store.ScanRepository
 import com.scanwhirl.app.ui.kit.SwSheet

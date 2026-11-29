@@ -1821,8 +1821,26 @@ class ScanRepository(private val context: Context) {
         try {
             File(context.cacheDir, "preview_$id.pdf").delete()
             File(File(context.cacheDir, "documents"), "preview_$id.pdf").delete()
-            val digitalPreview = File(context.cacheDir.canonicalFile, "digital_previews/$id")
-            DigitalStorage.deleteOwnedTree(digitalPreview)
+            dropDigitalDerivedCaches(id)
+        } catch (_: Exception) {
+        }
+    }
+
+    /**
+     * W7b-3/W7b-7: every derived plaintext copy for one document, in one place.
+     *
+     * The digital text index is extracted page text and the preview cache is rendered
+     * page imagery; neither is authority, and both must disappear with the document on
+     * permanent delete, Trash purge, import-discard expiry, protect and Vault. Callers
+     * that move a document to reversible Trash may keep or drop them (they regenerate).
+     */
+    internal fun dropDigitalDerivedCaches(id: String) {
+        if (!DigitalStorage.safeId(id)) return
+        try {
+            DigitalStorage.deleteOwnedTree(
+                File(File(context.cacheDir.canonicalFile, "digital_previews"), id)
+            )
+            DigitalStorage.deleteOwnedTree(File(digitalIndexRoot(), id))
         } catch (_: Exception) {
         }
     }
@@ -2901,6 +2919,8 @@ class ScanRepository(private val context: Context) {
         data object All : ImportDecision
         data class Pages(val indices: List<Int>) : ImportDecision
         data object Cancel : ImportDecision
+        /** The consent sheet's "Choose another": the door reopens its picker. */
+        data object ChooseAnother : ImportDecision
     }
 
     /**
@@ -3054,7 +3074,12 @@ class ScanRepository(private val context: Context) {
         val probe = digitalImport.probe(context, uri)
         return when (probe) {
             is DigitalImport.Probe.Unavailable -> DigitalAttempt(null, null)
-            is DigitalImport.Probe.Refused -> DigitalAttempt(null, DigitalOffer.ImageOnly(probe.refusal))
+            is DigitalImport.Probe.Refused -> {
+                // A password-protected PDF must go to the guarded password flow first;
+                // never offer to flatten it before the person can unlock it.
+                if (probe.refusal == DigitalRefusal.ENCRYPTED) DigitalAttempt(null, null)
+                else DigitalAttempt(null, DigitalOffer.ImageOnly(probe.refusal))
+            }
             is DigitalImport.Probe.Ready -> {
                 val prepared = probe.prepared
                 val offer = probe.offer
@@ -3069,7 +3094,7 @@ class ScanRepository(private val context: Context) {
                 } else base
                 try {
                     val decision = onPlan(ImportPlan(plan, offer))
-                    if (decision == ImportDecision.Cancel) {
+                    if (decision == ImportDecision.Cancel || decision == ImportDecision.ChooseAnother) {
                         prepared.file.delete()
                         return DigitalAttempt(null, offer, cancelled = true)
                     }
@@ -3084,7 +3109,7 @@ class ScanRepository(private val context: Context) {
                             }
                             chosen
                         }
-                        ImportDecision.Cancel -> null
+                        ImportDecision.Cancel, ImportDecision.ChooseAnother -> null
                     }
                     onPage?.invoke(0, indices?.size ?: pageCount)
                     val title = name?.trim()?.replace('\n', ' ')?.takeIf { it.isNotBlank() }
@@ -3131,7 +3156,9 @@ class ScanRepository(private val context: Context) {
         // The storage proof is created only by a full verify (producer/startup/restore) and
         // is bound to generation + SHA + inode/length/ctime. A changed canonical file
         // invalidates it, so this is a verified revision without hashing on the UI thread.
-        val doc = DigitalStorage.read(dir) ?: return null
+        // A cold proof cache (first use before recovery, or an explicit reset) must not
+        // make a valid document unshareable: verify this one authority on demand.
+        val doc = DigitalStorage.read(dir) ?: DigitalStorage.verify(dir) ?: return null
         if (doc.contentKind != com.scanwhirl.app.model.ContentKind.DIGITAL) return null
         val currentGeneration = doc.contentGeneration ?: return null
         val currentSha = doc.contentSha256 ?: return null
@@ -3242,7 +3269,7 @@ class ScanRepository(private val context: Context) {
                 )
             }
             val decision = preset ?: onPlan(plan)
-            if (decision == ImportDecision.Cancel) return null
+            if (decision == ImportDecision.Cancel || decision == ImportDecision.ChooseAnother) return null
             val chosen: List<List<Int>> = when (decision) {
                 ImportDecision.All -> opened.map { (_, count) -> (0 until count).toList() }
                 is ImportDecision.Pages -> {
@@ -3254,7 +3281,7 @@ class ScanRepository(private val context: Context) {
                         pages
                     }
                 }
-                ImportDecision.Cancel -> return null
+                ImportDecision.Cancel, ImportDecision.ChooseAnother -> return null
             }
             if (chosen.all { it.isEmpty() }) return null
             return block(opened.mapIndexed { i, (source, count) ->

@@ -10,6 +10,7 @@ import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
 import com.scanwhirl.app.R
 import com.scanwhirl.app.store.DigitalOffer
+import com.scanwhirl.app.store.DigitalRefusal
 import com.scanwhirl.app.store.ScanRepository
 import com.scanwhirl.app.ui.ImportRasterNotice
 import com.scanwhirl.app.ui.kit.SwSheet
@@ -48,8 +49,8 @@ object PdfImportSheets {
         digital: DigitalOffer?,
         onDecision: (ScanRepository.ImportDecision) -> Unit
     ): SwSheet = when (digital) {
-        is DigitalOffer.ImageOnly -> imageConsent(activity, plan, onDecision)
-        is DigitalOffer.KeepText -> keepText(activity, plan, onDecision)
+        is DigitalOffer.ImageOnly -> imageConsent(activity, plan, digital.refusal, onDecision)
+        is DigitalOffer.KeepText -> keepText(activity, plan, digital.hasText, onDecision)
         else -> rasterAsk(activity, plan, onDecision)
     }
 
@@ -101,6 +102,7 @@ object PdfImportSheets {
     private fun keepText(
         activity: AppCompatActivity,
         plan: PdfImportBudget.Plan,
+        hasText: Boolean,
         onDecision: (ScanRepository.ImportDecision) -> Unit
     ): SwSheet {
         var settled = false
@@ -112,7 +114,10 @@ object PdfImportSheets {
         }
         val sheet = SwSheet.builder(activity)
             .setTitle(activity.getString(R.string.tools_import_plan_title, plan.pageCount))
-            .setMessage(R.string.tools_import_keep_msg)
+            .setMessage(
+                if (hasText) R.string.tools_import_keep_msg
+                else R.string.tools_import_keep_no_text
+            )
             .setSecondary(R.string.sheet_cancel)
             .build()
         sheet.setPrimary(R.string.tools_import_all) { decide(ScanRepository.ImportDecision.All, sheet) }
@@ -135,6 +140,7 @@ object PdfImportSheets {
     private fun imageConsent(
         activity: AppCompatActivity,
         plan: PdfImportBudget.Plan,
+        refusal: DigitalRefusal,
         onDecision: (ScanRepository.ImportDecision) -> Unit
     ): SwSheet {
         var settled = false
@@ -144,12 +150,27 @@ object PdfImportSheets {
             sheet.dismiss()
             onDecision(decision)
         }
+        val reason = activity.getString(
+            when (refusal) {
+                DigitalRefusal.ENCRYPTED -> R.string.digital_refused_encrypted
+                DigitalRefusal.INTERACTIVE_FORM -> R.string.digital_refused_form
+                DigitalRefusal.XFA -> R.string.digital_refused_xfa
+                DigitalRefusal.SCRIPT -> R.string.digital_refused_script
+                DigitalRefusal.ATTACHMENTS -> R.string.digital_refused_attachments
+                DigitalRefusal.BUDGET -> R.string.digital_refused_budget
+                DigitalRefusal.MALFORMED -> R.string.digital_refused_malformed
+                DigitalRefusal.UNSUPPORTED -> R.string.digital_refused_unsupported
+                DigitalRefusal.UNAVAILABLE -> R.string.digital_refused_unavailable
+            }
+        )
+        val detail = activity.getString(
+            R.string.tools_import_image_detail,
+            formatSize(plan.estimateBytes)
+        )
         val sheet = SwSheet.builder(activity)
             .setTitle(R.string.tools_import_image_title)
             .setMessage(
-                ImportRasterNotice.appendTo(
-                    activity, activity.getString(R.string.tools_import_image_msg)
-                )
+                "$reason\n\n$detail\n\n" + ImportRasterNotice.text(activity)
             )
             .setSecondary(R.string.tools_import_choose_another)
             .build()
@@ -157,8 +178,13 @@ object PdfImportSheets {
             decide(ScanRepository.ImportDecision.All, sheet)
         }
         sheet.setSecondary(R.string.tools_import_choose_another) {
-            decide(ScanRepository.ImportDecision.Cancel, sheet)
+            decide(ScanRepository.ImportDecision.ChooseAnother, sheet)
         }
+        val choose = rangeEntry(
+            activity, plan.pageCount, keepText = false, sheet,
+            isSettled = { settled }, markSettled = { settled = true }, onDecision = onDecision
+        )
+        sheet.setContent(choose)
         sheet.setOnDismissListener {
             if (!settled) {
                 settled = true

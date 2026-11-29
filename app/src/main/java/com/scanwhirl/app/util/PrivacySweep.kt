@@ -69,7 +69,11 @@ object PrivacySweep {
         "stamp_editor",
         // SEC2 N3: FORM1 plaintext picked/generated photos, age-gated above.
         "form1_pick",
-        "form1_out"
+        "form1_out",
+        // W7b-3: the current import's bounded private copy (`probe-*`/`range-*`).
+        // A process death while the plan/consent sheet is open would otherwise leave
+        // the picked PDF here forever.
+        "digital_import"
     )
 
     /** Cache files (relative to cacheDir) whose names start with a marker. */
@@ -177,6 +181,27 @@ object PrivacySweep {
                 ShareUtils.pruneShareCopies(context)
             } catch (e: Exception) {
                 0
+            }
+        }
+        // W7b-3 derived plaintext outside the authority: previews live in the cache and
+        // the extracted text index in filesDir. Only entries with no live digital
+        // authority are removed; a live document's index/preview is its searchable
+        // state and must survive a cold start.
+        val liveDigital = File(context.applicationContext.filesDir, "digital_documents_v1")
+        listOf(
+            File(cache, "digital_previews"),
+            File(context.applicationContext.filesDir, "digital_index_v1")
+        ).forEach { root ->
+            if (!root.isDirectory) return@forEach
+            root.listFiles()?.forEach { entry ->
+                val live = File(liveDigital, entry.name)
+                if (live.isDirectory) return@forEach
+                try {
+                    val gone = if (entry.isDirectory) deleteDirectory(entry) else deleteFile(entry)
+                    if (gone) removed++
+                } catch (e: Exception) {
+                    // Keep sweeping the remaining entries.
+                }
             }
         }
         cache.listFiles()?.forEach { file ->

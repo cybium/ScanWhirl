@@ -815,10 +815,12 @@ class PdfViewerActivity : BaseActivity() {
         val index = visiblePage() ?: 0
         val key = doc.pageRefs.getOrNull(index)?.id
         val current = repo.digitalIndexCurrent(doc)
+        val pending = repo.ocrStore.isPending(doc.id)
         val text = key?.let { repo.ocrDoc(doc.id)[it] }
         val body = android.widget.TextView(this).apply {
             setText(
                 when {
+                    !current && pending -> getString(R.string.digital_text_reading)
                     !current -> getString(R.string.digital_text_unavailable)
                     text.isNullOrBlank() -> getString(R.string.digital_text_empty)
                     else -> text
@@ -838,6 +840,14 @@ class PdfViewerActivity : BaseActivity() {
             .setContent(scroll)
             .setPrimary(R.string.sheet_got_it)
             .build()
+        if (!text.isNullOrBlank() && current) {
+            sheet.setSecondary(R.string.digital_text_copy) {
+                val clipboard = getSystemService(android.content.Context.CLIPBOARD_SERVICE)
+                    as android.content.ClipboardManager
+                clipboard.setPrimaryClip(android.content.ClipData.newPlainText(title, text))
+                sheet.dismiss()
+            }
+        }
         if (privateDoc) sheet.secure()
         sheet.show()
     }

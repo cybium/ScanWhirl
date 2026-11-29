@@ -395,7 +395,24 @@ class DocCard(context: Context) : LinearLayout(context) {
         val canShowPage = firstPage != null && document.pageCount > 0 &&
             !document.isLocked && !document.isVaulted
         showThumbPlaceholder(if (canShowPage) null else document)
-        if (firstPage != null && canShowPage) {
+        if (document.contentKind == com.scanwhirl.app.model.ContentKind.DIGITAL &&
+            !document.isLocked && !document.isVaulted) {
+            // W7b-3: render the first page through the contained engine + bounded cache;
+            // a digital PDF must not look like a broken scan in the Library.
+            PageThumbLoader.cancel(thumbView)
+            showThumbPlaceholder(null)
+            com.scanwhirl.app.ui.DigitalPreviewLoader.load(
+                context,
+                document,
+                THUMB_TARGET_PX,
+                thumbView,
+                onLoaded = { bitmap ->
+                    thumbView.setImageBitmap(bitmap)
+                    showThumbPlaceholder(null)
+                },
+                onFailed = { showThumbPlaceholder(document) }
+            )
+        } else if (firstPage != null && canShowPage) {
             runCatching {
                 com.scanwhirl.app.ui.pagegrid.PageThumbLoader.load(
                     firstPage,

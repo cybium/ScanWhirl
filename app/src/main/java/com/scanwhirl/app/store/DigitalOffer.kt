@@ -17,5 +17,6 @@ sealed interface DigitalOffer {
 
 /** Why a PDF keeps the D1 raster path. Copy never names an engine class or a path. */
 enum class DigitalRefusal {
-    ENCRYPTED, INTERACTIVE_FORM, XFA, SCRIPT, ATTACHMENTS, BUDGET, MALFORMED, UNAVAILABLE
+    ENCRYPTED, INTERACTIVE_FORM, XFA, SCRIPT, ATTACHMENTS, BUDGET, MALFORMED,
+    UNSUPPORTED, UNAVAILABLE
 }

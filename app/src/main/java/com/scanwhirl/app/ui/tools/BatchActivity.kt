@@ -754,10 +754,10 @@ class BatchActivity : BaseActivity() {
         for (item in results.filter { it.ok }) {
             item.files.forEach { items += it to it.name }
             val doc = item.outputId?.let { runCatching { repo.getDocument(it) }.getOrNull() }
-            if (doc != null) items += ShareUtils.documentItems(listOf(doc))
+            if (doc != null) items += ShareUtils.documentItems(listOf(doc), this@BatchActivity)
             if (item.outputId == null && item.files.isEmpty() && item.savedName != null) {
                 runCatching { repo.getDocument(item.docId) }.getOrNull()
-                    ?.let { items += ShareUtils.documentItems(listOf(it)) }
+                    ?.let { items += ShareUtils.documentItems(listOf(it), this@BatchActivity) }
             }
         }
         val shareable = items.filter { it.first.isFile }.distinctBy { it.first }

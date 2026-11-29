@@ -1440,7 +1440,7 @@ class ToolResultActivity : BaseActivity() {
             return
         }
         if (docs.size > 1) {
-            shareUris(ShareUtils.documentItems(docs), "application/pdf")
+            shareUris(ShareUtils.documentItems(docs, this), "application/pdf")
             return
         }
         if (files.isEmpty()) return fail(getString(R.string.tools_result_nothing))
@@ -1585,7 +1585,7 @@ class ToolResultActivity : BaseActivity() {
         if (doc != null) {
             val documents = docIds.mapNotNull { runCatching { repo.getDocument(it) }.getOrNull() }
             if (documents.size == 1) return documents.first().pdfFile
-            return zipOf(ShareUtils.documentItems(documents))
+            return zipOf(ShareUtils.documentItems(documents, this))
         }
         if (files.size == 1) return files.first()
         return zipOf(ShareUtils.fileItems(files))

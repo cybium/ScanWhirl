@@ -14,8 +14,11 @@ import com.scanwhirl.app.util.pdfengine.PdfInspection
 import com.scanwhirl.app.util.pdfengine.PdfPageInfo
 import com.scanwhirl.app.util.pdfengine.RemoteDigitalPdfEngine
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.runInterruptible
 import java.io.File
 import java.io.IOException
 import java.util.UUID
@@ -96,12 +99,18 @@ internal class DigitalImport(private val repo: ScanRepository) {
             } finally {
                 engine.close()
             }
+        } catch (e: PdfImport.ImportException) {
+            when (e.reason) {
+                PdfImport.Reason.TOO_LARGE, PdfImport.Reason.LOW_MEMORY ->
+                    Probe.Refused(DigitalRefusal.BUDGET)
+                else -> throw e
+            }
         } catch (e: PdfEngineError.InvalidPassword) {
             Probe.Refused(DigitalRefusal.ENCRYPTED)
         } catch (e: PdfEngineError.MalformedDocument) {
             Probe.Refused(DigitalRefusal.MALFORMED)
         } catch (e: PdfEngineError.UnsupportedFeature) {
-            Probe.Refused(DigitalRefusal.MALFORMED)
+            Probe.Refused(DigitalRefusal.UNSUPPORTED)
         } catch (e: PdfEngineError.LimitExceeded) {
             Probe.Refused(DigitalRefusal.BUDGET)
         } catch (e: PdfEngineError.VerificationFailed) {
@@ -160,20 +169,34 @@ internal class DigitalImport(private val repo: ScanRepository) {
                 out
             }
             try {
+                // The probe copy is the source of truth; re-check its exact digest after
+                // any suspension and before the transaction stages it.
+                if (DigitalStorage.boundedHash(prepared.file) != prepared.hash) {
+                    throw PdfEngineError.VerificationFailed("source changed before import")
+                }
                 beforePublish?.invoke()
-                currentCoroutineContext().ensureActive()
-                // Re-check the exact source identity after any suspension: a provider or a
-                // concurrent replacement must not change what is published.
-                return repo.digitalTransaction.publish(output, name, token) { staged ->
-                    val engine = DigitalEngineProvider.create(context)
-                    try {
-                        engine.open(staged).use { handle ->
-                            val pages = pageRefs(engine, handle, full = indices == null)
-                            if (indices != null) verifyRangeText(engine, handle, sourceText.orEmpty(), indices)
-                            pages
+                val coroutine = currentCoroutineContext()
+                coroutine.ensureActive()
+                // runInterruptible makes job.cancel() set the thread interrupt flag, which
+                // the transaction observes at the copy, the seal and immediately before the
+                // rename (not only here).
+                return runInterruptible(Dispatchers.IO) {
+                    repo.digitalTransaction.publish(
+                        output, name, token,
+                        cancelled = {
+                            !coroutine.isActive || Thread.currentThread().isInterrupted
                         }
-                    } finally {
-                        engine.close()
+                    ) { staged ->
+                        val engine = DigitalEngineProvider.create(context)
+                        try {
+                            engine.open(staged).use { handle ->
+                                val pages = pageRefs(engine, handle, full = indices == null)
+                                if (indices != null) verifyRangeText(engine, handle, sourceText.orEmpty(), indices)
+                                pages
+                            }
+                        } finally {
+                            engine.close()
+                        }
                     }
                 }
             } finally {
@@ -415,7 +438,7 @@ object DigitalPreviews {
         }
     }
 
-    /** Bounded LRU by mtime; never deletes another document's cache. */
+    /** Bounded LRU across the whole digital preview cache; a live document never owns it. */
     internal fun prune(context: Context, budget: Long = MAX_BYTES) {
         val root = File(context.cacheDir.canonicalFile, "digital_previews")
         if (!root.isDirectory) return

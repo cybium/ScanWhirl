@@ -471,7 +471,16 @@ class DocumentPicker private constructor(
             })
         } else {
             val firstPage = doc.pageFiles.firstOrNull()
-            if (firstPage != null && firstPage.exists()) {
+            if (doc.contentKind == com.scanwhirl.app.model.ContentKind.DIGITAL) {
+                com.scanwhirl.app.ui.DigitalPreviewLoader.load(
+                    context,
+                    doc,
+                    (56f * context.resources.displayMetrics.density * 2).toInt(),
+                    thumb,
+                    onLoaded = { bitmap -> thumb.setImageBitmap(bitmap) },
+                    onFailed = { thumb.setImageDrawable(null) }
+                )
+            } else if (firstPage != null && firstPage.exists()) {
                 PageThumbLoader.load(
                     firstPage,
                     (56f * context.resources.displayMetrics.density * 2).toInt(),
@@ -612,38 +621,47 @@ class DocumentPicker private constructor(
     private fun runDeviceImport(uri: Uri, name: String) {
         val repo = ScanRepository(activity)
         var progress: SwSheet? = null
-        var cancelled = false
-        activity.lifecycleScope.launch {
+        var keepText = false
+        var job: kotlinx.coroutines.Job? = null
+        job = activity.lifecycleScope.launch {
             try {
                 val doc = repo.importPdfAsScanPlanned(
                     uri = uri,
                     name = name,
                     onPlan = { plan ->
+                        keepText = plan.digital is com.scanwhirl.app.store.DigitalOffer.KeepText
                         val decision = DevicePdfGate.decide(activity, plan.plan, plan.digital)
+                        if (decision == ScanRepository.ImportDecision.ChooseAnother) {
+                            withContext(Dispatchers.Main) {
+                                deviceLauncher.launch(arrayOf("application/pdf"))
+                            }
+                            return@importPdfAsScanPlanned ScanRepository.ImportDecision.Cancel
+                        }
                         if (decision != ScanRepository.ImportDecision.Cancel) {
                             progress = withContext(Dispatchers.Main) {
-                                DevicePdfGate.progress(
-                                    activity,
-                                    keepText = plan.digital is com.scanwhirl.app.store.DigitalOffer.KeepText
-                                ) { cancelled = true }.also { it.show() }
+                                DevicePdfGate.progress(activity, keepText = keepText) {
+                                    // Real cancellation: the repository observes the job
+                                    // at the seal and immediately before the rename.
+                                    job?.cancel()
+                                }.also { it.show() }
                             }
                         }
                         decision
                     },
                     onPage = { done, total ->
-                        activity.runOnUiThread {
+                        if (!keepText) activity.runOnUiThread {
                             progress?.setMessage(DevicePdfGate.progressText(activity, done, total))
                         }
                     }
                 )
                 progress?.dismiss()
-                if (doc == null || cancelled || picked) return@launch
+                if (doc == null || picked) return@launch
                 picked = true
                 dismissActions.dismiss()
                 onPick(doc)
             } catch (e: kotlinx.coroutines.CancellationException) {
                 progress?.dismiss()
-                throw e
+                return@launch
             } catch (e: Exception) {
                 progress?.dismiss()
                 SwDialog.card(activity)

@@ -398,9 +398,7 @@ class ImportDiscardStore(
     private fun clearCaches(id: String, payload: File) {
         val isDigital = payload.parentFile?.let { digital(it) } == true
         if (isDigital) {
-            val preview = File(app.cacheDir.canonicalFile, "digital_previews/$id")
-            if (preview.exists() && !DigitalStorage.deleteOwnedTree(preview))
-                throw IOException("Could not clear digital preview")
+            repo.dropDigitalDerivedCaches(id)
         } else {
             payload.walkTopDown().filter { it.isFile }.forEach {
                 PageThumbLoader.invalidate(File(active(id), it.relativeTo(payload).path))

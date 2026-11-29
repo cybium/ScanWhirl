@@ -114,7 +114,8 @@
     <string name="digital_preview_unavailable">पूर्वावलोकन उपलब्ध नहीं — PDF खोलें</string>
     <string name="digital_text_title">पन्ने %1$d का लिखा हुआ</string>
     <string name="digital_text_empty">इस पन्ने पर चुनने योग्य लिखा हुआ नहीं है।</string>
-    <string name="digital_text_copy">लिखा हुआ कॉपी करें</string>
+    <string name="digital_text_reading">लिखा हुआ पढ़ा जा रहा है…</string>
+    <string name="digital_text_copy">लिखा हुआ प्रति में लें</string>
     <string name="digital_text_unavailable">इस PDF का लिखा हुआ उपलब्ध नहीं है।</string>
     <string name="digital_tool_unavailable">इस PDF को अभी बदला नहीं जा सकता। आप इसे पढ़ या साझा कर सकते हैं।</string>
     <string name="digital_reader_text">पाठ</string>

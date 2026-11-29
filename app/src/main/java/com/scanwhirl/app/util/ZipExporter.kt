@@ -11,9 +11,9 @@ import java.util.zip.ZipOutputStream
  */
 object ZipExporter {
 
-    fun export(docs: List<ScanDocument>, outFile: File) {
+    fun export(docs: List<ScanDocument>, outFile: File, context: android.content.Context? = null) {
         require(docs.isNotEmpty()) { "No scans to export" }
-        exportFiles(ShareUtils.documentItems(docs).filter { it.first.length() > 0L }, outFile)
+        exportFiles(ShareUtils.documentItems(docs, context).filter { it.first.length() > 0L }, outFile)
     }
 
     /**

@@ -510,6 +510,10 @@ class OcrStore(
         val before = readTextStrict(id).toMutableMap()
         var stored = 0
         var already = 0
+        // A replacement/restore with the same id must not keep text for page ids that no
+        // longer exist: search joins every stored value.
+        val keys = pages.map { it.key }.toSet()
+        before.keys.retainAll(keys)
         for (p in pages) {
             if (p.key in before) {
                 already++

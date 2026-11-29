@@ -235,10 +235,21 @@
     <!-- W7b-3: digital PDF import. The original bytes are kept; the D1 image
          consent is shown only when the engine refuses the source. -->
     <string name="tools_import_keep_msg">The original PDF is kept; its text stays selectable.</string>
+    <string name="tools_import_keep_no_text">The original PDF is kept. This PDF has no selectable text.</string>
     <string name="tools_import_keep_range_msg">Only the pages you choose are copied. Links and bookmarks may change.</string>
     <string name="tools_import_image_title">Import as images?</string>
     <string name="tools_import_image_msg">Links and bookmarks may be lost. The original is unchanged.</string>
+    <string name="tools_import_image_detail">About %1$s needed. Links and bookmarks may be lost. The original is unchanged.</string>
     <string name="tools_import_image_primary">Import as images</string>
     <string name="tools_import_choose_another">Choose another</string>
     <string name="tools_import_keep_progress">Keeping the original PDF…</string>
+    <string name="digital_refused_encrypted">This PDF is password-protected.</string>
+    <string name="digital_refused_form">This PDF has fillable form fields.</string>
+    <string name="digital_refused_xfa">This PDF uses a dynamic form.</string>
+    <string name="digital_refused_script">This PDF runs scripts.</string>
+    <string name="digital_refused_attachments">This PDF has attachments.</string>
+    <string name="digital_refused_budget">This PDF is too large to keep as it is.</string>
+    <string name="digital_refused_malformed">This PDF cannot be read reliably.</string>
+    <string name="digital_refused_unsupported">This PDF uses a feature ScanWhirl cannot keep.</string>
+    <string name="digital_refused_unavailable">The PDF reader is unavailable on this phone.</string>
 </resources>

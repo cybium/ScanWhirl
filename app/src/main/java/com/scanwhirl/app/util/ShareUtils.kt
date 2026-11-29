@@ -87,8 +87,23 @@ object ShareUtils {
         ExportNames.fileName(doc.name, "pdf", "scan")
 
     /** (stored file, outgoing name) for each document that has a PDF, for shares and ZIPs. */
-    fun documentItems(docs: List<ScanDocument>): List<Pair<File, String>> =
-        docs.filter { it.pdfFile.isFile }.map { it.pdfFile to documentFileName(it) }
+    fun documentItems(docs: List<ScanDocument>, context: android.content.Context? = null): List<Pair<File, String>> =
+        docs.mapNotNull { doc ->
+            if (doc.contentKind == com.scanwhirl.app.model.ContentKind.DIGITAL) {
+                // Never hand out a canonical digital file without its verified receipt.
+                // Without a context (legacy callers) the safe answer is to skip it.
+                val ctx = context ?: return@mapNotNull null
+                val receipt = try {
+                    com.scanwhirl.app.store.ScanRepository(ctx)
+                        .digitalReceipt(doc.id, doc.contentGeneration, doc.contentSha256)
+                } catch (_: Exception) {
+                    null
+                }
+                receipt?.file?.let { it to documentFileName(doc) }
+            } else {
+                doc.pdfFile.takeIf { it.isFile }?.let { it to documentFileName(doc) }
+            }
+        }
 
     /** (file, outgoing name) for files that already carry the name they should be handed out under. */
     fun fileItems(files: List<File>): List<Pair<File, String>> =
@@ -120,7 +135,7 @@ object ShareUtils {
 
     /** Library multi-select Share: every document's PDF under its own name in one chooser. */
     fun shareDocuments(context: Context, docs: List<ScanDocument>) {
-        val items = documentItems(docs)
+        val items = documentItems(docs, context)
         launchShare(context) {
             val uris = namedUris(context, items)
             if (uris.isEmpty()) {

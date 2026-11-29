@@ -22,12 +22,18 @@ internal class DigitalTransaction(private val repo: ScanRepository) {
      * the verifier runs on staged bytes, never a mutable provider URI.
      * No production import callers until W7b-3.
      */
-    fun publish(source: File, name: String, token: String, verify: (File) -> List<PageRef>): ScanDocument {
+    fun publish(
+        source: File,
+        name: String,
+        token: String,
+        cancelled: () -> Boolean = { false },
+        verify: (File) -> List<PageRef>
+    ): ScanDocument {
         require(DigitalStorage.token(token))
         if (!storage.writesEnabled()) throw IOException("Digital import is not enabled")
         require(source.isFile && source.length() in 1..DigitalStorage.MAX_PDF_BYTES)
         val hash = DigitalStorage.boundedHash(source)
-        return transact(token, token, hash, source.length(), "import") { stage ->
+        return transact(token, token, hash, source.length(), "import", cancelled) { stage ->
             storage.writeVerified(stage, source, name, token, repo::copyDigitalStagePdf, verify)
         }
     }
@@ -58,6 +64,7 @@ internal class DigitalTransaction(private val repo: ScanRepository) {
     }
 
     private fun transact(id: String, generation: String, hash: String, bytes: Long, operation: String,
+                         cancelled: () -> Boolean = { false },
                          build: (File) -> ScanDocument): ScanDocument {
         val stage = storage.child(DigitalStorage.STAGING, id)
         val intent = "scanwhirl-digital-intent-v1\n$id\n$generation\n$hash\n$operation\n"
@@ -66,6 +73,7 @@ internal class DigitalTransaction(private val repo: ScanRepository) {
         // Do not read/hash a stage that an active producer is still building.
         val sealedCandidate = repo.withImportDiscardLock { stage.path !in active && File(stage, READY).isFile }
         val prepared = if (sealedCandidate) verifiedSeal(stage, full = true) else null
+        ensureNotCancelled(cancelled)
         val replay = repo.withImportDiscardLock {
             if (live.exists()) {
                 val doc = DigitalStorage.read(live)
@@ -103,27 +111,33 @@ internal class DigitalTransaction(private val repo: ScanRepository) {
         var sealed = false
         try {
             OpFaults.at("digital:reserved")
+            ensureNotCancelled(cancelled)
             val built = build(stage)
             if (built.contentSha256 != hash || built.contentGeneration != generation)
                 throw IOException("Digital source changed during copy")
-            if (Thread.currentThread().isInterrupted) throw java.io.InterruptedIOException()
+            ensureNotCancelled(cancelled)
             // build() performed full verification off the writer locks; the proof
             // binds both member inodes, lengths, times, hashes and generation.
             val identity = DigitalStorage.identity(stage) ?: throw IOException("Digital verification failed")
             val sealText = seal(built, identity)
             return repo.withImportDiscardLock {
+                ensureNotCancelled(cancelled)
                 if (DigitalStorage.identity(stage) != identity || DigitalStorage.read(stage) == null)
                     throw IOException("Digital stage changed after verification")
                 Durable.syncDir(stage)
                 OpFaults.at("digital:before_seal")
+                ensureNotCancelled(cancelled)
                 Durable.atomicWriteText(File(stage, READY), sealText)
                 sealed = true
                 Durable.syncDir(stage)
                 OpFaults.at("digital:sealed")
-                publishSealed(stage, Prepared(identity, sealText))
+                ensureNotCancelled(cancelled)
+                publishSealed(stage, Prepared(identity, sealText), cancelled)
             }
         } catch (e: Exception) {
-            if (!sealed && stage.exists()) {
+            // A cancelled import must not leave a sealed stage: startup recovery would
+            // otherwise publish it later, after the person already cancelled.
+            if (stage.exists() && (!sealed || cancelled() || e is java.util.concurrent.CancellationException)) {
                 DigitalStorage.forget(stage)
                 DigitalStorage.deleteOwnedTree(stage)
             }
@@ -134,6 +148,13 @@ internal class DigitalTransaction(private val repo: ScanRepository) {
     }
 
     private data class Prepared(val identity: DigitalStorage.Identity, val sealText: String)
+
+    /** Cancellation is checked at every irreversible boundary, not only at the start. */
+    private fun ensureNotCancelled(cancelled: () -> Boolean) {
+        if (cancelled() || Thread.currentThread().isInterrupted) {
+            throw java.util.concurrent.CancellationException("Digital import cancelled")
+        }
+    }
     private fun seal(doc: ScanDocument, identity: DigitalStorage.Identity): String =
         "scanwhirl-digital-ready-v1\n${doc.id}\n${doc.contentGeneration}\n${doc.contentSha256}\n" +
             identity.manifestHash + "\n"
@@ -158,7 +179,8 @@ internal class DigitalTransaction(private val repo: ScanRepository) {
         }
     }
 
-    private fun publishSealed(stage: File, prepared: Prepared): ScanDocument {
+    private fun publishSealed(stage: File, prepared: Prepared, cancelled: () -> Boolean = { false }): ScanDocument {
+        ensureNotCancelled(cancelled)
         if (DigitalStorage.identity(stage) != prepared.identity ||
             readMarker(File(stage, READY), 512) != prepared.sealText ||
             DigitalStorage.read(stage) == null) throw IOException("Digital transaction is not verified")
@@ -169,6 +191,8 @@ internal class DigitalTransaction(private val repo: ScanRepository) {
         if (DigitalStorage.identity(stage) != prepared.identity)
             throw IOException("Digital identity changed before publish")
         OpFaults.at("digital:before_rename")
+        // The last reversible instant: a cancel here must never publish.
+        ensureNotCancelled(cancelled)
         if (!stage.renameTo(dest)) throw IOException("Cannot publish digital document")
         OpFaults.at("digital:renamed")
         Durable.syncDir(dest.parentFile!!)

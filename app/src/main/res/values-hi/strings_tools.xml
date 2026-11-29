@@ -230,10 +230,21 @@
     <string name="tools_passport_failed_with">फ़ोटो नहीं काटी जा सकी: %1$s</string>
 
     <string name="tools_import_keep_msg">मूल PDF रखी जाती है; उसका लिखा हुआ चुना जा सकता रहता है।</string>
-    <string name="tools_import_keep_range_msg">सिर्फ़ चुने हुए पन्ने कॉपी होते हैं। लिंक और बुकमार्क बदल सकते हैं।</string>
+    <string name="tools_import_keep_no_text">मूल PDF रखी जाती है। इस PDF में चुनने योग्य लिखा हुआ नहीं है।</string>
+    <string name="tools_import_keep_range_msg">सिर्फ़ चुने हुए पन्ने प्रति में लिए जाते हैं। लिंक और बुकमार्क बदल सकते हैं।</string>
     <string name="tools_import_image_title">तस्वीरों के रूप में लाएँ?</string>
     <string name="tools_import_image_msg">लिंक और बुकमार्क खो सकते हैं। मूल PDF नहीं बदलती।</string>
+    <string name="tools_import_image_detail">लगभग %1$s चाहिए। लिंक और बुकमार्क खो सकते हैं। मूल PDF नहीं बदलती।</string>
     <string name="tools_import_image_primary">तस्वीरों के रूप में लाएँ</string>
     <string name="tools_import_choose_another">दूसरी PDF चुनें</string>
     <string name="tools_import_keep_progress">मूल PDF रखी जा रही है…</string>
+    <string name="digital_refused_encrypted">यह PDF पासवर्ड से सुरक्षित है।</string>
+    <string name="digital_refused_form">इस PDF में भरने योग्य फ़ॉर्म फ़ील्ड हैं।</string>
+    <string name="digital_refused_xfa">यह PDF गतिशील फ़ॉर्म का उपयोग करती है।</string>
+    <string name="digital_refused_script">यह PDF स्क्रिप्ट चलाती है।</string>
+    <string name="digital_refused_attachments">इस PDF में अटैचमेंट हैं।</string>
+    <string name="digital_refused_budget">यह PDF जितनी है उतनी रखने के लिए बहुत बड़ी है।</string>
+    <string name="digital_refused_malformed">यह PDF भरोसे से पढ़ी नहीं जा सकती।</string>
+    <string name="digital_refused_unsupported">यह PDF ऐसी सुविधा का उपयोग करती है जो ScanWhirl रख नहीं सकता।</string>
+    <string name="digital_refused_unavailable">इस फ़ोन पर PDF पढ़ने वाला उपलब्ध नहीं है।</string>
 </resources>
