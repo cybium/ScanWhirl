@@ -18,12 +18,12 @@ redistribution/testing.
 | Source (pinned commit) | Files | Licence | Upstream licence URL |
 |---|---|---|---|
 | `mozilla/pdf.js` @ `eb8b817f` — `test/pdfs` regression corpus | 96 | Apache-2.0 | https://github.com/mozilla/pdf.js/blob/master/LICENSE |
-| `qpdf/qpdf` @ `534fa9a3` — `qpdf/qtest/qpdf` low-level test files | 74 | Apache-2.0 | https://github.com/qpdf/qpdf/blob/main/LICENSE.txt |
+| `qpdf/qpdf` @ `534fa9a3` — `qpdf/qtest/qpdf` low-level test files | 80 | Apache-2.0 | https://github.com/qpdf/qpdf/blob/main/LICENSE.txt |
 | `apache/pdfbox` @ `0dd22660` — PDFBox/ImageIO test resources | 37 | Apache-2.0 | https://github.com/apache/pdfbox/blob/trunk/LICENSE.txt |
 | `veraPDF/veraPDF-corpus` @ `bb75f4f0` — TWG suite + Isartor files | 101 | CC-BY-4.0 | https://github.com/veraPDF/veraPDF-corpus (README) |
 | `openpreserve/format-corpus` @ `366f068c` — Cabinet of Horrors, handbuilt well-formedness suite, govdocs1 error set | 72 | CC0-1.0 | https://github.com/openpreserve/format-corpus (README) |
 
-380 files, 40.5 MiB total download.
+386 files, 40.5 MiB total download.
 
 Deliberately **not** used: the SafeDocs CC-MAIN/UNSAFE-DOCS corpora (millions of
 files, multi-terabyte tarballs, no stable per-file URL or per-file licence, and
