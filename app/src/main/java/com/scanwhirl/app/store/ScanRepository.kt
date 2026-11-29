@@ -2977,11 +2977,13 @@ class ScanRepository(private val context: Context) {
         allowDigital: Boolean = false
     ): ScanDocument? = withContext(Dispatchers.IO) {
         var digitalOffer: DigitalOffer? = null
+        var rasterPreset: ImportDecision? = null
         if (allowDigital && onPlan != null && !vaulted && preset == null) {
             val attempt = digitalAttempt(uri, name, onPlan, onPage)
             if (attempt.doc != null) return@withContext attempt.doc
             if (attempt.cancelled) return@withContext null
             digitalOffer = attempt.offer
+            rasterPreset = attempt.rasterPreset
         }
         val staging = File(importStagingDir, UUID.randomUUID().toString().take(12))
         if (!staging.mkdirs()) throw PdfImport.ImportException(PdfImport.Reason.SAVE_FAILED, "Could not prepare the import")
@@ -2994,7 +2996,7 @@ class ScanRepository(private val context: Context) {
                 dpi = dpi,
                 maxDim = maxDim,
                 quality = quality,
-                preset = preset,
+                preset = rasterPreset ?: preset,
                 onCopied = { importFault(ImportStage.COPIED) },
                 onPlan = rasterPlan
             ) { planned ->
@@ -3056,7 +3058,9 @@ class ScanRepository(private val context: Context) {
     private data class DigitalAttempt(
         val doc: ScanDocument?,
         val offer: DigitalOffer?,
-        val cancelled: Boolean = false
+        val cancelled: Boolean = false,
+        /** A refusal consent already decided; the raster path must not ask again. */
+        val rasterPreset: ImportDecision? = null
     )
 
     /**
@@ -3077,8 +3081,28 @@ class ScanRepository(private val context: Context) {
             is DigitalImport.Probe.Refused -> {
                 // A password-protected PDF must go to the guarded password flow first;
                 // never offer to flatten it before the person can unlock it.
-                if (probe.refusal == DigitalRefusal.ENCRYPTED) DigitalAttempt(null, null)
-                else DigitalAttempt(null, DigitalOffer.ImageOnly(probe.refusal))
+                if (probe.refusal == DigitalRefusal.ENCRYPTED) {
+                    DigitalAttempt(null, null)
+                } else {
+                    val offer = DigitalOffer.ImageOnly(probe.refusal)
+                    if (probe.pageCount <= 0) {
+                        // No verified page count (malformed/unsupported): the raster
+                        // pre-check owns the consent, if the renderer can read it.
+                        DigitalAttempt(null, offer)
+                    } else {
+                        val plan = PdfImportBudget.plan(
+                            probe.pageCount,
+                            usableSpace(docsDir),
+                            PdfImportBudget.pageBytes(2048)
+                        )
+                        val decision = onPlan(ImportPlan(plan, offer))
+                        when (decision) {
+                            ImportDecision.Cancel, ImportDecision.ChooseAnother ->
+                                DigitalAttempt(null, null, cancelled = true)
+                            else -> DigitalAttempt(null, offer, rasterPreset = decision)
+                        }
+                    }
+                }
             }
             is DigitalImport.Probe.Ready -> {
                 val prepared = probe.prepared

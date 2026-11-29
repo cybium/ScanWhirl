@@ -168,8 +168,47 @@ class W7b3ImportRenderTest {
             View.MeasureSpec.makeMeasureSpec(host.height, View.MeasureSpec.EXACTLY)
         )
         sheet.layout(0, 0, host.width, host.height)
+        assertSheetLayout(sheet, name, requirePrimary = name != "chooser")
         sheet.draw(canvas)
         return out
+    }
+
+    /** Real layout floors for a sheet: one primary, 48 dp clickable targets, no clipping. */
+    private fun assertSheetLayout(root: View, label: String, requirePrimary: Boolean) {
+        val density = app.resources.displayMetrics.density
+        var primaries = 0
+        fun name(view: View): String =
+            if (view.id == View.NO_ID) view.javaClass.simpleName
+            else runCatching { app.resources.getResourceEntryName(view.id) }.getOrDefault("${view.id}")
+        fun walk(view: View) {
+            if (view.id == R.id.swSheetPrimary) primaries++
+            if (view.visibility == View.VISIBLE && view.isClickable) {
+                assertTrue(
+                    "$label: ${name(view)} is below 48 dp " +
+                        "(min=${view.minimumHeight}, h=${view.height})",
+                    view.minimumHeight >= 48 * density || view.height >= 48 * density ||
+                        view.layoutParams.height >= 48 * density
+                )
+            }
+            if (view is android.widget.TextView) {
+                assertNull("$label: ${name(view)} is ellipsized", view.ellipsize)
+                if (view.maxLines != Int.MAX_VALUE) {
+                    assertTrue(
+                        "$label: ${name(view)} clips its lines",
+                        view.lineCount <= view.maxLines
+                    )
+                }
+            }
+            assertTrue(
+                "$label: ${name(view)} starts outside the sheet",
+                view.left >= -1 && view.top >= -1
+            )
+            if (view is android.view.ViewGroup) {
+                for (i in 0 until view.childCount) walk(view.getChildAt(i))
+            }
+        }
+        walk(root)
+        if (requirePrimary) assertEquals("$label: exactly one filled primary", 1, primaries)
     }
 
     private fun renderDecor(activity: Activity): Bitmap {

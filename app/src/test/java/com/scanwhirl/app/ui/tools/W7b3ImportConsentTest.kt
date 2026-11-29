@@ -1,5 +1,6 @@
 package com.scanwhirl.app.ui.tools
 
+import android.app.Activity
 import android.os.Looper
 import android.view.View
 import android.widget.TextView
@@ -13,6 +14,10 @@ import com.scanwhirl.app.ui.ImportRasterNotice
 import com.scanwhirl.app.ui.shell.ShellActivity
 import com.scanwhirl.app.util.PdfImportBudget
 import com.scanwhirl.app.util.ResetDialogShadowsRule
+import com.tom_roush.pdfbox.pdmodel.PDDocument
+import com.tom_roush.pdfbox.pdmodel.PDPage
+import com.tom_roush.pdfbox.pdmodel.common.PDRectangle
+import com.tom_roush.pdfbox.pdmodel.interactive.form.PDAcroForm
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -24,10 +29,15 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowDialog
+import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
+import java.io.File
+import java.io.IOException
 
 /**
  * W7b-3: the D1 notice belongs to the raster path only.
@@ -49,6 +59,12 @@ class W7b3ImportConsentTest {
     @Before
     fun setUp() {
         DigitalCapabilities.forceWritesForTests = true
+        val app = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.app.Application>()
+        listOf(
+            "documents", "digital_documents_v1", "digital_staging_v1",
+            "digital_index_v1", "digital_import_discard_v1", "digital_trash_v1"
+        ).forEach { File(app.filesDir, it).deleteRecursively() }
+        File(app.cacheDir, "digital_import").deleteRecursively()
     }
 
     @After
@@ -167,5 +183,100 @@ class W7b3ImportConsentTest {
                 assertEquals(listOf(ScanRepository.ImportDecision.Cancel), decisions)
             }
         }
+    }
+
+    @Test
+    fun `an eligible image-only PDF does not promise selectable text`() {
+        ActivityScenario.launch(ShellActivity::class.java).use { scenario ->
+            scenario.onActivity { activity ->
+                PdfImportSheets.ask(
+                    activity,
+                    plan(3),
+                    DigitalOffer.KeepText(bytes = 100_000, pageCount = 3, hasText = false)
+                ) { }.show()
+                idle()
+                val message = ShadowDialog.getLatestDialog()
+                    .findViewById<TextView>(R.id.swSheetMessage).text.toString()
+                assertEquals(activity.getString(R.string.tools_import_keep_no_text), message)
+                assertFalse(message.contains("selectable", ignoreCase = true))
+            }
+        }
+    }
+
+    /** A refused PDF must show the same consent from the Library and the Create doors. */
+    @Test
+    fun `a refused PDF asks for image consent on both doors`() {
+        val app = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.app.Application>()
+        val bytes = acroFormPdf()
+        fun uri(): android.net.Uri {
+            val uri = android.net.Uri.parse("content://w7b3.refused/${System.nanoTime()}.pdf")
+            shadowOf(app.contentResolver).registerInputStream(uri, ByteArrayInputStream(bytes))
+            return uri
+        }
+
+        fun waitForConsent(activity: Activity): android.app.Dialog? {
+            val deadline = System.currentTimeMillis() + 12_000
+            while (System.currentTimeMillis() < deadline) {
+                idle()
+                val dialog = ShadowDialog.getLatestDialog()
+                if (dialog != null && dialog.isShowing) {
+                    val message = dialog.findViewById<TextView>(R.id.swSheetMessage)
+                        ?.text?.toString().orEmpty()
+                    if (message.contains(ImportRasterNotice.text(activity))) return dialog
+                }
+                Thread.sleep(25)
+            }
+            return null
+        }
+
+        ActivityScenario.launch(ShellActivity::class.java).use { scenario ->
+            scenario.onActivity { activity ->
+                activity.findViewById<View>(R.id.swEmptyImport).performClick()
+                idle()
+                ShadowDialog.getLatestDialog().findViewById<View>(R.id.importPdf).performClick()
+                val request = requireNotNull(shadowOf(activity).nextStartedActivityForResult)
+                shadowOf(activity).receiveResult(
+                    request.intent, Activity.RESULT_OK, android.content.Intent().setData(uri())
+                )
+                val consent = requireNotNull(waitForConsent(activity)) { "Library door: no consent" }
+                val text = consent.findViewById<TextView>(R.id.swSheetMessage).text.toString()
+                assertTrue("reason is shown", text.contains(activity.getString(R.string.digital_refused_form)))
+                assertNotNull("range is offered", consent.findViewById<View>(R.id.toolImportChoosePages))
+                consent.cancel()
+                idle()
+                assertTrue(ScanRepository(activity).listDocuments().isEmpty())
+            }
+        }
+
+        ActivityScenario.launch(ShellActivity::class.java).use { scenario ->
+            scenario.onActivity { activity ->
+                activity.findViewById<View>(R.id.swNavScan).performClick()
+                idle()
+                ShadowDialog.getLatestDialog().findViewById<View>(R.id.swCreateImport).performClick()
+                val request = requireNotNull(shadowOf(activity).nextStartedActivityForResult)
+                shadowOf(activity).receiveResult(
+                    request.intent, Activity.RESULT_OK, android.content.Intent().setData(uri())
+                )
+                val consent = requireNotNull(waitForConsent(activity)) { "Create door: no consent" }
+                assertNotNull(consent.findViewById<View>(R.id.toolImportChoosePages))
+                consent.cancel()
+                idle()
+                assertTrue(ScanRepository(activity).listDocuments().isEmpty())
+            }
+        }
+        assertTrue(
+            "no probe copy survives a consent cancel",
+            File(app.cacheDir, "digital_import").listFiles().orEmpty().isEmpty()
+        )
+    }
+
+    private fun acroFormPdf(): ByteArray {
+        val out = ByteArrayOutputStream()
+        PDDocument().use { doc ->
+            doc.addPage(PDPage(PDRectangle.A4))
+            doc.documentCatalog.acroForm = PDAcroForm(doc)
+            doc.save(out)
+        }
+        return out.toByteArray()
     }
 }

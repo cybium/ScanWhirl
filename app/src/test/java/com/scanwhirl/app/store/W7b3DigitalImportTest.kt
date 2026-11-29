@@ -19,6 +19,9 @@ import com.tom_roush.pdfbox.pdmodel.font.PDType1Font
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -71,6 +74,8 @@ class W7b3DigitalImportTest {
         DigitalPreviews.engineFactory = DigitalEngineProvider.factory
         ScanRepository.usableSpace = { Long.MAX_VALUE }
         roots.forEach { File(app.filesDir, it).deleteRecursively() }
+        File(app.cacheDir, "digital_import").deleteRecursively()
+        File(app.cacheDir, "digital_previews").deleteRecursively()
         repo = ScanRepository(app)
     }
 
@@ -214,7 +219,7 @@ class W7b3DigitalImportTest {
         // this proof is that no raster work or document starts without the choice.
         val refusal = runBlocking { repo.digitalImport.probe(app, stream(javascriptPdf())) }
         assertEquals(
-            DigitalImport.Probe.Refused(DigitalRefusal.INTERACTIVE_FORM),
+            DigitalImport.Probe.Refused(DigitalRefusal.INTERACTIVE_FORM, 1),
             refusal
         )
         assertTrue("no document published by the preflight", repo.listDocuments().isEmpty())
@@ -262,12 +267,16 @@ class W7b3DigitalImportTest {
         val stored = repo.ocrDoc(doc.id)
         assertEquals(2, stored.size)
         assertTrue(stored.values.any { it.contains("SELECTABLE page 1") })
-        // A rendered preview is a derived cache.
+        // A rendered preview is a derived cache; a one-byte budget evicts it.
         DigitalPreviews.render(app, doc, 0)
-        val preview = DigitalPreviews.file(app, doc, 0)!!
-        assertTrue("preview was written", preview.isFile)
-        DigitalPreviews.invalidate(app, doc.id)
-        assertFalse(preview.exists())
+        DigitalPreviews.render(app, doc, 1)
+        val preview0 = DigitalPreviews.file(app, doc, 0)!!
+        val preview1 = DigitalPreviews.file(app, doc, 1)!!
+        assertTrue("preview 1 was written", preview0.isFile)
+        assertTrue("preview 2 was written", preview1.isFile)
+        DigitalPreviews.prune(app, budget = 1)
+        assertFalse("eviction removed preview 1", preview0.exists())
+        assertFalse("eviction removed preview 2", preview1.exists())
         // Losing every preview changes no page, no PDF and no selectable text.
         assertEquals(bytes.size.toLong(), doc.authoritativePdf.length())
         assertEquals(2, repo.ocrDoc(doc.id).size)
@@ -382,7 +391,188 @@ class W7b3DigitalImportTest {
         assertEquals(ContentKind.DIGITAL, repo.getDocument(doc.id)!!.contentKind)
     }
 
+    @Test
+    fun DeletePurgesDigitalTextAndPreview() {
+        val doc = import(digitalPdf(1, "UNIQUE-DELETE-MARKER"))!!
+        assertEquals(0, runBlocking { indexer().indexNow(doc.id) })
+        DigitalPreviews.render(app, doc, 0)
+        val index = File(repo.digitalIndexRoot(), doc.id)
+        assertTrue("index exists before delete", index.isDirectory)
+        assertTrue("preview exists before delete", DigitalPreviews.file(app, doc, 0)!!.isFile)
+
+        repo.deleteDocument(doc.id)
+        assertNull("document is gone", repo.getDocument(doc.id))
+        assertDerivedGone(doc.id)
+        assertNoFileContains("UNIQUE-DELETE-MARKER")
+    }
+
+    @Test
+    fun TrashPurgePurgesDigitalTextAndPreview() {
+        val doc = import(digitalPdf(1, "UNIQUE-TRASH-MARKER"))!!
+        assertEquals(0, runBlocking { indexer().indexNow(doc.id) })
+        DigitalPreviews.render(app, doc, 0)
+        val key = repo.moveToTrash(doc.id)
+        assertTrue(key!!.startsWith("digital:"))
+        assertTrue("trash keeps the searchable state out of the live index",
+            !File(repo.digitalIndexRoot(), doc.id).exists())
+        repo.deleteFromTrash(key)
+        assertDerivedGone(doc.id)
+        assertNoFileContains("UNIQUE-TRASH-MARKER")
+    }
+
+    @Test
+    fun CancelInsideStagingOrAtRenameDoesNotPublish() = runBlocking {
+        for (step in listOf("digital:pdf_synced", "digital:before_rename")) {
+            val bytes = digitalPdf(2, "CANCEL-$step")
+            var cancelled = false
+            var job: Job? = null
+            OpFaults.hook = { at ->
+                if (at == step) {
+                    cancelled = true
+                    job?.cancel()
+                }
+            }
+            try {
+                val scope = CoroutineScope(Dispatchers.Default)
+                job = scope.launch {
+                    try {
+                        repo.importPdfAsScanPlanned(
+                            uri = stream(bytes),
+                            name = "Cancelled at $step",
+                            onPlan = { ScanRepository.ImportDecision.All }
+                        )
+                    } catch (_: CancellationException) {
+                    }
+                }
+                job.join()
+            } finally {
+                OpFaults.reset()
+            }
+            assertTrue("the $step seam was reached", cancelled)
+            assertTrue("no live document after cancel at $step", repo.listDocuments().isEmpty())
+            assertTrue(
+                "no digital staging after cancel at $step",
+                repo.digitalStorage.dirs(DigitalStorage.STAGING).isEmpty()
+            )
+            assertTrue(
+                "no probe copy after cancel at $step",
+                File(app.cacheDir, "digital_import").listFiles().orEmpty().isEmpty()
+            )
+        }
+    }
+
+    @Test
+    fun ImageOnlyPdfKeepsItsBytesButDoesNotClaimText() {
+        val blank = ByteArrayOutputStream().also { out ->
+            PDDocument().use { doc ->
+                doc.addPage(PDPage(PDRectangle.A4))
+                doc.save(out)
+            }
+        }.toByteArray()
+        var hasText: Boolean? = null
+        val doc = runBlocking {
+            repo.importPdfAsScanPlanned(
+                uri = stream(blank),
+                name = "Fictional image-only",
+                onPlan = { plan ->
+                    hasText = (plan.digital as? DigitalOffer.KeepText)?.hasText
+                    ScanRepository.ImportDecision.All
+                }
+            )
+        }
+        assertEquals(false, hasText)
+        assertNotNull(doc)
+        assertArrayEquals(blank, doc!!.authoritativePdf.readBytes())
+    }
+
+    @Test
+    fun ProbeCacheOrphanIsSweptAtColdStartAndLiveIndexKept() {
+        val doc = import(digitalPdf(1, "SWEEP-LIVE"))!!
+        assertEquals(0, runBlocking { indexer().indexNow(doc.id) })
+        DigitalPreviews.render(app, doc, 0)
+        val orphanProbe = File(File(app.cacheDir, "digital_import").apply { mkdirs() }, "probe-orphan.pdf")
+        orphanProbe.writeBytes(digitalPdf(1, "ORPHAN-PROBE"))
+        com.scanwhirl.app.util.PrivacySweep.run(app)
+        assertFalse("an abandoned probe copy is swept", orphanProbe.exists())
+        assertTrue("a live document's index survives", File(repo.digitalIndexRoot(), doc.id).isDirectory)
+        assertTrue(
+            "a live document's preview survives",
+            DigitalPreviews.file(app, doc, 0)!!.isFile
+        )
+        // An index with no live authority is an orphan too.
+        repo.deleteDocument(doc.id)
+        val orphanIndex = File(repo.digitalIndexRoot(), "orphan123").apply { mkdirs() }
+        File(orphanIndex, "ocr.txt").writeText("orphan")
+        com.scanwhirl.app.util.PrivacySweep.run(app)
+        assertFalse("an orphan index is swept", orphanIndex.exists())
+    }
+
+    @Test
+    fun EncryptedPdfIsClassifiedBeforeAnyConsent() = runBlocking {
+        val plain = File(app.cacheDir, "plain-${System.nanoTime()}.pdf").apply {
+            writeBytes(digitalPdf(1, "ENCRYPTED"))
+        }
+        val encrypted = File(app.cacheDir, "encrypted-${System.nanoTime()}.pdf")
+        com.scanwhirl.app.util.PdfEncryptor.encrypt(plain, encrypted, "fictional-password")
+        val probe = repo.digitalImport.probe(app, Uri.fromFile(encrypted))
+        assertEquals(DigitalImport.Probe.Refused(DigitalRefusal.ENCRYPTED), probe)
+    }
+
+    @Test
+    fun MultiShareAndZipUseTheVerifiedReceipt() {
+        val doc = import(digitalPdf(1, "MULTI"))!!
+        val receipt = repo.digitalReceipt(doc.id, doc.contentGeneration, doc.contentSha256)!!
+        val items = ShareUtils.documentItems(listOf(doc), app)
+        assertEquals(1, items.size)
+        assertEquals(receipt.file.canonicalFile, items.first().first.canonicalFile)
+
+        File(File(liveRoot(), doc.id), DigitalStorage.PDF).writeBytes(digitalPdf(1, "STALE"))
+        assertTrue("a stale digital revision is not handed out", ShareUtils.documentItems(listOf(doc), app).isEmpty())
+        val zip = File(app.cacheDir, "stale.zip")
+        try {
+            com.scanwhirl.app.util.ZipExporter.export(listOf(doc), zip, app)
+            throw AssertionError("a stale digital revision must not be zipped")
+        } catch (_: IllegalArgumentException) {
+        }
+        assertFalse(zip.exists())
+    }
+
     // ---------------------------------------------------------------- utility
+
+    private fun assertDerivedGone(id: String) {
+        assertFalse(
+            "digital preview cache is gone",
+            File(File(app.cacheDir, "digital_previews"), id).exists()
+        )
+        assertFalse(
+            "digital text index is gone",
+            File(repo.digitalIndexRoot(), id).exists()
+        )
+    }
+
+    /** No file under the app's private roots still contains [marker]. */
+    private fun assertNoFileContains(marker: String) {
+        val needle = marker.toByteArray(Charsets.UTF_8)
+        val roots = listOf(app.filesDir, app.cacheDir)
+        roots.forEach { root ->
+            root.walkTopDown().filter { it.isFile && it.length() in 1..(4L * 1024 * 1024) }
+                .forEach { file ->
+                    val bytes = try { file.readBytes() } catch (_: Exception) { return@forEach }
+                    if (bytes.indexOfSubarray(needle) >= 0) {
+                        throw AssertionError("plaintext page text survived in ${file.absolutePath}")
+                    }
+                }
+        }
+    }
+
+    private fun ByteArray.indexOfSubarray(needle: ByteArray): Int {
+        if (needle.isEmpty() || needle.size > size) return -1
+        outer@ for (i in 0..size - needle.size) {
+            for (j in needle.indices) if (this[i + j] != needle[j]) continue@outer
+            return i
+        }
+        return -1
+    }
 
     private fun moduleRoot(): File {
         val candidates = listOf(File(""), File("app"), File(".."), File("../app"))

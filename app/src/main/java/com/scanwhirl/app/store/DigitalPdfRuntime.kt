@@ -66,7 +66,7 @@ internal class DigitalImport(private val repo: ScanRepository) {
 
     sealed interface Probe {
         data class Ready(val prepared: Prepared, val offer: DigitalOffer.KeepText) : Probe
-        data class Refused(val refusal: DigitalRefusal) : Probe
+        data class Refused(val refusal: DigitalRefusal, val pageCount: Int = 0) : Probe
         data object Unavailable : Probe
     }
 
@@ -89,7 +89,7 @@ internal class DigitalImport(private val repo: ScanRepository) {
             try {
                 val inspection = engine.inspect(copy)
                 val refusal = classify(inspection)
-                if (refusal != null) Probe.Refused(refusal)
+                if (refusal != null) Probe.Refused(refusal, inspection.pageCount)
                 else {
                     val offer = DigitalOffer.KeepText(bytes, inspection.pageCount, inspection.hasText)
                     val prepared = Prepared(copy, bytes, DigitalStorage.boundedHash(copy), inspection)
