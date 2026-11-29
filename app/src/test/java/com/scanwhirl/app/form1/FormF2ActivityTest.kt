@@ -116,7 +116,7 @@ class FormF2ActivityTest {
                         R.string.form1_preset_photo, R.string.form1_preset_signature,
                         R.string.form1_preset_thumb, R.string.form1_preset_declaration,
                         R.string.form1_preset_passport, R.string.form1_preset_custom
-                    ).map { app.getString(it) }
+                    ).map { a.getString(it) }
                     chips.forEachIndexed { i, chip -> assertEquals(expected[i], chip.text.toString()) }
 
                     val root = a.findViewById<ViewGroup>(android.R.id.content).getChildAt(0) as ViewGroup
