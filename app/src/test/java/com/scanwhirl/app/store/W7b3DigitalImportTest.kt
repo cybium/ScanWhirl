@@ -45,7 +45,7 @@ import java.io.IOException
  */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [34])
+@Config(sdk = [35])
 class W7b3DigitalImportTest {
 
     private lateinit var app: Application
