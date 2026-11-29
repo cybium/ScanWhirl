@@ -619,7 +619,7 @@ class Phase5ScreensTest {
                     "V3 order: export and tools first, file management next, destructive last",
                     listOf(
                         "export", "compress", "sign",
-                        "rename", "duplicate", "lock", "vault", "trash"
+                        "rename", "move", "duplicate", "lock", "vault", "trash"
                     ),
                     order
                 )
