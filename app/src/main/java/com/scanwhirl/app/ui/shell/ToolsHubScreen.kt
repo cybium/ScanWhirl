@@ -348,7 +348,7 @@ class ToolsHubScreen(
         row.addView(iconBox, LayoutParams(SwStyle.dp(context, 44f), SwStyle.dp(context, 44f)))
 
         val showPro = tool.pro && !com.scanwhirl.app.util.ProGate.isPro(context)
-        val label = SwStyle.text(context, 15f, SwStyle.color(context, R.color.text_hologram_hi)).apply {
+        val label = SwStyle.text(context, 15f, SwStyle.color(context, R.color.tok_text)).apply {
             id = R.id.swToolLabel
             typeface = SwType.semibold(context)
             text = context.getString(job.title)
