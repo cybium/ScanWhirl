@@ -373,6 +373,9 @@ object ToolRegistry {
                     // Contract for J1: Form photo reads this preset ("passport") and preselects
                     // the passport size. The key is literal so this lane owns no J1 file.
                     intent.putExtra("EXTRA_PRESET", "passport")
+                    if (context !is android.app.Activity) {
+                        intent.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                    }
                     context.startActivity(intent)
                 } else {
                     host.open(tool)
