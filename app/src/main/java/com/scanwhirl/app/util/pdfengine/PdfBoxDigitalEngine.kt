@@ -301,6 +301,7 @@ class PdfBoxDigitalEngine(
         val handle: PdfHandle,
         val doc: PDDocument,
         val decrypted: Boolean,
+        val sourceEncrypted: Boolean,
         val pageCount: Int,
         val digest: String
     )
@@ -335,7 +336,14 @@ class PdfBoxDigitalEngine(
             val validated = gate.validateDocument(handle.file, started)
             gate.requirePageCount(validated.pageCount)
             val digest = fileDigest(handle.file)
-            return Opened(handle, validated.doc, decrypted, validated.pageCount, digest)
+            return Opened(
+                handle,
+                validated.doc,
+                decrypted,
+                handle.sourceEncrypted,
+                validated.pageCount,
+                digest
+            )
         } catch (t: Throwable) {
             if (decrypted) handle.file.delete()
             throw t
@@ -526,7 +534,7 @@ class PdfBoxDigitalEngine(
                 hasJavaScript = hasJavaScript,
                 hasSignature = hasSignature,
                 hasOpenAction = cos.containsKey(COS_OPEN_ACTION),
-                sourceWasEncrypted = opened.decrypted
+                sourceWasEncrypted = opened.sourceEncrypted
             )
         } finally {
             opened.doc.close()
