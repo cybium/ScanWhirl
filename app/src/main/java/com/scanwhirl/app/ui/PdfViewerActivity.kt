@@ -25,6 +25,7 @@ import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.scanwhirl.app.R
 import com.scanwhirl.app.ScanWhirlApp
+import com.scanwhirl.app.store.ExportAuthorization
 import com.scanwhirl.app.store.vault.VaultSession
 import com.scanwhirl.app.databinding.ActivityPdfViewerBinding
 import com.scanwhirl.app.databinding.ItemPdfPageBinding
@@ -662,6 +663,12 @@ class PdfViewerActivity : BaseActivity() {
             // Defensive: a stale listener or a test seam must never offer a vault_open URI.
             Toast.makeText(this, R.string.nothing_to_share, Toast.LENGTH_SHORT).show()
             return
+        }
+        dockDoc?.let {
+            if (!ExportAuthorization.guard(this, it, ExportAuthorization.Route.SHARE)) return
+        }
+        if (dockDoc == null) dockFile?.let {
+            if (!ExportAuthorization.guardFile(this, it, ExportAuthorization.Route.SHARE)) return
         }
         try {
             val doc = dockDoc

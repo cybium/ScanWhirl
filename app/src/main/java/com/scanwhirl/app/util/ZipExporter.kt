@@ -1,6 +1,8 @@
 package com.scanwhirl.app.util
 
 import com.scanwhirl.app.model.ScanDocument
+import com.scanwhirl.app.store.ExportAuthorization
+import com.scanwhirl.app.store.ExportAuthorization.Route
 import com.scanwhirl.app.store.SafePublish
 import java.io.File
 import java.util.zip.ZipEntry
@@ -8,7 +10,7 @@ import java.util.zip.ZipFile
 import java.util.zip.ZipOutputStream
 
 /**
- * Packs several saved scans or result files into one ZIP.
+ * Packs several saved scans or result files into one ZIP (Pro batch export).
  *
  * The archive is a group output: every requested entry must be present, or the export fails and
  * publishes nothing. The old writer opened the final name directly and silently skipped a missing
@@ -16,6 +18,8 @@ import java.util.zip.ZipOutputStream
  *
  * The bytes are staged in a private sibling temp, every entry is counted and re-opened from the
  * staged ZIP, then fsynced and renamed. [isCancelled] is asked immediately before that rename.
+ * Every entry is also authorized by [ExportAuthorization] before the archive exists and its bytes
+ * are re-checked against that proof while it is written.
  */
 object ZipExporter {
 
@@ -25,7 +29,10 @@ object ZipExporter {
         isCancelled: () -> Boolean = { Thread.currentThread().isInterrupted }
     ) {
         require(docs.isNotEmpty()) { "No scans to export" }
-        exportFiles(ShareUtils.documentItems(docs), outFile, isCancelled)
+        val missing = docs.count { !it.pdfFile.isFile || it.pdfFile.length() <= 0L }
+        if (missing == docs.size) throw IllegalArgumentException("ZIP export produced no entries")
+        if (missing > 0) throw SafePublish.Failure.Verify(incomplete(missing))
+        exportItems(ExportAuthorization.documentItems(docs, Route.ZIP_EXPORT), outFile, isCancelled)
     }
 
     /**
@@ -41,29 +48,49 @@ object ZipExporter {
     ) {
         if (entries.isEmpty()) throw IllegalArgumentException("ZIP export produced no entries")
         val missing = entries.count { !it.first.isFile || it.first.length() <= 0L }
-        // NEW-1 / B4: a closed empty ZipOutputStream still writes a 22-byte END record, so a
-        // length check cannot detect "nothing exported". Keep the old zero-entry message.
         if (missing == entries.size) throw IllegalArgumentException("ZIP export produced no entries")
-        if (missing > 0) {
-            throw SafePublish.Failure.Verify(
-                "ZIP export is incomplete: $missing requested " +
-                    (if (missing == 1) "item is" else "items are") + " missing"
-            )
+        if (missing > 0) throw SafePublish.Failure.Verify(incomplete(missing))
+        val items = entries.map { (file, name) ->
+            when (val decision = ExportAuthorization.authorizeFile(file, Route.ZIP_EXPORT)) {
+                is ExportAuthorization.Decision.Allowed -> {
+                    val proof = decision.proof as ExportAuthorization.Proof.Bytes
+                    ExportAuthorization.Item(proof.file, name, proof.sha256, proof.size)
+                }
+                is ExportAuthorization.Decision.Refused ->
+                    throw ExportAuthorization.RefusedException(decision, decision.reason.name)
+            }
         }
+        exportItems(items, outFile, isCancelled)
+    }
+
+    /** Entries the gate already authorized (documents, selected pages, verified scratch). */
+    fun exportItems(
+        items: List<ExportAuthorization.Item>,
+        outFile: File,
+        isCancelled: () -> Boolean = { Thread.currentThread().isInterrupted }
+    ) {
+        if (items.isEmpty()) throw IllegalArgumentException("ZIP export produced no entries")
+        val missing = items.count { !it.file.isFile || it.file.length() <= 0L }
+        if (missing == items.size) throw IllegalArgumentException("ZIP export produced no entries")
+        if (missing > 0) throw SafePublish.Failure.Verify(incomplete(missing))
         SafePublish.publishFileBlocking(
             destination = outFile,
             minBytes = 22L,
             replace = true,
             isCancelled = isCancelled,
-            verify = { staged -> verifyArchive(staged, entries.size) }
+            verify = { staged -> verifyArchive(staged, items.size) }
         ) { staged ->
             val names = ExportNames.Allocator()
             ZipOutputStream(staged.outputStream()).use { zip ->
-                for ((file, displayName) in entries) {
-                    val name = names.file(ExportNames.sanitizeFileName(displayName))
+                for (item in items) {
+                    val name = names.file(ExportNames.sanitizeFileName(item.displayName))
                     zip.putNextEntry(ZipEntry(name))
-                    file.inputStream().use { it.copyTo(zip) }
+                    item.file.inputStream().use { it.copyTo(zip) }
                     zip.closeEntry()
+                    check(item.file.length() == item.size) { "ZIP entry changed while exporting" }
+                    check(Sha256.of(item.file).equals(item.sha256, ignoreCase = true)) {
+                        "ZIP entry does not match its authorization"
+                    }
                 }
             }
         }
@@ -85,4 +112,8 @@ object ZipExporter {
             }
         }
     }
+
+    private fun incomplete(missing: Int): String =
+        "ZIP export is incomplete: $missing requested " +
+            (if (missing == 1) "item is" else "items are") + " missing"
 }

@@ -18,6 +18,7 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import android.widget.Toast
 import androidx.activity.result.ActivityResultLauncher
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.StringRes
@@ -39,7 +40,9 @@ import com.scanwhirl.app.ui.tools.DevicePdfGate
 import com.scanwhirl.app.util.CategoryLabels
 import com.scanwhirl.app.util.ScanFilter
 import com.scanwhirl.app.util.StatusLine
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -95,6 +98,12 @@ class DocumentPicker private constructor(
     private var picked = false
     private var hasScanAction = false
     private var hasImportAction = false
+
+    /** The live import job; the progress Cancel and the test seam cancel this real Job. */
+    @Volatile private var importJob: Job? = null
+
+    /** True only when the person (or the test seam) pressed the progress Cancel. */
+    private val importCancelRequested = java.util.concurrent.atomic.AtomicBoolean(false)
 
     /**
      * OWNER_QA item 1: the shared "From this phone" route. SAF launchers must be
@@ -609,11 +618,26 @@ class DocumentPicker private constructor(
         }
     }
 
-    private fun runDeviceImport(uri: Uri, name: String) {
-        val repo = ScanRepository(activity)
+    /**
+     * Runs the picked device PDF through the shared planned import.
+     *
+     * [repo] is injectable for tests; production always uses the activity's repository.
+     * The progress sheet's Cancel cancels this coroutine's REAL job: the repository checks
+     * that job immediately before the copy, the staged write, the seal and the final rename,
+     * so a cancelled import leaves no document and no staging. Once the rename has won, the
+     * repository reports the committed document through [ScanRepository.importPdfAsScanPlanned]'s
+     * `onCommitted`; that is the only fact this screen trusts. It says "Import cancelled. Nothing
+     * was added." only when the store did NOT commit.
+     */
+    internal fun runDeviceImport(
+        uri: Uri,
+        name: String,
+        repo: ScanRepository = ScanRepository(activity)
+    ) {
         var progress: SwSheet? = null
-        var cancelled = false
-        activity.lifecycleScope.launch {
+        val committed = java.util.concurrent.atomic.AtomicReference<ScanDocument?>(null)
+        importCancelRequested.set(false)
+        importJob = activity.lifecycleScope.launch {
             try {
                 val doc = repo.importPdfAsScanPlanned(
                     uri = uri,
@@ -622,8 +646,13 @@ class DocumentPicker private constructor(
                         val decision = DevicePdfGate.decide(activity, plan)
                         if (decision != ScanRepository.ImportDecision.Cancel) {
                             progress = withContext(Dispatchers.Main) {
-                                DevicePdfGate.progress(activity) { cancelled = true }
-                                    .also { it.show() }
+                                DevicePdfGate.progress(activity) {
+                                    // Cancel the real job, not a UI flag: the repository
+                                    // observes it at every irreversible boundary, and the
+                                    // committed fact comes back through onCommitted.
+                                    importCancelRequested.set(true)
+                                    importJob?.cancel()
+                                }.also { it.show() }
                             }
                         }
                         decision
@@ -632,18 +661,56 @@ class DocumentPicker private constructor(
                         activity.runOnUiThread {
                             progress?.setMessage(DevicePdfGate.progressText(activity, done, total))
                         }
-                    }
+                    },
+                    onCommitted = { committed.set(it) }
                 )
                 progress?.dismiss()
-                if (doc == null || cancelled || picked) return@launch
+                val finished = doc ?: committed.get()
+                if (finished != null && importCancelRequested.get()) {
+                    // The rename beat the Cancel: the file IS in the Library.
+                    showCancelCameTooLate(finished)
+                    return@launch
+                }
+                if (finished == null || picked) return@launch
                 picked = true
                 dismissActions.dismiss()
-                onPick(doc)
-            } catch (e: kotlinx.coroutines.CancellationException) {
+                onPick(finished)
+            } catch (e: CancellationException) {
                 progress?.dismiss()
-                throw e
+                val finished = committed.get()
+                if (finished != null) {
+                    // The store committed before the cancel arrived; never claim "nothing added".
+                    showCancelCameTooLate(finished)
+                    return@launch
+                }
+                if (importCancelRequested.get() && !activity.isFinishing) {
+                    Toast.makeText(
+                        activity,
+                        R.string.ck_picker_import_cancelled,
+                        Toast.LENGTH_SHORT
+                    ).show()
+                }
+                return@launch
             } catch (e: Exception) {
                 progress?.dismiss()
+                val finished = committed.get()
+                if (finished != null) {
+                    showCancelCameTooLate(finished)
+                    return@launch
+                }
+                if (importCancelRequested.get() || importJob?.isCancelled == true) {
+                    // A cancel can surface as a wrapped write error because it arrived
+                    // while the blocking publish was interrupted. It is still a cancel,
+                    // and the store did not commit.
+                    if (!activity.isFinishing) {
+                        Toast.makeText(
+                            activity,
+                            R.string.ck_picker_import_cancelled,
+                            Toast.LENGTH_SHORT
+                        ).show()
+                    }
+                    return@launch
+                }
                 SwDialog.card(activity)
                     .setTitle(R.string.ck_picker_import_failed_title)
                     .setMessage(R.string.ck_picker_import_failed_msg)
@@ -651,6 +718,38 @@ class DocumentPicker private constructor(
                     .showSw(isSheet = false)
             }
         }
+    }
+
+    /**
+     * The store committed before the person's Cancel reached it. Say so and offer the real
+     * document; "Nothing was added" is reserved for the not-committed outcome only.
+     */
+    private fun showCancelCameTooLate(doc: ScanDocument) {
+        if (activity.isFinishing) return
+        val sheet = SwSheet.builder(activity)
+            .setTitle(R.string.ck_picker_import_late_title)
+            .setMessage(R.string.ck_picker_import_late_msg)
+            .setSecondary(R.string.close)
+            .build()
+        sheet.setPrimary(R.string.ck_picker_import_late_open) {
+            if (picked) return@setPrimary
+            picked = true
+            dismissActions.dismiss()
+            onPick(doc)
+        }
+        sheet.show()
+    }
+
+    /**
+     * Test seam: exactly the progress sheet's Cancel path (real job, same flag).
+     * Returns false when no import is running.
+     */
+    internal fun cancelImportForTest(): Boolean {
+        val running = importJob ?: return false
+        if (!running.isActive) return false
+        importCancelRequested.set(true)
+        running.cancel()
+        return true
     }
 
     /** A named row outside the document list, e.g. "From a PDF file". */

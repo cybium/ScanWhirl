@@ -12,6 +12,8 @@ import android.os.Build
 import android.os.Environment
 import android.os.ParcelFileDescriptor
 import android.provider.MediaStore
+import com.scanwhirl.app.model.ScanDocument
+import com.scanwhirl.app.store.ExportAuthorization
 import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
@@ -207,8 +209,25 @@ object DownloadSaver {
      * Streams [source] (only ever opened for reading) into Documents/ScanWhirl
      * using the transaction above, in bounded memory.
      */
-    fun savePdfFile(context: Context, source: File, displayName: String): SavedFile =
-        export(context, { FileInputStream(source) }, displayName, documents("application/pdf"))
+    fun savePdfFile(
+        context: Context,
+        source: File,
+        displayName: String,
+        doc: ScanDocument? = null
+    ): SavedFile {
+        val authorized = if (doc == null) source else {
+            when (val decision = ExportAuthorization.authorize(
+                doc, doc.revision, ExportAuthorization.Route.SAVE_COPY
+            )) {
+                is ExportAuthorization.Decision.Allowed ->
+                    (decision.proof as? ExportAuthorization.Proof.Pdf)?.file
+                        ?: throw IOException(context.getString(com.scanwhirl.app.R.string.sharegate_refused_unverifiable))
+                is ExportAuthorization.Decision.Refused ->
+                    throw IOException(context.getString(decision.reason.messageRes))
+            }
+        }
+        return export(context, { FileInputStream(authorized) }, displayName, documents("application/pdf"))
+    }
 
     /** Same as the [File] overload, for PDFs that already live in memory. */
     fun savePdfFile(context: Context, bytes: ByteArray, displayName: String): SavedFile =
