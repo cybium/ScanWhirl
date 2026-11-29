@@ -655,8 +655,8 @@ abstract class W7ToolsStateBase : W7CreateBase() {
             layoutRoot(activity)
 
             assertEquals(
-                "the student jobs and the grouped jobs render after a retry",
-                ToolRegistry.jobs().size + 1,
+                "the grouped jobs render after a retry",
+                ToolRegistry.jobs().size,
                 body.childCount
             )
             assertNull(

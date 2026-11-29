@@ -5,7 +5,7 @@ import android.view.Gravity
 import android.view.View
 import androidx.test.core.app.ApplicationProvider
 import com.scanwhirl.app.ui.kit.ToolRegistry
-import org.junit.Assert.assertTrue
+import org.junit.Assert.assertEquals
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -13,9 +13,9 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 /**
- * VQA V081: the Home quick strip scrolls, so its last tile is only partly visible. A tile
- * must keep its icon and its name inside the LEFT part of its own box, otherwise the visible
- * sliver shows a cut glyph and no readable label.
+ * F5 (1.3.0 look): a Home quick tile centres its 48dp glyph plate and its name in the tile's
+ * own column. W5c 63c5074f had pinned both to the left edge, which made the row look slid off
+ * the screen and put the first plate at ~4dp instead of the released 20dp.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], qualifiers = "w360dp-h800dp-xhdpi")
@@ -29,7 +29,7 @@ class ToolTileQuickEdgeTest {
     }
 
     @Test
-    fun `a partly visible quick tile keeps its whole icon and label in the visible edge`() {
+    fun `a quick tile centres its glyph plate and label`() {
         val tile = ToolTile(app).apply {
             asQuick()
             bind(ToolRegistry.byId("read_text")!!)
@@ -42,22 +42,17 @@ class ToolTileQuickEdgeTest {
         )
         tile.layout(0, 0, tile.measuredWidth, tile.measuredHeight)
 
-        assertTrue(
-            "the icon hugs the tile's leading edge (${tile.iconBox.left / density}dp)",
-            tile.iconBox.left <= dp(5f)
+        val expectedLeft = dp(20f)
+        assertEquals(
+            "the 48dp icon plate is centred in the 88dp column",
+            expectedLeft,
+            tile.iconBox.left
         )
-        // Only ~72dp of this tile is on screen in the VQA capture; the icon must fit there.
-        assertTrue(
-            "the whole icon fits the visible sliver (${tile.iconBox.right / density}dp)",
-            tile.iconBox.right <= dp(72f)
-        )
-        // TextView may resolve START to an absolute edge; what matters is that it is not
-        // centred (a centred label in a clipped tile disappears with the trailing half).
-        org.junit.Assert.assertNotEquals(
-            "the label starts at the leading edge, not the clipped trailing edge",
+        assertEquals(
+            "the label is centred on the same column",
             Gravity.CENTER_HORIZONTAL,
             tile.labelView.gravity and Gravity.HORIZONTAL_GRAVITY_MASK
         )
-        assertTrue("the label is still whole", tile.labelView.text.isNotBlank())
+        org.junit.Assert.assertTrue("the label is still whole", tile.labelView.text.isNotBlank())
     }
 }
