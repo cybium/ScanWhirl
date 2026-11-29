@@ -48,6 +48,7 @@ internal interface PdfEngineTransport : Closeable {
     fun overlay(handle: TransportHandle, payload: File)
     fun redact(source: TransportHandle, pageIndex: Int, boxes: List<PdfRect>, destination: File): TransportHandle
     fun saveFull(handle: TransportHandle, destination: File): TransportHandle
+    fun split(handle: TransportHandle, ranges: List<IntRange>, destinationDir: File): List<TransportHandle>
     fun extractText(handle: TransportHandle, pages: IntArray?, destination: File)
     fun inspectPages(handle: TransportHandle): List<PdfPageInfo>
     fun renderPage(handle: TransportHandle, pageIndex: Int, maxWidthPx: Int, maxHeightPx: Int, destination: File)
@@ -122,6 +123,12 @@ internal class InProcessTransport(private val engine: PdfBoxDigitalEngine) : Pdf
 
     override fun saveFull(handle: TransportHandle, destination: File): TransportHandle =
         register(engine.saveFull(resolve(handle), destination))
+
+    override fun split(
+        handle: TransportHandle,
+        ranges: List<IntRange>,
+        destinationDir: File
+    ): List<TransportHandle> = engine.split(resolve(handle), ranges, destinationDir).map(::register)
 
     override fun extractText(handle: TransportHandle, pages: IntArray?, destination: File) {
         PdfTextFile.write(destination, engine.extractText(resolve(handle), pages), engine.caps)

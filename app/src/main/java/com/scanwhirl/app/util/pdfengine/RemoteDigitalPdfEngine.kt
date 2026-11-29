@@ -447,7 +447,46 @@ class RemoteDigitalPdfEngine internal constructor(
         ranges: List<IntRange>,
         destinationDir: File
     ): List<DigitalPdfHandle> = execute {
-        throw PdfEngineError.UnsupportedFeature("split group publishing, which W7b-4 owns")
+        checkHandle(source)
+        if (ranges.isEmpty()) throw PdfEngineError.MalformedDocument("no split ranges were given")
+        if (ranges.size > MAX_SPLIT_PARTS) throw PdfEngineError.LimitExceeded("split parts")
+        gate.requirePageCount(ranges.sumOf { it.count() })
+        if (destinationDir.exists() && destinationDir.listFiles()?.isNotEmpty() == true) {
+            throw PdfEngineError.UnsupportedFeature("a split into a non-empty folder")
+        }
+        if (!destinationDir.exists() && !destinationDir.mkdirs()) {
+            throw PdfEngineError.Io(IOException("Could not prepare the split folder"))
+        }
+        preflight(destinationDir, source.file.length(), ranges.size, max(source.file.length(), MIN_CANDIDATE))
+        val receipts = try {
+            transport.split(toTransport(source), ranges, destinationDir)
+        } catch (t: Throwable) {
+            destinationDir.deleteRecursively()
+            throw t
+        }
+        if (receipts.size != ranges.size) {
+            receipts.forEach { transport.release(it) }
+            destinationDir.deleteRecursively()
+            throw PdfEngineError.VerificationFailed("the engine returned an incomplete split")
+        }
+        val handles = ArrayList<DigitalPdfHandle>(receipts.size)
+        try {
+            receipts.forEachIndexed { index, receipt ->
+                val part = File(destinationDir, "part-$index.pdf")
+                verifyReceipt(receipt, ranges[index].count(), part)
+                handles += DigitalPdfHandle(
+                    part, receipt.pageCount, writable = false, owned = false,
+                    digest = receipt.digest, remoteToken = receipt.token,
+                    release = { transport.release(receipt) }
+                )
+            }
+            handles
+        } catch (t: Throwable) {
+            handles.forEach { runCatching { it.close() } }
+            receipts.forEach { transport.release(it) }
+            destinationDir.deleteRecursively()
+            throw t
+        }
     }
 
     override fun extractText(handle: DigitalPdfHandle, pages: IntArray?): List<PdfTextPage> = execute {
@@ -566,6 +605,7 @@ class RemoteDigitalPdfEngine internal constructor(
 
     companion object {
         private const val MIN_CANDIDATE = 1L * 1024 * 1024
+        private const val MAX_SPLIT_PARTS = 100
         private val REMOTE_LIVE = mutableSetOf<String>()
 
         /** Production factory: a main-process facade bound to the `:pdfengine` service. */

@@ -133,8 +133,10 @@ interface DigitalPdfEngine : Closeable {
     fun saveFull(handle: DigitalPdfHandle, destination: File): DigitalPdfHandle
 
     /**
-     * Unavailable in W7b-1: the adapter refuses with `UnsupportedFeature` before any
-     * staging. W7b-4 owns the crash-durable all-or-nothing group transaction.
+     * Fresh page graph for each range, published into [destinationDir] as `part-0.pdf` ...;
+     * all parts are verified before the first one becomes visible, and a failure or cancel
+     * removes every part this call wrote. W7b-4's repository group transaction seals the
+     * documents that contain these PDFs.
      */
     fun split(source: DigitalPdfHandle, ranges: List<IntRange>, destinationDir: File): List<DigitalPdfHandle>
 

@@ -831,19 +831,40 @@ class DigitalPdfAdapterTest {
     }
 
     @Test
-    fun SplitIsRefusedUntilW7b4() {
-        val source = digitalPdf("split-source.pdf", 2, "W7B1-SPLIT")
+    fun SplitCopiesEveryPartAndLeavesNoHalfOnCancel() {
+        val source = digitalPdf("split-source.pdf", 3, "W7B4-SPLIT")
         val directory = File(root, "split-out").apply { mkdirs() }
         val handle = requireEngine().open(source)
         try {
-            val failure = expectTyped("a split request") {
-                requireEngine().split(handle, listOf(0..0, 1..1), directory)
-            }
-            assertTrue("split is an explicit capability refusal: $failure", failure is PdfEngineError.UnsupportedFeature)
-            assertEquals("no split part is staged", 0, directory.listFiles()?.size ?: 0)
-            assertEquals("no adapter staging", 0, requireEngine().stagedPaths().size)
+            val parts = requireEngine().split(handle, listOf(0..1, 2..2), directory)
+            assertEquals("one output per range", 2, parts.size)
+            assertEquals(2, parts[0].pageCount)
+            assertEquals(1, parts[1].pageCount)
+            val first = oracleText(parts[0].file)
+            assertTrue("the first part keeps page 1", first.contains("W7B4-SPLIT page 1"))
+            assertTrue("the first part keeps page 2", first.contains("W7B4-SPLIT page 2"))
+            assertFalse("the first part has no omitted page", first.contains("page 3"))
+            assertTrue("the second part keeps page 3", oracleText(parts[1].file).contains("W7B4-SPLIT page 3"))
+            parts.forEach { it.close() }
         } finally {
             handle.close()
+        }
+        assertEquals("no adapter staging after a split", 0, requireEngine().stagedPaths().size)
+
+        // A cancel on any part removes every part already written by this call.
+        val cancelledDir = File(root, "split-cancelled").apply { mkdirs() }
+        val second = requireEngine().open(digitalPdf("split-cancel.pdf", 3, "W7B4-CANCEL-SPLIT"))
+        try {
+            requireEngine().beforeDelegateOperation = { requireEngine().cancel() }
+            val failure = expectTyped("a cancelled split") {
+                requireEngine().split(second, listOf(0..0, 1..1), cancelledDir)
+            }
+            assertTrue("cancel is the typed refusal", failure is PdfEngineError.Cancelled)
+            assertEquals("no half split is left", 0, cancelledDir.listFiles()?.size ?: 0)
+        } finally {
+            requireEngine().beforeDelegateOperation = null
+            requireEngine().resetCancellation()
+            second.close()
         }
     }
 

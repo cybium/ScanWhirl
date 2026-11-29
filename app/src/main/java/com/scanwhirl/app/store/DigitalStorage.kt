@@ -34,6 +34,8 @@ internal class DigitalStorage(private val context: Context) {
         const val PDF = com.scanwhirl.app.util.PdfProtection.PDF_FILE
         const val META = "meta.txt"
         const val PAGES = "pages.v1"
+        /** W7b-4: the lock record is a presence-only selection guard until W7b-7 owns protection. */
+        const val LOCK_MARKER = com.scanwhirl.app.util.PdfProtection.LOCK_FILE
         const val PURGE_INTENT = ".purge-intent"
         const val MAX_PDF_BYTES = 64L * 1024 * 1024
         const val MAX_META_BYTES = 64L * 1024
@@ -189,7 +191,7 @@ internal class DigitalStorage(private val context: Context) {
             // No locked/Vault or other authoritative members until W7b-7. Markers
             // belong to storage moves, never to a PDF object or legacy raster builder.
             require(names.all { owned(it) && it.isFile && it.name in
-                (members + listOf(".ready", ".intent", "meta.txt.tmp", ".ready.tmp", "trashed.txt", "trashed.txt.tmp", ".import-discard", ".import-discard.tmp", PURGE_INTENT, "$PURGE_INTENT.tmp")) })
+                (members + listOf(".ready", ".intent", "meta.txt.tmp", ".ready.tmp", "trashed.txt", "trashed.txt.tmp", ".import-discard", ".import-discard.tmp", PURGE_INTENT, "$PURGE_INTENT.tmp", LOCK_MARKER, ".replace")) })
             val meta = File(dir, META)
             val lines = boundedLines(meta, MAX_META_BYTES)
             require(lines.size >= 10 && lines[0].isNotBlank())
@@ -229,12 +231,15 @@ internal class DigitalStorage(private val context: Context) {
             }
             require(pages.size == m["pdf_pages"]?.toInt())
             val organised = LibraryMeta.read(lines)
-            val revision = maxOf(meta.lastModified(), pdf.lastModified(), manifest.lastModified())
+            val lock = File(dir, LOCK_MARKER).takeIf { it.isFile }
+            val revision = maxOf(meta.lastModified(), pdf.lastModified(), manifest.lastModified(),
+                lock?.lastModified() ?: 0L)
             ScanDocument(dir.name, lines[0], created, pages.size, pdf, emptyList(),
                 category = lines[2], folder = organised.folder, tags = organised.tags,
                 revision = revision, cachedSize = bytes, cachedModified = revision,
                 contentKind = ContentKind.DIGITAL, pageRefs = pages, contentGeneration = generation,
-                contentSha256 = hash, storageBytes = bytes + meta.length() + manifest.length())
+                contentSha256 = hash, storageBytes = bytes + meta.length() + manifest.length(),
+                isLocked = lock != null)
         } catch (_: Exception) { null }
     }
 
@@ -292,7 +297,7 @@ internal class DigitalStorage(private val context: Context) {
         if (lines.size != 4 || lines[0] != "scanwhirl-digital-purge-v1" ||
             lines[1] != hidden.name || !token(lines[2]) || !shaPattern.matches(lines[3])) return null
         val allowed = members + listOf(".ready", ".intent", "meta.txt.tmp", ".ready.tmp",
-            "trashed.txt", "trashed.txt.tmp", ".import-discard", ".import-discard.tmp", PURGE_INTENT, "$PURGE_INTENT.tmp")
+            "trashed.txt", "trashed.txt.tmp", ".import-discard", ".import-discard.tmp", PURGE_INTENT, "$PURGE_INTENT.tmp", LOCK_MARKER)
         if (!files.all { owned(it) && it.isFile && it.name in allowed }) return null
         return try { PurgeProof(lines, files.associate { it.name to stamp(it) }) } catch (_: Exception) { null }
     }
@@ -355,8 +360,10 @@ internal class DigitalStorage(private val context: Context) {
 
     /** Bounded copy of immutable input, verify staged bytes, not the caller's path. */
     fun writeVerified(dir: File, source: File, name: String, generation: String,
-                      copyPdf: (File, File) -> Unit, verify: (File) -> List<PageRef>): ScanDocument {
+                      copyPdf: (File, File) -> Unit, verify: (File) -> List<PageRef>,
+                      extras: List<String> = emptyList()): ScanDocument {
         require(token(generation) && name.isNotBlank() && name.length <= 512 && '\n' !in name && '\r' !in name)
+        require(extras.all { it.isNotBlank() && '\n' !in it && '\r' !in it && '=' in it && it.length <= 512 })
         require(source.isFile && source.length() in 1..MAX_PDF_BYTES)
         val pdf = File(dir, PDF)
         copyPdf(source, dir)
@@ -379,6 +386,7 @@ internal class DigitalStorage(private val context: Context) {
             appendLine("pdf_generation=$generation")
             appendLine("min_reader=1")
             appendLine("page_manifest_sha256=${Sha256.of(manifest)}")
+            extras.forEach { appendLine(it) }
         }
         Durable.writeFile(File(dir, META), meta.toByteArray(Charsets.UTF_8))
         OpFaults.at("digital:meta_synced")

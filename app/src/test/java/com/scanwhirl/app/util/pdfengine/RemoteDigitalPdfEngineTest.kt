@@ -199,27 +199,30 @@ class RemoteDigitalPdfEngineTest {
     }
 
     @Test
-    fun SplitIsRefusedBeforeTheTransport() {
+    fun SplitRunsThroughTheTransportAndReturnsEveryPart() {
         var called = false
         val delegate = InProcessTransport(core())
         val counting = object : PdfEngineTransport by delegate {
-            override fun copyPages(
+            override fun split(
                 handle: TransportHandle,
-                indices: IntArray,
-                destination: File
-            ): TransportHandle {
+                ranges: List<IntRange>,
+                destinationDir: File
+            ): List<TransportHandle> {
                 called = true
-                return delegate.copyPages(handle, indices, destination)
+                return delegate.split(handle, ranges, destinationDir)
             }
         }
         val engine = remoteWith(counting)
         val pdf = source("remote-split.pdf", 2)
         engine.open(pdf).use { handle ->
-            val failure = expectTyped("a split request") {
-                engine.split(handle, listOf(0..0, 1..1), File(root, "split"))
-            }
-            assertTrue(failure is PdfEngineError.UnsupportedFeature)
-            assertFalse("split must not reach the transport", called)
+            val parts = engine.split(handle, listOf(0..0, 1..1), File(root, "split"))
+            assertTrue("split must use the transport's split operation", called)
+            assertEquals(2, parts.size)
+            assertEquals(1, parts[0].pageCount)
+            assertEquals(1, parts[1].pageCount)
+            assertTrue("the first part keeps its page", engine.extractText(parts[0], null).single().text.contains("page 1"))
+            assertTrue("the second part keeps its page", engine.extractText(parts[1], null).single().text.contains("page 2"))
+            parts.forEach { it.close() }
         }
     }
 

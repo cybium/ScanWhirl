@@ -181,6 +181,7 @@ class PdfEngineService : Service() {
                     }
                     PdfEngineProtocol.OP_REDACT -> replyHandle(replyTo, data, redact(data))
                     PdfEngineProtocol.OP_SAVE_FULL -> replyHandle(replyTo, data, saveFull(data))
+                    PdfEngineProtocol.OP_SPLIT -> replySplit(replyTo, data)
                     PdfEngineProtocol.OP_EXTRACT_TEXT -> replyText(replyTo, data)
                     PdfEngineProtocol.OP_INSPECT_PAGES -> replyPages(replyTo, data)
                     PdfEngineProtocol.OP_RENDER -> replyRender(replyTo, data)
@@ -246,6 +247,43 @@ class PdfEngineService : Service() {
 
     private fun saveFull(data: Bundle): DigitalPdfHandle =
         engine.saveFull(resolve(data), File(requirePath(data.getString(PdfEngineProtocol.K_DEST))))
+
+    private fun replySplit(replyTo: Messenger?, data: Bundle) {
+        val flat = data.getIntArray(PdfEngineProtocol.K_RANGES) ?: IntArray(0)
+        if (flat.isEmpty() || flat.size % 2 != 0) {
+            throw PdfEngineError.MalformedDocument("no split ranges")
+        }
+        val ranges = (0 until flat.size / 2).map { index -> flat[index * 2]..flat[index * 2 + 1] }
+        val parts = engine.split(
+            resolve(data),
+            ranges,
+            File(requirePath(data.getString(PdfEngineProtocol.K_DEST)))
+        )
+        if (handles.size + parts.size > MAX_HANDLES) {
+            parts.forEach { runCatching { it.close() } }
+            throw PdfEngineError.LimitExceeded("engine handles")
+        }
+        val tokens = ArrayList<String>(parts.size)
+        val files = ArrayList<String>(parts.size)
+        val counts = IntArray(parts.size)
+        val digests = ArrayList<String>(parts.size)
+        parts.forEachIndexed { index, handle ->
+            val token = UUID.randomUUID().toString()
+            handles[token] = handle
+            tokens += token
+            files += handle.file.absolutePath
+            counts[index] = handle.pageCount
+            digests += handle.digest
+        }
+        val reply = Bundle().apply {
+            putBoolean(PdfEngineProtocol.K_OK, true)
+            putStringArray(PdfEngineProtocol.K_TOKENS, tokens.toTypedArray())
+            putStringArray(PdfEngineProtocol.K_FILES, files.toTypedArray())
+            putIntArray(PdfEngineProtocol.K_PAGE_COUNTS, counts)
+            putStringArray(PdfEngineProtocol.K_DIGESTS, digests.toTypedArray())
+        }
+        send(replyTo, data, reply)
+    }
 
     private fun replyInspection(replyTo: Messenger?, data: Bundle, password: ByteArray?) {
         val inspection = engine.inspectBytes(

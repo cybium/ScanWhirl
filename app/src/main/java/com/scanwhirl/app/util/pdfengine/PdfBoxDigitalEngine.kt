@@ -966,9 +966,63 @@ class PdfBoxDigitalEngine(
         destinationDir: File
     ): List<DigitalPdfHandle> = execute {
         checkHandle(source)
-        throw PdfEngineError.UnsupportedFeature(
-            "split group publishing, which W7b-4 owns; no part is staged or published here"
-        )
+        if (ranges.isEmpty()) throw PdfEngineError.MalformedDocument("no split ranges were given")
+        if (ranges.size > MAX_SPLIT_PARTS) throw PdfEngineError.LimitExceeded("split parts")
+        gate.requirePageCount(ranges.sumOf { it.count() })
+        if (destinationDir.exists() && !destinationDir.isDirectory) {
+            throw PdfEngineError.MalformedDocument("the split destination is not a folder")
+        }
+        if (!destinationDir.exists() && !destinationDir.mkdirs()) {
+            throw PdfEngineError.Io(IOException("Could not prepare the split folder"))
+        }
+        val started = System.nanoTime()
+        val written = ArrayList<File>(ranges.size)
+        try {
+            ranges.forEachIndexed { part, range ->
+                checkCancelled()
+                deadline(started)
+                if (range.isEmpty() || range.first < 0 || range.last >= source.pageCount) {
+                    throw PdfEngineError.MalformedDocument("a split range is outside the document")
+                }
+                val indices = range.toList().toIntArray()
+                val staged = privateTemp("split-$part")
+                val target = File(destinationDir, "part-$part.pdf")
+                if (target.exists()) throw PdfEngineError.Io(IOException("A split part already exists"))
+                try {
+                    beforeDelegateOperation?.invoke()
+                    val result = delegate.copyPages(
+                        PdfHandle(source.file, source.pageCount), indices, staged.absolutePath
+                    )
+                    deadline(started)
+                    requireSameText(
+                        textPages(source.file, indices, started),
+                        textPages(staged, IntArray(indices.size) { it }, started),
+                        "split part ${part + 1}"
+                    )
+                    if (result.pageCount != indices.size) {
+                        throw PdfEngineError.VerificationFailed("a split part has the wrong page count")
+                    }
+                    publish(staged, target)
+                    written += target
+                } finally {
+                    if (staged.exists()) staged.delete()
+                }
+            }
+            written.mapIndexed { index, file ->
+                DigitalPdfHandle(
+                    file.canonicalFile,
+                    ranges[index].count(),
+                    writable = false,
+                    owned = false,
+                    digest = fileDigest(file)
+                )
+            }
+        } catch (t: Throwable) {
+            // The group is all-or-nothing inside the adapter's own staging folder: a failed or
+            // cancelled part removes every part this call already wrote.
+            written.forEach { it.delete() }
+            throw t
+        }
     }
 
     // ------------------------------------------------------------- text / render / save
@@ -1118,6 +1172,7 @@ class PdfBoxDigitalEngine(
     private companion object {
         const val SCAN_WINDOW = 64 * 1024
         const val MIN_CANDIDATE_BYTES = 1L * 1024 * 1024
+        const val MAX_SPLIT_PARTS = 100
         val WHITESPACE = Regex("\\s+")
         val COS_XFA: COSName = COSName.getPDFName("XFA")
         val COS_ACRO_FORM: COSName = COSName.getPDFName("AcroForm")

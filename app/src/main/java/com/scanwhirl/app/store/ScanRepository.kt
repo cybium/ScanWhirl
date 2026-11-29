@@ -73,6 +73,32 @@ class ScanRepository(private val context: Context) {
 
     internal val digitalStorage: DigitalStorage get() = DigitalStorage(context)
     internal val digitalTransaction: DigitalTransaction get() = DigitalTransaction(this)
+    internal val digitalPages: DigitalPages get() = DigitalPages(this)
+
+    /**
+     * W7b-4: the one engine factory for digital page work. Tests inject an in-process
+     * [com.scanwhirl.app.util.pdfengine.PdfBoxDigitalEngine]; production binds the contained
+     * `:pdfengine` service. No PDF parse ever runs on a UI thread.
+     */
+    internal fun openDigitalEngine(): com.scanwhirl.app.util.pdfengine.DigitalPdfEngine =
+        (digitalEngineFactory ?: { ctx: Context ->
+            com.scanwhirl.app.util.pdfengine.RemoteDigitalPdfEngine.create(ctx)
+        })(context)
+
+    /**
+     * The lock order used by every digital document swap: PDF -> OCR -> Trash, the same order as
+     * [moveToTrash]. Digital page replace/undo renames whole document folders under it.
+     */
+    internal fun <T> withDigitalWriter(block: () -> T): T =
+        synchronized(PDF_LOCK) { OcrStore.locked { synchronized(TRASH_LOCK) { block() } } }
+
+    /** W7b-4 replace/undo reuse the one Trash marker format. */
+    internal fun digitalTrashMarker(id: String, trashedAt: Long, previousToken: String?): String =
+        trashMarkerText(id, trashedAt, previousToken)
+
+    /** A free Trash key in the digital namespace. Caller holds the digital writer lock. */
+    internal fun freeDigitalTrashKey(id: String): String =
+        freeTrashKey(id, digitalStorage.root(DigitalStorage.TRASH))
 
     /** Both namespaces are disjoint. A conflicting or unsafe ID is unavailable. */
     internal fun resolveDocDir(id: String): File? {
@@ -103,8 +129,12 @@ class ScanRepository(private val context: Context) {
 
     /** Canonical PDF writers stay repository-owned; never overwrite a published PDF. */
     internal fun copyDigitalStagePdf(source: File, dir: File) {
-        require(dir.parentFile == digitalStorage.existingRoot(DigitalStorage.STAGING) &&
-            DigitalStorage.owned(dir) && DigitalStorage.safeId(dir.name) && dir.isDirectory)
+        // A direct staging child (import) or a member of a private group folder (W7b-4 split).
+        val staging = digitalStorage.existingRoot(DigitalStorage.STAGING)
+        require(DigitalStorage.owned(staging) && DigitalStorage.owned(dir) && dir.isDirectory &&
+            dir.canonicalPath.startsWith(staging.canonicalPath + File.separator)) {
+            throw IOException("Invalid digital staging folder")
+        }
         require(source.isFile && source.length() in 1..DigitalStorage.MAX_PDF_BYTES)
         val pdf = File(dir, DigitalStorage.PDF)
         if (dir.list()?.contains(DigitalStorage.PDF) == true || !DigitalStorage.owned(pdf))
@@ -177,6 +207,10 @@ class ScanRepository(private val context: Context) {
 
         /** Serialises metadata read-modify-write cycles (no lost updates between instances). */
         private val META_LOCK = Any()
+
+        /** W7b-4 test seam: the contained engine; null binds the production `:pdfengine` service. */
+        @Volatile
+        internal var digitalEngineFactory: ((Context) -> com.scanwhirl.app.util.pdfengine.DigitalPdfEngine)? = null
 
         /** PM-2.2b: serialises every draft read/write and prune across repository instances. */
         private val DRAFT_LOCK = Any()
@@ -291,6 +325,7 @@ class ScanRepository(private val context: Context) {
             recoveryStepFault = null
             recoveryHash = { Sha256.of(it) }
             lockDerivationProbe = null
+            digitalEngineFactory = null
         }
 
         /** An import staging folder untouched this long belongs to an import that died. */
@@ -3849,6 +3884,8 @@ class ScanRepository(private val context: Context) {
         var rolledForward = 0
         var swept = 0
         recoveryStep("digital-storage") { rolledForward += digitalTransaction.recover() }
+        // W7b-4: finish or roll back an interrupted split/replace group before the library loads.
+        recoveryStep("digital-pages") { rolledForward += digitalPages.recover() }
         // Do NOT reset recoveryIncomplete here: it accumulates across the whole startup pass.
 
         val stagingRoot = OpStaging.root(filesDir)

@@ -47,6 +47,7 @@ internal object PdfEngineProtocol {
     const val OP_PID = 19
     const val OP_TEST_HANG = 20
     const val OP_OVERLAY_FILE = 21
+    const val OP_SPLIT = 22
 
     const val K_REQUEST = "request"
     const val K_OP = "op"
@@ -66,6 +67,11 @@ internal object PdfEngineProtocol {
     const val K_PAGES = "pages"
     const val K_PID = "pid"
     const val K_HANG_MS = "hangMs"
+    const val K_RANGES = "ranges"
+    const val K_TOKENS = "tokens"
+    const val K_FILES = "files"
+    const val K_PAGE_COUNTS = "pageCounts"
+    const val K_DIGESTS = "digests"
 
     const val K_OK = "ok"
     const val K_KIND = "kind"
@@ -416,6 +422,33 @@ internal class ServicePdfEngineTransport(private val context: Context) : PdfEngi
         handleFrom(call(PdfEngineProtocol.OP_SAVE_FULL, handleOf(handle).apply {
             putString(PdfEngineProtocol.K_DEST, destination.absolutePath)
         }))
+
+    override fun split(
+        handle: TransportHandle,
+        ranges: List<IntRange>,
+        destinationDir: File
+    ): List<TransportHandle> {
+        val flat = IntArray(ranges.size * 2)
+        ranges.forEachIndexed { index, range ->
+            flat[index * 2] = range.first
+            flat[index * 2 + 1] = range.last
+        }
+        val reply = call(PdfEngineProtocol.OP_SPLIT, handleOf(handle).apply {
+            putIntArray(PdfEngineProtocol.K_RANGES, flat)
+            putString(PdfEngineProtocol.K_DEST, destinationDir.absolutePath)
+        })
+        val tokens = reply.getStringArray(PdfEngineProtocol.K_TOKENS) ?: emptyArray()
+        val files = reply.getStringArray(PdfEngineProtocol.K_FILES) ?: emptyArray()
+        val counts = reply.getIntArray(PdfEngineProtocol.K_PAGE_COUNTS) ?: IntArray(0)
+        val digests = reply.getStringArray(PdfEngineProtocol.K_DIGESTS) ?: emptyArray()
+        if (tokens.size != ranges.size || files.size != ranges.size ||
+            counts.size != ranges.size || digests.size != ranges.size) {
+            throw TransportException.Refused("VerificationFailed", "the engine returned an incomplete split")
+        }
+        return ranges.indices.map { index ->
+            TransportHandle(tokens[index], File(files[index]), counts[index], writable = false, digest = digests[index])
+        }
+    }
 
     override fun extractText(handle: TransportHandle, pages: IntArray?, destination: File) {
         call(PdfEngineProtocol.OP_EXTRACT_TEXT, handleOf(handle).apply {
