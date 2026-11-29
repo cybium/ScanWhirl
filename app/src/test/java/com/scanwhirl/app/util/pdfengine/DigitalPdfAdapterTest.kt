@@ -632,9 +632,11 @@ class DigitalPdfAdapterTest {
                 enforceWorkerThread = false
             )
             try {
+                val evidenceBytes = broken.readBytes()
                 assertTrue(
-                    "the detached Standard dictionary is structural evidence",
-                    probe.protectionEvidenceForTests(broken.readBytes())
+                    "the detached Standard dictionary is structural evidence (probe=" +
+                        probe.encryptionProbeName(evidenceBytes) + ")",
+                    probe.protectionEvidenceForTests(evidenceBytes)
                 )
             } finally {
                 probe.close()
