@@ -592,7 +592,9 @@ class BackupActivity : BaseActivity() {
         input.inputType = android.text.InputType.TYPE_CLASS_TEXT or
             android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
         input.isSaveEnabled = false
-        input.importantForAutofill = android.view.View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS
+        if (android.os.Build.VERSION.SDK_INT >= 26) {
+            input.importantForAutofill = android.view.View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS
+        }
         sheet.secure()
         sheet.bindCredentialSubmit(
             this, input, R.string.backup_continue, dispatcher = ioWork,
