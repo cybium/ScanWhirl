@@ -561,7 +561,12 @@ class LibraryScreen(
             selectBar,
             FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT
-            ).apply { gravity = Gravity.TOP }
+            ).apply {
+                gravity = Gravity.TOP
+                // Same side inset as the cards and search box (their 18dp content gutter).
+                val m = SwStyle.dp(context, 18f)
+                setMargins(m, 0, m, 0)
+            }
         )
         addView(
             listHost,
@@ -1193,7 +1198,7 @@ class LibraryScreen(
                 radiusDp = 18f
             )
             val narrowRow = resources.configuration.screenWidthDp <= 320
-            val pad = SwStyle.dp(context, if (narrowRow) 8f else 10f)
+            val pad = SwStyle.dp(context, if (narrowRow) 6f else 10f)
             setPadding(pad, pad, pad, pad)
             isVisible = false
             layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
@@ -1260,8 +1265,11 @@ class LibraryScreen(
                 minimumWidth = SwStyle.dp(context, 48f)
                 // S2-14: the 38dp face sits inside a 48dp target; reserve an end inset so a
                 // 200 % label stays inside the hairline instead of crossing it.
-                val end = SwStyle.dp(context, 6f)
-                setPadding(paddingLeft, paddingTop, paddingRight + end, paddingBottom)
+                // 12dp start before the icon; SwChip keeps the existing 6dp icon->label gap.
+                setPadding(
+                    SwStyle.dp(context, 12f), paddingTop,
+                    paddingRight + SwStyle.dp(context, 6f), paddingBottom
+                )
                 labelView.maxLines = if (largeFont()) 2 else 1
                 labelView.isSingleLine = !largeFont()
             }
@@ -1272,7 +1280,7 @@ class LibraryScreen(
                     if (largeFont()) LayoutParams.WRAP_CONTENT else SwStyle.dp(context, 48f)
                 ).apply {
                     marginEnd = SwStyle.dp(
-                        context, if (resources.configuration.screenWidthDp <= 320) 6f else 8f
+                        context, if (resources.configuration.screenWidthDp <= 320) 4f else 8f
                     )
                 }
             )
@@ -1312,9 +1320,11 @@ class LibraryScreen(
             contentDescription = context.getString(R.string.cb_more_actions)
             minimumHeight = SwStyle.dp(context, 48f)
             minimumWidth = SwStyle.dp(context, 48f)
-            // N1: same balanced end inset as the other chips.
-            val end = SwStyle.dp(context, 6f)
-            setPadding(paddingLeft, paddingTop, paddingRight + end, paddingBottom)
+            // Same 12dp start / balanced end inset as the other chips.
+            setPadding(
+                SwStyle.dp(context, 12f), paddingTop,
+                paddingRight + SwStyle.dp(context, 6f), paddingBottom
+            )
             setOnClickListener { showSelectionMoreSheet(renameSelected, deleteSelected, shareSelected) }
         }
         actions.addView(
@@ -1322,7 +1332,7 @@ class LibraryScreen(
             LayoutParams(LayoutParams.WRAP_CONTENT, SwStyle.dp(context, 48f))
                 .apply {
                     marginEnd = SwStyle.dp(
-                        context, if (resources.configuration.screenWidthDp <= 320) 6f else 8f
+                        context, if (resources.configuration.screenWidthDp <= 320) 4f else 8f
                     )
                 }
         )
