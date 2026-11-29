@@ -413,7 +413,7 @@ class LibraryScreen(
             orientation = VERTICAL
             background = readableBand()
             layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
-                val m = SwStyle.dp(context, 18f)
+                val m = SwStyle.dp(context, 16f)
                 setMargins(m, SwStyle.dp(context, 12f), m, 0)
             }
         }
@@ -2167,12 +2167,16 @@ class LibraryScreen(
             FrameLayout.LayoutParams.MATCH_PARENT,
             FrameLayout.LayoutParams.WRAP_CONTENT
         )
-        for (chunk in tools.chunked(4)) {
+        // Four equal cells at normal/130 % widths. At 200 % a single word like "Compress"
+        // cannot fit innerWidth/4 without a mid-word break, so the same cells use two columns
+        // (two rows for the default four) and every label stays whole.
+        val columns = if (largeFont()) 2 else 4
+        for (chunk in tools.chunked(columns)) {
             val row = LinearLayout(context).apply { orientation = HORIZONTAL }
             for (tool in chunk) {
                 row.addView(quickTile(tool), LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
             }
-            repeat(4 - chunk.size) {
+            repeat(columns - chunk.size) {
                 row.addView(View(context), LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
             }
             quickStrip.addView(row, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
