@@ -301,12 +301,10 @@ class FixCopyTest {
             Intent().setData(uri)
         )
 
-        val deleted = await {
+        idle()
+        assertFalse(
+            "a stale picker URI is never deleted without proof this flow created it: ${provider.calls}",
             provider.calls.any { it.first == "android:deleteDocument" && it.second == uri }
-        }
-        assertTrue(
-            "the empty document the picker created is deleted: ${provider.calls}",
-            deleted
         )
         assertEquals("nothing is written without the code", 0, out.size())
         assertTrue(

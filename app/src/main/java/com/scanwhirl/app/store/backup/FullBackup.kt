@@ -22,6 +22,7 @@ import java.io.BufferedOutputStream
 import java.io.DataInputStream
 import java.io.DataOutputStream
 import com.scanwhirl.app.store.DigitalStorage
+import com.scanwhirl.app.store.OpFaults
 import com.scanwhirl.app.store.ScanRepository
 import java.io.File
 import java.io.FileInputStream
@@ -915,37 +916,6 @@ class FullBackup(
             }
         }
 
-        // 1b. Legacy Vault flags (B1). `vault_pin_sha256` is device state and deliberately never
-        //     travels with a backup, so a restored `vault.flag` would hide its document from every
-        //     screen with no PIN that could open it: unreachable, not restored. Follow the path the
-        //     app already has for legacy documents (VaultStore.migrateLegacyVault):
-        //       - a phone that still has the old PIN keeps its flags: its legacy Vault screen can
-        //         open and migrate them;
-        //       - the v2 Vault is set up and unlocked: migrate them into it now;
-        //       - the v2 Vault is set up but locked: KEEP the flags (these documents were hidden by
-        //         the user; exposing them in the open library would be a privacy regression) and
-        //         migrate them on the next successful unlock (VaultStore);
-        //       - no v2 Vault on this phone: nothing could ever open them, so clear the flag and
-        //         say plainly that they are in the library now.
-        val legacyFlagged = legacyVaultFlagged()
-        if (legacyFlagged.isNotEmpty() && !vault.hasLegacyPin()) {
-            when {
-                !vault.isSetUp() -> {
-                    c.warnings.add(quantity(R.plurals.backup_legacy_vault_visible, legacyFlagged.size))
-                    clearLegacyVaultFlags()
-                }
-                vault.isUnlocked() -> {
-                    runCatching { vault.migrateLegacyVault() }
-                    val remaining = legacyVaultFlagged()
-                    if (remaining.isNotEmpty()) {
-                        // A migration failure keeps them hidden; the next unlock retries it.
-                        c.warnings.add(quantity(R.plurals.backup_legacy_vault_pending, remaining.size))
-                    }
-                }
-                else -> c.warnings.add(quantity(R.plurals.backup_legacy_vault_pending, legacyFlagged.size))
-            }
-        }
-
         // 2. Vault: adopt the backup's identity into an empty Vault, or re-encrypt entry by entry
         //    into this phone's Vault with its own key.
         val restoredVault = staging.resolve("vault2")
@@ -979,38 +949,62 @@ class FullBackup(
                     context.getString(R.string.backup_vault_entries_rejected, restoredVault.listFiles().orEmpty().size)
                 )
             } else if (!targetSetUp) {
-                vaultDir.mkdirs()
-                // Leftovers of a setup that never published its "set up" blob belong to no Vault
-                // and must never shadow the backup's own wraps (review MUST-FIX 2).
-                listOf("passcode.bin", "keystore.bin").forEach { name ->
-                    File(vaultDir, name).delete()
-                    File(vaultDir, "$name.tmp").delete()
-                }
-                // W7b-7: a durable adoption receipt. If the process dies before recovery.bin is
-                // installed, startup removes the unreadable adopted entries; the archive remains.
-                val adoptIds = restoredVault.listFiles { f -> f.isDirectory && isSafeId(f.name) && !f.name.startsWith(".") }
-                    .orEmpty().map { it.name }
-                Durable.atomicWriteText(File(vaultDir, ".adopting"), adoptIds.joinToString("\n", postfix = "\n"))
-                Durable.syncDir(vaultDir)
-                var rejected = 0
-                restoredVault.listFiles()?.sortedBy { it.name }?.forEach { from ->
-                    val to = File(vaultDir, from.name)
-                    if (to.exists()) return@forEach
-                    if (from.name.startsWith(".") ||
-                        (from.isFile && VaultControlBlobs.rootLimit(from.name) == null) ||
-                        (from.isDirectory && !isSafeId(from.name))) {
-                        rejected++
-                        return@forEach
+                // A4: never adopt an entry unless its key is installed first. A missing or
+                // structurally unusable recovery wrap means the whole Vault payload is skipped;
+                // the archive remains intact for a later restore.
+                val wrapBytes = if (restoredWrap.isFile && restoredWrap.length() > 0L) {
+                    runCatching {
+                        VaultControlBlobs.read(restoredWrap, VaultControlBlobs.MAX_WRAP_BYTES)
+                    }.getOrNull()
+                } else null
+                if (wrapBytes == null || !runCatching { VaultKeyWrap.isWellFormed(wrapBytes!!) }.getOrDefault(false)) {
+                    c.warnings.add(
+                        context.getString(R.string.backup_vault_entries_rejected, restoredVault.listFiles().orEmpty().size)
+                    )
+                } else {
+                    vaultDir.mkdirs()
+                    // Leftovers of a setup that never published its "set up" blob belong to no
+                    // Vault and must never shadow the backup's own wraps (review MUST-FIX 2).
+                    listOf("passcode.bin", "keystore.bin").forEach { name ->
+                        File(vaultDir, name).delete()
+                        File(vaultDir, "$name.tmp").delete()
                     }
-                    if (from.isFile) {
-                        val ok = runCatching {
-                            VaultControlBlobs.read(from, checkNotNull(VaultControlBlobs.rootLimit(from.name)))
-                            if (from.name == VaultPasswords.FILE_NAME) VaultPasswords.verifyFile(from, checkedVaultKey)
-                        }.isSuccess
-                        if (!ok) { rejected++; return@forEach }
-                    }
-                    val wasDirectory = from.isDirectory
-                    if (wasDirectory) {
+                    // THE COMMIT POINT: install the key before any entry. From here every entry
+                    // that lands in vaultDir is readable immediately, even after a kill.
+                    Durable.atomicWrite(File(vaultDir, "recovery.bin"), wrapBytes)
+                    Durable.syncDir(vaultDir)
+                    OpFaults.at("fullbackup:vault_key_installed")
+                    var rejected = 0
+                    restoredVault.listFiles()?.sortedBy { it.name }?.forEach { from ->
+                        if (from.name == "recovery.bin") return@forEach
+                        val to = File(vaultDir, from.name)
+                        if (to.exists()) return@forEach
+                        if (from.name.startsWith(".") ||
+                            (from.isFile && VaultControlBlobs.rootLimit(from.name) == null) ||
+                            (from.isDirectory && !isSafeId(from.name))
+                        ) {
+                            rejected++
+                            return@forEach
+                        }
+                        if (from.isFile) {
+                            val ok = runCatching {
+                                VaultControlBlobs.read(from, checkNotNull(VaultControlBlobs.rootLimit(from.name)))
+                                when (from.name) {
+                                    "passcode.bin" -> VaultKeyWrap.isWellFormed(
+                                        VaultControlBlobs.read(from, VaultControlBlobs.MAX_WRAP_BYTES)
+                                    )
+                                    VaultPasswords.FILE_NAME -> VaultPasswords.verifyFile(from, checkedVaultKey)
+                                    else -> false
+                                }
+                            }.getOrDefault(false)
+                            if (!ok) { rejected++; return@forEach }
+                            val bytes = runCatching {
+                                VaultControlBlobs.read(from, checkNotNull(VaultControlBlobs.rootLimit(from.name)))
+                            }.getOrNull() ?: run { rejected++; return@forEach }
+                            Durable.atomicWrite(to, bytes)
+                            c.extras++
+                            return@forEach
+                        }
                         // S5B (red-team): an adopted entry is checked before it is published,
                         // exactly like a merged one: manifest, contained paths and every declared
                         // file authenticated against its size and digest. A damaged or crafted
@@ -1020,21 +1014,28 @@ class FullBackup(
                             rejected++
                             return@forEach
                         }
+                        // The per-entry receipt proves ownership if the key disappears before the
+                        // rename. It is removed as soon as the entry is published.
+                        val receipt = File(vaultDir, ".adopting-${from.name}")
+                        Durable.atomicWriteText(receipt, "v1\n${from.name}\n")
+                        Durable.syncDir(vaultDir)
+                        if (from.renameTo(to)) {
+                            c.vaultEntries++
+                            receipt.delete()
+                            OpFaults.at("fullbackup:vault_entry_moved")
+                        } else {
+                            receipt.delete()
+                            rejected++
+                        }
                     }
-                    if (from.renameTo(to)) {
-                        if (wasDirectory) c.vaultEntries++ else c.extras++
+                    if (rejected > 0) {
+                        c.warnings.add(context.getString(R.string.backup_vault_entries_rejected, rejected))
                     }
-                }
-                if (rejected > 0) {
-                    c.warnings.add(context.getString(R.string.backup_vault_entries_rejected, rejected))
-                }
-                // The adoption transaction is committed once recovery.bin (the key wrap) is in
-                // place; an interrupted one is rolled back by VaultStore.recover.
-                File(vaultDir, ".adopting").delete()
-                Durable.syncDir(vaultDir)
-                // The restore typed the backup's recovery code, so the adopted Vault is known:
-                // a pending marker left by an interrupted setup is not owed any more.
-                if (File(vaultDir, "recovery.bin").isFile) {
+                    // The send-side all-IDs receipt is never deletion authority.
+                    File(vaultDir, ".adopting").delete()
+                    Durable.syncDir(vaultDir)
+                    // The restore typed the backup's recovery code, so the adopted Vault is known:
+                    // a pending marker left by an interrupted setup is not owed any more.
                     runCatching { vault.markConfirmationPassed() }
                 }
             } else if (vault.isConfirmationPending()) {
@@ -1060,6 +1061,38 @@ class FullBackup(
                                 c.warnings.add(context.getString(R.string.backup_restore_vault_entry_failed))
                             }
                     }
+            }
+        }
+
+        // 2b. Legacy Vault flags (B1/A6). `vault_pin_sha256` is device state and deliberately
+        // never travels with a backup, so a restored `vault.flag` would hide its document from
+        // every screen with no PIN that could open it: unreachable, not restored. This runs
+        // AFTER Vault adoption because an archive that carries a Vault may make this phone a
+        // Vault phone during this same restore; clearing the flag first would expose the
+        // documents before their key is installed.
+        val legacyFlagged = legacyVaultFlagged()
+        if (legacyFlagged.isNotEmpty() && !vault.hasLegacyPin()) {
+            val archiveHasVault = restoredVault.isDirectory &&
+                File(restoredVault, "recovery.bin").let { it.isFile && it.length() > 0L }
+            when {
+                !vault.isSetUp() && !archiveHasVault -> {
+                    c.warnings.add(quantity(R.plurals.backup_legacy_vault_visible, legacyFlagged.size))
+                    clearLegacyVaultFlags()
+                }
+                !vault.isSetUp() -> {
+                    // The archive's Vault could not be adopted: keep them hidden, never expose
+                    // content that a later restore can still open.
+                    c.warnings.add(quantity(R.plurals.backup_legacy_vault_pending, legacyFlagged.size))
+                }
+                vault.isUnlocked() -> {
+                    runCatching { vault.migrateLegacyVault() }
+                    val remaining = legacyVaultFlagged()
+                    if (remaining.isNotEmpty()) {
+                        // A migration failure keeps them hidden; the next unlock retries it.
+                        c.warnings.add(quantity(R.plurals.backup_legacy_vault_pending, remaining.size))
+                    }
+                }
+                else -> c.warnings.add(quantity(R.plurals.backup_legacy_vault_pending, legacyFlagged.size))
             }
         }
 

@@ -46,6 +46,9 @@ import java.util.UUID
  * Real-device Keystore behaviour is DEVICE-UNPROVEN (Robolectric has no hardware Keystore;
  * tests use the [VaultKeys] seam).
  */
+/** A2: a raster move-back would strip an independent PDF password; the entry is kept. */
+class VaultPdfPasswordException : IOException("This PDF has its own password")
+
 class VaultStore(
     private val context: Context,
     private val repo: ScanRepository,
@@ -68,6 +71,9 @@ class VaultStore(
         private const val RESTORE_PREFIX = ".restore-"
         private const val ADDING_PREFIX = ".adding-"
         private const val MOVING_PREFIX = ".moving-"
+        private const val MOVING_RASTER_PREFIX = ".moving-raster-"
+        private const val RESTORING_FILE = ".restoring"
+        private const val ADOPTING_ONE_PREFIX = ".adopting-"
         private const val MANIFEST_VERSION = "v1"
         /** Digital entries carry page/canonical identity; older readers reject this version. */
         private const val MANIFEST_VERSION_DIGITAL = "v2"
@@ -612,7 +618,13 @@ class VaultStore(
             val moved = if (digital) {
                 moveDigitalToPrivatePurge(docId, doc.contentGeneration, doc.contentSha256)
             } else {
-                repo.moveOriginalToVaultPendingPurge(docId)
+                // A1: bind the purge to the exact bytes that were encrypted. A document that
+                // changed while the entry was built is never moved out of the Library; keeping
+                // the plaintext is the only safe choice when the revision cannot be proved.
+                if (!rasterSourceMatches(src, manifest)) {
+                    return@synchronized AddResult(manifest.toEntry(), false)
+                }
+                repo.moveRasterOriginalToVaultPendingPurge(docId, manifest.files.associate { it.rel to it.size to it.sha })
             }
             if (!moved) {
                 return@synchronized AddResult(manifest.toEntry(), false)
@@ -805,6 +817,29 @@ class VaultStore(
         }
     }
 
+    /** A5: the UI writes this durable receipt after a raster move-back copy is verified. */
+    internal fun recordRasterMove(oldId: String, newId: String, pageCount: Int) {
+        synchronized(LOCK) {
+            Durable.atomicWriteText(
+                File(vaultDir, "$MOVING_RASTER_PREFIX$oldId"),
+                "v1\n$oldId\n$newId\n$pageCount\n"
+            )
+            Durable.syncDir(vaultDir)
+        }
+    }
+
+    /** A5: the move-back completed; the retry receipt and its review journal are done. */
+    internal fun clearRasterMove(oldId: String) {
+        synchronized(LOCK) {
+            File(vaultDir, "$MOVING_RASTER_PREFIX$oldId").delete()
+            Durable.syncDir(vaultDir)
+            rasterReviewDir(oldId).deleteRecursively()
+        }
+    }
+
+    /** A5: stable save journal for one raster move-back; a retry reuses its target id. */
+    internal fun rasterMoveReviewDir(oldId: String): File = rasterReviewDir(oldId)
+
     private data class MoveMarker(val oldId: String, val newId: String, val hash: String)
 
     private fun readMoveMarker(marker: File): MoveMarker? = runCatching {
@@ -817,6 +852,22 @@ class VaultStore(
         if (!isSafeEntryId(oldId) || !isSafeEntryId(newId) || !SHA256.matches(hash)) return@runCatching null
         MoveMarker(oldId, newId, hash)
     }.getOrNull()
+
+    private data class RasterMoveMarker(val oldId: String, val newId: String, val pageCount: Int)
+
+    private fun readRasterMoveMarker(marker: File): RasterMoveMarker? = runCatching {
+        if (!marker.isFile || marker.length() !in 1..512L) return@runCatching null
+        val lines = marker.readLines()
+        if (lines.size != 4 || lines[0] != "v1") return@runCatching null
+        val oldId = lines[1]
+        val newId = lines[2]
+        val pages = lines[3].toIntOrNull()?.takeIf { it > 0 } ?: return@runCatching null
+        if (!isSafeEntryId(oldId) || !isSafeEntryId(newId)) return@runCatching null
+        RasterMoveMarker(oldId, newId, pages)
+    }.getOrNull()
+
+    private fun rasterReviewDir(oldId: String): File =
+        File(File(context.cacheDir, "vault_move_review"), oldId)
 
     fun openDocument(id: String): Opened = synchronized(LOCK) {
         val key = requireKey()
@@ -899,7 +950,9 @@ class VaultStore(
         requireCompleted()
         var moved = 0
         repo.listVaultDocuments().forEach { doc ->
-            repo.setVaulted(doc.id, false)
+            // A6: never clear the hide flag before the encrypted entry exists. If the process
+            // dies mid-add, the document must still be hidden; addDocument's own publish/purge
+            // transaction is the only thing that may remove it from the Library.
             try {
                 addDocument(doc.id)
                 moved++
@@ -946,7 +999,13 @@ class VaultStore(
         val digitalIds = dirs.mapNotNull { dir ->
             readManifest(dir, key).takeIf { it.digital }?.id
         }
-        VaultBackup.write(dest, recovery, dirs, extras, digitalIds)
+        VaultBackup.write(dest, recovery, dirs, extras, digitalIds) { extracted ->
+            // A3: the staged readback must authenticate every member and the key, not just
+            // parse the framing. A provider/disk fault that changed a byte fails here.
+            val manifest = readManifest(extracted, key)
+            if (manifest.id != extracted.name) throw VaultAuthException("Damaged Vault backup")
+            verifyEntry(extracted, manifest, key, adopting = true)
+        }
         dest
     }
 
@@ -989,29 +1048,52 @@ class VaultStore(
                 if (extra.name == VaultPasswords.FILE_NAME) VaultPasswords.verifyFile(extra, key)
             }
 
+            // A4: commit the key before any entry. Then every entry that lands in vaultDir is
+            // readable at the instant it appears, and a kill can only leave a key plus a subset
+            // of readable entries (the archive still holds the rest). The journal names the
+            // private staging so startup can dispose of it after a kill.
+            val recoveryFile = File(vaultDir, RECOVERY_FILE)
+            val oldRecovery = recoveryFile.takeIf { it.isFile }?.let {
+                VaultControlBlobs.read(it, VaultControlBlobs.MAX_WRAP_BYTES)
+            }
+            val passwordsFile = File(vaultDir, VaultPasswords.FILE_NAME)
+            val oldPasswords = passwordsFile.takeIf { it.isFile }?.let {
+                VaultControlBlobs.read(it, VaultControlBlobs.MAX_PASSWORD_BYTES)
+            }
+            val oldRecoveryPart = File(vaultDir, "$RESTORING_FILE.old")
+            val oldPasswordsPart = File(vaultDir, "$RESTORING_FILE.passwords")
+            oldRecovery?.let { Durable.atomicWrite(oldRecoveryPart, it) }
+            oldPasswords?.let { Durable.atomicWrite(oldPasswordsPart, it) }
+            Durable.atomicWriteText(File(vaultDir, RESTORING_FILE), "v1\n${staging.name}\n")
+            Durable.syncDir(vaultDir)
+
             val moved = ArrayList<File>()
             try {
+                Durable.atomicWrite(recoveryFile, contents.recoveryBlob)
+                Durable.syncDir(vaultDir)
+                OpFaults.at("vault:restore:key_written")
                 verified.forEach { manifest ->
                     val from = containedFile(staging, manifest.id)
                     val to = containedFile(vaultDir, manifest.id)
                     if (to.exists()) throw IOException("This document is already in the Vault")
                     if (!from.renameTo(to)) throw IOException("Could not restore this document")
                     moved += to
+                    OpFaults.at("vault:restore:entry_moved")
                 }
                 contents.extras.forEach { extra ->
                     val to = containedFile(vaultDir, extra.name)
-                    if (extra.name == VaultPasswords.FILE_NAME && to.exists()) to.delete()
-                    if (!extra.renameTo(to)) throw IOException("Could not restore the Vault settings")
+                    if (extra.name == VaultPasswords.FILE_NAME) {
+                        Durable.atomicWrite(to, VaultControlBlobs.read(extra, VaultControlBlobs.MAX_PASSWORD_BYTES))
+                    } else if (!extra.renameTo(to)) {
+                        throw IOException("Could not restore the Vault settings")
+                    }
                 }
-                // Portable state: the key wrapped by the code. The fingerprint wrap is created
-                // separately (it needs a prompt), by beginKeystoreWrap/completionKeystoreWrap.
-                Durable.atomicWrite(File(vaultDir, RECOVERY_FILE), contents.recoveryBlob)
                 // R02 NEW-1: a local passwords.bin is sealed by the OLD key. A v1 backup has no
                 // extras, so it would survive and break every later save/get. Drop it only now,
                 // after the new key is published: a restore that fails earlier keeps the old
                 // Vault's remembered passwords intact.
                 if (contents.extras.none { it.name == VaultPasswords.FILE_NAME }) {
-                    File(vaultDir, VaultPasswords.FILE_NAME).delete()
+                    passwordsFile.delete()
                 }
                 // R02 F1: every local wrap holds the OLD key. A stale keystore.bin would let a
                 // later fingerprint unlock open the old key over the restored entries, so drop
@@ -1020,8 +1102,21 @@ class VaultStore(
                     File(vaultDir, name).delete()
                     File(vaultDir, "$name.tmp").delete()
                 }
+                OpFaults.at("vault:restore:before_commit")
+                File(vaultDir, RESTORING_FILE).delete()
+                oldRecoveryPart.delete()
+                oldPasswordsPart.delete()
+                Durable.syncDir(vaultDir)
             } catch (e: Exception) {
                 moved.forEach { it.deleteRecursively() }
+                // Put the previous empty-Vault wraps back exactly where they were; a failed
+                // restore must not change this phone's Vault identity.
+                if (oldRecovery != null) Durable.atomicWrite(recoveryFile, oldRecovery) else recoveryFile.delete()
+                if (oldPasswords != null) Durable.atomicWrite(passwordsFile, oldPasswords) else passwordsFile.delete()
+                File(vaultDir, RESTORING_FILE).delete()
+                oldRecoveryPart.delete()
+                oldPasswordsPart.delete()
+                Durable.syncDir(vaultDir)
                 throw e
             }
 
@@ -1048,20 +1143,24 @@ class VaultStore(
      */
     fun recover() = synchronized(LOCK) {
         if (!isUnlocked()) openDir.deleteRecursively()
-        // W7b-7: roll back an interrupted Full Backup Vault adoption. Without recovery.bin the
-        // adopted entries have no readable key; the archive still holds them.
-        val adopting = File(vaultDir, ".adopting")
-        if (adopting.isFile) {
-            if (File(vaultDir, RECOVERY_FILE).isFile) {
-                adopting.delete()
-            } else {
-                runCatching { adopting.readLines() }.getOrDefault(emptyList()).forEach { id ->
-                    if (isSafeEntryId(id)) File(vaultDir, id).deleteRecursively()
-                }
-                adopting.delete()
-                Durable.syncDir(vaultDir)
-            }
+        // A4: finish/clean an interrupted .swvault restore. The key is written before any
+        // entry, so a journal with a key means every moved entry is readable; without a key no
+        // entry should have moved. Either way the private staging is disposable.
+        finishRestoreJournal()
+        // W7b-7/A4: per-entry adoption receipts. Full Backup installs recovery.bin FIRST, then
+        // writes one receipt per entry immediately before its rename. With a usable key the
+        // entry stays; without one it is removed (and only then, because the receipt proves it
+        // was an adopted copy, not a pre-existing entry).
+        val keyUsable = recoveryKeyUsable()
+        vaultDir.listFiles { f -> f.isFile && f.name.startsWith(ADOPTING_ONE_PREFIX) }?.forEach { receipt ->
+            val id = receipt.name.removePrefix(ADOPTING_ONE_PREFIX)
+            if (!keyUsable && isSafeEntryId(id)) File(vaultDir, id).deleteRecursively()
+            receipt.delete()
         }
+        // The old all-IDs receipt had no per-entry ownership. It never authorizes deletion;
+        // dropping it without touching entries can at worst leave an unreadable adopted copy,
+        // which is preferable to deleting a pre-existing one.
+        File(vaultDir, ".adopting").delete()
         vaultDir.listFiles()?.forEach { f ->
             if (f.isDirectory && (f.name.startsWith(STAGING_PREFIX) || f.name.startsWith(RESTORE_PREFIX))) {
                 f.deleteRecursively()
@@ -1089,16 +1188,17 @@ class VaultStore(
                 return@forEach
             }
             try {
+                // A1: a marker is only authority for a replacement that decrypts, hashes and
+                // matches the source revision. While locked or on any doubt the plaintext stays.
+                val key = VaultSession.keyOrNull() ?: return@forEach
+                val entry = containedFile(vaultDir, id)
+                if (!entry.isDirectory) return@forEach
+                val manifest = readManifest(entry, key)
+                if (manifest.id != id) return@forEach
+                verifyEntry(entry, manifest, key, adopting = true)
                 if (add.kind == "digital") {
-                    // W7b-7: authenticate the encrypted entry AND bind it to the exact source
-                    // revision. If the key, the bytes or the hash are unavailable, keep the
-                    // plaintext: a private leftover is better than deleting the last good copy.
-                    val key = VaultSession.keyOrNull() ?: return@forEach
+                    // W7b-7: a digital marker also binds the exact content revision.
                     val hash = add.sourceHash ?: return@forEach
-                    val entry = containedFile(vaultDir, id)
-                    if (!entry.isDirectory) return@forEach
-                    val manifest = readManifest(entry, key)
-                    verifyEntry(entry, manifest, key, adopting = true)
                     if (manifest.pdfSha256 != hash) return@forEach
                     val live = repo.resolveDocDir(id)
                     if (live != null) {
@@ -1115,18 +1215,25 @@ class VaultStore(
                     }
                     return@forEach
                 }
+                if (manifest.digital) return@forEach
                 // SEC1 1.3.0: an original still in the Library goes straight to the
-                // private purge area, never into the ordinary Trash.
+                // private purge area, never into the ordinary Trash. The move is a CAS on the
+                // exact file set/digests the entry was built from.
                 val live = repo.resolveDocDir(id)
                 if (live != null) {
-                    val digitalRoot = repo.digitalStorage.existingRoot(DigitalStorage.LIVE)
-                    if (live.parentFile?.canonicalFile == digitalRoot) moveDigitalToPrivatePurge(id, null, null)
-                    else repo.moveOriginalToVaultPendingPurge(id)
+                    if (!rasterSourceMatches(live, manifest)) return@forEach
+                    val moved = repo.moveRasterOriginalToVaultPendingPurge(
+                        id, manifest.files.associate { it.rel to it.size to it.sha }
+                    )
+                    if (!moved) return@forEach
                 }
-                // Legacy copies that an older build left in ordinary Trash must not
-                // stay restorable; deleting one with a checked result is safe here.
+                // Delete only a Trash copy that is byte-identical to the verified entry. A
+                // newer/different version in Trash is data and is never removed by recovery.
                 repo.listTrash().filter { it.originalId == id }.forEach { item ->
-                    repo.deleteFromTrash(item.key)
+                    val dir = item.document.pdfFile?.parentFile
+                    if (dir != null && rasterSourceMatches(dir, manifest)) {
+                        runCatching { repo.deleteFromTrash(item.key) }
+                    }
                 }
                 // Only a completed purge clears the durable marker; a partial delete
                 // leaves it for the next open to retry.
@@ -1155,10 +1262,67 @@ class VaultStore(
             }
         }
 
+        // A5: finish an interrupted raster move-back. The new Library document is already
+        // published and verified when its receipt exists; remove the encrypted source and the
+        // private review only then. If publication never happened, the Vault entry stays and a
+        // retry reuses the same review journal instead of creating a duplicate.
+        vaultDir.listFiles { f -> f.isFile && f.name.startsWith(MOVING_RASTER_PREFIX) }?.forEach { receipt ->
+            val move = readRasterMoveMarker(receipt)
+            val target = move?.let { repo.getDocument(it.newId) }
+            if (move == null) {
+                receipt.delete()
+            } else if (target != null && target.pageCount == move.pageCount) {
+                runCatching { removeFromVault(move.oldId) }
+                receipt.delete()
+                rasterReviewDir(move.oldId).deleteRecursively()
+            } else if (!File(vaultDir, move.oldId).isDirectory || target != null) {
+                receipt.delete()
+            }
+        }
+
         // A marker invalidated above is no longer an owner; sweep again so one
         // startup can finish cleanup after the marker loop.
         sweepPendingPurges()
     }
+
+    /** A4: a `.restoring` journal names the private staging directory of an interrupted restore. */
+    private fun finishRestoreJournal() {
+        val journal = File(vaultDir, RESTORING_FILE)
+        if (!journal.isFile) return
+        val stagingName = runCatching { journal.readLines().getOrNull(1) }.getOrNull()
+        if (stagingName != null && stagingName.startsWith(RESTORE_PREFIX) &&
+            stagingName.none { it == '/' || it == '\\' }
+        ) {
+            File(vaultDir, stagingName).deleteRecursively()
+        }
+        val recovery = File(vaultDir, RECOVERY_FILE)
+        val oldRecovery = File(vaultDir, "$RESTORING_FILE.old")
+        val oldPasswords = File(vaultDir, "$RESTORING_FILE.passwords")
+        // The key was written before any entry, so a missing key means this restore had not
+        // moved anything yet. Put the previous wraps back rather than leaving a half identity.
+        if (!recovery.isFile && oldRecovery.isFile) {
+            runCatching {
+                Durable.atomicWrite(recovery, VaultControlBlobs.read(oldRecovery, VaultControlBlobs.MAX_WRAP_BYTES))
+            }
+        }
+        val passwords = File(vaultDir, VaultPasswords.FILE_NAME)
+        if (!passwords.isFile && oldPasswords.isFile) {
+            runCatching {
+                Durable.atomicWrite(passwords, VaultControlBlobs.read(oldPasswords, VaultControlBlobs.MAX_PASSWORD_BYTES))
+            }
+        }
+        oldRecovery.delete()
+        oldPasswords.delete()
+        journal.delete()
+        Durable.syncDir(vaultDir)
+    }
+
+    /** Structural proof that an adopted entry has a key file that can be parsed at all. */
+    private fun recoveryKeyUsable(): Boolean = runCatching {
+        val file = File(vaultDir, RECOVERY_FILE)
+        file.isFile && file.length() in 1..VaultControlBlobs.MAX_WRAP_BYTES &&
+            VaultKeyWrap.isWellFormed(VaultControlBlobs.read(file, VaultControlBlobs.MAX_WRAP_BYTES))
+    }.getOrDefault(false)
 
     /**
      * SEC2 N1/R3: pending plaintext is locally owned. Removing an encrypted
@@ -1166,19 +1330,28 @@ class VaultStore(
      * add owns its folder; a checked failure leaves it for the next start.
      */
     private fun sweepPendingPurges() {
-        repo.vaultPendingPurgeIds().forEach { id ->
-            val digital = id.startsWith(".digital-")
-            if (digital) {
-                // W7b-7: a digital plaintext is only ever purged by the authenticated marker
-                // path in recover(); a markerless folder has no source authority, so retain it.
-                return@forEach
-            }
-            if (File(vaultDir, "$ADDING_PREFIX$id").exists()) return@forEach
-            try {
-                repo.purgeVaultPendingOriginal(id)
-            } catch (_: Exception) {
-                // Keep the plaintext for a checked retry; never claim success.
-            }
+        // A1: no pending plaintext is purged without an authenticated `.adding` marker. The
+        // folder itself is not proof that an encrypted replacement exists; a markerless folder
+        // is retained (a private leftover is preferable to deleting the last good copy).
+        // Normal adds and the authenticated recovery path purge their own folders explicitly.
+    }
+
+    /**
+     * A1: true only when [dir] still holds exactly the files that were encrypted into
+     * [manifest] — same relative names, no extra/missing files, same lengths and SHA-256.
+     * The marker alone proves the entry is complete; this proves the plaintext it is about
+     * to replace is still that same revision.
+     */
+    private fun rasterSourceMatches(dir: File, manifest: Manifest): Boolean {
+        if (manifest.digital) return false
+        val expected = manifest.files.associateBy { it.rel }
+        if (expected.size != manifest.files.size) return false
+        val actual = dir.walkTopDown().filter { it.isFile }.toList()
+        if (actual.size != expected.size) return false
+        return actual.all { file ->
+            val rel = file.relativeTo(dir).invariantSeparatorsPath
+            val record = expected[rel] ?: return@all false
+            file.length() == record.size && Sha256.of(file) == record.sha
         }
     }
 

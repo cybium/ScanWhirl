@@ -68,7 +68,9 @@ object VaultBackup {
         recoveryBlob: ByteArray,
         entryDirs: List<File>,
         extraFiles: List<File> = emptyList(),
-        digitalIds: List<String> = emptyList()
+        digitalIds: List<String> = emptyList(),
+        /** Authenticates each extracted entry with the live key before the archive is published. */
+        verifyEntry: ((File) -> Unit)? = null
     ) {
         if (recoveryBlob.isEmpty() || recoveryBlob.size > MAX_RECOVERY_BLOB) {
             throw IOException("The Vault key file is not usable for a backup")
@@ -121,6 +123,9 @@ object VaultBackup {
                 val contents = extract(part, check)
                 if (contents.entryIds.size != entryDirs.count { it.isDirectory }) {
                     throw IOException("The backup could not be verified")
+                }
+                if (verifyEntry != null) {
+                    contents.entryIds.forEach { id -> verifyEntry(File(check, id)) }
                 }
             } finally {
                 check.deleteRecursively()

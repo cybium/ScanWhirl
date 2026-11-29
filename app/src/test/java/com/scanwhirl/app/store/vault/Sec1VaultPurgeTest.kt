@@ -97,15 +97,15 @@ class Sec1VaultPurgeTest {
             assertTrue("the original stays in the Library, never in Trash", repo.getDocument(id) != null)
             assertTrue("the durable marker keeps retry authority", marker(id).isFile)
 
-            // Next Vault open: a new store recovers from the durable marker.
+            // Next Vault open: the unlock authenticates the entry and recovers from the marker.
+            // A1: a locked process must not purge on marker metadata alone.
             ScanRepository.vaultPendingMove = { from, to -> from.renameTo(to) }
             vault.lock()
-            vault.recover()
+            assertTrue(vault.unlockWithPasscode("246810").ok)
             assertNull(repo.getDocument(id))
             assertTrue(repo.listTrash().isEmpty())
             assertFalse(repo.vaultPendingPurgeExists(id))
             assertFalse(marker(id).exists())
-            assertTrue(vault.unlockWithPasscode("246810").ok)
             assertTrue(vault.openDocument(id).pdfFile.isFile)
         } finally {
             ScanRepository.resetTestSeams()
@@ -135,7 +135,8 @@ class Sec1VaultPurgeTest {
             assertTrue("the marker survives for retry", marker(id).isFile)
 
             vault.lock()
-            vault.recover()
+            // A1: only an unlocked retry can authenticate the entry before deleting its source.
+            assertTrue(vault.unlockWithPasscode("246810").ok)
             assertFalse("the retry finishes the purge", repo.vaultPendingPurgeExists(id))
             assertFalse(marker(id).exists())
         } finally {

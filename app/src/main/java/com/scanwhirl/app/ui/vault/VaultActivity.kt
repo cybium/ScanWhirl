@@ -8,7 +8,6 @@ import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
-import android.provider.DocumentsContract
 import android.text.InputFilter
 import android.text.InputType
 import android.text.TextUtils
@@ -51,6 +50,7 @@ import com.scanwhirl.app.ui.kit.SwStyle
 import com.scanwhirl.app.ui.kit.bindCredentialSubmit
 import com.scanwhirl.app.util.AppLocale
 import com.scanwhirl.app.util.Prefs
+import com.scanwhirl.app.util.SafeDestination
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -1882,9 +1882,16 @@ class VaultActivity : BaseActivity() {
             .setTitle(getString(R.string.v2r_vault_delete_confirm_title, entry.name))
             .setMessage(getString(R.string.v2r_vault_delete_confirm_body, entry.name))
             .setPrimary(R.string.v2r_vault_delete_forever) {
-                store.removeFromVault(entry.id)
-                render()
-                Toast.makeText(this, R.string.vault_removed, Toast.LENGTH_SHORT).show()
+                // A partial deletion must report, not crash the activity. The entry folder and
+                // the durable add/move marker remain the retry authority.
+                try {
+                    store.removeFromVault(entry.id)
+                    render()
+                    Toast.makeText(this, R.string.vault_removed, Toast.LENGTH_SHORT).show()
+                } catch (e: Exception) {
+                    render()
+                    Toast.makeText(this, R.string.vault_remove_failed, Toast.LENGTH_LONG).show()
+                }
             }
             .setSecondary(R.string.sheet_cancel) { }
             .build()
@@ -1932,32 +1939,55 @@ class VaultActivity : BaseActivity() {
             var created: ScanDocument? = null
             var failed = false
             var removeFailed = false
+            var pdfLocked = false
             try {
                 withContext(ioWork) {
                     failCreateForTest?.let { throw it }
                     opened = store.openDocument(entry.id)
                     val expected = opened!!.pageFiles.size
+                    // A2: rebuilding the PDF from decrypted page images would silently remove
+                    // this PDF's own password. Refuse and keep the Vault entry intact.
+                    val sourcePdf = opened!!.pdfFile
+                    if (sourcePdf != null && com.scanwhirl.app.util.PdfProtection.isEncrypted(sourcePdf) != false) {
+                        pdfLocked = true
+                        throw VaultStorePdfPassword()
+                    }
                     // Keep the store's PageOrder; never re-sort by file name. The save path reads
                     // one page at a time, so no list of page bytes is held in memory.
                     // These are this app's own decrypted cache files; the save path reads one
                     // page at a time through the resolver, so no page-byte list is held in memory.
                     val uris = opened!!.pageFiles.map { Uri.fromFile(it) }
-                    created = repo.saveScan(uris, null, suggestedName = entry.name)
+                    // A5: a stable journal makes a retry after a kill replay the same target
+                    // instead of creating a second Library document.
+                    val reviewDir = store.rasterMoveReviewDir(entry.id)
+                    if (!reviewDir.mkdirs() && !reviewDir.isDirectory) {
+                        throw IOException("Could not prepare the move-out")
+                    }
+                    created = repo.saveScan(uris, null, suggestedName = entry.name, reviewDir = reviewDir)
                     val doc = created!!
                     val verified = !failVerifyForTest && doc.name.isNotBlank() &&
                         doc.pageCount == expected && doc.pageFiles.size == expected &&
                         doc.pageFiles.all { decodablePage(it) }
                     if (!verified) throw IllegalStateException("Library copy did not verify")
+                    // The published copy is verified; a durable receipt lets startup finish the
+                    // removal even if the process dies before the line below.
+                    store.recordRasterMove(entry.id, doc.id, expected)
+                    com.scanwhirl.app.store.OpFaults.at("vault:raster_move:published")
                     try {
                         failRemoveForTest?.let { throw it }
                         store.removeFromVault(entry.id)
+                        store.clearRasterMove(entry.id)
+                        com.scanwhirl.app.store.OpFaults.at("vault:raster_move:done")
                     } catch (t: Throwable) {
                         // Keep BOTH copies and say so; never claim the Vault is unchanged here.
+                        // The receipt and review journal stay for the startup/retry path.
                         removeFailed = true
                     }
                 }
             } catch (t: Throwable) {
                 if (t is kotlinx.coroutines.CancellationException) throw t
+                // A simulated process kill runs no cleanup: the receipt/journal must survive.
+                if (t is com.scanwhirl.app.store.SimulatedProcessDeath) throw t
                 failed = true
             } finally {
                 opened?.dir?.deleteRecursively()
@@ -1970,10 +2000,14 @@ class VaultActivity : BaseActivity() {
                     // allowed removal route, never a direct purge.
                     runCatching { repo.moveToTrash(created!!.id) }
                     cleanupFailed = repo.getDocument(created!!.id) != null
+                    if (!cleanupFailed) store.clearRasterMove(entry.id)
                 }
+            } else if (failed) {
+                withContext(ioWork) { store.clearRasterMove(entry.id) }
             }
             render()
             val body = when {
+                pdfLocked -> getString(R.string.locked_source_refused, entry.name)
                 failed && cleanupFailed -> getString(R.string.v2r_vault_move_back_cleanup_failed)
                 failed && created != null -> getString(R.string.v2r_vault_move_back_verify_failed)
                 failed -> getString(R.string.v2r_vault_move_back_failed, entry.name)
@@ -1989,6 +2023,8 @@ class VaultActivity : BaseActivity() {
                 .show()
         }
     }
+
+    private class VaultStorePdfPassword : IOException("The PDF has its own password")
 
     // ------------------------------------------------------------------
     // Backup, restore
@@ -2012,18 +2048,16 @@ class VaultActivity : BaseActivity() {
         lifecycleScope.launch {
             val temp = File(cacheDir, "vault-backup-${System.currentTimeMillis()}.swvault")
             try {
-                // S4: the destination must be new or empty, checked before and after the
-                // archive is built; a provider that cannot prove emptiness is refused.
-                if (!destinationIsEmpty(uri)) {
+                // S4/A3: the destination must be new or empty. SafeDestination never truncates
+                // or deletes: it appends, then reads the stored bytes back and requires the
+                // exact archive hash.
+                if (!SafeDestination.isProvablyEmpty(contentResolver, uri)) {
                     Toast.makeText(this@VaultActivity, R.string.backup_new_file_required, Toast.LENGTH_LONG).show()
                     return@launch
                 }
                 withContext(ioWork) {
                     store.exportBackup(temp)
-                    if (!destinationIsEmpty(uri)) throw IOException("The chosen file is no longer empty")
-                    val out = contentResolver.openOutputStream(uri, "w")
-                        ?: throw IOException("The chosen file cannot be opened")
-                    out.use { target -> temp.inputStream().use { source -> source.copyTo(target) } }
+                    SafeDestination.publish(contentResolver, uri, temp)
                 }
                 Toast.makeText(this@VaultActivity, R.string.vault_backup_done, Toast.LENGTH_SHORT).show()
             } catch (e: Exception) {
@@ -2033,11 +2067,6 @@ class VaultActivity : BaseActivity() {
             }
         }
     }
-
-    /** Provider content that cannot prove it is empty is refused, like the full-backup gate. */
-    private fun destinationIsEmpty(uri: Uri): Boolean = runCatching {
-        contentResolver.openInputStream(uri)?.use { it.read() == -1 } ?: false
-    }.getOrDefault(false)
 
     private fun readBackup(uri: Uri) {
         lifecycleScope.launch {
@@ -2342,12 +2371,9 @@ class VaultActivity : BaseActivity() {
         if (save == null) {
             // The process was killed while the picker was open, so the one-time code is gone (it
             // is never persisted). A locked Vault gets nothing at all (review VAULT-F1: no secret
-            // and no dead end on the lock screen); an open one says what happened.
-            if (store.isUnlocked()) {
-                discardAndExplain(uri, R.string.vault_recovery_code_lost)
-            } else {
-                deleteQuietly(uri)
-            }
+            // and no dead end on the lock screen); an open one says what happened. A3: the
+            // picker may have returned an existing document; never delete it.
+            if (store.isUnlocked()) showError(getString(R.string.vault_recovery_code_lost))
             return
         }
         if (!saveStillValid(save)) {
@@ -2356,7 +2382,6 @@ class VaultActivity : BaseActivity() {
             // the file picked before that, and nothing is raised over the screen: the code on
             // screen belongs to a flow that no longer holds, so it is dropped too (H3).
             dropRetainedSecrets()
-            deleteQuietly(uri)
             return
         }
         recoveryFlow.writingEpoch = save.epoch
@@ -2375,34 +2400,24 @@ class VaultActivity : BaseActivity() {
     private fun writeRecoveryCode(uri: Uri, save: PendingSave) {
         val code = save.code
         lifecycleScope.launch {
+            var temp: File? = null
             try {
                 withContext(ioWork) {
-                    val expected = recoveryFileText(code).toByteArray(Charsets.UTF_8)
-                    val out = contentResolver.openOutputStream(uri)
-                        ?: throw IOException("The chosen file cannot be opened")
-                    out.use {
-                        it.write(expected)
-                        it.flush()
-                        (it as? java.io.FileOutputStream)?.fd?.sync()
+                    // A3: write a private temp, then publish only into a provably empty
+                    // destination. SafeDestination never truncates or deletes and requires the
+                    // stored bytes to hash exactly like the temp.
+                    if (!saveStillValid(save)) throw StaleRecoverySave()
+                    if (!SafeDestination.isProvablyEmpty(contentResolver, uri)) {
+                        throw IOException("The chosen file is not empty")
                     }
-                    // S3: prove the chosen file holds exactly the code the user was shown.
-                    val readBack = contentResolver.openInputStream(uri)?.use { input ->
-                        val buffer = java.io.ByteArrayOutputStream()
-                        val chunk = ByteArray(8192)
-                        var total = 0
-                        while (true) {
-                            val n = input.read(chunk)
-                            if (n < 0) break
-                            total += n
-                            if (total > 64 * 1024) throw IOException("The recovery file is too large")
-                            buffer.write(chunk, 0, n)
-                        }
-                        buffer.toByteArray()
-                    } ?: throw IOException("The recovery file cannot be read back")
-                    if (!readBack.contentEquals(expected)) throw IOException("The recovery file does not match")
+                    temp = File(cacheDir, "recovery-code-${System.nanoTime()}.txt")
+                    temp!!.writeBytes(recoveryFileText(code).toByteArray(Charsets.UTF_8))
+                    if (!saveStillValid(save)) throw StaleRecoverySave()
+                    SafeDestination.publish(contentResolver, uri, temp!!)
                 }
                 if (!saveStillValid(save)) {
-                    deleteQuietly(uri)
+                    // The secret must not be marked saved if the flow is stale. The destination
+                    // is left alone: it may have existed before the picker returned it.
                     return@launch
                 }
                 recoveryFlow.savedProof = save
@@ -2416,35 +2431,17 @@ class VaultActivity : BaseActivity() {
                 // carry a provider path or a document name, so neither the message nor the
                 // throwable is logged; the fixed UI text below is all the user sees.
                 Log.w(TAG, "saving the recovery code file failed: ${e.javaClass.name}")
-                if (saveStillValid(save)) discardAndExplain(uri, R.string.vault_recovery_file_failed)
-                else deleteQuietly(uri)
+                if (e !is StaleRecoverySave && saveStillValid(save)) {
+                    showError(getString(R.string.vault_recovery_file_failed))
+                }
             } finally {
+                temp?.delete()
                 if (recoveryFlow.writingEpoch == save.epoch) recoveryFlow.writingEpoch = null
             }
         }
     }
 
-    /** Deletes the (empty or half-written) document the picker created, then explains why. */
-    private fun discardAndExplain(uri: Uri, messageRes: Int) {
-        lifecycleScope.launch {
-            withContext(ioWork) {
-                runCatching { DocumentsContract.deleteDocument(contentResolver, uri) }
-            }
-            showError(getString(messageRes))
-        }
-    }
-
-    /**
-     * Removes the empty document a stale picker result created, without telling the owner: a
-     * sheet here would land on a locked screen (review VAULT-F1), and there is no secret to show.
-     */
-    private fun deleteQuietly(uri: Uri) {
-        lifecycleScope.launch {
-            withContext(ioWork) {
-                runCatching { DocumentsContract.deleteDocument(contentResolver, uri) }
-            }
-        }
-    }
+    private class StaleRecoverySave : IOException("The recovery-code flow is stale")
 
     /** The whole saved file: the code and one instruction line, nothing else. */
     internal fun recoveryFileText(code: String): String =

@@ -118,6 +118,7 @@
     <string name="vault_remove">Remove from Vault</string>
     <string name="vault_remove_note">This deletes the encrypted copy permanently. The library copy was already removed.</string>
     <string name="vault_removed">Removed from the Vault</string>
+    <string name="vault_remove_failed">Could not finish removing this item. Try again.</string>
     <string name="vault_open_failed">Could not open this document: %1$s</string>
 
     <string name="vault_backup_name">ScanWhirl-vault-%1$s.swvault</string>

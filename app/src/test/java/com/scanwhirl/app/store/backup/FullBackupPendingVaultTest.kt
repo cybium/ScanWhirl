@@ -3,7 +3,9 @@ package com.scanwhirl.app.store.backup
 import android.app.Application
 import androidx.test.core.app.ApplicationProvider
 import com.scanwhirl.app.R
+import com.scanwhirl.app.store.OpFaults
 import com.scanwhirl.app.store.ScanRepository
+import com.scanwhirl.app.store.SimulatedProcessDeath
 import com.scanwhirl.app.store.vault.FakeVaultKeys
 import com.scanwhirl.app.store.vault.VaultCrypto
 import com.scanwhirl.app.store.vault.VaultPasscodeGate
@@ -12,6 +14,7 @@ import com.scanwhirl.app.store.vault.VaultStore
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -282,6 +285,70 @@ class FullBackupPendingVaultTest {
         assertTrue(
             "the person is told one Vault file was skipped: ${report.warnings}",
             report.warnings.contains(app.getString(R.string.backup_vault_entries_rejected, 1))
+        )
+    }
+
+    @Test
+    fun `A4 a kill after the key install leaves no unreadable entry`() {
+        val oldVault = vaultStore()
+        val setup = oldVault.setupConfirmed("246810")
+        doc("adopt_key_only", "Fictional key-only entry")
+        oldVault.addDocument("adopt_key_only")
+        oldVault.lock()
+        FullBackup(app, oldVault).write(out, setup.recoveryCode, FullBackup.Wrap.RECOVERY_CODE)
+        File(app.filesDir, "vault2").deleteRecursively()
+
+        OpFaults.hook = { if (it == "fullbackup:vault_key_installed") throw SimulatedProcessDeath(it) }
+        try {
+            assertThrows(SimulatedProcessDeath::class.java) {
+                FullBackup(app, vaultStore()).restore(out, setup.recoveryCode)
+            }
+        } finally {
+            OpFaults.reset()
+        }
+        assertTrue("the key is installed before any entry", File(vaultDir, "recovery.bin").isFile)
+        assertEquals(
+            "no entry was published before the kill",
+            0,
+            vaultDir.listFiles().orEmpty().count { it.isDirectory && !it.name.startsWith(".") }
+        )
+
+        VaultSession.close()
+        val recovered = vaultStore()
+        recovered.recover()
+        assertTrue("the installed key is usable", recovered.unlockWithRecovery(setup.recoveryCode))
+        assertTrue("there is no half-published entry", recovered.listEntries().isEmpty())
+    }
+
+    @Test
+    fun `A4 a kill after one adopted entry leaves every published entry readable and retry-safe`() {
+        val oldVault = vaultStore()
+        val setup = oldVault.setupConfirmed("246810")
+        doc("adopt_one", "Fictional adopted entry")
+        oldVault.addDocument("adopt_one")
+        oldVault.lock()
+        FullBackup(app, oldVault).write(out, setup.recoveryCode, FullBackup.Wrap.RECOVERY_CODE)
+        File(app.filesDir, "vault2").deleteRecursively()
+
+        OpFaults.hook = { if (it == "fullbackup:vault_entry_moved") throw SimulatedProcessDeath(it) }
+        try {
+            assertThrows(SimulatedProcessDeath::class.java) {
+                FullBackup(app, vaultStore()).restore(out, setup.recoveryCode)
+            }
+        } finally {
+            OpFaults.reset()
+        }
+
+        VaultSession.close()
+        val recovered = vaultStore()
+        recovered.recover()
+        assertTrue(recovered.unlockWithRecovery(setup.recoveryCode))
+        assertEquals("the already-moved entry is intact", listOf("adopt_one"),
+            recovered.listEntries().map { it.id })
+        recovered.openDocument("adopt_one")
+        assertFalse(
+            "the per-entry adoption receipt is finished",
+            File(vaultDir, ".adopting-adopt_one").exists()
         )
     }
 }
