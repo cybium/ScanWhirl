@@ -120,9 +120,9 @@ object SwStyle {
         typeface = SwType.of(context, if (bold) SwType.BOLD else SwType.REGULAR)
         // Latin tracking pulls Devanagari matras off their base letters. Hindi keeps 0.
         this.letterSpacing = tracking(context, letterSpacing)
-        // Non-metadata text keeps font padding so a 22sp title at 200% never rounds a line
-        // short; metadata keeps the tighter floor except in Hindi, where matras need the room.
-        includeFontPadding = !metadata || AppLanguage.showingHindi(context)
+        // Hindi keeps font padding on every role (matras need the ascent/descent room);
+        // English keeps the shipped tight metrics, which existing tile/dock geometry pins.
+        includeFontPadding = AppLanguage.showingHindi(context)
     }
 
     /** L5 role token: 12sp metadata floor, 14sp where Devanagari is on screen. */

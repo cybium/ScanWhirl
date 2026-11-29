@@ -183,7 +183,7 @@ class SwSheetActionRow @JvmOverloads constructor(
     }
 
     /** A quiet group caption above a run of commands. */
-    class GroupLabel(context: Context, text: CharSequence) : TextView(context) {
+    class GroupLabel(context: Context, text: CharSequence) : androidx.appcompat.widget.AppCompatTextView(context) {
         init {
             id = R.id.swSheetCommandGroup
             this.text = text
