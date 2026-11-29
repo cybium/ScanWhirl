@@ -619,11 +619,13 @@ class DocumentPicker private constructor(
                     uri = uri,
                     name = name,
                     onPlan = { plan ->
-                        val decision = DevicePdfGate.decide(activity, plan)
+                        val decision = DevicePdfGate.decide(activity, plan.plan, plan.digital)
                         if (decision != ScanRepository.ImportDecision.Cancel) {
                             progress = withContext(Dispatchers.Main) {
-                                DevicePdfGate.progress(activity) { cancelled = true }
-                                    .also { it.show() }
+                                DevicePdfGate.progress(
+                                    activity, { cancelled = true },
+                                    keepText = plan.digital is com.scanwhirl.app.store.DigitalOffer.KeepText
+                                ).also { it.show() }
                             }
                         }
                         decision

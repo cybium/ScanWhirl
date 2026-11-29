@@ -39,7 +39,14 @@ class OcrStore(
      * document that was moved or purged. Standalone stores (unit fixtures and
      * explicit private staging via [putStagedAll]) are not live documents.
      */
-    private val enforceLiveDocument: Boolean = false
+    private val enforceLiveDocument: Boolean = false,
+    /**
+     * W7b-3: digital text is derived from the canonical PDF and lives in its own
+     * bounded folder, never inside the digital authority (whose member allowlist
+     * rejects unknown files). Null for raster-only stores and staging fixtures.
+     */
+    private val digitalIndexRoot: File? = null,
+    private val digitalLiveRoot: File? = null
 ) {
 
     private val OCR_HEADER = "#scanwhirl-ocr-v2"
@@ -113,7 +120,24 @@ class OcrStore(
         internal fun <T> locked(action: () -> T): T = lock.withLock(action)
     }
 
-    private fun docDir(id: String): File = File(docsDir, id)
+    private fun docDir(id: String): File {
+        val raster = File(docsDir, id)
+        if (raster.isDirectory || digitalIndexRoot == null) return raster
+        return if (digitalLiveRoot != null && File(digitalLiveRoot, id).isDirectory) {
+            File(digitalIndexRoot, id)
+        } else {
+            raster
+        }
+    }
+
+    private fun ensureDocDir(id: String): File {
+        val dir = docDir(id)
+        if (!dir.isDirectory && digitalIndexRoot != null && digitalLiveRoot != null &&
+            File(digitalLiveRoot, id).isDirectory) {
+            dir.mkdirs()
+        }
+        return dir
+    }
 
     // Repository instances share a library. Hold this across recognition and publish, never the
     // file lock. Retain the entry until the last caller (including any waiter) has left.
@@ -466,6 +490,45 @@ class OcrStore(
         BatchResult(stored, already, stale)
     }
 
+    /**
+     * W7b-3: commits text extracted from a digital PDF's canonical bytes.
+     *
+     * There are no per-page files to hash, so the commit is bound to the document's
+     * content generation + SHA instead: [identity] is written LAST, making the new
+     * text readable only when it describes the exact revision just extracted. The PDF
+     * itself is never rewritten by indexing. Resume-safe: pages already stored are kept.
+     */
+    internal fun putDigitalRecognized(
+        id: String,
+        generation: String,
+        sha256: String,
+        pages: List<Recognized>
+    ): BatchResult = lock.withLock {
+        if (pages.isEmpty()) return@withLock BatchResult(0, 0, 0)
+        val dir = ensureDocDir(id)
+        if (!dir.isDirectory) return@withLock BatchResult(0, 0, 0)
+        val before = readTextStrict(id).toMutableMap()
+        var stored = 0
+        var already = 0
+        for (p in pages) {
+            if (p.key in before) {
+                already++
+                continue
+            }
+            before[p.key] = p.text
+            stored++
+        }
+        if (stored > 0) {
+            writeTexts(id, before)
+        }
+        val identity = File(dir, "identity")
+        val wanted = "$generation\n$sha256\n"
+        if (!identity.isFile || identity.readText() != wanted) {
+            Durable.atomicWriteText(identity, wanted)
+        }
+        BatchResult(stored, already, 0)
+    }
+
     // ------------------------------------------------------------------
     // Page operations
     // ------------------------------------------------------------------
@@ -600,7 +663,7 @@ class OcrStore(
      */
     fun markPending(id: String) {
         lock.withLock {
-            val dir = docDir(id)
+            val dir = ensureDocDir(id)
             if (!dir.isDirectory || SaveFormat.isIncomplete(dir) || File(dir, ImportDiscardStore.MARKER).exists()) return
             if (File(dir, VAULT_FILE).exists() || File(dir, PdfProtection.LOCK_FILE).exists()) return
             // Queue first: a crash before the marker still leaves the id in the queue, and the
@@ -669,14 +732,21 @@ class OcrStore(
         }
     }
 
-    private fun scanPendingMarkers(): List<String> =
-        docsDir.listFiles { f ->
+    private fun scanPendingMarkers(): List<String> {
+        val raster = docsDir.listFiles { f ->
             f.isDirectory &&
                 !SaveFormat.isIncomplete(f) && !File(f, ImportDiscardStore.MARKER).exists() &&
                 File(f, PENDING_FILE).isFile &&
                 !File(f, VAULT_FILE).exists() &&
                 !File(f, PdfProtection.LOCK_FILE).exists()
         }?.sortedByDescending { it.lastModified() }?.mapNotNull { it.name } ?: emptyList()
+        // Digital text is independent of the PDF folder; a live digital doc whose index
+        // is queued still needs a pass after a cold start.
+        val digital = digitalIndexRoot?.listFiles { f ->
+            f.isDirectory && File(f, PENDING_FILE).isFile && !File(f, "identity.tmp").exists()
+        }?.sortedByDescending { it.lastModified() }?.mapNotNull { it.name }.orEmpty()
+        return (raster + digital).distinct()
+    }
 
     /**
      * Clears OCR for a reread. Without explicit permission to replace corrections, keep text

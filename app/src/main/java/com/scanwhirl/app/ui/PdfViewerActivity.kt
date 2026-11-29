@@ -86,6 +86,8 @@ class PdfViewerActivity : BaseActivity() {
     /** C01: the off-main preview build and its progress sheet. */
     private var loadProgress: com.scanwhirl.app.ui.kit.SwProgress? = null
     private var previewJob: kotlinx.coroutines.Job? = null
+    /** W7b-3: an opened digital handle built off the main thread; owned by the renderer. */
+    private var preparedDigital: PdfPages? = null
     private val pickedCopy by lazy { ViewModelProvider(this)[PickedPdfCopy::class.java] }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -191,6 +193,11 @@ class PdfViewerActivity : BaseActivity() {
                     repository.protectionState(docId) == com.scanwhirl.app.util.PdfProtection.State.UNKNOWN_PASSWORD
                 val needsPreview = doc != null &&
                     (doc.isLocked || unknownPassword) && doc.pageFiles.isNotEmpty()
+                // W7b-3: a digital document's pages come from the contained engine, never
+                // from PdfRenderer or a page JPEG. Opening the handle is off-main.
+                val digitalReader = if (doc?.contentKind == com.scanwhirl.app.model.ContentKind.DIGITAL) {
+                    openDigital(doc)
+                } else null
                 var target: File? = null
                 var stamp: File? = null
                 var fingerprint: String? = null
@@ -202,9 +209,10 @@ class PdfViewerActivity : BaseActivity() {
                     cached = target.isFile && target.length() > 0L && stamp.isFile &&
                         stamp.readText() == fingerprint
                 }
-                LoadedDocument(doc, needsPreview, target, stamp, fingerprint, cached)
+                LoadedDocument(doc, needsPreview, target, stamp, fingerprint, cached, digitalReader)
             }
             if (isFinishing || isDestroyed) return@launch
+            preparedDigital = load.reader
             if (!load.needsPreview || load.cached) {
                 afterOpen(savedInstanceState)
                 return@launch
@@ -236,8 +244,48 @@ class PdfViewerActivity : BaseActivity() {
         val target: File?,
         val stamp: File?,
         val fingerprint: String?,
-        val cached: Boolean
+        val cached: Boolean,
+        val reader: PdfPages? = null
     )
+
+    /**
+     * W7b-3: opens a verified digital handle through the contained engine. Runs on the
+     * loader thread; the handle is closed by [onDestroy]. A stale digest refuses the open
+     * rather than showing pages of another revision.
+     */
+    private fun openDigital(doc: com.scanwhirl.app.model.ScanDocument): PdfPages? {
+        if (doc.isLocked || doc.isVaulted) return null
+        val engine = com.scanwhirl.app.store.DigitalEngineProvider.create(this)
+        return try {
+            val handle = engine.open(doc.authoritativePdf)
+            if (handle.digest.isNotBlank() && doc.contentSha256 != null &&
+                handle.digest != doc.contentSha256) {
+                handle.close()
+                engine.close()
+                null
+            } else {
+                DigitalReader(engine, handle, doc.pageCount)
+            }
+        } catch (_: Exception) {
+            try { engine.close() } catch (_: Exception) {}
+            null
+        }
+    }
+
+    /** Digital pages through the adapter; the engine and handle close as one unit. */
+    private class DigitalReader(
+        private val engine: com.scanwhirl.app.util.pdfengine.DigitalPdfEngine,
+        private val handle: com.scanwhirl.app.util.pdfengine.DigitalPdfHandle,
+        override val pageCount: Int
+    ) : PdfPages {
+        override fun render(index: Int, maxDim: Int): Bitmap? =
+            engine.renderPage(handle, index, maxDim, maxDim)
+
+        override fun close() {
+            try { handle.close() } catch (_: Exception) {}
+            try { engine.close() } catch (_: Exception) {}
+        }
+    }
 
     private fun afterOpen(savedInstanceState: Bundle?) {
         if (!checkVaultSession()) return
@@ -263,7 +311,12 @@ class PdfViewerActivity : BaseActivity() {
             goToPage = ::goToPage,
             load = { id ->
                 repo.getDocument(id)?.let { doc ->
-                    ReaderFind.Snapshot(doc.pageFiles.map { it.name }, repo.ocrDoc(id), repo.ocrStore.isPending(id))
+                    val keys = if (doc.contentKind == com.scanwhirl.app.model.ContentKind.DIGITAL) {
+                        doc.pageRefs.map { it.id }
+                    } else {
+                        doc.pageFiles.map { it.name }
+                    }
+                    ReaderFind.Snapshot(keys, repo.ocrDoc(id), repo.ocrStore.isPending(id))
                 }
             }
         )
@@ -367,6 +420,11 @@ class PdfViewerActivity : BaseActivity() {
     override fun onDestroy() {
         loadProgress?.dismiss()
         loadProgress = null
+        // A prepared digital handle that never became the renderer still owns the engine.
+        if (preparedDigital != null && preparedDigital !== renderer) {
+            try { preparedDigital?.close() } catch (_: Exception) {}
+        }
+        preparedDigital = null
         // The build itself runs in a process-wide scope so a rotation can join it; only this
         // activity's wait is cancelled.
         previewJob?.cancel()
@@ -479,6 +537,30 @@ class PdfViewerActivity : BaseActivity() {
         val docId = intent.getStringExtra(EXTRA_DOC_ID)
         val path = intent.getStringExtra(EXTRA_PATH)
         val data = intent.data
+
+        // W7b-3: a digital document is read through the adapter handle opened off-main.
+        // No PdfRenderer, no page JPEG, no temporary rebuild of its bytes.
+        if (docId != null) {
+            val digitalDoc = (application as ScanWhirlApp).repository.getDocument(docId)
+                ?.takeIf { it.contentKind == com.scanwhirl.app.model.ContentKind.DIGITAL }
+            if (digitalDoc != null) {
+                if (digitalDoc.isLocked || digitalDoc.isVaulted) {
+                    // Digital protection/Vault arrives with W7b-7; refuse, never rasterise.
+                    throw NoPdfException(R.string.pdf_viewer_failed)
+                }
+                title = digitalDoc.name
+                privateDoc = false
+                dockDoc = digitalDoc
+                // The reader's page-order guard uses stable ids; for digital those are the
+                // manifest page ids, not JPEG names.
+                docPageKeys = digitalDoc.pageRefs.map { it.id }
+                val reader = preparedDigital ?: throw NoPdfException(R.string.digital_preview_unavailable)
+                renderer = reader
+                pageCount = reader.pageCount
+                if (pageCount <= 0) throw IllegalStateException("Empty PDF")
+                return true
+            }
+        }
 
         val fd = when {
             docId != null -> {
@@ -654,6 +736,17 @@ class PdfViewerActivity : BaseActivity() {
             }
         }
         findViewById<View>(R.id.readerDockMore).setOnClickListener { showReaderMore() }
+        // W7b-3: editing tools refuse digital documents until their own slices land. Say so
+        // plainly instead of opening an editor that would rebuild the PDF as images.
+        if (doc?.contentKind == com.scanwhirl.app.model.ContentKind.DIGITAL) {
+            findViewById<View>(R.id.readerDockSign).setOnClickListener {
+                com.scanwhirl.app.ui.kit.SwSheet.note(
+                    this,
+                    getString(R.string.reader_dock_sign),
+                    getString(R.string.digital_tool_unavailable)
+                ).show()
+            }
+        }
     }
 
     private fun shareCurrent() {
@@ -692,11 +785,53 @@ class PdfViewerActivity : BaseActivity() {
             ).show()
             return
         }
+        val doc = (application as ScanWhirlApp).repository.getDocument(id)
+        if (doc?.contentKind == com.scanwhirl.app.model.ContentKind.DIGITAL) {
+            showDigitalText(doc)
+            return
+        }
         startActivity(
             Intent(this, OcrEditorActivity::class.java)
                 .putExtra(OcrEditorActivity.EXTRA_DOC_ID, id)
                 .putExtra(OcrEditorActivity.EXTRA_TITLE, title)
         )
+    }
+
+    /**
+     * W7b-3: the digital page's own text, selectable and copyable. It comes from the
+     * verified text index of this revision; when the index is not ready (or the page has
+     * no text) the sheet says exactly that instead of showing another page's words.
+     */
+    private fun showDigitalText(doc: com.scanwhirl.app.model.ScanDocument) {
+        val repo = (application as ScanWhirlApp).repository
+        val index = visiblePage() ?: 0
+        val key = doc.pageRefs.getOrNull(index)?.id
+        val current = repo.digitalIndexCurrent(doc)
+        val text = key?.let { repo.ocrDoc(doc.id)[it] }
+        val body = android.widget.TextView(this).apply {
+            setText(
+                when {
+                    !current -> getString(R.string.digital_text_unavailable)
+                    text.isNullOrBlank() -> getString(R.string.digital_text_empty)
+                    else -> text
+                }
+            )
+            setTextIsSelectable(true)
+            setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 15f)
+            setTextColor(com.scanwhirl.app.ui.kit.SwStyle.color(this@PdfViewerActivity, R.color.text_hologram_hi))
+            setPadding(0, 0, 0, com.scanwhirl.app.ui.kit.SwStyle.dp(this@PdfViewerActivity, 8f))
+        }
+        val scroll = android.widget.ScrollView(this).apply {
+            addView(body)
+            isFillViewport = false
+        }
+        val sheet = com.scanwhirl.app.ui.kit.SwSheet.builder(this)
+            .setTitle(getString(R.string.digital_text_title, index + 1))
+            .setContent(scroll)
+            .setPrimary(R.string.sheet_got_it)
+            .build()
+        if (privateDoc) sheet.secure()
+        sheet.show()
     }
 
     private fun showReaderMore() {

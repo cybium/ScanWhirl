@@ -35,9 +35,15 @@ object ImportSheet {
         }
 
         ViewCompat.setAccessibilityHeading(view.findViewById<TextView>(R.id.importTitle), true)
-        // D1: this door states the rasterisation fact itself. ImportRasterNotice is the single
-        // source, so a future digital-PDF path can hide it without editing this layout.
-        view.findViewById<TextView>(R.id.importPdfRasterNote).text = ImportRasterNotice.text(activity)
+        // D1: this door states the rasterisation fact itself when this build cannot keep
+        // PDF text. With digital import enabled the honest helper is "Keep PDF text where
+        // possible"; the explicit raster warning is shown only if a PDF is refused.
+        view.findViewById<TextView>(R.id.importPdfRasterNote).text =
+            if (com.scanwhirl.app.store.DigitalCapabilities.importEnabled(activity)) {
+                activity.getString(R.string.import_pdf_keep_text)
+            } else {
+                ImportRasterNotice.text(activity)
+            }
         view.findViewById<View>(R.id.importPhotos).apply {
             asButton()
             setOnClickListener { choose(onPhotos) }

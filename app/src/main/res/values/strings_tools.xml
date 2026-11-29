@@ -231,4 +231,14 @@
     <string name="tools_passport_name">Passport photo</string>
     <string name="tools_passport_failed">Could not crop the photo.</string>
     <string name="tools_passport_failed_with">Could not crop the photo: %1$s</string>
+
+    <!-- W7b-3: digital PDF import. The original bytes are kept; the D1 image
+         consent is shown only when the engine refuses the source. -->
+    <string name="tools_import_keep_msg">The original PDF is kept; its text stays selectable.</string>
+    <string name="tools_import_keep_range_msg">Only the pages you choose are copied. Links and bookmarks may change.</string>
+    <string name="tools_import_image_title">Import as images?</string>
+    <string name="tools_import_image_msg">Pages become images; text won\'t be selectable. Links and bookmarks may be lost. The original is unchanged.</string>
+    <string name="tools_import_image_primary">Import as images</string>
+    <string name="tools_import_choose_another">Choose another</string>
+    <string name="tools_import_keep_progress">Keeping the original PDF…</string>
 </resources>

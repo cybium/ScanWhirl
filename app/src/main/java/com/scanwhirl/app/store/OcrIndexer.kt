@@ -170,9 +170,46 @@ class OcrIndexer(
         }
     }
 
+    /**
+     * W7b-3: digital text comes from the canonical PDF's own text layer, never OCR on a
+     * rendered page and never a PDF rewrite. The pass is bound to the verified content
+     * generation/SHA; a changed revision leaves the old text unreadable and re-extracts.
+     */
+    private suspend fun indexDigital(doc: com.scanwhirl.app.model.ScanDocument): IndexReport {
+        val docId = doc.id
+        val generation = doc.contentGeneration
+        val sha = doc.contentSha256
+        if (generation == null || sha == null || doc.pageRefs.isEmpty()) {
+            _state.value = IndexState(null, 0, 0, 1)
+            return IndexReport(doc.pageCount, 0, doc.pageCount, unavailable = true)
+        }
+        if (repo.digitalIndexCurrent(doc) && store.readText(docId).size >= doc.pageRefs.size) {
+            store.clearPending(docId)
+            return IndexReport(doc.pageCount, doc.pageRefs.size, 0, false)
+        }
+        return try {
+            _state.value = IndexState(docId, 0, doc.pageRefs.size, 0)
+            val recognized = repo.digitalImport.extractForIndex(doc)
+            store.putDigitalRecognized(docId, generation, sha, recognized)
+            store.clearPending(docId)
+            OcrTextEvents.notifyChanged()
+            val stored = recognized.count { it.text.isNotEmpty() }
+            IndexReport(doc.pageRefs.size, stored, 0, false)
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            // Unreadable text is "unavailable", not "no text": the PDF stays untouched and
+            // the Text screen says so. Never fabricate text for an image-only page.
+            _state.value = IndexState(null, 0, 0, 1)
+            IndexReport(doc.pageCount, 0, doc.pageCount, unavailable = true)
+        }
+    }
+
     /** F-02: true when an unread page of [docId] used up its automatic attempts. */
     fun retryExhausted(docId: String): Boolean {
-        val doc = repo.loadDocument(File(docsDir, docId)) ?: return false
+        val dir = repo.resolveDocDir(docId) ?: return false
+        val doc = repo.loadDocument(dir) ?: return false
+        if (doc.contentKind == com.scanwhirl.app.model.ContentKind.DIGITAL) return false
         val texts = store.readText(docId)
         val geo = store.readGeo(docId)
         val attempts = readAttempts(docId)
@@ -183,8 +220,13 @@ class OcrIndexer(
     }
 
     private suspend fun indexDocument(docId: String, resetAttempts: Boolean = false): IndexReport {
-        val doc = repo.loadDocument(File(docsDir, docId))
+        val dir = repo.resolveDocDir(docId) ?: File(docsDir, docId)
+        if (!dir.isDirectory) return IndexReport(0, 0, 0, false)
+        val doc = repo.loadDocument(dir)
             ?: return IndexReport(0, 0, 0, false)
+        if (doc.contentKind == com.scanwhirl.app.model.ContentKind.DIGITAL) {
+            return indexDigital(doc)
+        }
 
         _state.value = IndexState(docId, 0, 0, 0)
         var failedPages = 0

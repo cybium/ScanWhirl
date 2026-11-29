@@ -68,9 +68,15 @@ class CreateSheet(
             actions.onImportPhotos()
         },
         // VQA V086: a down arrow into a tray reads as import; the old upload arrow read as export.
-        // D1: the notice comes before the OS picker on this route (the sheet has just closed).
+        // D1: the notice comes before the OS picker on this route when this build rasterises;
+        // a build that can keep PDF text skips the blanket warning and states the refusal only
+        // after the preflight (PdfImportSheets.imageConsent).
         Entry(R.id.swCreateImport, R.drawable.ic_sym_download, R.string.home_create_import) {
-            ImportRasterNotice.show(context, onContinue = { actions.onImportPdf() })
+            if (com.scanwhirl.app.store.DigitalCapabilities.importEnabled(context)) {
+                actions.onImportPdf()
+            } else {
+                ImportRasterNotice.show(context, onContinue = { actions.onImportPdf() })
+            }
         }
     )
 

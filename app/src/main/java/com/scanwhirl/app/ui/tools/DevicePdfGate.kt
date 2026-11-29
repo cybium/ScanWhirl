@@ -2,6 +2,7 @@ package com.scanwhirl.app.ui.tools
 
 import androidx.appcompat.app.AppCompatActivity
 import com.scanwhirl.app.R
+import com.scanwhirl.app.store.DigitalOffer
 import com.scanwhirl.app.store.ScanRepository
 import com.scanwhirl.app.ui.kit.SwSheet
 import com.scanwhirl.app.util.PdfImportBudget
@@ -24,22 +25,37 @@ object DevicePdfGate {
     suspend fun decide(
         activity: AppCompatActivity,
         plan: PdfImportBudget.Plan
+    ): ScanRepository.ImportDecision = decide(activity, plan, null)
+
+    /**
+     * W7b-3: the shared pre-check with the digital offer. A keep-text source never shows
+     * the D1 raster warning; a refused one always shows the image-consent sheet, even for
+     * a small PDF (the user must choose the raster conversion explicitly).
+     */
+    suspend fun decide(
+        activity: AppCompatActivity,
+        plan: PdfImportBudget.Plan,
+        digital: DigitalOffer?
     ): ScanRepository.ImportDecision = withContext(Dispatchers.Main) {
-        if (plan.tooLittleSpace) {
+        val keepText = digital is DigitalOffer.KeepText
+        if (!keepText && plan.tooLittleSpace) {
             PdfImportSheets.refuse(activity, plan).show()
             ScanRepository.ImportDecision.Cancel
-        } else if (!plan.needsDecision) {
+        } else if (!plan.needsDecision && digital !is DigitalOffer.ImageOnly) {
             ScanRepository.ImportDecision.All
         } else {
             suspendCancellableCoroutine<ScanRepository.ImportDecision> { cont ->
-                PdfImportSheets.ask(activity, plan) { cont.resume(it) }.show()
+                PdfImportSheets.ask(activity, plan, digital) { cont.resume(it) }.show()
             }
         }
     }
 
     /** The shared "Importing page k of N" sheet. */
-    fun progress(activity: AppCompatActivity, onCancel: () -> Unit): SwSheet =
-        PdfImportSheets.progress(activity, onCancel)
+    fun progress(
+        activity: AppCompatActivity,
+        onCancel: () -> Unit,
+        keepText: Boolean = false
+    ): SwSheet = PdfImportSheets.progress(activity, onCancel, keepText)
 
     /** Page text for the progress sheet. */
     fun progressText(activity: AppCompatActivity, done: Int, total: Int): String =

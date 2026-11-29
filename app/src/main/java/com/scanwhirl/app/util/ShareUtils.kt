@@ -51,6 +51,24 @@ object ShareUtils {
     }
 
     fun share(context: Context, doc: ScanDocument) {
+        // W7b-3: a digital document leaves only from the exact verified revision this
+        // screen showed. A replaced/restored revision is refused, never shared as if it
+        // were the old receipt. The shared file is still a fresh copy, never the
+        // canonical path (FileProvider does not expose digital_documents_v1).
+        if (doc.contentKind == com.scanwhirl.app.model.ContentKind.DIGITAL) {
+            val receipt = try {
+                com.scanwhirl.app.store.ScanRepository(context)
+                    .digitalReceipt(doc.id, doc.contentGeneration, doc.contentSha256)
+            } catch (_: Exception) {
+                null
+            }
+            if (receipt == null) {
+                Toast.makeText(context, R.string.nothing_to_share, Toast.LENGTH_SHORT).show()
+                return
+            }
+            shareCopy(context, receipt.file, "application/pdf", documentFileName(doc))
+            return
+        }
         when {
             doc.pdfFile.exists() -> {
                 shareCopy(context, doc.pdfFile, "application/pdf", documentFileName(doc))

@@ -38,6 +38,11 @@ class OcrReindex(private val repo: ScanRepository) {
         OcrEngine.withRecognizerSession {
             withContext(Dispatchers.IO) {
                 val doc = repo.getDocument(docId) ?: return@withContext -1
+                // W7b-3: a digital PDF is read, never OCR'd from a rendered page. The
+                // canonical bytes and page count stay untouched; only derived text changes.
+                if (doc.contentKind == com.scanwhirl.app.model.ContentKind.DIGITAL) {
+                    return@withContext repo.reindexDigitalText(docId)
+                }
                 var stored = 0
                 var unavailable: Throwable? = null
                 try {

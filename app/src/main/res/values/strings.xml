@@ -204,6 +204,17 @@
     <string name="import_raster_notice_title">Before you import</string>
     <string name="import_raster_notice">Importing turns pages into images; text won\'t be selectable.</string>
     <string name="import_raster_notice_continue">Continue</string>
+    <!-- W7b-3: the PDF row's helper when digital keep-text is available; the D1
+         raster warning is shown only when a PDF is actually being rasterised. -->
+    <string name="import_pdf_keep_text">Keep PDF text where possible</string>
+    <string name="import_pdf_saved">PDF saved</string>
+    <string name="digital_export_failed">Saved in ScanWhirl. The Documents copy could not be saved.</string>
+    <string name="digital_preview_unavailable">Preview unavailable — open PDF</string>
+    <string name="digital_text_title">Page %1$d text</string>
+    <string name="digital_text_empty">This page has no selectable text.</string>
+    <string name="digital_text_copy">Copy text</string>
+    <string name="digital_text_unavailable">Text is unavailable for this PDF.</string>
+    <string name="digital_tool_unavailable">Editing isn\'t available for this PDF yet. You can read or share it.</string>
     <string name="import_order_note">The photo picker may change page order. Check it in Review before saving.</string>
     <string name="empty_import_button">Import photos or a PDF</string>
     <string name="empty_no_match_hint">Names and text inside your scans were searched.</string>

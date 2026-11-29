@@ -9,6 +9,7 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
 import com.scanwhirl.app.R
+import com.scanwhirl.app.store.DigitalOffer
 import com.scanwhirl.app.store.ScanRepository
 import com.scanwhirl.app.ui.ImportRasterNotice
 import com.scanwhirl.app.ui.kit.SwSheet
@@ -27,6 +28,32 @@ object PdfImportSheets {
 
     /** "This PDF has N pages": Import all / Choose pages / Cancel. */
     fun ask(
+        activity: AppCompatActivity,
+        plan: PdfImportBudget.Plan,
+        onDecision: (ScanRepository.ImportDecision) -> Unit
+    ): SwSheet = ask(activity, plan, null, onDecision)
+
+    /**
+     * W7b-3: the same pre-check, aware of whether the bytes can be kept.
+     *
+     * - digital keep-text: no D1 warning; "Import all" keeps the exact PDF and
+     *   "Choose pages" builds a fresh copy of the chosen range;
+     * - refused/ineligible: only the explicit image-copy consent, with the D1
+     *   raster warning, exactly as the legacy path states it;
+     * - [digital] null: the legacy raster sheet (still used by Protect/Vault).
+     */
+    fun ask(
+        activity: AppCompatActivity,
+        plan: PdfImportBudget.Plan,
+        digital: DigitalOffer?,
+        onDecision: (ScanRepository.ImportDecision) -> Unit
+    ): SwSheet = when (digital) {
+        is DigitalOffer.ImageOnly -> imageConsent(activity, plan, onDecision)
+        is DigitalOffer.KeepText -> keepText(activity, plan, onDecision)
+        else -> rasterAsk(activity, plan, onDecision)
+    }
+
+    private fun rasterAsk(
         activity: AppCompatActivity,
         plan: PdfImportBudget.Plan,
         onDecision: (ScanRepository.ImportDecision) -> Unit
@@ -56,26 +83,10 @@ object PdfImportSheets {
             .build()
         sheet.setPrimary(R.string.tools_import_all) { decide(ScanRepository.ImportDecision.All, sheet) }
         sheet.setSecondary(R.string.sheet_cancel) { decide(ScanRepository.ImportDecision.Cancel, sheet) }
-        val choose = SwStyle.text(
-            activity, 14f, SwStyle.color(activity, R.color.cyan_primary), bold = true
-        ).apply {
-            id = R.id.toolImportChoosePages
-            text = activity.getString(R.string.tools_import_choose_pages)
-            gravity = Gravity.CENTER
-            minimumHeight = SwStyle.dp(activity, 44f)
-            isClickable = true
-            setOnClickListener {
-                if (settled) return@setOnClickListener
-                settled = true
-                sheet.dismiss()
-                showRange(activity, plan.pageCount) { decision ->
-                    onDecision(
-                        if (decision is ScanRepository.ImportDecision.Pages) decision
-                        else ScanRepository.ImportDecision.Cancel
-                    )
-                }.show()
-            }
-        }
+        val choose = rangeEntry(
+            activity, plan.pageCount, keepText = false, sheet,
+            isSettled = { settled }, markSettled = { settled = true }, onDecision = onDecision
+        )
         sheet.setContent(choose)
         sheet.setOnDismissListener {
             if (!settled) {
@@ -86,15 +97,119 @@ object PdfImportSheets {
         return sheet
     }
 
+    /** Eligible digital source: the original PDF is kept, so no D1 raster warning. */
+    private fun keepText(
+        activity: AppCompatActivity,
+        plan: PdfImportBudget.Plan,
+        onDecision: (ScanRepository.ImportDecision) -> Unit
+    ): SwSheet {
+        var settled = false
+        fun decide(decision: ScanRepository.ImportDecision, sheet: SwSheet) {
+            if (settled) return
+            settled = true
+            sheet.dismiss()
+            onDecision(decision)
+        }
+        val sheet = SwSheet.builder(activity)
+            .setTitle(activity.getString(R.string.tools_import_plan_title, plan.pageCount))
+            .setMessage(R.string.tools_import_keep_msg)
+            .setSecondary(R.string.sheet_cancel)
+            .build()
+        sheet.setPrimary(R.string.tools_import_all) { decide(ScanRepository.ImportDecision.All, sheet) }
+        sheet.setSecondary(R.string.sheet_cancel) { decide(ScanRepository.ImportDecision.Cancel, sheet) }
+        val choose = rangeEntry(
+            activity, plan.pageCount, keepText = true, sheet,
+            isSettled = { settled }, markSettled = { settled = true }, onDecision = onDecision
+        )
+        sheet.setContent(choose)
+        sheet.setOnDismissListener {
+            if (!settled) {
+                settled = true
+                onDecision(ScanRepository.ImportDecision.Cancel)
+            }
+        }
+        return sheet
+    }
+
+    /** The D1 consent for a PDF the engine refused: images only, and only by this tap. */
+    private fun imageConsent(
+        activity: AppCompatActivity,
+        plan: PdfImportBudget.Plan,
+        onDecision: (ScanRepository.ImportDecision) -> Unit
+    ): SwSheet {
+        var settled = false
+        fun decide(decision: ScanRepository.ImportDecision, sheet: SwSheet) {
+            if (settled) return
+            settled = true
+            sheet.dismiss()
+            onDecision(decision)
+        }
+        val sheet = SwSheet.builder(activity)
+            .setTitle(R.string.tools_import_image_title)
+            .setMessage(
+                ImportRasterNotice.appendTo(
+                    activity, activity.getString(R.string.tools_import_image_msg)
+                )
+            )
+            .setSecondary(R.string.tools_import_choose_another)
+            .build()
+        sheet.setPrimary(R.string.tools_import_image_primary) {
+            decide(ScanRepository.ImportDecision.All, sheet)
+        }
+        sheet.setSecondary(R.string.tools_import_choose_another) {
+            decide(ScanRepository.ImportDecision.Cancel, sheet)
+        }
+        sheet.setOnDismissListener {
+            if (!settled) {
+                settled = true
+                onDecision(ScanRepository.ImportDecision.Cancel)
+            }
+        }
+        return sheet
+    }
+
+    private fun rangeEntry(
+        activity: AppCompatActivity,
+        pageCount: Int,
+        keepText: Boolean,
+        sheet: SwSheet,
+        isSettled: () -> Boolean,
+        markSettled: () -> Unit,
+        onDecision: (ScanRepository.ImportDecision) -> Unit
+    ): android.widget.TextView {
+        val choose = SwStyle.text(
+            activity, 14f, SwStyle.color(activity, R.color.cyan_primary), bold = true
+        ).apply {
+            id = R.id.toolImportChoosePages
+            text = activity.getString(R.string.tools_import_choose_pages)
+            gravity = Gravity.CENTER
+            minimumHeight = SwStyle.dp(activity, 48f)
+            isClickable = true
+            setOnClickListener {
+                if (isSettled()) return@setOnClickListener
+                markSettled()
+                sheet.dismiss()
+                showRange(activity, pageCount, keepText) { decision ->
+                    onDecision(
+                        if (decision is ScanRepository.ImportDecision.Pages) decision
+                        else ScanRepository.ImportDecision.Cancel
+                    )
+                }.show()
+            }
+        }
+        return choose
+    }
+
     /** The page-range sheet ("1-20, 45"); invalid input stays open with a clear line. */
     fun showRange(
         activity: AppCompatActivity,
         pageCount: Int,
+        keepText: Boolean = false,
         onDecision: (ScanRepository.ImportDecision) -> Unit
     ): SwSheet {
         val sheet = SwSheet.builder(activity)
             .setTitle(R.string.tools_import_range_title)
-            .setMessage(R.string.tools_import_range_msg)
+            .setMessage(if (keepText) R.string.tools_import_keep_range_msg else R.string.tools_import_range_msg)
             .setSecondary(R.string.sheet_cancel)
             .build()
         var settled = false
@@ -146,10 +261,14 @@ object PdfImportSheets {
     }
 
     /** "Importing page k of N" with Cancel. Update with [SwSheet.setMessage]. */
-    fun progress(activity: AppCompatActivity, onCancel: () -> Unit): SwSheet {
+    fun progress(
+        activity: AppCompatActivity,
+        onCancel: () -> Unit,
+        keepText: Boolean = false
+    ): SwSheet {
         val sheet = SwSheet.builder(activity)
             .setTitle(R.string.tools_import_progress_title)
-            .setMessage(R.string.tools_import_starting)
+            .setMessage(if (keepText) R.string.tools_import_keep_progress else R.string.tools_import_starting)
             .setSecondary(R.string.sheet_cancel) { onCancel() }
             .build()
         sheet.setContent(

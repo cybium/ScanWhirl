@@ -414,8 +414,10 @@ class LockFlow(
                 val doc = repo.importPdfAsScanPlanned(
                     uri = uri,
                     name = name,
+                    // Protect rebuilds pages; keep this route on the raster path.
+                    allowDigital = false,
                     onPlan = { plan ->
-                        com.scanwhirl.app.ui.tools.DevicePdfGate.decide(activity, plan)
+                        com.scanwhirl.app.ui.tools.DevicePdfGate.decide(activity, plan.plan)
                     }
                 )
                 if (doc == null) {

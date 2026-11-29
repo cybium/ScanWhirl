@@ -108,6 +108,15 @@
     <string name="import_raster_notice_title">आयात से पहले</string>
     <string name="import_raster_notice">आयात करने पर पन्ने तस्वीरें बन जाएँगे; लिखा हुआ चुनना संभव नहीं होगा।</string>
     <string name="import_raster_notice_continue">आगे बढ़ें</string>
+    <string name="import_pdf_keep_text">जहाँ संभव हो PDF का लिखा हुआ रखें</string>
+    <string name="import_pdf_saved">PDF सहेजी गई</string>
+    <string name="digital_export_failed">ScanWhirl में सहेजा गया। Documents की प्रति नहीं सहेजी जा सकी।</string>
+    <string name="digital_preview_unavailable">पूर्वावलोकन उपलब्ध नहीं — PDF खोलें</string>
+    <string name="digital_text_title">पन्ने %1$d का लिखा हुआ</string>
+    <string name="digital_text_empty">इस पन्ने पर चुनने योग्य लिखा हुआ नहीं है।</string>
+    <string name="digital_text_copy">लिखा हुआ कॉपी करें</string>
+    <string name="digital_text_unavailable">इस PDF का लिखा हुआ उपलब्ध नहीं है।</string>
+    <string name="digital_tool_unavailable">इस PDF को अभी बदला नहीं जा सकता। आप इसे पढ़ या साझा कर सकते हैं।</string>
     <string name="import_order_note">Android का फ़ोटो चुनने वाला हिस्सा तस्वीरें अलग क्रम में दे सकता है, इसलिए सहेजने से पहले जाँच में पन्नों का क्रम देख लें।</string>
     <string name="empty_import_button">फ़ोटो या एक PDF लाएँ</string>
     <string name="empty_no_match_hint">आपके स्कैन में नाम और लिखा हुआ खोजा गया।</string>

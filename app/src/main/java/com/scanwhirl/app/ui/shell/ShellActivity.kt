@@ -37,6 +37,7 @@ import com.scanwhirl.app.tools.ScanLauncher
 import com.scanwhirl.app.ui.DocumentActionDispatcher
 import com.scanwhirl.app.ui.DocumentActionsSheet
 import com.scanwhirl.app.ui.DocumentViewerActivity
+import com.scanwhirl.app.ui.PdfViewerActivity
 import com.scanwhirl.app.ui.ImportSheet
 import com.scanwhirl.app.ui.OcrEditorActivity
 import com.scanwhirl.app.ui.ProtectionDialogs
@@ -1186,6 +1187,15 @@ class ShellActivity : com.scanwhirl.app.ui.BaseActivity(), ToolHost, HomeHost {
     }
 
     private fun openDocument(id: String) {
+        // W7b-3: a digital document's authoritative PDF is its reader; the page-JPEG
+        // workspace (DocumentViewer) has no pages for it by design.
+        if (repo.contentKindOf(id) == com.scanwhirl.app.model.ContentKind.DIGITAL) {
+            val doc = repo.getDocument(id)
+            if (doc != null) {
+                startActivity(PdfViewerActivity.intent(this, doc.id, doc.name))
+                return
+            }
+        }
         startActivity(DocumentViewerActivity.intent(this, id))
     }
 
@@ -1379,11 +1389,13 @@ class ShellActivity : com.scanwhirl.app.ui.BaseActivity(), ToolHost, HomeHost {
                     uri = uri,
                     name = name,
                     onPlan = { plan ->
-                        val decision = DevicePdfGate.decide(this@ShellActivity, plan)
+                        val decision = DevicePdfGate.decide(this@ShellActivity, plan.plan, plan.digital)
                         if (decision != ScanRepository.ImportDecision.Cancel) {
                             progress = withContext(Dispatchers.Main) {
-                                DevicePdfGate.progress(this@ShellActivity) { job?.cancel() }
-                                    .also { it.show() }
+                                DevicePdfGate.progress(
+                                    this@ShellActivity, { job?.cancel() },
+                                    keepText = plan.digital is com.scanwhirl.app.store.DigitalOffer.KeepText
+                                ).also { it.show() }
                             }
                         }
                         decision
@@ -1402,11 +1414,20 @@ class ShellActivity : com.scanwhirl.app.ui.BaseActivity(), ToolHost, HomeHost {
                 library.reload()
                 Toast.makeText(
                     this@ShellActivity,
-                    resources.getQuantityString(R.plurals.import_pdf_done, doc.pageCount, doc.pageCount),
+                    if (doc.contentKind == com.scanwhirl.app.model.ContentKind.DIGITAL) {
+                        getString(R.string.import_pdf_saved)
+                    } else {
+                        resources.getQuantityString(R.plurals.import_pdf_done, doc.pageCount, doc.pageCount)
+                    },
                     Toast.LENGTH_SHORT
                 ).show()
                 // F5/W2: the first Back from this viewer asks whether to keep the import.
-                startActivity(DocumentViewerActivity.intent(this@ShellActivity, doc.id, freshImport = true))
+                // W7b-3: a digital doc has no page JPEGs; its reader is the PDF reader.
+                if (doc.contentKind == com.scanwhirl.app.model.ContentKind.DIGITAL) {
+                    startActivity(PdfViewerActivity.intent(this@ShellActivity, doc.id, doc.name))
+                } else {
+                    startActivity(DocumentViewerActivity.intent(this@ShellActivity, doc.id, freshImport = true))
+                }
             } catch (e: kotlinx.coroutines.CancellationException) {
                 progress?.dismiss()
                 throw e

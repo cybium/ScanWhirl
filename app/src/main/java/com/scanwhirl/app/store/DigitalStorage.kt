@@ -273,10 +273,7 @@ internal class DigitalStorage(private val context: Context) {
             }
         }
     }
-    fun writesEnabled(): Boolean {
-        val flags = context.getSharedPreferences("digital_capabilities", Context.MODE_PRIVATE)
-        return flags.getBoolean("digital_store_read", false) && flags.getBoolean("digital_import", false)
-    }
+    fun writesEnabled(): Boolean = DigitalCapabilities.writesEnabled(context)
 
     internal data class PurgeProof(val lines: List<String>, val stamps: Map<String, Stamp>)
 

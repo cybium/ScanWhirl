@@ -93,6 +93,10 @@ class ScanRepository(private val context: Context) {
         (docsDir.listFiles { f -> f.isDirectory }.orEmpty().toList() + digitalStorage.liveDirs())
             .filter { resolveDocDir(it.name)?.canonicalFile == it.canonicalFile }
 
+    internal fun contentKindOf(id: String): com.scanwhirl.app.model.ContentKind =
+        if (digitalStorage.hasLive(id)) com.scanwhirl.app.model.ContentKind.DIGITAL
+        else com.scanwhirl.app.model.ContentKind.RASTER
+
     internal fun digitalIdReserved(id: String, ignoreStage: Boolean = false): Boolean =
         !DigitalStorage.safeId(id) || File(docsDir, id).exists() ||
             trashDir.listFiles().orEmpty().any { it.name == id || it.name.startsWith("$id~") } ||
@@ -133,7 +137,19 @@ class ScanRepository(private val context: Context) {
     }
 
     internal val ocrStore: OcrStore
-        get() = OcrStore(docsDir, enforceLiveDocument = true)
+        get() = OcrStore(
+            docsDir,
+            enforceLiveDocument = true,
+            digitalIndexRoot = digitalIndexRoot(),
+            digitalLiveRoot = digitalStorage.existingRoot(DigitalStorage.LIVE)
+        )
+
+    /** Digital search text is derived (never authority) and lives outside the PDF folder. */
+    internal fun digitalIndexRoot(): File =
+        File(context.filesDir.canonicalFile, "digital_index_v1")
+
+    /** W7b-3 import classifier + publisher; no-op while the write flags are off. */
+    internal val digitalImport: DigitalImport get() = DigitalImport(this)
 
     companion object {
         /** Process-wide lock for PDF regeneration - several ScanRepository instances exist at once. */
@@ -2881,10 +2897,20 @@ class ScanRepository(private val context: Context) {
     }
 
     /**
+     * What the pre-check sheet needs: the shared raster budget plus the digital offer.
+     * A non-null [digital] that is [DigitalOffer.KeepText] means the chosen pages
+     * are kept exactly (no D1 raster notice). A refusal means only an explicit image
+     * copy is offered.
+     */
+    data class ImportPlan(
+        val plan: PdfImportBudget.Plan,
+        val digital: DigitalOffer?
+    )
+
+    /**
      * Imports a device PDF after a pre-check. [onPlan] is called with the page count, the size
-     * estimate and free space when the PDF is big (>50 pages or >25% of free space); it runs
-     * while the seekable copy is open. Pages are rendered one at a time and the document is
-     * published only when every chosen page is written. A cancel returns null and leaves nothing.
+     * estimate and free space, plus whether the source can be kept digitally; it runs while the
+     * seekable copy (or the digital probe copy) is open. A cancel returns null and leaves nothing.
      */
     suspend fun importPdfAsScanPlanned(
         uri: Uri,
@@ -2892,9 +2918,13 @@ class ScanRepository(private val context: Context) {
         dpi: Float = 150f,
         maxDim: Int = 2048,
         quality: Int = 85,
-        onPlan: suspend (PdfImportBudget.Plan) -> ImportDecision,
+        /** Tools that must rebuild pages (Protect/Vault) pass false. */
+        allowDigital: Boolean = true,
+        onPlan: suspend (ImportPlan) -> ImportDecision,
         onPage: (done: Int, total: Int) -> Unit = { _, _ -> }
-    ): ScanDocument? = importPdfInternal(uri, name, dpi, maxDim, quality, vaulted = false, onPlan, onPage)
+    ): ScanDocument? = importPdfInternal(
+        uri, name, dpi, maxDim, quality, vaulted = false, onPlan, onPage, allowDigital = allowDigital
+    )
 
     private suspend fun importPdf(
         uri: Uri,
@@ -2913,14 +2943,25 @@ class ScanRepository(private val context: Context) {
         maxDim: Int,
         quality: Int,
         vaulted: Boolean,
-        onPlan: (suspend (PdfImportBudget.Plan) -> ImportDecision)?,
+        onPlan: (suspend (ImportPlan) -> ImportDecision)?,
         onPage: ((Int, Int) -> Unit)?,
         preset: ImportDecision? = null,
-        rejectNotSmallerThan: Long = 0L
+        rejectNotSmallerThan: Long = 0L,
+        allowDigital: Boolean = false
     ): ScanDocument? = withContext(Dispatchers.IO) {
+        var digitalOffer: DigitalOffer? = null
+        if (allowDigital && onPlan != null && !vaulted && preset == null) {
+            val attempt = digitalAttempt(uri, name, onPlan, onPage)
+            if (attempt.doc != null) return@withContext attempt.doc
+            if (attempt.cancelled) return@withContext null
+            digitalOffer = attempt.offer
+        }
         val staging = File(importStagingDir, UUID.randomUUID().toString().take(12))
         if (!staging.mkdirs()) throw PdfImport.ImportException(PdfImport.Reason.SAVE_FAILED, "Could not prepare the import")
         try {
+            val rasterPlan: suspend (PdfImportBudget.Plan) -> ImportDecision = { plan ->
+                onPlan?.invoke(ImportPlan(plan, digitalOffer)) ?: ImportDecision.All
+            }
             val rendered = withPlannedPdfPages(
                 uris = listOf(uri),
                 dpi = dpi,
@@ -2928,7 +2969,7 @@ class ScanRepository(private val context: Context) {
                 quality = quality,
                 preset = preset,
                 onCopied = { importFault(ImportStage.COPIED) },
-                onPlan = onPlan ?: { ImportDecision.All }
+                onPlan = rasterPlan
             ) { planned ->
                 val pdf = planned.first()
                 if (pdf.indices.isEmpty()) {
@@ -2981,6 +3022,149 @@ class ScanRepository(private val context: Context) {
                 ?: throw PdfImport.ImportException(PdfImport.Reason.DAMAGED, "The imported document could not be opened")
         } finally {
             if (staging.exists()) staging.deleteRecursively()
+        }
+    }
+
+    /** Outcome of the digital preflight: a published doc, a refusal, or a user cancel. */
+    private data class DigitalAttempt(
+        val doc: ScanDocument?,
+        val offer: DigitalOffer?,
+        val cancelled: Boolean = false
+    )
+
+    /**
+     * W7b-3: keep the picked PDF exactly when the engine proves it eligible. The probe
+     * copy is the only source of the published bytes, and the plan sheet is asked before
+     * any publish. A refusal returns the offer so the shared sheet can require the D1
+     * image consent; nothing is converted without that explicit choice.
+     */
+    private suspend fun digitalAttempt(
+        uri: Uri,
+        name: String?,
+        onPlan: suspend (ImportPlan) -> ImportDecision,
+        onPage: ((Int, Int) -> Unit)?
+    ): DigitalAttempt {
+        val probe = digitalImport.probe(context, uri)
+        return when (probe) {
+            is DigitalImport.Probe.Unavailable -> DigitalAttempt(null, null)
+            is DigitalImport.Probe.Refused -> DigitalAttempt(null, DigitalOffer.ImageOnly(probe.refusal))
+            is DigitalImport.Probe.Ready -> {
+                val prepared = probe.prepared
+                val offer = probe.offer
+                val pageCount = offer.pageCount
+                val free = usableSpace(digitalStorage.existingRoot(DigitalStorage.LIVE))
+                val perPage = (offer.bytes / pageCount.coerceAtLeast(1)).coerceAtLeast(1L)
+                val base = PdfImportBudget.plan(pageCount, free, perPage)
+                // The digital copy needs the source plus its staging, not one JPEG per page:
+                // do not refuse here on the raster estimate. The transaction rechecks space.
+                val plan = if (base.tooLittleSpace) {
+                    base.copy(freeBytes = base.estimateBytes + PdfImportBudget.MIN_FREE_AFTER)
+                } else base
+                try {
+                    val decision = onPlan(ImportPlan(plan, offer))
+                    if (decision == ImportDecision.Cancel) {
+                        prepared.file.delete()
+                        return DigitalAttempt(null, offer, cancelled = true)
+                    }
+                    val indices = when (decision) {
+                        ImportDecision.All -> null
+                        is ImportDecision.Pages -> {
+                            val chosen = decision.indices.filter { it in 0 until pageCount }
+                                .distinct().sorted()
+                            if (chosen.isEmpty()) {
+                                prepared.file.delete()
+                                return DigitalAttempt(null, offer, cancelled = true)
+                            }
+                            chosen
+                        }
+                        ImportDecision.Cancel -> null
+                    }
+                    onPage?.invoke(0, indices?.size ?: pageCount)
+                    val title = name?.trim()?.replace('\n', ' ')?.takeIf { it.isNotBlank() }
+                        ?: nextDocumentName()
+                    val doc = digitalImport.publish(context, prepared, title, indices)
+                    markDigitalPending(doc.id)
+                    onPage?.invoke(indices?.size ?: pageCount, indices?.size ?: pageCount)
+                    DigitalAttempt(doc, offer)
+                } catch (e: Exception) {
+                    prepared.file.delete()
+                    throw e
+                }
+            }
+        }
+    }
+
+    /**
+     * The digital text index is derived and digest-bound. A pass for this revision is
+     * queued here; a changed generation invalidates the old text without touching the PDF.
+     */
+    internal fun markDigitalPending(id: String) {
+        val doc = getDocument(id) ?: return
+        if (doc.contentKind != com.scanwhirl.app.model.ContentKind.DIGITAL) return
+        ocrStore.markPending(id)
+    }
+
+    /** A verified digital authority bound to the revision a caller saw; null if it moved on. */
+    data class DigitalReceipt(
+        val id: String,
+        val generation: String,
+        val sha256: String,
+        val file: File,
+        val bytes: Long
+    )
+
+    /**
+     * W7b-3 export/share authority. Verifies the canonical bytes and both identity facts
+     * now; a stale [generation]/[sha] (the document was replaced or restored) is refused
+     * rather than handing out new bytes under an old receipt.
+     */
+    fun digitalReceipt(id: String, generation: String? = null, sha256: String? = null): DigitalReceipt? {
+        val dir = resolveDocDir(id) ?: return null
+        if (!digitalStorage.hasLive(id)) return null
+        // The storage proof is created only by a full verify (producer/startup/restore) and
+        // is bound to generation + SHA + inode/length/ctime. A changed canonical file
+        // invalidates it, so this is a verified revision without hashing on the UI thread.
+        val doc = DigitalStorage.read(dir) ?: return null
+        if (doc.contentKind != com.scanwhirl.app.model.ContentKind.DIGITAL) return null
+        val currentGeneration = doc.contentGeneration ?: return null
+        val currentSha = doc.contentSha256 ?: return null
+        if (generation != null && generation != currentGeneration) return null
+        if (sha256 != null && sha256 != currentSha) return null
+        return DigitalReceipt(id, currentGeneration, currentSha, doc.authoritativePdf, doc.cachedSize)
+    }
+
+    internal fun digitalIndexCurrent(doc: ScanDocument): Boolean {
+        if (doc.contentKind != com.scanwhirl.app.model.ContentKind.DIGITAL) return true
+        val identity = File(File(digitalIndexRoot(), doc.id), "identity")
+        if (!identity.isFile) return false
+        val lines = try {
+            identity.readLines()
+        } catch (_: Exception) {
+            return false
+        }
+        return lines.size == 2 && lines[0] == doc.contentGeneration && lines[1] == doc.contentSha256
+    }
+
+    /**
+     * W7b-3 explicit re-read of a digital document's own text layer (Text screen's
+     * "Try again" and a language row). A digital PDF is not OCR'd from rendered pages,
+     * and its canonical bytes are never rewritten. Returns stored pages, or -1.
+     */
+    suspend fun reindexDigitalText(id: String): Int = withContext(Dispatchers.IO) {
+        val doc = getDocument(id) ?: return@withContext -1
+        if (doc.contentKind != com.scanwhirl.app.model.ContentKind.DIGITAL) return@withContext -1
+        val generation = doc.contentGeneration ?: return@withContext -1
+        val sha = doc.contentSha256 ?: return@withContext -1
+        try {
+            val recognized = digitalImport.extractForIndex(doc)
+            ocrStore.putDigitalRecognized(id, generation, sha, recognized)
+            ocrStore.clearPending(id)
+            OcrTextEvents.notifyChanged()
+            recognized.count { it.text.isNotEmpty() }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            -1
         }
     }
 
@@ -3194,7 +3378,7 @@ class ScanRepository(private val context: Context) {
         }
     }
 
-    /** Vault import with the shared huge-PDF gate. */
+    /** Vault import with the shared huge-PDF gate. Vault stays raster until W7b-7. */
     suspend fun importPdfIntoVaultPlanned(
         uri: Uri,
         name: String?,
@@ -3202,7 +3386,7 @@ class ScanRepository(private val context: Context) {
         onPage: (done: Int, total: Int) -> Unit = { _, _ -> }
     ): ScanDocument? = importPdfInternal(
         uri, name, 150f, 2048, 85, vaulted = true,
-        onPlan = onPlan, onPage = onPage, preset = null
+        onPlan = { plan -> onPlan(plan.plan) }, onPage = onPage, preset = null
     )
 
     /** Private staging for imports in progress (same filesystem as `documents/`). */
@@ -4287,13 +4471,30 @@ class ScanRepository(private val context: Context) {
     }
 
     /** OCR text of a document, when it exists: lines keyed by the page file name. */
-    fun ocrDoc(id: String): Map<String, String> = ocrStore.readText(id)
+    fun ocrDoc(id: String): Map<String, String> {
+        val text = ocrStore.readText(id)
+        if (text.isEmpty()) return text
+        val doc = getDocument(id) ?: return emptyMap()
+        // A digital index for a superseded revision must never answer a search.
+        return if (digitalIndexCurrent(doc)) text else emptyMap()
+    }
 
     /** Recognised line geometry per page key (empty when none was stored). */
-    fun ocrGeometry(id: String): Map<String, com.scanwhirl.app.model.OcrPage> = ocrStore.readGeo(id)
+    fun ocrGeometry(id: String): Map<String, com.scanwhirl.app.model.OcrPage> {
+        val geo = ocrStore.readGeo(id)
+        if (geo.isEmpty()) return geo
+        val doc = getDocument(id) ?: return emptyMap()
+        return if (digitalIndexCurrent(doc)) geo else emptyMap()
+    }
 
     /** True when this document has OCR text saved already. */
-    fun hasOcr(id: String): Boolean = File(File(docsDir, id), "ocr.txt").exists()
+    fun hasOcr(id: String): Boolean {
+        val doc = getDocument(id) ?: return false
+        if (doc.contentKind == com.scanwhirl.app.model.ContentKind.DIGITAL) {
+            return digitalIndexCurrent(doc) && ocrStore.readText(id).isNotEmpty()
+        }
+        return File(File(docsDir, id), "ocr.txt").exists()
+    }
 
     /**
      * Replaces one page's OCR text (the OCR Editor's Save, P6) and rewrites
