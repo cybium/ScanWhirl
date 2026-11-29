@@ -132,7 +132,8 @@ class ImageImportPipelineTest {
                 activity, listOf(reopened.pageFiles.first()), reopened.name, reopened, reopened.revision
             )
             @Suppress("DEPRECATION") val pageSend = com.scanwhirl.app.util.awaitShareChooser(activity).getParcelableExtra<Intent>(Intent.EXTRA_INTENT)!!
-            assertEquals("image/*", pageSend.type)
+            assertEquals("image/jpeg", pageSend.type)
+            assertTrue(pageSend.clipData!!.description.hasMimeType("image/jpeg"))
             @Suppress("DEPRECATION") val pageUri = pageSend.getParcelableArrayListExtra<Uri>(Intent.EXTRA_STREAM)!!.first()
             ImportFixtures.assertJpeg(app.contentResolver.openInputStream(pageUri)!!.use { it.readBytes() }).recycle()
         } finally { controller.pause().stop().destroy() }

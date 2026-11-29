@@ -718,11 +718,17 @@ object ExportAuthorization {
                 }
                 if (text.lineSequence().any { it.trim() == "id=$id" }) return true
             }
-            // Protect and change-password stage plain.pdf + enc.pdf without a per-doc
-            // marker. Fail closed while that pair is present.
-            val names = dir.list()?.toSet().orEmpty()
-            if ("plain.pdf" in names && "enc.pdf" in names) return true
-            if ("enc.pdf" in names) return true
+            // Protect stages plain.pdf + enc.pdf. Only refuse when this staging folder
+            // names the document being exported; an unrelated protect must not block.
+            val marker = File(dir, ".doc-id")
+            if (marker.isFile && marker.length() in 1..256) {
+                val owner = try {
+                    marker.readText().trim()
+                } catch (_: Exception) {
+                    return true
+                }
+                if (owner == id) return true
+            }
         }
         return false
     }
@@ -908,7 +914,7 @@ internal object PdfEncryptionProof {
         val length = Regex("/Length[ \\t]+(\\d+)\\b").find(dictionary)
             ?.groupValues?.get(1)?.toIntOrNull() ?: return false
         if (length !in 40..256) return false
-        if (hexLength(dictionary, "O") != 32 || hexLength(dictionary, "U") != 32) return false
+        if (hexLength(dictionary, "O") != 64 || hexLength(dictionary, "U") != 64) return false
         if (!Regex("/P[ \\t]+-?\\d+\\b").containsMatchIn(dictionary)) return false
         if (version == 4 && !Regex("/CFM[ \\t]*/(V2|AESV2)\\b").containsMatchIn(dictionary)) return false
         return true

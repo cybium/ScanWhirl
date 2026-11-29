@@ -98,21 +98,23 @@ class ProtectedPdfExportTest {
         assertNull("no chooser and no page JPEG fallback", share(fresh))
     }
 
-    /** 1.2.x wrote RC4 V2/R3 with the handler inline in the trailer. 1.3.0 shared it. */
+    /** Pre-1.2.0 wrote RC4 V2/R3 with the handler inline in the trailer. 1.3.0 shared it. */
     @Test
-    fun `a legacy rc4 lock still shares its verified encrypted bytes`() {
+    fun `a real legacy rc4 lock still shares its verified encrypted bytes`() {
         val doc = requireNotNull(repo.getDocument(DocFixtures.saved(repo, app, pages = 1, name = "Legacy lock")))
-        val trailer = StringBuilder()
-            .append(" /Encrypt << /Filter /Standard /V 2 /R 3 /Length 128 ")
-            .append("/O <").append("a".repeat(32)).append("> ")
-            .append("/U <").append("b".repeat(32)).append("> /P -3392 >> ")
-            .append("/ID [<").append("c".repeat(16)).append("> <").append("c".repeat(16)).append(">] ")
-        patchTrailer(doc.pdfFile, trailer.toString())
+        val plain = doc.pdfFile.readBytes()
+        val encrypted = File(app.cacheDir, "legacy-${System.nanoTime()}.pdf")
+        // Run the actual pre-1.3.0 writer (V2/R3/128, inline /Encrypt), not a patched trailer.
+        LegacyRc4Encryptor.encrypt(doc.pdfFile, encrypted, "1234")
+        assertFalse("the old writer produced real ciphertext", encrypted.readBytes().contentEquals(plain))
+        encrypted.copyTo(doc.pdfFile, overwrite = true)
+        encrypted.delete()
         com.scanwhirl.app.util.Durable.atomicWriteText(
             File(doc.pdfFile.parentFile, PdfProtection.LOCK_FILE), "legacy-record"
         )
         val locked = requireNotNull(repo.getDocument(doc.id))
         assertEquals(PdfProtection.State.LOCKED, repo.protectionState(locked.id))
+        assertTrue("the real RC4 envelope is complete", PdfEncryptionProof.verify(locked.pdfFile))
 
         val chooser = share(locked)
         assertNotNull("a legacy lock is still a shareable protected PDF", chooser)
@@ -122,7 +124,10 @@ class ProtectedPdfExportTest {
         val uri = send.getParcelableExtra<Uri>(Intent.EXTRA_STREAM)!!
         val outgoing = app.contentResolver.openInputStream(uri)!!.use { it.readBytes() }
         assertArrayEquals(locked.pdfFile.readBytes(), outgoing)
-        assertTrue(PdfEncryptionProof.verify(locked.pdfFile))
+        assertFalse(
+            "the plaintext source page is not the outgoing bytes",
+            outgoing.contentEquals(doc.pageFiles.first().readBytes())
+        )
     }
 
     @Test

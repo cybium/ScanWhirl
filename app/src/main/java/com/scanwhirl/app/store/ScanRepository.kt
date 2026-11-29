@@ -3293,6 +3293,9 @@ class ScanRepository(private val context: Context) {
         synchronized(PDF_LOCK) {
             val work = OpStaging.create(context.filesDir)
             try {
+                // Bind the staging work to its document so an unrelated share is not
+                // refused while this protect/repair is in flight.
+                Durable.atomicWriteText(File(work, ".doc-id"), dir.name)
                 val plain = File(work, "plain.pdf")
                 if (doc.pageFiles.isNotEmpty()) {
                     writePdf(dir, plain)
