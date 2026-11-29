@@ -197,7 +197,7 @@ abstract class U4QuickToolsBase {
                     idle()
                     activity.findViewById<View>(R.id.swNavTools).performClick()
                     idle()
-                    ToolsHubScreen.tiles(activity.findViewById(R.id.swToolsBody))
+                    ToolsHubScreen.rows(activity.findViewById(R.id.swToolsBody))
                         .first { it.tool?.id == "merge" }.performClick()
                     idle()
                     name = shadowOf(activity).nextStartedActivity?.component?.className

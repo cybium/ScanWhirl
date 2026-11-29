@@ -100,7 +100,7 @@ TOOL_ALIASES = {
     "scan": "camera",
     "id_card": "aadhaar",
     "import_pdf": "import",
-    "passport": "passport crop",
+    "passport": "passport",
     "qr_code": "wifi",
     "merge": "merge",
     "split": "split",
@@ -157,7 +157,10 @@ TOOL_SCREENS = {
              "activities": ("ScanReviewActivity",), "fallback_sheet": True},
     "id_card": {"activities": ("IdCardActivity",)},
     "import_pdf": {"system_picker": True},
-    "passport": {"activities": ("PassportActivity",), "system_picker": True},
+    # Passport is a preset inside Form photo (launch decision 29 Nov): the door opens
+    # FormReadyActivity with EXTRA_PRESET=passport. The state stays REQUIRED under its old
+    # name so coverage cannot silently lose the passport outcome.
+    "passport": {"activities": ("FormReadyActivity",)},
     "qr_code": {"activities": ("QrActivity",)},
     "merge": {"activities": ("ToolSetupActivity",)},
     "split": {"activities": ("ToolSetupActivity",)},
@@ -2077,6 +2080,22 @@ def walk_tools():
                     if retried:
                         gate = wait_for_tool_screen(tool_id, timeout=12.0)
             note = None
+            # Passport is a Form photo PRESET now. The old PassportActivity is gone, so the
+            # required tool-passport state must prove Form photo opened with the passport
+            # chip selected (or name the app-side dependency while J1 lands the chip).
+            if tool_id == "passport" and gate["failure"] is None:
+                preset_root = hierarchy()
+                chip = find(preset_root, regex="(?i)passport")
+                if chip is None:
+                    note = ("Passport opens Form photo; the passport preset chip is J1's "
+                            "pending app-side dependency")
+                else:
+                    selected = (chip.get("selected") == "true"
+                                or chip.get("checked") == "true")
+                    if not selected:
+                        gate = _tool_failure(
+                            "passport-preset",
+                            "Form photo opened but the passport preset is not selected")
             fallback_used = False
             if tool_id == "scan" and gate["failure"] is not None:
                 # The google_apis runner cannot install the Play services scanner

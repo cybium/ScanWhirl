@@ -125,8 +125,9 @@ abstract class T1RecentToolsBase {
         return out
     }
 
-    protected fun toolRow(body: ViewGroup, id: String): ToolTile? =
-        ToolsHubScreen.tiles(body).firstOrNull { it.tool?.id == id }
+    protected fun toolRow(body: ViewGroup, id: String): View? =
+        ToolsHubScreen.rows(body).firstOrNull { it.tool?.id == id }
+            ?: ToolsHubScreen.tiles(body).firstOrNull { it.tool?.id == id }
 
     protected fun storeRawRecents(value: String) {
         app.getSharedPreferences("scanwhirl_prefs", android.content.Context.MODE_PRIVATE)
@@ -291,7 +292,7 @@ abstract class T1RecentToolsBase {
     fun `every catalogue tool is visible with zero extra taps`() {
         toolsTab { _, body ->
             val ready = ToolRegistry.all.filter { it.status == ToolStatus.READY }
-            val rows = ToolsHubScreen.tiles(body)
+            val rows = ToolsHubScreen.rows(body)
             assertEquals(
                 "every READY tool is a row on the first render",
                 ready.map { it.id }.sorted(),

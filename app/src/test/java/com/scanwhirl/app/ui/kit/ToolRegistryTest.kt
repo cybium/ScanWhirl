@@ -76,6 +76,14 @@ class ToolRegistryTest {
     }
 
     @Test
+    fun `searching OCR lands on Read text before Text PDF`() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val ids = ToolRegistry.search(app, "ocr").map { it.id }
+        assertTrue("the old acronym still finds both text tools: $ids", "searchable_pdf" in ids)
+        assertEquals("the habit lands on Read text first", "read_text", ids.first())
+    }
+
+    @Test
     fun `the See all count only counts Pro tools that are on sale`() {
         assertEquals(
             "a Coming-soon Pro tile must not be advertised as a Pro tool",
