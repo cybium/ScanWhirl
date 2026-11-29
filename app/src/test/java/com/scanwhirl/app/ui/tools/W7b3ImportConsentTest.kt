@@ -59,6 +59,14 @@ class W7b3ImportConsentTest {
     @Before
     fun setUp() {
         DigitalCapabilities.forceWritesForTests = true
+        DigitalEngineProvider.factory = { context ->
+            com.scanwhirl.app.util.pdfengine.PdfBoxDigitalEngine(
+                context,
+                com.scanwhirl.app.util.pdfengine.DigitalPdfGate(),
+                File(context.cacheDir, "w7b3-consent-engine-${System.nanoTime()}"),
+                enforceWorkerThread = false
+            )
+        }
         ScanRepository.usableSpace = { Long.MAX_VALUE }
         val app = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.app.Application>()
         listOf(
@@ -71,6 +79,7 @@ class W7b3ImportConsentTest {
     @After
     fun tearDown() {
         DigitalCapabilities.resetForTests()
+        com.scanwhirl.app.store.DigitalEngineProvider.resetForTests()
         ScanRepository.resetTestSeams()
     }
 
