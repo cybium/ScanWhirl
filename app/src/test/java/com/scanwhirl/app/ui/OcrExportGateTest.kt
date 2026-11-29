@@ -6,6 +6,7 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import androidx.test.core.app.ApplicationProvider
+import kotlinx.coroutines.runBlocking
 import com.scanwhirl.app.R
 import com.scanwhirl.app.store.DocFixtures
 import com.scanwhirl.app.store.ScanRepository
@@ -22,7 +23,6 @@ import org.robolectric.android.controller.ActivityController
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowToast
-import java.io.File
 
 /**
  * SHAREGATE: the OCR text/clipboard/TXT routes re-authorize the document at the tap, not at
@@ -55,8 +55,9 @@ class OcrExportGateTest {
         return controller to id
     }
 
+    /** A real protect: an encrypted PDF plus its lock record, so the gate sees LOCKED, not a repair. */
     private fun lock(id: String) {
-        File(File(repo.docsDir, id), "locked.meta").writeText("1\n1234\n")
+        runBlocking { repo.protectPdf(id, "1234") }
     }
 
     private fun clipboardText(): String? {
