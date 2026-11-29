@@ -372,7 +372,11 @@ class ToolSetupActivity : BaseActivity() {
         // R2: the merged Pages screen names its two outcomes in place of the generic
         // "Options" label, so the choice adds no scroll height (the field keeps its proven
         // position above the pinned Continue).
-        if (isRangeTool()) column.addView(rangeModeRow())
+        if (isRangeTool()) {
+            column.addView(rangeModeRow(), LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = gapDp(GROUP_GAP_DP) })
+        }
         optionsHost = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             id = R.id.toolSetupOptions
@@ -384,7 +388,12 @@ class ToolSetupActivity : BaseActivity() {
         if (!isRangeTool() && hasOptionControls()) {
             column.addView(sectionLabel(getString(R.string.tools_setup_options)))
         }
-        column.addView(optionsHost)
+        // Spacing: 16 dp between stacked groups, 8 dp from a label to its own control. On the
+        // merged Pages screen the outcome control and the range field are two groups, so the
+        // field cannot sit on the control above it.
+        column.addView(optionsHost, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { if (isRangeTool()) topMargin = gapDp(GROUP_GAP_DP) })
         column.addView(bottomSpacer, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, spacerHeight()
         ))
@@ -562,8 +571,11 @@ class ToolSetupActivity : BaseActivity() {
         SwStyle.text(this, 16f, SwStyle.color(this, R.color.text_hologram_hi), bold = true).apply {
             id = R.id.toolSetupSection
             this.text = text
-            setPadding(0, SwStyle.dp(this@ToolSetupActivity, 20f), 0, SwStyle.dp(this@ToolSetupActivity, 8f))
+            setPadding(0, gapDp(GROUP_GAP_DP), 0, gapDp(LABEL_GAP_DP))
         }
+
+    /** The one vertical rhythm for this screen: 16 dp between groups, 8 dp label to control. */
+    private fun gapDp(dp: Float): Int = SwStyle.dp(this, dp)
 
     private fun documentSource(): View {
         val list = LinearLayout(this).apply {
@@ -801,7 +813,10 @@ class ToolSetupActivity : BaseActivity() {
             id = R.id.toolSetupRangePreview
             setLineSpacing(0f, 1.2f)
         }
-        optionsHost.addView(preview)
+        // 8 dp from the field to its own live preview/error line.
+        optionsHost.addView(preview, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { topMargin = gapDp(LABEL_GAP_DP) })
         updateRangePreview(preview)
     }
 
@@ -897,12 +912,14 @@ class ToolSetupActivity : BaseActivity() {
                 )
                 addView(label)
             }
-            optionsHost.addView(row)
+            optionsHost.addView(row, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = gapDp(GROUP_GAP_DP) })
             optionsHost.addView(seek, LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-            ))
+            ).apply { topMargin = gapDp(LABEL_GAP_DP) })
         }
-        optionsHost.addView(note(getString(R.string.cdf1_setup_images_note)))
+        addNote(getString(R.string.cdf1_setup_images_note))
     }
 
     private fun buildCompressOptions() {
@@ -1009,7 +1026,7 @@ class ToolSetupActivity : BaseActivity() {
             },
             LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply { topMargin = SwStyle.dp(this@ToolSetupActivity, 8f) }
+            ).apply { topMargin = gapDp(LABEL_GAP_DP) }
         )
         // V2T T2: the same free decimal-KB chips as the Compress sheet. A typed
         // target always wins; the checked chip is the TalkBack-selected state.
@@ -1041,7 +1058,7 @@ class ToolSetupActivity : BaseActivity() {
         }
         optionsHost.addView(quickGroup, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
-        ).apply { topMargin = SwStyle.dp(this@ToolSetupActivity, 6f) })
+        ).apply { topMargin = gapDp(LABEL_GAP_DP) })
         // The sheet ends with "Custom size"; the setup page does the same.
         optionsHost.addView(field(
             R.string.tools_pick_custom_size, R.id.toolSetupTarget, targetText,
@@ -1051,7 +1068,7 @@ class ToolSetupActivity : BaseActivity() {
             if (!suppressChip) quickGroup.clearCheck()
         }, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-        ).apply { topMargin = SwStyle.dp(this@ToolSetupActivity, 4f) })
+        ).apply { topMargin = gapDp(LABEL_GAP_DP) })
         paintLevels()
         startEstimate()
         // A re-render (selection change, onResume) rebuilds the size labels: show the estimates
@@ -1162,7 +1179,7 @@ class ToolSetupActivity : BaseActivity() {
     private fun compressLevels(): List<Pair<Int, Int?>> =
         listOf(80 to null, 65 to 2000, 50 to 1600, 38 to 1200)
 
-    private fun buildNameOption() {
+    private fun buildNameOption(topGapDp: Float = 0f) {
         optionsHost.addView(
             SwStyle.text(this, 16f, SwStyle.color(this, R.color.text_hologram_hi), bold = true).apply {
                 text = getString(R.string.co_save_as_new_copy)
@@ -1170,7 +1187,10 @@ class ToolSetupActivity : BaseActivity() {
             },
             LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply { bottomMargin = SwStyle.dp(this@ToolSetupActivity, 6f) }
+            ).apply {
+                topMargin = gapDp(topGapDp)
+                bottomMargin = gapDp(LABEL_GAP_DP)
+            }
         )
         // The extension is read-only: the editable field holds the stem only.
         val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
@@ -1215,18 +1235,19 @@ class ToolSetupActivity : BaseActivity() {
             },
             LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply { topMargin = SwStyle.dp(this@ToolSetupActivity, 6f) }
+            ).apply { topMargin = gapDp(LABEL_GAP_DP) }
         )
     }
 
     private fun buildMergeOptions() {
-        optionsHost.addView(note(getString(R.string.cdf1_setup_merge_note)))
-        buildNameOption()
+        addNote(getString(R.string.cdf1_setup_merge_note), topGapDp = 0f)
+        // The helper and the "Save as new copy" label are two groups: 16 dp between them.
+        buildNameOption(topGapDp = GROUP_GAP_DP)
     }
 
     private fun buildLongImageOption() {
-        val info = note(getString(R.string.tools_setup_long_calculating)).apply { id = R.id.toolSetupInfo }
-        optionsHost.addView(info)
+        val info = addNote(getString(R.string.tools_setup_long_calculating), topGapDp = GROUP_GAP_DP)
+            .apply { id = R.id.toolSetupInfo }
         val doc = selected.firstOrNull()?.let { id -> docs.firstOrNull { it.id == id } } ?: return
         lifecycleScope.launch {
             val plan = withContext(Dispatchers.IO) {
@@ -1246,10 +1267,11 @@ class ToolSetupActivity : BaseActivity() {
     private fun buildWordOption() {
         val doc = selected.firstOrNull()?.let { id -> docs.firstOrNull { it.id == id } }
         val hasText = doc != null && runCatching { repo.hasOcr(doc.id) }.getOrDefault(false)
-        optionsHost.addView(note(
+        addNote(
             if (hasText) getString(R.string.cdf1_setup_word_note)
-            else getString(R.string.cdf1_setup_no_text)
-        ))
+            else getString(R.string.cdf1_setup_no_text),
+            topGapDp = 0f
+        )
         val row = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -1294,12 +1316,12 @@ class ToolSetupActivity : BaseActivity() {
         }
         optionsHost.addView(row, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-        ).apply { topMargin = SwStyle.dp(this@ToolSetupActivity, 6f) })
-        if (wordPictures) optionsHost.addView(note(getString(R.string.cdf1_setup_word_pictures_note)))
+        ).apply { topMargin = gapDp(GROUP_GAP_DP) })
+        if (wordPictures) addNote(getString(R.string.cdf1_setup_word_pictures_note))
     }
 
     private fun buildPptxOption() {
-        optionsHost.addView(note(getString(R.string.cdf1_setup_pptx_note)))
+        addNote(getString(R.string.cdf1_setup_pptx_note), topGapDp = GROUP_GAP_DP)
     }
 
     private fun buildExcelOptions() {
@@ -1328,11 +1350,20 @@ class ToolSetupActivity : BaseActivity() {
         ))
         optionsHost.addView(stack)
         paint()
-        optionsHost.addView(note(getString(R.string.cdf1_setup_excel_note)))
+        addNote(getString(R.string.cdf1_setup_excel_note))
     }
 
     private fun buildCleanOption() {
-        optionsHost.addView(note(getString(R.string.cdf1_setup_metadata_note)))
+        addNote(getString(R.string.cdf1_setup_metadata_note), topGapDp = GROUP_GAP_DP)
+    }
+
+    /** A supporting fact added with the screen's one vertical rhythm. */
+    private fun addNote(text: String, topGapDp: Float = LABEL_GAP_DP): TextView {
+        val view = note(text)
+        optionsHost.addView(view, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { topMargin = gapDp(topGapDp) })
+        return view
     }
 
     private fun note(text: String): TextView =
@@ -1341,7 +1372,9 @@ class ToolSetupActivity : BaseActivity() {
             // ET1: marks a supporting fact, so the Options heading can tell a fact from a choice.
             tag = NOTE_TAG
             setLineSpacing(0f, 1.25f)
-            setPadding(0, SwStyle.dp(this@ToolSetupActivity, 8f), 0, SwStyle.dp(this@ToolSetupActivity, 4f))
+            // Spacing lives on the caller's LayoutParams (addNote), never as hidden padding,
+            // so every stacked group uses the same 16/8 dp rhythm.
+            setPadding(0, 0, 0, 0)
         }
 
     private fun field(
@@ -1957,6 +1990,9 @@ class ToolSetupActivity : BaseActivity() {
         private const val EXTRA_SELECTED_DOC_ID = "v2t_selected_doc_id"
         /** Room kept at the end of the list for the pinned action bar (before its height is known). */
         private const val BAR_CLEARANCE_DP = 96f
+        /** One vertical rhythm: 16 dp between stacked groups, 8 dp from a label to its control. */
+        private const val GROUP_GAP_DP = 16f
+        private const val LABEL_GAP_DP = 8f
         /** Every option chip label carries this tag, so a UI test can walk the chips on any tool. */
         const val CHIP_TAG = "swChip"
         /** The prospective new-copy note under the name field (no new resource id needed). */

@@ -43,6 +43,11 @@ by `DesignFix6RenderTest` to `gate-result/designfix6-renders/`, shipped in the g
 - **Selected chips** `ToolSetupActivity.paintChip()`: the compound `ic_sym_check` gets a
   `PorterDuffColorFilter` of the same selected ink as the label (`cyan_primary`); the outlined
   selected surface and the tick both stay.
+- **Spacing** `ToolSetupActivity`: one vertical rhythm for every option layout - 16 dp between
+  stacked groups (source, outcome control, range field and each option group) and 8 dp from a
+  label to its own control. `note()` carries no hidden vertical padding any more; `addNote()`
+  places each supporting fact with the same token. This closes the touching boxes on the Pages
+  empty state and the helper-on-heading gap in Merge.
 - **QR** `QrScanner.kt`: the generic fallback (`s1_reason_scanner_failed`) is passed through
   directly, so it is not nested inside `qr_scanner_error`; a specific reason still uses the
   template.
