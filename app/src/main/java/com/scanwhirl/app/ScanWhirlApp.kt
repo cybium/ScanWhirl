@@ -47,10 +47,33 @@ class ScanWhirlApp : Application() {
 
         fun from(context: Context): ScanWhirlApp =
             context.applicationContext as ScanWhirlApp
+
+        /** The worker process declared by PdfEngineService (`android:process=":pdfengine"`). */
+        private const val ENGINE_PROCESS_SUFFIX = ":pdfengine"
+
+        /** W7b-3: never run the app's cold-start work in the contained engine process. */
+        internal fun isEngineProcess(processName: String): Boolean =
+            processName.endsWith(ENGINE_PROCESS_SUFFIX)
+
+        private fun currentProcessName(): String = try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                Application.getProcessName()
+            } else {
+                File("/proc/self/cmdline").readText().substringBefore('\u0000')
+            }
+        } catch (_: Exception) {
+            // If the process name cannot be read, keep the main-process startup path.
+            ""
+        }
     }
 
     override fun onCreate() {
         super.onCreate()
+        // W7b-3: the contained PDF engine (:pdfengine) is a private worker process. It must
+        // not run the app's cold-start startup: PrivacySweep deletes cache/digital_import,
+        // which holds the probe copy the service is about to inspect, so the first digital
+        // import after a fresh service start would be refused as "source file is missing".
+        if (isEngineProcess(currentProcessName())) return
         // ORI (owner/lead decision 22 Nov): phones are portrait-only; landscape on short phones
         // broke the scan/review loop. One global policy in the Application instead of a manifest
         // entry on every activity. It only sets requestedOrientation; it never finishes or

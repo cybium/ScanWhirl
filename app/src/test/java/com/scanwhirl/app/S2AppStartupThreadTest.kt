@@ -3,8 +3,10 @@ package com.scanwhirl.app
 import android.os.Looper
 import androidx.test.core.app.ApplicationProvider
 import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -29,5 +31,13 @@ class S2AppStartupThreadTest {
             Looper.getMainLooper().thread.name,
             sweepThread
         )
+    }
+
+    @Test
+    fun `the contained engine process is excluded from app startup`() {
+        assertTrue(ScanWhirlApp.isEngineProcess("com.scanwhirl.app:pdfengine"))
+        assertTrue(ScanWhirlApp.isEngineProcess("com.scanwhirl.app.test:pdfengine"))
+        assertFalse(ScanWhirlApp.isEngineProcess("com.scanwhirl.app"))
+        assertFalse(ScanWhirlApp.isEngineProcess("com.scanwhirl.app.test"))
     }
 }
