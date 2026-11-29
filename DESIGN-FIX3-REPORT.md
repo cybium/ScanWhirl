@@ -27,9 +27,9 @@ Files: `FormReadyActivity.kt`, `ToolResultActivity.kt`, `CompareView.kt`,
   explicit **8 dp** gap from the title. The title wraps on word boundaries (no 11 sp
   autosize). At **2x** the header stacks: title row, then the same Done cell in its own
   row with an 8 dp top gap.
-- Proof: `CompareView` keeps the stroke on the outer rounded container only, insets every
-  child by 10 dp, and clips to the same 16 dp shape. Before/After canvases and labels no
-  longer paint over the proof edge.
+- Proof: `CompareView` keeps the stroke on the outer rounded container only, insets every child
+  horizontally, and clips to the same 16 dp shape. Before/After canvases and labels no longer
+  paint over the proof edge.
 - Footer: the `rsBottomBar` host no longer paints a second rounded stroked box. The one
   footer surface is the existing `SwPrimaryBar` (flat `tok_surface` + its 1 dp separator),
   with the existing single filled commit. No action, id, or callback changed.
