@@ -145,7 +145,7 @@
     <string name="j34_original_unchanged">मूल दस्तावेज़ नहीं बदलेगा।</string>
     <string name="j34_name_error">फ़ाइल के नाम में स्लैश न डालें।</string>
     <string name="j34_save_changes">बदलाव सहेजें?</string>
-    <string name="j34_areas_pages">%2$d पन्नों पर %1$d हिस्से</string>
+    <string name="j34_areas_pages">%2$d पन्नों पर %1$d हिस्से छिपाए</string>
     <string name="j34_remember_signature">यह हस्ताक्षर इस फ़ोन पर रखें</string>
     <string name="j34_clear">साफ़ करें</string>
     <string name="j34_snap_on">लिखावट की रेखा से मिलाना: चालू</string>

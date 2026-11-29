@@ -148,7 +148,7 @@
     <string name="j34_original_unchanged">Your original stays unchanged.</string>
     <string name="j34_name_error">Enter a file name without slashes.</string>
     <string name="j34_save_changes">Save your changes?</string>
-    <string name="j34_areas_pages">%1$d areas on %2$d pages</string>
+    <string name="j34_areas_pages">%1$d areas hidden on %2$d pages</string>
     <string name="j34_remember_signature">Keep this signature on this phone</string>
     <string name="j34_clear">Clear</string>
     <string name="j34_snap_on">Snap to text baselines: on</string>
