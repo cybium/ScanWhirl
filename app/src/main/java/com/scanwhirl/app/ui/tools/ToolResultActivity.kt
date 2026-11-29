@@ -1114,7 +1114,7 @@ class ToolResultActivity : BaseActivity() {
         renderV2tStatus()
         bindCompare()
         // No proof surface for state-only tools: no empty band, no dead tap.
-        visualHost.isVisible = compareView.isVisible || previewHost.isVisible
+        visualHost.isVisible = compareView?.isVisible == true || previewHost.isVisible
     }
 
     private fun renderMoreLocation() {
