@@ -166,9 +166,9 @@ class LibraryRowActionsTest {
                     "the header never names the other document",
                     sheetHeaderName(sheet).contains("Rent 2025")
                 )
-                // The shared sheet's named rows exist for this document.
+                // The shared sheet's named rows exist for this document. V111: folders are the
+                // one organisation system; the "Move to category" row is retired.
                 rowOf(sheet, R.id.rowMoreRename, "Rename")
-                rowOf(sheet, R.id.rowMoreMove, "Move to category")
                 rowOf(sheet, R.id.rowMoreDelete, "Move to Trash")
                 assertNotNull(repo.getDocument(older))
             }

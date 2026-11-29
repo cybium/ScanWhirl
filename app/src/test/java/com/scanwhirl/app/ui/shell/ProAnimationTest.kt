@@ -100,7 +100,9 @@ class ProAnimationTest {
         shadowOf(Looper.getMainLooper()).idle()
 
         val cells = screen.featureCellsForTest()
-        assertEquals("8 Pro tools in 4 rows", 8, cells.size)
+        // polish1 merged Split/Extract into the free "Pages" tool, so Split is no longer a
+        // Pro feature (TOOLS_INVENTORY.md); the Pro list carries seven real Pro-only rows.
+        assertEquals("7 Pro-only features", 7, cells.size)
         val limit = (820 * activity.resources.displayMetrics.density).toInt()
         assertTrue(
             "the last tool row is on the first screen (bottom ${cells.last().bottom} of $limit)",

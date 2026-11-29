@@ -118,6 +118,13 @@ class LibraryScreen(
          * phone and the tap opened Me).
          */
         fun onMovedToTrash(moved: TrashActions.Moved)
+
+        /**
+         * Design direction #8: selection mode replaces the shell's normal chrome. The host
+         * hides the Scan disc while a selection is active, so it never advertises Scan over a
+         * selection nor covers the contextual header.
+         */
+        fun onSelectionMode(active: Boolean) = Unit
     }
 
     lateinit var searchInput: EditText
@@ -160,12 +167,16 @@ class LibraryScreen(
     // v2 UI: 03_tools_hub — folders, tags and selection mode.
     /** Council §7: folder rows live in the shared folder/category chooser sheet. */
     private lateinit var folderRow: LinearLayout
-    /** Council §7: category rows live in the same shared chooser sheet. */
+    /** Council §7: category rows live in the same shared chooser sheet (legacy data only). */
     private lateinit var categoryRow: LinearLayout
+    /** V111: the legacy-category caption, hidden entirely for a user with no category data. */
+    private var categoryHeading: View? = null
     private lateinit var selectionBar: LinearLayout
     private lateinit var selectionCount: TextView
     /** T32: the scroll hook that keeps the selection bar pinned in the viewport. */
     private var selectionPin: View.OnScrollChangeListener? = null
+    /** S3: one-shot reveal of the whole bar at the viewport top when selection starts. */
+    private var selectionRevealPending = false
     private var folderNames: List<String> = emptyList()
     private var folder: String? = null
     private var selectionMode = false
@@ -405,13 +416,18 @@ class LibraryScreen(
             orientation = VERTICAL
             gravity = Gravity.CENTER
             isVisible = false
+            // At 200 % the empty state is taller than a 320 dp phone's viewport and the Scan
+            // button landed on the fold; the illustration and outer paddings give way so the
+            // one primary action is whole at first paint.
+            val large = resources.configuration.fontScale >= 1.6f
             setPadding(
-                SwStyle.dp(context, 24f), SwStyle.dp(context, 14f),
-                SwStyle.dp(context, 24f), SwStyle.dp(context, 10f)
+                SwStyle.dp(context, 24f), SwStyle.dp(context, if (large) 4f else 14f),
+                SwStyle.dp(context, 24f), SwStyle.dp(context, if (large) 4f else 10f)
             )
-            val d = SwStyle.dp(context, 44f)
+            val d = SwStyle.dp(context, if (large) 28f else 44f)
             addView(
                 ImageView(context).apply {
+                    isVisible = !large
                     setImageResource(R.drawable.ic_sym_document_scanner)
                     imageTintList = ColorStateList.valueOf(
                         SwStyle.color(context, R.color.text_hologram_dim)
@@ -422,17 +438,26 @@ class LibraryScreen(
             )
             addView(
                 SwStyle.text(context, 18f, SwStyle.color(context, R.color.text_hologram_hi), bold = true).apply {
+                    id = R.id.swEmptyTitle
                     text = context.getString(R.string.home_empty_title)
                     gravity = Gravity.CENTER
+                    // Design #8 (round 5, 320 dp / 200 %): the title and illustration above
+                    // the one action are what pushed it under the Scan disc; the list is
+                    // visibly empty, so the action block is the whole empty state.
+                    isVisible = !large
                 },
                 LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT)
                     .apply { topMargin = SwStyle.dp(context, 14f) }
             )
             addView(
                 SwStyle.text(context, 13.5f, SwStyle.color(context, R.color.text_hologram_mid)).apply {
+                    id = R.id.swEmptyBody
                     text = context.getString(R.string.home_empty_body)
                     gravity = Gravity.CENTER
                     setLineSpacing(0f, 1.3f)
+                    // At 200 % the body sentence is what pushes the one CTA onto the fold;
+                    // the title already says the fact, so the sentence gives way.
+                    isVisible = !large
                 },
                 LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT)
                     .apply { topMargin = SwStyle.dp(context, 6f) }
@@ -470,7 +495,7 @@ class LibraryScreen(
                     isFocusable = true
                     setOnClickListener { callbacks.onCreateImport() }
                 },
-                LayoutParams(LayoutParams.MATCH_PARENT, SwStyle.dp(context, 48f))
+                LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT)
                     .apply { topMargin = SwStyle.dp(context, 4f) }
             )
             addView(
@@ -1030,9 +1055,11 @@ class LibraryScreen(
             )
         }
 
-        // V111: say plainly that categories are a second, separate way to organise, so
-        // "All folders", "Manage folders" and "Set category" do not read as one system.
-        list.addView(sheetHeading(context.getString(R.string.rs_categories_separate)))
+        // V111 (lead decision): folders are the ONE visible organisation system. Categories are
+        // legacy data: the filter chips appear only when a document actually carries one, and
+        // nothing here (or in the document actions sheet) can create or change a category.
+        categoryHeading = sheetHeading(context.getString(R.string.rs_categories_legacy))
+        list.addView(categoryHeading)
         categoryRow = LinearLayout(context).apply {
             id = R.id.swChipRow
             orientation = VERTICAL
@@ -1055,9 +1082,7 @@ class LibraryScreen(
             .setContent(scroll)
             .setSecondary(R.string.sheet_cancel)
             .build()
-        // The footer stays the reachable creation action in the empty state; the row under
-        // "All folders" is the same action's quick entry point (both pinned by tests).
-        built.setPrimary(R.string.folder_new) { post { newFolderSheet() } }
+        // V027: "New folder" is the one creation control — the plain row right under "All".
         chooserSheet = built
         built.show()
     }
@@ -1137,107 +1162,25 @@ class LibraryScreen(
             addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
                 updateSelectionInset()
                 pinSelectionBar()
+                revealSelectionIfPending()
             }
         }
         val top = LinearLayout(context).apply {
-            orientation = HORIZONTAL
+            // #17: one header. At large type the exit takes its own 48 dp line so the count
+            // keeps the full width instead of breaking inside a word.
+            orientation = if (largeFont()) VERTICAL else HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
         selectionCount = SwStyle.text(context, 13.5f, SwStyle.color(context, R.color.cyan_primary), bold = true).apply {
             id = R.id.swSelCount
         }
-        top.addView(selectionCount, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
-        bar.addView(top)
-
-        // Council §7: four named chips + a 5th "More" chip; the rest sit behind it.
-        val overflow = LinearLayout(context).apply {
-            id = R.id.cbSelOverflow
-            orientation = HORIZONTAL
-            isVisible = false
-        }
-        val scroll = HorizontalScrollView(context).apply { isHorizontalScrollBarEnabled = false }
-        val actions = LinearLayout(context).apply { orientation = HORIZONTAL }
-        fun action(container: LinearLayout, id: Int, icon: Int, label: Int, onClick: () -> Unit) {
-            val chip = SwChip(context).apply {
-                this.id = id
-                bind(icon, context.getString(label))
-                setOnClickListener { onClick() }
-                minimumHeight = SwStyle.dp(context, 48f)
-                minimumWidth = SwStyle.dp(context, 48f)
-            }
-            container.addView(
-                chip,
-                LayoutParams(LayoutParams.WRAP_CONTENT, SwStyle.dp(context, 48f))
-                    .apply { marginEnd = SwStyle.dp(context, 8f) }
-            )
-        }
-        action(actions, R.id.swSelMove, R.drawable.ic_sym_folder_open, R.string.sel_move) { showMoveSheet() }
-        action(actions, R.id.swSelTags, R.drawable.ic_sym_badge, R.string.sel_tags) {
-            requirePro { showTagsSheet() }
-        }
-        action(actions, R.id.swSelShare, R.drawable.ic_sym_share, R.string.sel_share) {
-            val chosen = docs.filter { it.id in selected }
-            if (chosen.isNotEmpty()) callbacks.onShareDocs(chosen)
-        }
-        // v2 UI: 03_tools_hub — L4's Batch screen opens with these ids preselected.
-        // W5a-2 (V099): Batch has ONE glyph across tools, results, Pro and selection.
-        action(actions, R.id.swSelBatch, R.drawable.ic_sw_batch, R.string.sel_batch) {
-            val ids = docs.filter { it.id in selected }.map { it.id }
-            if (ids.isEmpty()) return@action
-            requirePro {
-                (context as? android.app.Activity)?.let {
-                    com.scanwhirl.app.ui.tools.BatchLauncher.start(it, ids)
-                }
-            }
-        }
-        // V017: a short visible label (the spoken name keeps the full one) fits at 200%.
-        // V018: More opens a real sheet so the second state is unmistakable; the two chip
-        // views stay in the tree (hidden) as the named controls the rest of the app uses.
-        val renameSelected: () -> Unit = {
-            if (selected.size >= 2) requirePro { showBatchRename() }
-            else Toast.makeText(context, context.getString(R.string.batch_select_hint), Toast.LENGTH_SHORT).show()
-        }
-        val deleteSelected: () -> Unit = { confirmDeleteSelection() }
-        val more = SwChip(context).apply {
-            id = R.id.cbSelMore
-            bind(R.drawable.ic_sym_more_horiz, context.getString(R.string.rs_more))
-            contentDescription = context.getString(R.string.cb_more_actions)
-            minimumHeight = SwStyle.dp(context, 48f)
-            minimumWidth = SwStyle.dp(context, 48f)
-            setOnClickListener {
-                com.scanwhirl.app.ui.kit.SwSheet.builder(context)
-                    .setTitle(context.getString(R.string.cb_more_actions))
-                    .setOptions(
-                        listOf(
-                            context.getString(R.string.sel_rename),
-                            context.getString(R.string.ux130_l1_move_to_trash)
-                        )
-                    ) { which, _ ->
-                        if (which == 0) renameSelected() else deleteSelected()
-                    }
-                    .build()
-                    .show()
-            }
-        }
-        actions.addView(
-            more,
-            LayoutParams(LayoutParams.WRAP_CONTENT, SwStyle.dp(context, 48f))
-                .apply { marginEnd = SwStyle.dp(context, 8f) }
+        val headerStacked = largeFont()
+        top.addView(
+            selectionCount,
+            if (headerStacked) LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT)
+            else LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f)
         )
-        action(overflow, R.id.swSelRename, R.drawable.ic_sym_drive_file_rename, R.string.sel_rename, renameSelected)
-        action(overflow, R.id.swSelDelete, R.drawable.ic_sym_delete, R.string.ux130_l1_move_to_trash, deleteSelected)
-        scroll.addView(actions)
-        bar.addView(
-            scroll,
-            LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT)
-                .apply { topMargin = SwStyle.dp(context, 8f) }
-        )
-        bar.addView(
-            overflow,
-            LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT)
-                .apply { topMargin = SwStyle.dp(context, 4f) }
-        )
-        // Council §7: "Finish selection" owns its own full-width row.
+        // Design direction #17: the count and the exit share one header row.
         val done = SwStyle.text(context, 13f, SwStyle.color(context, R.color.cyan_primary), bold = true).apply {
             id = R.id.swSelDone
             text = context.getString(R.string.ux130_l1_finish_selection)
@@ -1248,16 +1191,123 @@ class LibraryScreen(
             isFocusable = true
             setOnClickListener { exitSelection() }
         }
-        bar.addView(
+        top.addView(
             done,
-            LayoutParams(LayoutParams.MATCH_PARENT, SwStyle.dp(context, 48f))
-                .apply { topMargin = SwStyle.dp(context, 8f) }
+            if (headerStacked) LayoutParams(LayoutParams.MATCH_PARENT, SwStyle.dp(context, 48f))
+            else LayoutParams(LayoutParams.WRAP_CONTENT, SwStyle.dp(context, 48f))
+        )
+        bar.addView(top)
+
+        // Design direction #17: ONE contextual row — the most relevant commands, the rest
+        // behind More. At 200 % only Move, Share and More fit; Tags/Batch/Rename/Trash live in
+        // the More sheet. The named chip views stay in the tree (hidden) for existing callers.
+        val overflow = LinearLayout(context).apply {
+            id = R.id.cbSelOverflow
+            orientation = HORIZONTAL
+            isVisible = false
+        }
+        val scroll = HorizontalScrollView(context).apply { isHorizontalScrollBarEnabled = false }
+        val actions = LinearLayout(context).apply { orientation = HORIZONTAL }
+        fun action(id: Int, icon: Int, label: Int, onClick: () -> Unit) {
+            val chip = SwChip(context).apply {
+                this.id = id
+                bind(icon, context.getString(label))
+                setOnClickListener { onClick() }
+                minimumHeight = SwStyle.dp(context, 48f)
+                minimumWidth = SwStyle.dp(context, 48f)
+            }
+            actions.addView(
+                chip,
+                LayoutParams(LayoutParams.WRAP_CONTENT, SwStyle.dp(context, 48f))
+                    .apply { marginEnd = SwStyle.dp(context, 8f) }
+            )
+        }
+        action(R.id.swSelMove, R.drawable.ic_sym_folder_open, R.string.sel_move) { showMoveSheet() }
+        val tagsVisible = !largeFont()
+        if (tagsVisible) {
+            action(R.id.swSelTags, R.drawable.ic_sym_badge, R.string.sel_tags) {
+                requirePro { showTagsSheet() }
+            }
+        }
+        val shareVisible = !largeFont() || resources.configuration.screenWidthDp >= 340
+        if (shareVisible) {
+            action(R.id.swSelShare, R.drawable.ic_sym_share, R.string.sel_share) {
+                val chosen = docs.filter { it.id in selected }
+                if (chosen.isNotEmpty()) callbacks.onShareDocs(chosen)
+            }
+        }
+        // V017: a short visible label (the spoken name keeps the full one) fits at 200%.
+        // V018: More opens a real sheet so the second state is unmistakable; the two chip
+        // views stay in the tree (hidden) as the named controls the rest of the app uses.
+        val renameSelected: () -> Unit = {
+            if (selected.size >= 2) requirePro { showBatchRename() }
+            else Toast.makeText(context, context.getString(R.string.batch_select_hint), Toast.LENGTH_SHORT).show()
+        }
+        val deleteSelected: () -> Unit = { confirmDeleteSelection() }
+        val shareSelected: (() -> Unit)? = if (shareVisible) null else {
+            {
+                val chosen = docs.filter { it.id in selected }
+                if (chosen.isNotEmpty()) callbacks.onShareDocs(chosen)
+            }
+        }
+        val more = SwChip(context).apply {
+            id = R.id.cbSelMore
+            bind(R.drawable.ic_sym_more_horiz, context.getString(R.string.rs_more))
+            contentDescription = context.getString(R.string.cb_more_actions)
+            minimumHeight = SwStyle.dp(context, 48f)
+            minimumWidth = SwStyle.dp(context, 48f)
+            setOnClickListener { showSelectionMoreSheet(renameSelected, deleteSelected, shareSelected) }
+        }
+        actions.addView(
+            more,
+            LayoutParams(LayoutParams.WRAP_CONTENT, SwStyle.dp(context, 48f))
+                .apply { marginEnd = SwStyle.dp(context, 8f) }
+        )
+        // The hidden named chips stay in the tree for existing handlers and tests.
+        fun hiddenChip(id: Int, icon: Int, label: Int, onClick: () -> Unit) {
+            overflow.addView(SwChip(context).apply {
+                this.id = id
+                bind(icon, context.getString(label))
+                setOnClickListener { onClick() }
+            }, LayoutParams(LayoutParams.WRAP_CONTENT, SwStyle.dp(context, 48f)))
+        }
+        hiddenChip(R.id.swSelTags, R.drawable.ic_sym_badge, R.string.sel_tags) {
+            requirePro { showTagsSheet() }
+        }
+        fun startBatch() {
+            val ids = docs.filter { it.id in selected }.map { it.id }
+            if (ids.isEmpty()) return
+            requirePro {
+                (context as? android.app.Activity)?.let {
+                    com.scanwhirl.app.ui.tools.BatchLauncher.start(it, ids)
+                }
+            }
+        }
+        hiddenChip(R.id.swSelBatch, R.drawable.ic_sw_batch, R.string.sel_batch) { startBatch() }
+        hiddenChip(
+            R.id.swSelRename, R.drawable.ic_sym_drive_file_rename, R.string.sel_rename
+        ) { renameSelected() }
+        hiddenChip(
+            R.id.swSelDelete, R.drawable.ic_sym_delete, R.string.ux130_l1_move_to_trash
+        ) { deleteSelected() }
+        scroll.addView(actions)
+        bar.addView(
+            scroll,
+            LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT)
+                .apply { topMargin = SwStyle.dp(context, 4f) }
+        )
+        bar.addView(
+            overflow,
+            LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT)
+                .apply { topMargin = SwStyle.dp(context, 4f) }
         )
         selectionBar = bar
         return bar
     }
 
     private fun renderSelectionBar() {
+        val wasSelecting = selectionBar.isVisible
+        if (wasSelecting != selectionMode) callbacks.onSelectionMode(selectionMode)
         selectionBar.isVisible = selectionMode
         // T32 (phone build 3): the bar was inside the scrolling content, so one
         // scroll left only a 6 px sliver of it on screen, and its bottom sat ~19 dp
@@ -1272,11 +1322,93 @@ class LibraryScreen(
                 R.plurals.sel_count, selected.size, selected.size
             )
             // The bar has no height until it is laid out; reserve it right after.
+            selectionRevealPending = true
             selectionBar.post {
                 updateSelectionInset()
                 pinSelectionBar()
+                revealSelectionIfPending()
             }
         }
+    }
+
+    /**
+     * S3: puts the whole selection bar at the viewport top once, clear of the bottom fade and
+     * the lifted Scan disc. Runs after the bar has a real height (a post can arrive before
+     * the first layout, so the layout listener retries); later user scrolling is untouched.
+     */
+    private fun revealSelectionIfPending() {
+        if (!selectionRevealPending || !selectionMode) return
+        if (selectionBar.height <= 0) return
+        selectionRevealPending = false
+        bringSelectionBarIntoView()
+    }
+
+    /** S3: puts the whole selection bar at the viewport top, clear of the fade and disc. */
+    private fun bringSelectionBarIntoView() {
+        if (!selectionMode) return
+        val scroll = parent as? ScrollView ?: return
+        if (selectionBar.height <= 0) return
+        var offset = 0
+        var view: View? = selectionBar
+        while (view != null && view !== this) {
+            offset += view.top
+            view = view.parent as? View
+        }
+        if (offset <= 0) return
+        if (scroll.scrollY < offset) scroll.scrollTo(0, offset)
+        pinSelectionBar()
+    }
+
+    /**
+     * V018/S3 + kit C4 (adopted): More opens the shared commands sheet. The groups keep the
+     * round-4 grammar - a neutral Share/Rename group and one destructive Move to Trash group -
+     * rendered by [com.scanwhirl.app.ui.kit.SwSheet.setCommands] instead of hand-built rows.
+     */
+    private fun showSelectionMoreSheet(
+        rename: () -> Unit,
+        trash: () -> Unit,
+        share: (() -> Unit)? = null
+    ) {
+        val neutral = buildList {
+            share?.let {
+                add(
+                    com.scanwhirl.app.ui.kit.SwSheetCommand(
+                        "share", context.getString(R.string.sel_share),
+                        R.drawable.ic_sym_share
+                    )
+                )
+            }
+            add(
+                com.scanwhirl.app.ui.kit.SwSheetCommand(
+                    "rename", context.getString(R.string.sel_rename),
+                    R.drawable.ic_sym_drive_file_rename
+                )
+            )
+        }
+        SwSheet.builder(context)
+            .setTitle(context.getString(R.string.cb_more_actions))
+            .setCommands(
+                listOf(
+                    com.scanwhirl.app.ui.kit.SwSheetCommandGroup(null, neutral),
+                    com.scanwhirl.app.ui.kit.SwSheetCommandGroup(
+                        null,
+                        listOf(
+                            com.scanwhirl.app.ui.kit.SwSheetCommand(
+                                "trash", context.getString(R.string.ux130_l1_move_to_trash),
+                                R.drawable.ic_sym_delete, destructive = true
+                            )
+                        )
+                    )
+                )
+            ) { id ->
+                when (id) {
+                    "share" -> share?.invoke()
+                    "rename" -> rename()
+                    "trash" -> trash()
+                }
+            }
+            .build()
+            .show()
     }
 
     /**
@@ -1369,6 +1501,7 @@ class LibraryScreen(
 
     private fun exitSelection() {
         selectionMode = false
+        selectionRevealPending = false
         selected.clear()
         renderDocs()
     }
@@ -2248,6 +2381,16 @@ class LibraryScreen(
         if (!::categoryRow.isInitialized) return
         categoryRow.removeAllViews()
         val counts = docs.groupingBy { it.category }.eachCount()
+        // V111: only an EXPLICIT choice counts as legacy category data. Every new scan gets an
+        // automatic guess from its name (CategoryRules.classify); a document whose stored
+        // category equals that guess carries no user choice, so a new user sees folders only.
+        val explicit = docs.filter {
+            val stored = it.category ?: return@filter false
+            stored != CategoryRules.classify(it.name)
+        }
+        val legacy = CategoryRules.ALL.filter { cat -> explicit.any { it.category == cat } }
+        categoryHeading?.isVisible = legacy.isNotEmpty()
+        if (legacy.isEmpty()) return
         categoryRow.addView(
             sheetChoice(context.getString(R.string.home_filter_all_documents), category == null) {
                 chooserSheet?.dismiss()
@@ -2256,9 +2399,8 @@ class LibraryScreen(
                 renderDocs()
             }
         )
-        for (cat in CategoryRules.ALL) {
-            val count = counts[cat] ?: 0
-            if (count == 0) continue
+        for (cat in legacy) {
+            val count = explicit.count { it.category == cat }
             val label = context.getString(
                 R.string.home_chip_category, CategoryLabels.display(context, cat), count
             )
@@ -2659,7 +2801,10 @@ class LibraryScreen(
             (emptyView.getChildAt(0) as? ImageView)?.setImageResource(R.drawable.ic_sym_document_scanner)
             (emptyView.getChildAt(1) as? TextView)?.text = context.getString(R.string.home_empty_title)
             (emptyView.getChildAt(2) as? TextView)?.text = context.getString(R.string.home_empty_body)
-            (emptyView.getChildAt(2) as? TextView)?.isVisible = true
+            // Design #8: the body sentence never returns at 200 % (it was re-shown here after
+            // the constructor hid it, which put the action back under the disc).
+            (emptyView.getChildAt(2) as? TextView)?.isVisible =
+                resources.configuration.fontScale < 1.6f
         }
         updateChrome()
         if (!listStaggered && shown.isNotEmpty()) {
@@ -2750,6 +2895,9 @@ class LibraryScreen(
             com.scanwhirl.app.R.plurals.pages, doc.pageCount, doc.pageCount
         ).replace(' ', '\u00A0')
         val tags = if (doc.tags.isEmpty()) "" else " · " + doc.tags.take(2).joinToString(" ") { "#$it" }
+        // V025/S3: keep each fact's number and unit together (NBSP inside pages/size) but never
+        // glue two facts together — that made "142 KB · Today" one unbreakable token, which the
+        // line breaker then split inside "Today" at 200 % on a 320 dp phone.
         return "$pages · ${size(doc)} · ${whenDay(doc)}$tags"
     }
 

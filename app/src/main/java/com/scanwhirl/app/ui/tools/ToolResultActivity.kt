@@ -101,6 +101,10 @@ class ToolResultActivity : BaseActivity() {
     private lateinit var errorView: TextView
     private lateinit var previewHost: FrameLayout
     private lateinit var preview: ImageView
+    private lateinit var previewHint: TextView
+    private lateinit var visualHost: FrameLayout
+    /** Design direction #6: the proof is compact at first paint and expands on tap. */
+    private var expanded = false
     /** Lane C: the one Before | After surface on this result, GONE until bindCompare succeeds. */
     private var compareView: CompareView? = null
     private lateinit var saveAs: ActivityResultLauncher<String>
@@ -469,16 +473,27 @@ class ToolResultActivity : BaseActivity() {
             )
             setOnClickListener { handleBack() }
         })
+        val title = SwStyle.text(
+            this, SwType.TITLE_SP, SwStyle.color(this, R.color.sw_text_primary), bold = true
+        ).apply {
+            id = R.id.rsTitle
+            text = when {
+                alreadyCompact -> getString(R.string.rs_not_smaller_title)
+                outcomeClass == OutcomeClass.TARGET_MISSED ->
+                    getString(R.string.cp1_compress_header_missed)
+                else -> toolName
+            }
+            // S1: at 320 dp and 200 % the title was wider than the bar and broke inside a word
+            // ("Compres" / "s"). One line, auto-sized between 11 and 22 sp, so a long tool name
+            // shrinks instead of breaking.
+            maxLines = 1
+            ellipsize = null
+            androidx.core.widget.TextViewCompat.setAutoSizeTextTypeUniformWithConfiguration(
+                this, 11, SwType.TITLE_SP.toInt(), 1, android.util.TypedValue.COMPLEX_UNIT_SP
+            )
+        }
         bar.addView(
-            SwStyle.text(this, SwType.TITLE_SP, SwStyle.color(this, R.color.sw_text_primary), bold = true).apply {
-                id = R.id.rsTitle
-                text = when {
-                    alreadyCompact -> getString(R.string.rs_not_smaller_title)
-                    outcomeClass == OutcomeClass.TARGET_MISSED ->
-                        getString(R.string.cp1_compress_header_missed)
-                    else -> toolName
-                }
-            },
+            title,
             LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
                 marginStart = SwStyle.dp(this@ToolResultActivity, 8f)
             }
@@ -541,6 +556,12 @@ class ToolResultActivity : BaseActivity() {
 
         savedLine = SwStyle.text(this, SwType.BODY_SP, hi, bold = true).apply {
             id = R.id.toolResultName
+            // P14 role size stays BODY_SP and the row wraps (never truncates). A long
+            // unbreakable file name measured 7 px wider than its box at 1.3x; -0.02 em of
+            // tracking keeps every line inside it without changing a single character.
+            letterSpacing = -0.02f
+            hyphenationFrequency = android.text.Layout.HYPHENATION_FREQUENCY_NONE
+            breakStrategy = android.graphics.text.LineBreaker.BREAK_STRATEGY_SIMPLE
             accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
             minimumHeight = SwStyle.dp(this@ToolResultActivity, 48f)
             gravity = Gravity.CENTER_VERTICAL
@@ -559,8 +580,15 @@ class ToolResultActivity : BaseActivity() {
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
         ))
 
-        // 3. The one visual surface: stacked zoom crops, one After page, or nothing at all.
-        val visualHost = FrameLayout(this).apply { id = R.id.rsVisualHost }
+        // 3. The proof last: outcome, facts and the where-line come first (design direction #6).
+        visualHost = FrameLayout(this).apply {
+            id = R.id.rsVisualHost
+            // Compact at first paint; tapping it expands the real preview in place.
+            isClickable = !idCardFlow
+            isFocusable = !idCardFlow
+            contentDescription = if (idCardFlow) null else getString(R.string.rs_preview_expand)
+            setOnClickListener { showPreviewSheet() }
+        }
         previewHost = FrameLayout(this).apply {
             id = R.id.toolResultPreviewHost
             visibility = if (idCardFlow) View.VISIBLE else View.GONE
@@ -594,12 +622,22 @@ class ToolResultActivity : BaseActivity() {
             id = R.id.ccCompare
             visibility = View.GONE
         }
+        previewHint = SwStyle.text(
+            this, 13f, SwStyle.color(this, R.color.sw_text_secondary), metadata = true
+        ).apply {
+            id = R.id.rsPreviewHint
+            // Non-visible affordance text: it names the tap action for TalkBack only, so it
+            // adds no visible words to the result's copy budget.
+            text = ""
+            isVisible = false
+        }
         visualHost.addView(compareView, FrameLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
         ))
-        column.addView(visualHost, LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-        ).apply { topMargin = SwStyle.dp(this@ToolResultActivity, 12f) })
+        visualHost.addView(previewHint, FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT,
+            Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
+        ))
         column.addView(heroBlock, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
         ).apply { topMargin = SwStyle.dp(this@ToolResultActivity, SwStyle.SPACE_3_DP) })
@@ -622,6 +660,10 @@ class ToolResultActivity : BaseActivity() {
         })
 
         if (alreadyCompact) {
+            // A compact result still shows the proof it has (an image/compare, if any).
+            column.addView(visualHost, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = SwStyle.dp(this@ToolResultActivity, 12f) })
             bottomBar = LinearLayout(this).apply {
                 id = R.id.rsBottomBar
                 orientation = LinearLayout.HORIZONTAL
@@ -646,6 +688,10 @@ class ToolResultActivity : BaseActivity() {
         }
 
         if (idCardFlow) {
+            // The ID-card result still shows its own preview card above the Keep/Discard dock.
+            column.addView(visualHost, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = SwStyle.dp(this@ToolResultActivity, 12f) })
             bottomBar = LinearLayout(this).apply { id = R.id.rsBottomBar; orientation = LinearLayout.HORIZONTAL }
             bottomBar.addView(
                 button(getString(R.string.fixflow_keep), tag = TAG_KEEP, primary = true) { finish() },
@@ -748,11 +794,10 @@ class ToolResultActivity : BaseActivity() {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
             ).apply { topMargin = SwStyle.dp(this@ToolResultActivity, 8f) }
         )
-        column.addView(morePanel, LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-        ).apply { topMargin = SwStyle.dp(this@ToolResultActivity, 12f) })
+        // The disclosed commands are full-width rows inside this panel (added below).
 
-        // 4. Primary actions are pinned, always visible at 100% on 360/411dp portrait.
+        // 4. One primary. Secondary actions live behind ONE More disclosure (design
+        // direction #6); the dock keeps a single filled action.
         bottomBar = LinearLayout(this).apply {
             id = R.id.rsBottomBar
             orientation = LinearLayout.VERTICAL
@@ -766,41 +811,83 @@ class ToolResultActivity : BaseActivity() {
         val share = button(getString(R.string.tools_result_share), R.id.toolResultShare,
             primary = resultSpec.primary == ResultSpec.Action.SHARE,
             icon = R.drawable.ic_sym_share) { share() }
-        val more = button(getString(R.string.rs_more), R.id.toolResultMore) {
+        // The proof sits after the receipt, compact at first paint, expandable by tapping it.
+        column.addView(visualHost, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            if (idCardFlow) ViewGroup.LayoutParams.WRAP_CONTENT
+            else SwStyle.dp(this@ToolResultActivity, PREVIEW_COMPACT_DP)
+        ).apply { topMargin = SwStyle.dp(this@ToolResultActivity, 12f) })
+        val more = button(getString(R.string.rs_more), R.id.toolResultMore,
+            icon = R.drawable.ic_sym_more_horiz) {
             val opening = morePanel.visibility != View.VISIBLE
             morePanel.visibility = if (opening) View.VISIBLE else View.GONE
-            findViewById<TextView>(R.id.toolResultMore)?.text = getString(
-                R.string.rs_more
-            )
         }
-        val secondary = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            tag = "result-secondary"
+        // The disclosed commands are full-width rows inside the panel, in one grammar.
+        val adjustRow = if (resultSpec.adjustIntent != null)
+            button(getString(R.string.rs_adjust), tag = "result-adjust") { adjust() } else null
+        adjustRow?.let {
+            morePanel.addView(it, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = SwStyle.dp(this@ToolResultActivity, 8f) })
         }
-        val actions = buildList {
-            if (resultSpec.adjustIntent != null) add(
-                button(getString(R.string.rs_adjust), tag = "result-adjust") { adjust() }
-            )
-            add(open)
-            if (resultSpec.primary != ResultSpec.Action.SHARE) add(share)
-            add(more)
+        morePanel.addView(open, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { topMargin = SwStyle.dp(this@ToolResultActivity, 8f) })
+        if (resultSpec.primary != ResultSpec.Action.SHARE) {
+            morePanel.addView(share, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = SwStyle.dp(this@ToolResultActivity, 8f) })
         }
-        actions.forEach { action ->
-            secondary.addView(action, LinearLayout.LayoutParams(
+        if (stacksActionsAtLargeFont() || com.scanwhirl.app.util.AppLanguage.showingHindi(this)) {
+            // At 200 % the disclosure is part of the dock: never a sliver at the scroll fold.
+            bottomBar.addView(more, LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
             ))
+        } else {
+            column.addView(more, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = SwStyle.dp(this@ToolResultActivity, 8f) })
         }
-        column.addView(secondary)
+        // The panel is the disclosed group the older tests look for by tag.
+        morePanel.tag = "result-secondary"
+        column.addView(morePanel, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { topMargin = SwStyle.dp(this@ToolResultActivity, 4f) })
         listOf(R.id.v2t_compress_copy, R.id.v2t_protect_copy).forEach { id ->
             morePanel.findViewById<View>(id)?.isVisible =
                 docIds.size == 1 && outputIdentity != null && !outputIdentity!!.startsWith(CHEAP_IDENTITY_PREFIX)
         }
-        column.removeView(morePanel)
-        column.addView(morePanel)
-        val primary = if (resultSpec.primary == ResultSpec.Action.SHARE) share else
+        val saveButton = if (resultSpec.primary == ResultSpec.Action.SHARE) null else
             button(getString(R.string.rs_save_to_phone), tag = "result-primary", primary = true,
-                icon = R.drawable.ic_sym_download) { alsoSave() }.also { phonePrimary = it }
-        primary.tag = "result-primary"
+                icon = R.drawable.ic_sym_download) { alsoSave() }
+        val primaryContent = saveButton ?: share
+        primaryContent.tag = "result-primary"
+        // Kit C1 (adopted): the one commit is the shared SwPrimaryBar. The host keeps the app's
+        // pinned fill/ink tokens and gives the kit's button the app's id and tag, so the suite's
+        // finders and the "exactly one filled action" pin still hold.
+        val primary = com.scanwhirl.app.ui.kit.SwPrimaryBar(this).apply {
+            primaryButton.id = primaryContent.id
+            primaryButton.tag = primaryContent.tag
+            primaryButton.text = primaryContent.text
+            val glyph = primaryContent.compoundDrawablesRelative.firstOrNull { it != null }
+                ?: primaryContent.compoundDrawables.firstOrNull { it != null }
+            if (glyph != null) {
+                primaryButton.setCompoundDrawablesRelativeWithIntrinsicBounds(glyph, null, null, null)
+            }
+            primaryButton.setTextColor(SwStyle.color(this@ToolResultActivity, R.color.sw_disc_ink))
+            primaryButton.background = SwStyle.rounded(
+                this@ToolResultActivity,
+                SwStyle.color(this@ToolResultActivity, R.color.cyan_primary), radiusDp = 16f
+            )
+            primaryButton.foreground = SwStyle.pressRipple(this@ToolResultActivity, 16f)
+            primaryButton.setOnClickListener { primaryContent.performClick() }
+        }
+        // The host's rsBottomBar already supplies the surface: no second dock box inside it.
+        primary.setBackgroundColor(android.graphics.Color.TRANSPARENT)
+        primary.findViewById<View>(R.id.swPrimaryDivider)?.isVisible = false
+        primary.setPadding(0, 0, 0, 0)
+        // All later text/enabled edits keep hitting the real control.
+        if (saveButton != null) phonePrimary = primary.primaryButton
         bottomBar.addView(primary, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
         ))
@@ -882,8 +969,16 @@ class ToolResultActivity : BaseActivity() {
             setOnClickListener { onClick() }
         }
 
-    // ---- V2T T2: verified-copy chaining ----------------------------------
+    /**
+     * S3: a dimension pair never strands its unit. "1000 × 1414 px" is one word; the facts
+     * line still wraps at its " · " separators. (Page/size facts are left byte-stable so
+     * existing copy pins keep their exact wording.)
+     */
+    private fun keepUnits(text: String): String = text
+        .replace(" × ", " ×\u00A0")
+        .replace(Regex("(\\d) px\\b"), "$1\u00A0px")
 
+    // ---- V2T T2: verified-copy chaining ----------------------------------
     /** Only a single live library output can be chained; never a foreign or stale id. */
     private fun verifiedOutputDoc(): com.scanwhirl.app.model.ScanDocument? {
         val id = docIds.singleOrNull() ?: return null
@@ -1010,6 +1105,10 @@ class ToolResultActivity : BaseActivity() {
             summary.contentDescription = fact
             chipView.visibility = View.GONE
         }
+        // S3: no unit may strand on its own line ("413 x 531 px · JPG · 2.0" / "KB"). A number
+        // and its unit are one word, and so is a dimension pair.
+        summary.text = keepUnits(summary.text.toString())
+        summary.contentDescription = keepUnits(summary.contentDescription?.toString().orEmpty())
 
         val name = when {
             docs.size == 1 -> docs.first().name
@@ -1059,6 +1158,51 @@ class ToolResultActivity : BaseActivity() {
         }
         renderV2tStatus()
         bindCompare()
+        // No proof surface for state-only tools: no empty band, no dead tap. This also sets
+        // the compact/expanded proof height from the same decision.
+        syncProofVisibility()
+    }
+
+    /** The compact proof opens the real output at full size in a sheet (design #6). */
+    private fun showPreviewSheet() {
+        val drawable = preview.drawable ?: return
+        val image = ImageView(this).apply {
+            setImageDrawable(drawable)
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            adjustViewBounds = true
+            contentDescription = getString(R.string.tools_result_preview)
+        }
+        SwSheet.builder(this)
+            .setTitle(getString(R.string.rs_preview_expand))
+            .setContent(image)
+            .setSecondary(android.R.string.cancel)
+            .build()
+            .show()
+    }
+
+    /**
+     * S1 (round 5): the one place that decides whether the proof is shown. Called after every
+     * producer path, including the asynchronous image/PDF first-page decode, so a real output
+     * never stays hidden behind a stale GONE.
+     */
+    private fun syncProofVisibility() {
+        if (!::visualHost.isInitialized) return
+        val proofIsCompare = compareView?.isVisible == true
+        val proofIsImage = previewHost.isVisible && preview.isVisible && preview.drawable != null
+        visualHost.isVisible = proofIsCompare || proofIsImage
+        // The expand affordance belongs to the compact single-image preview only; a compare
+        // stack is already full and a hidden host is not a control (no dead button).
+        val canExpand = !idCardFlow && !proofIsCompare && proofIsImage && !expanded
+        visualHost.isClickable = canExpand
+        visualHost.isFocusable = canExpand
+        visualHost.contentDescription =
+            if (canExpand) getString(R.string.rs_preview_expand) else null
+        if (!idCardFlow && visualHost.layoutParams is LinearLayout.LayoutParams) {
+            visualHost.layoutParams = (visualHost.layoutParams as LinearLayout.LayoutParams).apply {
+                height = if (proofIsCompare || expanded) ViewGroup.LayoutParams.WRAP_CONTENT
+                else SwStyle.dp(this@ToolResultActivity, PREVIEW_COMPACT_DP)
+            }
+        }
     }
 
     private fun renderMoreLocation() {
@@ -1177,6 +1321,10 @@ class ToolResultActivity : BaseActivity() {
             preview.setImageBitmap(measured.first)
             preview.isVisible = true
             previewHost.isVisible = true
+            // S1 (round 5): the proof host visibility was decided before this decode finished,
+            // so the image result published no preview at all. Recompute it now that the real
+            // output bitmap exists (and after the PDF first-page path below).
+            syncProofVisibility()
             if (docIds.isEmpty()) {
                 val bytes = files.sumOf { it.length() }
                 resultSpec = resultSpec.copy(facts = ResultSpec.Facts(bytes,
@@ -1229,6 +1377,7 @@ class ToolResultActivity : BaseActivity() {
             }
             preview.setImageBitmap(rendered.first)
             preview.isVisible = true
+            syncProofVisibility()
             summary.text = resources.getQuantityString(R.plurals.rs_fact_pages, rendered.second, rendered.second) +
                 " · " + StatusLine.formatBytes(file.length())
             resultSpec = resultSpec.copy(facts = ResultSpec.Facts(file.length(), pages = rendered.second))
@@ -1660,8 +1809,8 @@ class ToolResultActivity : BaseActivity() {
      * and an Undo that removes only the copy this save created.
      */
     private fun alsoSave() {
-        if (phoneSaveBusy) return
         if (!authorizeRoute(ExportAuthorization.Route.SAVE_COPY)) return
+        if (phoneSaveBusy) return
         retrySave = { alsoSave() }
         // H2-4: before Android 10 this copy lands in the public Documents folder through a plain
         // file, which needs the runtime storage grant. Ask with a plain reason instead of letting
@@ -2213,6 +2362,8 @@ class ToolResultActivity : BaseActivity() {
         /** fixidcrop: the card page's dark preview backdrop (ink fill, 1dp #33FFFFFF line). */
         private const val ID_PREVIEW_LINE = 0x33FFFFFF
         private const val ID_PREVIEW_PADDING_DP = 10f
+        /** Compact proof height before the user expands it (design direction #6). */
+        private const val PREVIEW_COMPACT_DP = 150f
 
         fun intent(
             context: Context,

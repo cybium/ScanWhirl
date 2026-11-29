@@ -63,6 +63,9 @@
     <string name="rs_sort_size_desc">आकार, सबसे बड़ा पहले</string>
     <string name="sort_selected">चयनित: %1$s</string>
     <string name="rs_categories_separate">श्रेणियाँ · फ़ोल्डरों से अलग</string>
+    <string name="rs_categories_legacy">पुराने दस्तावेज़ों की श्रेणियाँ</string>
+    <string name="rs_preview_expand">पूर्वावलोकन खोलें</string>
+    <string name="rs_preview_collapse">पूर्वावलोकन बंद करें</string>
     <string name="rs_unsaved_output">फ़ाइल रखने के लिए प्रति सहेजें</string>
     <string name="rs_state_only">झलक उपलब्ध नहीं है</string>
     <string name="rs_exact_bytes">%1$d बाइट</string>
