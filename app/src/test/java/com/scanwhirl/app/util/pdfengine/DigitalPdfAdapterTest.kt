@@ -492,6 +492,16 @@ class DigitalPdfAdapterTest {
         }
         requireEngine().open(encrypted, password).use { handle ->
             assertEquals(2, handle.pageCount)
+            assertTrue(handle.sourceWasEncrypted)
+            assertFalse("the app-generated user credential cannot copy text", handle.permissions.canExtract)
+            val forbidden = expectTyped("extracting from the restricted encrypted handle") {
+                requireEngine().extractText(handle).close()
+            }
+            assertTrue(forbidden is PdfEngineError.UnsupportedFeature)
+        }
+        // Preserve the adapter's original page-text parity assertions, but run them on
+        // the explicit app-JCA decrypted fixture rather than bypassing its /P bits.
+        requireEngine().open(decryptedFile).use { handle ->
             requireEngine().extractText(handle).use { cursor ->
                 assertTrue(checkNotNull(cursor.next()).text.contains("W7B1-JCA page 1"))
                 assertTrue(checkNotNull(cursor.next()).text.contains("W7B1-JCA page 2"))
