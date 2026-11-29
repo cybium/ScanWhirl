@@ -139,6 +139,15 @@ if (!totalTxt || !indexTxt) {
     }
 
     gradle.allprojects { proj ->
+        // Robolectric fetches its android-all-instrumented jar at TEST RUNTIME with its own resolver,
+        // so Gradle's repositories/mirror do not apply to it. Point it at the flat dir that
+        // tools/ci/prefetch_robolectric.sh fills (sha512-checked, mirror-first) and forbid the
+        // network: a shard can then never fail on a Maven 429 for a missing SDK jar.
+        def robolectricDeps = System.getenv("ROBOLECTRIC_DEPS_DIR")?.trim()
+        if (!robolectricDeps) {
+            robolectricDeps = new File(System.getProperty("user.home"), ".robolectric-deps").absolutePath
+        }
+        def robolectricDepsDir = robolectricDeps
         // Dependency resolution as its own task, so a Maven 429 is retried (by run_shard_tests.sh)
         // before any test runs; a retry there can never mask a test outcome. It resolves the same
         // configuration the Test task uses, including Android's artifact transforms (the
@@ -158,6 +167,9 @@ if (!totalTxt || !indexTxt) {
             }
         }
         proj.tasks.withType(Test).configureEach { Test t ->
+            // Robolectric offline: a runtime fetch is impossible (see the comment above).
+            t.systemProperty("robolectric.offline", "true")
+            t.systemProperty("robolectric.dependency.dir", robolectricDepsDir)
             t.doFirst {
                 TreeSet<String> universe = candidatesOf(t.testClassesDirs.files)
                 if (universe.isEmpty()) {
