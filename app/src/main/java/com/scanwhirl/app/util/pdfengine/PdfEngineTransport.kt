@@ -4,6 +4,7 @@ import android.graphics.Bitmap
 import com.scanwhirl.app.pdf.engine.PdfEngineError
 import com.scanwhirl.app.pdf.engine.PdfPermissions
 import com.scanwhirl.app.pdf.engine.PdfRect
+import com.scanwhirl.app.util.Durable
 import java.io.BufferedInputStream
 import java.io.BufferedOutputStream
 import java.io.Closeable
@@ -16,13 +17,24 @@ import java.util.concurrent.ConcurrentHashMap
 
 /** A handle owned by the engine process, addressed by a binder token. */
 internal data class TransportHandle(
-    val token: String?,
-    val file: File,
+    val token: String,
     val pageCount: Int,
     val writable: Boolean,
-    val digest: String,
-    val permissions: PdfPermissions = PdfPermissions.ALL
+    val permissions: PdfPermissions,
+    val sourceWasEncrypted: Boolean
 )
+
+/** No path or descriptor: the receiver verifies its own requested staging file. */
+internal data class PdfArtifactReceipt(val bytes: Long, val digest: String, val pageCount: Int = 0) {
+    companion object {
+        fun seal(file: File, limit: Long, pageCount: Int = 0): PdfArtifactReceipt {
+            val bytes = file.length()
+            if (bytes <= 0L || bytes > limit) throw PdfEngineError.LimitExceeded("artifact bytes")
+            Durable.syncFile(file)
+            return PdfArtifactReceipt(bytes, fileDigest(file, limit), pageCount)
+        }
+    }
+}
 
 /** Transport-level failures. The remote facade maps these to typed PdfEngineError values. */
 internal sealed class TransportException(message: String, cause: Throwable? = null) : Exception(message, cause) {
@@ -41,18 +53,18 @@ internal interface PdfEngineTransport : Closeable {
     fun inspect(source: File, password: ByteArray?): PdfInspection
     fun open(source: File, password: ByteArray?): TransportHandle
     fun beginEdit(handle: TransportHandle): TransportHandle
-    fun createEmpty(destination: File): TransportHandle
-    fun copyPages(handle: TransportHandle, indices: IntArray, destination: File): TransportHandle
-    fun merge(handles: List<TransportHandle>, destination: File): TransportHandle
+    fun createEmpty(destination: File): PdfArtifactReceipt
+    fun copyPages(handle: TransportHandle, indices: IntArray, destination: File): PdfArtifactReceipt
+    fun merge(handles: List<TransportHandle>, destination: File): PdfArtifactReceipt
     fun reorder(handle: TransportHandle, order: IntArray)
     fun rotate(handle: TransportHandle, pageIndex: Int, degrees: Int)
     fun delete(handle: TransportHandle, indices: IntArray): Int
     fun overlay(handle: TransportHandle, payload: File)
-    fun redact(source: TransportHandle, pageIndex: Int, boxes: List<PdfRect>, destination: File): TransportHandle
-    fun saveFull(handle: TransportHandle, destination: File): TransportHandle
-    fun extractText(handle: TransportHandle, pages: IntArray?, destination: File)
+    fun redact(source: TransportHandle, pageIndex: Int, boxes: List<PdfRect>, destination: File): PdfArtifactReceipt
+    fun saveFull(handle: TransportHandle, destination: File): PdfArtifactReceipt
+    fun extractText(handle: TransportHandle, pages: IntArray?, destination: File): PdfArtifactReceipt
     fun inspectPages(handle: TransportHandle): List<PdfPageInfo>
-    fun renderPage(handle: TransportHandle, pageIndex: Int, maxWidthPx: Int, maxHeightPx: Int, destination: File)
+    fun renderPage(handle: TransportHandle, pageIndex: Int, maxWidthPx: Int, maxHeightPx: Int, destination: File): PdfArtifactReceipt
     fun release(handle: TransportHandle)
     fun cancel()
 }
@@ -67,17 +79,15 @@ internal class InProcessTransport(private val engine: PdfBoxDigitalEngine) : Pdf
         handles[token] = handle
         return TransportHandle(
             token,
-            handle.file,
             handle.pageCount,
             handle.writable,
-            handle.digest,
-            handle.permissions
+            handle.permissions,
+            handle.sourceWasEncrypted
         )
     }
 
     private fun resolve(handle: TransportHandle): DigitalPdfHandle {
-        val token = handle.token ?: throw TransportException.Crashed(IllegalStateException("a local handle has no token"))
-        return handles[token] ?: throw TransportException.Crashed(IllegalStateException("the engine handle is gone"))
+        return handles[handle.token] ?: throw TransportException.Crashed(IllegalStateException("the engine handle is gone"))
     }
 
     override fun inspect(source: File, password: ByteArray?): PdfInspection =
@@ -88,13 +98,16 @@ internal class InProcessTransport(private val engine: PdfBoxDigitalEngine) : Pdf
 
     override fun beginEdit(handle: TransportHandle): TransportHandle = register(engine.beginEdit(resolve(handle)))
 
-    override fun createEmpty(destination: File): TransportHandle = register(engine.createEmpty(destination))
+    override fun createEmpty(destination: File): PdfArtifactReceipt = seal(engine.createEmpty(destination), destination)
 
-    override fun copyPages(handle: TransportHandle, indices: IntArray, destination: File): TransportHandle =
-        register(engine.copyPages(resolve(handle), indices, destination))
+    override fun copyPages(handle: TransportHandle, indices: IntArray, destination: File): PdfArtifactReceipt =
+        seal(engine.copyPages(resolve(handle), indices, destination), destination)
 
-    override fun merge(handles: List<TransportHandle>, destination: File): TransportHandle =
-        register(engine.merge(handles.map { resolve(it) }, destination))
+    override fun merge(handles: List<TransportHandle>, destination: File): PdfArtifactReceipt =
+        seal(engine.merge(handles.map { resolve(it) }, destination), destination)
+
+    private fun seal(handle: DigitalPdfHandle, file: File): PdfArtifactReceipt =
+        handle.use { PdfArtifactReceipt.seal(file, engine.caps.maxOutputBytes, it.pageCount) }
 
     override fun reorder(handle: TransportHandle, order: IntArray) = engine.reorder(resolve(handle), order)
 
@@ -127,13 +140,14 @@ internal class InProcessTransport(private val engine: PdfBoxDigitalEngine) : Pdf
         pageIndex: Int,
         boxes: List<PdfRect>,
         destination: File
-    ): TransportHandle = register(engine.redact(resolve(source), pageIndex, boxes, destination))
+    ): PdfArtifactReceipt = seal(engine.redact(resolve(source), pageIndex, boxes, destination), destination)
 
-    override fun saveFull(handle: TransportHandle, destination: File): TransportHandle =
-        register(engine.saveFull(resolve(handle), destination))
+    override fun saveFull(handle: TransportHandle, destination: File): PdfArtifactReceipt =
+        seal(engine.saveFull(resolve(handle), destination), destination)
 
-    override fun extractText(handle: TransportHandle, pages: IntArray?, destination: File) {
-        engine.extractText(resolve(handle), pages).use { it.copyTo(destination) }
+    override fun extractText(handle: TransportHandle, pages: IntArray?, destination: File): PdfArtifactReceipt {
+        engine.writeText(resolve(handle), pages, destination)
+        return PdfArtifactReceipt.seal(destination, engine.caps.textFileLimit())
     }
 
     override fun inspectPages(handle: TransportHandle): List<PdfPageInfo> =
@@ -145,18 +159,15 @@ internal class InProcessTransport(private val engine: PdfBoxDigitalEngine) : Pdf
         maxWidthPx: Int,
         maxHeightPx: Int,
         destination: File
-    ) {
-        val bitmap = engine.renderPage(resolve(handle), pageIndex, maxWidthPx, maxHeightPx)
-        try {
-            FileOutputStream(destination).use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
-        } finally {
-            bitmap.recycle()
+    ): PdfArtifactReceipt {
+        engine.renderPage(resolve(handle), pageIndex, maxWidthPx, maxHeightPx).use { rendered ->
+            writeRender(rendered, destination)
         }
+        return PdfArtifactReceipt.seal(destination, engine.caps.renderFileLimit())
     }
 
     override fun release(handle: TransportHandle) {
-        val token = handle.token ?: return
-        handles.remove(token)?.close()
+        handles.remove(handle.token)?.close()
     }
 
     internal fun liveHandleCount(): Int = handles.size
@@ -169,6 +180,16 @@ internal class InProcessTransport(private val engine: PdfBoxDigitalEngine) : Pdf
         engine.close()
     }
 }
+
+internal fun writeRender(rendered: PdfRenderedPage, file: File) {
+    FileOutputStream(file).use {
+        if (!rendered.bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)) {
+            throw PdfEngineError.VerificationFailed("the rendered page could not be encoded")
+        }
+    }
+}
+
+internal fun DigitalPdfCaps.renderFileLimit(): Long = maxRenderPixels * 4L + 1024 * 1024
 
 /** Overlay payload over a file; no PNG or long text crosses the binder. */
 internal object PdfOverlayFile {
@@ -253,62 +274,29 @@ internal object PdfTextFile {
         if (pages.size > caps.maxPages) throw PdfEngineError.LimitExceeded("text page count")
         var total = 0L
         var chars = 0L
-        val encoded = ArrayList<Pair<Int, ByteArray>>(pages.size)
-        for (page in pages) {
-            val bytes = page.text.toByteArray(Charsets.UTF_8)
-            if (page.text.length > caps.maxTextCharsPage) {
-                throw PdfEngineError.LimitExceeded("text page characters")
-            }
-            if (bytes.size.toLong() > caps.maxTextPageBytes) {
-                throw PdfEngineError.LimitExceeded("text page bytes")
-            }
-            total += bytes.size
-            chars += page.text.length
-            if (total > caps.maxTextBytes) {
-                throw PdfEngineError.LimitExceeded("text result bytes")
-            }
-            if (chars > caps.maxTextChars) {
-                throw PdfEngineError.LimitExceeded("text result characters")
-            }
-            encoded += page.index to bytes
-        }
         DataOutputStream(BufferedOutputStream(FileOutputStream(file))).use { out ->
-            out.writeInt(encoded.size)
-            for ((index, bytes) in encoded) {
-                out.writeInt(index)
-                out.writeInt(bytes.size)
-                out.write(bytes)
-            }
-        }
-    }
-
-    fun read(file: File, caps: DigitalPdfCaps): List<PdfTextPage> {
-        val maxFileBytes = caps.maxTextBytes + 16L * 1024 * 1024
-        if (file.length() > maxFileBytes) {
-            throw PdfEngineError.LimitExceeded("text result file")
-        }
-        DataInputStream(BufferedInputStream(file.inputStream())).use { input ->
-            val count = input.readInt()
-            if (count < 0 || count > caps.maxPages) {
-                throw PdfEngineError.LimitExceeded("text page count")
-            }
-            val pages = ArrayList<PdfTextPage>(count)
-            var total = 0L
-            repeat(count) {
-                val index = input.readInt()
-                val length = input.readInt()
-                if (length < 0 || length.toLong() > caps.maxTextPageBytes) {
+            out.writeInt(pages.size)
+            for (page in pages) {
+                if (page.text.length > caps.maxTextCharsPage) {
+                    throw PdfEngineError.LimitExceeded("text page characters")
+                }
+                val bytes = page.text.toByteArray(Charsets.UTF_8)
+                if (bytes.size.toLong() > caps.maxTextPageBytes) {
                     throw PdfEngineError.LimitExceeded("text page bytes")
                 }
-                total += length
+                total += bytes.size
+                chars += page.text.length
                 if (total > caps.maxTextBytes) {
                     throw PdfEngineError.LimitExceeded("text result bytes")
                 }
-                val bytes = ByteArray(length)
-                input.readFully(bytes)
-                pages += PdfTextPage(index, bytes.toString(Charsets.UTF_8))
+                if (chars > caps.maxTextChars) {
+                    throw PdfEngineError.LimitExceeded("text result characters")
+                }
+                out.writeInt(page.index)
+                out.writeInt(bytes.size)
+                out.writeInt(page.text.length)
+                out.write(bytes)
             }
-            return pages
         }
     }
 }

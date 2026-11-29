@@ -47,11 +47,9 @@ interface PdfEngine : Closeable {
     fun open(source: File, password: String? = null): PdfHandle
 
     /**
-     * Lenient fallback used only inside the contained service: PDFBox's repair and
-     * rebuildTrailer are allowed. A plain source is returned unchanged; an encrypted
-     * source is decrypted into a fresh private temp so no encrypted bytes leave this
-     * process. The caller applies the hostile caps and the post-load encryption recheck
-     * afterwards. The default keeps the strict contract for other implementations.
+     * Contained-service fallback for plain structural repair. Encrypted input must
+     * pass the same JCA authentication and decryption as [open]. The caller applies
+     * the post-load hostile-input caps and protection recheck.
      */
     fun openLenient(source: File, password: String? = null): PdfHandle = open(source, password)
 

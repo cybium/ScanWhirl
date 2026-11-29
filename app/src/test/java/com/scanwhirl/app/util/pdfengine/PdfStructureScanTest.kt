@@ -292,8 +292,10 @@ class PdfStructureScanTest {
         adapter.open(good).use { handle ->
             val pages = adapter.inspectPages(handle)
             assertEquals(1, pages.size)
-            val text = adapter.extractText(handle)
-            assertTrue(text.single().text.contains("W7B1-SCAN-GOOD"))
+            adapter.extractText(handle).use { cursor ->
+                assertTrue(checkNotNull(cursor.next()).text.contains("W7B1-SCAN-GOOD"))
+                assertEquals(null, cursor.next())
+            }
         }
     }
 }

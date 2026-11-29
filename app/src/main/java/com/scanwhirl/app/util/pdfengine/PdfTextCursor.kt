@@ -1,108 +1,181 @@
 package com.scanwhirl.app.util.pdfengine
 
+import android.os.Looper
 import com.scanwhirl.app.pdf.engine.PdfEngineError
-import java.io.BufferedInputStream
+import java.io.ByteArrayInputStream
 import java.io.Closeable
-import java.io.DataInputStream
 import java.io.File
-import java.io.FileOutputStream
 import java.io.IOException
-import java.io.BufferedOutputStream
+import java.io.InputStreamReader
+import java.io.RandomAccessFile
+
+internal fun DigitalPdfCaps.textFileLimit(): Long = maxTextBytes + 4L + 12L * maxPages
 
 /**
- * A lazy, page-at-a-time reader over the bounded text file produced by the contained
- * engine. Only the page returned by [next] is retained; the previous page is not held by
- * the cursor. This is the main-process text budget: at most [DigitalPdfCaps.maxTextCharsPage]
- * characters per page and never more than [DigitalPdfCaps.maxTextChars] in the result.
+ * Process-wide admission: a single text file and a single render lease; all decodes
+ * check current heap headroom before allocating. The PDF's aggregate size does not
+ * increase resident text memory. Tests can inject a small heap without forcing an OOM.
+ */
+internal class MainPdfMemory(
+    private val maxHeap: () -> Long = { Runtime.getRuntime().maxMemory() },
+    private val headroom: () -> Long = {
+        Runtime.getRuntime().let { it.maxMemory() - (it.totalMemory() - it.freeMemory()) }
+    }
+) {
+    private var cursorOpen = false
+    private var renderBytes = 0L
+    internal var peakTextDecodeBytes = 0L
+        private set
+
+    @Synchronized
+    fun openCursor(): Closeable {
+        if (cursorOpen) throw PdfEngineError.LimitExceeded("an active text cursor")
+        cursorOpen = true
+        return Closeable { synchronized(this) { cursorOpen = false } }
+    }
+
+    @Synchronized
+    fun <T> decodeText(bytes: Long, decode: () -> T): T {
+        admit(bytes)
+        peakTextDecodeBytes = maxOf(peakTextDecodeBytes, bytes)
+        return decode()
+    }
+
+    @Synchronized
+    fun render(bytes: Long, decode: () -> android.graphics.Bitmap): PdfRenderedPage {
+        if (renderBytes != 0L) throw PdfEngineError.LimitExceeded("an active rendered page")
+        admit(bytes * 2L + 1024 * 1024)
+        val bitmap = decode()
+        renderBytes = bytes
+        return PdfRenderedPage(bitmap) { synchronized(this) { renderBytes = 0 } }
+    }
+
+    private fun admit(bytes: Long) {
+        // Render memory can be native on newer Android; still count it in this budget.
+        val budget = minOf(maxHeap() / 8L, headroom() - 8L * 1024 * 1024)
+        if (bytes + renderBytes > budget) throw PdfEngineError.LimitExceeded("PDF result memory")
+    }
+}
+
+/**
+ * Single-consumer, off-UI, lazy text delivery. Use each page before requesting the
+ * next; do not accumulate the strings. Close even on early exit. The cursor owns
+ * the staged result, retains no page text, and refuses malformed framing before
+ * allocating a page buffer.
  */
 class PdfTextCursor internal constructor(
-    internal val file: File,
-    private val owned: Boolean,
-    private val caps: DigitalPdfCaps
+    private val file: File,
+    private val caps: DigitalPdfCaps,
+    private val memory: MainPdfMemory? = null,
+    private val lease: Closeable? = null,
+    private val enforceWorkerThread: Boolean = false,
+    expectedPages: IntArray? = null
 ) : Closeable {
-
-    private val input: DataInputStream
+    private val input: RandomAccessFile
+    val pageCount: Int
     private var remaining: Int
     private var closed = false
-    private var charsReadInternal = 0L
-    private var retainedCharsInternal = 0
 
     init {
-        if (file.length() <= 0L || file.length() > caps.maxTextBytes + 16L * 1024 * 1024) {
-            throw PdfEngineError.LimitExceeded("text result file")
-        }
-        input = DataInputStream(BufferedInputStream(file.inputStream()))
-        remaining = try {
-            input.readInt()
+        val length = file.length()
+        if (length > caps.textFileLimit()) throw PdfEngineError.LimitExceeded("text result file")
+        val opened = try {
+            RandomAccessFile(file, "r")
         } catch (e: IOException) {
-            runCatching { input.close() }
-            if (owned) file.delete()
-            throw PdfEngineError.MalformedDocument("the text result could not be read")
+            throw PdfEngineError.Io(e)
         }
-        if (remaining < 0 || remaining > caps.maxPages) {
-            close()
-            throw PdfEngineError.LimitExceeded("text page count")
+        try {
+            pageCount = opened.readInt()
+            if (pageCount !in 0..caps.maxPages) throw PdfEngineError.LimitExceeded("text page count")
+            if (expectedPages != null && expectedPages.size != pageCount) invalid()
+            var totalBytes = 0L
+            var totalChars = 0L
+            repeat(pageCount) { i ->
+                val index = opened.readInt()
+                if (index !in 0 until caps.maxPages || (expectedPages != null && expectedPages[i] != index)) {
+                    invalid()
+                }
+                val bytes = opened.readInt()
+                val chars = opened.readInt()
+                requirePageSize(bytes, chars)
+                totalBytes += bytes
+                totalChars += chars
+                if (totalBytes > caps.maxTextBytes || totalChars > caps.maxTextChars) {
+                    throw PdfEngineError.LimitExceeded("text result size")
+                }
+                val next = opened.filePointer + bytes
+                if (next > length) invalid()
+                opened.seek(next)
+            }
+            if (opened.filePointer != length) invalid()
+            opened.seek(4)
+            remaining = pageCount
+            input = opened
+        } catch (t: Throwable) {
+            runCatching { opened.close() }
+            if (t is IOException) invalid()
+            throw t
         }
     }
 
-    /** Returns the next page, or null at the end. The caller must not retain prior pages. */
+    /** Returns one page or null at end. The cursor does not retain the returned page. */
+    @Synchronized
+    @Throws(PdfEngineError::class)
     fun next(): PdfTextPage? {
         if (closed) return null
+        if (enforceWorkerThread && Looper.myLooper() == Looper.getMainLooper()) {
+            throw IllegalStateException("PdfTextCursor must not be advanced on the main thread")
+        }
         if (remaining == 0) {
             close()
             return null
         }
         try {
             val index = input.readInt()
-            val length = input.readInt()
-            if (length < 0 || length.toLong() > caps.maxTextPageBytes) {
-                throw PdfEngineError.LimitExceeded("text page bytes")
-            }
-            val bytes = ByteArray(length)
-            input.readFully(bytes)
-            val text = bytes.toString(Charsets.UTF_8)
-            if (text.length > caps.maxTextCharsPage) {
-                throw PdfEngineError.LimitExceeded("text page characters")
-            }
-            if (charsReadInternal + text.length > caps.maxTextChars) {
-                throw PdfEngineError.LimitExceeded("text result characters")
-            }
-            charsReadInternal += text.length
-            retainedCharsInternal = text.length
-            remaining--
-            return PdfTextPage(index, text)
-        } catch (e: PdfEngineError) {
-            close()
-            throw e
-        } catch (e: IOException) {
-            close()
-            throw PdfEngineError.MalformedDocument("the text result could not be read")
-        }
-    }
-
-    /** Total characters consumed so far; test/accounting visibility. */
-    fun charsRead(): Long = charsReadInternal
-
-    /** Characters in the page most recently returned; never the whole result. */
-    fun retainedChars(): Int = retainedCharsInternal
-
-    /** Copies the bounded result file to a caller-provided staging path. */
-    internal fun copyTo(destination: File) {
-        try {
-            BufferedInputStream(file.inputStream()).use { source ->
-                BufferedOutputStream(FileOutputStream(destination)).use { sink ->
-                    source.copyTo(sink)
+            val bytes = input.readInt()
+            val chars = input.readInt()
+            requirePageSize(bytes, chars)
+            val decode = {
+                val encoded = ByteArray(bytes)
+                input.readFully(encoded)
+                val out = CharArray(chars)
+                val reader = InputStreamReader(ByteArrayInputStream(encoded), Charsets.UTF_8.newDecoder())
+                var read = 0
+                while (read < chars) {
+                    val n = reader.read(out, read, chars - read)
+                    if (n < 0) invalid()
+                    read += n
                 }
+                if (reader.read() != -1) invalid()
+                PdfTextPage(index, String(out))
             }
-        } catch (e: IOException) {
-            throw PdfEngineError.Io(e)
+            val page = memory?.decodeText(bytes + 4L * chars + 64 * 1024, decode) ?: decode()
+            remaining--
+            return page
+        } catch (t: Throwable) {
+            close()
+            if (t is IOException) invalid()
+            throw t
         }
     }
 
+    private fun requirePageSize(bytes: Int, chars: Int) {
+        if (bytes < 0 || bytes > caps.maxTextPageBytes) throw PdfEngineError.LimitExceeded("text page bytes")
+        if (chars < 0 || chars > caps.maxTextCharsPage) throw PdfEngineError.LimitExceeded("text page characters")
+        if (chars > bytes) invalid()
+    }
+
+    private fun invalid(): Nothing = throw PdfEngineError.VerificationFailed("invalid text result")
+
+    @Synchronized
     override fun close() {
         if (closed) return
         closed = true
-        runCatching { input.close() }
-        if (owned) file.delete()
+        try {
+            runCatching { input.close() }
+            file.delete()
+        } finally {
+            lease?.close()
+        }
     }
 }

@@ -12,6 +12,8 @@ import android.os.Looper
 import android.os.Message
 import android.os.Messenger
 import android.os.RemoteException
+import com.scanwhirl.app.pdf.engine.PdfEngineError
+import com.scanwhirl.app.pdf.engine.PdfPermissions
 import com.scanwhirl.app.pdf.engine.PdfRect
 import java.io.File
 import java.util.concurrent.ArrayBlockingQueue
@@ -70,11 +72,12 @@ internal object PdfEngineProtocol {
     const val K_OK = "ok"
     const val K_KIND = "kind"
     const val K_MESSAGE = "message"
-    const val K_FILE = "file"
     const val K_TOKEN = "token"
+    const val K_HANDLE_ENCRYPTED = "handle.encrypted"
     const val K_PAGE_COUNT = "pageCount"
     const val K_WRITABLE = "writable"
     const val K_DIGEST = "digest"
+    const val K_ARTIFACT_BYTES = "artifact.bytes"
     const val K_PERM_OWNER = "perm.owner"
     const val K_PERM_EXTRACT = "perm.extract"
     const val K_PERM_PRINT = "perm.print"
@@ -343,12 +346,7 @@ internal class ServicePdfEngineTransport(private val context: Context) : PdfEngi
             hasSignature = reply.getBoolean(PdfEngineProtocol.K_INSPECT_SIGNATURE),
             hasOpenAction = reply.getBoolean(PdfEngineProtocol.K_INSPECT_OPEN_ACTION),
             sourceWasEncrypted = reply.getBoolean(PdfEngineProtocol.K_INSPECT_ENCRYPTED),
-            permissions = com.scanwhirl.app.pdf.engine.PdfPermissions(
-                owner = reply.getBoolean(PdfEngineProtocol.K_PERM_OWNER),
-                canExtract = reply.getBoolean(PdfEngineProtocol.K_PERM_EXTRACT),
-                canPrint = reply.getBoolean(PdfEngineProtocol.K_PERM_PRINT),
-                canModify = reply.getBoolean(PdfEngineProtocol.K_PERM_MODIFY)
-            )
+            permissions = permissionsFrom(reply)
         )
     }
 
@@ -363,20 +361,20 @@ internal class ServicePdfEngineTransport(private val context: Context) : PdfEngi
     override fun beginEdit(handle: TransportHandle): TransportHandle =
         handleFrom(call(PdfEngineProtocol.OP_BEGIN_EDIT, handleOf(handle)))
 
-    override fun createEmpty(destination: File): TransportHandle =
-        handleFrom(call(PdfEngineProtocol.OP_CREATE_EMPTY, Bundle().apply {
+    override fun createEmpty(destination: File): PdfArtifactReceipt =
+        artifactFrom(call(PdfEngineProtocol.OP_CREATE_EMPTY, Bundle().apply {
             putString(PdfEngineProtocol.K_DEST, destination.absolutePath)
         }))
 
-    override fun copyPages(handle: TransportHandle, indices: IntArray, destination: File): TransportHandle =
-        handleFrom(call(PdfEngineProtocol.OP_COPY, handleOf(handle).apply {
+    override fun copyPages(handle: TransportHandle, indices: IntArray, destination: File): PdfArtifactReceipt =
+        artifactFrom(call(PdfEngineProtocol.OP_COPY, handleOf(handle).apply {
             putIntArray(PdfEngineProtocol.K_INDICES, indices)
             putString(PdfEngineProtocol.K_DEST, destination.absolutePath)
         }))
 
-    override fun merge(handles: List<TransportHandle>, destination: File): TransportHandle =
-        handleFrom(call(PdfEngineProtocol.OP_MERGE, Bundle().apply {
-            putStringArray(PdfEngineProtocol.K_HANDLES, handles.map { it.token ?: "" }.toTypedArray())
+    override fun merge(handles: List<TransportHandle>, destination: File): PdfArtifactReceipt =
+        artifactFrom(call(PdfEngineProtocol.OP_MERGE, Bundle().apply {
+            putStringArray(PdfEngineProtocol.K_HANDLES, handles.map { it.token }.toTypedArray())
             putString(PdfEngineProtocol.K_DEST, destination.absolutePath)
         }))
 
@@ -409,7 +407,7 @@ internal class ServicePdfEngineTransport(private val context: Context) : PdfEngi
         pageIndex: Int,
         boxes: List<PdfRect>,
         destination: File
-    ): TransportHandle = handleFrom(call(PdfEngineProtocol.OP_REDACT, handleOf(source).apply {
+    ): PdfArtifactReceipt = artifactFrom(call(PdfEngineProtocol.OP_REDACT, handleOf(source).apply {
         putInt(PdfEngineProtocol.K_PAGE, pageIndex)
         val values = FloatArray(boxes.size * 4)
         boxes.forEachIndexed { index, box ->
@@ -422,17 +420,16 @@ internal class ServicePdfEngineTransport(private val context: Context) : PdfEngi
         putString(PdfEngineProtocol.K_DEST, destination.absolutePath)
     }))
 
-    override fun saveFull(handle: TransportHandle, destination: File): TransportHandle =
-        handleFrom(call(PdfEngineProtocol.OP_SAVE_FULL, handleOf(handle).apply {
+    override fun saveFull(handle: TransportHandle, destination: File): PdfArtifactReceipt =
+        artifactFrom(call(PdfEngineProtocol.OP_SAVE_FULL, handleOf(handle).apply {
             putString(PdfEngineProtocol.K_DEST, destination.absolutePath)
         }))
 
-    override fun extractText(handle: TransportHandle, pages: IntArray?, destination: File) {
-        call(PdfEngineProtocol.OP_EXTRACT_TEXT, handleOf(handle).apply {
+    override fun extractText(handle: TransportHandle, pages: IntArray?, destination: File): PdfArtifactReceipt =
+        artifactFrom(call(PdfEngineProtocol.OP_EXTRACT_TEXT, handleOf(handle).apply {
             if (pages != null) putIntArray(PdfEngineProtocol.K_PAGES, pages)
             putString(PdfEngineProtocol.K_DEST, destination.absolutePath)
-        })
-    }
+        }))
 
     override fun inspectPages(handle: TransportHandle): List<PdfPageInfo> {
         val reply = call(PdfEngineProtocol.OP_INSPECT_PAGES, handleOf(handle))
@@ -456,19 +453,17 @@ internal class ServicePdfEngineTransport(private val context: Context) : PdfEngi
         maxWidthPx: Int,
         maxHeightPx: Int,
         destination: File
-    ) {
-        call(PdfEngineProtocol.OP_RENDER, handleOf(handle).apply {
+    ): PdfArtifactReceipt =
+        artifactFrom(call(PdfEngineProtocol.OP_RENDER, handleOf(handle).apply {
             putInt(PdfEngineProtocol.K_PAGE, pageIndex)
             putInt("maxWidth", maxWidthPx)
             putInt("maxHeight", maxHeightPx)
             putString(PdfEngineProtocol.K_DEST, destination.absolutePath)
-        })
-    }
+        }))
 
     override fun release(handle: TransportHandle) {
-        val token = handle.token ?: return
         oneWay(PdfEngineProtocol.OP_RELEASE, Bundle().apply {
-            putString(PdfEngineProtocol.K_HANDLE, token)
+            putString(PdfEngineProtocol.K_HANDLE, handle.token)
         })
     }
 
@@ -500,18 +495,40 @@ internal class ServicePdfEngineTransport(private val context: Context) : PdfEngi
         call(PdfEngineProtocol.OP_TEST_HANG, data, timeoutMs = 1_000)
     }
 
-    private fun handleFrom(reply: Bundle): TransportHandle = TransportHandle(
-        reply.getString(PdfEngineProtocol.K_TOKEN),
-        File(reply.getString(PdfEngineProtocol.K_FILE) ?: ""),
-        reply.getInt(PdfEngineProtocol.K_PAGE_COUNT),
-        reply.getBoolean(PdfEngineProtocol.K_WRITABLE),
-        reply.getString(PdfEngineProtocol.K_DIGEST) ?: "",
-        com.scanwhirl.app.pdf.engine.PdfPermissions(
+    private fun handleFrom(reply: Bundle): TransportHandle {
+        // Checked against the actual reply parcel, not just the fields we happen to read.
+        if (reply.hasFileDescriptors() || reply.keySet() != HANDLE_FIELDS) {
+            throw PdfEngineError.VerificationFailed("unexpected fields in the engine handle")
+        }
+        val token = reply.getString(PdfEngineProtocol.K_TOKEN)
+        if (token == null || !TOKEN.matches(token)) {
+            throw PdfEngineError.VerificationFailed("invalid engine handle")
+        }
+        return TransportHandle(
+            token,
+            reply.getInt(PdfEngineProtocol.K_PAGE_COUNT),
+            reply.getBoolean(PdfEngineProtocol.K_WRITABLE),
+            permissionsFrom(reply),
+            reply.getBoolean(PdfEngineProtocol.K_HANDLE_ENCRYPTED)
+        )
+    }
+
+    private fun artifactFrom(reply: Bundle): PdfArtifactReceipt {
+        if (reply.hasFileDescriptors() || reply.keySet() != ARTIFACT_FIELDS) {
+            throw PdfEngineError.VerificationFailed("unexpected fields in the engine receipt")
+        }
+        return PdfArtifactReceipt(
+            reply.getLong(PdfEngineProtocol.K_ARTIFACT_BYTES),
+            reply.getString(PdfEngineProtocol.K_DIGEST).orEmpty(),
+            reply.getInt(PdfEngineProtocol.K_PAGE_COUNT)
+        )
+    }
+
+    private fun permissionsFrom(reply: Bundle) = PdfPermissions(
             owner = reply.getBoolean(PdfEngineProtocol.K_PERM_OWNER),
             canExtract = reply.getBoolean(PdfEngineProtocol.K_PERM_EXTRACT),
             canPrint = reply.getBoolean(PdfEngineProtocol.K_PERM_PRINT),
             canModify = reply.getBoolean(PdfEngineProtocol.K_PERM_MODIFY)
-        )
     )
 
     override fun close() {
@@ -528,6 +545,14 @@ internal class ServicePdfEngineTransport(private val context: Context) : PdfEngi
     }
 
     private companion object {
+        val TOKEN = Regex("[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}")
+        val HANDLE_FIELDS = with(PdfEngineProtocol) {
+            setOf(K_REQUEST, K_OK, K_TOKEN, K_PAGE_COUNT, K_WRITABLE, K_HANDLE_ENCRYPTED,
+                K_PERM_OWNER, K_PERM_EXTRACT, K_PERM_PRINT, K_PERM_MODIFY)
+        }
+        val ARTIFACT_FIELDS = with(PdfEngineProtocol) {
+            setOf(K_REQUEST, K_OK, K_ARTIFACT_BYTES, K_DIGEST, K_PAGE_COUNT)
+        }
         const val BIND_TIMEOUT_MS = 10_000L
         const val OP_TIMEOUT_MS = 120_000L
         const val DEATH_TIMEOUT_MS = 15_000L

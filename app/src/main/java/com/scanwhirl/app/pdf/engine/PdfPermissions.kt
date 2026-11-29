@@ -25,6 +25,11 @@ data class PdfPermissions(
         if (!canModify) throw PdfEngineError.UnsupportedFeature("editing is not permitted by this PDF")
     }
 
+    /** A plain PDF would discard every restriction, not only the bits the adapter exposes. */
+    fun requirePlainExport() {
+        if (!owner) throw PdfEngineError.UnsupportedFeature("the owner password is required to save a plain PDF")
+    }
+
     companion object {
         val ALL = PdfPermissions(owner = true, canExtract = true, canPrint = true, canModify = true)
 

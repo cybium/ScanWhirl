@@ -502,7 +502,9 @@ class PdfBoxEngine @JvmOverloads constructor(
                     val entries = readProbeDictionary(c, 0)
                     if (entries == null) {
                         c.pos = at + 2
-                    } else if (entries.containsKey("Encrypt")) {
+                    } else if (entries.containsKey("Encrypt") ||
+                        ("O" in entries && "U" in entries && "P" in entries && "Filter" in entries)
+                    ) {
                         return EncryptionProbe.Present
                     }
                 }
@@ -791,12 +793,45 @@ class PdfBoxEngine @JvmOverloads constructor(
                 e.message ?: "a password format ScanWhirl cannot open"
             )
         } catch (e: PdfDecryptor.Unsupported) {
+            if (force || probe == EncryptionProbe.Present || originalProtectionEvidence(raw)) {
+                throw PdfEngineError.UnsupportedFeature("damaged password protection")
+            }
             throw PdfEngineError.MalformedDocument(e.message ?: "unreadable password protection")
         }
         lastDecryptAccess = PdfPermissions.fromBits(access.permissions, access.owner)
         val out = temp("plain")
-        Durable.writeFile(out, access.plain)
-        return out
+        try {
+            checkCancelled()
+            if (access.plain.size.toLong() > budgets.maxOutputBytes) {
+                throw PdfEngineError.LimitExceeded("decrypted PDF bytes")
+            }
+            Durable.writeFile(out, access.plain)
+            return out
+        } catch (t: Throwable) {
+            out.delete()
+            throw t
+        } finally {
+            access.plain.fill(0)
+        }
+    }
+
+    /**
+     * Repair may abandon the original trailer, even one with an escaped or dangling
+     * /Encrypt name. Do not derive a "plain" verdict from a repaired COS graph alone.
+     */
+    private fun originalProtectionEvidence(raw: ByteArray): Boolean {
+        val cursor = ProbeCursor(raw, 0)
+        while (cursor.pos < raw.size) {
+            if (cursor.peek() == '/'.code) {
+                val before = cursor.pos
+                if (cursor.readName() == "Encrypt") return true
+                if (cursor.pos == before) cursor.pos++
+            } else {
+                cursor.pos++
+            }
+        }
+        return scanEncryptDictionaries(raw) != EncryptionProbe.Absent ||
+            scanMalformedTrailers(raw) != EncryptionProbe.Absent
     }
 
     /** Replace without deleting the old file first; sync file and both directory entries. */
@@ -943,12 +978,9 @@ class PdfBoxEngine @JvmOverloads constructor(
         try {
             strictOpen(source, password)
         } catch (e: PdfEngineError) {
-            // A strict decryptor refusal about *structure* is only a fast-path miss: the
-            // contained service may let PDFBox repair the trailer and read real-world
-            // encrypted layouts with its standard JCA security handler. Resource,
-            // password and verification outcomes are final.
-            if (e is PdfEngineError.MalformedDocument || e is PdfEngineError.UnsupportedFeature) {
-                lenientOpen(source, password)
+            // Only plain structural repair is a fallback. A protection refusal is final.
+            if (e is PdfEngineError.MalformedDocument) {
+                lenientOpen(source)
             } else {
                 throw e
             }
@@ -957,48 +989,43 @@ class PdfBoxEngine @JvmOverloads constructor(
 
     override fun openLenient(source: File, password: String?): PdfHandle = execute {
         ensureReady()
-        lenientOpen(source, password)
+        val started = System.nanoTime()
+        val raw = checkedInput(source, started).readBytes()
+        if (originalProtectionEvidence(raw)) strictOpen(source, password) else lenientOpen(source)
     }
 
     private fun strictOpen(source: File, password: String?): PdfHandle {
         val started = System.nanoTime()
         val input = checkedInput(source, started)
-        val sourceSawEncrypt = containsBytes(input, "/Encrypt", started)
         val raw = input.readBytes()
-        val decrypted = decryptToTemp(raw, password.orEmpty())
+        val sourceSawEncrypt = originalProtectionEvidence(raw)
+        val decrypted = decryptToTemp(raw, password.orEmpty(), force = sourceSawEncrypt)
         val plain = decrypted ?: input
         val (doc, loaded) = loadPlainGuarded(
-            raw, plain, password, decrypted, started, keepDecrypted = true
+            raw, plain, password, decrypted, started, keepDecrypted = false
         )
         val sourceEncrypted = decrypted != null || loaded.canonicalFile != input.canonicalFile
-        if (!sourceEncrypted && sourceSawEncrypt) {
-            throw PdfEngineError.UnsupportedFeature(
-                "a damaged password protection that cannot be verified"
-            )
-        }
-        return doc.use {
-            if (it.numberOfPages > budgets.maxPages) {
-                throw PdfEngineError.LimitExceeded("page count")
+        try {
+            val handle = doc.use {
+                if (it.numberOfPages > budgets.maxPages) {
+                    throw PdfEngineError.LimitExceeded("page count")
+                }
+                deadline(started)
+                val permissions = if (sourceEncrypted) {
+                    lastDecryptAccess ?: throw PdfEngineError.UnsupportedFeature("unverified PDF permissions")
+                } else PdfPermissions.ALL
+                PdfHandle(loaded.canonicalFile, it.numberOfPages, sourceEncrypted, permissions)
             }
-            deadline(started)
-            PdfHandle(
-                loaded.canonicalFile,
-                it.numberOfPages,
-                sourceEncrypted = sourceEncrypted,
-                permissions = lastDecryptAccess ?: PdfPermissions.ALL
-            )
+            if (sourceEncrypted) retain(loaded)
+            return handle
+        } catch (t: Throwable) {
+            if (sourceEncrypted) loaded.delete()
+            throw t
         }
     }
 
-    /**
-     * PDFBox repair/rebuildTrailer and the standard security handler, inside the
-     * contained process. A plain source stays in place; an encrypted source becomes a
-     * fresh plain private temp that the caller's post-load recheck must accept. A PDF
-     * that needs a password fails the load as InvalidPassword before any plaintext is
-     * returned; a PDF whose user password is empty opens as the format intends.
-     * Public-key security is typed unsupported.
-     */
-    private fun lenientOpen(source: File, password: String?): PdfHandle {
+    /** Repair plain structure only; no password or PDFBox security rewrite. */
+    private fun lenientOpen(source: File): PdfHandle {
         val started = System.nanoTime()
         val input = checkedInput(source, started)
         if (containsBytes(input, PUBLIC_KEY_FILTER, started)) {
@@ -1006,71 +1033,41 @@ class PdfBoxEngine @JvmOverloads constructor(
             // not have; never let PDFBox reach its security handler with raw bytes.
             throw PdfEngineError.UnsupportedFeature("a certificate-protected PDF")
         }
-        val sourceSawEncrypt = containsBytes(input, "/Encrypt", started)
-        var headerRepair: File? = null
+        if (originalProtectionEvidence(input.readBytes())) {
+            throw PdfEngineError.UnsupportedFeature("damaged password protection")
+        }
         var repairedBasis: File? = null
         val loaded: Pair<PDDocument, File?> = try {
-            loadWithDelimiterRepairs(input, password, started)
+            loadWithDelimiterRepairs(input, started)
         } catch (t: Throwable) {
             val mapped = mapError(t)
             val message = mapped.message.orEmpty()
-            val encryptedSource = containsBytes(input, "/Encrypt", started)
             val basis = when {
                 mapped is PdfEngineError.MalformedDocument &&
                     message.contains("Header", ignoreCase = true) &&
-                    !hasPdfHeader(input) && !encryptedSource ->
+                    !hasPdfHeader(input) ->
                     prependPdfHeader(input, started)
                 mapped is PdfEngineError.MalformedDocument &&
-                    message.contains("Missing root object", ignoreCase = true) &&
-                    !encryptedSource ->
+                    message.contains("Missing root object", ignoreCase = true) ->
                     repairMissingRoot(input, started) ?: throw mapped
                 else -> throw mapped
             }
             repairedBasis = basis
             try {
-                loadWithDelimiterRepairs(basis, password, started)
+                loadWithDelimiterRepairs(basis, started)
             } catch (t2: Throwable) {
                 basis.delete()
                 throw mapError(t2)
             }
         }
         val doc = loaded.first
-        headerRepair = loaded.second ?: repairedBasis
+        val headerRepair = loaded.second ?: repairedBasis
         if (loaded.second != null && repairedBasis != null && loaded.second != repairedBasis) {
             repairedBasis.delete()
         }
-        var out: File? = null
         try {
-            val encrypted = doc.isEncrypted ||
-                doc.document.trailer?.containsKey(COSName.ENCRYPT) == true
-            if (!encrypted && sourceSawEncrypt) {
-                // PDFBox's trailer rebuild can drop a damaged /Encrypt entry. The original
-                // bytes still name it, so this document is not proved plain.
-                throw PdfEngineError.UnsupportedFeature(
-                    "a damaged password protection that cannot be verified"
-                )
-            }
-            val permissions = if (doc.isEncrypted) {
-                val access = doc.currentAccessPermission
-                PdfPermissions(
-                    owner = access.isOwnerPermission,
-                    canExtract = access.isOwnerPermission || access.canExtractContent,
-                    canPrint = access.isOwnerPermission || access.canPrint,
-                    canModify = access.isOwnerPermission || access.canModify
-                )
-            } else {
-                PdfPermissions.ALL
-            }
-            if (encrypted) {
-                if (!doc.isEncrypted) {
-                    // The trailer claims encryption but PDFBox could not install a handler;
-                    // never hand those bytes to any later plain path.
-                    throw PdfEngineError.UnsupportedFeature("an /Encrypt dictionary ScanWhirl cannot read")
-                }
-                // An empty user password is a legitimate "opens without a prompt" file
-                // (owner-password permissions only). Files that need a password already
-                // failed the load above with InvalidPassword, so plaintext never leaks.
-                doc.setAllSecurityToBeRemoved(true)
+            if (isEncryptedDocument(doc)) {
+                throw PdfEngineError.UnsupportedFeature("unverified PDF encryption")
             }
             if (doc.numberOfPages > budgets.maxPages) {
                 throw PdfEngineError.LimitExceeded("page count")
@@ -1083,49 +1080,16 @@ class PdfBoxEngine @JvmOverloads constructor(
                 throw PdfEngineError.LimitExceeded("object count")
             }
             deadline(started)
-            if (!encrypted) {
-                // PDFBox repaired the structure in memory; point at the source (or the
-                // header-repaired temp) so the caller keeps the bytes it can reopen.
-                val plain = headerRepair ?: input
-                if (headerRepair != null) retain(headerRepair)
-                return PdfHandle(
-                    plain.canonicalFile,
-                    doc.numberOfPages,
-                    sourceEncrypted = false,
-                    permissions = PdfPermissions.ALL
-                )
-            }
-            val temp = temp("lenient")
-            out = temp
-            saveBounded(doc, temp, started)
-            val pages = doc.numberOfPages
-            loadDocument(temp, started).use { verified ->
-                if (verified.numberOfPages != pages) {
-                    throw PdfEngineError.VerificationFailed("lenient page count changed")
-                }
-            }
-            retain(temp)
-            return PdfHandle(
-                temp.canonicalFile,
-                pages,
-                sourceEncrypted = true,
-                permissions = permissions
-            )
+            val plain = headerRepair ?: input
+            if (headerRepair != null) retain(headerRepair)
+            return PdfHandle(plain.canonicalFile, doc.numberOfPages)
         } catch (t: Throwable) {
-            out?.delete()
             headerRepair?.delete()
             throw mapError(t)
         } finally {
             doc.close()
         }
     }
-
-    private fun loadLenient(file: File, password: String?): PDDocument =
-        if (password.isNullOrEmpty()) {
-            PDDocument.load(file, memoryUsage())
-        } else {
-            PDDocument.load(file, password, memoryUsage())
-        }
 
     /**
      * PDFBox 2 sometimes reads one delimiter too many (`... /Type /Catalog >> >>`).
@@ -1134,7 +1098,6 @@ class PdfBoxEngine @JvmOverloads constructor(
      */
     private fun loadWithDelimiterRepairs(
         file: File,
-        password: String?,
         started: Long
     ): Pair<PDDocument, File?> {
         var current = file
@@ -1142,7 +1105,7 @@ class PdfBoxEngine @JvmOverloads constructor(
         var attempts = 0
         while (true) {
             try {
-                return loadLenient(current, password) to repaired
+                return loadDocument(current, started) to repaired
             } catch (t: Throwable) {
                 val mapped = mapError(t)
                 val message = mapped.message.orEmpty()
@@ -1150,6 +1113,7 @@ class PdfBoxEngine @JvmOverloads constructor(
                     !message.contains("Unknown dir object", ignoreCase = true) ||
                     containsBytes(current, "/Encrypt", started)
                 ) {
+                    repaired?.delete()
                     throw mapped
                 }
                 val offset = Regex("offset (\\d+)").find(message)
