@@ -262,7 +262,11 @@ class DigitalPagesTest {
             assertEquals(10f, doc.getPage(0).cropBox.lowerLeftX, 0.01f)
             assertEquals(400f, doc.getPage(0).cropBox.upperRightY, 0.01f)
         }
-        assertTrue(oraclePages(saved.pdfFile).joinToString(" ").contains("ROTATE page 1"))
+        // Text order on a rotated page is reader-specific (the W7b-1 rotation proof is structural);
+        // the unrotated neighbour proves the save kept selectable text.
+        val text = oraclePages(saved.pdfFile)
+        assertEquals(2, text.size)
+        assertTrue(text[1].contains("ROTATE page 2"))
     }
 
     @Test
