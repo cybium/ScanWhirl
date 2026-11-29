@@ -101,13 +101,12 @@ class Polish1PagesRenderTest {
                     }
                     idle()
                     // The default is the one-PDF outcome; both names are visible.
-                    assertTrue(
-                        "${leg.name}: One new PDF is the default",
-                        activity.findViewById<View>(R.id.toolSetupRangeOne).isSelected
+                    val mode = activity.findViewById<com.scanwhirl.app.ui.kit.SwSegmentedControl>(
+                        R.id.toolSetupRangeMode
                     )
                     assertTrue(
-                        "${leg.name}: Separate files is offered",
-                        activity.findViewById<View>(R.id.toolSetupRangeSeparate) != null
+                        "${leg.name}: One new PDF is the default",
+                        mode != null && mode.selectedId == "one"
                     )
                     val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
                     val canvas = Canvas(bmp)

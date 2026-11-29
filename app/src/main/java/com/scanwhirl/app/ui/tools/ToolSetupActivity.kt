@@ -690,48 +690,27 @@ class ToolSetupActivity : BaseActivity() {
         }
     }
 
-    /** The merged tool's two named outcomes (C5 chips): no extra height over the section label. */
+    /** The merged tool's two named outcomes (kit C5 segmented control): no extra height over
+     * the section label it replaces. */
     private fun rangeModeRow(): View {
-        val separateChip = chip(getString(R.string.range_mode_separate), R.id.toolSetupRangeSeparate)
-        val oneChip = chip(getString(R.string.range_mode_one), R.id.toolSetupRangeOne)
-        fun paint() {
-            paintChip(separateChip, rangeSeparate)
-            paintChip(oneChip, !rangeSeparate)
+        val control = com.scanwhirl.app.ui.kit.SwSegmentedControl(this).apply {
+            id = R.id.toolSetupRangeMode
+            setSegments(
+                listOf(
+                    com.scanwhirl.app.ui.kit.SwSegmentedControl.Segment(
+                        "separate", getString(R.string.range_mode_separate)
+                    ),
+                    com.scanwhirl.app.ui.kit.SwSegmentedControl.Segment(
+                        "one", getString(R.string.range_mode_one)
+                    )
+                ),
+                selectedId = if (rangeSeparate) "separate" else "one"
+            ) { id ->
+                rangeSeparate = id == "separate"
+                syncRangePreview()
+            }
         }
-        separateChip.setOnClickListener {
-            rangeSeparate = true
-            paint()
-            syncRangePreview()
-        }
-        oneChip.setOnClickListener {
-            rangeSeparate = false
-            paint()
-            syncRangePreview()
-        }
-        // Side by side at normal text; stacked when the measured label needs the width.
-        val stack = resources.configuration.fontScale >= 1.3f ||
-            resources.configuration.screenWidthDp < 360
-        val row = LinearLayout(this).apply {
-            orientation = if (stack) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-        }
-        if (stack) {
-            row.addView(separateChip, LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, SwStyle.dp(this, 48f)
-            ))
-            row.addView(oneChip, LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, SwStyle.dp(this, 48f)
-            ))
-        } else {
-            row.addView(separateChip, LinearLayout.LayoutParams(
-                0, SwStyle.dp(this, 48f), 1f
-            ))
-            row.addView(oneChip, LinearLayout.LayoutParams(
-                0, SwStyle.dp(this, 48f), 1f
-            ).apply { marginStart = SwStyle.dp(this@ToolSetupActivity, 8f) })
-        }
-        paint()
-        return row
+        return control
     }
 
     private fun syncRangePreview() {

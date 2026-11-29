@@ -263,24 +263,23 @@ class ToolsUiTest {
         }
     }
 
+    private fun segment(control: com.scanwhirl.app.ui.kit.SwSegmentedControl, id: String): View =
+        (0 until control.childCount).map { control.getChildAt(it) }.first { it.tag == id }
+
     @Test(timeout = 60_000)
     fun `pages by range names both outcomes and defaults to one PDF`() {
         ActivityScenario.launch<ToolSetupActivity>(ToolSetupActivity.intent(app, "pages_by_range")).use { scenario ->
             scenario.onActivity { activity ->
                 idle()
-                val separate = activity.findViewById<View>(R.id.toolSetupRangeSeparate)
-                val one = activity.findViewById<View>(R.id.toolSetupRangeOne)
-                assertNotNull("Pages needs the Separate files outcome", separate)
-                assertNotNull("Pages needs the One new PDF outcome", one)
-                assertFalse("the default is one new PDF", separate.isSelected)
-                assertTrue("the default is one new PDF", one.isSelected)
-                separate.performClick()
+                val mode = activity.findViewById<com.scanwhirl.app.ui.kit.SwSegmentedControl>(R.id.toolSetupRangeMode)
+                assertNotNull("Pages needs one two-option control", mode)
+                assertEquals("the default is one new PDF", "one", mode.selectedId)
+                segment(mode, "separate").performClick()
                 idle()
-                assertTrue("Separate files is selectable", separate.isSelected)
-                assertFalse("only one outcome is selected", one.isSelected)
-                one.performClick()
+                assertEquals("Separate files is selectable", "separate", mode.selectedId)
+                segment(mode, "one").performClick()
                 idle()
-                assertTrue("One new PDF is selectable", one.isSelected)
+                assertEquals("One new PDF is selectable", "one", mode.selectedId)
             }
         }
     }
@@ -290,9 +289,10 @@ class ToolsUiTest {
         ActivityScenario.launch<ToolSetupActivity>(ToolSetupActivity.intent(app, "split")).use { scenario ->
             scenario.onActivity { activity ->
                 idle()
-                assertTrue(
+                val mode = activity.findViewById<com.scanwhirl.app.ui.kit.SwSegmentedControl>(R.id.toolSetupRangeMode)
+                assertEquals(
                     "the Split door preselects separate files",
-                    activity.findViewById<View>(R.id.toolSetupRangeSeparate).isSelected
+                    "separate", mode.selectedId
                 )
                 val title = activity.getString(R.string.tool_pages_by_range)
                 val texts = mutableListOf<String>()
@@ -302,6 +302,10 @@ class ToolsUiTest {
                 }
                 walk(activity.window!!.decorView)
                 assertTrue("both doors show the one merged title", texts.contains(title))
+                assertTrue(
+                    "the merged purpose names both outcomes",
+                    texts.any { it == activity.getString(R.string.w5e_purpose_pages_by_range) }
+                )
                 assertTrue(
                     "the merged purpose line never promises only a split",
                     texts.none { it == "Split a PDF by page range." }
@@ -315,9 +319,10 @@ class ToolsUiTest {
         ActivityScenario.launch<ToolSetupActivity>(ToolSetupActivity.intent(app, "extract")).use { scenario ->
             scenario.onActivity { activity ->
                 idle()
-                assertTrue(
+                val mode = activity.findViewById<com.scanwhirl.app.ui.kit.SwSegmentedControl>(R.id.toolSetupRangeMode)
+                assertEquals(
                     "the Extract door preselects one new PDF",
-                    activity.findViewById<View>(R.id.toolSetupRangeOne).isSelected
+                    "one", mode.selectedId
                 )
             }
         }

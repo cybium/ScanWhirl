@@ -72,6 +72,9 @@ class ToolSetupPagesByRangeOutcomeTest {
         return (0 until host.childCount).mapNotNull { host.getChildAt(it) as? LinearLayout }
     }
 
+    private fun segment(control: com.scanwhirl.app.ui.kit.SwSegmentedControl, id: String): View =
+        (0 until control.childCount).map { control.getChildAt(it) }.first { it.tag == id }
+
     private fun runDoor(door: String, separate: Boolean) {
         val before = repo.listDocuments().map { it.id }.toSet()
         ActivityScenario.launch<ToolSetupActivity>(ToolSetupActivity.intent(app, door)).use { scenario ->
@@ -83,19 +86,16 @@ class ToolSetupPagesByRangeOutcomeTest {
                 activity.findViewById<EditText>(R.id.toolSetupRanges).setText("1-2, 4")
                 idle()
 
-                val separateChip = activity.findViewById<View>(R.id.toolSetupRangeSeparate)
-                val oneChip = activity.findViewById<View>(R.id.toolSetupRangeOne)
+                val mode = activity.findViewById<com.scanwhirl.app.ui.kit.SwSegmentedControl>(R.id.toolSetupRangeMode)
                 // The door only preselects; the merged entry defaults to one PDF, Split to
                 // separate files, Extract to one PDF.
-                val preset = door == "split"
-                assertEquals(
-                    "$door preselects its historical outcome",
-                    preset, separateChip.isSelected
-                )
+                val preset = if (door == "split") "separate" else "one"
+                assertEquals("$door preselects its historical outcome", preset, mode.selectedId)
                 // The person can choose the other one; the run must honour it.
-                (if (separate) separateChip else oneChip).performClick()
+                val wanted = if (separate) "separate" else "one"
+                segment(mode, wanted).performClick()
                 idle()
-                assertTrue("$door: chosen outcome is visibly selected", (if (separate) separateChip else oneChip).isSelected)
+                assertEquals("$door: chosen outcome is visibly selected", wanted, mode.selectedId)
 
                 activity.findViewById<View>(R.id.toolSetupRun).performClick()
                 idle()
