@@ -99,6 +99,8 @@ class CompareView @JvmOverloads constructor(
      * keeps the full 132 dp panes.
      */
     private val paneHeightDp: Float = when {
+        // R14: at large type the two panes must not push the proof chrome under the dock.
+        resources.configuration.fontScale > 1.15f -> 72f
         resources.configuration.screenHeightDp >= 850 -> 132f
         resources.configuration.screenHeightDp >= 700 -> 104f
         else -> 72f

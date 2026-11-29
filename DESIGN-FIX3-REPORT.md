@@ -50,9 +50,9 @@ and are called out.
   `ViewCompat.setAccessibilityHeading(true)` is set. Re-pinned in `CompareViewTest`.
 - **R25 — no lone chip.** `AFTER_ONLY` hides the `Page 1` chip (there is no zoomed pair to
   caption); the After heading remains. Re-pinned in `ToolResultCompareTest`.
-- **R19 — no leading separator.** Receipt/library sentences and image facts use `\u00A0· `
-  so a wrap cannot start with the middle dot; the image KB token is its own unpunctuated
-  metadata line.
+- **R19/R3 — no leading separator.** Image facts, page facts, receipt/library sentences and
+  the applied-crop note join with `\u00A0· ` (no-break space before the middle dot), so a
+  wrapped line can only break after the separator. The KB token stays in the facts line.
 - **R17/R2 — no false failure on a normal result.** `alsoSave()` now obtains the **full**
   `ExportAuthorization` proof for the exact producer output and feeds that proof's file to
   the checked `DownloadSaver`. `ExportAuthorization` compares canonical identity on both

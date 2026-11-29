@@ -300,7 +300,8 @@ abstract class CompressResultHonestyBase {
                 val text = activity.findViewById<TextView>(R.id.toolResultName).text.toString()
                 assertTrue(
                     "RS: the one receipt line says the original is kept: $text",
-                    text.contains(app.getString(R.string.rs_saved_suffix_kept))
+                    // R19 pins the no-break space before the separator; compare the words.
+                    text.replace('\u00A0', ' ').contains(app.getString(R.string.rs_saved_suffix_kept))
                 )
             }
         }

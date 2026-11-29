@@ -121,7 +121,6 @@ class ToolResultActivity : BaseActivity() {
     private var grownOutputFiles: List<File> = emptyList()
     private lateinit var chipView: TextView
     private lateinit var savedLine: TextView
-    private lateinit var imageSizeLine: TextView
     private lateinit var bottomBar: LinearLayout
     private var alsoSaveButton: TextView? = null
     private var saveAnotherCopy: View? = null
@@ -528,18 +527,6 @@ class ToolResultActivity : BaseActivity() {
         heroBlock.addView(summary, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
         ))
-        // R3: the KB token is its own unpunctuated metadata line. The joined facts never put a
-        // separator at the start of a wrapped line; the size stays visible and honest.
-        imageSizeLine = SwStyle.text(
-            this, 13f, SwStyle.color(this, R.color.sw_text_secondary), metadata = true
-        ).apply {
-            tag = "result-image-size"
-            isVisible = false
-            maxLines = Int.MAX_VALUE
-        }
-        heroBlock.addView(imageSizeLine, LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-        ).apply { topMargin = SwStyle.dp(this@ToolResultActivity, 2f) })
         chipView = SwStyle.text(this, 14f, SwStyle.color(this, R.color.rv_accent), bold = true).apply {
             id = R.id.rsChip
             visibility = View.GONE
@@ -1076,7 +1063,6 @@ class ToolResultActivity : BaseActivity() {
             return
         }
         // R3: only a real image decode fills this line; a PDF/file/state result never inherits it.
-        imageSizeLine.isVisible = false
         val docs = docIds.mapNotNull { runCatching { repo.getDocument(it) }.getOrNull() }
         val measured = when {
             docs.isNotEmpty() -> docs.sumOf { if (it.pdfFile.isFile) it.pdfFile.length() else 0L }
@@ -1291,7 +1277,6 @@ class ToolResultActivity : BaseActivity() {
         summary.text = getString(R.string.rs_already_compact_title)
         summary.contentDescription = summary.text
         chipView.visibility = View.GONE
-        imageSizeLine.isVisible = false
         savedLine.text = getString(R.string.rs_already_compact_msg)
         savedLine.isVisible = true
         savedLine.contentDescription = savedLine.text
@@ -1405,20 +1390,10 @@ class ToolResultActivity : BaseActivity() {
                 else StatusLine.formatBytes(bytes)
                 val full = getString(R.string.rs_image_facts, measured.second, measured.third,
                     files.firstOrNull()?.extension?.uppercase(java.util.Locale.ROOT).orEmpty(), size)
-                // R3: the KB token is %4$s. Keep it on its own metadata line, so a narrow/high
-                // font wrap can never put the separator "·" first. The remaining dimension and
-                // type facts join with a no-break separator (same S3 rule as the page facts).
-                val facts = full.substringBeforeLast(" · ", "")
-                if (facts.isNotBlank() && facts != full) {
-                    summary.text = keepUnits(facts).replace(" · ", "\u00A0· ")
-                    summary.contentDescription = summary.text
-                    imageSizeLine.text = size
-                    imageSizeLine.isVisible = true
-                } else {
-                    summary.text = full
-                    summary.contentDescription = full
-                    imageSizeLine.isVisible = false
-                }
+                // R3/R19: NBSP before every middle dot, so a wrapped facts line can only break
+                // after the separator; the KB token never starts a line with "·".
+                summary.text = keepUnits(full).replace(" · ", "\u00A0· ")
+                summary.contentDescription = summary.text
             }
         }
     }
