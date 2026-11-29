@@ -70,6 +70,23 @@ class ScanReviewRecoveryTest {
         }
         fail("Timed out waiting for review state")
     }
+
+    /**
+     * The title/category write is debounced by a real 350 ms `Handler.postDelayed`, so a
+     * drain-only read can land before the timer fires (integration gate 46222082358: "Timed out
+     * waiting for review state"). Advance Robolectric's clock past the debounce, then drain the
+     * write it starts. The loop stays bounded for the case where the debounce is only scheduled
+     * once the screen has finished loading (a drain alone cannot advance the clock).
+     */
+    private fun awaitDebounced(condition: () -> Boolean) {
+        val deadline = System.currentTimeMillis() + 5_000
+        while (System.currentTimeMillis() < deadline) {
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(400))
+            WorkIdle.drain()
+            if (condition()) return
+        }
+        fail("Timed out waiting for review state")
+    }
     @Before fun installSeams() = WorkIdle.install()
     @After fun cleanup() { WorkIdle.reset(); Durable.resetForTests(); dirs.forEach { it.deleteRecursively() } }
 
@@ -137,7 +154,7 @@ class ScanReviewRecoveryTest {
         }
         ActivityScenario.launch<ScanReviewActivity>(ScanReviewActivity.intent(app, dir.path, null, "Doc")).use { scenario ->
             shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(400))
-            await { PendingScans.readReviewState(dir)?.title == "Doc" }
+            awaitDebounced { PendingScans.readReviewState(dir)?.title == "Doc" }
             val initialWrites = writes.get()
             scenario.onActivity {
                 repeat(10) { n -> it.findViewById<EditText>(R.id.titleInput).setText("typing $n") }
@@ -213,8 +230,7 @@ class ScanReviewRecoveryTest {
                 it.findViewById<EditText>(R.id.titleInput).setText("Keep rotation नाम")
                 chip(it, CategoryRules.FORMS).performClick()
             }
-            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(400))
-            await { PendingScans.readReviewState(dir)?.title == "Keep rotation नाम" }
+            awaitDebounced { PendingScans.readReviewState(dir)?.title == "Keep rotation नाम" }
             assertTrue(PendingScans.readReviewState(dir)!!.categoryPickedByHand)
             scenario.onActivity {
                 it.toggleSelect(0)
