@@ -329,6 +329,9 @@ class W5bScreensRenderTest {
         RenderMatrix.render(
             screen = "w5b-tools-hub",
             primary = listOf(R.id.swNavScan),
+            // The floating shell nav is a real overlay (the hub list scrolls under it); its
+            // labels are checked at every leg that does not sit beneath it at first paint.
+            occluders = listOf(R.id.swShellNav),
             launch = { Robolectric.buildActivity(ShellActivity::class.java).setup() },
             prepare = { activity ->
                 (activity as ShellActivity).showTab(ShellActivity.Tab.TOOLS)

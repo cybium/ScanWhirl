@@ -16,7 +16,7 @@
     <string name="j5_move_earlier">पन्ना %1$d पहले ले जाएँ</string>
     <string name="j5_move_later">पन्ना %1$d बाद में ले जाएँ</string>
     <string name="j5_single_move_hint">सिर्फ़ यह पन्ना हिलेगा; आपका चयन वैसा ही रहेगा।</string>
-    <string name="j5_organize_needs_saved">पन्नों का क्रम बदलने के लिए पहले इस PDF को लाइब्रेरी में सहेजें।</string>
+    <string name="j5_organize_needs_saved">पन्नों का क्रम बदलने के लिए पहले इस PDF को कागज़ात में सहेजें।</string>
     <string name="j5_organize_needs_pages">इस PDF में क्रम बदलने के लिए पन्नों की छवियाँ नहीं हैं।</string>
     <string name="j5_move_page_down">पन्ना %1$d को एक स्थान आगे ले जाएँ</string>
     <string name="j5_move_page_first">पन्ना %1$d को सबसे पहले ले जाएँ</string>
