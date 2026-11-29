@@ -29,7 +29,7 @@ import org.robolectric.shadows.ShadowDialog
 
 /**
  * Design evidence for the editor shell and the More sheet at 320/360 dp, font 1.0/2.0,
- * light/dark. The gate uploads gate-result/j34-renders/**.
+ * light/dark. The gate uploads the PNGs from gate-result/j34-renders/.
  */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
