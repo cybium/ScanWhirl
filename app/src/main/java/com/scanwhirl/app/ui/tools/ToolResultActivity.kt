@@ -801,7 +801,6 @@ class ToolResultActivity : BaseActivity() {
                     icon = R.drawable.ic_sym_tune) { adjust() }
             )
             add(open)
-            if (resultSpec.primary != ResultSpec.Action.SHARE) add(share)
             add(more)
         }
         actions.forEach { action ->
@@ -823,6 +822,14 @@ class ToolResultActivity : BaseActivity() {
         bottomBar.addView(primary, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
         ))
+        // Share is the second most likely action after Save; in the scroll it was cut by the
+        // dock at 2.0 font (atlas 017). Pinned under the one filled primary it is always whole,
+        // and it still reads as secondary (outline, not filled).
+        if (resultSpec.primary != ResultSpec.Action.SHARE) {
+            bottomBar.addView(share, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = SwStyle.dp(this@ToolResultActivity, 8f) })
+        }
         root.addView(bottomBar, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
         ).apply { topMargin = SwStyle.dp(this@ToolResultActivity, 8f) })

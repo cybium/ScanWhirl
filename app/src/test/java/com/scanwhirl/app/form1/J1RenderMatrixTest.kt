@@ -398,8 +398,14 @@ class J1RenderMatrixTest {
                 "${variant.name}: the result dock $barRect overlaps the viewport $scrollRect",
                 barRect.top >= scrollRect.bottom - 1
             )
-            // Share is in the scroll column. Scrolling to it must leave it whole, not a sliver.
-            assertInViewport(a, scroll, share!!, "Share")
+            // Share is pinned beside Save: at 2.0 font it must be whole, never a sliver.
+            assertTrue("${variant.name}: Share must be pinned in the dock",
+                isDescendant(share!!, bottomBar))
+            val shareRect = rectIn(root, share)
+            assertTrue(
+                "${variant.name}: pinned Share must be whole ($shareRect in ${root.width}x${root.height})",
+                shareRect.top >= 0 && shareRect.bottom <= root.height && shareRect.height() > 0
+            )
             // The pinned primary is never under the system nav bar or the scroll content.
             val primary = a.window.decorView.findViewWithTag<View>("result-primary")
             assertNotNull("${variant.name}: result primary missing", primary)
