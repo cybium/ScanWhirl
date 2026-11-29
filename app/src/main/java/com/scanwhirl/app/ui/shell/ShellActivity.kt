@@ -793,11 +793,14 @@ class ShellActivity : com.scanwhirl.app.ui.BaseActivity(), ToolHost, HomeHost {
             // like the last row was sliced. Padding equal to the dock (measured, not
             // a magic number) lets that row scroll fully above the disc.
             clipToPadding = false
-            setPadding(0, 0, 0, dockClearancePx())
+            // S3 Me at 2.0: 12dp more than the measured dock keeps the Trash card subtitle
+            // off the lifted Scan disc on first paint as well as at the scroll end.
+            val largeExtra = if (resources.configuration.fontScale >= 1.6f) SwStyle.dp(this@ShellActivity, 12f) else 0
+            setPadding(0, 0, 0, dockClearancePx() + largeExtra)
             addOnLayoutChangeListener { v, _, _, _, _, _, _, _, _ ->
                 // G6: the dock grows with wrapped labels, so re-measure on every layout pass.
                 // Applied directly (not posted) so a growing dock cannot leave stale clearance.
-                val pad = dockClearancePx()
+                val pad = dockClearancePx() + largeExtra
                 if (v.paddingBottom != pad) {
                     v.setPadding(v.paddingLeft, v.paddingTop, v.paddingRight, pad)
                 }

@@ -2,6 +2,6 @@
 <!-- W5a: Hindi for the two Me rows (Saving + Appearance). -->
 <resources>
     <string name="me_theme">रंग-रूप</string>
-    <string name="me_also_save_to_documents">Documents में भी सहेजें</string>
-    <string name="me_also_save_to_documents_summary">आपके Documents में सहेजा जाता है</string>
+    <string name="me_also_save_to_documents">एक कॉपी सहेजें</string>
+    <string name="me_also_save_to_documents_summary">हर स्कैन Documents/ScanWhirl में कॉपी करें</string>
 </resources>

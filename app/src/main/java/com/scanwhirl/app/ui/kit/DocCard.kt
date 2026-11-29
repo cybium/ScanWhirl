@@ -187,6 +187,10 @@ class DocCard(context: Context) : LinearLayout(context) {
         pageBadge = SwStyle.text(context, 12f, Color.WHITE, bold = true).apply {
             background = SwStyle.rounded(context, 0xCC0E1316.toInt(), radiusDp = 5f)
             setPadding((6 * d).toInt(), 0, (6 * d).toInt(), 0)
+            // S3: the badge can never grow past the 64dp page plus its 4dp inset (56dp cap).
+            maxWidth = (56 * d).toInt()
+            maxLines = 1
+            includeFontPadding = false
         }
         thumbFrame.addView(
             pageBadge,

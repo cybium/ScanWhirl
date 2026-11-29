@@ -459,26 +459,27 @@ class LibraryScreen(
                     id = R.id.swEmptyTitle
                     text = context.getString(R.string.home_empty_title)
                     gravity = Gravity.CENTER
-                    // Design #8 (round 5, 320 dp / 200 %): the title and illustration above
-                    // the one action are what pushed it under the Scan disc; the list is
-                    // visibly empty, so the action block is the whole empty state.
-                    isVisible = !large
+                    // S1-2: the title stays at every font scale; only the illustration and
+                    // the long body give way at 200 %.
                 },
                 LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT)
-                    .apply { topMargin = SwStyle.dp(context, 14f) }
+                    .apply { topMargin = SwStyle.dp(context, if (large) 12f else 14f) }
             )
             addView(
                 SwStyle.text(context, 13.5f, SwStyle.color(context, R.color.text_hologram_mid)).apply {
                     id = R.id.swEmptyBody
-                    text = context.getString(R.string.home_empty_body)
+                    // S1-2: the explanation never disappears. At 200 % it keeps one short
+                    // fact instead of three lines that pushed the one CTA onto the fold.
+                    text = context.getString(
+                        if (large) R.string.vault_tab_fact_on_phone else R.string.home_empty_body
+                    )
                     gravity = Gravity.CENTER
                     setLineSpacing(0f, 1.3f)
-                    // At 200 % the body sentence is what pushes the one CTA onto the fold;
-                    // the title already says the fact, so the sentence gives way.
-                    isVisible = !large
+                    maxLines = if (large) 2 else Int.MAX_VALUE
+                    ellipsize = android.text.TextUtils.TruncateAt.END
                 },
                 LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT)
-                    .apply { topMargin = SwStyle.dp(context, 6f) }
+                    .apply { topMargin = SwStyle.dp(context, if (large) 12f else 6f) }
             )
             // S3: the passive trust line belongs to the explanation it qualifies, not to a
             // floating position under the action stack.
@@ -1245,11 +1246,19 @@ class LibraryScreen(
                 setOnClickListener { onClick() }
                 minimumHeight = SwStyle.dp(context, 48f)
                 minimumWidth = SwStyle.dp(context, 48f)
+                // S2-14: the 38dp face sits inside a 48dp target; reserve an end inset so a
+                // 200 % label stays inside the hairline instead of crossing it.
+                val end = SwStyle.dp(context, 6f)
+                setPadding(paddingLeft, paddingTop, paddingRight + end, paddingBottom)
+                labelView.maxLines = if (largeFont()) 2 else 1
+                labelView.isSingleLine = !largeFont()
             }
             actions.addView(
                 chip,
-                LayoutParams(LayoutParams.WRAP_CONTENT, SwStyle.dp(context, 48f))
-                    .apply { marginEnd = SwStyle.dp(context, 8f) }
+                LayoutParams(
+                    LayoutParams.WRAP_CONTENT,
+                    if (largeFont()) LayoutParams.WRAP_CONTENT else SwStyle.dp(context, 48f)
+                ).apply { marginEnd = SwStyle.dp(context, 8f) }
             )
         }
         action(R.id.swSelMove, R.drawable.ic_sym_folder_open, R.string.sel_move) { showMoveSheet() }
@@ -2048,8 +2057,9 @@ class LibraryScreen(
             orientation = HORIZONTAL
             row.addView(this, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
         } else row
-        actionRow.addView(quickAll, if (largeFont()) LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f)
-            else LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT))
+        // At 200 % give the longer word the remaining width; two equal halves forced
+        // "Customize" to break inside the word.
+        actionRow.addView(quickAll, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT))
         quickCustomize = SwStyle.text(
             context, if (largeFont()) 12f else 13f,
             SwStyle.color(context, R.color.cyan_primary), bold = true
@@ -2951,7 +2961,9 @@ class LibraryScreen(
         // V025/S3: keep each fact's number and unit together (NBSP inside pages/size) but never
         // glue two facts together — that made "142 KB · Today" one unbreakable token, which the
         // line breaker then split inside "Today" at 200 % on a 320 dp phone.
-        return "$pages · ${size(doc)} · ${whenDay(doc)}$tags"
+        // S3: the separator travels with the fact after it, so a wrap never leaves a
+        // trailing "·" and "Today" moves as one unit.
+        return "$pages ·\u00A0${size(doc)} ·\u00A0${whenDay(doc)}$tags"
     }
 
     /**

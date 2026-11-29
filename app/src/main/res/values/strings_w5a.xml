@@ -2,6 +2,6 @@
 <!-- W5a: the two Me rows added by the foundations step (Saving + Appearance). -->
 <resources>
     <string name="me_theme">Theme</string>
-    <string name="me_also_save_to_documents">Also save to Documents</string>
-    <string name="me_also_save_to_documents_summary">Saved in your Documents</string>
+    <string name="me_also_save_to_documents">Save a copy</string>
+    <string name="me_also_save_to_documents_summary">Copy each scan to Documents/ScanWhirl</string>
 </resources>
