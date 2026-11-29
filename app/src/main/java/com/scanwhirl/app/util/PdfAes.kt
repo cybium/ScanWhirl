@@ -238,9 +238,24 @@ object PdfAes {
         return if (encryptMetadata) flag == 'T'.code.toByte() else flag == 'F'.code.toByte()
     }
 
-    /** NFKC, UTF-8, at most [MAX_PASSWORD_BYTES] bytes — the standard's password preparation. */
+    /**
+     * SASLprep-style mapping (RFC 4013 / RFC 3454 B.1 + C.1.2) followed by NFKC, UTF-8,
+     * and the 127-byte cap. Real R6 fixtures publish passwords containing soft hyphens
+     * and non-ASCII spaces; NFKC alone leaves them and rejects the published password.
+     */
     fun normalizePassword(password: String): ByteArray {
-        val bytes = Normalizer.normalize(password, Normalizer.Form.NFKC).toByteArray(Charsets.UTF_8)
+        val mapped = StringBuilder(password.length)
+        for (ch in password) {
+            when {
+                ch == '\u00AD' || ch == '\u034F' || ch == '\u1806' ||
+                    ch in '\u180B'..'\u180D' || ch in '\u200B'..'\u200D' ||
+                    ch == '\u2060' || ch in '\uFE00'..'\uFE0F' || ch == '\uFEFF' -> Unit
+                ch == '\u00A0' || ch == '\u1680' || ch in '\u2000'..'\u200A' ||
+                    ch == '\u202F' || ch == '\u205F' || ch == '\u3000' -> mapped.append(' ')
+                else -> mapped.append(ch)
+            }
+        }
+        val bytes = Normalizer.normalize(mapped, Normalizer.Form.NFKC).toByteArray(Charsets.UTF_8)
         return if (bytes.size <= MAX_PASSWORD_BYTES) bytes else bytes.copyOf(MAX_PASSWORD_BYTES)
     }
 

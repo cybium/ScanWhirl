@@ -32,6 +32,12 @@
         android:theme="@style/Theme.ScanWhirl"
         android:enableOnBackInvokedCallback="true">
 
+        <!-- The contained PDF engine: same uid, private roots, never exported. -->
+        <service
+            android:name=".util.pdfengine.PdfEngineService"
+            android:process=":pdfengine"
+            android:exported="false" />
+
         <!-- test26 T3.9: Home is the launcher now; the globe activity stays
              in the tree (unreachable) until T7 removes it. -->
         <!-- v2 shell: Library · Tools · Scan · Vault · Me (01_home_A).

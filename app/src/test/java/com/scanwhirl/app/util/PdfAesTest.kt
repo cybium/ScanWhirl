@@ -231,6 +231,22 @@ class PdfAesTest {
     }
 
     @Test
+    fun `SASLprep removes soft hyphens and maps non-ascii spaces`() {
+        val bytes = PdfAes.normalizePassword("a\u00ADb\u00AA\u00A0c")
+        assertEquals("aba c", bytes.toString(Charsets.UTF_8))
+
+        // The published R6 fixture spells its password with these characters; the
+        // plain spelling must unlock the same AES-256 key.
+        val published = "pass\u00ADword\u00A0one"
+        val enc = PdfAes.create(published)
+        assertNotNull(
+            "the SASLprep spelling unlocks an R6 file",
+            PdfAes.userKey("password one", enc.u, enc.ue)
+        )
+        assertNull("a different password stays wrong", PdfAes.userKey("password two", enc.u, enc.ue))
+    }
+
+    @Test
     fun `generator encrypts every stream with aes 256 and the verifier decrypts it`() {
         val images = listOf(image("a.jpg", 620, 877), image("b.jpg", 600, 800))
         val out = File(tmp.root, "aes.pdf")

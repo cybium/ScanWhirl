@@ -48,11 +48,12 @@ import java.util.concurrent.atomic.AtomicLong
  * a file may be plain; PDFBox also has to agree (no /Encrypt, not encrypted) after the
  * load, and any security-handler or missing-BC failure is mapped to a typed error.
  */
-class PdfBoxEngine(
+class PdfBoxEngine @JvmOverloads constructor(
     private val context: Context,
     workDir: File = File(context.applicationContext.filesDir, "pdf-engine-private"),
     private val budgets: PdfEngineBudgets = PdfEngineBudgets(),
-    private val enforceWorkerThread: Boolean = true
+    private val enforceWorkerThread: Boolean = true,
+    private val memoryUsage: () -> MemoryUsageSetting = { MemoryUsageSetting.setupMainMemoryOnly() }
 ) : PdfEngine {
 
     private val executor: ExecutorService = Executors.newSingleThreadExecutor { runnable ->
@@ -151,13 +152,20 @@ class PdfBoxEngine(
         )
         is PdfDecryptor.Unsupported, is PdfDecryptor.CannotRewrite ->
             PdfEngineError.MalformedDocument(t.message ?: "unreadable password protection")
+        is OutOfMemoryError -> PdfEngineError.LimitExceeded("memory")
+        is StackOverflowError -> PdfEngineError.MalformedDocument("a recursive PDF structure")
         is Durable.SyncException -> PdfEngineError.Io(t)
         else -> {
             // No Bouncy Castle class on the classpath and any security-handler failure are
             // always typed: an encrypted file must never surface as an untyped crash.
             if (isSecurityHandlerFailure(t)) {
-                if (namesPasswordProblem(t)) PdfEngineError.InvalidPassword()
-                else PdfEngineError.UnsupportedFeature("a password protection this build cannot open")
+                if (isPublicKeySecurity(t)) {
+                    PdfEngineError.UnsupportedFeature("a certificate-protected PDF")
+                } else if (namesPasswordProblem(t)) {
+                    PdfEngineError.InvalidPassword()
+                } else {
+                    PdfEngineError.UnsupportedFeature("a password protection this build cannot open")
+                }
             } else when (t) {
                 is IOException -> PdfEngineError.MalformedDocument(t.message ?: "unreadable PDF")
                 is IllegalArgumentException, is IndexOutOfBoundsException ->
@@ -206,6 +214,59 @@ class PdfBoxEngine(
         return false
     }
 
+    /** Streaming literal-byte search with a small carry window; no whole-file String. */
+    private fun containsBytes(file: File, token: String, started: Long): Boolean {
+        val needle = token.toByteArray(Charsets.ISO_8859_1)
+        if (needle.isEmpty() || file.length() < needle.size) return false
+        val buffer = ByteArray(64 * 1024)
+        var carry = 0
+        file.inputStream().use { input ->
+            while (true) {
+                checkCancelled()
+                deadline(started)
+                val read = input.read(buffer, carry, buffer.size - carry)
+                if (read < 0) return false
+                val total = carry + read
+                var index = 0
+                val last = total - needle.size
+                while (index <= last) {
+                    var match = true
+                    for (offset in needle.indices) {
+                        if (buffer[index + offset] != needle[offset]) {
+                            match = false
+                            break
+                        }
+                    }
+                    if (match) return true
+                    index++
+                }
+                carry = minOf(needle.size - 1, total)
+                System.arraycopy(buffer, total - carry, buffer, 0, carry)
+            }
+        }
+    }
+
+    /**
+     * Public-key (certificate) security needs Bouncy Castle and a certificate the app
+     * does not have. It must stay `UnsupportedFeature` even when PDFBox phrases its
+     * refusal as a password problem.
+     */
+    private fun isPublicKeySecurity(t: Throwable): Boolean {
+        var current: Throwable? = t
+        while (current != null) {
+            if (current.javaClass.name.contains("PublicKeySecurityHandler")) return true
+            if (current.stackTrace.any {
+                    it.className.contains("PublicKeySecurityHandler") ||
+                        it.className.contains("pkcs7", ignoreCase = true)
+                }
+            ) {
+                return true
+            }
+            current = current.cause
+        }
+        return false
+    }
+
     private fun ensureReady() {
         if (!ready) {
             PDFBoxResourceLoader.init(context.applicationContext)
@@ -245,7 +306,7 @@ class PdfBoxEngine(
      */
     private fun loadDocument(file: File, started: Long, allowEncrypted: Boolean = false): PDDocument {
         val doc = try {
-            PDDocument.load(checkedInput(file, started))
+            PDDocument.load(checkedInput(file, started), memoryUsage())
         } catch (t: Throwable) {
             throw mapError(t)
         }
@@ -772,8 +833,14 @@ class PdfBoxEngine(
 
     /** Every write path is bounded in-flight, not only checked at publish time. */
     private fun saveBounded(doc: PDDocument, file: File, started: Long) {
-        FileOutputStream(file).use { stream ->
-            doc.save(BoundedOutputStream(stream, started))
+        try {
+            FileOutputStream(file).use { stream ->
+                doc.save(BoundedOutputStream(stream, started))
+            }
+        } catch (e: PdfEngineError) {
+            throw e
+        } catch (e: IOException) {
+            throw PdfEngineError.Io(e)
         }
         deadline(started)
     }
@@ -787,13 +854,53 @@ class PdfBoxEngine(
             raw, decrypted ?: file, password, decrypted, started, keepDecrypted = false
         )
         doc.use {
+            val first = if (page > 0) page else 1
+            val last = if (page > 0) page else it.numberOfPages
             val stripper = PDFTextStripper()
-            if (page > 0) {
-                stripper.startPage = page
-                stripper.endPage = page
+            val out = StringBuilder()
+            var total = 0L
+            for (current in first..last) {
+                checkCancelled()
+                deadline(started)
+                if (pageContentBytes(it, current - 1, started) > budgets.maxTextContentBytes) {
+                    throw PdfEngineError.LimitExceeded("text content bytes")
+                }
+                stripper.startPage = current
+                stripper.endPage = current
+                val text = stripper.getText(it)
+                val bytes = text.toByteArray(Charsets.UTF_8).size.toLong()
+                if (bytes > budgets.maxTextPageBytes) {
+                    throw PdfEngineError.LimitExceeded("text page bytes")
+                }
+                total += bytes
+                if (total > budgets.maxTextBytes) {
+                    throw PdfEngineError.LimitExceeded("text result bytes")
+                }
+                out.append(text)
             }
-            return stripper.getText(it)
+            return out.toString()
         }
+    }
+
+    /** Decoded content-stream bytes for one page, bounded by the content budget. */
+    private fun pageContentBytes(doc: PDDocument, pageIndex: Int, started: Long): Long {
+        val page = doc.getPage(pageIndex)
+        var total = 0L
+        val streams = page.contentStreams
+        while (streams.hasNext()) {
+            streams.next().createInputStream().use { input ->
+                val buffer = ByteArray(64 * 1024)
+                while (true) {
+                    checkCancelled()
+                    deadline(started)
+                    val read = input.read(buffer)
+                    if (read < 0) break
+                    total += read
+                    if (total > budgets.maxTextContentBytes) return total
+                }
+            }
+        }
+        return total
     }
 
     /** Drops carriers that could hide data on a page we otherwise keep digital. */
@@ -808,6 +915,27 @@ class PdfBoxEngine(
 
     override fun open(source: File, password: String?): PdfHandle = execute {
         ensureReady()
+        try {
+            strictOpen(source, password)
+        } catch (e: PdfEngineError) {
+            // A strict decryptor refusal about *structure* is only a fast-path miss: the
+            // contained service may let PDFBox repair the trailer and read real-world
+            // encrypted layouts with its standard JCA security handler. Resource,
+            // password and verification outcomes are final.
+            if (e is PdfEngineError.MalformedDocument || e is PdfEngineError.UnsupportedFeature) {
+                lenientOpen(source, password)
+            } else {
+                throw e
+            }
+        }
+    }
+
+    override fun openLenient(source: File, password: String?): PdfHandle = execute {
+        ensureReady()
+        lenientOpen(source, password)
+    }
+
+    private fun strictOpen(source: File, password: String?): PdfHandle {
         val started = System.nanoTime()
         val input = checkedInput(source, started)
         val raw = input.readBytes()
@@ -816,12 +944,87 @@ class PdfBoxEngine(
         val (doc, loaded) = loadPlainGuarded(
             raw, plain, password, decrypted, started, keepDecrypted = true
         )
-        doc.use {
+        return doc.use {
             if (it.numberOfPages > budgets.maxPages) {
                 throw PdfEngineError.LimitExceeded("page count")
             }
             deadline(started)
             PdfHandle(loaded.canonicalFile, it.numberOfPages)
+        }
+    }
+
+    /**
+     * PDFBox repair/rebuildTrailer and the standard security handler, inside the
+     * contained process. A plain source stays in place; an encrypted source becomes a
+     * fresh plain private temp that the caller's post-load recheck must accept. A PDF
+     * that needs a password fails the load as InvalidPassword before any plaintext is
+     * returned; a PDF whose user password is empty opens as the format intends.
+     * Public-key security is typed unsupported.
+     */
+    private fun lenientOpen(source: File, password: String?): PdfHandle {
+        val started = System.nanoTime()
+        val input = checkedInput(source, started)
+        if (containsBytes(input, PUBLIC_KEY_FILTER, started)) {
+            // Public-key security needs Bouncy Castle and a certificate this build does
+            // not have; never let PDFBox reach its security handler with raw bytes.
+            throw PdfEngineError.UnsupportedFeature("a certificate-protected PDF")
+        }
+        val doc = try {
+            if (password.isNullOrEmpty()) {
+                PDDocument.load(input, memoryUsage())
+            } else {
+                PDDocument.load(input, password, memoryUsage())
+            }
+        } catch (t: Throwable) {
+            throw mapError(t)
+        }
+        var out: File? = null
+        try {
+            val encrypted = doc.isEncrypted ||
+                doc.document.trailer?.containsKey(COSName.ENCRYPT) == true
+            if (encrypted) {
+                if (!doc.isEncrypted) {
+                    // The trailer claims encryption but PDFBox could not install a handler;
+                    // never hand those bytes to any later plain path.
+                    throw PdfEngineError.UnsupportedFeature("an /Encrypt dictionary ScanWhirl cannot read")
+                }
+                // An empty user password is a legitimate "opens without a prompt" file
+                // (owner-password permissions only). Files that need a password already
+                // failed the load above with InvalidPassword, so plaintext never leaks.
+                doc.setAllSecurityToBeRemoved(true)
+            }
+            if (doc.numberOfPages > budgets.maxPages) {
+                throw PdfEngineError.LimitExceeded("page count")
+            }
+            val xref = doc.document.xrefTable
+            if (xref != null && xref.size > MAX_LENIENT_OBJECTS) {
+                throw PdfEngineError.LimitExceeded("xref rows")
+            }
+            if (doc.document.objects.size > MAX_LENIENT_OBJECTS) {
+                throw PdfEngineError.LimitExceeded("object count")
+            }
+            deadline(started)
+            if (!encrypted) {
+                // PDFBox repaired the structure in memory; point at the source so the
+                // caller keeps the original file and never reports it as decrypted.
+                return PdfHandle(input.canonicalFile, doc.numberOfPages)
+            }
+            val temp = temp("lenient")
+            out = temp
+            saveBounded(doc, temp, started)
+            val pages = doc.numberOfPages
+            loadDocument(temp, started).use { verified ->
+                if (verified.numberOfPages != pages) {
+                    throw PdfEngineError.VerificationFailed("lenient page count changed")
+                }
+            }
+            retain(temp)
+            return PdfHandle(temp.canonicalFile, pages)
+        } catch (t: Throwable) {
+            out?.delete()
+            throw mapError(t)
+        } finally {
+            doc.close()
         }
     }
 
@@ -941,9 +1144,15 @@ class PdfBoxEngine(
         val merger = PDFMergerUtility().apply {
             for (source in sources) addSource(checkedInput(source, started))
         }
-        FileOutputStream(out).use { stream ->
-            merger.setDestinationStream(BoundedOutputStream(stream, started))
-            merger.mergeDocuments(MemoryUsageSetting.setupTempFileOnly())
+        try {
+            FileOutputStream(out).use { stream ->
+                merger.setDestinationStream(BoundedOutputStream(stream, started))
+                merger.mergeDocuments(memoryUsage())
+            }
+        } catch (e: PdfEngineError) {
+            throw e
+        } catch (e: IOException) {
+            throw PdfEngineError.Io(e)
         }
         deadline(started)
         verifyPages(out, expected, started)
@@ -1144,6 +1353,10 @@ class PdfBoxEngine(
         cancelled.set(true)
     }
 
+    override fun resetCancellation() {
+        cancelled.set(false)
+    }
+
     override fun close() {
         cancelled.set(true)
         executor.shutdown()
@@ -1172,6 +1385,8 @@ class PdfBoxEngine(
     companion object {
         private const val TEMP_PREFIX = "swpdf-private-"
         private const val NO_ENCRYPTION_MESSAGE = "This PDF does not use the standard password format"
+        private const val MAX_LENIENT_OBJECTS = 100_000
+        private const val PUBLIC_KEY_FILTER = "/Adobe.PubSec"
         private val activeEngines = mutableSetOf<String>()
     }
 }
