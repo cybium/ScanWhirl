@@ -561,7 +561,7 @@ class ToolResultActivity : BaseActivity() {
             // tracking keeps every line inside it without changing a single character.
             letterSpacing = -0.02f
             hyphenationFrequency = android.text.Layout.HYPHENATION_FREQUENCY_NONE
-            breakStrategy = android.text.Layout.BREAK_STRATEGY_SIMPLE
+            breakStrategy = android.graphics.text.LineBreaker.BREAK_STRATEGY_SIMPLE
             accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
             minimumHeight = SwStyle.dp(this@ToolResultActivity, 48f)
             gravity = Gravity.CENTER_VERTICAL
