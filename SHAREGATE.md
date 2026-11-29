@@ -46,14 +46,14 @@ Live-lane one-line hooks (smallest possible; each calls the gate before the exis
 
 | File | Hook | Owner |
 |---|---|---|
-| `ui/shell/ShellActivity.kt` | `shareDocuments` guard `MULTI_SHARE`; `shareRow` guard `SHARE` | W5b |
-| `ui/shell/LibraryScreen.kt` | no direct export: row callbacks end in ShellActivity's guarded handlers | W5b |
+| `ui/shell/ShellActivity.kt` | `shareDocuments` guard `MULTI_SHARE`; row Share goes through `ShareUtils.share` | W5b |
+| `ui/shell/LibraryScreen.kt` | no direct export: row callbacks end in ShellActivity/ShareUtils | W5b |
 | `ui/tools/ToolResultActivity.kt` | `authorizeRoute(OPEN_WITH/SHARE/SAVE_COPY)` before Open, Share, Also save and Save-as | W5b |
-| `ui/DocumentViewerActivity.kt` | Share button guard `SHARE`; `shareSelectedPages` guard `SELECTED_PAGES`; `savePdfCopy` guard `SAVE_COPY` | J5 |
+| `ui/DocumentViewerActivity.kt` | `shareSelectedPages` guard `SELECTED_PAGES`; `savePdfCopy` guard `SAVE_COPY`; Share button risk remains at the central `ShareUtils` handoff so a vanished row still says "document gone" | J5 |
 | `ui/OcrEditorActivity.kt` | `ocrExportAllowed` before Copy current/all (`CLIPBOARD`), Share current/all and `.txt` saves (`OCR_TEXT`) | J5 |
 | `ui/PdfViewerActivity.kt` | `shareCurrent` guard for the document and for a standalone file | W7b-3 |
 | `tools/LockFlow.kt` | both protected-copy Share calls guard `SHARE` | W7b-7 |
-| `ui/ProtectionDialogs.kt` | `guardExport` now refuses `UNREADABLE` instead of proceeding | W7b-7 |
+| `ui/ProtectionDialogs.kt` | `guardExport` lets a vanished/unreadable document reach its caller's own message or page fallback; the gate refuses the bytes | W7b-7 |
 
 ## Print and public receipts
 
@@ -79,4 +79,13 @@ Live-lane one-line hooks (smallest possible; each calls the gate before the exis
   check pins the live-lane hooks.
 - `ShareUtilsTest` multi-page fallback now re-reads the document after deleting the
   PDF, because the deletion is a real revision change. No assertion was weakened.
-- Gate run and `lane_ready.ps1` output are pasted in the final report/response.
+- `B4UtilsFixTest` now resets the process-wide Main dispatcher and idles one main
+  turn after the multi-share call; the production multi-share path also starts its
+  copy on a background scope and posts the chooser to the real main looper. No
+  assertion was removed or weakened.
+
+## Gate evidence
+
+- Run: `46239463003` (workflow `gate`) on `02d417d8`.
+- `GATE PASS tests=3940 failures=0 skipped=0 lint=[0 errors, 866 warnings]`.
+- `lane_ready.ps1` output is pasted verbatim in `SHAREGATE-REPORT.md`.
