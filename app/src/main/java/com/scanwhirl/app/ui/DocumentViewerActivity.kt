@@ -679,9 +679,11 @@ class DocumentViewerActivity : BaseActivity(), HomeHost {
             }
             primaryButton.id = R.id.btnDraftSave
         }
-        // V1: SwPrimaryBar is the one surface for Save copy. The legacy draft card's
-        // outline around it drew a second box around the cyan commit.
+        // V1: only the button shows. The legacy draft card and the SwPrimaryBar's own
+        // tok_surface/divider drew inset boxes behind the cyan commit.
         binding.draftBar.setBackgroundColor(android.graphics.Color.TRANSPARENT)
+        saveBar.setBackgroundColor(android.graphics.Color.TRANSPARENT)
+        saveBar.setTopSeparatorVisible(false)
         binding.draftBar.addView(saveBar, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
             topMargin = dp(6f)
@@ -742,10 +744,29 @@ class DocumentViewerActivity : BaseActivity(), HomeHost {
                 parent.addView(bar, at)
             }
         }
-        binding.pageList.spanCount = if (resources.configuration.screenWidthDp <= 320 ||
-            resources.configuration.fontScale >= 2f) 2 else 3
-        // The grid stays the sole scroll owner, including at font 2.0.
+        // 1.3.0: two readable page columns on phones; the grid stays the sole scroll
+        // owner, including at font 2.0.
         moveActionPanel(false)
+        syncOrganizeGridBottomInset()
+    }
+
+    /**
+     * R-4: at 320 dp / 2.0 the first row's number strip ran into the Rotate/More rail.
+     * Reserve the measured rail + Save footer under the grid so every row can scroll
+     * fully clear and the first row is whole at the initial scroll when it fits.
+     */
+    private fun syncOrganizeGridBottomInset() {
+        if (!organize) return
+        binding.pageList.post {
+            if (isFinishing || isDestroyed) return@post
+            val bottom = binding.selectionActionBar.height + binding.draftBar.height + dp(24f)
+            if (binding.pageList.paddingBottom != bottom) {
+                binding.pageList.setPadding(
+                    binding.pageList.paddingLeft, binding.pageList.paddingTop,
+                    binding.pageList.paddingRight, bottom
+                )
+            }
+        }
     }
 
     private fun selectOnly(index: Int) {
@@ -1091,8 +1112,6 @@ class DocumentViewerActivity : BaseActivity(), HomeHost {
         binding.docCategoryTouch.isVisible = true
         if (organize) {
             binding.docCategoryTouch.isVisible = false
-            binding.pageList.spanCount = if (resources.configuration.screenWidthDp <= 320 ||
-                resources.configuration.fontScale >= 2f) 2 else 3
         }
         refreshGrid()
         updateDraftBar()
@@ -1393,6 +1412,7 @@ class DocumentViewerActivity : BaseActivity(), HomeHost {
         binding.docHeader.findViewWithTag<View>("j5-hold-hint")?.isVisible =
             !selectMode && (draft?.changes ?: 0) == 0
         updateUndoAvailability()
+        syncOrganizeGridBottomInset()
     }
 
     /**

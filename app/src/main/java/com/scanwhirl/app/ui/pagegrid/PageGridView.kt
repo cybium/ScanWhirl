@@ -666,21 +666,9 @@ class PageGridView @JvmOverloads constructor(
 
         init {
             val column = binding.pageNum.parent as LinearLayout
-            // Selection lives BELOW the artwork, with an empty outlined state, not a solid disc.
-            (binding.checkSelectTouch.parent as ViewGroup).removeView(binding.checkSelectTouch)
-            column.removeView(binding.pageNum)
-            val labels = LinearLayout(context).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = android.view.Gravity.CENTER_VERTICAL
-            }
-            // A matching 48dp spacer keeps the page number centred when the check appears:
-            // without it the number jumped left by 24dp in selection mode (S3 acceptance).
-            labels.addView(View(context).apply {
-                importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
-            }, LinearLayout.LayoutParams(px(48f).toInt(), 1))
-            labels.addView(binding.pageNum, LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
-            labels.addView(binding.checkSelectTouch)
-            column.addView(labels)
+            // 1.3.0: the number strip is directly under the paper and the selection check
+            // sits on the paper's top-right corner (item_page_grid.xml). One card, one
+            // width, one outline; the number never shares the check's row.
             // S2 acceptance: the provenance baseline sat on the card's rounded bottom edge and
             // its descenders were cut in every leg, worst at 2.0. A real bottom inset keeps the
             // whole label inside the card (the text node's bottom is now 8dp above the card).
