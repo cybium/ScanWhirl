@@ -2988,9 +2988,9 @@ class LibraryScreen(
         // V025/S3: keep each fact's number and unit together (NBSP inside pages/size) but never
         // glue two facts together — that made "142 KB · Today" one unbreakable token, which the
         // line breaker then split inside "Today" at 200 % on a 320 dp phone.
-        // N2: keep "pages · size" as one unit and drop the second separator so a date
-        // wrap can never leave a leading or trailing "·".
-        return "$pages\u00A0·\u00A0${size(doc)}  ${whenDay(doc)}$tags"
+        // N2: commas bind to the preceding fact, so a wrap never leaves a leading or
+        // trailing "·" and the date remains a discrete token.
+        return "$pages, ${size(doc)}  ${whenDay(doc)}$tags"
     }
 
     /**

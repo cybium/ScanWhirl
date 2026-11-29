@@ -648,7 +648,9 @@ class ShellActivity : com.scanwhirl.app.ui.BaseActivity(), ToolHost, HomeHost {
                 gravity = Gravity.BOTTOM
                 // U5: the lifted disc occupies the space above the pill, so the pill sits
                 // flush at the bottom in large type; its labels still own 48dp+ hit areas.
-                val side = SwStyle.dp(this@ShellActivity, if (largeFont) 4f else 12f)
+                // N2: 6dp pill inset + 6dp inner label clearance keeps each weighted cell
+                // at its previous width (no sub-48dp target).
+                val side = SwStyle.dp(this@ShellActivity, if (largeFont) 4f else 6f)
                 val bottom = SwStyle.dp(this@ShellActivity, if (largeFont) 0f else 4f)
                 setMargins(side, 0, side, bottom)
             }
