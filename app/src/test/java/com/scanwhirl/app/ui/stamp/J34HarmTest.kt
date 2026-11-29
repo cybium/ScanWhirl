@@ -144,8 +144,7 @@ class J34HarmTest {
         s.refresh()
         s.findViewById<View>(R.id.toolMore).performClick()
         val more = ShadowDialog.getLatestDialog()!!
-        J34TestFlow.all(more.window!!.decorView).filterIsInstance<TextView>()
-            .first { it.text == s.getString(R.string.j34_position) }.performClick()
+        clickLabelled(more.window!!.decorView, s.getString(R.string.j34_position))
         val dialog = ShadowDialog.getLatestDialog()!!
         val root = dialog.window!!.decorView
         fun left() = (s.editor.marks().single() as PageStamp.Mark.Redact).box.left * 612f
@@ -362,5 +361,13 @@ class J34HarmTest {
         assertEquals(0,restored.currentPage)
         assertEquals(listOf(mark),restored.marks())
         assertTrue(restored.marks(2).isEmpty())
+    }
+
+    private fun clickLabelled(root: View, text: String) {
+        val label = J34TestFlow.all(root).filterIsInstance<TextView>()
+            .first { it.text.toString() == text }
+        var view: View? = label
+        while (view != null && !view.isClickable) view = view.parent as? View
+        (view ?: label).performClick()
     }
 }

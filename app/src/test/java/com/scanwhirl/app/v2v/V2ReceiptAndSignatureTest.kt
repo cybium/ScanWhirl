@@ -92,10 +92,8 @@ class V2ReceiptAndSignatureTest {
             receipt.findViewById<View>(R.id.swSheetSecondary).performClick()
             shadowOf(android.os.Looper.getMainLooper()).idle()
             val more = ShadowDialog.getLatestDialog()!!
-            com.scanwhirl.app.ui.stamp.J34TestFlow.all(more.window!!.decorView)
-                .filterIsInstance<TextView>()
-                .first { it.text.toString() == app.getString(R.string.v2v_move_original_to_trash) }
-                .performClick()
+            clickLabelled(more.window!!.decorView,
+                app.getString(R.string.v2v_move_original_to_trash))
             var confirm: android.app.Dialog? = null
             val confirmDeadline = System.currentTimeMillis() + 4000L
             while (System.currentTimeMillis() < confirmDeadline) {
@@ -188,5 +186,13 @@ class V2ReceiptAndSignatureTest {
         }
         walk(this)
         return out
+    }
+
+    private fun clickLabelled(root: android.view.View, text: String) {
+        val label = com.scanwhirl.app.ui.stamp.J34TestFlow.all(root)
+            .filterIsInstance<TextView>().first { it.text.toString() == text }
+        var view: android.view.View? = label
+        while (view != null && !view.isClickable) view = view.parent as? android.view.View
+        (view ?: label).performClick()
     }
 }

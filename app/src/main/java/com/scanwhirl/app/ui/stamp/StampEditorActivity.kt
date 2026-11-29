@@ -619,7 +619,7 @@ class StampEditorActivity : BaseActivity() {
             gravity = Gravity.CENTER_HORIZONTAL
             isClickable = true
             isFocusable = true
-            minimumWidth = dp(64f)
+            minimumWidth = dp(96f)
             minimumHeight = dp(64f)
             setPadding(dp(6f), dp(4f), dp(6f), dp(4f))
             layoutParams = LinearLayout.LayoutParams(
@@ -665,7 +665,9 @@ class StampEditorActivity : BaseActivity() {
             maxLines = 2
             ellipsize = null
             gravity = Gravity.CENTER
-        })
+        }, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
+        ))
         cell.id = id
         return cell
     }

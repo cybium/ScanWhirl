@@ -66,7 +66,7 @@ class J34EditorRenderTest {
 
     private fun render(widthDp: Int, font: Float, night: Boolean) {
         RuntimeEnvironment.setQualifiers(
-            "w${widthDp}dp-h640dp-xxhdpi" + if (night) "-night" else ""
+            "w${widthDp}dp-h640dp" + (if (night) "-night" else "") + "-xxhdpi"
         )
         RuntimeEnvironment.setFontScale(font)
         shadowOf(Looper.getMainLooper()).idle()
