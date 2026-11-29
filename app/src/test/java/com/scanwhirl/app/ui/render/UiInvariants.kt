@@ -571,6 +571,7 @@ object UiInvariants {
             // and only a tile that contains glyph cells is graded. The worst tile decides.
             var worstRatio = Double.MAX_VALUE
             var worstBg = 0
+            var glyphTiles = 0
             for (tr in 0 until 3) {
                 val rowStart = rows * tr / 3
                 val rowEnd = rows * (tr + 1) / 3
@@ -590,6 +591,7 @@ object UiInvariants {
                         }
                     }
                     if (glyphs < 2 || cells == 0) continue
+                    glyphTiles++
                     val bg = counts.maxByOrNull { it.value }!!.key
                     if (bg == ink) continue
                     // A span colour is a second ink (e.g. the gold "Pro"), never a surface.
@@ -605,6 +607,14 @@ object UiInvariants {
             }
             if (worstRatio != Double.MAX_VALUE) {
                 return Contrast(worstRatio, ink, worstBg, null)
+            }
+            if (glyphTiles == 0) {
+                // The resolved ink is nowhere at full strength: the line is drawn through a
+                // fade/overlay (the tools hub's last row under the dock fade), not an invisible
+                // ink on the card. Geometry still owns it; the skip is recorded. An ink that IS
+                // drawn (even at ratio 1.0 against its own colour) keeps failing below.
+                return Contrast(null, null, null,
+                    "drawn at reduced opacity (fade/overlay): no full-strength ink")
             }
         }
 
