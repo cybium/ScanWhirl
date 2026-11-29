@@ -275,6 +275,28 @@ class V2RMoveBackSafetyTest {
     }
 
     @Test
+    fun `the guard checks the manifest-designated PDF, not only scan.pdf`() {
+        val dir = File(app.cacheDir, "manifest-pdf-guard").apply { mkdirs() }
+        File(dir, "scan.pdf").writeText(
+            "%PDF-1.4\n1 0 obj<<>>endobj\ntrailer\n<< /Size 1 /Root 1 0 R >>\n%%EOF\n"
+        )
+        val designated = File(dir, "document.pdf")
+        designated.writeText(
+            "%PDF-1.4\n1 0 obj<<>>endobj\ntrailer\n" +
+                "<< /Size 2 /Root 1 0 R /Encrypt 2 0 R >>\n%%EOF\n"
+        )
+        val opened = VaultStore.Opened(
+            id = "fictional", name = "fictional", dir = dir,
+            pageFiles = emptyList(), pdfFile = designated
+        )
+        assertTrue(
+            "the manifest PDF must be checked even when scan.pdf is plain",
+            VaultActivity.manifestPdfIsProtected(opened)
+        )
+        dir.deleteRecursively()
+    }
+
+    @Test
     fun `move-back keeps store page order and cleans the decrypted folder`() {
         val source = File("src/main/java/com/scanwhirl/app/ui/vault/VaultActivity.kt").readText()
         val body = source.substringAfter("private fun moveBackToLibrary").substringBefore("// ------------------------------------------------------------------")

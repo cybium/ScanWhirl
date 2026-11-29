@@ -771,9 +771,6 @@ class VaultStore(
                 f.deleteRecursively()
             }
         }
-        // SEC2 R3 LOW: pending plaintext is locally owned even when this Vault
-        // was never set up (or was wiped). Sweep it before any early return.
-        sweepPendingPurges()
         if (!isSetUp()) {
             // An interrupted provisioning transaction: its wraps belong to no Vault and must
             // never shadow a later (or restored) passcode wrap (review MUST-FIX 2).
@@ -808,25 +805,9 @@ class VaultStore(
             }
         }
 
-        // A marker invalidated above is no longer an owner; sweep again so one
-        // startup can finish cleanup after the marker loop.
-        sweepPendingPurges()
-    }
-
-    /**
-     * SEC2 N1/R3: pending plaintext is locally owned. Removing an encrypted
-     * entry or losing the .adding marker must never strand it. A still-live
-     * add owns its folder; a checked failure leaves it for the next start.
-     */
-    private fun sweepPendingPurges() {
-        repo.vaultPendingPurgeIds().forEach { id ->
-            if (File(vaultDir, "$ADDING_PREFIX$id").exists()) return@forEach
-            try {
-                repo.purgeVaultPendingOriginal(id)
-            } catch (_: Exception) {
-                // Keep the plaintext for a checked retry; never claim success.
-            }
-        }
+        // Deliberately no markerless private-folder sweep: a marker that failed validation
+        // leaves its plaintext in private storage untouched. Valid markers still purge their
+        // own private copy and matching ordinary-Trash leftovers above.
     }
 
     /** Structural validation is possible while locked; the marker was created after verification. */

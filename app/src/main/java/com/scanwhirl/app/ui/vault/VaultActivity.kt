@@ -78,6 +78,15 @@ import java.util.Locale
 class VaultActivity : BaseActivity() {
 
     companion object {
+        /**
+         * True when the PDF the Vault manifest designates is protected, including the
+         * interrupted-protection state (`locked.meta` beside a plain manifest PDF).
+         */
+        internal fun manifestPdfIsProtected(opened: VaultStore.Opened): Boolean =
+            com.scanwhirl.app.util.PdfProtection.state(opened.dir) !=
+                com.scanwhirl.app.util.PdfProtection.State.NONE ||
+                com.scanwhirl.app.util.PdfProtection.isEncrypted(opened.pdfFile) != false
+
         /** Test seams for the three distinct move-back failure outcomes. Always null/false in the app. */
         @JvmField
         @androidx.annotation.VisibleForTesting
@@ -1865,10 +1874,9 @@ class VaultActivity : BaseActivity() {
                     opened = store.openDocument(entry.id)
                     val expected = opened!!.pageFiles.size
                     // The rebuild would turn a password-protected PDF into plain page images.
-                    // Refuse every protected state: LOCKED, UNKNOWN_PASSWORD, UNREADABLE, and
-                    // the interrupted-protection NEEDS_REPAIR state (locked.meta + plain PDF).
-                    val protection = com.scanwhirl.app.util.PdfProtection.state(opened!!.dir)
-                    if (protection != com.scanwhirl.app.util.PdfProtection.State.NONE) {
+                    // Check the manifest-designated PDF, plus the dir's lock/repair state
+                    // (LOCKED, UNKNOWN_PASSWORD, UNREADABLE, NEEDS_REPAIR).
+                    if (manifestPdfIsProtected(opened!!)) {
                         pdfLocked = true
                         throw VaultPdfPassword()
                     }
