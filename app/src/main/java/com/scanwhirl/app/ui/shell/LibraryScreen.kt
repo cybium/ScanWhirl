@@ -445,9 +445,13 @@ class LibraryScreen(
             )
             addView(
                 SwStyle.text(context, 13.5f, SwStyle.color(context, R.color.text_hologram_mid)).apply {
+                    id = R.id.swEmptyBody
                     text = context.getString(R.string.home_empty_body)
                     gravity = Gravity.CENTER
                     setLineSpacing(0f, 1.3f)
+                    // At 200 % the body sentence is what pushes the one CTA onto the fold;
+                    // the title already says the fact, so the sentence gives way.
+                    isVisible = !large
                 },
                 LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT)
                     .apply { topMargin = SwStyle.dp(context, 6f) }
