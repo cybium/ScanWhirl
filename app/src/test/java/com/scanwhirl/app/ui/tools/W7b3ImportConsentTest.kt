@@ -59,6 +59,7 @@ class W7b3ImportConsentTest {
     @Before
     fun setUp() {
         DigitalCapabilities.forceWritesForTests = true
+        ScanRepository.usableSpace = { Long.MAX_VALUE }
         val app = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.app.Application>()
         listOf(
             "documents", "digital_documents_v1", "digital_staging_v1",
@@ -70,6 +71,7 @@ class W7b3ImportConsentTest {
     @After
     fun tearDown() {
         DigitalCapabilities.resetForTests()
+        ScanRepository.resetTestSeams()
     }
 
     private fun plan(pages: Int = 3) =
