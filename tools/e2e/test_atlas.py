@@ -811,5 +811,31 @@ class ScreenshotTest(unittest.TestCase):
         self.assertEqual(stats["unique"], 1)
 
 
+class NeedsOldApkTest(unittest.TestCase):
+    """The build jobs must only pay for the 1.3.0 APK when a plugin asks for it."""
+
+    def _plugin(self, folder, name, body):
+        (Path(folder) / (name + ".py")).write_text(body, encoding="utf-8")
+
+    def test_no_plugin_means_no_old_apk(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            self._plugin(tmp, "plain", "def walk(ctx):\n    pass\n")
+            self.assertFalse(atlas.journeys_need_old_apk(tmp))
+
+    def test_declaration_turns_it_on(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            self._plugin(tmp, "plain", "def walk(ctx):\n    pass\n")
+            self._plugin(tmp, "oldapk",
+                         "NEEDS_OLD_APK = True\n\ndef walk(ctx):\n    pass\n")
+            self.assertTrue(atlas.journeys_need_old_apk(tmp))
+
+    def test_false_or_comment_does_not(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            self._plugin(tmp, "off",
+                         "NEEDS_OLD_APK = False\n# NEEDS_OLD_APK = True\n"
+                         "def walk(ctx):\n    pass\n")
+            self.assertFalse(atlas.journeys_need_old_apk(tmp))
+
+
 if __name__ == "__main__":
     unittest.main()

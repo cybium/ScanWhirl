@@ -56,6 +56,11 @@ _SERIAL_MATCH = re.fullmatch(r"emulator-\d+", os.environ.get("ANDROID_SERIAL", "
 SERIAL = _SERIAL_MATCH.group(0) if _SERIAL_MATCH else None
 FIXTURE = "atlas-qa-fixture"
 FIXTURE_PDF = FIXTURE + ".pdf"
+# The 1.3.1 test APK under test. A journey that declares NEEDS_OLD_APK also gets
+# the 1.3.0 test APK (same applicationId, same debug key) at OLD_APK so it can
+# prove a real downgrade with `adb install -r -d`.
+APK = os.environ.get("APK", "")
+OLD_APK = os.environ.get("OLD_APK", "")
 
 MIN_TARGET_DP = 48.0
 INSTRUCTION_WORD_LIMIT = 25
@@ -2536,11 +2541,25 @@ def discover_journeys(folder=None):
     return plugins, failures
 
 
+def journeys_need_old_apk(folder=None):
+    """True when any journey plugin declares NEEDS_OLD_APK = True.
+
+    The CI atlas build jobs call this (`python3 tools/e2e/atlas.py --needs-old-apk`)
+    so a normal run never pays for the 1.3.0 downgrade APK.
+    """
+    plugins, _failures = discover_journeys(folder)
+    return any(getattr(module, "NEEDS_OLD_APK", False) for _name, module in plugins)
+
+
 class JourneyContext:
     """The stable helpers a journey plugin may use (see journeys/README.md)."""
 
     def __init__(self, name="journey"):
         self.name = name
+        # Same applicationId (com.scanwhirl.app.test) and same CI debug key as
+        # the APK under test, so a downgrade install (-r -d) is allowed.
+        self.apk_path = APK
+        self.old_apk_path = OLD_APK
 
     # -- navigation
     def tap(self, rid=None, text=None, desc=None, regex=None, timeout=8.0):
@@ -2571,6 +2590,10 @@ class JourneyContext:
 
     def launch(self):
         return launch()
+
+    def adb(self, *args, timeout=45):
+        """One counted adb call (for install/launch/version checks in a plugin)."""
+        return adb(*args, timeout=timeout)
 
     def sleep(self, seconds):
         time.sleep(seconds)
@@ -2697,6 +2720,14 @@ def register_journey_states(plugins):
 def walk_journeys(plugins):
     """Run the selected journey plugins after the core walks (deadline-aware)."""
     for name, module in plugins:
+        if getattr(module, "NEEDS_OLD_APK", False) and not (
+                OLD_APK and Path(OLD_APK).is_file()):
+            detail = ("NEEDS_OLD_APK is True but OLD_APK is not a file (%r); "
+                      "the atlas build must publish the 1.3.0 APK" % (OLD_APK,))
+            ERRORS.append({"slug": "journey-" + name, "error": detail,
+                           "required": True, "trace": ""})
+            print("journey FAILED: %s %s" % (name, detail), flush=True)
+            continue
         legs = tuple(getattr(module, "LEGS", ()) or ())
         if legs and LEG not in legs:
             print("journey %s does not run on the %s leg" % (name, LEG), flush=True)
@@ -2992,6 +3023,10 @@ def main():
     # A plugin that still writes `import atlas` must get THIS module, not a
     # second copy with separate SCREENS/STATE_RESULTS.
     sys.modules.setdefault("atlas", sys.modules[__name__])
+    # CI build jobs probe this before spending minutes on the 1.3.0 APK.
+    if "--needs-old-apk" in sys.argv:
+        print("true" if journeys_need_old_apk() else "false")
+        return 0
     if os.environ.get("GITHUB_ACTIONS") != "true":
         raise AssertionError("CI-only: atlas never runs on a local/physical device")
     if not SERIAL:
