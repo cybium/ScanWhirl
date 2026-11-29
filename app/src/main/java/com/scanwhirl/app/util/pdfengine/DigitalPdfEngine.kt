@@ -1,6 +1,7 @@
 package com.scanwhirl.app.util.pdfengine
 
 import android.graphics.Bitmap
+import com.scanwhirl.app.pdf.engine.PdfEngineError
 import com.scanwhirl.app.pdf.engine.PdfPermissions
 import com.scanwhirl.app.pdf.engine.PdfRect
 import java.io.Closeable

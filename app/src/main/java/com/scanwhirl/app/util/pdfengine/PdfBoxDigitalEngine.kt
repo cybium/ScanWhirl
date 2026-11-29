@@ -987,7 +987,7 @@ class PdfBoxDigitalEngine(
             if (!receipt.verified || receipt.pageCount != handle.pageCount) {
                 throw PdfEngineError.VerificationFailed("the overlay did not verify")
             }
-            return DigitalPdfHandle(
+            DigitalPdfHandle(
                 destination.canonicalFile, handle.pageCount, false, false, fileDigest(destination)
             )
         } finally {
@@ -1022,7 +1022,7 @@ class PdfBoxDigitalEngine(
             if (!receipt.verified || receipt.pageCount != source.pageCount) {
                 throw PdfEngineError.VerificationFailed("the redaction did not verify")
             }
-            return DigitalPdfHandle(
+            DigitalPdfHandle(
                 destination.canonicalFile, source.pageCount, false, false, fileDigest(destination)
             )
         } finally {
