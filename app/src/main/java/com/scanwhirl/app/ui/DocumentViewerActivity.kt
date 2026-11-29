@@ -109,6 +109,8 @@ class DocumentViewerActivity : BaseActivity(), HomeHost {
     private var editBusy = false
     private var resultShown = false
     private var dragDockWasVisible = true
+    /** A page to select when Organize is opened from a reader long-press. */
+    private var pendingOrganizePage: String? = null
     private var selectionRail: com.scanwhirl.app.ui.kit.SwEditorToolRail? = null
     private var organizeName: String? = null
     private var undoButton: TextView? = null
@@ -327,6 +329,7 @@ class DocumentViewerActivity : BaseActivity(), HomeHost {
 
         docId = intent.getStringExtra(EXTRA_DOC_ID)
         organize = intent.getBooleanExtra(EXTRA_ORGANIZE, false)
+        pendingOrganizePage = intent.getStringExtra(EXTRA_ORGANIZE_PAGE)
         // A fresh Organize entry on a source whose arrangement was already published discards
         // the kept draft; Result Adjust (EXTRA_ADJUST) keeps it as the exact inputs.
         adjustEntry = intent.getBooleanExtra(EXTRA_ADJUST, false)
@@ -396,6 +399,11 @@ class DocumentViewerActivity : BaseActivity(), HomeHost {
         }
         binding.pageList.onCheckToggle = { index -> toggleSelected(index) }
         binding.pageList.onLongPress = { index -> enterSelection(index) }
+        // A press inside a different selection moves only that page; say so instead of
+        // silently replacing the selection.
+        binding.pageList.onSelectionKept = {
+            Toast.makeText(this, R.string.j5_single_move_hint, Toast.LENGTH_SHORT).show()
+        }
         // UX-L4-01: a visible, TalkBack-reachable entry into the same selection mode.
         // The long-press shortcut stays; this control is the discoverable alternative.
         findViewById<View>(R.id.ux130_l4_select_pages).setOnClickListener { enterSelectionMode() }
@@ -1087,6 +1095,14 @@ class DocumentViewerActivity : BaseActivity(), HomeHost {
         // Pages that vanished (deleted/screen closed) must not stay checked.
         selected.retainAll(visiblePages.map { it.path }.toSet())
         binding.pageList.submit(visiblePages)
+        pendingOrganizePage?.let { key ->
+            pendingOrganizePage = null
+            val index = visiblePages.indexOfFirst { it.name == key }
+            if (index >= 0) binding.pageList.post {
+                enterSelection(index)
+                binding.pageList.scrollToPage(index)
+            }
+        }
         binding.gridEmpty.isVisible = visiblePages.isEmpty()
         binding.pageList.isVisible = visiblePages.isNotEmpty()
         // v2 UI: 07_reader_dock — "3 pages · 544 KB", the same shape as a library row.
@@ -2934,6 +2950,7 @@ class DocumentViewerActivity : BaseActivity(), HomeHost {
         internal const val EXTRA_DOC_ID = "doc_id"
         private const val EXTRA_INSERT_PAGES = "insert_pages"
         private const val EXTRA_ORGANIZE = "organize"
+    private const val EXTRA_ORGANIZE_PAGE = "organize_page"
     private const val EXTRA_ADJUST = "adjust"
 
         /**
@@ -2962,10 +2979,16 @@ class DocumentViewerActivity : BaseActivity(), HomeHost {
         fun intent(context: Context, docId: String): Intent =
             Intent(context, DocumentViewerActivity::class.java).putExtra(EXTRA_DOC_ID, docId)
 
-        fun organizeIntent(context: Context, docId: String, adjust: Boolean = false): Intent =
+        fun organizeIntent(
+            context: Context,
+            docId: String,
+            adjust: Boolean = false,
+            pageKey: String? = null
+        ): Intent =
             intent(context, docId)
                 .putExtra(EXTRA_ORGANIZE, true)
                 .putExtra(EXTRA_ADJUST, adjust)
+                .apply { if (pageKey != null) putExtra(EXTRA_ORGANIZE_PAGE, pageKey) }
 
         /** An import that just landed: Back offers Keep / Discard before anything is deleted. */
         fun intent(context: Context, docId: String, freshImport: Boolean): Intent =

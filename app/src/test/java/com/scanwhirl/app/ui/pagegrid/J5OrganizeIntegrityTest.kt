@@ -471,6 +471,78 @@ class J5OrganizeIntegrityTest {
         assertEquals("corrected words", geometry.lines.first().text)
     }
 
+    @Test fun `long press selects the page and lifts it above the grid`() {
+        val id = DocFixtures.saved(repo, app, pages = 3)
+        open(id) { activity, grid ->
+            assertTrue(grid.startDragAt(1))
+            val lift = requireNotNull(grid.liftForTest()) { "the page lifts" }
+            assertTrue("the lifted page has elevation", lift.elevation > 0f)
+            assertTrue("long-press selects the pressed page", grid.checkedAt(1))
+            assertTrue(
+                "selection opens from the lift",
+                activity.findViewById<View>(R.id.selectionActionBar).isShown
+            )
+            // Robolectric runs with motion off by default, so the lift must not scale.
+            assertEquals("reduce motion keeps the page at 1x", 1f, lift.scaleX, 0.001f)
+        }
+    }
+
+    @Test fun `reduce motion keeps the lift without scaling`() {
+        val id = DocFixtures.saved(repo, app, pages = 3)
+        val previous = com.scanwhirl.app.ui.kit.SwMotion.animatorOverride
+        com.scanwhirl.app.ui.kit.SwMotion.animatorOverride = false
+        try {
+            open(id) { _, grid ->
+                assertTrue(grid.startDragAt(0))
+                val lift = requireNotNull(grid.liftForTest())
+                assertEquals(1f, lift.scaleX, 0.001f)
+                assertEquals(1f, lift.scaleY, 0.001f)
+                assertTrue(lift.elevation > 0f)
+            }
+        } finally {
+            com.scanwhirl.app.ui.kit.SwMotion.animatorOverride = previous
+        }
+    }
+
+    @Test fun `long press drag from first to third commits the draft and undo restores`() {
+        val id = DocFixtures.saved(repo, app, pages = 3)
+        val before = actual(id)
+        open(id) { activity, grid ->
+            assertTrue(grid.simulateDrag(0, 2))
+            waitFor { actual(id) == listOf(before[1], before[2], before[0]) }
+            waitFor { settled(activity) }
+            activity.undoOrganize()
+            waitFor { actual(id) == before }
+        }
+    }
+
+    @Test fun `talkback move later then earlier reorders the draft`() {
+        val id = DocFixtures.saved(repo, app, pages = 3)
+        val before = actual(id)
+        open(id) { activity, grid ->
+            val page = requireNotNull(grid.findViewHolderForAdapterPosition(0)?.itemView)
+            val info = requireNotNull(page.createAccessibilityNodeInfo())
+            val later = requireNotNull(
+                info.actionList.firstOrNull {
+                    it.label?.toString() == app.getString(R.string.j5_move_later, 1)
+                }
+            ) { "the page offers Move later: ${info.actionList.map { it.label }}" }
+            page.performAccessibilityAction(later.id, null)
+            waitFor { actual(id) == listOf(before[1], before[0], before[2]) }
+            waitFor { settled(activity) }
+
+            val moved = requireNotNull(grid.findViewHolderForAdapterPosition(1)?.itemView)
+            val movedInfo = requireNotNull(moved.createAccessibilityNodeInfo())
+            val earlier = requireNotNull(
+                movedInfo.actionList.firstOrNull {
+                    it.label?.toString() == app.getString(R.string.j5_move_earlier, 2)
+                }
+            ) { "the page offers Move earlier: ${movedInfo.actionList.map { it.label }}" }
+            moved.performAccessibilityAction(earlier.id, null)
+            waitFor { actual(id) == before }
+        }
+    }
+
     @Test fun `protected docs block selected extract and share`() {
         val id = DocFixtures.locked(repo, app, password = "1234", pages = 3)
         val original = repo.getDocument(id)!!.pdfFile.readBytes()

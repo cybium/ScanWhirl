@@ -19,7 +19,8 @@ NEEDS_FIXTURE = True
 
 REQUIRED = [
     {"name": "j5-grid", "activity": "DocumentViewerActivity", "root": "pageList"},
-    {"name": "j5-lift", "activity": "DocumentViewerActivity"},
+    {"name": "j5-lift", "activity": "DocumentViewerActivity",
+     "root": "selectionActionBar"},
     {"name": "j5-after-drop", "activity": "DocumentViewerActivity", "root": "pageList",
      "text": r"was p\.[23]|पन्ना [23] था"},
     {"name": "j5-selection", "activity": "DocumentViewerActivity",

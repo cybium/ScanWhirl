@@ -69,6 +69,8 @@ class PageGridView @JvmOverloads constructor(
     var onMoveSelected: (() -> Unit)? = null
     var onRotate: ((Int) -> Unit)? = null
     var onDelete: ((Int) -> Unit)? = null
+    /** A long-press began inside an existing (different) selection: only the pressed page moves. */
+    var onSelectionKept: (() -> Unit)? = null
     /** True while a page is lifted: the host hides the dock so the preview is never clipped. */
     var onDragActive: ((Boolean) -> Unit)? = null
     var provenanceFor: (File, Int) -> Int? = { _, _ -> null }
@@ -146,7 +148,7 @@ class PageGridView @JvmOverloads constructor(
     private var settlingPages: List<File> = emptyList()
     private var settleCleanup: (() -> Unit)? = null
     private val touchSlop = ViewConfiguration.get(context).scaledTouchSlop
-    private val hold = Runnable { beginDrag(downIndex) }
+    private val hold = Runnable { holdPage(downIndex) }
     private val edgeScroll = object : Runnable {
         override fun run() {
             if (drag == null) return
@@ -201,7 +203,7 @@ class PageGridView @JvmOverloads constructor(
                 fingerX = e.x
                 fingerY = e.y
                 downIndex = findChildViewUnder(e.x, e.y)?.let(::getChildAdapterPosition) ?: NO_POSITION
-                if (dragEnabled && downIndex != NO_POSITION) {
+                if (downIndex != NO_POSITION && (dragEnabled || onLongPress != null)) {
                     postDelayed(hold, ViewConfiguration.getLongPressTimeout().toLong())
                 }
             } else if (drag == null) {
@@ -232,6 +234,21 @@ class PageGridView @JvmOverloads constructor(
         }
     }
 
+    /**
+     * The long-press: always select the page (host enters selection), give the tick, then lift
+     * and drag when the surface may reorder. A locked/protected surface selects but never drags.
+     */
+    private fun holdPage(index: Int) {
+        if (index == NO_POSITION || settling || drag != null) return
+        if (dragEnabled && beginDrag(index)) return
+        pulse(if (Build.VERSION.SDK_INT >= 34) HapticFeedbackConstants.DRAG_START
+            else HapticFeedbackConstants.LONG_PRESS)
+        if (onLongPress != null) {
+            onLongPress?.invoke(index)
+            selectionHoldConsumed = true
+        }
+    }
+
     private fun beginDrag(index: Int): Boolean {
         if (!dragEnabled || settling || drag != null) return false
         val cell = findViewHolderForAdapterPosition(index)?.itemView ?: return false
@@ -239,13 +256,12 @@ class PageGridView @JvmOverloads constructor(
         val before = pageOrder()
         val anchor = before.getOrNull(index) ?: return false
         val selected = before.indices.filter { checkedAt(it) }
-        // Never silently replace an existing selection. Select this page; hold again to drag.
-        if (selected.isNotEmpty() && index !in selected) {
-            onLongPress?.invoke(index)
-            selectionHoldConsumed = true
-            return false
-        }
-        val moving = if (selected.isEmpty()) listOf(anchor) else selected.map { before[it] }
+        // Already-selected group moves together. A press outside the selection never replaces
+        // it: only the pressed page moves, and the host explains that the selection is kept.
+        val outsideSelection = selected.isNotEmpty() && index !in selected
+        val moving = if (selected.isEmpty() || outsideSelection) {
+            listOf(anchor)
+        } else selected.map { before[it] }
         val bitmap = Bitmap.createBitmap(cell.width, cell.height, Bitmap.Config.ARGB_8888)
         cell.draw(Canvas(bitmap))
         // The window overlay keeps the 108 % preview whole; the host hides the dock for the
@@ -292,18 +308,17 @@ class PageGridView @JvmOverloads constructor(
         drag = Drag(before, moving, anchor, preview, host, bitmap,
             fingerX - cell.left, fingerY - cell.top,
             RectF(left, top, left + cell.width, top + cell.height), fingerX, fingerY)
-        // Legacy review/viewer callers use long hold to enter selection. The standalone
-        // organizer taps to select and never changes selection merely because it lifted.
-        if (onOrderDropped == null) onLongPress?.invoke(index)
+        // The long-press always enters selection with this page selected (the organizer and
+        // viewer share the grid). A press outside an existing selection keeps that selection
+        // and moves only the pressed page, with the host's hint.
+        if (outsideSelection) onSelectionKept?.invoke() else onLongPress?.invoke(index)
         hideMovingCells()
         if (SwMotion.enabled(context)) {
             preview.animate().scaleX(1.08f).scaleY(1.08f)
                 .setDuration(SwMotion.duration(context, SwMotion.SHORT))
                 .setInterpolator(SwMotion.emphasized()).start()
-        } else {
-            preview.scaleX = 1.08f
-            preview.scaleY = 1.08f
         }
+        // Reduce motion: no scale at all; the elevation/shadow still marks the lift.
         pulse(if (Build.VERSION.SDK_INT >= 34) HapticFeedbackConstants.DRAG_START
             else HapticFeedbackConstants.LONG_PRESS)
         onDragActive?.invoke(true)
@@ -557,6 +572,9 @@ class PageGridView @JvmOverloads constructor(
         }
     }
 
+    /** Test seam: the lifted preview overlay, for elevation/scale assertions. */
+    internal fun liftForTest(): View? = drag?.preview
+
     /** Test seam: start the same ItemTouchHelper drag a long-press would start. */
     internal fun startDragAt(index: Int): Boolean {
         selectionHoldConsumed = false
@@ -806,14 +824,16 @@ class PageGridView @JvmOverloads constructor(
                         if (pos > 0) {
                             info.addAction(
                                 AccessibilityNodeInfoCompat.AccessibilityActionCompat(
-                                    R.id.a11y_move_up, context.getString(R.string.j5_move_page_up, pos + 1)
+                                    R.id.a11y_move_up,
+                                    context.getString(R.string.j5_move_earlier, pos + 1)
                                 )
                             )
                         }
                         if (pos < gridAdapter.itemCount - 1) {
                             info.addAction(
                                 AccessibilityNodeInfoCompat.AccessibilityActionCompat(
-                                    R.id.a11y_move_down, context.getString(R.string.j5_move_page_down, pos + 1)
+                                    R.id.a11y_move_down,
+                                    context.getString(R.string.j5_move_later, pos + 1)
                                 )
                             )
                         }
