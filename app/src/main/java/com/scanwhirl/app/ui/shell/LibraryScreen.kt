@@ -373,25 +373,22 @@ class LibraryScreen(
             )
             maxLines = 2
             ellipsize = null
-            background = readableBand()
-            // L2: one band, on the same 18dp content gutter as the search field, the control
-            // band and the Quick group; it stays attached to the document list below.
+            // Plain heading on the gutter (no separate box). The list follows after an 8dp gap.
+            background = android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT)
+            setPadding(0, SwStyle.dp(context, 8f), 0, SwStyle.dp(context, 2f))
             layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
                 val m = SwStyle.dp(context, 18f)
-                setMargins(m, SwStyle.dp(context, 8f), m, 0)
+                setMargins(m, 0, m, SwStyle.dp(context, 8f))
             }
         }
         // A sort persisted from before this screen was created must already have the
         // right heading; renderSortLabel() ran while docHeading was not yet initialised.
         renderSortLabel()
         quickHeader = quickToolsHeader().apply {
-            background = readableBand()
-            layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
-                val m = SwStyle.dp(context, 18f)
-                setMargins(m, SwStyle.dp(context, 8f), m, 0)
-            }
+            // The one band is painted by quickGroup below, behind the heading AND the row.
+            background = android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT)
+            layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT)
         }
-        addView(quickHeader)
         // One row on Home. Four saved tools fit as equal-width centred cells inside the same
         // 18dp content gutter as the rest of the Library; a longer set keeps the horizontal
         // scroller, whose viewport is also gutter-inset so the last tile can scroll fully
@@ -410,7 +407,19 @@ class LibraryScreen(
                 FrameLayout.LayoutParams.WRAP_CONTENT
             ))
         }
-        addView(quickRow)
+        // L2: ONE band for the whole Quick group (heading + tile row), on the same 18dp
+        // gutter as the search field and the control band, 12dp below the filter row.
+        val quickGroup = LinearLayout(context).apply {
+            orientation = VERTICAL
+            background = readableBand()
+            layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
+                val m = SwStyle.dp(context, 18f)
+                setMargins(m, SwStyle.dp(context, 12f), m, 0)
+            }
+        }
+        quickGroup.addView(quickHeader)
+        quickGroup.addView(quickRow)
+        addView(quickGroup)
         addView(docHeading)
 
         val selectBar = selectionBar()
