@@ -85,7 +85,10 @@ class StampChromeLayoutTest {
         val saveAt = IntArray(2)
         cell.getLocationInWindow(cellAt)
         save.getLocationInWindow(saveAt)
-        assertEquals("the rail and the commit share one gutter", saveAt[0], cellAt[0], 1f)
+        assertEquals(
+            "the rail and the commit share one gutter",
+            saveAt[0].toFloat(), cellAt[0].toFloat(), 1f
+        )
         assertTrue("the commit is the full-width footer", save.width > rail.width / 2)
     }
 
