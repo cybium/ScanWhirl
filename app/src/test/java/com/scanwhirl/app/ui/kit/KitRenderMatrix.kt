@@ -3,6 +3,7 @@ package com.scanwhirl.app.ui.kit
 import android.app.Activity
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.graphics.Color
 import android.os.Looper
 import android.view.View
 import androidx.test.core.app.ApplicationProvider
