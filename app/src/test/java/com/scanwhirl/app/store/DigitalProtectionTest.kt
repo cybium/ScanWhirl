@@ -370,6 +370,37 @@ class DigitalProtectionTest {
     }
 
     @Test
+    fun ProtectionThroughTheContainedEngineFacade() {
+        val doc = publishDigital(marker = "W7B7-REMOTE")
+        DigitalProtection.engineFactory = { context ->
+            val core = PdfBoxDigitalEngine(
+                context, DigitalPdfGate(),
+                File(context.cacheDir, "w7b7-core-${System.nanoTime()}"),
+                enforceWorkerThread = false
+            )
+            com.scanwhirl.app.util.pdfengine.RemoteDigitalPdfEngine(
+                context, DigitalPdfGate(),
+                com.scanwhirl.app.util.pdfengine.InProcessTransport(core),
+                File(context.cacheDir, "w7b7-remote-${System.nanoTime()}"),
+                enforceWorkerThread = false
+            )
+        }
+        DigitalProtection.protect(app, repo, doc.id, password)
+        assertEquals(PdfProtection.State.LOCKED, DigitalProtection.state(app, repo, doc.id))
+        val grant = DigitalProtection.checkPassword(app, repo, doc.id, password)
+        try {
+            assertTrue("the contained facade keeps the text",
+                oracleText(grant.previewFile()).contains("W7B7-REMOTE page 1"))
+        } finally {
+            grant.close()
+        }
+        val unlocked = DigitalProtection.unlock(
+            app, repo, DigitalProtection.checkPassword(app, repo, doc.id, password)
+        )
+        assertTrue(oracleText(pdfOf(unlocked)).contains("W7B7-REMOTE page 2"))
+    }
+
+    @Test
     fun ConcurrentRevisionChangeAbortsProtectionBeforeTheSwap() {
         val doc = publishDigital(marker = "W7B7-CAS")
         val id = doc.id
