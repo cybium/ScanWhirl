@@ -77,6 +77,15 @@
     </plurals>
     <string name="doc_not_found">Document not found</string>
     <string name="nothing_to_share">Nothing to share</string>
+    <string name="sharegate_refused_locked">This document is protected. Unlock it before sending its pages or text.</string>
+    <string name="sharegate_refused_vaulted">This document is in the Vault. Move it out before sending.</string>
+    <string name="sharegate_refused_pending">A protection change is still finishing. Try again in a moment.</string>
+    <string name="sharegate_refused_needs_repair">This document\'s protection needs repair before it can be sent.</string>
+    <string name="sharegate_refused_unknown_password">This PDF\'s password is unknown, so it cannot be sent.</string>
+    <string name="sharegate_refused_unreadable">This document could not be read, so nothing was sent.</string>
+    <string name="sharegate_refused_stale">This document changed. Open it again and retry.</string>
+    <string name="sharegate_refused_unverifiable">The document\'s bytes could not be verified, so nothing was sent.</string>
+    <string name="sharegate_refused_no_content">Nothing to send</string>
     <plurals name="page_count_and_date">
         <item quantity="one">%1$d page · %2$s</item>
         <item quantity="other">%1$d pages · %2$s</item>
