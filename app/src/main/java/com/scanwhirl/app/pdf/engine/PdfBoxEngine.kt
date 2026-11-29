@@ -416,6 +416,7 @@ class PdfBoxEngine @JvmOverloads constructor(
 
         val dictionaries = scanEncryptDictionaries(raw)
         if (dictionaries == EncryptionProbe.Present) return EncryptionProbe.Present
+        if (scanTolerantEncryptionDictionaries(raw)) return EncryptionProbe.Present
         val trailers = scanMalformedTrailers(raw)
         if (trailers == EncryptionProbe.Present) return EncryptionProbe.Present
         if (chain == EncryptionProbe.Unknown || dictionaries == EncryptionProbe.Unknown ||
@@ -624,6 +625,29 @@ class PdfBoxEngine @JvmOverloads constructor(
             "Adobe.PubSec" -> keys.contains("Recipients") || keys.contains("SubFilter")
             else -> false
         }
+    }
+
+    /**
+     * Last-resort structural scan when binary encrypted data desynchronises the lexical
+     * walk: locate `/Filter` tokens and test the enclosing dictionary. It still requires
+     * a Standard/public-key filter and the key material; a bare name is not enough.
+     */
+    private fun scanTolerantEncryptionDictionaries(raw: ByteArray): Boolean {
+        var index = 0
+        while (index + 7 < raw.size) {
+            if (matchesAt(raw, index, "/Filter")) {
+                var at = index - 1
+                val floor = maxOf(0, index - 2048)
+                while (at >= floor) {
+                    if (raw[at] == '<'.code.toByte() && raw[at + 1] == '<'.code.toByte()) {
+                        if (tolerantEncryptionDictionary(raw, at)) return true
+                    }
+                    at--
+                }
+            }
+            index++
+        }
+        return false
     }
 
     /** Skip raw stream data so binary bytes cannot be mistaken for PDF dictionaries. */
