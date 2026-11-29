@@ -944,7 +944,7 @@ class PdfBoxEngine @JvmOverloads constructor(
         val (doc, loaded) = loadPlainGuarded(
             raw, plain, password, decrypted, started, keepDecrypted = true
         )
-        doc.use {
+        return doc.use {
             if (it.numberOfPages > budgets.maxPages) {
                 throw PdfEngineError.LimitExceeded("page count")
             }
