@@ -1361,6 +1361,9 @@ class StampEditorActivity : BaseActivity() {
         val sheet = SwSheet.builder(this).setTitle(R.string.j34_check_title)
             .setContent(boundedViewport(content, 520f, 0.52f))
             .setPrimary(R.string.j34_save_hidden).build()
+        // The privacy gate must not collapse under a scroll gesture or an accidental swipe:
+        // it closes only through its named X, and its body scrolls inside the sheet.
+        sheet.lockDrag()
         sheet.keepOpenOnPrimary()
         reviewSaveButton = sheet.primaryButton
         sheet.setOnDismissListener { reviewSaveButton = null }
