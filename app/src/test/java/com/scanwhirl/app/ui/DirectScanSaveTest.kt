@@ -8,6 +8,7 @@ import android.os.Looper
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import com.scanwhirl.app.R
+import com.scanwhirl.app.ui.kit.DocCard
 import com.scanwhirl.app.ui.shell.ShellActivity
 import com.scanwhirl.app.store.PendingScans
 import com.scanwhirl.app.store.ScanRepository
@@ -69,9 +70,21 @@ class DirectScanSaveTest {
         ActivityScenario.launch<ShellActivity>(Intent(app, ShellActivity::class.java)).use { scenario ->
             scenario.onActivity { a -> ScanLauncher(a, repo, a) {}.saveScanned(scanned.map { it.first }) }
             await("the saved document") { repo.listDocuments().isNotEmpty() && PendingScans.all(app).isEmpty() }
+            val savedId = repo.listDocuments().single().id
             var cards = 0
-            scenario.onActivity { a ->
-                cards = a.findViewById<android.view.ViewGroup>(R.id.swDocList)?.childCount ?: 0
+            var rows = emptyList<String>()
+            // The Shell reloads the Library off main after the scan is saved. Wait until the row
+            // for THIS document is on screen (not merely a non-empty list) - gate 46284604284 read
+            // the list one tick too early - then keep the count assertion.
+            await("the library row for $savedId") {
+                scenario.onActivity { a ->
+                    val list = a.findViewById<android.view.ViewGroup>(R.id.swDocList)
+                    cards = list?.childCount ?: 0
+                    rows = (0 until cards).mapNotNull { i ->
+                        (list.getChildAt(i) as? DocCard)?.doc?.id
+                    }
+                }
+                savedId in rows
             }
             assertTrue("the library shows the saved document", cards >= 1)
         }
