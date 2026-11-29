@@ -258,7 +258,7 @@ class W7b3DigitalImportTest {
     fun CacheEvictionKeepsSelectableText() {
         val bytes = digitalPdf(2, "SELECTABLE")
         val doc = import(bytes)!!
-        assertEquals(0, indexer().indexNow(doc.id))
+        assertEquals(0, runBlocking { indexer().indexNow(doc.id) })
         val stored = repo.ocrDoc(doc.id)
         assertEquals(2, stored.size)
         assertTrue(stored.values.any { it.contains("SELECTABLE page 1") })
@@ -281,7 +281,7 @@ class W7b3DigitalImportTest {
         val doc = import(bytes)!!
         val before = DigitalStorage.boundedHash(doc.authoritativePdf)
         val pagesBefore = doc.pageCount
-        assertEquals(0, indexer().indexNow(doc.id))
+        assertEquals(0, runBlocking { indexer().indexNow(doc.id) })
         repo.refreshPdfAfterIndex(doc.id)
         val after = DigitalStorage.boundedHash(doc.authoritativePdf)
         assertEquals("indexing never rewrites the canonical PDF", before, after)
@@ -394,5 +394,9 @@ class W7b3DigitalImportTest {
 
     private fun assertArrayEquals(expected: ByteArray, actual: ByteArray) {
         org.junit.Assert.assertArrayEquals(expected, actual)
+    }
+
+    private fun assertArrayEquals(message: String, expected: ByteArray, actual: ByteArray) {
+        org.junit.Assert.assertArrayEquals(message, expected, actual)
     }
 }

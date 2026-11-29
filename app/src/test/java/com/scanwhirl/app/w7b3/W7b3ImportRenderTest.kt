@@ -241,19 +241,22 @@ class W7b3ImportRenderTest {
             val doc = digitalDoc
             if (doc != null) {
                 PdfViewerActivity.loadDispatcher = kotlinx.coroutines.Dispatchers.Unconfined
-                ActivityScenario.launch(
+                val controller = org.robolectric.Robolectric.buildActivity(
+                    PdfViewerActivity::class.java,
                     PdfViewerActivity.intent(app, doc.id, doc.name)
-                ).use { scenario ->
-                    scenario.onActivity { activity ->
-                        idle()
-                        screens += "Digital reader" to renderDecor(activity)
-                        activity.findViewById<View>(R.id.readerDockText).performClick()
-                        idle()
-                        val text = ShadowDialog.getLatestDialog()
-                        screens += "Page text" to sheet("text", activity, text)
-                        text?.dismiss()
-                        idle()
-                    }
+                ).setup()
+                try {
+                    val activity = controller.get()
+                    idle()
+                    screens += "Digital reader" to renderDecor(activity)
+                    activity.findViewById<View>(R.id.readerDockText).performClick()
+                    idle()
+                    val text = ShadowDialog.getLatestDialog()
+                    screens += "Page text" to sheet("text", activity, text)
+                    text?.dismiss()
+                    idle()
+                } finally {
+                    controller.close()
                 }
             }
             saveContactSheet(leg, screens)
