@@ -55,6 +55,12 @@ commands:
             ls -l test-apk/
             test -s test-apk/app-debug.apk
             sha256sum -c <(sed 's#app/build/outputs/apk/debug/app-debug.apk#test-apk/app-debug.apk#' test-apk/apk-sha256.txt)
+            if [ -f old-apk/old-apk-sha256.txt ]; then
+              ls -l old-apk/
+              sha256sum -c old-apk/old-apk-sha256.txt
+            else
+              echo "no 1.3.0 APK for this run (no NEEDS_OLD_APK journey)"
+            fi
 
       - run:
           name: Prepare API << parameters.api >> (<< parameters.arch >>) system image and << parameters.profile >> AVD
@@ -138,6 +144,7 @@ commands:
             # Same 45-minute walk deadline as .github/workflows/atlas.yml.
             export ATLAS_MAX_MINUTES=45
             export APK="$PWD/test-apk/app-debug.apk"
+            export OLD_APK="$PWD/old-apk/app-1.3.0-debug.apk"
             export OUT="$PWD/artifacts/<< parameters.leg >>"
             bash tools/e2e/atlas.sh
 
@@ -202,6 +209,51 @@ jobs:
           paths:
             - test-apk/app-debug.apk
             - test-apk/apk-sha256.txt
+
+      # §7 downgrade evidence, built in THIS job so it uses the same debug key as
+      # the 1.3.1 APK. Only a plugin with NEEDS_OLD_APK = True pays for it.
+      - run:
+          name: Build the 1.3.0 test APK when a journey needs it
+          no_output_timeout: 25m
+          command: |
+            set -euo pipefail
+            mkdir -p old-apk
+            if [ "$(python3 tools/e2e/atlas.py --needs-old-apk)" != "true" ]; then
+              echo "no journey declares NEEDS_OLD_APK; skipping the 1.3.0 APK"
+              echo "skipped: no NEEDS_OLD_APK journey" > old-apk/README.txt
+              exit 0
+            fi
+            # No 1.3.0 tag exists; 42bafb0f237f is "release: 1.3.0 (versionCode 26112001)".
+            # The full SHA is required: GitHub refuses an abbreviated one.
+            REF="$(git tag -l 'v1.3.0' '1.3.0' | head -n1)"
+            [ -n "$REF" ] || REF=42bafb0f237f671370ccf0b65ff4c8d4a4483897
+            git fetch --no-tags --depth 1 origin "$REF"
+            rm -rf "$HOME/old-130" && mkdir -p "$HOME/old-130"
+            git archive "$REF" | tar -x -C "$HOME/old-130"
+            (cd "$HOME/old-130" && ./gradlew :app:assembleDebug -PtestBuild --no-daemon -q)
+            cp "$HOME/old-130/app/build/outputs/apk/debug/app-debug.apk" \
+               old-apk/app-1.3.0-debug.apk
+            AAPT2=$(ls -d "$ANDROID_HOME"/build-tools/*/aapt2 | sort -V | tail -n1)
+            "$AAPT2" dump badging old-apk/app-1.3.0-debug.apk | head -n 3 | tee old-apk/badging-1.3.0.txt
+            grep -q "package: name='com.scanwhirl.app.test'" old-apk/badging-1.3.0.txt
+            grep -q "versionName='1.3.0'" old-apk/badging-1.3.0.txt
+            sha256sum old-apk/app-1.3.0-debug.apk | tee old-apk/old-apk-sha256.txt
+            APKSIGNER=$(ls -d "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -n1)
+            "$APKSIGNER" verify --print-certs old-apk/app-1.3.0-debug.apk > old-apk/cert-1.3.0.txt
+            "$APKSIGNER" verify --print-certs app/build/outputs/apk/debug/app-debug.apk > old-apk/cert-1.3.1.txt
+            diff <(grep -i 'certificate SHA-256 digest' old-apk/cert-1.3.0.txt) \
+                 <(grep -i 'certificate SHA-256 digest' old-apk/cert-1.3.1.txt)
+            echo "1.3.0 APK signer matches the 1.3.1 test APK"
+
+      - persist_to_workspace:
+          root: ~/project
+          paths:
+            - old-apk
+
+      - store_artifacts:
+          path: old-apk
+          destination: old-apk
+          when: always
 
       # Publish the exact APK this pipeline's legs test, with its sha256, so the
       # physical-device lab can fetch the bytes from the pipeline (not just the
