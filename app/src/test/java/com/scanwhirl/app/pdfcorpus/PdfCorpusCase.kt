@@ -24,9 +24,11 @@ import java.util.concurrent.atomic.AtomicReference
  * with the same rules.
  */
 interface CorpusDriver : Closeable {
-    data class Opened(val pages: Int, val text: String)
+    /** Opens and returns the page count; the driver keeps the handle for [text]. */
+    fun open(file: File, password: String?): Int
 
-    fun openAndText(file: File, password: String?): Opened
+    /** Production text of the open handle. Throws [PdfEngineError] for a typed failure. */
+    fun text(file: File, password: String?): String
 
     fun cancel()
 }
@@ -47,11 +49,11 @@ class W7aCorpusDriver(context: Context, workDir: File) : CorpusDriver {
         enforceWorkerThread = false
     )
 
-    override fun openAndText(file: File, password: String?): CorpusDriver.Opened {
-        val handle = engine.open(file, password)
-        val text = engine.verifyText(file, password)
-        return CorpusDriver.Opened(handle.pageCount, text)
-    }
+    override fun open(file: File, password: String?): Int =
+        engine.open(file, password).pageCount
+
+    override fun text(file: File, password: String?): String =
+        engine.verifyText(file, password)
 
     override fun cancel() = engine.cancel()
 
@@ -187,8 +189,8 @@ abstract class PdfCorpusCase {
         // Encrypted fixture: the empty password must never produce plaintext.
         if (row.expected == "encrypted-needs-password") {
             var emptyPasswordRefused = false
-            val noPassword = try {
-                driver.openAndText(source, null)
+            val leakedPages = try {
+                driver.open(source, null)
             } catch (e: PdfEngineError.InvalidPassword) {
                 emptyPasswordRefused = true
                 null
@@ -202,21 +204,23 @@ abstract class PdfCorpusCase {
                 return Outcome("crash", -1, "n/a", millis(started), 0L, "fail",
                     "untyped ${t.javaClass.name} on the empty-password check: ${t.message}")
             }
-            if (noPassword != null) {
-                return Outcome("open", noPassword.pages, "n/a", millis(started), 0L, "fail",
+            if (leakedPages != null) {
+                return Outcome("open", leakedPages, "n/a", millis(started), 0L, "fail",
                     "plaintext-leak: encrypted file opened with no password")
             }
             if (emptyPasswordRefused) detail.append("no-password-check=passed ")
         }
 
         val password = row.password.ifEmpty { null }
-        val opened: CorpusDriver.Opened = try {
-            driver.openAndText(source, password)
+        pages = try {
+            driver.open(source, password)
         } catch (e: PdfEngineError.InvalidPassword) {
             return Outcome("invalid-password", -1, "n/a", millis(started), 0L, "pass",
                 detail.append("open: InvalidPassword").toString().trim())
         } catch (e: PdfEngineError) {
-            return Outcome(refusalClass(e), -1, "n/a", millis(started), 0L, "pass",
+            val cls = refusalClass(e)
+            return Outcome(cls, -1, "n/a", millis(started), 0L,
+                if (cls == "crash") "fail" else "pass",
                 detail.append("open: ${e.javaClass.simpleName}: ${e.message}").toString().trim())
         } catch (e: OutOfMemoryError) {
             return Outcome("oom", -1, "n/a", millis(started), 0L, "fail",
@@ -229,12 +233,21 @@ abstract class PdfCorpusCase {
                 "untyped ${t.javaClass.name} in open: ${t.message}")
         }
 
-        pages = opened.pages
         if (pages < 0) {
             return Outcome("crash", -1, "n/a", millis(started), 0L, "fail",
                 "engine returned a negative page count")
         }
-        text = if (opened.text.isNotBlank()) "yes" else "no"
+        text = try {
+            if (driver.text(source, password).isNotBlank()) "yes" else "no"
+        } catch (e: PdfEngineError) {
+            "error:${kind(e)}"
+        } catch (e: OutOfMemoryError) {
+            return Outcome("oom", pages, "error", millis(started), 0L, "fail",
+                "OOM in text extraction: ${e.message}")
+        } catch (t: Throwable) {
+            return Outcome("crash", pages, "error", millis(started), 0L, "fail",
+                "untyped ${t.javaClass.name} in text extraction: ${t.message}")
+        }
         return Outcome("open", pages, text, millis(started), 0L, "pass", detail.toString().trim())
     }
 
@@ -247,6 +260,10 @@ abstract class PdfCorpusCase {
         is PdfEngineError.Cancelled -> "typed-refusal-cancelled"
         is PdfEngineError.Io -> "typed-refusal-io"
         is PdfEngineError.InvalidPassword -> "invalid-password"
+        // The W7b-1 branch adds PdfEngineError.Crashed (the contained process died).
+        // It is not a typed refusal: a dead engine is an untyped crash finding, and the
+        // run must fail on it. Branch-neutral here so this file compiles on both.
+        else -> if (e.javaClass.simpleName == "Crashed") "crash" else "typed-refusal-io"
     }
 
     private fun kind(e: PdfEngineError): String = refusalClass(e).removePrefix("typed-refusal-")
