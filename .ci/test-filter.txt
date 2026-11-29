@@ -1,0 +1,8 @@
+com.scanwhirl.app.ui.kit.ToolTileQuickEdgeTest
+com.scanwhirl.app.ui.kit.W5a2KitFixesTest
+com.scanwhirl.app.ui.shell.ShellQaFixesTest
+com.scanwhirl.app.ui.render.W5bScreensRenderTest
+com.scanwhirl.app.ui.shell.W7ToolsStateTest
+com.scanwhirl.app.ui.shell.W7ToolsStateHindiTest
+com.scanwhirl.app.ui.shell.W7ToolsExpansionTest
+com.scanwhirl.app.ui.shell.T1RecentToolsNarrowTest
