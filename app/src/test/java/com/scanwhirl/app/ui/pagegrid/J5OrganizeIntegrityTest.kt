@@ -419,9 +419,16 @@ class J5OrganizeIntegrityTest {
         }
     }
 
-    @Test fun `protecting and reopening a document keeps corrected OCR text`() {
+    @Test fun `protecting and reopening a document keeps corrected OCR text and geometry`() {
         val id = DocFixtures.saved(repo, app, pages = 2)
-        repo.updateOcrPages(id, mapOf("page_000.jpg" to "corrected words"))
+        // The user's corrections: both the text and the line boxes the editor saved.
+        repo.ocrStore.putPage(
+            id, "page_000.jpg", "corrected words",
+            com.scanwhirl.app.model.OcrPage(
+                600, 800,
+                listOf(com.scanwhirl.app.model.OcrLine("corrected words", 10, 20, 300, 60))
+            )
+        )
         // The Vault/protect transition on open must invalidate caches only; the saved OCR is
         // the user's data and is removed only when the document itself is deleted or purged.
         repo.setVaulted(id, true)
@@ -434,6 +441,10 @@ class J5OrganizeIntegrityTest {
         }
         repo.setVaulted(id, false)
         assertEquals("corrected words", repo.ocrDoc(id)["page_000.jpg"])
+        val geometry = repo.ocrGeometry(id)["page_000.jpg"]
+        assertNotNull("the corrected geometry survives a protect/open cycle", geometry)
+        assertEquals(1, geometry!!.lines.size)
+        assertEquals("corrected words", geometry.lines.first().text)
     }
 
     @Test fun `protected docs block selected extract and share`() {

@@ -21,7 +21,7 @@ REQUIRED = [
     {"name": "j5-grid", "activity": "DocumentViewerActivity", "root": "pageList"},
     {"name": "j5-lift", "activity": "DocumentViewerActivity"},
     {"name": "j5-after-drop", "activity": "DocumentViewerActivity", "root": "pageList",
-     "text": r"was p\.3|पन्ना 3 था"},
+     "text": r"was p\.[23]|पन्ना [23] था"},
     {"name": "j5-selection", "activity": "DocumentViewerActivity",
      "root": "selectionActionBar"},
     {"name": "j5-group-stack", "activity": "DocumentViewerActivity"},
@@ -233,8 +233,11 @@ def walk(ctx):
         ctx.capture("j5", "j5-grid", path, state="j5-grid")
 
         root = ctx.hierarchy()
-        third = _card(ctx, root, 3)
         first = _card(ctx, root, 1)
+        # A short screen (small24) shows only the first grid row, so page 3 is not laid
+        # out. Move the highest visible page instead; the provenance check accepts both.
+        source = 3 if _card(ctx, root, 3) is not None else 2
+        third = _card(ctx, root, source)
         if third is None or first is None:
             raise AssertionError("J5 page cards unavailable")
         sx = (third[0] + third[2]) // 2
@@ -243,19 +246,20 @@ def walk(ctx):
         ty = first[1] + (first[3] - first[1]) // 3
         _drag(ctx, sx, sy, tx, ty,
               on_hold=lambda frame: ctx.capture(
-                  "j5", "j5-lift", path + ["Hold page 3"],
+                  "j5", "j5-lift", path + ["Hold page %d" % source],
                   "Raw evdev down/hold/move; pixels captured mid-hold.",
                   state="j5-lift", image_bytes=frame))
         # Provenance appears only after the commit; the drop may still be settling.
-        if ctx.wait_for(regex=r"was p\.3|पन्ना 3 था", timeout=15) is None:
-            raise AssertionError("J5 drop did not put page 3 first with provenance")
-        ctx.capture("j5", "j5-after-drop-was-p3", path + ["Drop page 3 first"],
+        if ctx.wait_for(regex=r"was p\.[23]|पन्ना [23] था", timeout=15) is None:
+            raise AssertionError("J5 drop did not put page %d first with provenance" % source)
+        ctx.capture("j5", "j5-after-drop-was-p%d" % source, path + ["Drop page %d first" % source],
                     state="j5-after-drop")
         # Let the Undo snackbar expire before the rail evidence.
         ctx.sleep(6.5)
 
-        # Selection rail.
-        if not ctx.tap(rid="pageNum", text="2", timeout=8):
+        # Selection rail. The card's description is the stable handle on every screen: the
+        # page-number label is hidden on short screens where the grid row is tight.
+        if not ctx.tap(regex=r"Page 2 of |पेज 2|पन्ना 2", timeout=8):
             raise AssertionError("J5 page 2 is not selectable")
         if ctx.wait_for(rid="selectionActionBar", timeout=8) is None:
             raise AssertionError("J5 selection rail missing")
@@ -285,7 +289,7 @@ def walk(ctx):
             ctx.tap(rid="btnSelClose", timeout=4)
 
         # Rotate one page and save a copy through the real sheet.
-        ctx.tap(rid="pageNum", text="2", timeout=6)
+        ctx.tap(regex=r"Page 2 of |पेज 2|पन्ना 2", timeout=6)
         ctx.tap(rid="btnSelRotate", timeout=6)
         ctx.sleep(1.0)
         ctx.tap(rid="btnDraftSave", timeout=6)
