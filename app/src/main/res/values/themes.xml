@@ -343,7 +343,7 @@
         <item name="android:insetTop">0dp</item>
         <item name="android:insetBottom">0dp</item>
         <item name="android:letterSpacing">0</item>
-        <item name="checkable">true</item>
+        <item name="android:checkable">true</item>
         <item name="cornerRadius">10dp</item>
     </style>
     <!-- Home slice 2: paper thumbnail = 3dp corners with the folded (cut) top-right
