@@ -2,7 +2,6 @@ package com.scanwhirl.app.ui.stamp
 
 import android.os.Looper
 import android.view.View
-import android.os.Looper
 import android.view.ViewGroup
 import android.widget.CheckBox
 import android.widget.EditText
