@@ -68,6 +68,13 @@ def walk(ctx):
 - Targeted mode runs the core smoke and only the named plugins. If your walker
   needs the imported fixture, set `NEEDS_FIXTURE = True` at module level and the
   harness imports it before your walk.
+- For a real downgrade test set `NEEDS_OLD_APK = True`; the build job then builds
+  the 1.3.0 test APK (same applicationId and same debug key) and sets
+  `ctx.old_apk_path`. Install it with
+  `ctx.adb("install", "-r", "-d", ctx.old_apk_path)`, verify
+  `versionName=1.3.0`, then restore 1.3.1 with
+  `ctx.adb("install", "-r", ctx.apk_path)` before the walk continues. Normal runs
+  never build the old APK. Limit it with `LEGS = ("light",)` if one leg is enough.
 - If your walker switches the app locale (e.g. J34's Hindi detour), restore it
   to the leg's locale at the end.
 - Only fictional, self-generated fixtures. No secrets, no app-source or app-data
@@ -88,6 +95,8 @@ def walk(ctx):
 | `ctx.hierarchy()` | current uiautomator XML root |
 | `ctx.current_window()` | `dumpsys activity` top-activity line |
 | `ctx.back()` / `ctx.sleep(seconds)` | back key / bounded sleep |
+| `ctx.apk_path` / `ctx.old_apk_path` | 1.3.1 APK under test / 1.3.0 downgrade APK (present when a plugin declares `NEEDS_OLD_APK = True`) |
+| `ctx.adb(*args, timeout=45)` | one counted adb call (install, launch, version checks) |
 | `ctx.open_tool_tile(tool_id, title)` | search the Tools hub and open the tile (verifies the query and taps the result row) |
 | `ctx.capture_tool(tool_id, title, note=, state=)` | capture a tool screen **with** the positive-open gate; returns `(record, reached)`; pass `state=` to satisfy a REQUIRED state |
 | `ctx.tool_screen_verdict(tool_id)` | the pure gate verdict for the current screen |

@@ -1,6 +1,7 @@
 package com.scanwhirl.app.store
 
 import android.content.Context
+import com.scanwhirl.app.util.BoundedReads
 import com.scanwhirl.app.util.Durable
 import java.io.File
 
@@ -58,8 +59,10 @@ class V2tResultReceiptStore(private val context: Context) {
 
     fun load(): Receipt? {
         val f = file()
-        if (!f.isFile) return null
-        val lines = runCatching { f.readLines() }.getOrNull() ?: return null
+        if (!f.isFile || !BoundedReads.fits(f, MAX_RECEIPT_BYTES)) return null
+        val lines = runCatching {
+            BoundedReads.readText(f, MAX_RECEIPT_BYTES, "last result receipt")
+        }.getOrNull()?.lines() ?: return null
         if (lines.firstOrNull() != HEADER) return null
         val v = HashMap<String, String>()
         for (line in lines.drop(1)) {
@@ -103,5 +106,8 @@ class V2tResultReceiptStore(private val context: Context) {
 
     private companion object {
         const val HEADER = "scanwhirl-v2t-result-v1"
+
+        /** Audit item 14: a receipt is a few KB of app-authored facts, never user page bytes. */
+        const val MAX_RECEIPT_BYTES = 2L * 1024 * 1024
     }
 }
