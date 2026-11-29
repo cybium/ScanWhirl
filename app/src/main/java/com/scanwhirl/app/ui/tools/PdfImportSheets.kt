@@ -263,8 +263,8 @@ object PdfImportSheets {
     /** "Importing page k of N" with Cancel. Update with [SwSheet.setMessage]. */
     fun progress(
         activity: AppCompatActivity,
-        onCancel: () -> Unit,
-        keepText: Boolean = false
+        keepText: Boolean = false,
+        onCancel: () -> Unit
     ): SwSheet {
         val sheet = SwSheet.builder(activity)
             .setTitle(R.string.tools_import_progress_title)

@@ -45,7 +45,7 @@ object DigitalEngineProvider {
  *
  * Eligible = a plain PDF small enough for the digital budget whose interactive
  * features (XFA, AcroForm, JavaScript, attachments) would make an editable digital
- * copy unsafe. A signed/certified PDF stays view-and-share only (lead decision, Â§7):
+ * copy unsafe. A signed/certified PDF stays view-and-share only (lead decision, section 7):
  * it is imported byte-exact and every edit tool refuses it.
  *
  * Anything refused keeps the D1 raster path, with the user's explicit consent. A
@@ -89,8 +89,9 @@ internal class DigitalImport(private val repo: ScanRepository) {
                 if (refusal != null) Probe.Refused(refusal)
                 else {
                     val offer = DigitalOffer.KeepText(bytes, inspection.pageCount, inspection.hasText)
+                    val prepared = Prepared(copy, bytes, DigitalStorage.boundedHash(copy), inspection)
                     keep = true
-                    Probe.Ready(Prepared(copy, bytes, DigitalStorage.boundedHash(copy), inspection), offer)
+                    Probe.Ready(prepared, offer)
                 }
             } finally {
                 engine.close()
@@ -120,7 +121,7 @@ internal class DigitalImport(private val repo: ScanRepository) {
         }
     }
 
-    private fun classify(inspection: PdfInspection): Refusal? = when {
+    private fun classify(inspection: PdfInspection): DigitalRefusal? = when {
         inspection.sourceWasEncrypted -> DigitalRefusal.ENCRYPTED
         inspection.hasXfa -> DigitalRefusal.XFA
         inspection.hasAcroForm -> DigitalRefusal.INTERACTIVE_FORM
@@ -189,7 +190,6 @@ internal class DigitalImport(private val repo: ScanRepository) {
      * Used by the text index and by an explicit re-read; never writes the PDF.
      */
     fun extractForIndex(doc: ScanDocument): List<OcrStore.Recognized> {
-        val generation = doc.contentGeneration ?: throw IOException("Digital revision unavailable")
         val sha = doc.contentSha256 ?: throw IOException("Digital revision unavailable")
         val engine = DigitalEngineProvider.create(repo.appContext())
         try {
@@ -233,7 +233,7 @@ internal class DigitalImport(private val repo: ScanRepository) {
                 info.rotation,
                 PageKind.DIGITAL,
                 // A selected-page copy has no stable source position in this slice; the
-                // provenance label is deliberately not invented (DIGITAL_PDF_INTEGRATION Â§1).
+                // provenance label is deliberately not invented (DIGITAL_PDF_INTEGRATION section 1).
                 originIndex = if (full) info.index else null
             )
         }
@@ -317,7 +317,13 @@ internal class DigitalImport(private val repo: ScanRepository) {
             tmp.delete()
             out.delete()
             if (e is PdfImport.ImportException) throw e
-            throw PdfImport.classifyWrite(e)
+            val mapped = PdfImport.classifyWrite(e)
+            // A provider read failure is not a save failure; only a disk-full write is.
+            throw if (mapped.reason == PdfImport.Reason.SAVE_FAILED) {
+                PdfImport.ImportException(PdfImport.Reason.READ_FAILED, "Could not read this PDF", e)
+            } else {
+                mapped
+            }
         }
     }
 

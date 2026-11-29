@@ -623,9 +623,9 @@ class DocumentPicker private constructor(
                         if (decision != ScanRepository.ImportDecision.Cancel) {
                             progress = withContext(Dispatchers.Main) {
                                 DevicePdfGate.progress(
-                                    activity, { cancelled = true },
+                                    activity,
                                     keepText = plan.digital is com.scanwhirl.app.store.DigitalOffer.KeepText
-                                ).also { it.show() }
+                                ) { cancelled = true }.also { it.show() }
                             }
                         }
                         decision

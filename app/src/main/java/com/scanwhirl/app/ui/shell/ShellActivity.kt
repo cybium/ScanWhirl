@@ -1393,9 +1393,9 @@ class ShellActivity : com.scanwhirl.app.ui.BaseActivity(), ToolHost, HomeHost {
                         if (decision != ScanRepository.ImportDecision.Cancel) {
                             progress = withContext(Dispatchers.Main) {
                                 DevicePdfGate.progress(
-                                    this@ShellActivity, { job?.cancel() },
+                                    this@ShellActivity,
                                     keepText = plan.digital is com.scanwhirl.app.store.DigitalOffer.KeepText
-                                ).also { it.show() }
+                                ) { job?.cancel() }.also { it.show() }
                             }
                         }
                         decision

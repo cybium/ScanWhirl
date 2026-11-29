@@ -741,9 +741,11 @@ class OcrStore(
                 !File(f, PdfProtection.LOCK_FILE).exists()
         }?.sortedByDescending { it.lastModified() }?.mapNotNull { it.name } ?: emptyList()
         // Digital text is independent of the PDF folder; a live digital doc whose index
-        // is queued still needs a pass after a cold start.
+        // is queued still needs a pass after a cold start. An index with no live authority
+        // is not a document and must not resurrect a queue entry.
         val digital = digitalIndexRoot?.listFiles { f ->
-            f.isDirectory && File(f, PENDING_FILE).isFile && !File(f, "identity.tmp").exists()
+            f.isDirectory && File(f, PENDING_FILE).isFile &&
+                digitalLiveRoot != null && File(digitalLiveRoot, f.name).isDirectory
         }?.sortedByDescending { it.lastModified() }?.mapNotNull { it.name }.orEmpty()
         return (raster + digital).distinct()
     }

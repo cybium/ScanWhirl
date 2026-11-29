@@ -53,9 +53,9 @@ object DevicePdfGate {
     /** The shared "Importing page k of N" sheet. */
     fun progress(
         activity: AppCompatActivity,
-        onCancel: () -> Unit,
-        keepText: Boolean = false
-    ): SwSheet = PdfImportSheets.progress(activity, onCancel, keepText)
+        keepText: Boolean = false,
+        onCancel: () -> Unit
+    ): SwSheet = PdfImportSheets.progress(activity, keepText, onCancel)
 
     /** Page text for the progress sheet. */
     fun progressText(activity: AppCompatActivity, done: Int, total: Int): String =

@@ -533,7 +533,8 @@ class PdfViewerActivity : BaseActivity() {
         IllegalStateException("No PDF")
 
     /** Opens the PDF from a scan id, a file path, or a content Uri. */
-    private fun openPdf(): Boolean = try {
+    private fun openPdf(): Boolean {
+        return try {
         val docId = intent.getStringExtra(EXTRA_DOC_ID)
         val path = intent.getStringExtra(EXTRA_PATH)
         val data = intent.data
@@ -650,6 +651,7 @@ class PdfViewerActivity : BaseActivity() {
         tempPdf?.delete()
         tempPdf = null
         false
+    }
     }
 
     /** Renders one page to a bitmap at screen-ish resolution. Serialized. */
