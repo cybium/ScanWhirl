@@ -139,7 +139,8 @@ def walk(ctx):
     def range_whole():
         if not tap_control(ctx, "formReadyModeRange"):
             return "Range mode unavailable"
-        if ctx.wait_for(rid="formReadyMinWidth", timeout=6) is None:
+        # The bounds sit below the fold at 320 dp; scroll them into the captured tree.
+        if not tap_control(ctx, "formReadyMinWidth"):
             return "Range bounds missing after choosing Range"
         ctx.sleep(0.4)
         ctx.capture("j1", "range-whole", ["Tools", "Form photo", "Range"],
@@ -147,7 +148,7 @@ def walk(ctx):
                     state="j1-range-whole")
         if not tap_control(ctx, "formReadyModeExact"):
             return "Exact mode unavailable"
-        if ctx.wait_for(rid="formReadyWidth", timeout=6) is None:
+        if not tap_control(ctx, "formReadyWidth"):
             return "Exact dimensions missing after choosing Exact"
         ctx.sleep(0.4)
         ctx.capture("j1", "exact-bars", ["Tools", "Form photo", "Exact"],
@@ -178,9 +179,17 @@ def walk(ctx):
     ctx.step("j1", "crop-handles", ["Tools", "Form photo"], crop)
 
     def unsaved_result():
-        if not ctx.tap(rid="formReadyApply", timeout=8):
-            return "Make file action unavailable"
-        if ctx.wait_for(rid="toolResultName", timeout=75) is None:
+        # The dock is pinned; a tap during the crop-cancel transition can be swallowed. Retry.
+        reached = None
+        for _ in range(3):
+            if not tap_control(ctx, "formReadyApply"):
+                ctx.sleep(0.8)
+                continue
+            reached = ctx.wait_for(rid="toolResultName", timeout=40)
+            if reached is not None:
+                break
+            ctx.sleep(0.8)
+        if reached is None:
             return "the result screen was not reached"
         ctx.sleep(1.0)
         ctx.capture("j1", "result-not-saved", ["Tools", "Form photo", "Result"],
