@@ -17,7 +17,7 @@ object PdfProtection {
     const val LOCK_FILE = "locked.meta"
     const val PDF_FILE = "scan.pdf"
 
-    private const val TAIL_BYTES = 4096
+    private const val TAIL_BYTES = 64 * 1024
     private val trailerStart = Regex("(?:\\A|[\\r\\n])trailer[\\r\\n\\t ]*<<")
 
     /** A page edit or tool was asked to change a locked document. */
@@ -48,10 +48,32 @@ object PdfProtection {
         } catch (_: IOException) {
             return null
         }
-        val from = trailerStart.findAll(text).lastOrNull() ?: return null
+        val from = trailerStart.findAll(text).lastOrNull() ?: return xrefStreamEncrypted(pdf, text)
         val dictStart = from.range.first + (from.value.length - 2)
         // The effective trailer is the last thing in the file; anything after it is xref/EOF bytes.
         return text.substring(dictStart).contains("/Encrypt")
+    }
+
+    /**
+     * A PDF 1.5+ xref-stream document has no `trailer` keyword: its trailer keys live in the
+     * xref stream dictionary that `startxref` points at. Read that dictionary (bounded) and
+     * report its `/Encrypt`, or null when it cannot be identified (fail closed).
+     */
+    private fun xrefStreamEncrypted(pdf: File, text: String): Boolean? {
+        val eof = text.lastIndexOf("%%EOF")
+        val sx = text.lastIndexOf("startxref", if (eof >= 0) eof else text.length)
+        if (sx < 0) return null
+        val digits = text.substring(sx + "startxref".length)
+            .dropWhile { it == ' ' || it == '\t' || it == '\r' || it == '\n' }
+            .takeWhile { it.isDigit() }
+        val offset = digits.toLongOrNull() ?: return null
+        val tailStart = pdf.length() - text.length
+        if (offset < tailStart || offset >= pdf.length()) return null
+        val at = (offset - tailStart).toInt()
+        val objectHead = text.substring(at, minOf(text.length, at + 8192))
+        if (!objectHead.contains("/Type") || !objectHead.contains("/XRef")) return null
+        val dict = objectHead.substringBefore("stream")
+        return dict.contains("/Encrypt")
     }
 
     /** What a document's lock record and PDF say about each other (PM-3.1c, invariant I3). */

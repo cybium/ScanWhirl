@@ -1163,6 +1163,16 @@ class ShellActivity : com.scanwhirl.app.ui.BaseActivity(), ToolHost, HomeHost {
         // a stale lock label (or vice versa); sharing it would leak it. Show the repair sheet for
         // the first offender and share nothing at all — same call as guardExport uses for one row.
         // LOCKED is deliberately allowed: its PDF is encrypted and is shared by design.
+        // W7b-7 S2: a digital document in a pending/failed protection transaction is never
+        // exported, even though its canonical may still be plaintext during the swap window.
+        if (docs.any {
+                it.contentKind == com.scanwhirl.app.model.ContentKind.DIGITAL &&
+                    !com.scanwhirl.app.util.DigitalProtection.exportAllowed(this, repo, it)
+            }
+        ) {
+            Toast.makeText(this, R.string.w7b7_digital_share_blocked, Toast.LENGTH_LONG).show()
+            return
+        }
         val unsafe = docs.firstOrNull { doc ->
             when (repo.protectionState(doc.id)) {
                 PdfProtection.State.NEEDS_REPAIR,

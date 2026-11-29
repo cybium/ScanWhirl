@@ -56,7 +56,7 @@ class DigitalVaultTest {
     private val roots = listOf(
         DigitalStorage.LIVE, DigitalStorage.TRASH, DigitalStorage.ESCROW, DigitalStorage.STAGING,
         DigitalStorage.DRAFTS, "digital_protect_v1", "documents", "trash", "vault2",
-        ".vault_pending_purge", "op_staging"
+        ".vault_pending_purge", "op_staging", "digital_index_v1"
     )
 
     @Before
@@ -96,7 +96,7 @@ class DigitalVaultTest {
 
     private fun clearAll() {
         roots.forEach { File(app.filesDir, it).deleteRecursively() }
-        listOf("vault_open", "vault_verify", "vault_import", "documents").forEach {
+        listOf("vault_open", "vault_verify", "vault_import", "vault_move", "documents").forEach {
             File(app.cacheDir, it).deleteRecursively()
         }
         app.cacheDir.listFiles().orEmpty()
@@ -230,6 +230,22 @@ class DigitalVaultTest {
         // The bytes that were moved are the same authority; a different document's plaintext is gone.
         assertFalse("the plaintext bytes are not readable from the library",
             File(app.filesDir, "digital_documents_v1/${second.id}/scan.pdf").exists())
+
+        // A damaged encrypted entry keeps the private plaintext: a leftover is better than
+        // deleting the only original without a verified authority. No Trash entry is created.
+        val third = publishDigital(marker = "W7B7-CRASH3")
+        OpFaults.hook = { if (it == "vault:digital_moved") throw SimulatedProcessDeath(it) }
+        assertThrows(SimulatedProcessDeath::class.java) { vault.addDocumentWithResult(third.id) }
+        OpFaults.reset()
+        val manifest = File(app.filesDir, "vault2/${third.id}/manifest.enc")
+        assertTrue("the damaged fixture needs an entry", manifest.isFile)
+        manifest.delete()
+        vault.recover()
+        assertTrue("the damaged entry's plaintext is retained privately",
+            repo.vaultPendingPurgeIds().contains(".digital-${third.id}"))
+        assertTrue("still no ordinary Trash entry", digitalTrash().isEmpty())
+        assertTrue("still no digital Trash entry",
+            DigitalStorage(app).dirs(DigitalStorage.TRASH).isEmpty())
     }
 
     @Test
@@ -333,5 +349,163 @@ class DigitalVaultTest {
         val opened = DigitalVaultFixture.store(app, repo).openDocument(doc.id)
         assertTrue(opened.digital)
         assertTrue("the canonical is still password-protected", PdfProtection.isEncrypted(opened.pdfFile) == true)
+    }
+
+    @Test
+    fun VaultAddPurgesEveryPlaintextDerivative() {
+        val vault = DigitalVaultFixture.setUp(app, repo, confirm = true)
+        val doc = publishDigital(marker = "W7B7-RESIDUE")
+        val id = doc.id
+        // Seed every derived plaintext a real import/protect would have produced.
+        File(app.cacheDir, "digital_previews/$id").mkdirs()
+        File(app.cacheDir, "digital_previews/$id/page0.png").writeBytes("W7B7-RESIDUE page 1".toByteArray())
+        File(app.cacheDir, "documents").mkdirs()
+        File(app.cacheDir, "documents/preview_$id.pdf").writeBytes("W7B7-RESIDUE page 1".toByteArray())
+        File(app.filesDir, "digital_index_v1/$id").mkdirs()
+        File(app.filesDir, "digital_index_v1/$id/index.txt").writeText("W7B7-RESIDUE page 1")
+        val added = vault.addDocumentWithResult(id)
+        assertTrue(added.purgeComplete)
+        assertFalse("the page preview cache is gone",
+            File(app.cacheDir, "digital_previews/$id").exists())
+        assertFalse("the viewer preview is gone",
+            File(app.cacheDir, "documents/preview_$id.pdf").exists())
+        assertFalse("the plaintext search index is gone",
+            File(app.filesDir, "digital_index_v1/$id").exists())
+        val leaked = plaintextFiles(app, "W7B7-RESIDUE")
+        assertTrue("no plaintext copy survives the Vault add: $leaked", leaked.isEmpty())
+    }
+
+    @Test
+    fun VaultBackupRefusesExistingDestination() {
+        val vault = DigitalVaultFixture.setUp(app, repo, confirm = true)
+        val doc = publishDigital(marker = "W7B7-OVERWRITE")
+        vault.addDocumentWithResult(doc.id)
+        val existing = File(app.cacheDir, "w7b7-existing.swvault").apply { writeBytes(byteArrayOf(9, 8, 7, 6)) }
+        val before = existing.readBytes()
+        assertThrows(IOException::class.java) { vault.exportBackup(existing) }
+        assertArrayEquals("an existing destination is never replaced", before, existing.readBytes())
+        // The store-level API has the same S4 gate.
+        assertThrows(IOException::class.java) {
+            VaultBackup.write(existing, byteArrayOf(1, 2, 3), emptyList())
+        }
+    }
+
+    @Test
+    fun LockedDigitalVaultEntryOpensWithPassword() {
+        val vault = DigitalVaultFixture.setUp(app, repo, confirm = true)
+        val doc = publishDigital(marker = "W7B7-VAULT-OPEN")
+        DigitalProtection.protect(app, repo, doc.id, "W7b7-vault-pass")
+        vault.addDocumentWithResult(doc.id)
+        val opened = vault.openDocument(doc.id)
+        val preview = DigitalProtection.previewVaultCopy(
+            app, opened.pdfFile, File(opened.dir, DigitalStorage.LOCK), "W7b7-vault-pass"
+        )
+        assertTrue("the locked entry opens with its password",
+            org.apache.pdfbox.Loader.loadPDF(preview).use {
+                org.apache.pdfbox.text.PDFTextStripper().getText(it).contains("W7B7-VAULT-OPEN page 1")
+            })
+        preview.delete()
+        assertThrows(PdfProtection.WrongPassword::class.java) {
+            DigitalProtection.previewVaultCopy(
+                app, opened.pdfFile, File(opened.dir, DigitalStorage.LOCK), "wrong-password"
+            )
+        }
+        assertFalse("a wrong password leaves no viewer copy",
+            File(app.cacheDir, "documents/preview_${doc.id}.pdf").exists())
+        opened.dir.deleteRecursively()
+    }
+
+    @Test
+    fun LockedDigitalVaultEntryCanMoveBack() {
+        val vault = DigitalVaultFixture.setUp(app, repo, confirm = true)
+        val doc = publishDigital(marker = "W7B7-MOVEBACK")
+        DigitalProtection.protect(app, repo, doc.id, "W7b7-vault-pass")
+        vault.addDocumentWithResult(doc.id)
+        assertNull("the original is in the Vault only", repo.getDocument(doc.id))
+        val moved = vault.moveDigitalToLibrary(doc.id)
+        assertNotNull("the move-out publishes a new library document", repo.getDocument(moved.id))
+        assertTrue("it is still locked", moved.isLocked)
+        assertFalse("the Vault entry is gone", vault.hasEntry(doc.id))
+        assertTrue("the library copy is a digital authority",
+            repo.getDocument(moved.id)!!.contentKind == com.scanwhirl.app.model.ContentKind.DIGITAL)
+        val grant = DigitalProtection.checkPassword(app, repo, moved.id, "W7b7-vault-pass")
+        val unlocked = DigitalProtection.unlock(app, repo, grant)
+        grant.close()
+        assertTrue("the text survived the move-out",
+            org.apache.pdfbox.Loader.loadPDF(unlocked.pdfFile).use {
+                org.apache.pdfbox.text.PDFTextStripper().getText(it).contains("W7B7-MOVEBACK page 2")
+            })
+    }
+
+    @Test
+    fun FullBackupDigitalVaultEntryUsesVersion3AndRestores() {
+        val vault = DigitalVaultFixture.setUp(app, repo, confirm = true)
+        val doc = publishDigital(marker = "W7B7-FULLVAULT")
+        vault.addDocumentWithResult(doc.id)
+        val archive = File(app.cacheDir, "w7b7-full-vault.swbackup")
+        val backup = com.scanwhirl.app.store.backup.FullBackup(app, vault)
+        backup.write(archive, "w7b7-fictional-vault-pass", com.scanwhirl.app.store.backup.FullBackup.Wrap.PASSWORD)
+        val version = java.io.DataInputStream(archive.inputStream()).use { input ->
+            val magic = ByteArray(8).also { input.readFully(it) }
+            assertEquals("SWFULLB1", String(magic, Charsets.UTF_8))
+            input.readUnsignedByte()
+        }
+        assertEquals("a digital Vault entry forces the v3 container", 3, version)
+        // A 1.3.0 reader accepts only 1..2 and refuses at the header before touching any file.
+        val oldReaderRejects = runCatching {
+            java.io.DataInputStream(archive.inputStream()).use { input ->
+                input.readFully(ByteArray(8)); val v = input.readUnsignedByte()
+                if (v !in 1..2) throw IOException("Unsupported backup version")
+            }
+        }.isFailure
+        assertTrue("an old reader rejects the v3 archive before mutation", oldReaderRejects)
+        vault.wipeAll()
+        val report = com.scanwhirl.app.store.backup.FullBackup(app, DigitalVaultFixture.store(app, repo))
+            .restore(archive, "w7b7-fictional-vault-pass")
+        assertTrue("the Vault entry is restored", report.vaultEntries >= 1)
+        val restored = DigitalVaultFixture.store(app, repo)
+        assertTrue(restored.unlockWithRecovery(DigitalVaultFixture.recoveryCode))
+        val entries = restored.listEntries()
+        assertTrue(entries.any { it.digital })
+    }
+
+    @Test
+    fun EmptyVaultRefusesV2ArchiveWithDigitalManifest() {
+        val vault = DigitalVaultFixture.setUp(app, repo, confirm = true)
+        val doc = publishDigital(marker = "W7B7-V2GATE")
+        vault.addDocumentWithResult(doc.id)
+        val entry = File(app.filesDir, "vault2/${doc.id}")
+        val recovery = File(app.filesDir, "vault2/recovery.bin").readBytes()
+        // An old writer would produce a v2 container; it must not let this build adopt the
+        // digital manifest through a downgraded header.
+        val archive = File(app.cacheDir, "w7b7-v2-digital.swvault")
+        VaultBackup.write(archive, recovery, listOf(entry))
+        vault.wipeAll()
+        assertThrows(VaultAuthException::class.java) {
+            DigitalVaultFixture.store(app, repo).importBackup(archive, DigitalVaultFixture.recoveryCode)
+        }
+        assertFalse("nothing was published from the downgraded archive",
+            File(app.filesDir, "vault2/${doc.id}").exists())
+    }
+
+    private fun plaintextFiles(app: Application, marker: String): List<String> {
+        val needle = marker.toByteArray()
+        val roots = listOf(app.cacheDir, app.filesDir)
+        return roots.flatMap { root ->
+            root.walkTopDown().filter { it.isFile && !it.name.startsWith("w7b7-") &&
+                !it.canonicalPath.contains("${File.separator}vault2${File.separator}") }
+                .filter { file ->
+                    runCatching { file.readBytes().indexOfSlice(needle) >= 0 }.getOrDefault(false)
+                }.map { it.absolutePath }.toList()
+        }
+    }
+
+    private fun ByteArray.indexOfSlice(needle: ByteArray): Int {
+        if (needle.isEmpty() || size < needle.size) return -1
+        outer@ for (i in 0..size - needle.size) {
+            for (j in needle.indices) if (this[i + j] != needle[j]) continue@outer
+            return i
+        }
+        return -1
     }
 }

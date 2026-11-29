@@ -666,6 +666,14 @@ class PdfViewerActivity : BaseActivity() {
         try {
             val doc = dockDoc
             if (doc != null) {
+                // W7b-7 S2: the viewer dock is a share route of its own; never hand out a
+                // digital canonical whose protection is pending or damaged.
+                if (doc.contentKind == com.scanwhirl.app.model.ContentKind.DIGITAL &&
+                    !com.scanwhirl.app.util.DigitalProtection.shareAllowed(doc)
+                ) {
+                    Toast.makeText(this, R.string.w7b7_digital_share_blocked, Toast.LENGTH_LONG).show()
+                    return
+                }
                 ShareUtils.share(this, doc)
                 return
             }

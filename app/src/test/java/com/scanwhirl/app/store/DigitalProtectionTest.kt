@@ -15,6 +15,7 @@ import com.scanwhirl.app.util.Durable
 import com.scanwhirl.app.util.PdfProtection
 import com.scanwhirl.app.util.Prefs
 import com.scanwhirl.app.util.Sha256
+import com.scanwhirl.app.util.ShareUtils
 import com.scanwhirl.app.util.pdfengine.DigitalPdfGate
 import com.scanwhirl.app.util.pdfengine.PdfBoxDigitalEngine
 import com.tom_roush.pdfbox.pdmodel.PDDocument
@@ -75,9 +76,12 @@ class DigitalProtectionTest {
         OpFaults.reset()
         DigitalStorage.clearVerificationCacheForTests()
         DigitalProtection.resetForTests()
+        installEngineFactory()
+    }
+
+    /** The W7b-1 adapter with real PDFBox on this thread (production binds :pdfengine). */
+    private fun installEngineFactory() {
         DigitalProtection.engineFactory = { context ->
-            // The W7b-1 adapter, real PDFBox, on this thread: the production factory binds the
-            // contained :pdfengine service; the parse/verify path is the same code.
             PdfBoxDigitalEngine(
                 context,
                 DigitalPdfGate(),
@@ -300,9 +304,8 @@ class DigitalProtectionTest {
         assertTrue(plaintext.contains("W7B7-DEATH"))
 
         // Death after the lock record, before the destructive rename: the designed fail-closed
-        // damaged state (a pending record and a lock beside the still-plain canonical). The old
-        // plaintext stays as the canonical (no copy was made) and every export refuses it;
-        // nothing reached Trash or a cache.
+        // damaged state. The old plaintext stays as the canonical (no copy was made) and every
+        // export refuses it; nothing reached Trash or a cache.
         OpFaults.hook = { if (it == "digital_protect:lock_written") throw SimulatedProcessDeath(it) }
         assertThrows(SimulatedProcessDeath::class.java) {
             DigitalProtection.protect(app, repo, id, password)
@@ -313,8 +316,8 @@ class DigitalProtectionTest {
             PdfProtection.State.UNREADABLE, DigitalProtection.state(app, repo, id))
         assertFalse("a damaged lock is never exported", DigitalProtection.exportAllowed(app, repo, doc))
         assertTrue("no ordinary Trash entry", digitalTrashIds().isEmpty())
-        assertTrue("the staging folder held only the encrypted candidate",
-            File(app.filesDir, "op_staging").walkTopDown().none { it.isFile && it.name == "plain.pdf" })
+        assertTrue("no staging file survives the failed protection",
+            File(app.filesDir, "op_staging").walkTopDown().none { it.isFile })
 
         // The startup pass rolls the interrupted protect back to the previous, unprotected state.
         DigitalProtection.recover(app, repo)
@@ -322,9 +325,10 @@ class DigitalProtectionTest {
         assertFalse(File(dirOf(doc), DigitalStorage.LOCK).exists())
         assertTrue("the rolled-back canonical is still readable", rawLatin(canonical).contains("W7B7-DEATH"))
 
-        // Death after the rename, before the manifest: protected bytes, stale page manifest.
-        // It is not visible as a document until recovery re-seals it, and it never leaks plaintext.
-        OpFaults.hook = { if (it == "digital_protect:manifest") throw SimulatedProcessDeath(it) }
+        // Death after the rename, BEFORE the manifest rewrite: the canonical is encrypted while
+        // pages.v1/meta.txt still name the old plaintext. It is not a document until recovery
+        // re-seals it, and it never leaks plaintext.
+        OpFaults.hook = { if (it == "digital_protect:before_manifest") throw SimulatedProcessDeath(it) }
         assertThrows(SimulatedProcessDeath::class.java) {
             DigitalProtection.protect(app, repo, id, password)
         }
@@ -335,11 +339,16 @@ class DigitalProtectionTest {
         assertNull("a half-sealed revision is not a readable document", repo.getDocument(id))
         assertFalse("a damaged revision is never exported",
             DigitalProtection.exportAllowed(app, repo, doc))
+        assertTrue("the page manifest is still the plaintext one",
+            File(dirOf(doc), DigitalStorage.PAGES).readText().contains(before))
+        assertTrue("no plaintext staging", stagedPlaintext().isEmpty())
         assertTrue("no ordinary Trash entry", digitalTrashIds().isEmpty())
 
         DigitalProtection.recover(app, repo)
         assertEquals(PdfProtection.State.LOCKED, DigitalProtection.state(app, repo, id))
         assertTrue(repo.getDocument(id)!!.isLocked)
+        assertFalse("the page manifest was re-sealed",
+            File(dirOf(doc), DigitalStorage.PAGES).readText().contains(before))
         val grant = DigitalProtection.checkPassword(app, repo, id, password)
         try {
             assertTrue(oracleText(grant.previewFile()).contains("W7B7-DEATH page 1"))
@@ -347,6 +356,139 @@ class DigitalProtectionTest {
             grant.close()
         }
         assertEquals(emptyList<File>(), stagedPlaintext())
+
+        // Death after the pages were re-written but before the meta/seal: recovery is idempotent.
+        val second = publishDigital(marker = "W7B7-DEATH2")
+        OpFaults.hook = { if (it == "digital_protect:manifest") throw SimulatedProcessDeath(it) }
+        assertThrows(SimulatedProcessDeath::class.java) {
+            DigitalProtection.protect(app, repo, second.id, password)
+        }
+        OpFaults.reset()
+        assertEquals(PdfProtection.State.UNREADABLE, DigitalProtection.state(app, repo, second.id))
+        DigitalProtection.recover(app, repo)
+        assertEquals(PdfProtection.State.LOCKED, DigitalProtection.state(app, repo, second.id))
+    }
+
+    @Test
+    fun ConcurrentRevisionChangeAbortsProtectionBeforeTheSwap() {
+        val doc = publishDigital(marker = "W7B7-CAS")
+        val id = doc.id
+        val dir = dirOf(doc)
+        val canonical = File(dir, DigitalStorage.PDF)
+        // A concurrent editor replaces the canonical after the encryption was built, while the
+        // protection transaction is inside the repository writer lock.
+        DigitalProtection.beforeSwapForTests = { changedId ->
+            if (changedId == id) canonical.appendBytes(byteArrayOf(0))
+        }
+        assertThrows(DigitalProtection.StaleRevision::class.java) {
+            DigitalProtection.protect(app, repo, id, password)
+        }
+        DigitalProtection.resetForTests()
+        installEngineFactory()
+        assertFalse("the concurrent bytes were not overwritten", PdfProtection.isEncrypted(canonical) == true)
+        assertTrue("the edit survived", canonical.readBytes().last() == 0.toByte())
+        assertFalse("no lock record was published", File(dir, DigitalStorage.LOCK).exists())
+        assertFalse("no pending record was left", File(app.filesDir, "digital_protect_v1/$id").exists())
+        assertFalse("no ordinary Trash entry", digitalTrashIds().isNotEmpty())
+
+        // A concurrent Trash move is the same class: the canonical is gone from the live root.
+        val second = publishDigital(marker = "W7B7-CAS2")
+        DigitalProtection.beforeSwapForTests = { changedId ->
+            if (changedId == second.id) repo.moveToTrash(changedId)
+        }
+        assertThrows(DigitalProtection.StaleRevision::class.java) {
+            DigitalProtection.protect(app, repo, second.id, password)
+        }
+        DigitalProtection.resetForTests()
+        installEngineFactory()
+        assertNull("the document is in Trash, not published", repo.getDocument(second.id))
+        assertTrue("the Trash entry exists", repo.listTrash().any { it.originalId == second.id })
+        assertFalse(File(app.filesDir, "digital_protect_v1/${second.id}").exists())
+
+        // A concurrent Vault add moves the folder into its private purge area.
+        val third = publishDigital(marker = "W7B7-CAS3")
+        DigitalProtection.beforeSwapForTests = { changedId ->
+            if (changedId == third.id) {
+                val src = repo.resolveDocDir(changedId)
+                val purge = repo.vaultPendingPurgeDir
+                purge.mkdirs()
+                if (src != null) src.renameTo(File(purge, ".digital-$changedId"))
+            }
+        }
+        assertThrows(DigitalProtection.StaleRevision::class.java) {
+            DigitalProtection.protect(app, repo, third.id, password)
+        }
+        DigitalProtection.resetForTests()
+        installEngineFactory()
+        assertNull("the moved document is not in the library", repo.getDocument(third.id))
+        assertFalse("no lock record was written into a moved folder",
+            File(app.filesDir, ".vault_pending_purge/.digital-${third.id}/locked.meta").exists())
+    }
+
+    @Test
+    fun OversizedEncryptedOutputIsRefusedBeforeTheSwap() {
+        val doc = publishDigital(marker = "W7B7-SIZE")
+        val canonical = pdfOf(doc)
+        val before = Sha256.of(canonical)
+        DigitalProtection.maxProtectedBytesForTests = 1024
+        assertThrows(IOException::class.java) {
+            DigitalProtection.protect(app, repo, doc.id, password)
+        }
+        DigitalProtection.resetForTests()
+        installEngineFactory()
+        assertEquals("the plaintext canonical is untouched", before, Sha256.of(canonical))
+        assertEquals("no lock record was published", PdfProtection.State.NONE,
+            DigitalProtection.state(app, repo, doc.id))
+        assertFalse("no pending record", File(app.filesDir, "digital_protect_v1/${doc.id}").exists())
+        assertTrue("no staging file", stagedPlaintext().isEmpty())
+    }
+
+    @Test
+    fun XrefStreamPlainPdfIsNotUnreadable() {
+        val file = File(app.cacheDir, "w7b7-xref-${System.nanoTime()}.pdf")
+        PDDocument().use { doc ->
+            val page = PDPage(PDRectangle.A4)
+            doc.addPage(page)
+            PDPageContentStream(doc, page, PDPageContentStream.AppendMode.APPEND, false).use { cs ->
+                cs.beginText()
+                cs.setFont(PDType1Font.HELVETICA_BOLD, 14f)
+                cs.newLineAtOffset(50f, 700f)
+                cs.showText("W7B7-XREF page 1")
+                cs.endText()
+            }
+            doc.document.setIsXRefStream(true)
+            doc.save(file)
+        }
+        enableProtection()
+        assertTrue("the fixture really uses an xref stream", !rawLatin(file).contains("\ntrailer\n"))
+        assertEquals("a plain xref-stream PDF is plain, not unreadable",
+            false, PdfProtection.isEncrypted(file))
+        val doc = repo.digitalTransaction.publish(file, "Fictional xref document",
+            UUID.randomUUID().toString(), ::pageRefs)
+        assertEquals(PdfProtection.State.NONE, DigitalProtection.state(app, repo, doc.id))
+        assertTrue("a plain xref-stream canonical may be shared",
+            DigitalProtection.shareAllowed(repo.getDocument(doc.id)!!))
+    }
+
+    @Test
+    fun ShareGuardRefusesAPendingDigitalProtection() {
+        val doc = publishDigital(marker = "W7B7-SHARE")
+        OpFaults.hook = { if (it == "digital_protect:lock_written") throw SimulatedProcessDeath(it) }
+        assertThrows(SimulatedProcessDeath::class.java) {
+            DigitalProtection.protect(app, repo, doc.id, password)
+        }
+        OpFaults.reset()
+        val pendingDoc = repo.getDocument(doc.id) ?: doc
+        assertFalse("the central share guard refuses a pending swap",
+            DigitalProtection.shareAllowed(pendingDoc))
+        // The shell's multi-select and the viewer dock both call ShareUtils; the central guard
+        // refuses before any copy is made.
+        val shareRoot = File(app.cacheDir, "documents/share")
+        val before = shareRoot.listFiles().orEmpty().size
+        ShareUtils.share(app, pendingDoc)
+        assertEquals("nothing was copied for sharing", before, shareRoot.listFiles().orEmpty().size)
+        DigitalProtection.recover(app, repo)
+        assertEquals(PdfProtection.State.NONE, DigitalProtection.state(app, repo, doc.id))
     }
 
     @Test

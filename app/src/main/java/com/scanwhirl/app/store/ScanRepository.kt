@@ -1674,7 +1674,8 @@ class ScanRepository(private val context: Context) {
         val removed = vaultPendingDelete(dir)
         if (removed) {
             Durable.syncDir(vaultPendingPurgeDir)
-            dropDerivedCaches(id)
+            if (id.startsWith(".digital-")) dropDigitalDerivedCaches(id.removePrefix(".digital-"))
+            else dropDerivedCaches(id)
         }
         removed
     }
@@ -1794,6 +1795,22 @@ class ScanRepository(private val context: Context) {
         id.isNotEmpty() && id.length <= 64 && id.all { it.isLetterOrDigit() || it == '-' || it == '_' }
 
     /** Unlocked previews built for a document must not outlive it in the library. */
+    /**
+     * W7b-7: every plaintext derivative of a digital document. Called when its content is
+     * protected or leaves the library for the Vault; the preview cache and the W7b-3 search
+     * index are never authority and never survive either transition.
+     */
+    internal fun dropDigitalDerivedCaches(id: String) {
+        if (!DigitalStorage.safeId(id)) return
+        try {
+            DigitalStorage.deleteOwnedTree(File(context.cacheDir.canonicalFile, "digital_previews/$id"))
+            File(File(context.cacheDir, "documents"), "preview_$id.pdf").delete()
+            File(context.cacheDir, "preview_$id.pdf").delete()
+            DigitalStorage.deleteOwnedTree(File(context.filesDir.canonicalFile, "digital_index_v1/$id"))
+        } catch (_: Exception) {
+        }
+    }
+
     private fun dropDerivedCaches(id: String) {
         try {
             File(context.cacheDir, "preview_$id.pdf").delete()

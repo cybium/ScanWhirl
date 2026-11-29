@@ -72,6 +72,8 @@ object VaultBackup {
         if (recoveryBlob.isEmpty() || recoveryBlob.size > MAX_RECOVERY_BLOB) {
             throw IOException("The Vault key file is not usable for a backup")
         }
+        // S4: a backup never replaces or truncates a file that already has content.
+        if (dest.exists() && dest.length() > 0) throw IOException("The backup file already exists")
         val version = if (digitalIds.isEmpty()) 2 else VERSION_WITH_DIGITAL
         val part = File(dest.parentFile, "${dest.name}.part")
         try {
@@ -111,6 +113,9 @@ object VaultBackup {
                 out.flush()
                 Durable.syncStream(fos, part)
             }
+            // S4: recheck immediately before publishing; a destination that gained content
+            // while this archive was written is never overwritten.
+            if (dest.exists() && dest.length() > 0) throw IOException("The backup file already exists")
             if (!part.renameTo(dest)) throw IOException("Could not write the backup file")
         } catch (e: Exception) {
             part.delete()

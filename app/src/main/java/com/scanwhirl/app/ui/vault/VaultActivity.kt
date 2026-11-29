@@ -1754,8 +1754,8 @@ class VaultActivity : BaseActivity() {
     }
 
     private fun openEntry(entry: VaultStore.Entry) {
-        if (entry.digital && entry.locked) {
-            Toast.makeText(this, R.string.w7b7_vault_locked_pdf, Toast.LENGTH_LONG).show()
+        if (entry.digital) {
+            openDigitalEntry(entry)
             return
         }
         lifecycleScope.launch {
@@ -1770,6 +1770,55 @@ class VaultActivity : BaseActivity() {
             } catch (e: Exception) {
                 if (store.isConfirmationPending()) showPendingNotice()
                 else showError(getString(R.string.vault_open_failed, e.message ?: ""))
+            }
+        }
+    }
+
+    /**
+     * W7b-7: a digital entry opens read-only. An unlocked canonical goes straight to the private
+     * viewer. A still-password-protected one asks for its password through the same protection
+     * flow, verifies the lock record and hands the viewer a scoped plaintext copy.
+     */
+    private fun openDigitalEntry(entry: VaultStore.Entry) {
+        lifecycleScope.launch {
+            val opened = try {
+                withContext(ioWork) { store.openDocument(entry.id) }
+            } catch (e: Exception) {
+                if (store.isConfirmationPending()) showPendingNotice()
+                else showError(getString(R.string.vault_open_failed, e.message ?: ""))
+                return@launch
+            }
+            if (!entry.locked) {
+                startActivity(
+                    PdfViewerActivity.privateFileIntent(
+                        this@VaultActivity, opened.pdfFile.absolutePath, opened.name
+                    )
+                )
+                return@launch
+            }
+            com.scanwhirl.app.tools.LockFlow.promptCurrentPassword(this@VaultActivity, entry.name) { password ->
+                lifecycleScope.launch {
+                    try {
+                        val preview = withContext(ioWork) {
+                            com.scanwhirl.app.util.DigitalProtection.previewVaultCopy(
+                                this@VaultActivity, opened.pdfFile,
+                                File(opened.dir, com.scanwhirl.app.store.DigitalStorage.LOCK), password
+                            )
+                        }
+                        opened.dir.deleteRecursively()
+                        startActivity(
+                            PdfViewerActivity.privateFileIntent(
+                                this@VaultActivity, preview.absolutePath, opened.name
+                            )
+                        )
+                    } catch (e: com.scanwhirl.app.util.PdfProtection.WrongPassword) {
+                        opened.dir.deleteRecursively()
+                        Toast.makeText(this@VaultActivity, R.string.unlock_pdf_wrong, Toast.LENGTH_LONG).show()
+                    } catch (e: Exception) {
+                        opened.dir.deleteRecursively()
+                        showError(getString(R.string.vault_open_failed, e.message ?: ""))
+                    }
+                }
             }
         }
     }
@@ -1857,10 +1906,24 @@ class VaultActivity : BaseActivity() {
 
     private fun moveBackToLibrary(entry: VaultStore.Entry) {
         if (entry.digital) {
-            // W7b-7: a digital entry is read-only in the Vault for this slice. It is not
-            // rebuilt from page images, and a plaintext copy never appears without an explicit
-            // authenticated move-out transaction.
-            Toast.makeText(this, R.string.w7b7_vault_digital_readonly, Toast.LENGTH_LONG).show()
+            // W7b-7: an explicit authenticated move-out: the decrypted entry is published as a
+            // NEW digital library document by the verified restore transaction, and only then
+            // is the encrypted Vault entry removed. The original Vault copy survives a failure.
+            lifecycleScope.launch {
+                try {
+                    val moved = withContext(ioWork) { store.moveDigitalToLibrary(entry.id) }
+                    render()
+                    SwSheet.builder(this@VaultActivity)
+                        .setTitle(R.string.v2r_vault_move_back)
+                        .setMessage(getString(R.string.v2r_vault_move_back_done, moved.name))
+                        .setPrimary(android.R.string.ok) { }
+                        .build()
+                        .secure()
+                        .show()
+                } catch (e: Exception) {
+                    showError(getString(R.string.v2r_vault_move_back_failed, entry.name))
+                }
+            }
             return
         }
         lifecycleScope.launch {
@@ -1949,9 +2012,16 @@ class VaultActivity : BaseActivity() {
         lifecycleScope.launch {
             val temp = File(cacheDir, "vault-backup-${System.currentTimeMillis()}.swvault")
             try {
+                // S4: the destination must be new or empty, checked before and after the
+                // archive is built; a provider that cannot prove emptiness is refused.
+                if (!destinationIsEmpty(uri)) {
+                    Toast.makeText(this@VaultActivity, R.string.backup_new_file_required, Toast.LENGTH_LONG).show()
+                    return@launch
+                }
                 withContext(ioWork) {
                     store.exportBackup(temp)
-                    val out = contentResolver.openOutputStream(uri)
+                    if (!destinationIsEmpty(uri)) throw IOException("The chosen file is no longer empty")
+                    val out = contentResolver.openOutputStream(uri, "w")
                         ?: throw IOException("The chosen file cannot be opened")
                     out.use { target -> temp.inputStream().use { source -> source.copyTo(target) } }
                 }
@@ -1963,6 +2033,11 @@ class VaultActivity : BaseActivity() {
             }
         }
     }
+
+    /** Provider content that cannot prove it is empty is refused, like the full-backup gate. */
+    private fun destinationIsEmpty(uri: Uri): Boolean = runCatching {
+        contentResolver.openInputStream(uri)?.use { it.read() == -1 } ?: false
+    }.getOrDefault(false)
 
     private fun readBackup(uri: Uri) {
         lifecycleScope.launch {

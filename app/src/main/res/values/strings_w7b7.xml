@@ -1,9 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- W7b-7: digital protection and Vault copy. Behaviour messages only; no new layout. -->
 <resources>
-    <string name="w7b7_digital_share_blocked">Sharing is blocked until this PDF’s protection is repaired.</string>
-    <string name="w7b7_vault_digital_readonly">Digital PDFs open read-only in the Vault.</string>
-    <string name="w7b7_vault_digital_save_unavailable">A digital PDF can’t be saved from the Vault yet.</string>
-    <string name="w7b7_vault_locked_pdf">This PDF still has its password. Unlock it in the library first.</string>
-    <string name="w7b7_protect_not_supported">ScanWhirl can’t protect this PDF. The original is unchanged.</string>
+    <string name="w7b7_digital_share_blocked">This PDF can’t be shared until its protection check completes.</string>
 </resources>

@@ -51,6 +51,15 @@ object ShareUtils {
     }
 
     fun share(context: Context, doc: ScanDocument) {
+        // W7b-7 S2: the central route guard. A digital document with a pending or damaged
+        // protection transaction, or an unknown encryption state, never leaves as bytes that
+        // may be plaintext (shell selection, viewer dock and result share all come through here).
+        if (doc.contentKind == com.scanwhirl.app.model.ContentKind.DIGITAL &&
+            !com.scanwhirl.app.util.DigitalProtection.shareAllowed(doc)
+        ) {
+            Toast.makeText(context, R.string.w7b7_digital_share_blocked, Toast.LENGTH_LONG).show()
+            return
+        }
         when {
             doc.pdfFile.exists() -> {
                 shareCopy(context, doc.pdfFile, "application/pdf", documentFileName(doc))
@@ -102,6 +111,15 @@ object ShareUtils {
 
     /** Library multi-select Share: every document's PDF under its own name in one chooser. */
     fun shareDocuments(context: Context, docs: List<ScanDocument>) {
+        // W7b-7 S2: multi-select is one export; one unsafe digital document refuses the group.
+        if (docs.any {
+                it.contentKind == com.scanwhirl.app.model.ContentKind.DIGITAL &&
+                    !com.scanwhirl.app.util.DigitalProtection.shareAllowed(it)
+            }
+        ) {
+            Toast.makeText(context, R.string.w7b7_digital_share_blocked, Toast.LENGTH_LONG).show()
+            return
+        }
         val items = documentItems(docs)
         launchShare(context) {
             val uris = namedUris(context, items)

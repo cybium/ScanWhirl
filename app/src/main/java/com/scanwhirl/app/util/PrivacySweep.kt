@@ -58,9 +58,13 @@ object PrivacySweep {
         "vault_verify",
         // W7b-7: the private plaintext assembly of a direct Vault import.
         "vault_import",
+        // W7b-7: the private decrypted session of an explicit Vault move-out.
+        "vault_move",
         "pdfa",
         "exports",
         "fullbackup",
+        // W7b-7: decrypted digital page previews; regenerated, never authority.
+        "digital_previews",
         // T1 capture tools: plaintext card/ID photos cached for rotation and process-death
         // restore; swept by age in [CAPTURE_CACHE_DIRS], not on sight.
         "t1_passport",
@@ -199,6 +203,21 @@ object PrivacySweep {
                 }
             } catch (e: Exception) {
                 // T1: keep sweeping the remaining cache entries.
+            }
+        }
+        // W7b-7: a plaintext search index belongs to an unlocked, unprotected library document.
+        // A locked or Vaulted document's index, and one whose document is gone, is never kept.
+        val files = context.applicationContext.filesDir
+        val indexRoot = File(files, "digital_index_v1")
+        indexRoot.listFiles()?.forEach { entry ->
+            val live = File(files, "digital_documents_v1/${entry.name}")
+            val unsafe = !live.isDirectory || File(live, "locked.meta").isFile
+            if (unsafe) {
+                try {
+                    if (deleteDirectory(entry)) removed++
+                } catch (e: Exception) {
+                    // Leave it for another launch; keep sweeping.
+                }
             }
         }
         return removed

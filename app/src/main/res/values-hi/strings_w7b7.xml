@@ -1,9 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- W7b-7: डिजिटल सुरक्षा और Vault प्रति के संदेश। कोई नया लेआउट नहीं। -->
 <resources>
-    <string name="w7b7_digital_share_blocked">इस PDF की सुरक्षा ठीक होने तक इसे साझा नहीं किया जा सकता।</string>
-    <string name="w7b7_vault_digital_readonly">Vault में डिजिटल PDF सिर्फ़ पढ़ने के लिए खुलते हैं।</string>
-    <string name="w7b7_vault_digital_save_unavailable">डिजिटल PDF को अभी Vault से सहेजा नहीं जा सकता।</string>
-    <string name="w7b7_vault_locked_pdf">इस PDF पर अभी पासवर्ड है। पहले इसे कागज़ात में अनलॉक करें।</string>
-    <string name="w7b7_protect_not_supported">ScanWhirl इस PDF को सुरक्षित नहीं कर सकता। मूल फ़ाइल वैसी ही है।</string>
+    <string name="w7b7_digital_share_blocked">इस PDF की सुरक्षा जाँच पूरी होने तक इसे साझा नहीं किया जा सकता।</string>
 </resources>

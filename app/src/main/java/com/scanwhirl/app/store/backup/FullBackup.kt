@@ -191,7 +191,10 @@ class FullBackup(
             val key = secretKey(secret, wrap, salt, VaultCrypto.PBKDF2_ITERATIONS)
             try {
                 val digitalSnapshot = repo.withImportDiscardLock { snapshotDigital() }
-                val archiveVersion = if (digitalSnapshot.isEmpty()) 2 else VERSION
+                // W7b-7: a digital Vault entry also needs the v3 container, even when no live
+                // digital document exists. Unknown (locked Vault) is treated as digital.
+                val vaultDigital = vault.digitalEntryCountOrUnknown()
+                val archiveVersion = if (digitalSnapshot.isEmpty() && vaultDigital == 0) 2 else VERSION
                 val digitalCount = digitalSnapshot.size
                 DataOutputStream(BufferedOutputStream(FileOutputStream(plain), BUFFER)).use { out ->
                     writeEntry(out, "manifest.json", manifest(archiveVersion, digitalCount).toByteArray(Charsets.UTF_8))

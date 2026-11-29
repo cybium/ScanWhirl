@@ -69,12 +69,63 @@ object DigitalProtection {
     @Volatile
     internal var engineFactory: ((Context) -> DigitalPdfEngine)? = null
 
+    /** A concurrent edit, Trash move or Vault add changed the document before the swap. */
+    class StaleRevision(message: String) : IOException(message)
+
+    /**
+     * Test seam, called under the repository writer lock immediately before the compare-and-swap
+     * recheck. Production leaves it null.
+     */
+    @Volatile
+    internal var beforeSwapForTests: ((String) -> Unit)? = null
+
+    /** Test seam: caps the protected output so the pre-rename size refusal can be proven. */
+    @Volatile
+    internal var maxProtectedBytesForTests: Long? = null
+
     internal fun resetForTests() {
         engineFactory = null
+        beforeSwapForTests = null
+        maxProtectedBytesForTests = null
     }
+
+    /**
+     * Rechecks the exact source revision under the repository writer lock, immediately before a
+     * destructive swap, then runs [block] while still holding it. Unknown or changed bytes refuse.
+     */
+    private fun <T> swapUnderRepositoryLock(
+        repo: ScanRepository,
+        id: String,
+        fromHash: String,
+        fromGeneration: String?,
+        fromLock: String?,
+        block: () -> T
+    ): T = repo.withImportDiscardLock {
+            beforeSwapForTests?.invoke(id)
+            val dir = repo.resolveDocDir(id) ?: throw StaleRevision("The document left the library")
+            val pdf = File(dir, DigitalStorage.PDF)
+            if (!pdf.isFile || runCatching { DigitalStorage.boundedHash(pdf) }.getOrNull() != fromHash) {
+                throw StaleRevision("The document changed during protection")
+            }
+            if (fromGeneration != null) {
+                val current = DigitalStorage.read(dir) ?: DigitalStorage.verify(dir)
+                    ?: throw StaleRevision("The document changed during protection")
+                if (current.contentGeneration != fromGeneration) throw StaleRevision("The document generation changed")
+            }
+            if (fromLock != null) {
+                val record = readLock(lockFile(dir)) ?: throw StaleRevision("The lock record changed")
+                if (record.lockId != fromLock) throw StaleRevision("The lock record changed")
+            } else if (lockFile(dir).exists()) {
+                throw StaleRevision("The document became protected")
+            }
+            block()
+        }
 
     private fun engineFor(context: Context): DigitalPdfEngine =
         engineFactory?.invoke(context) ?: RemoteDigitalPdfEngine.create(context)
+
+    private fun maxProtectedBytes(): Long =
+        minOf(DigitalStorage.MAX_PDF_BYTES, maxProtectedBytesForTests ?: Long.MAX_VALUE)
 
     // ------------------------------------------------------------------
     // Flags and lock record
@@ -166,6 +217,29 @@ object DigitalProtection {
         repo.resolveDocDir(id)?.let { lockFile(it).isFile } ?: false
 
     /**
+     * The central S2 share guard every share route calls, including the ones outside the
+     * protection UI. A digital document with a pending/failed protection transaction, a
+     * mismatched lock record or an unknown encryption state is never shared — not even as
+     * bytes that happen to be plaintext during the swap window.
+     */
+    fun shareAllowed(doc: ScanDocument): Boolean {
+        if (doc.contentKind != ContentKind.DIGITAL) return true
+        val dir = doc.pdfFile.parentFile ?: return false
+        val filesDir = dir.parentFile?.parentFile ?: return false
+        if (File(filesDir, "$PENDING_DIR/${doc.id}").isFile) return false
+        val lock = lockFile(dir)
+        val encrypted = PdfProtection.isEncrypted(doc.pdfFile)
+        if (lock.isFile) {
+            val record = readLock(lock) ?: return false
+            if (record.id != doc.id) return false
+            val hash = runCatching { DigitalStorage.boundedHash(doc.pdfFile) }.getOrNull() ?: return false
+            return record.pdfSha256 == hash && encrypted == true
+        }
+        // No record: only a genuinely plain PDF may leave; unknown shapes fail closed.
+        return encrypted == false
+    }
+
+    /**
      * Whole-PDF export guard. A locked digital document may be shared as its verified encrypted
      * bytes (S2); a damaged, unknown-password or mid-transaction document may not be exported at
      * all, and no digital document is ever exported while a plaintext original still waits in the
@@ -174,6 +248,7 @@ object DigitalProtection {
     fun exportAllowed(context: Context, repo: ScanRepository, doc: ScanDocument): Boolean {
         if (doc.contentKind != ContentKind.DIGITAL) return true
         if (repo.vaultPendingPurgeExists(".digital-${doc.id}")) return false
+        if (!shareAllowed(doc)) return false
         return when (state(context, repo, doc.id)) {
             PdfProtection.State.LOCKED, PdfProtection.State.NONE -> true
             else -> false
@@ -223,30 +298,36 @@ object DigitalProtection {
                 if (PdfProtection.isEncrypted(enc) != true) throw IOException("Protection could not be verified")
                 val newHash = Sha256.of(enc)
                 verifyParity(engine, enc, password, fingerprint, work)
+                if (enc.length() !in 1..maxProtectedBytes()) {
+                    throw IOException("This PDF is too large to protect safely on this phone")
+                }
                 OpFaults.at("digital_protect:staged")
-                writePending(
-                    context, Pending(
-                        op = "protect", id = id, from = oldHash, fromGeneration = oldGeneration,
-                        fromLock = "-", to = newHash, toGeneration = newGeneration, toLock = lockId
+                swapUnderRepositoryLock(repo, id, oldHash, oldGeneration, null) {
+                    writePending(
+                        context, Pending(
+                            op = "protect", id = id, from = oldHash, fromGeneration = oldGeneration,
+                            fromLock = "-", to = newHash, toGeneration = newGeneration, toLock = lockId
+                        )
                     )
-                )
-                // Drop the cached proof of the old revision before its bytes change.
-                DigitalStorage.forget(dir)
-                // Lock first, then the destructive rename: a crash in between is the designed
-                // damaged state (record beside a plain PDF), never a plain PDF that looks unlocked.
-                Durable.atomicWriteText(lockFile(dir), encodeLock(LockRecord(id, newGeneration, newHash, lockId)))
-                Durable.syncDir(dir)
-                OpFaults.at("digital_protect:lock_written")
-                if (!enc.renameTo(pdf)) throw IOException("Could not protect this PDF")
-                Durable.syncDir(dir)
-                OpFaults.at("digital_protect:swapped")
-                rewriteManifest(dir, newHash, newGeneration)
-                OpFaults.at("digital_protect:manifest")
-                pendingFile(context, id).delete()
-                Durable.syncDir(pendingDir(context))
-                dropPreviewCaches(context, id)
-                OpFaults.at("digital_protect:done")
-                DigitalStorage.verify(dir) ?: throw IOException("Protected document could not be verified")
+                    // Drop the cached proof of the old revision before its bytes change.
+                    DigitalStorage.forget(dir)
+                    // Lock first, then the destructive rename: a crash in between is the designed
+                    // damaged state (record beside a plain PDF), never a plain PDF that looks unlocked.
+                    Durable.atomicWriteText(lockFile(dir), encodeLock(LockRecord(id, newGeneration, newHash, lockId)))
+                    Durable.syncDir(dir)
+                    OpFaults.at("digital_protect:lock_written")
+                    if (!enc.renameTo(pdf)) throw IOException("Could not protect this PDF")
+                    Durable.syncDir(dir)
+                    OpFaults.at("digital_protect:swapped")
+                    OpFaults.at("digital_protect:before_manifest")
+                    rewriteManifest(dir, newHash, newGeneration)
+                    OpFaults.at("digital_protect:manifest")
+                    pendingFile(context, id).delete()
+                    Durable.syncDir(pendingDir(context))
+                    dropPreviewCaches(context, id)
+                    OpFaults.at("digital_protect:done")
+                    DigitalStorage.verify(dir) ?: throw IOException("Protected document could not be verified")
+                }
             } finally {
                 OpStaging.release(work)
                 engine.close()
@@ -267,6 +348,43 @@ object DigitalProtection {
             return preview
         } finally {
             grant.close()
+        }
+    }
+
+    /**
+     * W7b-7: open a locked Vault entry through the protection flow. The canonical inside the
+     * decrypted Vault session is still password-protected; this verifies its lock record and
+     * returns a scoped plaintext viewer copy, deleted on failure. The Vault session copy is the
+     * caller's to delete.
+     */
+    fun previewVaultCopy(context: Context, pdf: File, lock: File, password: String): File {
+        if (!PdfProtection.isEncodable(password)) throw PdfProtection.WrongPassword("Empty password")
+        val record = readLock(lock) ?: throw IOException("The lock record is not readable")
+        val hash = DigitalStorage.boundedHash(pdf)
+        if (record.pdfSha256 != hash || PdfProtection.isEncrypted(pdf) != true) {
+            throw IOException("The protected PDF does not match its lock record")
+        }
+        val engine = engineFor(context)
+        try {
+            val handle = try {
+                engine.open(pdf, password)
+            } catch (e: PdfEngineError.InvalidPassword) {
+                throw PdfProtection.WrongPassword("Wrong password")
+            }
+            val outDir = File(context.cacheDir, "documents").apply { mkdirs() }
+            val out = File(outDir, "preview_${record.id}.pdf")
+            val tmp = File(outDir, "preview_${record.id}.pdf.tmp")
+            try {
+                Durable.copyFile(handle.file, tmp)
+                if (tmp.length() !in 1..DigitalStorage.MAX_PDF_BYTES) throw IOException("The preview is too large")
+                if (!tmp.renameTo(out)) throw IOException("Could not prepare the preview")
+                return out
+            } finally {
+                tmp.delete()
+                handle.close()
+            }
+        } finally {
+            engine.close()
         }
     }
 
@@ -399,39 +517,39 @@ object DigitalProtection {
             } finally {
                 handle.close()
             }
-            writePending(
-                context, Pending(
-                    op = "unlock", id = grant.docId, from = grant.pdfSha256,
-                    fromGeneration = grant.generation, fromLock = grant.lockId,
-                    to = plainHash, toGeneration = newGeneration,
-                    toLock = UUID.randomUUID().toString()
+            swapUnderRepositoryLock(repo, grant.docId, grant.pdfSha256, grant.generation, grant.lockId) {
+                writePending(
+                    context, Pending(
+                        op = "unlock", id = grant.docId, from = grant.pdfSha256,
+                        fromGeneration = grant.generation, fromLock = grant.lockId,
+                        to = plainHash, toGeneration = newGeneration,
+                        toLock = UUID.randomUUID().toString()
+                    )
                 )
-            )
-            DigitalStorage.forget(dir)
-            val plain = grant.detach()
-            try {
-                Durable.syncFile(plain)
-                OpFaults.at("digital_unlock:staged")
-                if (!plain.renameTo(pdf)) throw IOException("Could not unlock this PDF")
-            } catch (e: Exception) {
-                // The grant material must never survive a failed unlock.
-                plain.delete()
-                throw e
-            }
-            Durable.syncDir(dir)
-            OpFaults.at("digital_unlock:swapped")
-            rewriteManifest(dir, plainHash, newGeneration)
-            OpFaults.at("digital_unlock:manifest")
-            // Only now may the lock label go: the plaintext canonical is durable and re-sealed.
-            lockFile(dir).delete()
-            Durable.syncDir(dir)
-            pendingFile(context, grant.docId).delete()
-            Durable.syncDir(pendingDir(context))
-            dropPreviewCaches(context, grant.docId)
-            OpFaults.at("digital_unlock:done")
-            val unlocked = DigitalStorage.verify(dir) ?: throw IOException("Unlocked document could not be verified")
-            dropEmptyStaging(grant)
-            unlocked
+                DigitalStorage.forget(dir)
+                val plain = grant.detach()
+                try {
+                    Durable.syncFile(plain)
+                    OpFaults.at("digital_unlock:staged")
+                    if (!plain.renameTo(pdf)) throw IOException("Could not unlock this PDF")
+                } catch (e: Exception) {
+                    // The grant material must never survive a failed unlock.
+                    plain.delete()
+                    throw e
+                }
+                Durable.syncDir(dir)
+                OpFaults.at("digital_unlock:swapped")
+                rewriteManifest(dir, plainHash, newGeneration)
+                OpFaults.at("digital_unlock:manifest")
+                // Only now may the lock label go: the plaintext canonical is durable and re-sealed.
+                lockFile(dir).delete()
+                Durable.syncDir(dir)
+                pendingFile(context, grant.docId).delete()
+                Durable.syncDir(pendingDir(context))
+                dropPreviewCaches(context, grant.docId)
+                OpFaults.at("digital_unlock:done")
+                DigitalStorage.verify(dir) ?: throw IOException("Unlocked document could not be verified")
+            }.also { dropEmptyStaging(grant) }
         } finally {
             grant.discard()
             engine.close()
@@ -480,29 +598,34 @@ object DigitalProtection {
                 if (PdfProtection.isEncrypted(enc) != true) throw IOException("Protection could not be verified")
                 val newHash = Sha256.of(enc)
                 verifyParity(engine, enc, newPassword, fingerprint, work)
-                writePending(
-                    context, Pending(
-                        op = "change", id = grant.docId, from = grant.pdfSha256,
-                        fromGeneration = grant.generation, fromLock = grant.lockId,
-                        to = newHash, toGeneration = newGeneration, toLock = newLockId
+                if (enc.length() !in 1..maxProtectedBytes()) {
+                    throw IOException("This PDF is too large to protect safely on this phone")
+                }
+                swapUnderRepositoryLock(repo, grant.docId, grant.pdfSha256, grant.generation, grant.lockId) {
+                    writePending(
+                        context, Pending(
+                            op = "change", id = grant.docId, from = grant.pdfSha256,
+                            fromGeneration = grant.generation, fromLock = grant.lockId,
+                            to = newHash, toGeneration = newGeneration, toLock = newLockId
+                        )
                     )
-                )
-                DigitalStorage.forget(dir)
-                Durable.atomicWriteText(
-                    lockFile(dir), encodeLock(LockRecord(grant.docId, newGeneration, newHash, newLockId))
-                )
-                Durable.syncDir(dir)
-                OpFaults.at("digital_chpw:lock_written")
-                if (!enc.renameTo(pdf)) throw IOException("Could not change the PDF password")
-                Durable.syncDir(dir)
-                OpFaults.at("digital_chpw:swapped")
-                rewriteManifest(dir, newHash, newGeneration)
-                OpFaults.at("digital_chpw:manifest")
-                pendingFile(context, grant.docId).delete()
-                Durable.syncDir(pendingDir(context))
-                dropPreviewCaches(context, grant.docId)
-                OpFaults.at("digital_chpw:done")
-                DigitalStorage.verify(dir) ?: throw IOException("Protected document could not be verified")
+                    DigitalStorage.forget(dir)
+                    Durable.atomicWriteText(
+                        lockFile(dir), encodeLock(LockRecord(grant.docId, newGeneration, newHash, newLockId))
+                    )
+                    Durable.syncDir(dir)
+                    OpFaults.at("digital_chpw:lock_written")
+                    if (!enc.renameTo(pdf)) throw IOException("Could not change the PDF password")
+                    Durable.syncDir(dir)
+                    OpFaults.at("digital_chpw:swapped")
+                    rewriteManifest(dir, newHash, newGeneration)
+                    OpFaults.at("digital_chpw:manifest")
+                    pendingFile(context, grant.docId).delete()
+                    Durable.syncDir(pendingDir(context))
+                    dropPreviewCaches(context, grant.docId)
+                    OpFaults.at("digital_chpw:done")
+                    DigitalStorage.verify(dir) ?: throw IOException("Protected document could not be verified")
+                }
             } finally {
                 grant.discard()
                 OpStaging.release(work)
@@ -729,12 +852,13 @@ object DigitalProtection {
         }
     }
 
-    /** No digital preview or unlocked copy may outlive a protection change. */
+    /** No digital preview, viewer copy or search index may outlive a protection change. */
     private fun dropPreviewCaches(context: Context, id: String) {
         DigitalStorage.deleteOwnedTree(File(context.cacheDir.canonicalFile, "digital_previews/$id"))
         File(context.cacheDir, "documents").let { File(it, "preview_$id.pdf").delete() }
         File(context.cacheDir, "preview_$id.pdf").delete()
         File(context.cacheDir, "vault_open").let { File(it, id).deleteRecursively() }
+        DigitalStorage.deleteOwnedTree(File(context.filesDir.canonicalFile, "digital_index_v1/$id"))
     }
 
     /** After a successful unlock the grant's private working folder is empty and is ours. */
