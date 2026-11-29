@@ -525,32 +525,32 @@ object UiInvariants {
 
         val ink = expectedInk?.takeIf { it ushr 24 != 0 }?.let { it or 0xFF000000.toInt() }
         if (ink != null) {
-            // Background votes come only from the cells NEXT TO a glyph cell.
-            val votes = HashMap<Int, Int>()
-            var glyphs = 0
-            for (r in 0 until rows) {
-                for (c in 0 until cols) {
-                    if (colourDistance(grid[r * cols + c], ink) >= 24) continue
-                    glyphs++
-                    for (dr in -1..1) {
-                        for (dc in -1..1) {
-                            if (dr == 0 && dc == 0) continue
-                            val rr = r + dr
-                            val cc = c + dc
-                            if (rr < 0 || rr >= rows || cc < 0 || cc >= cols) continue
-                            val neighbour = grid[rr * cols + cc]
-                            if (colourDistance(neighbour, ink) >= 24) {
-                                votes[neighbour] = (votes[neighbour] ?: 0) + 1
-                            }
+            // Nine local tiles over the sampled band: the MODE of each tile is the background
+            // behind those letters (a tile is far bigger than a stroke, so fringes cannot win),
+            // and only a tile that contains glyph cells is graded. The worst tile decides.
+            var worstRatio = Double.MAX_VALUE
+            var worstBg = 0
+            for (tr in 0 until 3) {
+                val rowStart = rows * tr / 3
+                val rowEnd = rows * (tr + 1) / 3
+                for (tc in 0 until 3) {
+                    val colStart = cols * tc / 3
+                    val colEnd = cols * (tc + 1) / 3
+                    if (rowEnd <= rowStart || colEnd <= colStart) continue
+                    val counts = HashMap<Int, Int>()
+                    var glyphs = 0
+                    var cells = 0
+                    for (r in rowStart until rowEnd) {
+                        for (c in colStart until colEnd) {
+                            val value = grid[r * cols + c]
+                            counts[value] = (counts[value] ?: 0) + 1
+                            cells++
+                            if (colourDistance(value, ink) < 24) glyphs++
                         }
                     }
-                }
-            }
-            if (glyphs >= 2 && votes.isNotEmpty()) {
-                var worstRatio = Double.MAX_VALUE
-                var worstBg = 0
-                for ((bg, count) in votes) {
-                    if (count < 2) continue
+                    if (glyphs < 2 || cells == 0) continue
+                    val bg = counts.maxByOrNull { it.value }!!.key
+                    if (bg == ink) continue
                     val ratio = ColorUtils.calculateContrast(
                         ColorUtils.compositeColors(ink, bg), bg
                     )
@@ -559,9 +559,9 @@ object UiInvariants {
                         worstBg = bg
                     }
                 }
-                if (worstRatio != Double.MAX_VALUE) {
-                    return Contrast(worstRatio, ink, worstBg, null)
-                }
+            }
+            if (worstRatio != Double.MAX_VALUE) {
+                return Contrast(worstRatio, ink, worstBg, null)
             }
         }
 

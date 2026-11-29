@@ -554,8 +554,11 @@ class ToolResultActivity : BaseActivity() {
             ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
         ).apply { topMargin = SwStyle.dp(this@ToolResultActivity, 6f) })
 
-        savedLine = SwStyle.text(this, SwType.BODY_SP, hi, bold = true).apply {
+        savedLine = SwStyle.text(this, SwType.SMALL_SP, hi, bold = true).apply {
             id = R.id.toolResultName
+            // Metadata role: BODY_SP at 130 % overflowed the line by 7 px (a11y audit).
+            hyphenationFrequency = android.text.Layout.HYPHENATION_FREQUENCY_NONE
+            breakStrategy = android.text.Layout.BREAK_STRATEGY_SIMPLE
             accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
             minimumHeight = SwStyle.dp(this@ToolResultActivity, 48f)
             gravity = Gravity.CENTER_VERTICAL
@@ -854,17 +857,19 @@ class ToolResultActivity : BaseActivity() {
         val saveButton = if (resultSpec.primary == ResultSpec.Action.SHARE) null else
             button(getString(R.string.rs_save_to_phone), tag = "result-primary", primary = true,
                 icon = R.drawable.ic_sym_download) { alsoSave() }
-        val primary = saveButton ?: share
-        primary.tag = "result-primary"
+        val primaryContent = saveButton ?: share
+        primaryContent.tag = "result-primary"
         // Kit C1 (adopted): the one commit is the shared SwPrimaryBar. The host keeps the app's
         // pinned fill/ink tokens and gives the kit's button the app's id and tag, so the suite's
         // finders and the "exactly one filled action" pin still hold.
-        val primaryBar = com.scanwhirl.app.ui.kit.SwPrimaryBar(this).apply {
-            primaryButton.id = primary.id
-            primaryButton.tag = primary.tag
-            primaryButton.text = primary.text
-            primaryButton.compoundDrawablesRelative.firstOrNull { it != null }?.let { icon ->
-                primaryButton.setCompoundDrawablesRelativeWithIntrinsicBounds(icon, null, null, null)
+        val primary = com.scanwhirl.app.ui.kit.SwPrimaryBar(this).apply {
+            primaryButton.id = primaryContent.id
+            primaryButton.tag = primaryContent.tag
+            primaryButton.text = primaryContent.text
+            val glyph = primaryContent.compoundDrawablesRelative.firstOrNull { it != null }
+                ?: primaryContent.compoundDrawables.firstOrNull { it != null }
+            if (glyph != null) {
+                primaryButton.setCompoundDrawablesRelativeWithIntrinsicBounds(glyph, null, null, null)
             }
             primaryButton.setTextColor(SwStyle.color(this@ToolResultActivity, R.color.sw_disc_ink))
             primaryButton.background = SwStyle.rounded(
@@ -872,15 +877,15 @@ class ToolResultActivity : BaseActivity() {
                 SwStyle.color(this@ToolResultActivity, R.color.cyan_primary), radiusDp = 16f
             )
             primaryButton.foreground = SwStyle.pressRipple(this@ToolResultActivity, 16f)
-            primaryButton.setOnClickListener { primary.performClick() }
+            primaryButton.setOnClickListener { primaryContent.performClick() }
         }
         // The host's rsBottomBar already supplies the surface: no second dock box inside it.
-        primaryBar.setBackgroundColor(android.graphics.Color.TRANSPARENT)
-        primaryBar.findViewById<View>(R.id.swPrimaryDivider)?.isVisible = false
-        primaryBar.setPadding(0, 0, 0, 0)
+        primary.setBackgroundColor(android.graphics.Color.TRANSPARENT)
+        primary.findViewById<View>(R.id.swPrimaryDivider)?.isVisible = false
+        primary.setPadding(0, 0, 0, 0)
         // All later text/enabled edits keep hitting the real control.
-        if (saveButton != null) phonePrimary = primaryBar.primaryButton
-        bottomBar.addView(primaryBar, LinearLayout.LayoutParams(
+        if (saveButton != null) phonePrimary = primary.primaryButton
+        bottomBar.addView(primary, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
         ))
         root.addView(bottomBar, LinearLayout.LayoutParams(
