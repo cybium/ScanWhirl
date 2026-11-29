@@ -659,6 +659,11 @@ class SwSheet private constructor(
             multiChecked: BooleanArray? = null,
             onPick: (Int, Boolean) -> Unit
         ) = apply { sheet.setOptions(labels, checked, multiChecked, onPick) }
+
+        fun setCommands(
+            groups: List<SwSheetCommandGroup>,
+            onCommand: (String) -> Unit
+        ) = apply { sheet.setCommands(groups, onCommand) }
         fun setPrimary(text: CharSequence, onClick: (() -> Unit)? = null) = apply {
             sheet.setPrimary(text, onClick)
         }
