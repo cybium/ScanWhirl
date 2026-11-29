@@ -103,8 +103,8 @@ every plaintext leak and every expected-class mismatch. The job fails on:
 
 ## Notes
 
-* Heap is measured as peak-minus-baseline of the Java heap (`MemoryMXBean`, sampled
-  every 5 ms) with a 256 MiB per-file budget; the fork's 900 MiB cap is the
+* Heap is measured as peak-minus-baseline of the Java heap (`Runtime` total-free,
+  sampled every 5 ms) with a 256 MiB per-file budget; the fork's 900 MiB cap is the
   Robolectric floor (Robolectric itself needs ~300 MiB), not the file budget.
 * A timed-out case records the row, calls `engine.cancel()` and abandons the daemon
   worker; the fork exits, so a non-cooperative parser cannot hang the corpus.

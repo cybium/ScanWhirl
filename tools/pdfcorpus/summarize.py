@@ -32,6 +32,8 @@ def die(msg, code=2):
 
 
 def read_tsv(path, columns):
+    if not os.path.exists(path):
+        die("missing results file: %s" % path, 1)
     with open(path, "r", encoding="utf-8", newline="") as f:
         lines = f.read().splitlines()
     if not lines or lines[0].split("\t") != columns:

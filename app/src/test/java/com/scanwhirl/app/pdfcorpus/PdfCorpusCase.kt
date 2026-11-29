@@ -10,7 +10,6 @@ import org.junit.Assert.fail
 import org.junit.Assume.assumeTrue
 import java.io.File
 import java.io.RandomAccessFile
-import java.lang.management.ManagementFactory
 import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.atomic.AtomicReference
 
@@ -230,22 +229,30 @@ abstract class PdfCorpusCase {
         }
     }
 
-    /** Samples Java heap use every few milliseconds; returns peak-minus-baseline MiB. */
+    /**
+     * Samples Java heap use every few milliseconds; returns peak-minus-baseline MiB.
+     * `java.lang.management` is not on the Android unit-test boot classpath, so this
+     * uses Runtime counters (used = total - free), which are enough for a delta.
+     */
     private class HeapSampler {
-        private val bean = ManagementFactory.getMemoryMXBean()
         private val peak = AtomicLong(0)
         private val stop = AtomicLong(0)
         private var baseline = 0L
         private var thread: Thread? = null
 
+        private fun usedHeap(): Long {
+            val runtime = Runtime.getRuntime()
+            return runtime.totalMemory() - runtime.freeMemory()
+        }
+
         fun start(): HeapSampler {
             System.gc()
             Thread.sleep(20)
-            baseline = bean.heapMemoryUsage.used
+            baseline = usedHeap()
             peak.set(baseline)
             thread = Thread {
                 while (stop.get() == 0L) {
-                    peak.accumulateAndGet(bean.heapMemoryUsage.used) { a, b -> maxOf(a, b) }
+                    peak.accumulateAndGet(usedHeap()) { a, b -> maxOf(a, b) }
                     try {
                         Thread.sleep(5)
                     } catch (_: InterruptedException) {
