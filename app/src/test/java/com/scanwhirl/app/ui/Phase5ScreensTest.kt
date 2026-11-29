@@ -499,7 +499,7 @@ class Phase5ScreensTest {
     // R.id.pickerRows), so both cases run red first.
 
     @Test(timeout = 60_000)
-    fun `document category chip opens the picker`() {
+    fun `V111 the document category chip is read-only`() {
         val id = seedDoc("Chip doc")
         repo.setCategory(id, com.scanwhirl.app.util.CategoryRules.STUDY)
         val intent = DocumentViewerActivity.intent(app, id)
@@ -513,60 +513,24 @@ class Phase5ScreensTest {
                 pollUntil { chip?.visibility == View.VISIBLE }
             )
 
-            scenario.onActivity {
-                chip!!.performClick()
-                val dialog = ShadowDialog.getLatestDialog()
-                assertNotNull(
-                    "T4.6: the chip must open the category picker",
-                    dialog
-                )
-                assertNotNull(
-                    "the picker sheet must carry its rows (T4.2)",
-                    dialog!!.findViewById<View>(R.id.pickerRows)
-                )
-            }
-        }
-    }
-
-    @Test(timeout = 60_000)
-    fun `picker choice recategorises the document and repaints the chip`() {
-        val id = seedDoc("Chip doc")
-        repo.setCategory(id, com.scanwhirl.app.util.CategoryRules.STUDY)
-        val intent = DocumentViewerActivity.intent(app, id)
-        var chip: View? = null
-        ActivityScenario.launch<DocumentViewerActivity>(intent).use { scenario ->
             scenario.onActivity { activity ->
-                chip = activity.findViewById(R.id.docCategoryTouch)
-            }
-            assertTrue(
-                "chip fills in after reload",
-                pollUntil { chip?.visibility == View.VISIBLE }
-            )
-
-            scenario.onActivity {
+                ShadowDialog.reset()
                 chip!!.performClick()
-                pickPickerRow(com.scanwhirl.app.util.CategoryRules.RECEIPTS)
+                // Lead decision V111: folders are the one organisation system. The legacy
+                // category is shown, never edited: no picker, no write.
+                assertNull("no category picker opens", ShadowDialog.getLatestDialog())
+                assertNull(
+                    "the retired picker sheet is not in the tree",
+                    activity.findViewById<View>(R.id.pickerRows)
+                )
+                assertEquals(
+                    "the stored category is untouched",
+                    com.scanwhirl.app.util.CategoryRules.STUDY,
+                    repo.getDocument(id)?.category
+                )
             }
-
-            assertTrue(
-                "the pick must persist on the document",
-                pollUntil {
-                    repo.getDocument(id)?.category ==
-                        com.scanwhirl.app.util.CategoryRules.RECEIPTS
-                }
-            )
-            assertTrue(
-                "the chip repaints with the new category",
-                // v2 UI: 07_reader_dock — sentence case, not ALL CAPS.
-                pollUntil {
-                    (chip?.findViewById<TextView>(R.id.docCategoryLabel))?.text?.toString() ==
-                        "Receipts"
-                }
-            )
         }
     }
-
-    // --- T5.2 (§4.5): toolbar, More sheet, Select pages ---------------------
 
     @Test(timeout = 60_000)
     fun `document toolbar carries no save action, the panel's labelled Save PDF is the only one`() {
@@ -627,7 +591,7 @@ class Phase5ScreensTest {
                 // document-linked tools — Save copy to Documents, Compress, Sign — before file
                 // management. It never repeats the four dock actions.
                 for (row in listOf(
-                    R.id.rowMoreRename, R.id.rowMoreMove, R.id.rowMoreDuplicate,
+                    R.id.rowMoreRename, R.id.rowMoreDuplicate,
                     R.id.rowMoreCompress, R.id.rowMoreLock,
                     R.id.rowMoreVault, R.id.rowMoreDelete
                 )) assertNotNull("row $row must exist", sheet!!.findViewById<View>(row))
@@ -655,7 +619,7 @@ class Phase5ScreensTest {
                     "V3 order: export and tools first, file management next, destructive last",
                     listOf(
                         "export", "compress", "sign",
-                        "rename", "move", "duplicate", "lock", "vault", "trash"
+                        "rename", "duplicate", "lock", "vault", "trash"
                     ),
                     order
                 )

@@ -70,6 +70,9 @@
     <string name="rs_sort_size_desc">Size, largest first</string>
     <string name="sort_selected">Selected: %1$s</string>
     <string name="rs_categories_separate">Categories · separate from folders</string>
+    <string name="rs_categories_legacy">Categories on earlier documents</string>
+    <string name="rs_preview_expand">Preview · open</string>
+    <string name="rs_preview_collapse">Preview · close</string>
     <string name="rs_unsaved_output">Save a copy to keep this file</string>
     <string name="rs_state_only">Preview unavailable</string>
     <string name="rs_exact_bytes">%1$d bytes</string>

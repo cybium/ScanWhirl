@@ -338,7 +338,10 @@ class DocumentViewerReaderUiTest {
                 "the tap area is 48 dp tall, was ${touch.height}px",
                 touch.height >= dp(48f)
             )
-            assertTrue("the 48 dp tap area is the clickable view", touch.isClickable)
+            // V111 (lead decision): folders are the one organisation system. A stored legacy
+            // category is shown as read-only metadata, never as a control that opens a picker.
+            assertFalse("the legacy category is not a control", touch.isClickable)
+            assertFalse("no click listener on the read-only chip", touch.hasOnClickListeners())
             assertNotNull(
                 "the tap area carries the spoken label",
                 touch.contentDescription

@@ -3,6 +3,7 @@
     <item name="rsHeroBlock" type="id" />
     <item name="rsBack" type="id" />
     <item name="rsVisualHost" type="id" />
+    <item name="rsPreviewHint" type="id" />
     <item name="rsChip" type="id" />
     <item name="rsTitle" type="id" />
     <item name="rsBottomBar" type="id" />
