@@ -65,18 +65,21 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v4
         with:
-          cache-read-only: false
+          # ONE writer per gate run: only shard 0 of a full (non -t) run saves the ~300 MB Gradle
+          # Home cache. Every other job, and every -t run, is read-only, so a run adds one entry
+          # instead of six (the 10 GB quota was being evicted constantly).
+          cache-read-only: ${{ matrix.shard != 0 || endsWith(github.ref, '-t') }}
+          # Drop stale files from the saved Gradle Home instead of accumulating them.
+          gradle-home-cache-cleanup: true
 
-      # Robolectric downloads its android-all jars from Maven Central at test time; Maven 429s
-      # failed whole runs. Keep them cached between runs (keyed by the Robolectric version).
+      # Robolectric's jars: the flat offline dir only (the old ~/.m2 copy duplicated every jar and
+      # made this entry ~1.3 GB). Keyed by the pinned table so a new SDK invalidates it.
       - name: Cache Robolectric android-all jars
         uses: actions/cache@v4
         with:
-          path: |
-            ~/.m2/repository/org/robolectric
-            ~/.robolectric-deps
-          key: robolectric-m2-${{ hashFiles('gradle/libs.versions.toml', 'app/build.gradle.kts') }}
-          restore-keys: robolectric-m2-
+          path: ~/.robolectric-deps
+          key: robolectric-deps-${{ hashFiles('tools/ci/robolectric-sdks.txt', 'gradle/libs.versions.toml') }}
+          restore-keys: robolectric-deps-
 
       # Fetch the android-all jars up front with retry/backoff so a Maven 429 cannot fail 3,000 tests.
       # The list is derived from every @Config(sdk = ...) in app/src/test; the shard init script then
@@ -130,7 +133,9 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v4
         with:
-          cache-read-only: false
+          # Reader only: the Gradle Home cache is written once per run, by shard 0 (tests job).
+          cache-read-only: true
+          gradle-home-cache-cleanup: true
 
       - name: Lint
         id: lint
@@ -169,7 +174,9 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v4
         with:
-          cache-read-only: false
+          # Reader only: the Gradle Home cache is written once per run, by shard 0 (tests job).
+          cache-read-only: true
+          gradle-home-cache-cleanup: true
 
       - name: Merged release manifest privacy gate
         id: manifest
@@ -348,7 +355,9 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v4
         with:
-          cache-read-only: false
+          # Reader only: the Gradle Home cache is written once per run, by shard 0 (tests job).
+          cache-read-only: true
+          gradle-home-cache-cleanup: true
 
       - name: Assemble release (R8) and bundle (AAB)
         id: assemble

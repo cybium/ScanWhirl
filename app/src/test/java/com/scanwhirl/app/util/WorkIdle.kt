@@ -5,6 +5,7 @@ import com.scanwhirl.app.tools.ScanLauncher
 import com.scanwhirl.app.ui.ScanReviewActivity
 import com.scanwhirl.app.ui.backup.BackupActivity
 import com.scanwhirl.app.ui.vault.VaultActivity
+import com.scanwhirl.app.util.ShareUtils
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.asCoroutineDispatcher
@@ -61,9 +62,12 @@ object WorkIdle {
         VaultActivity.workDispatcherOverride = vaultWork
         BackupActivity.workDispatcherOverride = backgroundWork
         BoundedCopy.dispatcherOverride = backgroundWork
-        // The review screen's disk work and ScanLauncher's unfinished-scan lookup: the same idea,
-        // a worker that drain() joins, so a test reads the review state after the write finished
-        // instead of polling for it (or for the resume sheet it raises).
+        // R09 F3's share copies already had this seam; pointing it at the same worker lets a share
+        // test join the copy instead of polling for the chooser it posts.
+        ShareUtils.shareCopyDispatcher = backgroundWork
+        // The review screen's disk work (and its Focus decode executor) and ScanLauncher's
+        // unfinished-scan lookup: the same idea, a worker drain() joins, so a test reads the state
+        // after the work finished instead of polling for it (or for the sheet it raises).
         ScanReviewActivity.workDispatcherOverride = backgroundWork
         ScanReviewActivity.focusDecodeExecutorOverride = executor
         ScanLauncher.workDispatcherForTest = backgroundWork
@@ -73,6 +77,7 @@ object WorkIdle {
         VaultActivity.workDispatcherOverride = null
         BackupActivity.workDispatcherOverride = null
         BoundedCopy.dispatcherOverride = null
+        ShareUtils.shareCopyDispatcher = kotlinx.coroutines.Dispatchers.IO
         ScanReviewActivity.workDispatcherOverride = null
         ScanReviewActivity.focusDecodeExecutorOverride = null
         ScanLauncher.workDispatcherForTest = null
