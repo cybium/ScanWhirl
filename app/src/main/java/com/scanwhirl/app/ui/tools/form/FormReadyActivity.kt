@@ -1831,7 +1831,9 @@ class FormReadyActivity : BaseActivity() {
                     this@FormReadyActivity, TOOL_ID,
                     files = listOf(file), mime = "image/jpeg", note = note,
                     outputIdentity = identity, sourceKept = true,
-                    outcomeClass = if (over) "TARGET_MISSED" else null
+                    outcomeClass = if (over) "TARGET_MISSED" else null,
+                    // W5b: keep this exact source, rules and framing alive for Adjust.
+                    adjustIntent = Intent(intent)
                 ))
                 // SEC2 N3: ownership moves to the result screen before this exits.
                 outputHandedOff = true

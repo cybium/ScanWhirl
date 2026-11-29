@@ -16,6 +16,7 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -249,11 +250,11 @@ class V3DockAndActionsTest {
                 "Save copy to Documents",
                 (label.getChildAt(0) as TextView).text.toString()
             )
-            for (tag in listOf("compress", "sign", "rename", "move", "duplicate", "lock", "trash")) {
+            for (tag in listOf("compress", "sign", "rename", "duplicate", "lock", "trash")) {
                 assertNotNull("the secondary row '$tag' is present", deco.findViewWithTag<View>("docActions:$tag"))
             }
-            assertNotNull("Move to category stays (category is not a folder)",
-                dialog.findViewById<View>(R.id.rowMoreMove))
+            // V111 (lead decision): categories are legacy data; the creation row is retired.
+            assertNull("no Move to category row", dialog.findViewById<View>(R.id.rowMoreMove))
         }
     }
 
@@ -285,16 +286,20 @@ class V3DockAndActionsTest {
     }
 
     @Test(timeout = 30_000)
-    fun `copy diet the category row says Set category and OCR speaks its a11y gloss`() {
+    fun `V111 the category row is retired and OCR speaks its a11y gloss`() {
         viewer { activity ->
             val dialog = sheet(activity)
             val deco = dialog.window!!.decorView
-            val move = requireNotNull(dialog.findViewById<View>(R.id.rowMoreMove)) as ViewGroup
-            val moveLabel = (move.getChildAt(1) as ViewGroup).getChildAt(0) as TextView
-            assertEquals("Set category", moveLabel.text.toString())
-            assertEquals(activity.getString(R.string.v3_set_category), moveLabel.text.toString())
-            assertFalse("the sheet never says Move to folder for a category",
-                moveLabel.text.toString().contains("folder", ignoreCase = true))
+            // Lead decision: folders are the one organisation system. A category row here
+            // created a second one; it must not come back.
+            assertNull(
+                "no category row in the document actions sheet",
+                dialog.findViewById<View>(R.id.rowMoreMove)
+            )
+            assertNull(
+                "no category label anywhere in the sheet",
+                deco.findViewWithTag<View>("docActions:move")
+            )
             assertNotNull("the rows are still bound", deco.findViewWithTag<View>("docActions:compress"))
         }
         // The sheet's OCR row carries the "Extract text, OCR" TalkBack gloss; the dock's

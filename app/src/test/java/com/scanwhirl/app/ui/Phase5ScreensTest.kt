@@ -591,7 +591,7 @@ class Phase5ScreensTest {
                 // document-linked tools — Save copy to Documents, Compress, Sign — before file
                 // management. It never repeats the four dock actions.
                 for (row in listOf(
-                    R.id.rowMoreRename, R.id.rowMoreMove, R.id.rowMoreDuplicate,
+                    R.id.rowMoreRename, R.id.rowMoreDuplicate,
                     R.id.rowMoreCompress, R.id.rowMoreLock,
                     R.id.rowMoreVault, R.id.rowMoreDelete
                 )) assertNotNull("row $row must exist", sheet!!.findViewById<View>(row))
@@ -619,7 +619,7 @@ class Phase5ScreensTest {
                     "V3 order: export and tools first, file management next, destructive last",
                     listOf(
                         "export", "compress", "sign",
-                        "rename", "move", "duplicate", "lock", "vault", "trash"
+                        "rename", "duplicate", "lock", "vault", "trash"
                     ),
                     order
                 )

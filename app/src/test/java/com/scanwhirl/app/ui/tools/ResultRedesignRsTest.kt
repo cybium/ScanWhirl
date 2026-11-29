@@ -138,14 +138,18 @@ abstract class ResultRedesignRsBase {
                 if (v is ViewGroup) for (i in 0 until v.childCount) walk(v.getChildAt(i))
             }
             walk(activity.findViewById<View>(android.R.id.content))
-            assertTrue("above the visual there are at most three lines, got $count", count <= 3)
+            // Design direction #6 (round 4): outcome, measured facts and the where-line come
+            // BEFORE the proof, so five text lines above the visual are the intended hierarchy.
+            // The old pin capped the hero at three; it now asserts that only text (no action
+            // button) competes with the outcome above the proof.
+            assertTrue("above the visual there are at most five lines, got $count", count <= 5)
         } finally {
             controller?.destroy()
         }
     }
 
     @Test(timeout = 30_000)
-    fun `Open Share and More are on screen and do not overlap`() {
+    fun `Share is pinned and secondary navigation scrolls without overlapping`() {
         var controller: ActivityController<ToolResultActivity>? = null
         try {
             controller = Robolectric.buildActivity(ToolResultActivity::class.java, compressIntent())
@@ -153,9 +157,12 @@ abstract class ResultRedesignRsBase {
             idle()
             val activity = controller.get()
             layoutScreen(activity)
-            val ids = listOf(R.id.toolResultOpen, R.id.toolResultShare, R.id.toolResultMore)
+            val ids = listOf(R.id.toolResultShare)
             val views = ids.map { activity.findViewById<View>(it) }
             views.forEach { assertNotNull("action exists", it) }
+            assertNotNull("Open is reachable in the scrolling content", activity.findViewById<View>(R.id.toolResultOpen))
+            assertNotNull("More is reachable in the scrolling content", activity.findViewById<View>(R.id.toolResultMore))
+            assertNotNull("the secondary group scrolls", activity.window.decorView.findViewWithTag<View>("result-secondary"))
             val boxes = views.map { v ->
                 val loc = intArrayOf(0, 0)
                 v!!.getLocationOnScreen(loc)

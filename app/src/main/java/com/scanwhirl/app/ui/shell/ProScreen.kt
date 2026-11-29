@@ -5,6 +5,7 @@ import android.content.res.ColorStateList
 import android.graphics.Typeface
 import android.view.Gravity
 import android.view.View
+import android.view.View.MeasureSpec
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.ImageView
@@ -81,7 +82,7 @@ class ProScreen(
     // PRO2 critic: the decorative ring hero ate too much of the first screen. Shrink the rings
     // (the real brand mark stays) so the honest tool list starts higher. At 200% it gives up more
     // height so the promise and the actions stay whole above the pinned offer (B2-M4).
-    private val heroDp = if (largeFont) 56f else 96f
+    private val heroDp = if (largeFont) 32f else 96f
 
     /** Test seam: the order in which the entrance phases actually ran. */
     internal val entranceSteps = mutableListOf<String>()
@@ -200,7 +201,9 @@ class ProScreen(
 
         val trustRow = LinearLayout(context).apply {
             id = R.id.swProTrust
-            orientation = HORIZONTAL
+            // At 200 % three pills cannot share one line on a 320 dp phone; stacking them gives
+            // every promise the full width, so none is ellipsized or broken inside a word.
+            orientation = if (largeFont) VERTICAL else HORIZONTAL
             gravity = Gravity.CENTER
         }
         val pills = listOf(
@@ -212,13 +215,20 @@ class ProScreen(
             trustRow.addView(
                 pill,
                 LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT)
-                    .apply { marginStart = SwStyle.dp(context, 4f); marginEnd = SwStyle.dp(context, 4f) }
+                    .apply {
+                        marginStart = SwStyle.dp(context, 4f)
+                        marginEnd = SwStyle.dp(context, 4f)
+                        if (largeFont) {
+                            topMargin = SwStyle.dp(context, 4f)
+                            bottomMargin = SwStyle.dp(context, 4f)
+                        }
+                    }
             )
         }
         content.addView(
             trustRow,
             LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT)
-                .apply { topMargin = SwStyle.dp(context, if (largeFont) 8f else 14f) }
+                .apply { topMargin = SwStyle.dp(context, if (largeFont) 0f else 14f) }
         )
         this.trustRow = trustRow
         content.addView(
@@ -257,12 +267,12 @@ class ProScreen(
 
         val feat = LinearLayout(context).apply {
             orientation = VERTICAL
-            setPadding(SwStyle.dp(context, 18f), SwStyle.dp(context, 16f), SwStyle.dp(context, 18f), 0)
+            setPadding(SwStyle.dp(context, 18f), SwStyle.dp(context, if (largeFont) 8f else 16f),
+                SwStyle.dp(context, 18f), 0)
         }
         val features = listOf(
             R.drawable.ic_sym_signature to R.string.pro_feat_sign,
             R.drawable.ic_sym_description to R.string.pro_feat_word,
-            R.drawable.ic_sym_call_split to R.string.pro_feat_split,
             R.drawable.ic_sym_watermark to R.string.pro_feat_watermark,
             R.drawable.ic_sym_ink_eraser to R.string.pro_feat_redact,
             R.drawable.ic_sym_qr_code_scanner to R.string.pro_feat_scan,
@@ -272,22 +282,37 @@ class ProScreen(
             // UX5-12: the feature is Tags; a label/badge glyph, not a folder.
             R.drawable.ic_sym_badge to R.string.pro_feat_folders
         )
-        for (pair in features.chunked(2)) {
-            val row = LinearLayout(context).apply { orientation = HORIZONTAL }
-            for ((icon, label) in pair) {
-                val cell = feature(icon, label)
+        if (largeFont) {
+            // Design direction #10: at large type the two-column grid becomes full-width
+            // feature rows, so no label is squeezed ("Watermark", "Split by range") and each
+            // row is a single measured line pair.
+            for ((icon, label) in features) {
+                val cell = featureRow(icon, label)
                 featureCells += cell
-                row.addView(
+                feat.addView(
                     cell,
-                    LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f)
-                        .apply { marginEnd = SwStyle.dp(context, 10f) }
+                    LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT)
+                        .apply { bottomMargin = SwStyle.dp(context, 4f) }
                 )
             }
-            feat.addView(
-                row,
-                LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT)
-                    .apply { bottomMargin = SwStyle.dp(context, 10f) }
-            )
+        } else {
+            for (pair in features.chunked(2)) {
+                val row = EqualRow(context)
+                for ((icon, label) in pair) {
+                    val cell = feature(icon, label)
+                    featureCells += cell
+                    row.addView(
+                        cell,
+                        LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f)
+                            .apply { marginEnd = SwStyle.dp(context, 10f) }
+                    )
+                }
+                feat.addView(
+                    row,
+                    LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT)
+                        .apply { bottomMargin = SwStyle.dp(context, 10f) }
+                )
+            }
         }
         content.addView(feat)
 
@@ -311,13 +336,19 @@ class ProScreen(
             // Preserved: ProCountTest and the shell rely on this row opening the Tools hub.
             setOnClickListener { callbacks.onSeeAllProTools() }
         }
-        content.addView(
-            moreRow,
-            LayoutParams(LayoutParams.MATCH_PARENT, SwStyle.dp(context, 48f)).apply {
-                val m = SwStyle.dp(context, 18f)
-                setMargins(m, SwStyle.dp(context, 8f), m, 0)
-            }
-        )
+        val moreParams = LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
+            val m = SwStyle.dp(context, 18f)
+            setMargins(
+                m, SwStyle.dp(context, 8f), m,
+                if (largeFont) SwStyle.dp(context, 8f) else 0
+            )
+        }
+        // S2/D6: at 200 % the lifted Scan disc sits over the bottom of this page and the CTA was
+        // the last row in the scroll, permanently under it. At large text the CTA is pinned
+        // above the dock instead (the page itself is inset by the disc height), so it is fully
+        // clear at first paint and never has to be scrolled for. At 100 % it stays in the page.
+        val pinMoreRow = active && largeFont
+        if (!pinMoreRow) content.addView(moreRow, moreParams)
         // PRO2: one "See all N Pro tools" link only. The counted [moreRow] above opens the Tools
         // hub; the old duplicate un-counted in-place catalogue link was removed.
 
@@ -367,10 +398,15 @@ class ProScreen(
                 )
             )
         }
-        buyButton = SwStyle.text(context, 16f, SwStyle.color(context, R.color.sw_on_gold), bold = true).apply {
+        // Kit C1 (adopted): the Pro commit is the shared SwPrimaryBar. The offer keeps its gold
+        // identity (the host owns the face) and the app's id, so every existing finder, the
+        // purchasable state and the entrance animation keep working on the real control.
+        val buyBar = com.scanwhirl.app.ui.kit.SwPrimaryBar(context)
+        buyButton = buyBar.primaryButton.apply {
             id = R.id.swProBuy
             text = context.getString(R.string.ux130_l5_pro_buy)
             gravity = Gravity.CENTER
+            setTextColor(SwStyle.color(context, R.color.sw_on_gold))
             background = SwStyle.gradient(
                 context,
                 SwStyle.color(context, R.color.sw_gold_light),
@@ -380,11 +416,15 @@ class ProScreen(
             isClickable = true
             setOnClickListener { onUnlockPro() }
         }
+        // The price card owns the surface: the kit bar contributes the one 56 dp commit only.
+        buyBar.setBackgroundColor(android.graphics.Color.TRANSPARENT)
+        buyBar.findViewById<View>(R.id.swPrimaryDivider)?.visibility = View.GONE
+        buyBar.setPadding(0, 0, 0, 0)
         buyWrap = FrameLayout(context).apply {
             addView(
-                buyButton,
+                buyBar,
                 FrameLayout.LayoutParams(
-                    FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT
+                    FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT
                 )
             )
         }
@@ -444,25 +484,33 @@ class ProScreen(
 
         // H3: the offer itself never scrolls away. An active build has no price or Unlock row,
         // so there it is simply the scrollable page.
-        addView(
-            ScrollView(context).apply {
-                isFillViewport = true
-                clipToPadding = false
-                addView(
-                    content,
-                    ViewGroup.LayoutParams(
-                        ViewGroup.LayoutParams.MATCH_PARENT,
-                        ViewGroup.LayoutParams.WRAP_CONTENT
-                    )
-                )
-            },
-            LayoutParams(LayoutParams.MATCH_PARENT, 0, 1f)
-        )
-        if (!active) {
+        val page = ScrollView(context).apply {
+            isFillViewport = true
+            clipToPadding = false
             addView(
-                stickyBar(),
-                LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT)
+                content,
+                ViewGroup.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT
+                )
             )
+        }
+        addView(page, LayoutParams(LayoutParams.MATCH_PARENT, 0, 1f))
+        if (pinMoreRow) addView(moreRow, moreParams)
+        if (!active) {
+            val offer = stickyBar().apply {
+                id = R.id.swProOffer
+                // S2 (round 6): the page content ENDS ABOVE the pinned offer, measured from the
+                // offer's own laid-out height, so the trust pills, the price status and Continue
+                // free are whole and reachable instead of being clipped by it.
+                addOnLayoutChangeListener { _, _, top, _, bottom, _, _, _, _ ->
+                    val height = bottom - top
+                    if (page.paddingBottom != height) {
+                        page.setPadding(page.paddingLeft, page.paddingTop, page.paddingRight, height)
+                    }
+                }
+            }
+            addView(offer, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
             applyDockOverlap()
         }
 
@@ -698,7 +746,7 @@ class ProScreen(
         )
         row.addView(
             buyWrap,
-            LayoutParams(LayoutParams.MATCH_PARENT, SwStyle.dp(context, 54f))
+            LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT)
                 .apply { topMargin = SwStyle.dp(context, 8f) }
         )
         // UX5-1: keep the pinned offer two rows (price + purchase). The free exit, Restore and
@@ -709,20 +757,43 @@ class ProScreen(
     }
     internal fun featureCellsForTest(): List<View> = featureCells
 
-    private fun feature(icon: Int, label: Int): View {
-        val cell = LinearLayout(context).apply {
+    /**
+     * V077: sibling tiles in one row share the tallest measured height, so unequal label
+     * lengths can no longer leave one card visibly shorter than its neighbour.
+     */
+    private inner class EqualRow(context: Context) : LinearLayout(context) {
+        init {
             orientation = HORIZONTAL
+        }
+
+        override fun onMeasure(widthSpec: Int, heightSpec: Int) {
+            super.onMeasure(widthSpec, heightSpec)
+            if (childCount != 2) return
+            val tallest = maxOf(getChildAt(0).measuredHeight, getChildAt(1).measuredHeight)
+            for (i in 0 until childCount) {
+                val child = getChildAt(i)
+                child.measure(
+                    MeasureSpec.makeMeasureSpec(child.measuredWidth, MeasureSpec.EXACTLY),
+                    MeasureSpec.makeMeasureSpec(tallest, MeasureSpec.EXACTLY)
+                )
+            }
+            setMeasuredDimension(measuredWidth, tallest)
+        }
+    }
+
+    /** Design direction #10: one full-width feature row for large type. */
+    private fun featureRow(icon: Int, label: Int): View {
+        val cell = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             background = SwStyle.rounded(
-                context,
-                0x2AFFB800,
-                radiusDp = 16f,
-                stroke = 0x2EFFB800
+                context, 0x2AFFB800, radiusDp = 16f, stroke = 0x2EFFB800
             )
-            // A little more room for the label at 200% keeps a single long word from clipping.
-            val pad = SwStyle.dp(context, if (resources.configuration.fontScale >= 1.6f) 10f else 12f)
-            setPadding(pad, SwStyle.dp(context, 6f), pad, SwStyle.dp(context, 6f))
-            minimumHeight = SwStyle.dp(context, 48f)
+            setPadding(
+                SwStyle.dp(context, 14f), SwStyle.dp(context, 12f),
+                SwStyle.dp(context, 14f), SwStyle.dp(context, 12f)
+            )
+            minimumHeight = SwStyle.dp(context, 64f)
         }
         cell.addView(
             ImageView(context).apply {
@@ -730,18 +801,77 @@ class ProScreen(
                 imageTintList = ColorStateList.valueOf(SwStyle.color(context, R.color.gold_pro_primary))
                 importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
             },
-            LayoutParams(SwStyle.dp(context, 22f), SwStyle.dp(context, 22f))
-                .apply { marginEnd = SwStyle.dp(context, 10f) }
+            LayoutParams(SwStyle.dp(context, 24f), SwStyle.dp(context, 24f))
+                .apply { marginEnd = SwStyle.dp(context, 12f) }
         )
         cell.addView(
-            SwStyle.text(context, 13.5f, SwStyle.color(context, R.color.copydiet_pro2_primary), bold = true).apply {
+            SwStyle.text(context, 15f, SwStyle.color(context, R.color.copydiet_pro2_primary), bold = true).apply {
                 text = context.getString(label)
-                // UX5-3: SwStyle.text applied the 13.5sp token; no px cap. Three wrap lines are
-                // allowed so the measured height always matches the laid-out text at 130/200%.
-                maxLines = 3
-                setLineSpacing(0f, 1.1f)
+                maxLines = 2
+                ellipsize = null
+                hyphenationFrequency = android.text.Layout.HYPHENATION_FREQUENCY_NONE
+                //noinspection WrongConstant
+                breakStrategy = android.text.Layout.BREAK_STRATEGY_SIMPLE
+                gravity = Gravity.START
             },
             LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f)
+        )
+        return cell
+    }
+
+    private fun feature(icon: Int, label: Int): View {
+        // V076/V077: at 200 % the icon sits above the label, giving a long word the whole
+        // cell width, and every cell gets the same floor so sibling tiles stay the same height.
+        val stacked = resources.configuration.fontScale >= 1.6f
+        val cell = LinearLayout(context).apply {
+            orientation = if (stacked) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            background = SwStyle.rounded(
+                context,
+                0x2AFFB800,
+                radiusDp = 16f,
+                stroke = 0x2EFFB800
+            )
+            val pad = SwStyle.dp(context, if (stacked) 10f else 12f)
+            setPadding(pad, SwStyle.dp(context, if (stacked) 12f else 6f),
+                pad, SwStyle.dp(context, if (stacked) 12f else 6f))
+            minimumHeight = SwStyle.dp(context, if (stacked) 96f else 48f)
+        }
+        cell.addView(
+            ImageView(context).apply {
+                setImageResource(icon)
+                imageTintList = ColorStateList.valueOf(SwStyle.color(context, R.color.gold_pro_primary))
+                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+            },
+            LayoutParams(SwStyle.dp(context, 22f), SwStyle.dp(context, 22f)).apply {
+                if (stacked) bottomMargin = SwStyle.dp(context, 8f)
+                else marginEnd = SwStyle.dp(context, 10f)
+            }
+        )
+        val labelText = context.getString(label)
+        val singleWord = !labelText.contains(' ')
+        cell.addView(
+            SwStyle.text(context, 13.5f, SwStyle.color(context, R.color.copydiet_pro2_primary), bold = true).apply {
+                text = labelText
+                // UX5-3: SwStyle.text applied the 13.5sp token; no px cap. Three wrap lines are
+                // allowed so the measured height always matches the laid-out text at 130/200%.
+                maxLines = if (singleWord) 1 else 3
+                ellipsize = null
+                hyphenationFrequency = android.text.Layout.HYPHENATION_FREQUENCY_NONE
+                gravity = if (stacked) Gravity.CENTER else Gravity.START
+                //noinspection WrongConstant
+                breakStrategy = android.text.Layout.BREAK_STRATEGY_SIMPLE
+                setLineSpacing(0f, 1.1f)
+                // S1: a single word (Watermark, वॉटरमार्क) must never be split; it shrinks to
+                // fit its cell instead. Multi-word labels still wrap at their spaces.
+                if (singleWord) {
+                    androidx.core.widget.TextViewCompat.setAutoSizeTextTypeUniformWithConfiguration(
+                        this, 9, 14, 1, android.util.TypedValue.COMPLEX_UNIT_SP
+                    )
+                }
+            },
+            if (stacked) LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT)
+            else LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f)
         )
         return cell
     }
