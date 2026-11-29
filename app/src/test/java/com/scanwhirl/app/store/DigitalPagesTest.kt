@@ -270,6 +270,25 @@ class DigitalPagesTest {
     }
 
     @Test
+    fun DeleteKeepsNeighbourTextAndIdentity() {
+        val id = publish(makePdf("delete.pdf", 3, "DELETE"))
+        val original = repo.getDocument(id)!!
+        val originalBytes = original.pdfFile.readBytes()
+        val draft = pages.draft(id)
+        val ids = draft.pageIds
+        val after = pages.delete(id, draft.revision, listOf(ids[1]))
+        assertEquals(listOf(ids[0], ids[2]), after.pageIds)
+        assertArrayEquals("delete writes no PDF", originalBytes, original.pdfFile.readBytes())
+        val saved = runBlocking { pages.saveCopy(id, after.revision, "Delete copy") }
+        assertEquals(2, saved.pageCount)
+        assertEquals(listOf(ids[0], ids[2]), saved.pageRefs.map { it.id })
+        val text = oraclePages(saved.pdfFile)
+        assertTrue(text[0].contains("DELETE page 1"))
+        assertTrue(text[1].contains("DELETE page 3"))
+        assertFalse("the deleted page is gone", text.joinToString(" ").contains("DELETE page 2"))
+    }
+
+    @Test
     fun InsertPhotoDoesNotFlattenNeighbor() {
         val id = publish(makePdf("insert.pdf", 2, "INSERT"))
         val draft = pages.draft(id)

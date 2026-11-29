@@ -259,7 +259,7 @@ internal class DigitalPages internal constructor(private val repo: ScanRepositor
         requirePagesEnabled()
         val restored = repo.withDigitalWriter {
             val live = liveDir(id) ?: throw IOException("The document is not in the library")
-            val newDoc = DigitalStorage.read(live) ?: DigitalStorage.verify(live)
+            DigitalStorage.read(live) ?: DigitalStorage.verify(live)
                 ?: throw IOException("The document is unavailable")
             val lines = DigitalStorage.boundedLines(File(live, DigitalStorage.META), DigitalStorage.MAX_META_BYTES)
             val token = lines.firstOrNull { it.startsWith("replaced_token=") }?.substringAfter('=')
@@ -801,8 +801,9 @@ internal class DigitalPages internal constructor(private val repo: ScanRepositor
         val fields = lines.drop(1).associate { it.substringBefore('=') to it.substringAfter('=', "") }
         val id = fields["document"]?.takeIf { DigitalStorage.safeId(it) } ?: return false
         val token = fields["token"]?.takeIf { DigitalStorage.token(it) } ?: return false
-        val oldGeneration = fields["old_generation"] ?: return false
-        val newGeneration = fields["new_generation"] ?: return false
+        if (stage.name != REPLACE_PREFIX + token) return false
+        val oldGeneration = fields["old_generation"]?.takeIf { DigitalStorage.token(it) } ?: return false
+        val newGeneration = fields["new_generation"]?.takeIf { DigitalStorage.token(it) } ?: return false
         val newSha = fields["new_sha"] ?: return false
         val liveRoot = storage.root(DigitalStorage.LIVE)
         val live = File(liveRoot, id)
@@ -836,7 +837,19 @@ internal class DigitalPages internal constructor(private val repo: ScanRepositor
                 return true
             }
         }
-        return false
+        // The new revision cannot be completed. If the old one was already moved to Trash, put
+        // it back rather than leaving the user with no document at that id.
+        val previous = repo.listTrash().firstOrNull {
+            it.document.contentKind == ContentKind.DIGITAL && it.originalId == id && it.previousToken == token
+        } ?: return false
+        if (previous.document.contentGeneration != oldGeneration) return false
+        repo.withDigitalWriter {
+            if (live.exists()) throw IOException("The document id is in use")
+            repo.restoreFromTrash(previous.key)
+            DigitalStorage.deleteOwnedTree(stage)
+            Durable.syncDir(liveRoot)
+        }
+        return true
     }
 
     // ------------------------------------------------------------------ helpers

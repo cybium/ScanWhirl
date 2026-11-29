@@ -273,7 +273,7 @@ internal class DigitalDraftStore(filesDir: File) {
         }
         // Only the revision bump makes the new manifest authoritative.
         val nextRevision = maxOf(draft.revision, expectedRevision ?: NEW_REVISION - 1) + 1
-        val withRevision = text.replaceFirst("revision=${draft.revision}", "revision=$nextRevision")
+        val withRevision = text.replaceFirst("\nrevision=${draft.revision}\n", "\nrevision=$nextRevision\n")
         Durable.atomicWriteText(onDisk, withRevision)
         prune(draft.documentId, draft)
     }
