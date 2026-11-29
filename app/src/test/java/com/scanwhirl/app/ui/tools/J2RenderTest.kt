@@ -149,7 +149,7 @@ class J2RenderTest {
                 leg, "result-met-actions", metIntent(doc, measured), "result-primary",
                 scrollToBottom = true
             )
-            renderResult(leg, "result-missed", missedIntent(doc, source, measured), "result-primary")
+            renderResult(leg, "result-missed", missedIntent(doc, source, measured), "result-choose-another")
             renderResult(leg, "result-no-gain", noGainIntent(), "result-done-or-done")
         }
 

@@ -249,13 +249,18 @@ class J2CompressHarmTest {
                     "the closest achieved size is shown: $hero",
                     hero.contains(StatusLine.formatBytes(bytes))
                 )
+                val choose = activity.window.decorView.findViewWithTag<TextView>("result-choose-another")
                 val successHeadline = activity.window.decorView.findViewWithTag<View>("result-headline")
                 assertNotNull("the headline slot exists", successHeadline)
                 assertEquals("no success headline is shown", View.GONE, successHeadline.visibility)
                 assertEquals(
-                    "Share stays the dock primary",
+                    "Choose another size leads the miss",
                     com.scanwhirl.app.ui.kit.SwStyle.color(activity, R.color.sw_disc_ink),
-                    activity.findViewById<TextView>(R.id.toolResultShare).currentTextColor
+                    choose.currentTextColor
+                )
+                assertFalse(
+                    "Share waits until the copy is kept",
+                    activity.findViewById<View>(R.id.toolResultShare).isShown
                 )
                 val keep = activity.window.decorView.findViewWithTag<TextView>("result-keep")
                 assertNotNull("a usable missed copy can be kept", keep)
@@ -264,7 +269,6 @@ class J2CompressHarmTest {
                     app.getString(R.string.ux130_l3_compress_keep_copy),
                     keep.text.toString()
                 )
-                val choose = activity.window.decorView.findViewWithTag<TextView>("result-choose-another")
                 assertNotNull("the person can go back for another size", choose)
                 assertEquals(
                     "the other-size choice is named plainly",

@@ -121,6 +121,7 @@ class ToolResultActivity : BaseActivity() {
     private lateinit var bottomBar: LinearLayout
     /** J2: a missed target keeps the usable copy until the person decides what to do. */
     private var missDecisionRow: LinearLayout? = null
+    private var resultPrimaryView: View? = null
     private var missKept = false
     private var alsoSaveButton: TextView? = null
     private var saveAnotherCopy: View? = null
@@ -843,8 +844,11 @@ class ToolResultActivity : BaseActivity() {
             val keep = button(getString(R.string.ux130_l3_compress_keep_copy), tag = "result-keep") {
                 keepMissedCopy()
             }
+            // Design 09: lead with the measured miss and "Choose another size"; keeping the
+            // partial copy is a separate, quiet choice. Share appears only after Keep.
             val choose = button(
-                getString(R.string.ux130_l3_compress_choose_another), tag = "result-choose-another"
+                getString(R.string.ux130_l3_compress_choose_another), tag = "result-choose-another",
+                primary = true
             ) { chooseAnotherSize() }
             val row = LinearLayout(this).apply {
                 orientation = if (stacksActionsAtLargeFont()) LinearLayout.VERTICAL
@@ -888,6 +892,10 @@ class ToolResultActivity : BaseActivity() {
             button(getString(R.string.rs_save_to_phone), tag = "result-primary", primary = true,
                 icon = R.drawable.ic_sym_download) { alsoSave() }.also { phonePrimary = it }
         primary.tag = "result-primary"
+        resultPrimaryView = primary
+        if (isCompressResult && outcomeClass == OutcomeClass.TARGET_MISSED && !missKept) {
+            primary.isVisible = false
+        }
         bottomBar.addView(primary, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
         ))
@@ -2024,6 +2032,7 @@ class ToolResultActivity : BaseActivity() {
         missKept = true
         missDecisionRow?.isVisible = false
         missDecisionRow = null
+        resultPrimaryView?.isVisible = true
         findViewById<TextView>(R.id.rsTitle)?.text = toolName
     }
 
