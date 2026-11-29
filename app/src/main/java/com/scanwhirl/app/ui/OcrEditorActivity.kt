@@ -1043,42 +1043,49 @@ class OcrEditorActivity : BaseActivity() {
      * one, which also keeps the text pane tall enough.
      */
     private fun reflowReadRowForLargeText() {
-        // Round 4: the outlined read-row actions are wider than the old bare link, so even 1.3
-        // type on 320 dp squeezed the page indicator into a broken word. Stack from 1.05 up.
-        if (resources.configuration.fontScale <= 1.05f) return
+        val config = resources.configuration
+        val narrow = config.screenWidthDp <= 340
+        val large = config.fontScale >= 1.6f
+        if (!narrow && config.fontScale <= 1.05f) return
         val density = resources.displayMetrics.density
         val gap = (8 * density).toInt()
-        val buttons = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         val list = listOf(binding.btnCopyAll, binding.btnSaveEdits, binding.btnEditText)
-        list.forEach {
-            (it.parent as? android.view.ViewGroup)?.removeView(it)
-            buttons.addView(
-                it,
-                LinearLayout.LayoutParams(
-                    0,
-                    LinearLayout.LayoutParams.WRAP_CONTENT,
-                    1f
-                ).apply { marginEnd = gap }
-            )
+        // S2 (acceptance): a narrow screen or 200 % type stacks each action full width so
+        // every label is one line and the button grows to its full text height.
+        val stacked = large || narrow
+        val buttons = LinearLayout(this).apply {
+            orientation = if (stacked) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
         }
-        (buttons.getChildAt(buttons.childCount - 1).layoutParams as LinearLayout.LayoutParams)
-            .marginEnd = 0
+        list.forEachIndexed { index, button ->
+            (button.parent as? android.view.ViewGroup)?.removeView(button)
+            button.isSingleLine = false
+            button.maxLines = 3
+            button.ellipsize = null
+            button.minHeight = (if (large) 72 else 48) * density.toInt()
+            buttons.addView(button, if (stacked) {
+                LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply { topMargin = if (index == 0) 0 else gap }
+            } else {
+                LinearLayout.LayoutParams(
+                    0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f
+                ).apply { marginEnd = if (index == list.lastIndex) 0 else gap }
+            })
+        }
         binding.ocrReadRow.orientation = LinearLayout.VERTICAL
-        binding.ocrReadRow.addView(
-            buttons,
-            LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT
-            )
-        )
+        binding.ocrReadRow.addView(buttons, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
+        ))
         binding.ocrPageIndicator.layoutParams = LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT,
-            LinearLayout.LayoutParams.WRAP_CONTENT
+            LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
         )
         binding.ocrPageIndicator.maxLines = 3
         for (button in list) {
-            button.gravity = android.view.Gravity.START or android.view.Gravity.CENTER_VERTICAL
-            button.textAlignment = View.TEXT_ALIGNMENT_VIEW_START
+            button.gravity = if (stacked) android.view.Gravity.CENTER
+            else android.view.Gravity.START or android.view.Gravity.CENTER_VERTICAL
+            button.textAlignment = if (stacked) View.TEXT_ALIGNMENT_CENTER
+            else View.TEXT_ALIGNMENT_VIEW_START
         }
     }
 

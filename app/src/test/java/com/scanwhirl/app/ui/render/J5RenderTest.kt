@@ -241,9 +241,17 @@ class J5RenderTest {
                 val copyText = copyAll as TextView
                 val copyLayout = copyText.layout
                 if (copyLayout != null && copyLayout.lineCount > 0) {
-                    check(copyLayout.getLineBottom(copyLayout.lineCount - 1) +
-                        copyText.totalPaddingTop <= copyText.height - copyText.totalPaddingBottom,
-                        "${leg.name}: Copy all pages label clears the button's bottom padding")
+                    val visible = android.graphics.Rect()
+                    val whole = copyText.getGlobalVisibleRect(visible)
+                    val band = copyLayout.height + copyText.totalPaddingTop +
+                        copyText.totalPaddingBottom
+                    check(whole && visible.height() >= band,
+                        "${leg.name}: the whole Copy all pages label is on screen " +
+                            "(${visible.height()} of ${band}px)")
+                    val lineHeight = copyLayout.getLineBottom(0) - copyLayout.getLineTop(0)
+                    check(copyLayout.lineCount * lineHeight <= visible.height(),
+                        "${leg.name}: every Copy all pages line is visible " +
+                            "(${copyLayout.lineCount * lineHeight} of ${visible.height()}px)")
                 }
                 walkLabels(a, leg, "ocr-read")
                 capture(leg, "ocr-read", a)
