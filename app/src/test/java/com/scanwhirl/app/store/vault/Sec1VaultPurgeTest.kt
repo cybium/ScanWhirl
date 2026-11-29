@@ -112,7 +112,7 @@ class Sec1VaultPurgeTest {
     }
 
     @Test(timeout = 30_000)
-    fun `a partial recursive delete reports incomplete and is retried next open`() {
+    fun `a partial recursive delete keeps the unverifiable pending folder`() {
         val id = DocFixtures.saved(repo, app, pages = 1, name = "Fictional partial purge")
         val vault = store()
         vault.setupConfirmed("246810")
@@ -134,10 +134,12 @@ class Sec1VaultPurgeTest {
             assertTrue("the marker survives for retry", marker(id).isFile)
 
             vault.lock()
-            // Only an unlocked retry can authenticate the entry before deleting its source.
+            // The partial delete changed the tree, so its revision can no longer be proved.
+            // Keeping the private copy is the only safe outcome.
             assertTrue(vault.unlockWithPasscode("246810").ok)
-            assertFalse("the retry finishes the purge", repo.vaultPendingPurgeExists(id))
-            assertFalse(marker(id).exists())
+            assertTrue("the unverifiable pending copy is kept", repo.vaultPendingPurgeExists(id))
+            assertTrue("the marker is kept", marker(id).exists())
+            assertTrue("the authenticated entry is kept", vault.hasEntry(id))
         } finally {
             ScanRepository.resetTestSeams()
         }
