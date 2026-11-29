@@ -563,9 +563,12 @@ class VaultStoreTest {
 
         vault.importBackup(backup, setup.recoveryCode)
         assertTrue("the restored entry has the same id", vault.hasEntry(id))
-        vault.recover()
-        assertTrue("the stale receipt must not delete the new entry", vault.hasEntry(id))
-        vault.openDocument(id)
+        vault.lock()
+        VaultSession.close()
+        val fresh = store()
+        assertTrue("a fresh process unlocks", fresh.unlockWithPasscode("246810").ok)
+        assertTrue("the stale receipt must not delete the new entry", fresh.hasEntry(id))
+        fresh.openDocument(id)
         assertFalse(
             "the stale receipt is discarded, not acted on",
             File(app.filesDir, "vault2/.removing-$id").exists()
@@ -593,9 +596,11 @@ class VaultStoreTest {
         val before = snapshot(pending)
 
         vault.lock()
-        assertTrue(vault.unlockWithPasscode("246810").ok)
+        VaultSession.close()
+        val fresh = store()
+        assertTrue("a fresh process unlocks", fresh.unlockWithPasscode("246810").ok)
         assertEquals("the different pending revision is kept", before, snapshot(pending))
-        assertTrue("the authenticated entry is still there", vault.hasEntry(id))
+        assertTrue("the authenticated entry is still there", fresh.hasEntry(id))
     }
 
     @Test
