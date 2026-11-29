@@ -106,56 +106,22 @@ abstract class ToolsHubB3Base {
     }.map { it.text.toString() }
 
     @Test
-    fun `the three student jobs are first and open their tools`() {
-        // A Pro job must still open its real tool, so run this leg with Pro unlocked.
-        ProGate.setTestOverride(app, true)
-        toolsTab { activity, body ->
-            val card = ToolsHubScreen.cardTagged(body, ToolsHubScreen.TAG_STUDENT_JOBS) as? ViewGroup
-            assertNotNull("the student jobs lead the tab", card)
-            assertEquals("no card sits above the student jobs", body.getChildAt(0), card)
-            val rows = ToolsHubScreen.studentJobRows(body)
-            assertEquals(
-                "the three approved jobs, in order",
-                listOf("form_ready", "sign", "redact"),
-                rows.map { (it.tag as StudentJob).toolId }
+    fun `the grouped catalogue leads and no student-jobs card is rendered`() {
+        toolsTab { _, body ->
+            assertNull(
+                "the B3 student-jobs card is not in the 1.3.0 order",
+                ToolsHubScreen.cardTagged(body, ToolsHubScreen.TAG_STUDENT_JOBS)
             )
             assertEquals(
-                "each job is one short named line in this language",
-                jobLabels,
-                rows.map { (it.findViewById(R.id.swToolLabel) as TextView).text.toString() }
+                "the first grouped job is the first card",
+                ToolJob.SMALLER,
+                (body.getChildAt(0) as? ViewGroup)?.tag
             )
-            val expectedOrder = listOf("form_ready", "sign", "redact")
-            for ((index, row) in rows.withIndex()) {
-                assertTrue("a job row is a 48dp+ target (${row.height / density}dp)", row.height >= dp(48f))
-                assertTrue("a job row is one focus stop", row.isClickable && row.isFocusable)
-                assertTrue("a job row has one tap", row.hasOnClickListeners())
-                row.performClick()
-                idle()
-                val started = shadowOf(activity).nextStartedActivity
-                val picker = ShadowDialog.getLatestDialog()
-                val toast = ShadowToast.getTextOfLatestToast()
-                assertTrue(
-                    "${expectedOrder[index]} must not be a dead tap",
-                    started != null || picker?.isShowing == true || toast != null
-                )
-                if (expectedOrder[index] == "form_ready") {
-                    assertNotNull("Fit a photo opens its own setup screen", started)
-                    assertTrue(
-                        "the photo job opens FormReady, not a generic tool screen",
-                        started!!.component?.className.orEmpty().contains("FormReady")
-                    )
-                }
-                assertEquals(
-                    "each job dispatched to its own real tool",
-                    expectedOrder[index],
-                    Prefs.recentTools(app).first()
-                )
-            }
-            assertEquals(
-                "each job dispatched to its own real tool",
-                listOf("redact", "sign", "form_ready"),
-                Prefs.recentTools(app)
-            )
+            // Form photo, Sign and Hide info remain reachable in the catalogue rows.
+            val ids = ToolsHubScreen.rows(body).mapNotNull { it.tool?.id }
+            assertTrue("Form photo stays in the catalogue", "form_ready" in ids)
+            assertTrue("Sign stays in the catalogue", "sign" in ids)
+            assertTrue("Hide info stays in the catalogue", "redact" in ids)
         }
     }
 
@@ -191,8 +157,8 @@ abstract class ToolsHubB3Base {
     fun `searching hides the job cards`() {
         Prefs.recordRecentTool(app, "compress")
         toolsTab { activity, body ->
-            assertNotNull(
-                "the jobs are there before searching",
+            assertNull(
+                "no student-jobs card before searching",
                 ToolsHubScreen.cardTagged(body, ToolsHubScreen.TAG_STUDENT_JOBS)
             )
             assertNotNull("Recent is there before searching", ToolsHubScreen.cardTagged(body, ToolsHubScreen.TAG_RECENT))
@@ -206,7 +172,10 @@ abstract class ToolsHubB3Base {
             activity.findViewById<View>(R.id.swToolsClear).performClick()
             idle()
             layoutRoot(activity)
-            assertNotNull("clearing search brings the student jobs back", ToolsHubScreen.cardTagged(body, ToolsHubScreen.TAG_STUDENT_JOBS))
+            assertNull(
+                "no student-jobs card returns on clear",
+                ToolsHubScreen.cardTagged(body, ToolsHubScreen.TAG_STUDENT_JOBS)
+            )
             assertNotNull("clearing search brings Recent back", ToolsHubScreen.cardTagged(body, ToolsHubScreen.TAG_RECENT))
         }
     }
@@ -293,24 +262,6 @@ class ToolsHubB3NarrowTest : ToolsHubB3Base() {
         RuntimeEnvironment.setFontScale(2.0f)
         toolsTab { _, body ->
             val problems = mutableListOf<String>()
-            for (row in ToolsHubScreen.studentJobRows(body)) {
-                val label = row.findViewById(R.id.swToolLabel) as TextView
-                val layout = label.layout
-                if (layout == null) {
-                    problems += "${label.text}: never laid out"
-                    continue
-                }
-                for (line in 0 until layout.lineCount) {
-                    if (layout.getEllipsisCount(line) != 0) problems += "${label.text}: ellipsized"
-                    if (layout.getLineMax(line) > label.width - label.totalPaddingLeft - label.totalPaddingRight + 0.5f) {
-                        problems += "${label.text}: wider than its row"
-                    }
-                }
-                if (layout.height + label.totalPaddingTop + label.totalPaddingBottom > label.height + 1) {
-                    problems += "${label.text}: clipped"
-                }
-                if (row.height < dp(48f) || row.width < dp(48f)) problems += "${label.text}: small target"
-            }
             for (tile in ToolsHubScreen.rows(body)) {
                 val label = tile.labelView
                 val layout = label.layout ?: continue
@@ -324,11 +275,6 @@ class ToolsHubB3NarrowTest : ToolsHubB3Base() {
                     problems += "${label.text}: tile label clipped"
                 }
                 if (tile.height < dp(48f) || tile.width < dp(48f)) problems += "${label.text}: tile small target"
-            }
-            // Sibling rows in one card must not paint over each other.
-            val rows = ToolsHubScreen.studentJobRows(body)
-            for (i in 1 until rows.size) {
-                assertTrue("student job rows must not overlap", rows[i - 1].bottom <= rows[i].top)
             }
             assertTrue("320dp / 2.0 layout problems: ${problems.joinToString(" | ")}", problems.isEmpty())
         }

@@ -275,13 +275,16 @@ class ToolTile(context: Context) : FrameLayout(context) {
         // its column must not touch the one beside it.
         val inset = SwStyle.dp(context, 2f)
         labelView.setPadding(inset, 0, inset, 0)
-        // VQA V081: the strip scrolls, so the last tile is only partly on screen. Keep the
-        // glyph and label against the tile's LEFT edge instead of centring them: the visible
-        // part of a clipped neighbour still shows the whole icon and its whole name.
-        inner.gravity = Gravity.TOP or Gravity.START
-        val edge = SwStyle.dp(context, 4f)
-        inner.setPadding(edge, inner.paddingTop, edge, inner.paddingBottom)
-        labelView.gravity = Gravity.START or Gravity.CENTER_VERTICAL
+        // 1.3.0 look (restored): the glyph plate and the name are centred in the tile's own
+        // column, so a row of tiles reads as evenly distributed across the content gutter.
+        // (W5c 63c5074f had pinned both to the left edge; that made the row look slid off
+        // the screen and put the first plate at ~4dp instead of the 1.3.0 20dp.)
+        inner.gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
+        inner.setPadding(0, inner.paddingTop, 0, inner.paddingBottom)
+        // Child-level gravity is what actually positions a fixed-width child in a vertical
+        // LinearLayout; mGravity alone left the 48dp slot at x=0 in the 88dp quick column.
+        (iconSlot.layoutParams as? LinearLayout.LayoutParams)?.gravity = Gravity.CENTER_HORIZONTAL
+        labelView.gravity = Gravity.CENTER
     }
 
     /**

@@ -218,9 +218,9 @@ class ToolsHubScreen(
                 )
                 return
             }
-            // B3: the three named student jobs first; T1's Recent follows them; the grouped
-            // catalogue comes last. Search never builds any of these blocks.
-            body.addView(studentJobCard())
+            // 1.3.0 order (restored): Recent when history exists, then the grouped catalogue.
+            // The standalone B3 student-jobs card (c2241846) duplicated catalogue rows under
+            // two names and had no heading of its own; search never builds either block.
             val recents = recentTools()
             if (recents.isNotEmpty()) body.addView(recentCard(recents))
             for ((job, tools) in jobs) body.addView(jobCard(job, tools))
@@ -390,26 +390,17 @@ class ToolsHubScreen(
     }
 
     /**
-     * "Recent tools": the same tiles as a job, in one horizontally scrollable row, each one
+     * "Recent tools": the same full-width rows as a job, under their own heading, each one
      * tapping into the one launch path ([ToolHost.launchTool]) so Pro gating is unchanged.
+     * This is the 1.3.0 presentation (ad7f538d had turned it into a horizontal tile grid,
+     * which read as a second, unlabelled strip).
      */
     private fun recentCard(tools: List<SwTool>): View {
         val card = card()
         card.tag = TAG_RECENT
         card.addView(jobHeader(context.getString(R.string.tools_recent_title), false))
         card.addView(headRule())
-        card.addView(object : HorizontalScrollView(context) {
-            override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-                (getChildAt(0) as? ToolGrid)?.viewportWidth = MeasureSpec.getSize(widthMeasureSpec)
-                super.onMeasure(widthMeasureSpec, heightMeasureSpec)
-            }
-        }.apply {
-            isFillViewport = true
-            isHorizontalScrollBarEnabled = true
-            addView(ToolGrid(singleRow = true).apply {
-                for (tool in tools) addView(tile(tool))
-            }, ViewGroup.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-        })
+        for (tool in tools) card.addView(row(tool))
         return card
     }
 

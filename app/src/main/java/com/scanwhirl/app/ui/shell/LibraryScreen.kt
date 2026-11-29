@@ -368,26 +368,43 @@ class LibraryScreen(
             text = context.getString(R.string.home_recent)
             contentDescription = text
             setPadding(
-                SwStyle.dp(context, 18f), SwStyle.dp(context, 8f),
-                SwStyle.dp(context, 18f), SwStyle.dp(context, 2f)
+                SwStyle.dp(context, 12f), SwStyle.dp(context, 8f),
+                SwStyle.dp(context, 12f), SwStyle.dp(context, 2f)
             )
             maxLines = 2
             ellipsize = null
             background = readableBand()
+            // L2: one band, on the same 18dp content gutter as the search field, the control
+            // band and the Quick group; it stays attached to the document list below.
+            layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
+                val m = SwStyle.dp(context, 18f)
+                setMargins(m, SwStyle.dp(context, 8f), m, 0)
+            }
         }
         // A sort persisted from before this screen was created must already have the
         // right heading; renderSortLabel() ran while docHeading was not yet initialised.
         renderSortLabel()
-        quickHeader = quickToolsHeader().apply { background = readableBand() }
+        quickHeader = quickToolsHeader().apply {
+            background = readableBand()
+            layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
+                val m = SwStyle.dp(context, 18f)
+                setMargins(m, SwStyle.dp(context, 8f), m, 0)
+            }
+        }
         addView(quickHeader)
-        // Council §7: ONE horizontally scrolling row on Home. The editor is capped at 6,
-        // but the document list must own the first screen (proved at 360x640dp).
+        // One row on Home. Four saved tools fit as equal-width centred cells inside the same
+        // 18dp content gutter as the rest of the Library; a longer set keeps the horizontal
+        // scroller, whose viewport is also gutter-inset so the last tile can scroll fully
+        // inside the trailing inset (the 1.3.0 look, restored from 25a2a902's left-edge strip).
         quickStrip = LinearLayout(context).apply { orientation = HORIZONTAL }
         quickRow = HorizontalScrollView(context).apply {
             id = R.id.swQuickRow
             isHorizontalScrollBarEnabled = false
             isHorizontalFadingEdgeEnabled = true
             setFadingEdgeLength(SwStyle.dp(context, 18f))
+            layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
+                topMargin = SwStyle.dp(context, 4f)
+            }
             addView(quickStrip, FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.WRAP_CONTENT,
                 FrameLayout.LayoutParams.WRAP_CONTENT
@@ -442,29 +459,45 @@ class LibraryScreen(
                     id = R.id.swEmptyTitle
                     text = context.getString(R.string.home_empty_title)
                     gravity = Gravity.CENTER
-                    // Design #8 (round 5, 320 dp / 200 %): the title and illustration above
-                    // the one action are what pushed it under the Scan disc; the list is
-                    // visibly empty, so the action block is the whole empty state.
-                    isVisible = !large
+                    // S1-2: the title stays at every font scale; only the illustration and
+                    // the long body give way at 200 %.
                 },
                 LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT)
-                    .apply { topMargin = SwStyle.dp(context, 14f) }
+                    .apply { topMargin = SwStyle.dp(context, if (large) 12f else 14f) }
             )
             addView(
                 SwStyle.text(context, 13.5f, SwStyle.color(context, R.color.text_hologram_mid)).apply {
                     id = R.id.swEmptyBody
-                    text = context.getString(R.string.home_empty_body)
+                    // S1-2: the explanation never disappears. At 200 % it keeps one short
+                    // fact instead of three lines that pushed the one CTA onto the fold.
+                    text = context.getString(
+                        if (large) R.string.vault_tab_fact_on_phone else R.string.home_empty_body
+                    )
                     gravity = Gravity.CENTER
                     setLineSpacing(0f, 1.3f)
-                    // At 200 % the body sentence is what pushes the one CTA onto the fold;
-                    // the title already says the fact, so the sentence gives way.
-                    isVisible = !large
+                    maxLines = if (large) 2 else Int.MAX_VALUE
+                    ellipsize = android.text.TextUtils.TruncateAt.END
                 },
                 LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT)
-                    .apply { topMargin = SwStyle.dp(context, 6f) }
+                    .apply { topMargin = SwStyle.dp(context, if (large) 12f else 6f) }
+            )
+            // S3: the passive trust line belongs to the explanation it qualifies, not to a
+            // floating position under the action stack.
+            addView(
+                SwStyle.text(
+                    context,
+                    if (AppLanguage.showingHindi(context)) 14f else 12.5f,
+                    SwStyle.color(context, R.color.text_hologram_mid)
+                ).apply {
+                    id = R.id.swEmptyTrust
+                    text = context.getString(R.string.trust_offline_no_ads)
+                    gravity = Gravity.CENTER
+                },
+                LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT)
+                    .apply { topMargin = SwStyle.dp(context, 8f) }
             )
             // UI-B1 (#1): an empty library still offers both starting routes, not just the disc:
-            // the camera scan and the import chooser. The trust line stays here (IDENTITY.md).
+            // the camera scan and the import chooser.
             addView(
                 SwStyle.text(context, 16f, SwStyle.color(context, R.color.sw_disc_ink), bold = true).apply {
                     id = R.id.swEmptyScan
@@ -498,19 +531,6 @@ class LibraryScreen(
                 },
                 LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT)
                     .apply { topMargin = SwStyle.dp(context, 4f) }
-            )
-            addView(
-                SwStyle.text(
-                    context,
-                    if (AppLanguage.showingHindi(context)) 14f else 12.5f,
-                    SwStyle.color(context, R.color.text_hologram_mid)
-                ).apply {
-                    id = R.id.swEmptyTrust
-                    text = context.getString(R.string.trust_offline_no_ads)
-                    gravity = Gravity.CENTER
-                },
-                LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT)
-                    .apply { topMargin = SwStyle.dp(context, 16f) }
             )
         }
         // v2 UI: 01_home_A — the selection bar OVERLAYS the list (it never
@@ -791,8 +811,10 @@ class LibraryScreen(
         sortAction = control(R.id.swSort, R.string.cb_sort_talkback) { showSortSheet() }
         band.addView(sortAction, controlParams())
 
+        // S3: the live count is functional information, so it uses the secondary ink rather
+        // than the quietest dim token (which sat below the links beside it).
         countLabel = SwStyle.text(
-            context, 13f, SwStyle.color(context, R.color.text_hologram_dim), bold = true
+            context, 13f, SwStyle.color(context, R.color.text_hologram_mid), bold = true
         ).apply {
             id = R.id.swDocCount
             minimumHeight = SwStyle.dp(context, 48f)
@@ -1152,11 +1174,12 @@ class LibraryScreen(
         val bar = LinearLayout(context).apply {
             id = R.id.swSelectionBar
             orientation = VERTICAL
+            // L1: one surface only. The action chips already carry their own outline; a
+            // second stroke around the whole bar read as a box inside a box.
             background = SwStyle.rounded(
                 context,
                 SwStyle.color(context, R.color.glass_surface_raised),
-                radiusDp = 18f,
-                stroke = SwStyle.color(context, R.color.sw_cyan_hair_strong)
+                radiusDp = 18f
             )
             val pad = SwStyle.dp(context, 10f)
             setPadding(pad, pad, pad, pad)
@@ -1223,11 +1246,19 @@ class LibraryScreen(
                 setOnClickListener { onClick() }
                 minimumHeight = SwStyle.dp(context, 48f)
                 minimumWidth = SwStyle.dp(context, 48f)
+                // S2-14: the 38dp face sits inside a 48dp target; reserve an end inset so a
+                // 200 % label stays inside the hairline instead of crossing it.
+                val end = SwStyle.dp(context, 6f)
+                setPadding(paddingLeft, paddingTop, paddingRight + end, paddingBottom)
+                labelView.maxLines = if (largeFont()) 2 else 1
+                labelView.isSingleLine = !largeFont()
             }
             actions.addView(
                 chip,
-                LayoutParams(LayoutParams.WRAP_CONTENT, SwStyle.dp(context, 48f))
-                    .apply { marginEnd = SwStyle.dp(context, 8f) }
+                LayoutParams(
+                    LayoutParams.WRAP_CONTENT,
+                    if (largeFont()) LayoutParams.WRAP_CONTENT else SwStyle.dp(context, 48f)
+                ).apply { marginEnd = SwStyle.dp(context, 8f) }
             )
         }
         action(R.id.swSelMove, R.drawable.ic_sym_folder_open, R.string.sel_move) { showMoveSheet() }
@@ -1768,11 +1799,13 @@ class LibraryScreen(
             orientation = VERTICAL
             // UI-B1: large text keeps every row unclipped; the header tightens so a real
             // document row still clears the dock on the first screen.
+            // 1.3.0 header geometry (restored): the 32dp mark sits in an 8/4dp band, which
+            // gives it the same visual weight as the released screen.
             setPadding(
                 padH,
-                SwStyle.dp(context, if (large) 6f else 4f),
+                SwStyle.dp(context, if (large) 6f else 8f),
                 padH,
-                SwStyle.dp(context, if (large) 2f else 2f)
+                SwStyle.dp(context, if (large) 2f else 4f)
             )
         }
         if (resources.configuration.fontScale >= 1.6f) {
@@ -1832,12 +1865,15 @@ class LibraryScreen(
             minWidth = SwStyle.dp(context, 48f)
             val padH = SwStyle.dp(context, 12f)
             setPadding(padH, 0, padH, 0)
-            background = SwStyle.rounded(
+            // S3: the 48dp hit target stays; the visible outline is drawn 4dp inside it so the
+            // chip no longer competes with the brand mark as a second large circle.
+            val visual = SwStyle.rounded(
                 context,
                 SwStyle.color(context, R.color.glass_surface),
                 radiusDp = 24f,
                 stroke = SwStyle.color(context, R.color.sw_cyan_hair)
             )
+            background = android.graphics.drawable.InsetDrawable(visual, SwStyle.dp(context, 4f))
             isClickable = true
             isFocusable = true
             // FX1: git log -S shows the handler was added in 017f771c and never removed by a
@@ -1985,7 +2021,7 @@ class LibraryScreen(
     private fun quickToolsHeader(): View {
         // Large text needs a little more room for the wrapped "Quick tools" word;
         // tighten the outer and action paddings instead of clipping the title.
-        val pad = SwStyle.dp(context, if (largeFont()) 12f else 18f)
+        val pad = SwStyle.dp(context, 12f)
         val actionPad = SwStyle.dp(context, if (largeFont()) 4f else 8f)
         val row = LinearLayout(context).apply {
             orientation = if (largeFont()) VERTICAL else HORIZONTAL
@@ -2003,7 +2039,10 @@ class LibraryScreen(
             if (largeFont()) LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT)
             else LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f)
         )
-        quickAll = SwStyle.text(context, 13f, SwStyle.color(context, R.color.cyan_primary), bold = true).apply {
+        quickAll = SwStyle.text(
+            context, if (largeFont()) 12f else 13f,
+            SwStyle.color(context, R.color.cyan_primary), bold = true
+        ).apply {
             id = R.id.swQuickAll
             text = context.getString(R.string.home_all_tools)
             gravity = Gravity.CENTER
@@ -2018,10 +2057,12 @@ class LibraryScreen(
             orientation = HORIZONTAL
             row.addView(this, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
         } else row
-        actionRow.addView(quickAll, if (largeFont()) LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f)
-            else LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT))
+        // At 200 % give the longer word the remaining width; two equal halves forced
+        // "Customize" to break inside the word.
+        actionRow.addView(quickAll, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT))
         quickCustomize = SwStyle.text(
-            context, 13f, SwStyle.color(context, R.color.cyan_primary), bold = true
+            context, if (largeFont()) 12f else 13f,
+            SwStyle.color(context, R.color.cyan_primary), bold = true
         ).apply {
             id = R.id.swQuickEdit
             text = context.getString(R.string.cb_customize)
@@ -2107,11 +2148,25 @@ class LibraryScreen(
     internal fun buildQuickRows() {
         quickStrip.removeAllViews()
         val tools = quickIds.mapNotNull { ToolRegistry.byId(it) }
+        // F5 (restored 1.3.0 geometry): the four everyday tools fill the row as equal-width
+        // cells, and each cell centres its 48dp plate and label inside itself. The old RC
+        // strip pinned every tile to x=0, so the row looked slid off the screen. A longer set
+        // stays a scroller; its trailing 18dp inset lets the last tile scroll fully inside
+        // the content gutter.
+        val equalCells = tools.size == 4 && !largeFont()
         val width = quickTileWidth()
+        quickRow.isFillViewport = equalCells
+        quickStrip.setPadding(0, 0, if (equalCells) 0 else SwStyle.dp(context, 18f), 0)
+        quickStrip.layoutParams = FrameLayout.LayoutParams(
+            if (equalCells) FrameLayout.LayoutParams.MATCH_PARENT
+            else FrameLayout.LayoutParams.WRAP_CONTENT,
+            FrameLayout.LayoutParams.WRAP_CONTENT
+        )
         for (tool in tools) {
             quickStrip.addView(
                 quickTile(tool),
-                LayoutParams(width, LayoutParams.WRAP_CONTENT)
+                if (equalCells) LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f)
+                else LayoutParams(width, LayoutParams.WRAP_CONTENT)
             )
         }
         quickRow.isVisible = tools.isNotEmpty()
@@ -2906,7 +2961,9 @@ class LibraryScreen(
         // V025/S3: keep each fact's number and unit together (NBSP inside pages/size) but never
         // glue two facts together — that made "142 KB · Today" one unbreakable token, which the
         // line breaker then split inside "Today" at 200 % on a 320 dp phone.
-        return "$pages · ${size(doc)} · ${whenDay(doc)}$tags"
+        // S3: the separator travels with the fact after it, so a wrap never leaves a
+        // trailing "·" and "Today" moves as one unit.
+        return "$pages ·\u00A0${size(doc)} ·\u00A0${whenDay(doc)}$tags"
     }
 
     /**

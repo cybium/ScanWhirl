@@ -706,7 +706,9 @@ class ShellActivity : com.scanwhirl.app.ui.BaseActivity(), ToolHost, HomeHost {
             isClickable = false
             isFocusable = false
         }
-        val iconSize = if (resources.configuration.fontScale >= 1.6f) SwStyle.SPACE_4_DP else 32f
+        // The glyph keeps its 32dp body at every font. It used to shrink to 24dp at 200 %,
+        // which made the enlarged Scan caption look detached from a tiny icon.
+        val iconSize = 32f
         column.addView(
             ImageView(ctx).apply {
                 setImageResource(R.drawable.ic_scan_capture)
@@ -784,15 +786,21 @@ class ShellActivity : com.scanwhirl.app.ui.BaseActivity(), ToolHost, HomeHost {
     private fun scroll(child: View): ScrollView = scrolls.getOrPut(child) {
         ScrollView(this).apply {
             isFillViewport = true
+            // R-08: the system scroll thumb was the only full-height mark on the mint page;
+            // 1.3.0's screens carry no scroll track. Scrolling itself is unchanged.
+            isVerticalScrollBarEnabled = false
             // The dock is a sibling under the page, so a hard clip at the fold looks
             // like the last row was sliced. Padding equal to the dock (measured, not
             // a magic number) lets that row scroll fully above the disc.
             clipToPadding = false
-            setPadding(0, 0, 0, dockClearancePx())
+            // S3 Me at 2.0: 12dp more than the measured dock keeps the Trash card subtitle
+            // off the lifted Scan disc on first paint as well as at the scroll end.
+            val largeExtra = if (resources.configuration.fontScale >= 1.6f) SwStyle.dp(this@ShellActivity, 12f) else 0
+            setPadding(0, 0, 0, dockClearancePx() + largeExtra)
             addOnLayoutChangeListener { v, _, _, _, _, _, _, _, _ ->
                 // G6: the dock grows with wrapped labels, so re-measure on every layout pass.
                 // Applied directly (not posted) so a growing dock cannot leave stale clearance.
-                val pad = dockClearancePx()
+                val pad = dockClearancePx() + largeExtra
                 if (v.paddingBottom != pad) {
                     v.setPadding(v.paddingLeft, v.paddingTop, v.paddingRight, pad)
                 }
@@ -898,22 +906,33 @@ class ShellActivity : com.scanwhirl.app.ui.BaseActivity(), ToolHost, HomeHost {
         )
         // 24dp (sw_space_6) fade into the page ink, so a card at the fold dissolves
         // instead of being sliced on the dock. Not clickable: touches pass through.
+        // R-07 / M1: paint it only while the page can really scroll further; at the scroll
+        // end the last row must be crisp, not greyed out by a leftover overlay.
+        val fade = View(this).apply {
+            tag = DOCK_FADE
+            isClickable = false
+            isFocusable = false
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+            background = GradientDrawable(
+                GradientDrawable.Orientation.TOP_BOTTOM,
+                intArrayOf(Color.TRANSPARENT, SwStyle.color(this@ShellActivity, R.color.rv_bg))
+            )
+        }
         contentHost.addView(
-            View(this).apply {
-                tag = DOCK_FADE
-                isClickable = false
-                isFocusable = false
-                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
-                background = GradientDrawable(
-                    GradientDrawable.Orientation.TOP_BOTTOM,
-                    intArrayOf(Color.TRANSPARENT, SwStyle.color(this@ShellActivity, R.color.rv_bg))
-                )
-            },
+            fade,
             FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 resources.getDimensionPixelSize(R.dimen.sw_space_6)
             ).apply { gravity = Gravity.BOTTOM }
         )
+        if (view is ScrollView) {
+            // Keep the fade laid out (a GONE fade has no rect and pushes the clearance checks
+            // off the end of the page); vanish it only visually at the scroll end.
+            val updateFade = { fade.alpha = if (view.canScrollVertically(1)) 1f else 0f }
+            view.viewTreeObserver.addOnScrollChangedListener { updateFade() }
+            view.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> updateFade() }
+            view.post { updateFade() }
+        }
         lastShown = view
     }
 

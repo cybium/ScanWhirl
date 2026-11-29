@@ -12,7 +12,7 @@ import androidx.test.core.app.ApplicationProvider
 import com.scanwhirl.app.R
 import com.scanwhirl.app.ui.kit.ToolJob
 import com.scanwhirl.app.ui.kit.ToolRegistry
-import com.scanwhirl.app.ui.kit.ToolTile
+import com.scanwhirl.app.ui.kit.ToolRow
 import com.scanwhirl.app.ui.kit.ToolStatus
 import com.scanwhirl.app.util.Prefs
 import com.scanwhirl.app.util.ProGate
@@ -20,6 +20,7 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -108,11 +109,10 @@ abstract class T1RecentToolsBase {
     protected fun headingOf(card: View): TextView =
         ((card as ViewGroup).getChildAt(0) as ViewGroup).getChildAt(0) as TextView
 
-    /** The Recent card's rows, in screen order. */
-    // T2 owner 2026-11-21: icon grid
-    protected fun recentRows(body: ViewGroup): List<ToolTile> {
+    /** The Recent card's full-width rows, in screen order (the 1.3.0 presentation). */
+    protected fun recentRows(body: ViewGroup): List<ToolRow> {
         val card = recentCard(body) ?: return emptyList()
-        return ToolsHubScreen.tiles(card)
+        return ToolsHubScreen.rows(card)
     }
 
     protected fun allText(root: View): List<String> {
@@ -145,17 +145,17 @@ abstract class T1RecentToolsBase {
                 "no Recent heading placeholder: ${allText(body)}",
                 allText(body).contains(expectedHeading)
             )
-            // B3: the three named student jobs lead even on a fresh install; the grouped
-            // catalogue starts with "Compress & resize" immediately after them.
+            // 1.3.0 order (restored): without history the grouped catalogue leads; the
+            // standalone B3 student-jobs card is not rendered.
             assertEquals(
-                "the student jobs are the first card when there are no recents",
-                ToolsHubScreen.TAG_STUDENT_JOBS,
+                "the first grouped job leads when there are no recents",
+                ToolJob.SMALLER,
                 (body.getChildAt(0) as? ViewGroup)?.tag
             )
-            assertEquals(
-                "the first grouped job follows the student jobs",
-                ToolJob.SMALLER,
-                (body.getChildAt(1) as? ViewGroup)?.tag
+            assertNotEquals(
+                "no unheaded student-jobs card",
+                ToolsHubScreen.TAG_STUDENT_JOBS,
+                (body.getChildAt(0) as? ViewGroup)?.tag
             )
         }
     }
@@ -174,20 +174,15 @@ abstract class T1RecentToolsBase {
             val card = recentCard(body)
             assertNotNull("a returning person sees the Recent row", card)
             assertEquals(
-                "the Recent row follows the three student jobs",
+                "Recent is the first card when history exists",
                 card,
-                body.getChildAt(1)
-            )
-            assertEquals(
-                "the student jobs stay first",
-                ToolsHubScreen.TAG_STUDENT_JOBS,
-                (body.getChildAt(0) as? ViewGroup)?.tag
+                body.getChildAt(0)
             )
             assertEquals(expectedHeading, headingOf(card!!).text.toString())
             assertEquals(
                 "one tap each, newest first",
                 listOf("merge", "compress"),
-                ToolsHubScreen.tiles(card).map { it.tool?.id }
+                ToolsHubScreen.rows(card).map { it.tool?.id }
             )
         }
     }
@@ -376,12 +371,7 @@ class T1RecentToolsNarrowTest : T1RecentToolsBase() {
         toolsTab { _, body ->
             val card = recentCard(body)
             assertNotNull("the Recent card renders at 200 % on 320dp", card)
-            assertEquals("it stays below the student jobs", card, body.getChildAt(1))
-            assertEquals(
-                "the student jobs still lead at 200% / 320dp",
-                ToolsHubScreen.TAG_STUDENT_JOBS,
-                (body.getChildAt(0) as? ViewGroup)?.tag
-            )
+            assertEquals("Recent leads with history at 200% / 320dp", card, body.getChildAt(0))
 
             val heading = headingOf(card!!)
             val headingLayout = heading.layout
@@ -404,11 +394,20 @@ class T1RecentToolsNarrowTest : T1RecentToolsBase() {
                     heading.height + 1
             )
 
-            val rows = ToolsHubScreen.tiles(card)
+            val rows = ToolsHubScreen.rows(card)
             assertEquals("all six recent tools stay visible", launched.reversed(), rows.map { it.tool?.id })
+            for (index in 1 until rows.size) {
+                assertTrue(
+                    "Recent entries are full-width rows in reading order",
+                    rows[index].top > rows[index - 1].top
+                )
+            }
             for (row in rows) {
-                assertEquals("Recent tiles stay in ONE row", 0, row.top)
-                assertTrue("Recent tiles keep 48dp width", row.width >= dp(48f))
+                assertEquals(
+                    "each Recent row fills the card",
+                    card.width - card.paddingLeft - card.paddingRight,
+                    row.width
+                )
                 assertTrue(
                     "${row.tool?.id} keeps a 48dp target (${row.height / density}dp)",
                     row.height >= dp(48f)

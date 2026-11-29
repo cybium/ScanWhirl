@@ -17,12 +17,14 @@ import com.scanwhirl.app.ui.kit.ToolJob
 import com.scanwhirl.app.ui.kit.ToolRegistry
 import com.scanwhirl.app.ui.kit.ToolRow
 import com.scanwhirl.app.ui.kit.ToolStatus
+import com.scanwhirl.app.util.Prefs
 import com.scanwhirl.app.util.ProGate
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -57,6 +59,7 @@ abstract class ToolsJobsBase {
         val repo = ScanRepository(app)
         ProGate.setPro(app, false)
         ProGate.setTestOverride(app, false) // Free build: every Pro tool draws its chip
+        Prefs.clearRecentTools(app)
         DocFixtures.saved(repo, app, pages = 1, name = "Jobs doc")
         RuntimeEnvironment.setFontScale(1.0f)
     }
@@ -183,14 +186,16 @@ abstract class ToolsJobsBase {
     @Test
     fun `the tools tab shows the seven jobs in order and no Soon word`() {
         toolsTab { _, body ->
-            // B3: the named student jobs are a separate block above the grouped catalogue.
-            val studentCard = ToolsHubScreen.cardTagged(body, ToolsHubScreen.TAG_STUDENT_JOBS)
-            assertNotNull("the student jobs lead the tab", studentCard)
-            assertEquals("nothing sits above the student jobs", body.getChildAt(0), studentCard)
+            // 1.3.0 order (restored): the grouped catalogue leads; the standalone B3
+            // student-jobs card is not rendered.
+            assertNull(
+                "no unheaded student-jobs card",
+                ToolsHubScreen.cardTagged(body, ToolsHubScreen.TAG_STUDENT_JOBS)
+            )
             assertEquals(
-                "three named student jobs",
-                ToolRegistry.studentJobs(),
-                ToolsHubScreen.studentJobRows(body).map { it.tag }
+                "the first group leads",
+                ToolJob.SMALLER,
+                (body.getChildAt(0) as? ViewGroup)?.tag
             )
             val headers = jobHeaders(body)
             assertEquals(
@@ -216,11 +221,9 @@ abstract class ToolsJobsBase {
     }
 
     @Test
-    fun `Compress stays inside the first job and is reachable by scrolling past the student jobs`() {
-        // B3 deliberately puts three named jobs above the catalogue (UX_EVIDENCE Tools 1):
-        // "on screen without scrolling" was the old T1-first layout and is no longer the
-        // acceptance rule. What must survive is that Compress is still in the first job,
-        // fully named and reachable with one normal scroll.
+    fun `Compress stays inside the first job and is reachable on screen`() {
+        // 1.3.0 order (restored): the grouped catalogue leads, so Compress is near the top.
+        // What must survive is that it is still in the first job, fully named and reachable.
         toolsTab { activity, body ->
             val card = ToolsHubScreen.cardTagged(body, ToolJob.SMALLER) as ViewGroup
             val header = (card.getChildAt(0) as ViewGroup).getChildAt(0) as TextView
@@ -388,8 +391,8 @@ abstract class ToolsJobsBase {
             idle()
             layoutRoot(activity)
             assertTrue("the field is empty", search.text.isNullOrEmpty())
-            assertNotNull(
-                "the B3 student jobs come back on clear",
+            assertNull(
+                "no student-jobs card returns on clear",
                 ToolsHubScreen.cardTagged(body, ToolsHubScreen.TAG_STUDENT_JOBS)
             )
             assertEquals(
