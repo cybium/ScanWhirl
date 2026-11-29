@@ -62,7 +62,7 @@ class MoreSheetLayoutTest {
 
     private fun assertMore(fontScale: Float) {
         val (root, viewport) = openMore(fontScale)
-        val content = viewport.getChildAt(0)
+        val content = viewport.getChildAt(0) as ViewGroup
         val rows = (0 until content.childCount).map { content.getChildAt(it) }
             .filter { it is android.widget.LinearLayout }
         val density = app.resources.displayMetrics.density
