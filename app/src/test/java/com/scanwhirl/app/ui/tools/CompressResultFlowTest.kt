@@ -115,8 +115,8 @@ class CompressResultFlowTest {
                     "RS: the one hero line is before → after",
                     app.getString(
                         R.string.rs_size_hero,
-                        StatusLine.formatBytes(source.pdf.size.toLong()),
-                        StatusLine.formatBytes(copy.pdfFile.length())
+                        StatusLine.formatBytes(source.pdf.size.toLong()).replace(" ", "\u00A0"),
+                        StatusLine.formatBytes(copy.pdfFile.length()).replace(" ", "\u00A0")
                     ),
                     summary
                 )
@@ -208,7 +208,7 @@ class CompressResultFlowTest {
                 val bytes = requireNotNull(repo.getDocument(ids.single())).pdfFile.length()
                 assertTrue(
                     "RS: the one hero line contains the measured size: $summary",
-                    summary.contains(StatusLine.formatBytes(bytes))
+                    summary.replace('\u00A0', ' ').contains(StatusLine.formatBytes(bytes))
                 )
                 assertNotNull(
                     "the same result still offers Also save in Documents",

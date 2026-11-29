@@ -249,11 +249,11 @@ abstract class ResultRedesignRsBase {
             val activity = controller.get()
             assertEquals(
                 "the hero still shows the two rounded sizes",
-                app.getString(R.string.rs_size_hero, "1.6 MB", "1.6 MB"),
+                app.getString(R.string.rs_size_hero, "1.6\u00A0MB", "1.6\u00A0MB"),
                 activity.findViewById<TextView>(R.id.toolResultSummary).text.toString()
             )
             val chip = activity.findViewById<TextView>(R.id.rsChip).text.toString()
-            assertTrue("the chip tells the truth: $chip", chip.contains("10 KB"))
+            assertTrue("the chip tells the truth: $chip", chip.contains("10\u00A0KB"))
         } finally {
             controller?.destroy()
         }
