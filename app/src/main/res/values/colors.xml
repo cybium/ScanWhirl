@@ -100,6 +100,8 @@
     <color name="sw_scan">@color/tok_accent</color>
     <color name="sw_on_scan">@color/tok_on_accent</color>
     <color name="sw_paper">#E9E8E3</color>
+    <!-- N4: in-app only; keeps the restored paper keyline visible on the light mint. -->
+    <color name="brand_paper_keyline">#5D6A6C</color>
     <color name="sw_paper_line">#C9CBC6</color>
     <color name="sw_paper_back">#7E878C</color>
     <color name="sw_paper_fold">#C3C7C4</color>

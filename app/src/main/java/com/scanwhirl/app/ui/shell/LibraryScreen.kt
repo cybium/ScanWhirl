@@ -781,6 +781,8 @@ class LibraryScreen(
             gravity = Gravity.CENTER_VERTICAL
             background = readableBand()
             minimumHeight = SwStyle.dp(context, 48f)
+            // N2: equal internal start/end gutters, stacked and inline.
+            setPadding(SwStyle.dp(context, 12f), 0, SwStyle.dp(context, 12f), 0)
             layoutParams = LayoutParams(
                 LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT
             ).apply {
@@ -1190,7 +1192,8 @@ class LibraryScreen(
                 SwStyle.color(context, R.color.glass_surface_raised),
                 radiusDp = 18f
             )
-            val pad = SwStyle.dp(context, 10f)
+            val narrowRow = resources.configuration.screenWidthDp <= 320
+            val pad = SwStyle.dp(context, if (narrowRow) 8f else 10f)
             setPadding(pad, pad, pad, pad)
             isVisible = false
             layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
@@ -1267,11 +1270,16 @@ class LibraryScreen(
                 LayoutParams(
                     LayoutParams.WRAP_CONTENT,
                     if (largeFont()) LayoutParams.WRAP_CONTENT else SwStyle.dp(context, 48f)
-                ).apply { marginEnd = SwStyle.dp(context, 8f) }
+                ).apply {
+                    marginEnd = SwStyle.dp(
+                        context, if (resources.configuration.screenWidthDp <= 320) 6f else 8f
+                    )
+                }
             )
         }
         action(R.id.swSelMove, R.drawable.ic_sym_folder_open, R.string.sel_move) { showMoveSheet() }
-        val tagsVisible = !largeFont()
+        // N1: at 320dp the row must keep More wholly on screen; Tags lives in the More sheet.
+        val tagsVisible = !largeFont() && resources.configuration.screenWidthDp > 320
         if (tagsVisible) {
             action(R.id.swSelTags, R.drawable.ic_sym_badge, R.string.sel_tags) {
                 requirePro { showTagsSheet() }
@@ -1304,12 +1312,19 @@ class LibraryScreen(
             contentDescription = context.getString(R.string.cb_more_actions)
             minimumHeight = SwStyle.dp(context, 48f)
             minimumWidth = SwStyle.dp(context, 48f)
+            // N1: same balanced end inset as the other chips.
+            val end = SwStyle.dp(context, 6f)
+            setPadding(paddingLeft, paddingTop, paddingRight + end, paddingBottom)
             setOnClickListener { showSelectionMoreSheet(renameSelected, deleteSelected, shareSelected) }
         }
         actions.addView(
             more,
             LayoutParams(LayoutParams.WRAP_CONTENT, SwStyle.dp(context, 48f))
-                .apply { marginEnd = SwStyle.dp(context, 8f) }
+                .apply {
+                    marginEnd = SwStyle.dp(
+                        context, if (resources.configuration.screenWidthDp <= 320) 6f else 8f
+                    )
+                }
         )
         // The hidden named chips stay in the tree for existing handlers and tests.
         fun hiddenChip(id: Int, icon: Int, label: Int, onClick: () -> Unit) {
@@ -2973,9 +2988,9 @@ class LibraryScreen(
         // V025/S3: keep each fact's number and unit together (NBSP inside pages/size) but never
         // glue two facts together — that made "142 KB · Today" one unbreakable token, which the
         // line breaker then split inside "Today" at 200 % on a 320 dp phone.
-        // S3: the separator travels with the fact after it, so a wrap never leaves a
-        // trailing "·" and "Today" moves as one unit.
-        return "$pages ·\u00A0${size(doc)} ·\u00A0${whenDay(doc)}$tags"
+        // N2: keep "pages · size" as one unit and drop the second separator so a date
+        // wrap can never leave a leading or trailing "·".
+        return "$pages\u00A0·\u00A0${size(doc)}  ${whenDay(doc)}$tags"
     }
 
     /**
