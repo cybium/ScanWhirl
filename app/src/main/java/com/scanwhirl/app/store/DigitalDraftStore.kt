@@ -344,10 +344,10 @@ internal class DigitalDraftStore(filesDir: File) {
         boxText(page.mediaBox),
         boxText(page.cropBox),
         page.image ?: "-"
-    ).joinToString(",")
+    ).joinToString("\t")
 
     private fun decodePage(text: String): Page {
-        val a = text.split(',')
+        val a = text.split('\t')
         if (a.size != 7) throw DigitalDraftDamaged("Draft page")
         val source = a[0].takeUnless { it == "-" }?.toIntOrNull()
         val image = a[6].takeUnless { it == "-" }
