@@ -397,6 +397,7 @@ class J2RenderTest {
         val label = "${leg.name}/$state"
         assertPrimaryVisibleAndUncovered(label, root, primary)
         assertAdjustFullyVisible(label, root)
+        assertResultFactsVisible(label, root)
         assertNoTextClipped(label, root)
         assertTargets48(label, activity, root)
         assertOneFilledPrimary(label, activity, root)
@@ -426,6 +427,25 @@ class J2RenderTest {
         assertTrue("$label: no bar covers the primary", !isCovered(root, primary))
     }
 
+    /** S1: the outcome, before/after, target fact and chip stay above the dock. */
+    private fun assertResultFactsVisible(label: String, root: View) {
+        val views = listOf(
+            root.findViewWithTag<View>("result-facts"),
+            root.findViewById<View>(R.id.toolResultSummary),
+            root.findViewById<View>(R.id.rsChip)
+        )
+        views.forEach { v ->
+            if (v == null || !v.isShown || v.visibility != View.VISIBLE) return@forEach
+            val visible = Rect()
+            assertTrue("$label: ${nameOf(v)} has a visible rect", v.getGlobalVisibleRect(visible))
+            assertEquals("$label: ${nameOf(v)} is clipped vertically by the fold",
+                v.height, visible.height())
+            assertEquals("$label: ${nameOf(v)} is clipped horizontally",
+                v.width, visible.width())
+            assertTrue("$label: ${nameOf(v)} is covered by the dock", !isCovered(root, v))
+        }
+    }
+
     /** The device S2: Adjust was a 12 dp sliver at the bottom of the scroll. */
     private fun assertAdjustFullyVisible(label: String, root: View) {
         val adjust = root.findViewWithTag<View>("result-adjust") ?: return
@@ -434,6 +454,10 @@ class J2RenderTest {
         assertTrue("$label: Adjust has a visible rect", adjust.getGlobalVisibleRect(visible))
         assertEquals("$label: Adjust is clipped by the dock", adjust.height, visible.height())
         assertEquals("$label: Adjust is clipped horizontally", adjust.width, visible.width())
+        assertTrue(
+            "$label: Adjust is shorter than its 56 dp row",
+            adjust.height >= 48 * adjust.resources.displayMetrics.density
+        )
         assertTrue("$label: a bar covers Adjust", !isCovered(root, adjust))
     }
 
@@ -612,7 +636,38 @@ class J2RenderTest {
                 assertPrimaryVisibleAndUncovered("negative", coveredRoot, covered)
             }
 
-            // 4. two filled primaries
+            // 4. a squashed / covered Adjust
+            val squashed = TextView(activity).apply {
+                tag = "result-adjust"
+                text = "Adjust"
+                isClickable = true
+                minimumHeight = dp(12)
+            }
+            val adjustRoot = FrameLayout(activity).apply {
+                addView(squashed, FrameLayout.LayoutParams(dp(280), dp(12)))
+            }
+            attach(adjustRoot)
+            expectFailure("squashed Adjust") { assertAdjustFullyVisible("negative", adjustRoot) }
+
+            val covering = View(activity).apply {
+                setBackgroundColor(Color.BLACK)
+                isClickable = true
+            }
+            val coveredAdjustRoot = FrameLayout(activity).apply {
+                addView(TextView(activity).apply {
+                    tag = "result-adjust"
+                    text = "Adjust"
+                    isClickable = true
+                    minimumHeight = dp(56)
+                }, FrameLayout.LayoutParams(dp(280), dp(56)))
+                addView(covering, FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
+                ))
+            }
+            attach(coveredAdjustRoot)
+            expectFailure("covered Adjust") { assertAdjustFullyVisible("negative", coveredAdjustRoot) }
+
+            // 5. two filled primaries
             val one = primary("One")
             val two = primary("Two")
             val twoRoot = FrameLayout(activity).apply {

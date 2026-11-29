@@ -259,7 +259,7 @@ class ToolSetupPickerUiTest {
                     // J2: the long shared hint clipped at font 2.0; the field shows the short
                     // example instead (the "Custom" label and KB/MB row carry the rest).
                     "the custom size field keeps a short example hint",
-                    app.getString(R.string.ux130_l3_compress_custom_hint),
+                    app.getString(R.string.ux130_l3_compress_custom_hint_kb),
                     activity.findViewById<EditText>(R.id.toolSetupTarget).hint.toString()
                 )
             }
@@ -490,13 +490,13 @@ class ToolSetupPickerUiTest {
 
     @Test(timeout = 60_000)
     fun `the custom size hint fits its field at 360 dp in English`() {
-        assertHintFits(R.string.ux130_l3_compress_custom_hint)
+        assertHintFits(R.string.ux130_l3_compress_custom_hint_kb)
     }
 
     @Test(timeout = 60_000)
     @Config(qualifiers = "hi-w360dp-h640dp-xhdpi")
     fun `the custom size hint fits its field at 360 dp in Hindi`() {
-        assertHintFits(R.string.ux130_l3_compress_custom_hint)
+        assertHintFits(R.string.ux130_l3_compress_custom_hint_kb)
     }
 
     private fun assertHintFits(hintRes: Int) {

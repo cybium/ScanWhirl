@@ -116,6 +116,8 @@ class ToolResultActivity : BaseActivity() {
     private var grownOutputFiles: List<File> = emptyList()
     private lateinit var chipView: TextView
     private lateinit var savedLine: TextView
+    private lateinit var compressPercent: TextView
+    private lateinit var compressFacts: TextView
     private lateinit var bottomBar: LinearLayout
     /** J2: a missed target keeps the usable copy until the person decides what to do. */
     private var missDecisionRow: LinearLayout? = null
@@ -478,7 +480,7 @@ class ToolResultActivity : BaseActivity() {
                 id = R.id.rsTitle
                 text = when {
                     alreadyCompact -> getString(R.string.rs_not_smaller_title)
-                    outcomeClass == OutcomeClass.TARGET_MISSED ->
+                    outcomeClass == OutcomeClass.TARGET_MISSED && !missKept ->
                         getString(R.string.cp1_compress_header_missed)
                     else -> toolName
                 }
@@ -516,12 +518,12 @@ class ToolResultActivity : BaseActivity() {
             tag = "result-headline"
             text = getString(when {
                 alreadyCompact -> R.string.rs_already_compact_title
-                outcomeClass == OutcomeClass.TARGET_MISSED -> R.string.cp1_compress_header_missed
+                outcomeClass == OutcomeClass.TARGET_MISSED && !missKept -> R.string.cp1_compress_header_missed
                 resultSpec.kind == ResultSpec.Kind.IMAGE -> R.string.rs_photo_ready
                 docIds.isNotEmpty() -> R.string.rs_copy_ready
                 else -> R.string.rs_file_ready
             })
-            isVisible = !alreadyCompact && outcomeClass != OutcomeClass.TARGET_MISSED
+            isVisible = !alreadyCompact && (outcomeClass != OutcomeClass.TARGET_MISSED || missKept)
             androidx.core.view.ViewCompat.setAccessibilityHeading(this, true)
             setPadding(0, SwStyle.dp(context, SwStyle.SPACE_4_DP), 0, 0)
         })
@@ -551,6 +553,23 @@ class ToolResultActivity : BaseActivity() {
         }
         heroBlock.addView(chipView, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { topMargin = SwStyle.dp(this@ToolResultActivity, 6f) })
+        compressPercent = SwStyle.text(this, 14f, mid, bold = true).apply {
+            tag = "result-percent"
+            isVisible = false
+            maxLines = Int.MAX_VALUE
+        }
+        heroBlock.addView(compressPercent, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { topMargin = SwStyle.dp(this@ToolResultActivity, 4f) })
+        compressFacts = SwStyle.text(this, 14f, mid).apply {
+            tag = "result-facts"
+            isVisible = false
+            maxLines = Int.MAX_VALUE
+            setLineSpacing(0f, 1.25f)
+        }
+        heroBlock.addView(compressFacts, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
         ).apply { topMargin = SwStyle.dp(this@ToolResultActivity, 6f) })
 
         savedLine = SwStyle.text(this, SwType.BODY_SP, hi, bold = true).apply {
@@ -611,12 +630,12 @@ class ToolResultActivity : BaseActivity() {
         visualHost.addView(compareView, FrameLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
         ))
-        column.addView(visualHost, LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-        ).apply { topMargin = SwStyle.dp(this@ToolResultActivity, 12f) })
         column.addView(heroBlock, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
         ).apply { topMargin = SwStyle.dp(this@ToolResultActivity, SwStyle.SPACE_3_DP) })
+        column.addView(visualHost, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { topMargin = SwStyle.dp(this@ToolResultActivity, 12f) })
         column.addView(savedLine, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
         ).apply {
@@ -830,6 +849,7 @@ class ToolResultActivity : BaseActivity() {
             val row = LinearLayout(this).apply {
                 orientation = if (stacksActionsAtLargeFont()) LinearLayout.VERTICAL
                 else LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
                 tag = "result-miss-decisions"
             }
             if (stacksActionsAtLargeFont()) {
@@ -1063,6 +1083,27 @@ class ToolResultActivity : BaseActivity() {
                 } else {
                     chipView.visibility = View.GONE
                 }
+            }
+            if (isCompressResult) {
+                val pct = if (before != null && before > 0L && measured < before) {
+                    ((before - measured) * 100L / before).toInt()
+                } else null
+                compressPercent.isVisible = pct != null
+                compressPercent.text = pct?.let { getString(R.string.ux130_l3_result_percent, it) }.orEmpty()
+                val facts = buildList {
+                    if (targetBytes != null) {
+                        add(getString(
+                            R.string.ux130_l3_result_fact_target,
+                            StatusLine.formatBytes(targetBytes!!), StatusLine.formatBytes(measured)
+                        ))
+                    } else {
+                        add(getString(R.string.ux130_l3_result_fact_quality))
+                    }
+                    if (pages > 0) add(getString(R.string.ux130_l3_result_fact_pages, pages, pages))
+                    if (sourceKept) add(getString(R.string.ux130_l3_result_fact_original))
+                }
+                compressFacts.text = facts.joinToString("\n")
+                compressFacts.isVisible = facts.isNotEmpty()
             }
         } else {
             // UX_RULES_SCANNER: the hero is numbers only. A producer note (Form photo's six-line

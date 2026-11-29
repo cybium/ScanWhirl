@@ -116,10 +116,28 @@ class V2t_T2_QuickTargetsTest {
                     idle()
                     assertEquals("the field holds 200 in its KB unit", "200", field.text.toString())
                     assertTrue("chip is selected for TalkBack", chip.isSelected)
+                    assertEquals(
+                        "200 KB is exactly 200,000 decimal bytes",
+                        200_000L, activity.compressTargetForTest()
+                    )
+                    // Switching the unit converts the number, never reinterprets 200 as MB.
+                    activity.window.decorView
+                        .findViewWithTag<View>(ToolSetupActivity.COMPRESS_UNIT_MB_TAG)!!.performClick()
+                    idle()
+                    assertEquals(
+                        "200 KB is still 200,000 bytes after switching to MB",
+                        200_000L, activity.compressTargetForTest()
+                    )
+                    assertEquals("the field converts to 0.2 MB", "0.2", field.text.toString())
+                    activity.window.decorView
+                        .findViewWithTag<View>(ToolSetupActivity.COMPRESS_UNIT_KB_TAG)!!.performClick()
+                    idle()
                     // Typing a custom target must not be overwritten and clears the chip.
                     field.setText("37")
                     idle()
                     assertEquals("37", field.text.toString())
+                    assertEquals("37 in the KB unit is 37,000 bytes",
+                        37_000L, activity.compressTargetForTest())
                     assertFalse("custom target clears the quick chip", chip.isSelected)
                 }
             }

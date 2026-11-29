@@ -14,6 +14,7 @@ import com.scanwhirl.app.store.DocFixtures
 import com.scanwhirl.app.store.ScanRepository
 import com.scanwhirl.app.store.V2tResultReceiptStore
 import com.scanwhirl.app.util.StatusLine
+import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -301,6 +302,38 @@ class J2CompressHarmTest {
         assertNotNull("the original document stays untouched", repo.getDocument(source))
     }
 
+    @Test(timeout = 60_000)
+    fun `keep this copy survives rotation`() {
+        val source = DocFixtures.saved(repo, app, pages = 2, name = "Keep source")
+        val copy = DocFixtures.saved(repo, app, pages = 1, name = "Keep copy")
+        val bytes = requireNotNull(repo.getDocument(copy)).pdfFile.length()
+        ActivityScenario.launch<ToolResultActivity>(
+            ToolResultActivity.intent(
+                app, "compress", docIds = listOf(copy), targetBytes = 1_000L,
+                beforeBytes = bytes + 10L, compressTargetMissed = true,
+                outcomeClass = "TARGET_MISSED", receiptSourceId = source
+            )
+        ).use { scenario ->
+            scenario.onActivity { activity ->
+                idle()
+                activity.window.decorView.findViewWithTag<View>("result-keep")!!.performClick()
+                idle()
+                assertEquals("keeping changes the title", app.getString(R.string.tool_compress),
+                    activity.findViewById<TextView>(R.id.rsTitle).text.toString())
+            }
+            scenario.recreate()
+            scenario.onActivity { activity ->
+                idle()
+                assertEquals("rotation keeps the kept title", app.getString(R.string.tool_compress),
+                    activity.findViewById<TextView>(R.id.rsTitle).text.toString())
+                assertNull("the decision row is gone after keep",
+                    activity.window.decorView.findViewWithTag<View>("result-keep"))
+                assertTrue("the honest Above chip remains",
+                    activity.findViewById<TextView>(R.id.rsChip).text.contains("Above"))
+            }
+        }
+    }
+
     // ---- 4. no gain means no duplicate -------------------------------------
 
     @Test
@@ -337,6 +370,18 @@ class J2CompressHarmTest {
         assertEquals("no duplicate was published", before, repo.listDocuments().size)
     }
 
+    @Test(timeout = 90_000)
+    fun `a real no-gain run publishes no duplicate`() {
+        val id = DocFixtures.saved(repo, app, pages = 2, name = "J2 no-gain source")
+        runBlocking {
+            val first = repo.compressScanForResult(id, 65, 2000)
+            assertNotNull("the first compression produced a copy", first)
+            val second = repo.compressScanForResult(first!!.id, 80, null)
+            assertNull("a higher-quality second pass must be rejected as no gain", second)
+        }
+        assertEquals("no duplicate was published", 2, repo.listDocuments().size)
+    }
+
     // ---- 5. cancel publishes nothing ---------------------------------------
 
     @Test(timeout = 60_000)
@@ -367,9 +412,9 @@ class J2CompressHarmTest {
                 idle()
             }
             release.countDown()
-            Thread.sleep(80)
-            idle()
             scenario.onActivity { activity ->
+                assertTrue("cancel closes the overlay",
+                    pollUntil { activity.findViewById<View>(R.id.toolSetupProgress)?.isShown != true })
                 started = shadowOf(activity).peekNextStartedActivity()
             }
             assertNull("cancel opens no result", started)

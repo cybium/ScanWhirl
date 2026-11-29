@@ -2320,6 +2320,7 @@ class ScanRepository(private val context: Context) {
                             if (SaveFormat.pagesDigest(baseDoc.pageFiles) != seal.basePages) {
                                 throw DraftStore.DraftStale(context.getString(R.string.draft_stale))
                             }
+                            currentCoroutineContext().ensureActive()
                             val key = trashUnderLocks(base, seal.replaces, staging.name)
                             OpFaults.at("replace:base_trashed")
                             if (!staging.renameTo(base)) {
@@ -2342,6 +2343,9 @@ class ScanRepository(private val context: Context) {
                 id = synchronized(TRASH_LOCK) {
                     val newId = freeLibraryId()
                     OpFaults.at("op:before_rename")
+                    // S1: a cancel that lands after verification/meta/sync but before the rename
+                    // must not publish. Check immediately before the irreversible rename.
+                    currentCoroutineContext().ensureActive()
                     resolveNameBeforePublish(staging)
                     if (!staging.renameTo(File(docsDir, newId))) {
                         throw IOException(context.getString(R.string.op_publish_failed))

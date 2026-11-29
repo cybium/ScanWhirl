@@ -21,14 +21,31 @@
     <string name="ux130_l3_compress_target_2mb">2 MB</string>
     <string name="ux130_l3_compress_custom">अपना आकार</string>
     <string name="ux130_l3_compress_custom_hint">जैसे 500 KB</string>
+    <string name="ux130_l3_compress_custom_hint_kb">जैसे 500 KB</string>
+    <string name="ux130_l3_compress_custom_hint_mb">जैसे 1 MB</string>
+    <string name="ux130_l3_compress_unit_kb">KB</string>
+    <string name="ux130_l3_compress_unit_mb">MB</string>
+    <string name="ux130_l3_compress_size_help">आकार दर्ज करें और KB या MB चुनें।</string>
     <string name="ux130_l3_compress_invalid_custom">KB या MB में आकार दर्ज करें।</string>
     <!-- J2: वास्तविक पृष्ठ गणना और रद्द करने पर कुछ भी नहीं बनता. -->
     <string name="ux130_l3_compress_progress_page">पृष्ठ %1$d / %2$d</string>
-    <string name="ux130_l3_compress_progress_pages">%1$d पृष्ठ छोटे किए जा रहे हैं</string>
+    <plurals name="ux130_l3_compress_progress_pages">
+        <item quantity="one">%1$d पृष्ठ छोटा किया जा रहा है</item>
+        <item quantity="other">%1$d पृष्ठ छोटे किए जा रहे हैं</item>
+    </plurals>
+    <string name="ux130_l3_compress_level_best_sub">सबसे साफ़ पेज</string>
+    <string name="ux130_l3_compress_level_balanced_sub">ज़्यादातर अपलोड के लिए अच्छा</string>
+    <string name="ux130_l3_compress_level_smaller_sub">फ़ोन पर पढ़ने के लिए ठीक</string>
+    <string name="ux130_l3_compress_level_smallest_sub">छोटा टेक्स्ट धुंधला हो सकता है</string>
     <string name="ux130_l3_compress_failed_title">छोटा नहीं किया जा सका</string>
     <string name="ux130_l3_compress_retry">फिर प्रयास करें</string>
     <!-- J2: लक्ष्य चूकने पर भी प्रति उपयोगी रहती है; झूठी सफलता नहीं. -->
     <string name="ux130_l3_compress_keep_copy">यह प्रति रखें</string>
+    <string name="ux130_l3_result_percent">%1$d%% छोटा</string>
+    <string name="ux130_l3_result_fact_target">लक्ष्य · %1$s → %2$s</string>
+    <string name="ux130_l3_result_fact_quality">गुणवत्ता</string>
+    <string name="ux130_l3_result_fact_pages">पृष्ठ · %1$d / %2$d</string>
+    <string name="ux130_l3_result_fact_original">मूल · अपरिवर्तित</string>
     <string name="ux130_l3_compress_choose_another">दूसरा आकार चुनें</string>
 
     <!-- L3-04: बाहरी PDF का क्रम बदलना. -->
