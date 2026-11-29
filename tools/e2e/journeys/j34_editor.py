@@ -227,6 +227,7 @@ def hide(ctx):
 
 
 def walk(ctx):
-    ctx.step("journeys", "j34-sign", ["Tools", "Sign"], sign)
-    ctx.step("journeys", "j34-sign-import", ["Tools", "Sign"], sign_import, required=False)
-    ctx.step("journeys", "j34-hide", ["Tools", "Hide private info"], hide)
+    ctx.step("journeys", "j34-sign", ["Tools", "Sign"], lambda: sign(ctx))
+    ctx.step("journeys", "j34-sign-import", ["Tools", "Sign"],
+             lambda: sign_import(ctx), required=False)
+    ctx.step("journeys", "j34-hide", ["Tools", "Hide private info"], lambda: hide(ctx))
