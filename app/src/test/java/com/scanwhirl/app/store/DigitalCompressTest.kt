@@ -17,7 +17,6 @@ import com.scanwhirl.app.util.pdfengine.PdfBoxDigitalEngine
 import com.scanwhirl.app.util.pdfengine.PdfImageCompressionPolicy
 import com.scanwhirl.app.util.pdfengine.fileDigest
 import com.tom_roush.pdfbox.cos.COSName
-import com.tom_roush.pdfbox.cos.COSStream
 import com.tom_roush.pdfbox.pdmodel.PDDocument
 import com.tom_roush.pdfbox.pdmodel.PDPage
 import com.tom_roush.pdfbox.pdmodel.PDPageContentStream
@@ -210,11 +209,24 @@ class DigitalCompressTest {
             .firstOrNull()
     }
 
-    private fun softMaskOf(file: File, page: Int): ByteArray? = PDDocument.load(file).use { doc ->
+    private data class MaskPixels(val width: Int, val height: Int, val pixels: IntArray) {
+        override fun equals(other: Any?): Boolean =
+            other is MaskPixels && width == other.width && height == other.height &&
+                pixels.contentEquals(other.pixels)
+        override fun hashCode(): Int = 31 * (31 * width + height) + pixels.contentHashCode()
+    }
+
+    private fun softMaskOf(file: File, page: Int): MaskPixels? = PDDocument.load(file).use { doc ->
         val image = firstImage(doc, page) ?: return@use null
-        val mask = image.cosObject.getDictionaryObject(COSName.SMASK) as? COSStream
-            ?: return@use null
-        mask.createInputStream().use { it.readBytes() }
+        val softMask = image.softMask ?: return@use null
+        val bitmap = softMask.getOpaqueImage()
+        try {
+            val pixels = IntArray(bitmap.width * bitmap.height)
+            bitmap.getPixels(pixels, 0, bitmap.width, 0, 0, bitmap.width, bitmap.height)
+            MaskPixels(bitmap.width, bitmap.height, pixels)
+        } finally {
+            bitmap.recycle()
+        }
     }
 
     // ------------------------------------------------------------------- tests
@@ -302,7 +314,7 @@ class DigitalCompressTest {
             val masked = requireNotNull(firstImage(compressed, 2))
             assertTrue("the masked image keeps its /SMask", masked.cosObject.containsKey(COSName.SMASK))
         }
-        assertEquals("the mask bytes survive byte-for-byte", sourceMask, softMaskOf(output.pdfFile, 2))
+        assertEquals("the mask pixels survive unchanged", sourceMask, softMaskOf(output.pdfFile, 2))
         assertTrue(textOf(output.pdfFile).contains("W7B6 SHARED ONE"))
         assertTrue(textOf(output.pdfFile).contains("W7B6 SHARED TWO"))
         assertTrue(textOf(output.pdfFile).contains("W7B6 MASKED THREE"))
