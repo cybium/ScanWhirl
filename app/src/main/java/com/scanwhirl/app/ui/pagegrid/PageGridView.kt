@@ -685,7 +685,9 @@ class PageGridView @JvmOverloads constructor(
             binding.pageNum.textSize = SwType.BODY_SP
             binding.root.minimumHeight = px(48f).toInt()
             binding.root.cardElevation = px(1f)
-            binding.root.radius = px(SwStyle.RADIUS_CARD_DP)
+            // 1.3.0: 14 dp, the same radius the card face drawable uses, so the card's
+            // one outline and its clipping match.
+            binding.root.radius = px(14f)
             binding.checkSelect.imageTintList = android.content.res.ColorStateList.valueOf(
                 SwStyle.color(context, R.color.cyan_primary))
             binding.checkSelect.background = SwStyle.rounded(context, Color.TRANSPARENT, 999f,
