@@ -670,7 +670,7 @@ class PageGridView @JvmOverloads constructor(
                 LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
                 bottomMargin = px(8f).toInt()
             })
-            binding.pageNum.typeface = SwType.regular(context)
+            binding.pageNum.typeface = SwType.bold(context)
             binding.pageNum.textSize = SwType.BODY_SP
             binding.root.minimumHeight = px(48f).toInt()
             binding.root.cardElevation = px(1f)

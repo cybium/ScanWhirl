@@ -641,28 +641,35 @@ class DocumentViewerActivity : BaseActivity(), HomeHost {
         bar.removeAllViews()
         bar.orientation = LinearLayout.HORIZONTAL
         val largeText = resources.configuration.fontScale >= 1.6f
-        val narrow = largeText || resources.configuration.screenWidthDp < 360
+        val hindi = com.scanwhirl.app.util.AppLanguage.showingHindi(this)
+        val compactRail = largeText || hindi
+        // #14: one compact contextual rail ABOVE the persistent Save dock, so the grid keeps a
+        // real viewport. At 2.0/Hindi only Rotate/Move/More stay; Extract/Delete move to More.
         actions.forEach { button ->
             button.textSize = SwType.BODY_SP
             button.typeface = SwType.medium(this)
             button.maxLines = Int.MAX_VALUE
             button.minHeight = dp(SwStyle.TOUCH_MIN_DP)
             button.minimumWidth = dp(SwStyle.TOUCH_MIN_DP)
-            button.isVisible = !(narrow && button == binding.btnSelExtract)
+            button.isVisible = !(compactRail &&
+                (button == binding.btnSelExtract || button == binding.btnSelDelete))
         }
-        if (narrow) {
-            // S2 (acceptance): 32sp labels sat 4dp apart ("RotateMove") and the row was
-            // left-packed. A weighted grid keeps an 8dp gap, fills the width and gives
-            // every action its 48dp target; two columns hold whole words at 2.0.
-            fillActionGrid(bar, actions.filter { it.isVisible }, 2)
-        } else {
-            val gap = dp(8f)
-            actions.forEachIndexed { index, button ->
-                bar.addView(button, LinearLayout.LayoutParams(
-                    0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
-                    marginStart = if (index == 0) 0 else gap
-                })
+        binding.btnSelAll.isVisible = !compactRail
+        (bar.parent as? ViewGroup)?.let { parent ->
+            val at = parent.indexOfChild(binding.draftBar)
+            if (at >= 0) {
+                parent.removeView(bar)
+                parent.addView(bar, at)
             }
+        }
+        bar.orientation = LinearLayout.HORIZONTAL
+        val shown = actions.filter { it.isVisible }
+        val gap = dp(8f)
+        shown.forEachIndexed { index, button ->
+            bar.addView(button, LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                marginStart = if (index == 0) 0 else gap
+            })
         }
         binding.pageList.spanCount = if (resources.configuration.screenWidthDp <= 320 ||
             resources.configuration.fontScale >= 2f) 2 else 3
@@ -1518,6 +1525,17 @@ class DocumentViewerActivity : BaseActivity(), HomeHost {
                     if (organize) promptGroupMove() else promptMoveTo()
                 }
             )
+        }
+        // #14: with the compact rail, Select all and Delete live here.
+        if (!binding.btnSelAll.isVisible) {
+            actions.add(0, Action(R.drawable.ic_sw_check, R.string.draft_select_all) {
+                selectAllPages()
+            })
+        }
+        if (document?.let(::protectedReason) == null) {
+            actions.add(Action(R.drawable.ic_sw_delete, R.string.j5_delete_page) {
+                if (selected.isNotEmpty()) confirmDeleteSelected()
+            })
         }
         val list = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL

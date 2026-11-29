@@ -83,8 +83,10 @@ class J5ReflowTest {
                 assertSelectionBarGaps(a, dm.density)
                 if (a.resources.configuration.screenWidthDp <= 320) {
                     val bar = a.findViewById<LinearLayout>(R.id.selectionActionBar)
-                    assertEquals("320dp uses two even action rows (no orphaned More)",
-                        2, bar.childCount)
+                    assertTrue("one compact horizontal rail",
+                        bar.orientation == LinearLayout.HORIZONTAL)
+                    assertTrue("the rail sits above the Save dock",
+                        bar.top < a.findViewById<View>(R.id.draftBar).top)
                 }
                 if (font >= 2f && a.resources.configuration.screenWidthDp <= 320) {
                     val count = a.findViewById<TextView>(R.id.selCount)
