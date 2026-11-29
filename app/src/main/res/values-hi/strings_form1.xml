@@ -12,6 +12,7 @@
     <string name="form1_preset_thumb">अँगूठे का निशान</string>
     <string name="form1_preset_declaration">घोषणा</string>
     <string name="form1_preset_custom">अपना</string>
+    <string name="form1_preset_passport">पासपोर्ट फ़ोटो</string>
     <string name="form1_example_label">उदाहरण प्रिसेट</string>
     <string name="form1_example">%1$d×%2$d पिक्सेल ·&#160;%3$d-%4$d KB ·&#160;JPG</string>
     <string name="form1_example_range">%1$d-%2$d × %3$d-%4$d पिक्सेल ·&#160;%5$d-%6$d KB ·&#160;JPG</string>
@@ -102,6 +103,7 @@
     <string name="form1_crop_to_fit">फ़िट करने के लिए काटें</string>
     <string name="form1_cancel_crop">कटाई रद्द करें</string>
     <string name="form1_crop_hint">कोनों को खींचकर काटें।</string>
+    <string name="form1_passport_crop_hint">कोनों को पासपोर्ट फ़ोटो के किनारों तक खींचें।</string>
     <string name="form1_bars_note">पट्टियाँ जोड़ी गईं। जाँचें कि आपके फ़ॉर्म में ये मान्य हैं।</string>
     <string name="form1_whole_kept">पूरी फ़ोटो रखी गई</string>
     <string name="form1_fitting_summary">आउटपुट %1$d × %2$d पिक्सेल · %3$s</string>

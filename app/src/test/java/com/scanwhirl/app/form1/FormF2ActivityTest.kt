@@ -105,18 +105,18 @@ class FormF2ActivityTest {
                     idle()
                     assertEquals(2, a.findViewById<ViewGroup>(R.id.formReadyPresetRow1).childCount)
                     assertEquals(2, a.findViewById<ViewGroup>(R.id.formReadyPresetRow2).childCount)
-                    assertEquals(1, a.findViewById<ViewGroup>(R.id.formReadyPresetRow3).childCount)
+                    assertEquals(2, a.findViewById<ViewGroup>(R.id.formReadyPresetRow3).childCount)
 
                     val chips = listOf(
                         R.id.formReadyPresetPhoto, R.id.formReadyPresetSignature,
                         R.id.formReadyPresetThumb, R.id.formReadyPresetDeclaration,
-                        R.id.formReadyPresetCustom
+                        R.id.formReadyPresetPassport, R.id.formReadyPresetCustom
                     ).map { a.findViewById<TextView>(it) }
-                    val expected = if (lang == "en") {
-                        listOf("Photo", "Signature", "Thumb impression", "Declaration", "Custom")
-                    } else {
-                        listOf("फ़ोटो", "हस्ताक्षर", "अँगूठे का निशान", "घोषणा", "अपना")
-                    }
+                    val expected = listOf(
+                        R.string.form1_preset_photo, R.string.form1_preset_signature,
+                        R.string.form1_preset_thumb, R.string.form1_preset_declaration,
+                        R.string.form1_preset_passport, R.string.form1_preset_custom
+                    ).map { app.getString(it) }
                     chips.forEachIndexed { i, chip -> assertEquals(expected[i], chip.text.toString()) }
 
                     val root = a.findViewById<ViewGroup>(android.R.id.content).getChildAt(0) as ViewGroup
@@ -136,7 +136,7 @@ class FormF2ActivityTest {
                     }
                     // Council title, not the old long "Form-ready photo and signature".
                     assertEquals(
-                        if (lang == "en") "Form photo" else "फ़ॉर्म फ़ोटो",
+                        if (lang == "en") "Form photo" else "à¤«à¤¼à¥‰à¤°à¥à¤® à¤«à¤¼à¥‹à¤Ÿà¥‹",
                         textOf(a, R.id.formReadyTitle)
                     )
                 } finally {
@@ -427,7 +427,7 @@ class FormF2ActivityTest {
             } finally {
                 src.recycle()
             }
-            // FX2 old->new: the note is one hero line + OK/✕ statuses measured from the saved file.
+            // FX2 old->new: the note is one hero line + OK/âœ• statuses measured from the saved file.
             a.setCustomValuesForTest(140f, 60f, FormUnit.PX, 200, 1, 20)
             idle()
             val sizeText = FormPresets.formatKb(result.sizeBytes)

@@ -236,6 +236,12 @@ class FormReadyActivity : BaseActivity() {
             // process died, instead of resetting to a preset.
             when {
                 intent.hasExtra(KEY_ADJUST) -> restoreState(adjustBundle(intent))
+                intent.getStringExtra(EXTRA_PRESET) == PRESET_PASSPORT -> {
+                    // Lead decision 29 Nov: Passport is merged into Form photo. The Passport tile
+                    // routes here with this extra; its 35 x 45 mm rule becomes 413 x 531 px at
+                    // 300 DPI, and every preset stays switchable.
+                    selectPreset(FormPresets.PASSPORT)
+                }
                 applyIncomingFormExtras() -> Unit
                 else -> selectPreset(FormPresets.PHOTO)
             }
@@ -331,12 +337,13 @@ class FormReadyActivity : BaseActivity() {
             Triple(R.id.formReadyPresetSignature, FormPresets.SIGNATURE, R.string.form1_preset_signature),
             Triple(R.id.formReadyPresetThumb, FormPresets.THUMB, R.string.form1_preset_thumb),
             Triple(R.id.formReadyPresetDeclaration, FormPresets.DECLARATION, R.string.form1_preset_declaration),
+            Triple(R.id.formReadyPresetPassport, FormPresets.PASSPORT, R.string.form1_preset_passport),
             Triple(R.id.formReadyPresetCustom, FormPresets.CUSTOM, R.string.form1_preset_custom)
         )
         for ((rowId, defs) in listOf(
             R.id.formReadyPresetRow1 to presets.subList(0, 2),
             R.id.formReadyPresetRow2 to presets.subList(2, 4),
-            R.id.formReadyPresetRow3 to presets.subList(4, 5)
+            R.id.formReadyPresetRow3 to presets.subList(4, 6)
         )) {
             val row = LinearLayout(this).apply {
                 id = rowId
@@ -980,7 +987,10 @@ class FormReadyActivity : BaseActivity() {
         framingNote.text = when {
             output == null ->
                 if (rangeMode && rangeErrorText() != null) "" else getString(R.string.form1_doesnt_fit)
-            cropExplicit -> getString(R.string.form1_crop_hint)
+            cropExplicit -> getString(
+                if (spec.id == FormPresets.PASSPORT.id) R.string.form1_passport_crop_hint
+                else R.string.form1_crop_hint
+            )
             bars -> getString(R.string.form1_bars_note)
             else -> getString(R.string.form1_whole_kept)
         }
@@ -1985,6 +1995,13 @@ class FormReadyActivity : BaseActivity() {
     companion object {
         /** The lead wires this id into the Tools hub; no registry file is edited in this lane. */
         const val TOOL_ID = "form_ready"
+
+        /**
+         * Passport is merged into Form photo (lead, 29 Nov). The removed Passport tile routes
+         * here with [EXTRA_PRESET] = [PRESET_PASSPORT]; polish1 references these two constants.
+         */
+        const val EXTRA_PRESET = "form1_preset"
+        const val PRESET_PASSPORT = "passport"
 
         private const val KEY_SPEC = "form1_spec"
         private const val KEY_UNIT = "form1_unit"

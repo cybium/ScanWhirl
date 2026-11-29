@@ -246,6 +246,26 @@ class J1RenderMatrixTest {
         for (variant in variants) {
             RuntimeEnvironment.setQualifiers(variant.qualifiers)
             RuntimeEnvironment.setFontScale(variant.fontScale)
+            // Passport is merged into Form photo: the door preselects its 35 x 45 mm rule set.
+            val passportController = Robolectric.buildActivity(
+                FormReadyActivity::class.java,
+                FormReadyActivity.intent(app).putExtra(
+                    FormReadyActivity.EXTRA_PRESET, FormReadyActivity.PRESET_PASSPORT
+                )
+            ).setup()
+            controllers += passportController
+            val passport = passportController.get()
+            idle(); layout(passport)
+            assertEquals("${variant.name}: passport preset must be chosen", "passport",
+                passport.currentSpecIdForTest())
+            assertEquals(413, passport.currentWidthPxForTest())
+            assertEquals(531, passport.currentHeightPxForTest())
+            assertEquals(300, passport.currentDpiForTest())
+            assertNoClipping(passport, variant, "passport")
+            assertTouchTargets(passport, variant, "passport")
+            assertOneFilledPrimary(passport, variant, "passport")
+            capture(passport, "form-passport", variant)
+
             val controller = Robolectric.buildActivity(FormReadyActivity::class.java).setup()
             controllers += controller
             val a = controller.get()

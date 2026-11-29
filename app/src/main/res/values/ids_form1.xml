@@ -10,6 +10,7 @@
     <item name="formReadyPresetThumb" type="id" />
     <item name="formReadyPresetDeclaration" type="id" />
     <item name="formReadyPresetCustom" type="id" />
+    <item name="formReadyPresetPassport" type="id" />
     <item name="formReadyPresetRow1" type="id" />
     <item name="formReadyPresetRow2" type="id" />
     <item name="formReadyPresetRow3" type="id" />

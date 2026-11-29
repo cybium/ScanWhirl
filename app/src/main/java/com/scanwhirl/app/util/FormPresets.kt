@@ -157,13 +157,22 @@ object FormPresets {
         minW = 100, maxW = 200, minH = 40, maxH = 80
     )
     val THUMB = Spec("thumb", 240, 240, DPI_200, 20, 50, minW = 150, maxW = 300, minH = 150, maxH = 300)
+    /**
+     * Passport photo, merged into Form photo (lead decision 29 Nov). 35 x 45 mm is the exact rule
+     * the Passport tool has always used; at 300 DPI that is 413 x 531 px, which is also the
+     * commonly requested digital passport size.
+     */
+    val PASSPORT = Spec(
+        "passport", 413, 531, DPI_300, 20, 50,
+        minW = 300, maxW = 600, minH = 400, maxH = 800
+    )
     val DECLARATION = Spec(
         "declaration", 800, 400, DPI_200, 50, 100,
         minW = 500, maxW = 1000, minH = 250, maxH = 500
     )
     val CUSTOM = Spec("custom", 200, 230, DPI_200, 20, 50, minW = 100, maxW = 800, minH = 100, maxH = 800)
 
-    val ALL = listOf(PHOTO, SIGNATURE, THUMB, DECLARATION, CUSTOM)
+    val ALL = listOf(PHOTO, PASSPORT, SIGNATURE, THUMB, DECLARATION, CUSTOM)
 
     fun byId(id: String): Spec = ALL.firstOrNull { it.id == id } ?: CUSTOM
 
