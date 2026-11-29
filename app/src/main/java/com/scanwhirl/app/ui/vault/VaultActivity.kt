@@ -1858,11 +1858,19 @@ class VaultActivity : BaseActivity() {
             var created: ScanDocument? = null
             var failed = false
             var removeFailed = false
+            var pdfLocked = false
             try {
                 withContext(ioWork) {
                     failCreateForTest?.let { throw it }
                     opened = store.openDocument(entry.id)
                     val expected = opened!!.pageFiles.size
+                    // The rebuild would turn a password-protected PDF into plain page images.
+                    // Preserve that independent lock by refusing the move; the Vault entry stays.
+                    val sourcePdf = opened!!.pdfFile
+                    if (sourcePdf != null && com.scanwhirl.app.util.PdfProtection.isEncrypted(sourcePdf) != false) {
+                        pdfLocked = true
+                        throw VaultPdfPassword()
+                    }
                     // Keep the store's PageOrder; never re-sort by file name. The save path reads
                     // one page at a time, so no list of page bytes is held in memory.
                     // These are this app's own decrypted cache files; the save path reads one
@@ -1900,6 +1908,7 @@ class VaultActivity : BaseActivity() {
             }
             render()
             val body = when {
+                pdfLocked -> getString(R.string.locked_source_refused, entry.name)
                 failed && cleanupFailed -> getString(R.string.v2r_vault_move_back_cleanup_failed)
                 failed && created != null -> getString(R.string.v2r_vault_move_back_verify_failed)
                 failed -> getString(R.string.v2r_vault_move_back_failed, entry.name)
@@ -1915,6 +1924,8 @@ class VaultActivity : BaseActivity() {
                 .show()
         }
     }
+
+    private class VaultPdfPassword : IOException("The PDF has its own password")
 
     // ------------------------------------------------------------------
     // Backup, restore
