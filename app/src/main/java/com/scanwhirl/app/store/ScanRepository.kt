@@ -5126,6 +5126,20 @@ class ScanRepository(private val context: Context) {
     }
 
     /**
+     * J34: the source must be byte-level unencrypted, not merely missing locked.meta. An
+     * encrypted scan.pdf without its lock record is State.UNKNOWN_PASSWORD; stamping it would
+     * publish a plaintext derivative, so anything other than State.NONE is refused.
+     */
+    private fun refuseProtectedSource(dir: File, doc: ScanDocument) {
+        refuseLockedSources(listOf(doc))
+        if (PdfProtection.state(dir) != PdfProtection.State.NONE) {
+            throw PdfProtection.DocumentLocked(
+                context.getString(R.string.locked_source_refused, doc.name)
+            )
+        }
+    }
+
+    /**
      * J34: re-read and re-authorize the stamp source while holding PDF_LOCK. Protect can acquire
      * that lock, set locked.meta and replace the PDF without changing the page JPEGs, so an
      * authorization done before the lock is stale. Refuses a locked/vaulted source and any
@@ -5138,7 +5152,7 @@ class ScanRepository(private val context: Context) {
     ): ScanDocument {
         val current = loadDocument(rasterDir(id))
             ?: throw IllegalStateException(context.getString(R.string.stamp_not_found))
-        refuseLockedSources(listOf(current))
+        refuseProtectedSource(rasterDir(id), current)
         if (current.isVaulted) throw IOException(context.getString(R.string.doc_actions_vault_reason))
         if (current.revision != revision) {
             throw IOException(context.getString(R.string.j34_page_changed))
@@ -5179,7 +5193,7 @@ class ScanRepository(private val context: Context) {
     ): ScanDocument = withContext(Dispatchers.IO) {
         val source = loadDocument(rasterDir(id))
             ?: throw IllegalStateException(context.getString(R.string.stamp_not_found))
-        refuseLockedSources(listOf(source))
+        refuseProtectedSource(rasterDir(id), source)
         if (source.isVaulted) throw IOException(context.getString(R.string.doc_actions_vault_reason))
         // J34: a Protect/rotate may land between this load and the writer lock; the lock-side
         // re-authorization below is the one that counts. The probe is test-only (null in prod).

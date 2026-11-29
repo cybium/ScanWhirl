@@ -3,6 +3,8 @@ package com.scanwhirl.app.store
 import android.app.Application
 import androidx.test.core.app.ApplicationProvider
 import com.scanwhirl.app.util.PageStamp
+import com.scanwhirl.app.util.PdfEncryptor
+import com.scanwhirl.app.util.PdfProtection
 import com.scanwhirl.app.util.ResetDialogShadowsRule
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -124,5 +126,34 @@ class J34StampPublishTest {
         )
         assertTrue("no staging residue after a successful publish",
             OpStaging.root(app.filesDir).listFiles().orEmpty().isEmpty())
+    }
+
+    @Test
+    fun `an encrypted PDF without its lock record is refused and publishes nothing`() = runBlocking {
+        val id = DocFixtures.saved(repo, app, pages = 1, name = "Encrypted, no lock")
+        val source = repo.getDocument(id)!!
+        val dir = source.pdfFile.parentFile!!
+        val plain = source.pdfFile
+        val enc = java.io.File(dir, "encrypted.tmp")
+        PdfEncryptor.encrypt(plain, enc, "delta1234")
+        java.nio.file.Files.move(
+            enc.toPath(), plain.toPath(),
+            java.nio.file.StandardCopyOption.REPLACE_EXISTING
+        )
+        java.io.File(dir, PdfProtection.LOCK_FILE).delete()
+        assertEquals("the source bytes are encrypted but have no lock record",
+            PdfProtection.State.UNKNOWN_PASSWORD, PdfProtection.state(dir))
+        val before = repo.listDocuments(includeVaulted = true).map { it.name }.toSet()
+        val refused = runCatching {
+            repo.stampDocument(
+                id,
+                listOf(PageStamp.PageEdits(0,
+                    listOf(PageStamp.Mark.Redact(PageStamp.Box(0f, 0f, 1f, 0.2f))))),
+                "Plaintext derivative"
+            )
+        }
+        assertTrue("an encrypted source without locked.meta is refused", refused.isFailure)
+        assertEquals("nothing is published", before,
+            repo.listDocuments(includeVaulted = true).map { it.name }.toSet())
     }
 }
