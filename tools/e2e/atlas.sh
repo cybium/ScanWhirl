@@ -32,4 +32,6 @@ adb shell settings put global animator_duration_scale 0 >/dev/null 2>&1
 adb shell settings put global hide_error_dialogs 1 >/dev/null 2>&1
 adb shell cmd window user-rotation free >/dev/null 2>&1 || true
 
-exec python3 "$HERE/atlas.py"
+OUT="${OUT:-$HERE/../../artifacts/${LEG:-unknown}}"
+mkdir -p "$OUT"
+python3 "$HERE/atlas.py" 2>&1 | tee "$OUT/atlas-console.log"

@@ -124,9 +124,9 @@ def open_editor(ctx, hide):
 
 def add_box(ctx, up=0, down=0):
     if not reach(ctx, MORE):
-        return False
+        raise AssertionError("More menu missing")
     if not ctx.tap(regex=ADD_BOX, timeout=6):
-        return False
+        raise AssertionError("Add hide box missing")
     for _ in range(up):
         ctx.tap(regex=MOVE_UP, timeout=2)
     for _ in range(down):
@@ -140,9 +140,9 @@ def sign(ctx):
     ctx.capture("journeys", "j34-sign-workspace", ["Tools", "Sign", "Editor"],
                 state="j34-sign-workspace")
     if not ctx.tap(rid="toolSignature", timeout=6):
-        return "Sign cell missing"
+        raise AssertionError("Sign cell missing")
     if ctx.wait_for(rid="stampSignaturePad", timeout=8) is None:
-        return "pad missing"
+        raise AssertionError("pad missing")
     ctx.capture("journeys", "j34-sign-pad", ["Tools", "Sign", "Pad"], state="j34-sign-pad")
     return "workspace and pad"
 
@@ -151,15 +151,15 @@ def sign_import(ctx):
     """Photo signature import (no gesture seam in the plugin API): optional evidence."""
     open_editor(ctx, False)
     if not ctx.tap(rid="toolSignature", timeout=6):
-        return "Sign cell missing"
+        raise AssertionError("Sign cell missing")
     ctx.wait_for(rid="stampSignaturePad", timeout=8)
     if not ctx.tap(regex=r"^From photo$|^फ़ोटो से$", timeout=5):
-        return "photo entry missing"
+        raise AssertionError("photo entry missing")
     ctx.wait_for_picker()
     ctx.select_picker_photos(1)
     ctx.confirm_picker()
     if ctx.wait_for(rid="swSheetPrimary", timeout=25) is None:
-        return "ink preview missing"
+        raise AssertionError("ink preview missing")
     ctx.tap(rid="swSheetPrimary", timeout=6)
     ctx.wait_for(rid="canvas", timeout=10)
     ctx.capture("journeys", "j34-sign-armed", ["Tools", "Sign", "Armed"], state="j34-sign-armed")
@@ -168,10 +168,10 @@ def sign_import(ctx):
                 state="j34-sign-handles")
     ctx.tap(rid="saveCopy", timeout=4)
     if ctx.wait_for(rid="swSheetPrimary", timeout=8) is None:
-        return "name sheet missing"
+        raise AssertionError("name sheet missing")
     ctx.tap(rid="swSheetPrimary", timeout=4)
     if ctx.wait_for(rid="toolResultName", timeout=20) is None:
-        return "sign result missing"
+        raise AssertionError("sign result missing")
     ctx.capture("journeys", "j34-sign-result", ["Tools", "Sign", "Result"],
                 state="j34-sign-result")
     return "imported signature placed and saved"
@@ -183,9 +183,9 @@ def hide(ctx):
                 state="j34-hide-armed")
     # Two strips over the fictional phone and ID lines (default box is 10-15 % of the page).
     if not add_box(ctx, up=6):
-        return "first box missing"
+        raise AssertionError("first box missing")
     if not add_box(ctx, down=20):
-        return "second box missing"
+        raise AssertionError("second box missing")
     ctx.capture("journeys", "j34-many-boxes", ["Tools", "Hide", "Two boxes"],
                 state="j34-many-boxes")
     if reach(ctx, MORE):
@@ -195,7 +195,7 @@ def hide(ctx):
     ctx.tap(rid="nextPage", timeout=4)
     ctx.tap(rid="nextPage", timeout=4)
     if not add_box(ctx, down=2):
-        return "page 3 box missing"
+        raise AssertionError("page 3 box missing")
     ctx.capture("journeys", "j34-hide-page-3", ["Tools", "Hide", "Page 3"],
                 state="j34-hide-page-3")
     if not ctx.tap(rid="toolFind", timeout=3):
@@ -211,7 +211,7 @@ def hide(ctx):
     ctx.dismiss_sheet()
     ctx.tap(rid="saveCopy", timeout=5)
     if ctx.wait_for(regex=r"^Check before saving$|^सहेजने से पहले जाँचें$", timeout=10) is None:
-        return "review missing"
+        raise AssertionError("review missing")
     ctx.capture("journeys", "j34-review-hidden", ["Hide", "Review", "Hidden"],
                 state="j34-review-hidden")
     if reach(ctx, ZOOM_IN):
@@ -226,22 +226,22 @@ def hide(ctx):
     reach(ctx, HIDDEN, up=False)
     reach(ctx, NEXT_PAGE, up=True)
     if not reach(ctx, CHECKED, up=True):
-        return "acknowledgement unreachable"
+        raise AssertionError("acknowledgement unreachable")
     ctx.capture("journeys", "j34-review-ack", ["Hide", "Review", "Checked"],
                 state="j34-review-ack")
     # reach() already tapped the checkbox: tapping again would clear the acknowledgement.
     ctx.tap(rid="swSheetPrimary", timeout=4)
     ctx.sleep(1)
     if ctx.wait_for(regex=r"^Save as a new copy$|^नई प्रति सहेजें$", timeout=10) is None:
-        return "name sheet missing"
+        raise AssertionError("name sheet missing")
     ctx.tap(rid="swSheetPrimary", timeout=4)
     ctx.sleep(2)
-    if ctx.wait_for(regex=r"^Hidden copy saved$|^छिपाई गई प्रति सहेजी गई$", timeout=60) is None:
-        return "receipt missing"
+    if ctx.wait_for(regex=r"^(Redacted copy saved|Saved a redacted copy:|छिपाई गई प्रति सहेजी गई)", timeout=60) is None:
+        raise AssertionError("receipt missing")
     ctx.capture("journeys", "j34-receipt", ["Hide", "Receipt"], state="j34-receipt")
     ctx.tap(rid="swSheetPrimary", timeout=4)
     if ctx.wait_for(rid="toolResultName", timeout=20) is None:
-        return "hide result missing"
+        raise AssertionError("hide result missing")
     ctx.capture("journeys", "j34-hide-result", ["Hide", "Result"],
                 state="j34-hide-result")
     return "boxes over the values, review both modes, checked, saved"
