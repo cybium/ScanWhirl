@@ -50,7 +50,9 @@ class FormAsyncIdle {
         while (System.nanoTime() < deadline) {
             idle()
             if (condition()) return true
-            Thread.sleep(5)
+            // Dispatchers.IO is a real executor, so the test thread must yield to it. Yield the
+            // CPU instead of sleeping on the wall clock; every loop still drains Main + looper.
+            Thread.onSpinWait()
         }
         idle()
         return condition()

@@ -325,16 +325,28 @@ class J1RenderMatrixTest {
             )) assertReachable(a, id, label)
             capture(a, "form-range", variant)
 
-            // Crop: one dismissal, and the crop action is gone while cropping.
+            // Crop: one explicit step with Apply/Cancel, and the entry action is gone.
             a.findViewById<View>(R.id.formReadyCropButton).performClick()
             idle(); layout(a)
             assertEquals("${variant.name}: crop must hide the entry action", View.GONE,
                 a.findViewById<View>(R.id.formReadyCropButton).visibility)
+            assertEquals("${variant.name}: crop must offer Apply", View.VISIBLE,
+                a.findViewById<View>(R.id.formReadyCropApply).visibility)
             assertEquals("${variant.name}: crop must show one dismissal", View.VISIBLE,
                 a.findViewById<View>(R.id.formReadyCropCancel).visibility)
             assertNoClipping(a, variant, "crop")
             assertTouchTargets(a, variant, "crop")
             capture(a, "form-crop", variant)
+            // Apply crop confirms the frame and returns to the honest preview.
+            a.findViewById<View>(R.id.formReadyCropApply).performClick()
+            idle(); layout(a)
+            assertEquals("${variant.name}: Apply crop must close the editor", View.GONE,
+                a.findViewById<View>(R.id.formReadyCrop).visibility)
+            assertEquals("${variant.name}: the applied crop must show the preview", View.VISIBLE,
+                a.findViewById<View>(R.id.formReadyFitPreview).visibility)
+            assertEquals("${variant.name}: an applied crop can still be cancelled", View.VISIBLE,
+                a.findViewById<View>(R.id.formReadyCropCancel).visibility)
+            capture(a, "form-crop-applied", variant)
         }
         assertTrue("no renders written", written.isNotEmpty())
     }
@@ -502,6 +514,25 @@ class J1RenderMatrixTest {
                 "$screen/${variant.name}: ${name(v)} drops the end of '$text'",
                 layout.getEllipsisCount(last) > 0 || layout.getLineVisibleEnd(last) >= text.length
             )
+            // Declaration / Declaratio-n: a break with letters on both sides and no space or
+            // hyphen is a mid-word split, not a wrap.
+            for (line in 1 until layout.lineCount) {
+                val start = layout.getLineStart(line)
+                if (start in 1 until text.length) {
+                    val before = text[start - 1]
+                    val after = text[start]
+                    if (!before.isWhitespace() && !after.isWhitespace() &&
+                        before != '-' && before != '·' && before.isLetter() && after.isLetter()
+                    ) {
+                        assertTrue(
+                            "$screen/${variant.name}: ${name(v)} breaks '${text.substring(
+                                (start - 8).coerceAtLeast(0), (start + 8).coerceAtMost(text.length)
+                            )}' mid-word at line $line",
+                            false
+                        )
+                    }
+                }
+            }
             val needed = layout.height + v.totalPaddingTop + v.totalPaddingBottom
             assertTrue(
                 "$screen/${variant.name}: ${name(v)} is ${v.height}px tall but needs ${needed}px",

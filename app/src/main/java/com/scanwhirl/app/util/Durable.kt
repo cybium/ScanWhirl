@@ -85,6 +85,25 @@ object Durable {
         }
     }
 
+    /**
+     * Replaces [target] atomically with a publish gate: the bytes are staged in `<target>.tmp`,
+     * fsynced, and [isCancelled] is asked again immediately before the rename. A cancel at any
+     * point removes the temp file and leaves the target exactly as it was.
+     */
+    fun atomicWrite(target: File, bytes: ByteArray, isCancelled: () -> Boolean) {
+        val tmp = File(target.parentFile, target.name + ".tmp")
+        try {
+            writeFile(tmp, bytes)
+            if (isCancelled()) {
+                throw java.util.concurrent.CancellationException("cancelled before publish")
+            }
+            if (!tmp.renameTo(target)) throw IOException("Could not replace ${target.name}")
+        } catch (e: Exception) {
+            tmp.delete()
+            throw e
+        }
+    }
+
     fun atomicWriteText(target: File, text: String) = atomicWrite(target, text.toByteArray(Charsets.UTF_8))
 
     /**

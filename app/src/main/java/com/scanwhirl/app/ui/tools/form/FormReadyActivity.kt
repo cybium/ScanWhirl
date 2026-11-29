@@ -111,6 +111,8 @@ class FormReadyActivity : BaseActivity() {
     // keeps the whole portrait; crop is ALWAYS an explicit opt-in, never a silent side effect.
     private var rangeMode = false
     private var cropExplicit = false
+    /** True while the crop handles are on screen; false once "Apply crop" confirms the frame. */
+    private var cropEditorOpen = false
     private var cropVisible = false
     private var cropRectBeforeExplicit: RectF? = null
     private var minW = 350
@@ -121,9 +123,11 @@ class FormReadyActivity : BaseActivity() {
     private lateinit var modeRangeChip: TextView
     private lateinit var modeExactChip: TextView
     private lateinit var cropButton: TextView
+    private lateinit var cropApplyButton: TextView
     private lateinit var cropCancelButton: TextView
     private lateinit var framingNote: TextView
     private lateinit var rangeFields: LinearLayout
+    private lateinit var pixelLimitsLabel: TextView
 
     private val presetChips = mutableMapOf<String, TextView>()
     private val dpiChips = mutableMapOf<Int, TextView>()
@@ -330,8 +334,8 @@ class FormReadyActivity : BaseActivity() {
         }
         column.addView(aboutDetails)
 
-        // Council §1: preset names stay in full; a two-column grid (not shorter words) fixes the
-        // mid-word break at 100%. Five presets -> rows of 2 / 2 / 1.
+        // Council §1: preset names stay in full. Two columns normally; ONE column at 320 dp and
+        // at 2.0 font, where a half-width chip split "Declaratio/n". Never shrink the text.
         val presets = listOf(
             Triple(R.id.formReadyPresetPhoto, FormPresets.PHOTO, R.string.form1_preset_photo),
             Triple(R.id.formReadyPresetSignature, FormPresets.SIGNATURE, R.string.form1_preset_signature),
@@ -340,14 +344,16 @@ class FormReadyActivity : BaseActivity() {
             Triple(R.id.formReadyPresetPassport, FormPresets.PASSPORT, R.string.form1_preset_passport),
             Triple(R.id.formReadyPresetCustom, FormPresets.CUSTOM, R.string.form1_preset_custom)
         )
-        for ((rowId, defs) in listOf(
-            R.id.formReadyPresetRow1 to presets.subList(0, 2),
-            R.id.formReadyPresetRow2 to presets.subList(2, 4),
-            R.id.formReadyPresetRow3 to presets.subList(4, 6)
-        )) {
+        val oneColumn = resources.configuration.screenWidthDp <= 320 ||
+            resources.configuration.fontScale >= 1.5f
+        val perRow = if (oneColumn) 1 else 2
+        val rowIds = intArrayOf(
+            R.id.formReadyPresetRow1, R.id.formReadyPresetRow2, R.id.formReadyPresetRow3
+        )
+        presets.chunked(perRow).forEachIndexed { index, defs ->
             val row = LinearLayout(this).apply {
-                id = rowId
                 orientation = LinearLayout.HORIZONTAL
+                if (index < rowIds.size) id = rowIds[index]
             }
             for ((id, spec, labelRes) in defs) {
                 val chip = SwStyle.text(this, 13f, SwStyle.color(this, R.color.text_hologram_hi), bold = true).apply {
@@ -418,6 +424,13 @@ class FormReadyActivity : BaseActivity() {
         dims.addView(heightField, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         column.addView(dims)
 
+        // Range is a pixel window; say it once above the four fields instead of repeating "(px)"
+        // in labels that then wrapped onto 2-3 lines and knocked the Min/Max fields off one baseline.
+        pixelLimitsLabel = fieldLabel(R.id.formReadyPixelLimits, R.string.form1_pixel_limits).apply {
+            isVisible = false
+            setPadding(0, SwStyle.dp(this@FormReadyActivity, 10f), 0, 0)
+        }
+        column.addView(pixelLimitsLabel)
         // Four editable range bounds; shown only in Range mode. The fields are created before the
         // bottom action bar exists, so seed their text with the watcher muted.
         settingFields = true
@@ -694,10 +707,16 @@ class FormReadyActivity : BaseActivity() {
         cropButton = action(getString(R.string.form1_crop_to_fit), R.id.formReadyCropButton, false) {
             setCropExplicit(true)
         }
+        cropApplyButton = action(getString(R.string.form1_apply_crop), R.id.formReadyCropApply, false) {
+            applyCrop()
+        }
         cropCancelButton = action(getString(R.string.form1_cancel_crop), R.id.formReadyCropCancel, false) {
             setCropExplicit(false)
         }
         framingRow.addView(cropButton, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { topMargin = SwStyle.dp(this@FormReadyActivity, 6f) })
+        framingRow.addView(cropApplyButton, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
         ).apply { topMargin = SwStyle.dp(this@FormReadyActivity, 6f) })
         framingRow.addView(cropCancelButton, LinearLayout.LayoutParams(
@@ -876,10 +895,17 @@ class FormReadyActivity : BaseActivity() {
         private val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
         private var targetW = 1
         private var targetH = 1
+        /** The confirmed crop region, shown after "Apply crop"; null means the whole source. */
+        private var sourceRect: RectF? = null
 
         fun setTarget(w: Int, h: Int) {
             targetW = w.coerceAtLeast(1)
             targetH = h.coerceAtLeast(1)
+            invalidate()
+        }
+
+        fun setSourceRect(rect: RectF?) {
+            sourceRect = rect?.let { RectF(it) }
             invalidate()
         }
 
@@ -891,8 +917,7 @@ class FormReadyActivity : BaseActivity() {
             if (vw <= 0f || vh <= 0f) return
             // J1: draw the SAVED frame exactly as ExactKbEncoder builds it: a white JPEG page
             // with the photo centred inside, so a bar is white paper, not a near-black overlay.
-            // White-on-#162024 (dark) and white-on-#EEF3F4 (light card) are both >= 3:1 once
-            // composited; the old #162024 bar on the dark #1D2A2F card was ~1.3:1 and invisible.
+            // White-on-#162024 (dark) and white-on-#E0F1F3 (light) are both >= 3:1 composited.
             canvas.drawColor(SwStyle.color(this@FormReadyActivity, R.color.tok_preview_backdrop))
             val aspect = targetW.toFloat() / targetH.toFloat()
             val fw: Float
@@ -906,12 +931,14 @@ class FormReadyActivity : BaseActivity() {
             val top = (vh - fh) / 2f
             paint.color = Color.WHITE
             canvas.drawRect(left, top, left + fw, top + fh, paint)
-            val scale = min(fw / source.width.toFloat(), fh / source.height.toFloat())
-            val dw = source.width * scale
-            val dh = source.height * scale
+            val src = sourceRect?.takeUnless { it.isEmpty }
+                ?: RectF(0f, 0f, source.width.toFloat(), source.height.toFloat())
+            val scale = min(fw / src.width(), fh / src.height())
+            val dw = src.width() * scale
+            val dh = src.height() * scale
             val dx = left + (fw - dw) / 2f
             val dy = top + (fh - dh) / 2f
-            canvas.drawBitmap(source, null, RectF(dx, dy, dx + dw, dy + dh), paint)
+            canvas.drawBitmap(source, src, RectF(dx, dy, dx + dw, dy + dh), paint)
         }
     }
 
@@ -950,29 +977,49 @@ class FormReadyActivity : BaseActivity() {
         if (rangeMode == nextRange) return
         rangeMode = nextRange
         cropExplicit = false // returning to either rule restores the whole photo
+        cropEditorOpen = false
         updateCropAspect()
         refresh()
     }
 
-    /** Crop is an opt-in. Cancelling puts back the frame that was there before the tap. */
+    /** Enter the crop step, or leave it and discard the frame (cancel/keep whole). */
     private fun setCropExplicit(show: Boolean) {
-        if (show == cropExplicit) return
         if (show) {
+            if (cropEditorOpen) return
             cropRectBeforeExplicit = cropView.getCropRect().takeUnless { it.isEmpty }
+                ?: cropRectBeforeExplicit
+            cropExplicit = true
+            cropEditorOpen = true
         } else {
+            if (!cropExplicit && !cropEditorOpen) return
             cropRectBeforeExplicit?.let { cropView.setCropRect(it) }
+            cropExplicit = false
+            cropEditorOpen = false
         }
-        cropExplicit = show
+        updateFraming()
+        refresh()
+    }
+
+    /** "Apply crop": confirm the frame; the preview then shows the cropped result as it will save. */
+    private fun applyCrop() {
+        if (!cropEditorOpen) return
+        cropEditorOpen = false
+        cropExplicit = true
         updateFraming()
         refresh()
     }
 
     private fun updateFraming() {
         val live = cropVisible
-        fitPreview.isVisible = live && !cropExplicit
-        cropView.isVisible = live && cropExplicit
+        fitPreview.isVisible = live && !cropEditorOpen
+        cropView.isVisible = live && cropEditorOpen
         cropButton.isVisible = live && !cropExplicit
+        cropApplyButton.isVisible = live && cropEditorOpen
         cropCancelButton.isVisible = live && cropExplicit
+        // After Apply crop the preview shows the saved region, not the whole source again.
+        fitPreview.setSourceRect(
+            if (cropExplicit && !cropEditorOpen) cropView.getCropRect().takeUnless { it.isEmpty } else null
+        )
         if (!live) {
             framingNote.text = ""
             lastFramingForTest = "whole"
@@ -987,7 +1034,7 @@ class FormReadyActivity : BaseActivity() {
         framingNote.text = when {
             output == null ->
                 if (rangeMode && rangeErrorText() != null) "" else getString(R.string.form1_doesnt_fit)
-            cropExplicit -> getString(
+            cropEditorOpen -> getString(
                 if (spec.id == FormPresets.PASSPORT.id) R.string.form1_passport_crop_hint
                 else R.string.form1_crop_hint
             )
@@ -1346,6 +1393,7 @@ class FormReadyActivity : BaseActivity() {
         val fitMessage = getString(R.string.form1_doesnt_fit)
         val targetMissed = rangeMode && rangeCheck == null && output == null && hasImageForTest()
         rangeFields.isVisible = rangeMode
+        pixelLimitsLabel.isVisible = rangeMode
         dimLabelsRow.isVisible = !rangeMode
         dimsRow.isVisible = !rangeMode
         unitLabel.isVisible = !rangeMode
@@ -1611,6 +1659,9 @@ class FormReadyActivity : BaseActivity() {
             bitmap = decoded
             cropView.setDefaultFocus(loaded.second)
             cropView.setImage(decoded)
+            cropExplicit = false
+            cropEditorOpen = false
+            cropRectBeforeExplicit = null
             showCrop(true)
             updateCropAspect()
             errorView.isVisible = false
@@ -1696,11 +1747,27 @@ class FormReadyActivity : BaseActivity() {
                         // the shared form1_out root was not run-unique, so an old receipt could
                         // name another run's output. Only the directory is new: the final file
                         // name, photo bytes and encoder are unchanged.
-                        val dir = File(File(cacheDir, "form1_out"), UUID.randomUUID().toString())
-                            .apply { mkdirs() }
+                        if (destroyed || encodeJob?.isCancelled == true) {
+                            throw java.util.concurrent.CancellationException("cancelled before publish")
+                        }
+                        val root = File(cacheDir, "form1_out")
+                        // Back can run while the encoder works. onDestroy deletes form1_out; never
+                        // recreate it after that, or the privacy sweep has to chase a new orphan.
+                        if (destroyed || isFinishing) {
+                            throw java.util.concurrent.CancellationException("finished before publish")
+                        }
+                        val dir = File(root, UUID.randomUUID().toString()).apply { mkdirs() }
+                        if (destroyed || isFinishing) {
+                            dir.deleteRecursively()
+                            throw java.util.concurrent.CancellationException("finished before publish")
+                        }
                         // UX_RULES_SCANNER §7: a human name derived from the picked file.
                         val out = File(dir, uniqueOutputName(dir))
-                        Durable.writeFile(out, encoded.bytes)
+                        // Stage under .tmp, fsync, ask cancellation again, then rename: a crash or
+                        // Back never publishes a partial JPEG with the final name.
+                        Durable.atomicWrite(out, encoded.bytes) {
+                            destroyed || isFinishing || encodeJob?.isCancelled == true
+                        }
                         // Producer-time F: identity of the final saved bytes, captured on IO
                         // right after the write (never later, at Undo).
                         val identity = ToolResultActivity.captureOutputIdentityBlocking(
@@ -1733,8 +1800,8 @@ class FormReadyActivity : BaseActivity() {
                 val under = result.outcome == ExactKbEncoder.Outcome.BELOW_MIN
                 val headline = if (over) getString(R.string.form1_result_title_over) else null
                 val statusLine = when {
-                    under -> getString(R.string.form1_result_under_face, sizeText, bandText)
-                    over -> getString(R.string.form1_result_over_face, sizeText, bandText)
+                    under -> getString(R.string.form1_result_under_face, sizeText, bandText, dpiNow)
+                    over -> getString(R.string.form1_result_over_face, sizeText, bandText, dpiNow)
                     else -> getString(R.string.form1_result_limits, bandText, dpiNow)
                 }
                 startActivity(ToolResultActivity.intent(
@@ -1936,6 +2003,9 @@ class FormReadyActivity : BaseActivity() {
         this.bitmap = bitmap
         cropView.setDefaultFocus(if (isSignatureMode()) SignatureCleanup.inkBounds(bitmap) else null)
         cropView.setImage(bitmap)
+        cropExplicit = false
+        cropEditorOpen = false
+        cropRectBeforeExplicit = null
         showCrop(true)
         updateCropAspect()
         // Mirror a real pick: the primary that opened the picker leaves the screen, so a test

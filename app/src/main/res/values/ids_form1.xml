@@ -25,6 +25,7 @@
     <item name="formReadyMaxKb" type="id" />
     <item name="formReadyBandError" type="id" />
     <item name="formReadyRangeError" type="id" />
+    <item name="formReadyPixelLimits" type="id" />
     <item name="formReadyUnitPx" type="id" />
     <item name="formReadyUnitCm" type="id" />
     <item name="formReadyUnitMm" type="id" />
@@ -59,6 +60,7 @@
     <item name="formReadyKbInfo" type="id" />
     <item name="formReadyFitPreview" type="id" />
     <item name="formReadyCropButton" type="id" />
+    <item name="formReadyCropApply" type="id" />
     <item name="formReadyCropCancel" type="id" />
     <item name="formReadyFramingNote" type="id" />
 </resources>
