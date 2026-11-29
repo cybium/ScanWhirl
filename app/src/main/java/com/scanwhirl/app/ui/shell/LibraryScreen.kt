@@ -2030,7 +2030,10 @@ class LibraryScreen(
             if (largeFont()) LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT)
             else LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f)
         )
-        quickAll = SwStyle.text(context, 13f, SwStyle.color(context, R.color.cyan_primary), bold = true).apply {
+        quickAll = SwStyle.text(
+            context, if (largeFont()) 12f else 13f,
+            SwStyle.color(context, R.color.cyan_primary), bold = true
+        ).apply {
             id = R.id.swQuickAll
             text = context.getString(R.string.home_all_tools)
             gravity = Gravity.CENTER
@@ -2048,7 +2051,8 @@ class LibraryScreen(
         actionRow.addView(quickAll, if (largeFont()) LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f)
             else LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT))
         quickCustomize = SwStyle.text(
-            context, 13f, SwStyle.color(context, R.color.cyan_primary), bold = true
+            context, if (largeFont()) 12f else 13f,
+            SwStyle.color(context, R.color.cyan_primary), bold = true
         ).apply {
             id = R.id.swQuickEdit
             text = context.getString(R.string.cb_customize)

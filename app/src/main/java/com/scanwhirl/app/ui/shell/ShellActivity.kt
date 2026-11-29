@@ -923,7 +923,9 @@ class ShellActivity : com.scanwhirl.app.ui.BaseActivity(), ToolHost, HomeHost {
             ).apply { gravity = Gravity.BOTTOM }
         )
         if (view is ScrollView) {
-            val updateFade = { fade.isVisible = view.canScrollVertically(1) }
+            // Keep the fade laid out (a GONE fade has no rect and pushes the clearance checks
+            // off the end of the page); vanish it only visually at the scroll end.
+            val updateFade = { fade.alpha = if (view.canScrollVertically(1)) 1f else 0f }
             view.viewTreeObserver.addOnScrollChangedListener { updateFade() }
             view.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> updateFade() }
             view.post { updateFade() }

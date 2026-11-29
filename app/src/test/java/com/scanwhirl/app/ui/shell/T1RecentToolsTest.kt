@@ -396,9 +396,18 @@ class T1RecentToolsNarrowTest : T1RecentToolsBase() {
 
             val rows = ToolsHubScreen.rows(card)
             assertEquals("all six recent tools stay visible", launched.reversed(), rows.map { it.tool?.id })
+            for (index in 1 until rows.size) {
+                assertTrue(
+                    "Recent entries are full-width rows in reading order",
+                    rows[index].top > rows[index - 1].top
+                )
+            }
             for (row in rows) {
-                assertEquals("Recent tiles stay in ONE row", 0, row.top)
-                assertTrue("Recent tiles keep 48dp width", row.width >= dp(48f))
+                assertEquals(
+                    "each Recent row fills the card",
+                    card.width - card.paddingLeft - card.paddingRight,
+                    row.width
+                )
                 assertTrue(
                     "${row.tool?.id} keeps a 48dp target (${row.height / density}dp)",
                     row.height >= dp(48f)

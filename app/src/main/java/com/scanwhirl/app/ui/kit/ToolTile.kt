@@ -281,6 +281,9 @@ class ToolTile(context: Context) : FrameLayout(context) {
         // the screen and put the first plate at ~4dp instead of the 1.3.0 20dp.)
         inner.gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
         inner.setPadding(0, inner.paddingTop, 0, inner.paddingBottom)
+        // Child-level gravity is what actually positions a fixed-width child in a vertical
+        // LinearLayout; mGravity alone left the 48dp slot at x=0 in the 88dp quick column.
+        (iconSlot.layoutParams as? LinearLayout.LayoutParams)?.gravity = Gravity.CENTER_HORIZONTAL
         labelView.gravity = Gravity.CENTER
     }
 
