@@ -73,17 +73,45 @@ class PdfEngineService : Service() {
         when (op) {
             PdfEngineProtocol.OP_RELEASE -> {
                 val token = data.getString(PdfEngineProtocol.K_HANDLE)
-                if (token != null) handles.remove(token)?.close()
-                replyOk(replyTo, data)
+                executor.execute {
+                    if (token != null) handles.remove(token)?.close()
+                    replyOk(replyTo, data)
+                }
             }
             PdfEngineProtocol.OP_CANCEL -> {
-                engine.cancel()
-                scheduleKillIfActive()
+                if (active.get()) {
+                    engine.cancel()
+                    scheduleKillIfActive()
+                }
                 replyOk(replyTo, data)
             }
             PdfEngineProtocol.OP_TEST_KILL -> {
                 if (BuildConfig.PDF_ENGINE_TEST_HOOKS) {
                     Process.killProcess(Process.myPid())
+                } else {
+                    replyError(replyTo, data, "UnsupportedFeature", "test hooks are disabled")
+                }
+            }
+            PdfEngineProtocol.OP_PID -> {
+                val reply = Bundle().apply {
+                    putBoolean(PdfEngineProtocol.K_OK, true)
+                    putInt(PdfEngineProtocol.K_PID, Process.myPid())
+                }
+                send(replyTo, data, reply)
+            }
+            PdfEngineProtocol.OP_TEST_HANG -> {
+                if (BuildConfig.PDF_ENGINE_TEST_HOOKS) {
+                    executor.execute {
+                        active.set(true)
+                        try {
+                            Thread.sleep(data.getInt(PdfEngineProtocol.K_HANG_MS, 5_000).toLong())
+                            replyOk(replyTo, data)
+                        } catch (_: InterruptedException) {
+                            replyError(replyTo, data, "Cancelled", "cancelled")
+                        } finally {
+                            active.set(false)
+                        }
+                    }
                 } else {
                     replyError(replyTo, data, "UnsupportedFeature", "test hooks are disabled")
                 }
@@ -135,16 +163,19 @@ class PdfEngineService : Service() {
                         }
                         send(replyTo, data, reply)
                     }
-                    PdfEngineProtocol.OP_OVERLAY -> {
+                    PdfEngineProtocol.OP_OVERLAY_FILE -> {
                         val handle = resolve(data)
-                        val boxes = data.getFloatArray(PdfEngineProtocol.K_BOXES) ?: FloatArray(4)
+                        val payload = PdfOverlayFile.read(
+                            File(requirePath(data.getString(PdfEngineProtocol.K_OVERLAY_FILE))),
+                            engine.caps
+                        )
                         engine.overlay(
                             handle,
-                            data.getInt(PdfEngineProtocol.K_PAGE),
-                            data.getByteArray(PdfEngineProtocol.K_PNG) ?: ByteArray(0),
-                            PdfRect(boxes[0], boxes[1], boxes[2], boxes[3]),
-                            data.getString(PdfEngineProtocol.K_TEXT) ?: "",
-                            data.getString(PdfEngineProtocol.K_DATE) ?: ""
+                            payload.pageIndex,
+                            payload.png,
+                            payload.rect,
+                            payload.text,
+                            payload.date
                         )
                         replyOk(replyTo, data)
                     }
@@ -167,12 +198,13 @@ class PdfEngineService : Service() {
             replyError(replyTo, data, "Io", e.message ?: "the engine failed")
         } finally {
             active.set(false)
+            if (engine.isCancelled) engine.resetCancellation()
         }
     }
 
     private fun openHandle(data: Bundle, password: ByteArray?): DigitalPdfHandle {
         val path = File(requirePath(data.getString(PdfEngineProtocol.K_PATH)))
-        return engine.open(path, password?.toString(Charsets.UTF_8))
+        return engine.openBytes(path, password)
     }
 
     private fun beginEdit(data: Bundle): DigitalPdfHandle = engine.beginEdit(resolve(data))
@@ -216,9 +248,9 @@ class PdfEngineService : Service() {
         engine.saveFull(resolve(data), File(requirePath(data.getString(PdfEngineProtocol.K_DEST))))
 
     private fun replyInspection(replyTo: Messenger?, data: Bundle, password: ByteArray?) {
-        val inspection = engine.inspect(
+        val inspection = engine.inspectBytes(
             File(requirePath(data.getString(PdfEngineProtocol.K_PATH))),
-            password?.toString(Charsets.UTF_8)
+            password
         )
         val reply = Bundle().apply {
             putBoolean(PdfEngineProtocol.K_OK, true)
@@ -238,6 +270,10 @@ class PdfEngineService : Service() {
     }
 
     private fun replyHandle(replyTo: Messenger?, data: Bundle, handle: DigitalPdfHandle) {
+        if (handles.size >= MAX_HANDLES) {
+            handle.close()
+            throw PdfEngineError.LimitExceeded("engine handles")
+        }
         val token = UUID.randomUUID().toString()
         handles[token] = handle
         val reply = Bundle().apply {
@@ -255,7 +291,7 @@ class PdfEngineService : Service() {
         val handle = resolve(data)
         val destination = File(requirePath(data.getString(PdfEngineProtocol.K_DEST)))
         val pages = data.getIntArray(PdfEngineProtocol.K_PAGES)
-        PdfTextFile.write(destination, engine.extractText(handle, pages))
+        PdfTextFile.write(destination, engine.extractText(handle, pages), engine.caps)
         replyOk(replyTo, data)
     }
 
@@ -318,7 +354,7 @@ class PdfEngineService : Service() {
         send(replyTo, data, Bundle().apply {
             putBoolean(PdfEngineProtocol.K_OK, false)
             putString(PdfEngineProtocol.K_KIND, kind)
-            putString(PdfEngineProtocol.K_MESSAGE, message)
+            putString(PdfEngineProtocol.K_MESSAGE, message.take(512))
         })
     }
 
@@ -327,6 +363,8 @@ class PdfEngineService : Service() {
         reply.putLong(PdfEngineProtocol.K_REQUEST, request.getLong(PdfEngineProtocol.K_REQUEST))
         try {
             target.send(Message.obtain(null, PdfEngineProtocol.MSG_REPLY).apply { data = reply })
+        } catch (_: android.os.TransactionTooLargeException) {
+            // The reply is capped; a platform binder failure must not escape the executor.
         } catch (_: RemoteException) {
             // The caller is gone; nothing to report.
         }
@@ -357,6 +395,8 @@ class PdfEngineService : Service() {
             Process.killProcess(Process.myPid())
         }
         runCatching { engine.close() }
+        handles.values.forEach { runCatching { it.close() } }
+        handles.clear()
         executor.shutdownNow()
         if (::handlerThread.isInitialized) handlerThread.quitSafely()
         super.onDestroy()
@@ -364,5 +404,6 @@ class PdfEngineService : Service() {
 
     private companion object {
         const val CANCEL_GRACE_MS = 5_000L
+        const val MAX_HANDLES = 256
     }
 }

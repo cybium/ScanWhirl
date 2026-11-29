@@ -52,11 +52,14 @@ class RemoteDigitalPdfEngine internal constructor(
     private val worker: ExecutorService = Executors.newSingleThreadExecutor { runnable ->
         Thread(runnable, "scanwhirl-digital-pdf-remote").apply { isDaemon = true }
     }
-    private val cancelled = AtomicBoolean(false)
+    private val cancelGeneration = AtomicLong(0)
+    private val activeGeneration = AtomicLong(0)
+    private val active = AtomicBoolean(false)
     private val closed = AtomicBoolean(false)
 
     internal var freeSpaceProbe: (File) -> Long = { it.usableSpace }
     internal var beforePublish: (() -> Unit)? = null
+    internal var onSubmitted: (() -> Unit)? = null
 
     init {
         synchronized(REMOTE_LIVE) {
@@ -69,7 +72,8 @@ class RemoteDigitalPdfEngine internal constructor(
         }
     }
 
-    override val isCancelled: Boolean get() = cancelled.get()
+    override val isCancelled: Boolean
+        get() = active.get() && cancelGeneration.get() != activeGeneration.get()
 
     private fun <T> execute(block: () -> T): T {
         if (closed.get()) throw PdfEngineError.Cancelled()
@@ -77,14 +81,20 @@ class RemoteDigitalPdfEngine internal constructor(
             throw IllegalStateException("DigitalPdfEngine must not be called on the main thread")
         }
         return try {
-            worker.submit(Callable {
-                if (cancelled.get()) throw PdfEngineError.Cancelled()
+            val future = worker.submit(Callable {
+                val generation = cancelGeneration.get()
+                activeGeneration.set(generation)
+                active.set(true)
                 try {
                     block()
                 } catch (t: Throwable) {
                     throw mapError(t)
+                } finally {
+                    active.set(false)
                 }
-            }).get()
+            })
+            onSubmitted?.invoke()
+            future.get()
         } catch (e: CancellationException) {
             throw PdfEngineError.Cancelled()
         } catch (e: ExecutionException) {
@@ -122,7 +132,7 @@ class RemoteDigitalPdfEngine internal constructor(
     }
 
     private fun checkCancelled() {
-        if (cancelled.get()) throw PdfEngineError.Cancelled()
+        if (cancelGeneration.get() != activeGeneration.get()) throw PdfEngineError.Cancelled()
     }
 
     private fun <T> withPassword(password: String?, block: (ByteArray?) -> T): T {
@@ -155,6 +165,9 @@ class RemoteDigitalPdfEngine internal constructor(
         }
         if (handle.file.length() > caps.maxOutputBytes) {
             throw PdfEngineError.LimitExceeded("output bytes")
+        }
+        if (handle.pageCount < 0 || handle.pageCount > caps.maxPages) {
+            throw PdfEngineError.LimitExceeded("page count")
         }
         if (handle.digest.isNotEmpty() && fileDigest(handle.file) != handle.digest) {
             throw PdfEngineError.MalformedDocument("the PDF changed after it was opened")
@@ -190,17 +203,20 @@ class RemoteDigitalPdfEngine internal constructor(
         gate.requireWorkSpace(inputBytes, candidates, candidateBytes, 0L, usableSpace(destination))
     }
 
-    private fun verifyReceipt(receipt: TransportHandle, expectedPages: Int) {
-        if (!receipt.file.isFile) {
+    private fun verifyReceipt(receipt: TransportHandle, expectedPages: Int, staged: File) {
+        if (canonical(receipt.file) != canonical(staged)) {
+            throw PdfEngineError.VerificationFailed("the engine receipt names a different staged file")
+        }
+        if (!staged.isFile) {
             throw PdfEngineError.VerificationFailed("the engine returned no output")
         }
-        if (receipt.file.length() <= 0L || receipt.file.length() > caps.maxOutputBytes) {
+        if (staged.length() <= 0L || staged.length() > caps.maxOutputBytes) {
             throw PdfEngineError.LimitExceeded("output bytes")
         }
         if (receipt.pageCount != expectedPages) {
             throw PdfEngineError.VerificationFailed("the engine output page count changed")
         }
-        if (receipt.digest.isEmpty() || fileDigest(receipt.file) != receipt.digest) {
+        if (receipt.digest.isEmpty() || fileDigest(staged) != receipt.digest) {
             throw PdfEngineError.VerificationFailed("the engine output digest did not verify")
         }
     }
@@ -233,6 +249,13 @@ class RemoteDigitalPdfEngine internal constructor(
         staged.absoluteFile.parentFile?.let { Durable.syncDir(it) }
     }
 
+    private inline fun <T> withReceipt(receipt: TransportHandle, block: () -> T): T = try {
+        block()
+    } catch (t: Throwable) {
+        transport.release(receipt)
+        throw t
+    }
+
     private fun localHandle(receipt: TransportHandle, destination: File): DigitalPdfHandle {
         transport.release(receipt)
         return DigitalPdfHandle(
@@ -249,6 +272,7 @@ class RemoteDigitalPdfEngine internal constructor(
         withPassword(password) { transport.inspect(source, it) }
     }
 
+    @Throws(PdfEngineError::class)
     override fun open(source: File, password: String?): DigitalPdfHandle = execute {
         gate.screen(source)
         val receipt = withPassword(password) { transport.open(source, it) }
@@ -282,9 +306,11 @@ class RemoteDigitalPdfEngine internal constructor(
         val staged = staging("empty.pdf")
         try {
             val receipt = transport.createEmpty(staged)
-            verifyReceipt(receipt, 0)
-            publish(staged, destination)
-            localHandle(receipt, destination)
+            withReceipt(receipt) {
+                verifyReceipt(receipt, 0, staged)
+                publish(staged, destination)
+                localHandle(receipt, destination)
+            }
         } finally {
             if (staged.exists()) staged.delete()
         }
@@ -303,9 +329,11 @@ class RemoteDigitalPdfEngine internal constructor(
         val staged = staging("copy.pdf")
         try {
             val receipt = transport.copyPages(toTransport(source), indices, staged)
-            verifyReceipt(receipt, indices.size)
-            publish(staged, destination)
-            localHandle(receipt, destination)
+            withReceipt(receipt) {
+                verifyReceipt(receipt, indices.size, staged)
+                publish(staged, destination)
+                localHandle(receipt, destination)
+            }
         } finally {
             if (staged.exists()) staged.delete()
         }
@@ -322,9 +350,11 @@ class RemoteDigitalPdfEngine internal constructor(
         val staged = staging("merge.pdf")
         try {
             val receipt = transport.merge(sources.map { toTransport(it) }, staged)
-            verifyReceipt(receipt, total)
-            publish(staged, destination)
-            localHandle(receipt, destination)
+            withReceipt(receipt) {
+                verifyReceipt(receipt, total, staged)
+                publish(staged, destination)
+                localHandle(receipt, destination)
+            }
         } finally {
             if (staged.exists()) staged.delete()
         }
@@ -361,9 +391,15 @@ class RemoteDigitalPdfEngine internal constructor(
         date: String
     ) = execute {
         checkHandle(handle)
-        transport.overlay(toTransport(handle), pageIndex, signaturePng, rect, text, date)
-        handle.digest = fileDigest(handle.file)
-        Unit
+        val payload = staging("overlay.bin")
+        try {
+            PdfOverlayFile.write(payload, pageIndex, signaturePng, rect, text, date, caps)
+            transport.overlay(toTransport(handle), payload)
+            handle.digest = fileDigest(handle.file)
+            Unit
+        } finally {
+            if (payload.exists()) payload.delete()
+        }
     }
 
     override fun redact(
@@ -379,9 +415,11 @@ class RemoteDigitalPdfEngine internal constructor(
         val staged = staging("redacted.pdf")
         try {
             val receipt = transport.redact(toTransport(source), pageIndex, boxes, staged)
-            verifyReceipt(receipt, source.pageCount)
-            publish(staged, destination)
-            localHandle(receipt, destination)
+            withReceipt(receipt) {
+                verifyReceipt(receipt, source.pageCount, staged)
+                publish(staged, destination)
+                localHandle(receipt, destination)
+            }
         } finally {
             if (staged.exists()) staged.delete()
         }
@@ -394,9 +432,11 @@ class RemoteDigitalPdfEngine internal constructor(
         val staged = staging("full.pdf")
         try {
             val receipt = transport.saveFull(toTransport(handle), staged)
-            verifyReceipt(receipt, handle.pageCount)
-            publish(staged, destination)
-            localHandle(receipt, destination)
+            withReceipt(receipt) {
+                verifyReceipt(receipt, handle.pageCount, staged)
+                publish(staged, destination)
+                localHandle(receipt, destination)
+            }
         } finally {
             if (staged.exists()) staged.delete()
         }
@@ -415,7 +455,7 @@ class RemoteDigitalPdfEngine internal constructor(
         val staged = staging("text.bin")
         try {
             transport.extractText(toTransport(handle), pages, staged)
-            PdfTextFile.read(staged)
+            PdfTextFile.read(staged, caps)
         } finally {
             if (staged.exists()) staged.delete()
         }
@@ -456,14 +496,15 @@ class RemoteDigitalPdfEngine internal constructor(
     }
 
     override fun cancel() {
-        cancelled.set(true)
-        transport.cancel()
+        if (active.get()) {
+            cancelGeneration.incrementAndGet()
+            transport.cancel()
+        }
     }
 
     /** Test-only: ask the contained service to kill itself; production flag is false. */
     @Throws(PdfEngineError::class)
     fun forceServiceDeathForTests() {
-        cancelled.set(false)
         val service = transport as? ServicePdfEngineTransport ?: return
         try {
             service.forceDeathForTests()
@@ -472,9 +513,33 @@ class RemoteDigitalPdfEngine internal constructor(
         }
     }
 
+    /** Test-only: PID of the live service process, for the death/rebind assertion. */
+    @Throws(PdfEngineError::class)
+    fun servicePidForTests(): Int {
+        val service = transport as? ServicePdfEngineTransport
+            ?: throw PdfEngineError.UnsupportedFeature("the service transport is not active")
+        try {
+            return service.servicePidForTests()
+        } catch (t: Throwable) {
+            throw mapError(t)
+        }
+    }
+
+    /** Test-only: force a real client-side timeout while the service is sleeping. */
+    @Throws(PdfEngineError::class)
+    fun testTimeoutForTests() {
+        val service = transport as? ServicePdfEngineTransport
+            ?: throw PdfEngineError.UnsupportedFeature("the service transport is not active")
+        try {
+            service.testTimeoutForTests()
+        } catch (t: Throwable) {
+            throw mapError(t)
+        }
+    }
+
     override fun close() {
         if (!closed.compareAndSet(false, true)) return
-        cancelled.set(true)
+        active.set(false)
         worker.shutdown()
         try {
             if (!worker.awaitTermination(5, TimeUnit.SECONDS)) worker.shutdownNow()
@@ -488,9 +553,14 @@ class RemoteDigitalPdfEngine internal constructor(
     }
 
     private fun toTransport(handle: DigitalPdfHandle): TransportHandle {
-        val token = handle.remoteToken ?: transport.open(handle.file, null).also {
-            handle.remoteToken = it.token
-        }.token
+        val token = handle.remoteToken ?: run {
+            val opened = transport.open(handle.file, null)
+            handle.remoteToken = opened.token
+            if (handle.release == null) {
+                handle.release = { transport.release(opened) }
+            }
+            opened.token
+        }
         return TransportHandle(token, handle.file, handle.pageCount, handle.writable, handle.digest)
     }
 

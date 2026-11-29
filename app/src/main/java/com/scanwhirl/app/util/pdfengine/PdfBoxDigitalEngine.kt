@@ -141,6 +141,9 @@ class PdfBoxDigitalEngine(
                 maxOutputBytes = gate.caps.maxOutputBytes,
                 maxPages = gate.caps.maxPages,
                 maxRenderPixels = gate.caps.maxRenderPixels,
+                maxTextContentBytes = gate.caps.maxTextContentBytes,
+                maxTextPageBytes = gate.caps.maxTextPageBytes,
+                maxTextBytes = gate.caps.maxTextBytes,
                 wallTimeMs = gate.caps.wallTimeMs
             ),
             enforceWorkerThread = false,
@@ -301,11 +304,31 @@ class PdfBoxDigitalEngine(
     )
 
     private fun openValidated(screened: ScreenedPdf, password: String?, started: Long): Opened {
-        gate.scanStructure(screened.file, started)
+        // The lexical pre-scan is a cheap fast path, not the authority. A repairable
+        // layout it cannot follow is handed to PDFBox's lenient parser; resource
+        // refusals (caps, wall time) are never downgraded.
+        val preScanned = try {
+            gate.scanStructure(screened.file, started)
+            true
+        } catch (e: PdfEngineError.MalformedDocument) {
+            false
+        }
         beforeDelegateOpen?.invoke()
-        val handle = delegate.open(screened.file, password)
+        val handle = try {
+            if (preScanned) delegate.open(screened.file, password)
+            else delegate.openLenient(screened.file, password)
+        } catch (e: PdfEngineError) {
+            if (e is PdfEngineError.MalformedDocument || e is PdfEngineError.UnsupportedFeature) {
+                delegate.openLenient(screened.file, password)
+            } else {
+                throw e
+            }
+        }
         val decrypted = !samePath(handle.file, screened.file)
         try {
+            // The post-load walk re-opens the (plain) bytes and rechecks /Encrypt before
+            // touching the page tree, so a lenient parse cannot smuggle encrypted bytes
+            // or a page bomb into text/render work.
             val validated = gate.validateDocument(handle.file, started)
             gate.requirePageCount(validated.pageCount)
             val digest = fileDigest(handle.file)
@@ -378,14 +401,47 @@ class PdfBoxDigitalEngine(
                 throw PdfEngineError.MalformedDocument("a page index is outside the document")
             }
             val stripper = PDFTextStripper()
+            var totalBytes = 0L
             indices.map { index ->
                 checkCancelled()
                 deadline(started)
+                if (pageContentBytes(doc, index, started) > caps.maxTextContentBytes) {
+                    throw PdfEngineError.LimitExceeded("text content bytes")
+                }
                 stripper.startPage = index + 1
                 stripper.endPage = index + 1
-                PdfTextPage(index, stripper.getText(doc))
+                val text = stripper.getText(doc)
+                val bytes = text.toByteArray(Charsets.UTF_8).size.toLong()
+                if (bytes > caps.maxTextPageBytes) {
+                    throw PdfEngineError.LimitExceeded("text page bytes")
+                }
+                totalBytes += bytes
+                if (totalBytes > caps.maxTextBytes) {
+                    throw PdfEngineError.LimitExceeded("text result bytes")
+                }
+                PdfTextPage(index, text)
             }
         }
+    }
+
+    private fun pageContentBytes(doc: PDDocument, pageIndex: Int, started: Long): Long {
+        val page = doc.getPage(pageIndex)
+        var total = 0L
+        val streams = page.contentStreams
+        while (streams.hasNext()) {
+            streams.next().createInputStream().use { input ->
+                val buffer = ByteArray(64 * 1024)
+                while (true) {
+                    checkCancelled()
+                    deadline(started)
+                    val read = input.read(buffer)
+                    if (read < 0) break
+                    total += read
+                    if (total > caps.maxTextContentBytes) return total
+                }
+            }
+        }
+        return total
     }
 
     private fun allPages(handle: DigitalPdfHandle): IntArray = IntArray(handle.pageCount) { it }
@@ -429,7 +485,7 @@ class PdfBoxDigitalEngine(
                 names?.embeddedFiles != null
             } || namesCos?.containsKey(COS_EMBEDDED_FILES) == true || cos.containsKey(COS_COLLECTION)
             val hasJavaScript = feature("action scan") {
-                scanActions(opened.doc.document.trailer, 0, actionSeen(), started)
+                scanActions(cos, 0, actionSeen(), started)
             } || namesCos?.containsKey(COS_JAVASCRIPT) == true ||
                 cos.containsKey(COS_AA) ||
                 containsAsciiToken(opened.handle.file, "/JavaScript", started)
@@ -532,7 +588,14 @@ class PdfBoxDigitalEngine(
             deadline(started)
             stripper.startPage = page
             stripper.endPage = page
-            if (stripper.getText(doc).isNotBlank()) return true
+            if (pageContentBytes(doc, page - 1, started) > caps.maxTextContentBytes) {
+                throw PdfEngineError.LimitExceeded("text content bytes")
+            }
+            val text = stripper.getText(doc)
+            if (text.toByteArray(Charsets.UTF_8).size.toLong() > caps.maxTextPageBytes) {
+                throw PdfEngineError.LimitExceeded("text page bytes")
+            }
+            if (text.isNotBlank()) return true
         }
         return false
     }
@@ -586,6 +649,31 @@ class PdfBoxDigitalEngine(
             owned = opened.decrypted,
             digest = opened.digest
         )
+    }
+
+    /**
+     * Byte-oriented entry used by the contained service. The password is decoded to a
+     * String only here, at the W7a/PdfDecryptor boundary (their API requires String),
+     * and the caller's byte array is wiped before returning. No String is created in the
+     * service process itself; this is the exact unavoidable copy documented for W7b-7.
+     */
+    internal fun openBytes(source: File, password: ByteArray?): DigitalPdfHandle {
+        val text = password?.toString(Charsets.UTF_8)
+        try {
+            return open(source, text)
+        } finally {
+            password?.fill(0)
+        }
+    }
+
+    /** Byte-oriented inspect; same exact boundary and wipe rule as [openBytes]. */
+    internal fun inspectBytes(source: File, password: ByteArray?): PdfInspection {
+        val text = password?.toString(Charsets.UTF_8)
+        try {
+            return inspect(source, text)
+        } finally {
+            password?.fill(0)
+        }
     }
 
     override fun beginEdit(source: DigitalPdfHandle): DigitalPdfHandle = execute {
@@ -944,6 +1032,11 @@ class PdfBoxDigitalEngine(
         delegate.cancel()
     }
 
+    internal fun resetCancellation() {
+        cancelled.set(false)
+        delegate.resetCancellation()
+    }
+
     override fun close() {
         if (!closed.compareAndSet(false, true)) return
         cancelled.set(true)
@@ -1006,8 +1099,8 @@ class PdfBoxDigitalEngine(
         val liveAdapterDirs = mutableSetOf<String>()
         val LIVE_LOCK = Any()
         val ACTION_KEYS = listOf(
-            "A", "AA", "Next", "Fields", "Kids", "Outlines", "First", "Last",
-            "Annots", "OpenAction", "Names", "JavaScript", "JS"
+            "Root", "Pages", "AcroForm", "Outlines", "A", "AA", "Next", "Fields", "Kids",
+            "First", "Last", "Annots", "OpenAction", "Names", "JavaScript", "JS"
         )
     }
 }
