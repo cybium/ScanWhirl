@@ -4,6 +4,7 @@ import android.content.Context
 import android.util.Base64
 import com.scanwhirl.app.model.ContentKind
 import com.scanwhirl.app.model.PageRef
+import com.scanwhirl.app.model.ScanDocument
 import com.scanwhirl.app.store.DigitalStorage
 import com.scanwhirl.app.store.OpFaults
 import com.scanwhirl.app.store.ScanRepository
