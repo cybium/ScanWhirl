@@ -235,7 +235,7 @@ class V2RMoveBackSafetyTest {
         val repo = ScanWhirlApp.from(app).repository
         val lockedName = "Fictional independently locked PDF"
         val id = DocFixtures.saved(repo, app, pages = 1, name = lockedName)
-        File(repo.docsDir, id, "scan.pdf").writeText(
+        File(File(repo.docsDir, id), "scan.pdf").writeText(
             "%PDF-1.4\n1 0 obj<<>>endobj\ntrailer\n" +
                 "<< /Size 2 /Root 1 0 R /Encrypt 2 0 R >>\n%%EOF\n"
         )
