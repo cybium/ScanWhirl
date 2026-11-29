@@ -136,6 +136,7 @@ class J5RenderTest {
             capture(leg, "grid-was-p3", a)
             if (leg.hindi) check(hindiVisible(a), "${leg.name}: Hindi grid labels")
 
+            a.clearSelectionForTest()
             a.toggleSelected(0)
             layout(a)
             checkSelectionBar(leg, a)

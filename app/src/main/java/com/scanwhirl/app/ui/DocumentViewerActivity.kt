@@ -1514,6 +1514,9 @@ class DocumentViewerActivity : BaseActivity(), HomeHost {
         updateSelectionUi()
     }
 
+    /** Test seam: renders start the selection leg from the rest state after the drag leg. */
+    internal fun clearSelectionForTest() = exitSelectMode()
+
     /** Ticks/untick a page. A tap on a tile behaves the same while selecting. */
     internal fun toggleSelected(index: Int) {
         val path = visiblePages.getOrNull(index)?.path ?: return
