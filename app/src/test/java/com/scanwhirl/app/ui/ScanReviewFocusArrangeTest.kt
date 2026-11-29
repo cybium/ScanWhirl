@@ -403,6 +403,9 @@ class ScanReviewFocusArrangeTest {
                 assertTrue(a.text(R.id.reviewStatus).endsWith("Edited · not saved"))
             }
             scenario.recreate()
+            // The status line is painted by the screen's reload, which runs off main after the
+            // recreate finishes: wait for the reloaded end state, then keep the assertion.
+            await { scenario.get { a -> a.text(R.id.reviewStatus).endsWith("not saved") } }
             scenario.onActivity { a ->
                 assertTrue("edited state survives a configuration change",
                     a.text(R.id.reviewStatus).endsWith("Edited · not saved"))
