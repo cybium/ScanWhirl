@@ -176,8 +176,8 @@ class FontScaleCapTest {
 
     @Test(timeout = 60_000)
     fun `every activity declared in the manifest uses the shared capped base`() {
-        val doc = DocumentBuilderFactory.newInstance().newDocumentBuilder()
-            .parse(manifestFile())
+        val factory = DocumentBuilderFactory.newInstance().apply { isNamespaceAware = true }
+        val doc = factory.newDocumentBuilder().parse(manifestFile())
         val activities = doc.getElementsByTagName("activity")
         val checked = mutableSetOf<String>()
         for (index in 0 until activities.length) {

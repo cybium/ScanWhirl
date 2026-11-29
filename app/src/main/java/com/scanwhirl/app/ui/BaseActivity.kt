@@ -16,6 +16,9 @@ import com.scanwhirl.app.util.TextSizePrefs
  */
 abstract class BaseActivity : AppCompatActivity() {
 
+    /** The capped scale this instance applied in [attachBaseContext]. */
+    private var appliedFontScale = 1f
+
     /**
      * Lane Z (council §8): apply the in-app text-size multiplier before the
      * decor view is inflated, for every screen in the app (all activities extend
@@ -46,6 +49,7 @@ abstract class BaseActivity : AppCompatActivity() {
                 wrapped.resources.displayMetrics.density * effective
             wrapped
         }
+        appliedFontScale = effective
         super.attachBaseContext(base)
     }
 
@@ -84,6 +88,11 @@ abstract class BaseActivity : AppCompatActivity() {
             Prefs.FONT_MONO -> setTheme(R.style.Theme_ScanWhirl_Mono)
         }
         super.onCreate(savedInstanceState)
+        // AppCompat may wrap the base context again for theme/locale, so sync the derived
+        // scaledDensity on the Activity's own Resources after that wrapper exists. Views
+        // inflated from here on (and every sheet/dialog built from this Activity) then see
+        // the same 130 % the layouts read from configuration.fontScale.
+        resources.displayMetrics.scaledDensity = resources.displayMetrics.density * appliedFontScale
         com.scanwhirl.app.tools.GalleryCrop.register(
             this,
             com.scanwhirl.app.tools.GalleryCrop.Host(

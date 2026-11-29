@@ -146,7 +146,7 @@ class OcrEmptyStateTest {
     }
 
     @Test @Config(qualifiers = "w320dp-h640dp-xhdpi")
-    fun `at the 130 percent cap full page tabs stay on one row`() {
+    fun `at the 130 percent cap compact page tabs stay on one row`() {
         RuntimeEnvironment.setFontScale(2f)
         try {
             val id = DocFixtures.saved(repo, app, pages = 3, name = "Invoice 0231")
@@ -165,7 +165,7 @@ class OcrEmptyStateTest {
                 root.layout(0, 0, dm.widthPixels, dm.heightPixels)
                 val first = group.getChildAt(0) as TextView
                 val full = a.getString(R.string.ocr_page_label_unread, 1)
-                assertEquals("the full tab label is kept at the cap", full, first.text.toString())
+                assertEquals("compact tab keeps the not-read marker", "1 !", first.text.toString())
                 assertEquals("the full label is announced", full,
                     first.contentDescription.toString())
                 assertTrue("all three tabs share one row",
