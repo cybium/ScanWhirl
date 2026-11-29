@@ -484,7 +484,75 @@ class DigitalVaultTest {
     }
 
     @Test
-    fun FullBackupDigitalVaultEntryUsesVersion3AndRestores() {
+    fun MoveOutKillAtEveryStageLeavesOneCopy() {
+        val vault = DigitalVaultFixture.setUp(app, repo, confirm = true)
+        val doc = publishDigital(marker = "W7B7-MOVEKILL")
+        DigitalProtection.protect(app, repo, doc.id, "W7b7-vault-pass")
+        vault.addDocumentWithResult(doc.id)
+
+        // Kill while the library copy is being assembled: no library doc, both the
+        // encrypted entry and the durable receipt remain.
+        OpFaults.hook = { if (it == "digital:restore_member:pages.v1") throw SimulatedProcessDeath(it) }
+        assertThrows(SimulatedProcessDeath::class.java) { vault.moveDigitalToLibrary(doc.id) }
+        OpFaults.reset()
+        assertTrue("the Vault entry survives", File(app.filesDir, "vault2/${doc.id}/manifest.enc").isFile)
+        assertTrue("the move-out receipt survives",
+            File(app.filesDir, "vault2/.moving-${doc.id}").isFile)
+        assertEquals("no library copy is visible", 0, repo.listDocuments().count { it.id != doc.id })
+
+        val moved = vault.moveDigitalToLibrary(doc.id)
+        assertNotNull("the retry publishes one library copy", repo.getDocument(moved.id))
+        assertFalse("the Vault entry is removed only after publication", vault.hasEntry(doc.id))
+        assertFalse("the receipt is finished", File(app.filesDir, "vault2/.moving-${doc.id}").exists())
+        assertEquals("exactly one library document", 1,
+            repo.listDocuments().count { it.contentKind == com.scanwhirl.app.model.ContentKind.DIGITAL })
+
+        // Kill after the sealed staging is ready but before its rename: the retry replays
+        // the sealed staging and never creates a second library document.
+        val second = publishDigital(marker = "W7B7-MOVEKILL2")
+        vault.addDocumentWithResult(second.id)
+        OpFaults.hook = { if (it == "digital:before_rename") throw SimulatedProcessDeath(it) }
+        assertThrows(SimulatedProcessDeath::class.java) { vault.moveDigitalToLibrary(second.id) }
+        OpFaults.reset()
+        assertTrue("the Vault entry survives a pre-rename kill",
+            File(app.filesDir, "vault2/${second.id}/manifest.enc").isFile)
+        val replay = vault.moveDigitalToLibrary(second.id)
+        assertNotNull(repo.getDocument(replay.id))
+        assertFalse(vault.hasEntry(second.id))
+        assertEquals("still exactly two library documents", 2,
+            repo.listDocuments().count { it.contentKind == com.scanwhirl.app.model.ContentKind.DIGITAL })
+    }
+
+    @Test
+    fun FullBackupRasterRestoreKillLeavesNoVisibleDocumentAndRetries() {
+        val id = "fictionalRasterRestore"
+        val dir = File(app.filesDir, "documents/$id").apply { mkdirs() }
+        File(dir, "meta.txt").writeText("Fictional restore doc\n1000\nOther\n")
+        File(dir, "scan.pdf").writeBytes(byteArrayOf(37, 80, 68, 70))
+        File(dir, "page_000.jpg").writeBytes(byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 1, 2, 3))
+        val archive = File(app.cacheDir, "w7b7-raster-restore.swbackup")
+        com.scanwhirl.app.store.backup.FullBackup(app).write(
+            archive, "w7b7-fictional-backup-pass", com.scanwhirl.app.store.backup.FullBackup.Wrap.PASSWORD
+        )
+        dir.deleteRecursively()
+        assertNull(repo.getDocument(id))
+
+        OpFaults.hook = { if (it == "fullbackup:raster_before_publish") throw SimulatedProcessDeath(it) }
+        assertThrows(SimulatedProcessDeath::class.java) {
+            com.scanwhirl.app.store.backup.FullBackup(app)
+                .restore(archive, "w7b7-fictional-backup-pass")
+        }
+        OpFaults.reset()
+        assertNull("a killed restore never exposes half a document", repo.getDocument(id))
+        assertTrue("no hidden restore staging is left live",
+            File(app.filesDir, "documents").listFiles().orEmpty().none { it.name.startsWith(".restore-") })
+
+        val report = com.scanwhirl.app.store.backup.FullBackup(app)
+            .restore(archive, "w7b7-fictional-backup-pass")
+        assertEquals("the retry restores the document", 1, report.documents)
+        assertNotNull(repo.getDocument(id))
+    }
+
         val vault = DigitalVaultFixture.setUp(app, repo, confirm = true)
         val doc = publishDigital(marker = "W7B7-FULLVAULT")
         vault.addDocumentWithResult(doc.id)

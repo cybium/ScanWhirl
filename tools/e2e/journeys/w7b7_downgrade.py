@@ -1,197 +1,198 @@
-#!/usr/bin/env python3
-"""W7b-7 §7 downgrade/key-safety journey (atlas plugin).
+"""Journey plugin: the real 1.3.0 downgrade keeps the Vault key and entry (W7b-7 §7).
 
-This is the release-blocking test the integration plan requires: a real 1.3.0 build
-must not destroy or alter a 1.3.1 digital Vault, and re-upgrading must still open it.
-It is written as a standalone journey module so the atlas2 plugin loader can call
-``run(env)``; it only uses adb/uiautomator and a CI emulator, never the physical
-phone and never local Gradle.
-
-Environment required by the atlas build job:
-  GITHUB_ACTIONS=true, ANDROID_SERIAL=emulator-*   (normal atlas guards)
-  W7B7_130_APK=<absolute path to the 1.3.0 test APK artifact>
-  W7B7_131_APK=<absolute path to the installed 1.3.1 test APK>   (optional: the
-                 atlas build already installs it; used to reinstall after downgrade)
-  W7B7_PKG=com.scanwhirl.app.test                  (default; must match both APKs)
-
-The 1.3.0 APK must be built from the 1.3.0 tag with the SAME applicationId as the
-test build (the CI owner publishes it; ask the lead for the exact artifact name).
-A missing APK is a journey failure, never a skip: this is a release gate.
-
-Procedure (each step asserts, it never assumes):
-  1. launch 1.3.1, import a fictional PDF as a digital document and move it into
-     the Vault through the real screens (the screen ids are matched by text, with
-     a bounded wait on every step);
-  2. read the Vault key and entry hashes with ``run-as`` (debug test build);
-  3. ``adb install -r -d`` the 1.3.0 test APK (downgrade in place);
-  4. launch 1.3.0, wait for its start screen, and read the same hashes again;
-     assert byte-identical key/entry files (no reset, no migration, no deletion);
-  5. ``adb install -r`` the 1.3.1 APK, launch it, open the Vault, unlock and open
-     the entry; assert the digital entry still opens.
+NEEDS_OLD_APK makes the atlas build job produce the 1.3.0 test APK (same
+applicationId, same debug key); ctx.old_apk_path points at it. Only the light
+leg runs this walker: a second downgrade adds no evidence and costs a lot.
 """
 
-from __future__ import annotations
+LEGS = ("light",)
+NEEDS_OLD_APK = True
+NEEDS_FIXTURE = True
 
-import hashlib
-import os
-import re
-import subprocess
-import time
-from pathlib import Path
+REQUIRED = [
+    # The final proof: after the 1.3.0 round trip the Vault entry still opens.
+    {"name": "w7b7-downgrade-entry-open", "activity": "PdfViewerActivity"},
+]
 
-NAME = "w7b7_downgrade"
-TITLE = "1.3.0 downgrade keeps the digital Vault key and data"
-DESCRIPTION = (
-    "Install 1.3.1, create a digital Vault entry, downgrade in place to the real 1.3.0 "
-    "build, prove the key and entry are byte-identical, then re-upgrade and open it."
-)
+# Intermediate states are useful evidence but must not be the only proof.
+OPTIONAL = [
+    {"name": "w7b7-downgrade-vault", "activity": "VaultActivity"},
+    {"name": "w7b7-downgrade-130", "package": "com.scanwhirl.app.test"},
+]
 
-PKG = os.environ.get("W7B7_PKG", "com.scanwhirl.app.test")
-SHELL = f"{PKG}/com.scanwhirl.app.ui.shell.ShellActivityCyan"
-KEY = "files/vault2/recovery.bin"
-WAIT_SECONDS = float(os.environ.get("W7B7_WAIT_SECONDS", "40"))
+PKG = "com.scanwhirl.app.test"
+CHECKED = "w7b7-downgrade"
 
 
-class JourneyFailure(AssertionError):
-    pass
+def _sha(ctx, path):
+    out = ctx.adb("shell", "run-as", PKG, "sha256sum", path)
+    parts = (out or "").split()
+    if not parts or len(parts[0]) != 64:
+        raise AssertionError("cannot hash %s: %r" % (path, out))
+    return parts[0]
 
 
-def _adb(*args: str, timeout: int = 120) -> str:
-    out = subprocess.run(
-        ["adb", "-s", _serial(), *args],
-        check=False, capture_output=True, text=True, timeout=timeout,
-    )
-    return (out.stdout or "") + (out.stderr or "")
+def _vault_hashes(ctx):
+    """Every file under files/vault2, keyed by path."""
+    listing = ctx.adb("shell", "run-as", PKG, "find", "files/vault2", "-type", "f")
+    hashes = {}
+    for line in (listing or "").splitlines():
+        path = line.strip()
+        if path.startswith("files/vault2/"):
+            hashes[path] = _sha(ctx, path)
+    if "files/vault2/recovery.bin" not in hashes:
+        raise AssertionError("the 1.3.1 fixture has no Vault recovery key")
+    return hashes
 
 
-def _serial() -> str:
-    serial = os.environ.get("ANDROID_SERIAL", "")
-    if not re.fullmatch(r"emulator-\d+", serial):
-        raise JourneyFailure("no CI emulator serial (refusing a physical device)")
-    return serial
+def _setup_vault(ctx):
+    """Create a real Vault with a passcode and a saved recovery file."""
+    ctx.launch()
+    if not ctx.tap(rid="swNavVault", timeout=8):
+        raise AssertionError("Vault tab missing")
+    ctx.wait_for(rid="swVaultStatus", timeout=12)
+    if not ctx.tap(rid="swVaultAction", timeout=8):
+        raise AssertionError("Vault action missing")
+    ctx.wait_for(text="Set up", timeout=10)
+    if not ctx.tap(rid="vaultSetupButton", timeout=8):
+        # An already set-up test build: unlock with the known passcode instead.
+        if ctx.wait_for(rid="vaultUnlockButton", timeout=4):
+            return
+        raise AssertionError("Vault setup button missing")
+    ctx.wait_for(rid="vaultPasscodeInput", timeout=10)
+    ctx.tap(rid="vaultPasscodeInput", timeout=5)
+    ctx.type_text("246810")
+    ctx.tap(rid="vaultPasscodeConfirm", timeout=5)
+    ctx.type_text("246810")
+    if not ctx.tap(rid="swSheetPrimary", timeout=8):
+        raise AssertionError("Vault passcode primary missing")
+    # The one-time code is on screen; save it to the system picker and read it back.
+    code_node = ctx.wait_for(rid="vaultRecoveryCode", timeout=15)
+    code = "".join(ch for ch in (code_node.get("text") or "") if ch.isalnum())
+    if len(code) < 8:
+        raise AssertionError("Vault recovery code not readable: %r" % (code,))
+    if not ctx.tap(rid="vaultRecoveryCopy", timeout=8):
+        raise AssertionError("Save recovery file button missing")
+    ctx.wait_for_picker()
+    # CREATE_DOCUMENT: keep the suggested name and press Save.
+    ctx.sleep(1.0)
+    for matcher in ({"regex": "(?i)^save$"}, {"text": "SAVE"}, {"text": "Save"},
+                    {"rid": "android:id/button1"}):
+        if ctx.tap(timeout=4, **matcher):
+            break
+    ctx.sleep(2.0)
+    if not ctx.tap(rid="swSheetPrimary", timeout=8):
+        raise AssertionError("Saved-code primary missing")
+    ctx.wait_for(rid="vaultRecoveryInput", timeout=10)
+    ctx.tap(rid="vaultRecoveryInput", timeout=5)
+    ctx.type_text(code[:4])
+    if not ctx.tap(rid="swSheetPrimary", timeout=8):
+        raise AssertionError("Vault finish primary missing")
+    ctx.sleep(1.5)
+    ctx.capture("journeys", "w7b7-vault-setup", ["Library", "Vault", "Setup"],
+                "Vault set up with a saved recovery file (fictional passcode)",
+                state="w7b7-downgrade-vault")
 
 
-def _guard() -> None:
-    if os.environ.get("GITHUB_ACTIONS") != "true":
-        raise JourneyFailure("refusing to run outside the CI atlas job")
-    _serial()
-    if not Path(os.environ.get("W7B7_130_APK", "")).is_file():
-        raise JourneyFailure(
-            "W7B7_130_APK is not published: the CI owner must attach the 1.3.0 test APK"
-        )
+def _add_entry_to_vault(ctx):
+    ctx.launch()
+    if not ctx.tap(rid="swNavVault", timeout=8):
+        raise AssertionError("Vault tab missing")
+    ctx.wait_for(rid="swVaultStatus", timeout=12)
+    if not ctx.tap(rid="swVaultAction", timeout=8):
+        raise AssertionError("Open Vault missing")
+    ctx.wait_for(rid="vaultAddFiles", timeout=12)
+    if not ctx.tap(rid="vaultAddFiles", timeout=8):
+        raise AssertionError("Add-to-Vault button missing")
+    # The picker lists library document names; choose the imported fixture.
+    if not ctx.tap(regex="(?i)atlas-qa-fixture", timeout=10):
+        raise AssertionError("imported fixture not listed for the Vault")
+    ctx.sleep(3.0)
+    ctx.capture("journeys", "w7b7-vault-entry", ["Library", "Vault", "Added"],
+                "The fixture is in the Vault (encrypted entry)", state="w7b7-downgrade-vault")
 
 
-def _wait_text(text: str, timeout: float = WAIT_SECONDS) -> None:
-    """Bounded wait for a visible uiautomator text; a missing control is a failure."""
-    deadline = time.time() + timeout
-    while time.time() < deadline:
-        xml = _adb("shell", "uiautomator", "dump", "/sdcard/w7b7.xml")
-        if "dumped to" in xml:
-            dump = _adb("shell", "cat", "/sdcard/w7b7.xml")
-            if re.search(re.escape(text), dump):
-                return
-        time.sleep(1.0)
-    raise JourneyFailure(f"control/text {text!r} never appeared")
+def _install_downgrade(ctx, path):
+    out = ctx.adb("install", "-r", "-d", path, timeout=180)
+    if "Success" not in (out or ""):
+        raise AssertionError("1.3.0 install failed: %r" % (out[-300:],))
+    version = ctx.adb("shell", "dumpsys", "package", PKG)
+    if "versionName=1.3.0" not in (version or ""):
+        raise AssertionError("the downgrade did not install versionName=1.3.0")
 
 
-def _tap_text(text: str) -> None:
-    _wait_text(text)
-    xml = _adb("shell", "cat", "/sdcard/w7b7.xml")
-    match = re.search(
-        r'text="' + re.escape(text) + r'"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', xml
-    )
-    if not match:
-        raise JourneyFailure(f"no tappable bounds for {text!r}")
-    x1, y1, x2, y2 = (int(v) for v in match.groups())
-    _adb("shell", "input", "tap", str((x1 + x2) // 2), str((y1 + y2) // 2))
+def _launch_plain(ctx):
+    ctx.adb("shell", "am", "force-stop", PKG)
+    ctx.adb("shell", "monkey", "-p", PKG, "-c",
+            "android.intent.category.LAUNCHER", "1")
+    ctx.sleep(4.0)
 
 
-def _launch(pkg: str, shell: str) -> None:
-    _adb("shell", "am", "force-stop", pkg)
-    _adb("shell", "am", "start", "-W", "-n", shell)
-    time.sleep(2.0)
+def walk(ctx):
+    def setup():
+        _setup_vault(ctx)
+        return "vault set up"
 
+    ctx.step("journeys", "w7b7-vault-setup", ["Library", "Vault"], setup)
 
-def _hashes() -> dict[str, str]:
-    """Read the Vault key and every encrypted member through run-as (debug build)."""
-    out = _adb("shell", "run-as", PKG, "find", "files/vault2", "-type", "f")
-    result: dict[str, str] = {}
-    for path in out.splitlines():
-        path = path.strip()
-        if not path.startswith("files/vault2/"):
-            continue
-        digest = _adb("shell", "run-as", PKG, "sha256sum", path).split()[0]
-        result[path] = digest
-    if KEY not in result:
-        raise JourneyFailure("the 1.3.1 fixture has no Vault recovery key")
-    return result
+    def imported():
+        if not ctx.import_fixture():
+            raise AssertionError("the fictional fixture did not import")
+        return "fixture imported"
 
+    ctx.step("journeys", "w7b7-import", ["Library", "Import"], imported)
 
-def _create_digital_vault_entry() -> None:
-    """Drive the real 1.3.1 screens: Import PDF -> Keep PDF text -> add to Vault."""
-    _launch(PKG, SHELL)
-    _wait_text("Scan")
-    # Create -> Import PDF. The atlas fixture PDF is pushed by the job.
-    _tap_text("Create")
-    _tap_text("Import PDF")
-    _wait_text("PDF")
-    # The picker is an external system window; the job pushes the fixture and taps it by
-    # name. A picker without the fixture is a failure, not a skip.
-    _tap_text(os.environ.get("W7B7_FIXTURE_NAME", "w7b7-downgrade-fixture.pdf"))
-    _wait_text("Keep PDF text")
-    _tap_text("Keep PDF text")
-    _wait_text("Saved")
-    _tap_text("Vault")
-    _wait_text("Vault")
-    _tap_text("Add")
-    _tap_text("Fictional downgrade document")
-    _wait_text("Added to the Vault")
+    def added():
+        _add_entry_to_vault(ctx)
+        return "entry added"
 
+    ctx.step("journeys", "w7b7-vault-entry", ["Library", "Vault"], added)
 
-def run(env: dict[str, str] | None = None) -> dict[str, object]:
-    """Atlas entry point. Returns a JSON-serialisable receipt; raises on any failure."""
-    _guard()
-    apk_130 = os.environ["W7B7_130_APK"]
-    apk_131 = os.environ.get("W7B7_131_APK")
+    before = None
 
-    _create_digital_vault_entry()
-    before = _hashes()
+    def downgrade():
+        nonlocal before
+        before = _vault_hashes(ctx)
+        ctx.capture("journeys", "w7b7-before", ["Vault", "1.3.1"],
+                    "Vault key and entry before the downgrade",
+                    state="w7b7-downgrade-vault")
+        _install_downgrade(ctx, ctx.old_apk_path)
+        _launch_plain(ctx)
+        ctx.sleep(3.0)
+        ctx.capture("journeys", "w7b7-130", ["Downgrade", "1.3.0"],
+                    "The real 1.3.0 build started on the 1.3.1 data",
+                    state="w7b7-downgrade-130")
+        after = _vault_hashes(ctx)
+        if after != before:
+            raise AssertionError(
+                "1.3.0 changed the Vault: missing=%r new=%r"
+                % (sorted(set(before) - set(after)), sorted(set(after) - set(before)))
+            )
+        if ctx.apk_path:
+            out = ctx.adb("install", "-r", ctx.apk_path, timeout=180)
+            if "Success" not in (out or ""):
+                raise AssertionError("1.3.1 reinstall failed: %r" % (out[-300:],))
+        return "key and entry byte-identical under 1.3.0"
 
-    # A real in-place downgrade of the same application id. -d permits the lower version.
-    installed = _adb("install", "-r", "-d", apk_130)
-    if "Success" not in installed:
-        raise JourneyFailure(f"1.3.0 install failed: {installed[-400:]}")
-    _launch(PKG, SHELL)
-    time.sleep(3.0)
-    after = _hashes()
+    ctx.step("journeys", "w7b7-downgrade", ["Vault", "1.3.0"], downgrade)
 
-    if before != after:
-        raise JourneyFailure(
-            "the 1.3.0 build changed the digital Vault: "
-            + ", ".join(sorted(set(before) ^ set(after)))
-        )
+    def reopened():
+        _launch_plain(ctx)
+        if not ctx.tap(rid="swNavVault", timeout=10):
+            raise AssertionError("Vault tab missing after re-upgrade")
+        ctx.wait_for(rid="swVaultStatus", timeout=15)
+        if not ctx.tap(rid="swVaultAction", timeout=10):
+            raise AssertionError("Open Vault missing after re-upgrade")
+        if not ctx.tap(regex="(?i)atlas-qa-fixture", timeout=15):
+            raise AssertionError("the restored Vault entry is not listed")
+        if not ctx.wait_for(text="Open", timeout=10):
+            raise AssertionError("the Vault entry action sheet did not open")
+        if not ctx.tap(text="Open", timeout=8):
+            raise AssertionError("Open action missing")
+        ctx.wait_for_activity("PdfViewerActivity", timeout=20)
+        ctx.capture("journeys", "w7b7-reopened", ["Vault", "1.3.1", "Entry"],
+                    "The entry still opens after re-upgrading",
+                    state="w7b7-downgrade-entry-open")
+        return "entry opens after re-upgrade"
 
-    # Re-upgrade and prove the entry still opens, not merely that files exist.
-    if apk_131:
-        upgraded = _adb("install", "-r", apk_131)
-        if "Success" not in upgraded:
-            raise JourneyFailure(f"1.3.1 reinstall failed: {upgraded[-400:]}")
-    _launch(PKG, SHELL)
-    _tap_text("Vault")
-    _wait_text("Fictional downgrade document")
-    _tap_text("Fictional downgrade document")
-    _wait_text("Open")
-    _tap_text("Open")
-    _wait_text("Fictional downgrade document")
-    return {
-        "journey": NAME,
-        "key_and_entry_hashes": after,
-        "downgrade_preserved": True,
-        "reupgrade_opens": True,
-    }
-
-
-if __name__ == "__main__":
-    import json
-
-    print(json.dumps(run(), indent=2, sort_keys=True))
+    ctx.step("journeys", "w7b7-reopened", ["Vault", "Entry"], reopened)

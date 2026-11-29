@@ -844,6 +844,7 @@ class FullBackup(
                 if (currentName != null && repo.listDocuments(includeVaulted = true).any { it.name == currentName }) {
                     repo.resolveNameBeforePublish(dir)
                 }
+                OpFaults.at("fullbackup:raster_before_publish")
                 val renamed = try {
                     dir.renameTo(target)
             } catch (_: SecurityException) {
