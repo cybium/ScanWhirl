@@ -442,6 +442,7 @@ class ToolSetupActivity : BaseActivity() {
             SwStyle.text(this, 24f, SwStyle.color(this, R.color.text_hologram_hi), bold = true).apply {
                 text = getString(tool.title)
                 // A single-word title ("Pages") must never break mid-word.
+                //noinspection WrongConstant
                 breakStrategy = android.text.Layout.BREAK_STRATEGY_SIMPLE
                 hyphenationFrequency = android.text.Layout.HYPHENATION_FREQUENCY_NONE
             },
