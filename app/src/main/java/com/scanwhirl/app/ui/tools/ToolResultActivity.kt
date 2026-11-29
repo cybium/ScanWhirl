@@ -94,6 +94,10 @@ class ToolResultActivity : BaseActivity() {
     private var files: MutableList<File> = mutableListOf()
     private var mime = "application/pdf"
     private var undone = false
+    /** J2: the miss decision was accepted; survives rotation. */
+    private var missKept = false
+    private var resultPrimaryView: View? = null
+    private var missDecisionRow: LinearLayout? = null
     private var undoChecking = false
     private var chainChecking = false
     private lateinit var summary: TextView
@@ -419,6 +423,7 @@ class ToolResultActivity : BaseActivity() {
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         outState.putBoolean(KEY_UNDONE, undone)
+        outState.putBoolean("j2_miss_kept", missKept)
         chosenLocationName?.let { outState.putString(KEY_CHOSEN_NAME, it) }
         documentsExistingName?.let { outState.putString(KEY_EXISTING_NAME, it) }
         savedCopy?.let { copy ->
@@ -888,6 +893,49 @@ class ToolResultActivity : BaseActivity() {
         primary.setPadding(0, 0, 0, 0)
         // All later text/enabled edits keep hitting the real control.
         if (saveButton != null) phonePrimary = primary.primaryButton
+        resultPrimaryView = primary
+        // J2 #9/#5: a miss is a decision, not a success. Choose another size leads; Keep is
+        // quiet; Share stays hidden until Keep. After Keep, Adjust/Choose remain available.
+        val unkeptMiss = isCompressResult && outcomeClass == OutcomeClass.TARGET_MISSED && !missKept
+        if (unkeptMiss) {
+            val keep = button(getString(R.string.ux130_l3_compress_keep_copy), tag = "result-keep") {
+                missKept = true
+                findViewById<TextView>(R.id.rsTitle)?.text = toolName
+                resultPrimaryView?.isVisible = true
+                missDecisionRow?.isVisible = false
+                showKeptActions()
+            }
+            val choose = button(
+                getString(R.string.ux130_l3_compress_choose_another),
+                tag = "result-choose-another", primary = true
+            ) { chooseAnotherSize() }
+            val row = LinearLayout(this).apply {
+                orientation = if (stacksActionsAtLargeFont()) LinearLayout.VERTICAL
+                else LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                tag = "result-miss-decisions"
+            }
+            if (stacksActionsAtLargeFont()) {
+                row.addView(keep, LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply { bottomMargin = SwStyle.dp(this@ToolResultActivity, 8f) })
+                row.addView(choose, LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+                ))
+            } else {
+                row.addView(keep, LinearLayout.LayoutParams(
+                    0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f
+                ).apply { marginEnd = SwStyle.dp(this@ToolResultActivity, 8f) })
+                row.addView(choose, LinearLayout.LayoutParams(
+                    0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f
+                ))
+            }
+            bottomBar.addView(row, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { bottomMargin = SwStyle.dp(this@ToolResultActivity, 8f) })
+            missDecisionRow = row
+            primary.isVisible = false
+        }
         bottomBar.addView(primary, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
         ))
@@ -895,6 +943,30 @@ class ToolResultActivity : BaseActivity() {
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
         ).apply { topMargin = SwStyle.dp(this@ToolResultActivity, 8f) })
         return root
+    }
+
+    /** J2 #5: after Keep the copy is accepted; Adjust and Choose another stay reachable. */
+    private fun showKeptActions() {
+        val row = missDecisionRow ?: return
+        row.removeAllViews()
+        val adjust = button(getString(R.string.rs_adjust), tag = "result-adjust") { adjust() }
+        val choose = button(
+            getString(R.string.ux130_l3_compress_choose_another),
+            tag = "result-choose-another"
+        ) { chooseAnotherSize() }
+        row.addView(adjust, LinearLayout.LayoutParams(
+            0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f
+        ).apply { marginEnd = SwStyle.dp(this@ToolResultActivity, 8f) })
+        row.addView(choose, LinearLayout.LayoutParams(
+            0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f
+        ))
+        row.isVisible = true
+    }
+
+    /** J2: return the copy to the library only via the producer-identity guarded Undo. */
+    private fun chooseAnotherSize() {
+        if (undoChecking) return
+        undo()
     }
 
     /** L3-02: at 200% type a paired row would clip, so the actions stack in full-width rows. */
