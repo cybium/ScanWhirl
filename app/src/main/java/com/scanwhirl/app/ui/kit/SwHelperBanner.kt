@@ -124,7 +124,8 @@ class SwHelperBanner @JvmOverloads constructor(
 
     private fun defaultIcon(kind: Kind): Int = when (kind) {
         Kind.NEUTRAL -> R.drawable.ic_sym_info
-        Kind.WARN, Kind.ERROR -> R.drawable.ic_sym_error
+        Kind.WARN -> R.drawable.ic_sw_warning
+        Kind.ERROR -> R.drawable.ic_sym_error
         Kind.OK -> R.drawable.ic_sym_check_circle
     }
 

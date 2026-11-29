@@ -221,7 +221,7 @@ class SwFactsBlock @JvmOverloads constructor(
                     iconView.visibility = View.VISIBLE
                 }
                 SwTone.WARN -> {
-                    iconView.setImageResource(R.drawable.ic_sym_error)
+                    iconView.setImageResource(R.drawable.ic_sw_warning)
                     iconView.imageTintList = android.content.res.ColorStateList.valueOf(
                         SwStyle.color(context, R.color.tok_warn)
                     )

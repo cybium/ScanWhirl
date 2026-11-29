@@ -39,6 +39,7 @@ open class SwPrimaryBar @JvmOverloads constructor(
     private val divider: View
     private var working = false
     private var actionIcon: android.graphics.drawable.Drawable? = null
+    private var lastIconRes: Int? = null
 
     init {
         id = R.id.swPrimaryBar
@@ -91,6 +92,7 @@ open class SwPrimaryBar @JvmOverloads constructor(
         onClick: (() -> Unit)? = null
     ): SwPrimaryBar = apply {
         working = false
+        lastIconRes = iconRes
         primaryButton.text = text
         setIcon(iconRes)
         primaryButton.isEnabled = true
@@ -111,6 +113,7 @@ open class SwPrimaryBar @JvmOverloads constructor(
     fun setLabel(text: CharSequence): SwPrimaryBar = apply {
         working = false
         primaryButton.text = text
+        setIcon(lastIconRes)
         primaryButton.isEnabled = true
         primaryButton.isClickable = true
     }
@@ -125,6 +128,8 @@ open class SwPrimaryBar @JvmOverloads constructor(
         working = true
         primaryButton.text = label
         primaryButton.contentDescription = context.getString(R.string.kit_working)
+        // Never show a commit glyph (download/share) while the work is in flight.
+        primaryButton.setCompoundDrawablesRelative(null, null, null, null)
         primaryButton.isClickable = false
     }
 

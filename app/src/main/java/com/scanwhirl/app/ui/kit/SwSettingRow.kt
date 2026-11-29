@@ -249,7 +249,8 @@ class SwSettingRow(context: Context) : LinearLayout(context) {
         }
     }
 
-    private fun isLargeType(): Boolean = resources.configuration.fontScale >= 1.5f
+    private fun isLargeType(): Boolean =
+        resources.displayMetrics.scaledDensity / resources.displayMetrics.density >= 1.5f
 
     private fun placeSwitch(stacked: Boolean) {
         val parent = switchView.parent as? ViewGroup
