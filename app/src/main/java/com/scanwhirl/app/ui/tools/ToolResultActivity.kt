@@ -580,18 +580,7 @@ class ToolResultActivity : BaseActivity() {
             isClickable = !idCardFlow
             isFocusable = !idCardFlow
             contentDescription = if (idCardFlow) null else getString(R.string.rs_preview_expand)
-            setOnClickListener {
-                if (idCardFlow) return@setOnClickListener
-                expanded = !expanded
-                layoutParams = (layoutParams as LinearLayout.LayoutParams).apply {
-                    height = if (expanded) ViewGroup.LayoutParams.WRAP_CONTENT
-                    else SwStyle.dp(this@ToolResultActivity, PREVIEW_COMPACT_DP)
-                }
-                contentDescription = getString(
-                    if (expanded) R.string.rs_preview_collapse else R.string.rs_preview_expand
-                )
-                requestLayout()
-            }
+            setOnClickListener { showPreviewSheet() }
         }
         previewHost = FrameLayout(this).apply {
             id = R.id.toolResultPreviewHost
@@ -1131,6 +1120,23 @@ class ToolResultActivity : BaseActivity() {
         // No proof surface for state-only tools: no empty band, no dead tap. This also sets
         // the compact/expanded proof height from the same decision.
         syncProofVisibility()
+    }
+
+    /** The compact proof opens the real output at full size in a sheet (design #6). */
+    private fun showPreviewSheet() {
+        val drawable = preview.drawable ?: return
+        val image = ImageView(this).apply {
+            setImageDrawable(drawable)
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            adjustViewBounds = true
+            contentDescription = getString(R.string.tools_result_preview)
+        }
+        SwSheet.builder(this)
+            .setTitle(getString(R.string.rs_preview_expand))
+            .setContent(image)
+            .setSecondary(android.R.string.cancel)
+            .build()
+            .show()
     }
 
     /**

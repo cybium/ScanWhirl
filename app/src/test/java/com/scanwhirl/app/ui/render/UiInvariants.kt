@@ -494,10 +494,15 @@ object UiInvariants {
                 }
                 if (samples >= 6) {
                     val mode = counts.maxByOrNull { it.value }!!
+                    // A glyph CORE, not an antialiased fringe: at least 4 % of the tile and a
+                    // visible step away from the local background. Fringe-only tiles are blank
+                    // for this purpose; a view with no qualifying tile is invisible text.
                     val ink = counts.entries
-                        .filter { it.value >= 2 && it.key != mode.key }
+                        .filter { it.value >= maxOf(4, samples / 25) && it.key != mode.key }
                         .maxByOrNull { ColorUtils.calculateContrast(it.key, mode.key) }
-                    if (ink != null) {
+                    if (ink != null &&
+                        ColorUtils.calculateContrast(ink.key, mode.key) >= 2.5
+                    ) {
                         val ratio = ColorUtils.calculateContrast(
                             ColorUtils.compositeColors(ink.key, mode.key), mode.key
                         )
