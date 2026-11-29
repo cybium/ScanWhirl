@@ -1,6 +1,8 @@
 """Offline tests for the atlas' pure UI-quality helpers; no adb/device is used."""
+import os
 import struct
 import tempfile
+import types
 import unittest
 from unittest.mock import patch
 import xml.etree.ElementTree as ET
@@ -123,12 +125,91 @@ class FlagTest(unittest.TestCase):
 
 class AdbTest(unittest.TestCase):
     def test_serial_is_passed_as_a_string(self):
-        with patch.object(atlas, "SERIAL", "emulator-5554"), \
+        with patch.dict(os.environ, {"GITHUB_ACTIONS": "true"}), \
+             patch.object(atlas, "SERIAL", "emulator-5554"), \
              patch.object(atlas.subprocess, "run") as run:
             run.return_value.stdout = b"ok"
             run.return_value.stderr = b""
             atlas.adb("shell", "id")
         self.assertEqual(run.call_args.args[0][:3], ["adb", "-s", "emulator-5554"])
+
+
+class AdbGuardTest(unittest.TestCase):
+    """adb() itself, not only main(), must refuse a local host / physical device."""
+
+    def test_adb_refuses_a_non_ci_host(self):
+        with patch.dict(os.environ, {"GITHUB_ACTIONS": "false", "CIRCLECI": ""}), \
+             patch.object(atlas, "SERIAL", "emulator-5554"), \
+             patch.object(atlas.subprocess, "run") as run:
+            with self.assertRaises(AssertionError):
+                atlas.adb("shell", "id")
+        run.assert_not_called()
+
+    def test_adb_refuses_a_missing_serial(self):
+        with patch.dict(os.environ, {"GITHUB_ACTIONS": "true"}), \
+             patch.object(atlas, "SERIAL", None), \
+             patch.object(atlas.subprocess, "run") as run:
+            with self.assertRaises(AssertionError):
+                atlas.adb("shell", "id")
+        run.assert_not_called()
+
+    def test_adb_refuses_a_physical_serial(self):
+        with patch.dict(os.environ, {"GITHUB_ACTIONS": "true"}), \
+             patch.object(atlas, "SERIAL", "R5CT1234ABC"), \
+             patch.object(atlas.subprocess, "run") as run:
+            with self.assertRaises(AssertionError):
+                atlas.adb("shell", "id")
+        run.assert_not_called()
+
+    def test_ctx_adb_refuses_outside_ci(self):
+        with patch.dict(os.environ, {"GITHUB_ACTIONS": "false", "CIRCLECI": ""}), \
+             patch.object(atlas, "SERIAL", "emulator-5554"), \
+             patch.object(atlas.subprocess, "run") as run:
+            with self.assertRaises(AssertionError):
+                atlas.JourneyContext("probe").adb("shell", "id")
+        run.assert_not_called()
+
+    def test_circleci_is_accepted(self):
+        with patch.dict(os.environ, {"GITHUB_ACTIONS": "", "CIRCLECI": "true"}), \
+             patch.object(atlas, "SERIAL", "emulator-5554"), \
+             patch.object(atlas.subprocess, "run") as run:
+            run.return_value.stdout = b"ok"
+            run.return_value.stderr = b""
+            self.assertEqual(atlas.adb("shell", "id"), "ok")
+
+
+class NeedsOldApkGuardTest(unittest.TestCase):
+    """NEEDS_OLD_APK without the APK is a required journey error, never a skip."""
+
+    def test_missing_old_apk_is_a_required_journey_error(self):
+        walked = []
+        module = types.SimpleNamespace(
+            NEEDS_OLD_APK=True, walk=lambda ctx: walked.append(ctx))
+        saved = list(atlas.ERRORS)
+        try:
+            with patch.object(atlas, "OLD_APK", ""):
+                atlas.walk_journeys([("needs-old", module)])
+            self.assertEqual(walked, [])
+            errors = [e for e in atlas.ERRORS if e["slug"] == "journey-needs-old"]
+            self.assertEqual(len(errors), 1)
+            self.assertTrue(errors[0]["required"])
+            self.assertIn("OLD_APK", errors[0]["error"])
+        finally:
+            atlas.ERRORS[:] = saved
+
+    def test_present_old_apk_runs_the_walk(self):
+        walked = []
+        module = types.SimpleNamespace(
+            NEEDS_OLD_APK=True, walk=lambda ctx: walked.append(ctx))
+        saved = list(atlas.ERRORS)
+        try:
+            with tempfile.NamedTemporaryFile(suffix=".apk") as apk, \
+                 patch.object(atlas, "OLD_APK", apk.name), \
+                 patch.object(atlas, "MAX_MINUTES", 10 ** 6):
+                atlas.walk_journeys([("needs-old", module)])
+            self.assertEqual(len(walked), 1)
+        finally:
+            atlas.ERRORS[:] = saved
 
 
 class IncidentHelperTest(unittest.TestCase):
