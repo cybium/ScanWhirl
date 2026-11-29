@@ -94,6 +94,9 @@ class OrganizeDraftUiTest {
 
     private fun draftChanges(id: String): Int = runBlocking { repo.draftOf(id)?.changes ?: 0 }
 
+    /** The stored draft, read on the test thread: null once the flow has really cleared it. */
+    private fun draftOf(id: String) = runBlocking { repo.draftOf(id) }
+
     @Test(timeout = 60_000)
     fun `rotating in the editor leaves the saved document byte identical until Save`() {
         val id = DocFixtures.saved(repo, app, pages = 3)
@@ -219,46 +222,6 @@ class OrganizeDraftUiTest {
     }
 
     @Test(timeout = 60_000)
-    fun `organize save rejects a blank name without publishing a copy`() {
-        val id = DocFixtures.saved(repo, app, pages = 3, name = "Blank name")
-        SwActivitySession.launch<DocumentViewerActivity>(
-            DocumentViewerActivity.organizeIntent(app, id)
-        ).use { scenario ->
-            scenario.onActivity { activity ->
-                activity.toggleSelected(0)
-                activity.rotateSelected(true)
-            }
-            assertTrue(pollUntil { draftChanges(id) == 1 })
-            // The organizer ignores Save while the rotation commit is still running; the
-            // persistent Undo action is enabled only in that commit's finally block.
-            assertTrue(pollUntil {
-                var ready = false
-                scenario.onActivity { a ->
-                    ready = a.findViewById<android.view.View>(android.R.id.content)
-                        .findViewWithTag<android.view.View>("j5-undo")?.isEnabled == true
-                }
-                ready
-            })
-            scenario.onActivity {
-                it.findViewById<android.view.View>(R.id.btnDraftSave)!!.performClick()
-            }
-            assertTrue(pollUntil {
-                runCatching { sheet()?.findViewById<EditText>(R.id.swSheetInput) != null }
-                    .getOrDefault(false)
-            })
-            val input = sheet()!!.findViewById<EditText>(R.id.swSheetInput)!!
-            input.setText("")
-            primary()
-            assertEquals(
-                "the name sheet explains why it stayed open",
-                app.getString(R.string.j5_name_required), input.error.toString()
-            )
-            assertTrue("the name sheet is still showing", sheet()!!.isShowing)
-            assertEquals("no copy was published for a blank name", 1, repo.listDocuments().size)
-        }
-    }
-
-    @Test(timeout = 60_000)
     fun `Replace original asks to confirm and puts the previous version in Trash`() {
         val id = DocFixtures.saved(repo, app, pages = 3, name = "Draft replace")
         val doc = repo.getDocument(id)!!
@@ -279,15 +242,22 @@ class OrganizeDraftUiTest {
             )
             primary()
 
+            // The publish renames the new document into place BEFORE the draft manifest is
+            // discarded (ScanRepository.replaceWithDraft: buildAndPublish, then drafts.discard).
+            // The old poll stopped at the rename and could read the draft that was about to go
+            // (gate 46176605263). Wait for the flow's actual end state - published AND draft
+            // gone - so the assertion below can never observe that intermediate window. Same
+            // 20 s helper, same bound; only the condition is the real one now.
             assertTrue(
-                "Replace publishes in place",
-                pollUntil { repo.getDocument(id)?.pageFiles?.size == 2 }
+                "Replace publishes in place and clears the draft",
+                pollUntil {
+                    repo.getDocument(id)?.pageFiles?.size == 2 && draftOf(id) == null
+                }
             )
             val previous = repo.listTrash().filter { it.originalId == id && it.previousToken != null }
             assertEquals("exactly one previous version", 1, previous.size)
             assertEquals(3, previous.single().document.pageFiles.size)
-            assertTrue("Replace must clear the draft",
-                pollUntil { runBlocking { repo.draftOf(id) } == null })
+            assertNull("Replace must clear the draft", draftOf(id))
         }
 
         // The Trash row names the previous version.

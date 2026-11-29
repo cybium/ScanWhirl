@@ -6,7 +6,6 @@ import android.app.Activity
 import android.app.Application
 import android.app.Dialog
 import android.content.Intent
-import android.os.Looper
 import android.view.View
 import android.view.ViewGroup
 import android.widget.EditText
@@ -27,6 +26,7 @@ import com.scanwhirl.app.store.vault.VaultSession
 import com.scanwhirl.app.store.vault.VaultSessionPolicy
 import com.scanwhirl.app.store.vault.VaultStore
 import com.scanwhirl.app.util.Prefs
+import com.scanwhirl.app.util.WorkIdle
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -67,6 +67,7 @@ class VaultActivityTest {
     @Before
     fun setUp() {
         VaultSession.close()
+        WorkIdle.install()
         app = ApplicationProvider.getApplicationContext()
         repo = ScanRepository(app)
         keys = FakeVaultKeys()
@@ -91,6 +92,7 @@ class VaultActivityTest {
         VaultActivity.storeOverride = null
         VaultActivity.biometricStatusOverride = null
         VaultActivity.fingerprintStarter = null
+        WorkIdle.reset()
         VaultSession.close()
         Faults.resetAll()
         File(app.filesDir, "vault2").deleteRecursively()
@@ -98,7 +100,7 @@ class VaultActivityTest {
         app.getSharedPreferences("scanwhirl_prefs", 0).edit().clear().commit()
     }
 
-    private fun idle() = shadowOf(Looper.getMainLooper()).idle()
+    private fun idle() = WorkIdle.drain()
 
     /**
      * A normal, fully set-up Vault: the one-time recovery code's four-character check already
@@ -123,27 +125,12 @@ class VaultActivityTest {
     private fun primary(sheet: BottomSheetDialog): View = sheet.need(R.id.swSheetPrimary)
 
     /**
-     * Drains the main looper and waits up to ~5 s for [condition].
-     *
-     * The passcode/KDF work runs on `Dispatchers.Default` and resumes the activity's
-     * `lifecycleScope` back on the main looper. A single [idle] can therefore see the store
-     * already unlocked (the background thread flipped [VaultStore.isUnlocked]) while the
-     * render that shows the banner/prompt is still queued behind it — slower on a cloud
-     * runner than on the developer PC. Every wait here polls the exact view state the
-     * assertion below reads, not just the store flag, so the assertion stays strict.
+     * Setup, unlock and the legacy PIN check are queued on the Vault's test dispatcher (the
+     * seam that replaces `Dispatchers.Default`/`IO` in production): draining it runs the
+     * derivation and the Main continuation that renders the banner or prompt, so the condition
+     * is read after the screen has finished, not after a scheduling coincidence. No wall clock.
      */
-    private fun await(condition: () -> Boolean): Boolean {
-        val deadline = System.nanoTime() + 5_000_000_000L
-        while (true) {
-            idle()
-            if (condition()) return true
-            if (System.nanoTime() >= deadline) {
-                idle()
-                return condition()
-            }
-            Thread.sleep(10)
-        }
-    }
+    private fun await(condition: () -> Boolean): Boolean = WorkIdle.await(condition)
 
     /** findViewById with an exact type; the platform method is nullable on this SDK. */
     @Suppress("UNCHECKED_CAST")
