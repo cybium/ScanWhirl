@@ -1458,7 +1458,11 @@ def scroll_node(node, up=False, horizontal=False, duration=420):
         x = (bounds[0] + bounds[2]) // 2
         y1, y2 = bounds[1], bounds[3]
         pad = max(24, (y2 - y1) // 6)
-        adb("shell", "input", "swipe", x, y2 - pad, x, y1 + pad, duration)
+        if up:
+            # Finger moves down: reveal the content above (Library header/search).
+            adb("shell", "input", "swipe", x, y1 + pad, x, y2 - pad, duration)
+        else:
+            adb("shell", "input", "swipe", x, y2 - pad, x, y1 + pad, duration)
     invalidate_hierarchy()
     time.sleep(0.5)
     return True
@@ -2005,7 +2009,8 @@ def walk_tabs():
             if not tap({"rid": rid}, timeout=8):
                 return "tab %s missing" % name
             if name == "library":
-                library_top()
+                if not library_top():
+                    raise AssertionError("Library header/search unreachable after scrolling to top")
             wait_for({"rid": anchor}, timeout=12)
             capture("shell", "tab-" + name, ["Library", "Tab: " + name.title()],
                     state="core-tab-" + name)
