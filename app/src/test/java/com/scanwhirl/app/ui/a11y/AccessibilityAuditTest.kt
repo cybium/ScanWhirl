@@ -642,12 +642,16 @@ class AccessibilityAuditTest {
     private fun inScrollChain(v: View): Boolean {
         var p = v.parent as? View
         while (p != null) {
-            val name = p.javaClass.simpleName
-            // A page or row inside a RecyclerView/ListView is reachable by scrolling; the
+            // A page or row inside a scroll container is reachable by scrolling; the
             // release's two-column page cards made the last card's badge extend past the
             // viewport until the grid is scrolled. Text fit is still checked separately.
-            if (name.contains("Scroll") || name.contains("ViewPager") ||
-                name.contains("Recycler") || name.contains("ListView")) return true
+            // PageGridView is a RecyclerView subclass, so check by type, not class name.
+            if (p is androidx.recyclerview.widget.RecyclerView ||
+                p is android.widget.ListView || p is android.widget.ScrollView ||
+                p is android.widget.HorizontalScrollView ||
+                p is androidx.core.widget.NestedScrollView ||
+                p.javaClass.simpleName.contains("ViewPager")
+            ) return true
             p = p.parent as? View
         }
         return false
