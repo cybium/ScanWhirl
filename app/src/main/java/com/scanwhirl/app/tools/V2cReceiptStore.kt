@@ -1,6 +1,7 @@
 package com.scanwhirl.app.tools
 
 import android.content.Context
+import com.scanwhirl.app.util.BoundedReads
 import java.io.File
 
 /**
@@ -15,6 +16,13 @@ object V2cReceiptStore {
     private const val FILE = "v2c_receipts_v1.txt"
     private const val SEP = '\u001f'
     private const val MAX_ENTRIES = 20
+
+    /** Audit item 14: 20 short lines is the whole log; anything larger is not a receipt. */
+    private const val MAX_RECEIPT_BYTES = 256L * 1024
+
+    private fun readLines(file: File): List<String> =
+        BoundedReads.readTextOrNull(file, MAX_RECEIPT_BYTES, "v2c receipts")
+            ?.lines().orEmpty().filter { it.isNotEmpty() }
 
     data class Receipt(val key: String, val name: String, val detail: String, val at: Long)
 
@@ -48,13 +56,13 @@ object V2cReceiptStore {
     private fun write(file: File, key: String, name: String, detail: String) {
         val line = listOf(key, name, detail, System.currentTimeMillis().toString())
             .joinToString(SEP.toString()) { sanitize(it) }
-        val kept = runCatching { file.readLines() }.getOrDefault(emptyList()).takeLast(MAX_ENTRIES - 1)
+        val kept = readLines(file).takeLast(MAX_ENTRIES - 1)
         runCatching { file.writeText((kept + line).joinToString("\n", postfix = "\n")) }
     }
 
     /** Newest first. */
     private fun read(file: File): List<Receipt> =
-        runCatching { file.readLines() }.getOrDefault(emptyList())
+        readLines(file)
             .asReversed()
             .mapNotNull(::parse)
 

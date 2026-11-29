@@ -394,12 +394,14 @@ class ScanLauncher(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                Log.w(PERF_TAG, "direct save failed", e)
+                // Audit item 14: a Throwable's message/stack can carry provider URIs, file names
+                // and document paths. The class alone is enough to diagnose the branch.
+                Log.w(PERF_TAG, "direct save failed (${e.javaClass.simpleName})")
                 reportSaveFailure(e, ((e as? PartialStaging)?.dir ?: staging))
             } catch (e: OutOfMemoryError) {
                 // S1 defect 7: an Error is not an Exception. Without this the process died
                 // with no explanation. Staged pages are offered back for review, never lost.
-                Log.w(PERF_TAG, "direct save ran out of memory", e)
+                Log.w(PERF_TAG, "direct save ran out of memory (${e.javaClass.simpleName})")
                 reportSaveFailure(e, staging, tooLarge = true)
             } finally {
                 progress.dismiss()

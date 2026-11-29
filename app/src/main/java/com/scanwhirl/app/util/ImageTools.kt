@@ -1027,7 +1027,10 @@ object ImageTools {
         if (!file.exists() || file.length() == 0L) {
             null
         } else {
-            val bytes = file.readBytes()
+            // Audit item 14: this is a user/restored page. The scan ingress cap is the same
+            // ceiling a genuine page already respects, so an oversized file is refused before
+            // the allocation instead of after the decode.
+            val bytes = BoundedReads.readBytes(file, MAX_PAGE_BYTES.toLong(), "oriented page")
             val bitmap = decodeSampled(bytes, maxDim)
             val orientation = try {
                 ExifInterface(bytes.inputStream()).getAttributeInt(

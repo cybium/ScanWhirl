@@ -35,6 +35,7 @@ import com.scanwhirl.app.ui.applySystemBarsPadding
 import com.scanwhirl.app.ui.kit.SwSheet
 import com.scanwhirl.app.ui.kit.SwStyle
 import com.scanwhirl.app.util.ContactParser
+import com.scanwhirl.app.util.BoundedReads
 import com.scanwhirl.app.util.Durable
 import com.scanwhirl.app.util.ImageTools
 import com.scanwhirl.app.util.OcrEngine
@@ -129,17 +130,24 @@ class BusinessCardActivity : BaseActivity() {
         val values = state.getStringArray(KEY_FIELDS)
         progress.isVisible = true
         lifecycleScope.launch {
-            val bytes = withContext(Dispatchers.IO) {
-                runCatching { File(path).takeIf { it.isFile && it.length() > 0L }?.readBytes() }.getOrNull()
+            // Audit item 14: the cached card is user content; cap it like every other page read
+            // and keep both the read and the decode on IO.
+            val loaded = withContext(Dispatchers.IO) {
+                runCatching {
+                    val bytes = File(path).takeIf { it.isFile && it.length() > 0L }
+                        ?.let { BoundedReads.readBytes(it, IMAGE_CAP, "business card") }
+                        ?: return@runCatching null
+                    bytes to ImageTools.decodeSampled(bytes, 800)
+                }.getOrNull()
             }
             progress.isVisible = false
-            if (bytes == null) {
+            if (loaded == null) {
                 fail(getString(R.string.tools_setup_image_failed))
                 showCaptureSheet()
                 return@launch
             }
-            cardBytes = bytes
-            preview.setImageBitmap(runCatching { ImageTools.decodeSampled(bytes, 800) }.getOrNull())
+            cardBytes = loaded.first
+            preview.setImageBitmap(loaded.second)
             preview.isVisible = true
             hintView.isVisible = false
             if (state.getBoolean(KEY_HAS_FORM, false) && values != null && values.size == FORM_FIELDS) {
@@ -341,10 +349,12 @@ class BusinessCardActivity : BaseActivity() {
      */
     internal fun acceptCapture(bytes: ByteArray) {
         cardBytes = bytes
-        preview.setImageBitmap(runCatching { ImageTools.decodeSampled(bytes, 800) }.getOrNull())
         preview.isVisible = true
         hintView.isVisible = false
         errorView.isVisible = false
+        // Audit item 14: the preview decode of a multi-megabyte camera JPEG is blocking work.
+        // Show the frame now and decode off the main thread; a superseded capture never wins.
+        showPreview(bytes)
         progress.isVisible = true
         lifecycleScope.launch {
             try {
@@ -374,6 +384,22 @@ class BusinessCardActivity : BaseActivity() {
     }
 
     // ---- form -------------------------------------------------------------
+
+    /** Decodes the captured card preview on IO; only the newest capture may replace the image. */
+    private fun showPreview(bytes: ByteArray) {
+        preview.tag = bytes
+        lifecycleScope.launch {
+            val bitmap = withContext(Dispatchers.IO) {
+                runCatching { ImageTools.decodeSampled(bytes, 800) }.getOrNull()
+            }
+            if (bitmap == null) return@launch
+            if (preview.tag !== bytes || isFinishing || isDestroyed) {
+                bitmap.recycle()
+                return@launch
+            }
+            preview.setImageBitmap(bitmap)
+        }
+    }
 
     private fun buildForm(contact: ContactParser.Contact) = buildForm(
         arrayOf(
@@ -601,6 +627,9 @@ class BusinessCardActivity : BaseActivity() {
         private const val KEY_HAS_FORM = "t1_bc_has_form"
         private const val KEY_FIELDS = "t1_bc_fields"
         private const val FORM_FIELDS = 7
+
+        /** Audit item 14: the cached card is a camera JPEG; same cap as a scanned page. */
+        private val IMAGE_CAP = ImageTools.MAX_PAGE_BYTES.toLong()
 
         fun intent(context: Context): Intent = Intent(context, BusinessCardActivity::class.java)
     }

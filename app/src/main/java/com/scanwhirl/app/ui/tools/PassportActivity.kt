@@ -24,6 +24,7 @@ import com.scanwhirl.app.ui.BaseActivity
 import com.scanwhirl.app.ui.CropView
 import com.scanwhirl.app.ui.applySystemBarsPadding
 import com.scanwhirl.app.ui.kit.SwStyle
+import com.scanwhirl.app.util.BoundedReads
 import com.scanwhirl.app.util.ImageTools
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -239,7 +240,10 @@ class PassportActivity : BaseActivity() {
         lifecycleScope.launch {
             val decoded = withContext(Dispatchers.IO) {
                 // A partial .tmp can never sit at the final path; only a complete rename can.
-                runCatching { File(path).takeIf { it.isFile && it.length() > 0L }?.readBytes() }
+                runCatching {
+                    File(path).takeIf { it.isFile && it.length() > 0L }
+                        ?.let { BoundedReads.readBytes(it, IMAGE_CAP, "passport photo") }
+                }
                     .getOrNull()
                     ?.let { runCatching { ImageTools.decodeSampled(it, 2400) }.getOrNull() }
             }
@@ -339,6 +343,9 @@ class PassportActivity : BaseActivity() {
 
         private const val KEY_IMAGE_PATH = "t1_passport_image_path"
         private const val KEY_CROP_RECT = "t1_passport_crop_rect"
+
+        /** Audit item 14: the cached photo is a camera JPEG, capped like any scanned page. */
+        private val IMAGE_CAP = ImageTools.MAX_PAGE_BYTES.toLong()
 
         fun intent(context: Context): Intent = Intent(context, PassportActivity::class.java)
     }
