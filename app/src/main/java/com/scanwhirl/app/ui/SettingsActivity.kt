@@ -139,7 +139,10 @@ class SettingsActivity : BaseActivity() {
         // ATLAS-F2 (014): the greyed "Accent · Gold coming soon" row is gone. Settings only
         // shows what exists; an unbuilt capability is not advertised (product rule).
         // Test builds only: let QA see the Free/Pro gate.
-        if (com.scanwhirl.app.BuildConfig.TEST_BUILD) addTestFreeRow()
+        if (com.scanwhirl.app.BuildConfig.TEST_BUILD) {
+            addTestFreeRow()
+            addTestDigitalImportRow()
+        }
 
         updateSummaries()
 
@@ -428,10 +431,85 @@ class SettingsActivity : BaseActivity() {
         addToPrivacySection(row, divider)
     }
 
+    /**
+     * Test builds only (same rule as [addTestFreeRow]): the atlas journey needs to switch
+     * digital PDF import on after the core fixture import, so both the legacy raster walk
+     * and the new digital walk exist in one APK. Never compiled into a release UI.
+     */
+    private fun addTestDigitalImportRow() {
+        val parent = binding.rowPrivacy.parent as? android.view.ViewGroup ?: return
+        val d = resources.displayMetrics.density
+        val row = android.widget.LinearLayout(this).apply {
+            id = R.id.rowDigitalImport
+            orientation = android.widget.LinearLayout.HORIZONTAL
+            gravity = android.view.Gravity.CENTER_VERTICAL
+            setPadding((16 * d).toInt(), (16 * d).toInt(), (16 * d).toInt(), (16 * d).toInt())
+        }
+        val texts = android.widget.LinearLayout(this).apply {
+            orientation = android.widget.LinearLayout.VERTICAL
+        }
+        texts.addView(
+            android.widget.TextView(this).apply {
+                setText(R.string.settings_test_digital)
+                textSize = 15f
+                setTextColor(
+                    com.scanwhirl.app.ui.kit.SwStyle.color(
+                        this@SettingsActivity, R.color.text_hologram_hi
+                    )
+                )
+            }
+        )
+        texts.addView(
+            android.widget.TextView(this).apply {
+                setText(R.string.settings_test_digital_summary)
+                textSize = 12.5f
+                setPadding(0, (2 * d).toInt(), 0, 0)
+                setTextColor(
+                    com.scanwhirl.app.ui.kit.SwStyle.color(
+                        this@SettingsActivity, R.color.text_hologram_mid
+                    )
+                )
+            }
+        )
+        row.addView(
+            texts,
+            android.widget.LinearLayout.LayoutParams(
+                0, android.view.ViewGroup.LayoutParams.WRAP_CONTENT, 1f
+            ).apply { marginEnd = (12 * d).toInt() }
+        )
+        val toggle = androidx.appcompat.widget.SwitchCompat(this).apply {
+            id = R.id.switchDigitalImport
+            contentDescription = getString(R.string.settings_test_digital)
+            isChecked = com.scanwhirl.app.store.DigitalCapabilities.writesEnabled(this@SettingsActivity)
+            setOnCheckedChangeListener { _, checked ->
+                getSharedPreferences(
+                    com.scanwhirl.app.store.DigitalCapabilities.PREFS, MODE_PRIVATE
+                ).edit()
+                    .putBoolean(com.scanwhirl.app.store.DigitalCapabilities.READ, checked)
+                    .putBoolean(com.scanwhirl.app.store.DigitalCapabilities.IMPORT, checked)
+                    .apply()
+                recreate()
+            }
+        }
+        row.addView(toggle)
+        val divider = android.view.View(this).apply {
+            layoutParams = android.widget.LinearLayout.LayoutParams(
+                android.view.ViewGroup.LayoutParams.MATCH_PARENT, (1 * d).toInt()
+            ).apply {
+                marginStart = (16 * d).toInt()
+                marginEnd = (16 * d).toInt()
+            }
+            setBackgroundColor(
+                com.scanwhirl.app.ui.kit.SwStyle.color(this@SettingsActivity, R.color.cyan_border_hair)
+            )
+        }
+        addLeadingIcon(row, R.drawable.ic_sym_tune)
+        addToPrivacySection(row, divider)
+    }
+
     /** Hides the About + Privacy policy rows (and the divider between them), keeps their
      *  card, and relabels its section "Privacy & security". */
-    private fun keepCardAsPrivacySection() {
-        val rows = binding.rowAbout.parent as? android.view.ViewGroup ?: return
+    private fun keepCardAsPrivacySection() {        val rows = binding.rowAbout.parent as? android.view.ViewGroup ?: return
         for (i in 0 until rows.childCount) rows.getChildAt(i).visibility = android.view.View.GONE
         var node: android.view.ViewParent? = rows
         while (node != null && node !is com.google.android.material.card.MaterialCardView) node = node.parent

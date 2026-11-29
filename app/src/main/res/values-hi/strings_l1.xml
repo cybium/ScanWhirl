@@ -307,6 +307,8 @@
     <string name="pro_active_sub">Pro के सभी काम खुले हैं। धन्यवाद।</string>
     <string name="settings_test_free">परीक्षण: मुफ़्त उपयोगकर्ता की तरह</string>
     <string name="settings_test_free_summary">सिर्फ़ जाँच के लिए बने ऐप में। Pro खरीदने वाला पन्ना दिखाता है।</string>
+    <string name="settings_test_digital">परीक्षण: PDF का लिखा हुआ रखें</string>
+    <string name="settings_test_digital_summary">सिर्फ़ जाँच के लिए बने ऐप में। डिजिटल PDF आयात।</string>
     <string name="settings_privacy_section">निजता और सुरक्षा</string>
     <string name="pro_sub_compact">Pro का हर काम, एक भुगतान, कोई सदस्यता नहीं।</string>
     <string name="pro_more_tools">Pro के सभी %1$d काम देखें</string>

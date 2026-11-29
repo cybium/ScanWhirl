@@ -318,5 +318,7 @@
     <string name="pro_more_tools">See all %1$d Pro tools</string>
     <string name="settings_test_free">Testing: act as a Free user</string>
     <string name="settings_test_free_summary">Test builds only. Shows the Pro gate.</string>
+    <string name="settings_test_digital">Testing: keep PDF text</string>
+    <string name="settings_test_digital_summary">Test builds only. Digital PDF import.</string>
     <string name="settings_privacy_section">Privacy &amp; security</string>
 </resources>

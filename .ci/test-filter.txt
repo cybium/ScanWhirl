@@ -1,1 +1,0 @@
-com.scanwhirl.app.util.pdfengine.*,com.scanwhirl.app.pdf.engine.*

@@ -30,6 +30,16 @@ object DigitalCapabilities {
     /** UI read: may this build keep PDF text on import? Same gate as [writesEnabled]. */
     fun importEnabled(context: Context): Boolean = writesEnabled(context)
 
+    /**
+     * Atlas evidence only: a -PtestBuild APK on a device shows the import plan even for a
+     * small fixture, so the journey plugin can capture the real consent sheet. Unit tests
+     * (Robolectric) and release builds never take this path.
+     */
+    fun importDecisionForced(context: Context): Boolean =
+        com.scanwhirl.app.BuildConfig.TEST_BUILD &&
+            android.os.Build.FINGERPRINT != "robolectric" &&
+            writesEnabled(context)
+
     internal fun resetForTests() {
         forceWritesForTests = null
     }

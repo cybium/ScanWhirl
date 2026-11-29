@@ -41,7 +41,8 @@ object DevicePdfGate {
         if (!keepText && plan.tooLittleSpace) {
             PdfImportSheets.refuse(activity, plan).show()
             ScanRepository.ImportDecision.Cancel
-        } else if (!plan.needsDecision && digital !is DigitalOffer.ImageOnly) {
+        } else if (!plan.needsDecision && digital !is DigitalOffer.ImageOnly &&
+            !DigitalCapabilities.importDecisionForced(activity)) {
             ScanRepository.ImportDecision.All
         } else {
             suspendCancellableCoroutine<ScanRepository.ImportDecision> { cont ->
