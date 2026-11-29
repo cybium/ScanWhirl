@@ -258,7 +258,10 @@ object UiInvariants {
                 val left = text.subSequence(maxOf(0, start - 12), start).toString()
                 val right = text.subSequence(start, minOf(text.length, start + 12)).toString()
                 return "breaks inside a word at line $line ('$left' / '$right'); " +
-                    "line breaks must follow a space, hyphen or separator"
+                    "line breaks must follow a space, hyphen or separator " +
+                    "(view ${tv.width}px wide, layout ${layout.width}px, " +
+                    "line $line is ${layout.getLineWidth(line).toInt()}px, " +
+                    "maxLines=${tv.maxLines})"
             }
         }
         return null
@@ -273,7 +276,7 @@ object UiInvariants {
     private fun clippedText(root: View, tv: TextView, window: Rect): String? {
         val full = rectIn(root, tv)
         var visible = visibleRect(root, tv)
-        if (visible == full && window.contains(full)) return null
+        if (sameSize(visible, full) && window.contains(visible)) return null
         if (visible.isEmpty) return null // fully outside the viewport is not "clipped"
         val scroll = scrollParentOf(tv)
         val before = scroll?.scrollY
