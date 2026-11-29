@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Kit (C1-C8) strings. English first; values-hi carries the same names in natural Hindi. -->
+<resources>
+    <!-- C2: the More cell is pinned and labelled; overflow tools get their own sheet title. -->
+    <string name="kit_more">More</string>
+    <string name="kit_more_tools">More tools</string>
+
+    <!-- C3: visible counter and the spoken page position. -->
+    <string name="kit_page_counter">%1$d / %2$d</string>
+    <string name="kit_page_of">Page %1$d of %2$d</string>
+    <string name="kit_page_of_to_check">%1$d of %2$d to check</string>
+    <string name="kit_page_jump">Go to page</string>
+    <string name="kit_previous_page">Previous page</string>
+    <string name="kit_next_page">Next page</string>
+
+    <!-- C2/C5: state spoken by TalkBack, never colour alone. -->
+    <string name="kit_a11y_armed">%1$s, armed</string>
+    <string name="kit_a11y_checked">%1$s, selected</string>
+    <string name="kit_a11y_not_checked">%1$s, not selected</string>
+
+    <!-- C1: the commit states its own activity instead of becoming a second call to action. -->
+    <string name="kit_working">Working…</string>
+
+    <!-- C6: proof and measured facts. -->
+    <string name="kit_before">Before</string>
+    <string name="kit_after">After</string>
+    <string name="kit_expand_preview">Expand preview</string>
+    <string name="kit_collapse_preview">Collapse preview</string>
+</resources>

@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Stable ids for the shared kit components (C1-C8) built in code. -->
+<resources>
+    <item name="swPrimaryBar" type="id" />
+    <item name="swPrimaryDivider" type="id" />
+    <item name="swPrimaryAction" type="id" />
+
+    <item name="swEditorToolRail" type="id" />
+    <item name="swToolCell" type="id" />
+    <item name="swToolCellGlyph" type="id" />
+    <item name="swToolCellLabel" type="id" />
+    <item name="swToolCellCheck" type="id" />
+
+    <item name="swPagePager" type="id" />
+    <item name="swPagerPrev" type="id" />
+    <item name="swPagerNext" type="id" />
+    <item name="swPagerCounter" type="id" />
+    <item name="swPagerCounterStacked" type="id" />
+
+    <item name="swSheetCommands" type="id" />
+    <item name="swSheetGrabHost" type="id" />
+    <item name="swSheetCommandRow" type="id" />
+    <item name="swSheetCommandGroup" type="id" />
+    <item name="swSheetCommandIcon" type="id" />
+    <item name="swSheetCommandLabel" type="id" />
+    <item name="swSheetCommandTrailing" type="id" />
+
+    <item name="swSegmented" type="id" />
+    <item name="swSegmentTrack" type="id" />
+    <item name="swChipCheck" type="id" />
+
+    <item name="swOutcomeBlock" type="id" />
+    <item name="swOutcomeIcon" type="id" />
+    <item name="swOutcomeTitle" type="id" />
+    <item name="swOutcomeDetail" type="id" />
+    <item name="swFactsBlock" type="id" />
+    <item name="swReceiptBlock" type="id" />
+    <item name="swPreviewCard" type="id" />
+    <item name="swPreviewImage" type="id" />
+    <item name="swPreviewBefore" type="id" />
+    <item name="swPreviewAfter" type="id" />
+    <item name="swPreviewCaption" type="id" />
+    <item name="swPreviewToggle" type="id" />
+    <item name="swResultActions" type="id" />
+
+    <item name="swHelperBanner" type="id" />
+    <item name="swHelperIcon" type="id" />
+    <item name="swHelperText" type="id" />
+
+    <item name="swRowIcon" type="id" />
+    <item name="swRow" type="id" />
+    <item name="swRowTitle" type="id" />
+    <item name="swRowSubtitle" type="id" />
+    <item name="swRowTrailing" type="id" />
+    <item name="swRowValue" type="id" />
+    <item name="swRowSwitch" type="id" />
+</resources>
