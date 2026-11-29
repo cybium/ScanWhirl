@@ -310,7 +310,9 @@ class ProScreen(
                 if (pair.size == 1) {
                     row.addView(
                         View(context),
-                        LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f)
+                        // Height 0 keeps the spacer from claiming the AT_MOST row height;
+                        // EqualRow then levels it to the tile height.
+                        LayoutParams(0, 0, 1f)
                     )
                 }
                 feat.addView(
