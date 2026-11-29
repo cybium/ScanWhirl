@@ -466,6 +466,14 @@ class SearchTypingTest(unittest.TestCase):
         self.assertEqual(atlas.keycodes_for("a z9"), [29, 62, 54, 16])
         self.assertEqual(atlas.keycodes_for("PDF/A"), [44, 32, 34, 29])
 
+    def test_ime_shown_reads_both_dumpsys_formats(self):
+        with patch.object(atlas, "adb", return_value="mInputShown=true"):
+            self.assertTrue(atlas.ime_shown())
+        with patch.object(atlas, "adb", return_value="mInputShown: true"):
+            self.assertTrue(atlas.ime_shown())
+        with patch.object(atlas, "adb", return_value="mInputShown=false"):
+            self.assertFalse(atlas.ime_shown())
+
 
 class ImportFocusTest(unittest.TestCase):
     def test_focused_row_text_includes_child_labels(self):

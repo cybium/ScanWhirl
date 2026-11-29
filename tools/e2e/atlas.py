@@ -1230,6 +1230,44 @@ def type_keys(text):
     time.sleep(0.2)
 
 
+def ime_shown():
+    try:
+        output = adb("shell", "dumpsys", "input_method", timeout=15)
+    except Exception:  # noqa: BLE001 - absence of the IME is fine
+        return False
+    return ("mInputShown=true" in output or "mInputShown: true" in output
+            or "mIsInputViewShown=true" in output)
+
+
+def close_ime():
+    """Hide the soft IME so injected key events go straight to the field."""
+    deadline = time.monotonic() + 2.0
+    while time.monotonic() < deadline:
+        if ime_shown():
+            back()
+            time.sleep(0.35)
+            return True
+        time.sleep(0.2)
+    return False
+
+
+def clear_search_field():
+    """Empty the Tools search box even if the clear (X) button was missed."""
+    for _ in range(2):
+        root = hierarchy()
+        node = find(root, rid="swToolsSearch") if root is not None else None
+        if node is None or not (node.get("text") or ""):
+            return True
+        tap({"rid": "swToolsClear"}, timeout=2)
+        time.sleep(0.3)
+    for _ in range(40):
+        adb("shell", "input", "keyevent", "KEYCODE_DEL")
+    invalidate_hierarchy()
+    root = hierarchy()
+    node = find(root, rid="swToolsSearch") if root is not None else None
+    return node is not None and not (node.get("text") or "")
+
+
 def scroll_node(node, up=False, horizontal=False, duration=420):
     bounds = parse_bounds(node.get("bounds")) if node is not None else None
     if not bounds:
@@ -1790,18 +1828,16 @@ def open_tool_tile(tool_id, title):
     root = None
     for attempt in range(2):
         if attempt:
-            tap({"rid": "swToolsClear"}, timeout=2)
+            clear_search_field()
         tap({"rid": "swToolsSearch"}, timeout=4)
-        time.sleep(0.7)  # the field loses the first key events while taking focus
-        if attempt:
-            type_keys(alias)  # retry with keyevents: the IME cannot rewrite it
-        else:
-            type_text(alias)
-        back()  # keyboard only: the results stay, as in flow_driver F2
         time.sleep(0.5)
+        # Never type through the soft IME on the Hindi leg: close it first, then
+        # send hardware key events straight to the focused field.
+        close_ime()
+        type_keys(alias)
         root = hierarchy()
         if not search_query_matches(root, alias):
-            continue  # lost keystroke: clear and retype once
+            continue  # lost/mangled keystroke: clear and retype once
         node = find(root, rid="swToolLabel")
         if node is None:
             node = wait_for({"rid": "swToolLabel"}, timeout=4)
