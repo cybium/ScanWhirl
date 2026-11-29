@@ -110,8 +110,11 @@ def open_editor(ctx, hide):
     ctx.launch()
     if not ctx.tap(rid="swNavTools", timeout=8):
         raise AssertionError("Tools tab")
-    title = HIDE_TITLE if hide else SIGN_TITLE
-    if not ctx.tap(regex=title, timeout=8):
+    result = ctx.open_tool_tile("redact" if hide else "sign",
+                                "Hide info" if hide else "Sign")
+    if isinstance(result, tuple):
+        result = result[0]
+    if not result:
         raise AssertionError("journey tile")
     if ctx.wait_for(rid="canvas", timeout=2) is None:
         if ctx.wait_for(rid="docPickerRow", timeout=10) is None:
@@ -123,8 +126,9 @@ def open_editor(ctx, hide):
 
 
 def add_box(ctx, up=0, down=0):
-    if not reach(ctx, MORE):
-        raise AssertionError("More menu missing")
+    if not ctx.tap(rid="toolMore", timeout=6):
+        if not reach(ctx, MORE):
+            raise AssertionError("More menu missing")
     if not ctx.tap(regex=ADD_BOX, timeout=6):
         raise AssertionError("Add hide box missing")
     for _ in range(up):

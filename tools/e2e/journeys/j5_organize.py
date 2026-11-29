@@ -27,6 +27,7 @@ REQUIRED = [
      "root": "selectionActionBar"},
     {"name": "j5-group-stack", "activity": "DocumentViewerActivity"},
     {"name": "j5-save-sheet", "activity": "DocumentViewerActivity", "root": "swSheetInput"},
+    {"name": "j5-reopen-grid", "activity": "DocumentViewerActivity", "root": "pageNum"},
     {"name": "j5-result", "activity": "ToolResultActivity", "root": "toolResultShare"},
     {"name": "j5-library-first", "activity": "ShellActivityCyan",
      "text": r"\(organized\)|\(क्रम बदला\)"},
@@ -183,27 +184,52 @@ def _bounds(node):
     return tuple(int(v) for v in match)
 
 
+def _intersect(a, b):
+    if a is None or b is None:
+        return None
+    left, top = max(a[0], b[0]), max(a[1], b[1])
+    right, bottom = min(a[2], b[2]), min(a[3], b[3])
+    return (left, top, right, bottom) if right > left and bottom > top else None
+
+
+def _viewport(root):
+    boxes = [_bounds(n) for n in root.iter("node") if n.get("scrollable") == "true"]
+    boxes = [b for b in boxes if b is not None]
+    if not boxes:
+        return None
+    return max(boxes, key=lambda b: (b[2] - b[0]) * (b[3] - b[1]))
+
+
 def _card(ctx, root, number):
-    """Clickable bounds of the page card whose current position is [number]."""
+    """Visible page-ART bounds (pageThumb ∩ grid viewport), not the card/viewport centre."""
     ctx_module = ctx
     node = ctx_module.find(root, rid="pageNum", text=str(number))
     if node is None:
         node = ctx_module.find(root, regex=r"Page %d of |पेज %d|पन्ना %d" % (number, number, number))
     if node is None:
         return None
-    # The CardView is the clickable ancestor.
     parents = {}
     for parent in root.iter("node"):
         for child in parent:
             parents[child] = parent
     current = node
+    card = None
     for _ in range(30):
         if current.get("clickable") == "true":
-            return _bounds(current)
+            card = _bounds(current)
+            break
         current = parents.get(current)
         if current is None:
-            return None
-    return None
+            break
+    if current is None:
+        return None
+    art = None
+    for child in current.iter("node"):
+        if (child.get("resource-id") or "").endswith("pageThumb"):
+            art = _bounds(child)
+            if art:
+                break
+    return _intersect(art or card, _viewport(root))
 
 
 def _open_organizer(ctx):
@@ -246,10 +272,14 @@ def walk(ctx):
         tx = first[0] + (first[2] - first[0]) // 3
         ty = first[1] + (first[3] - first[1]) // 3
         _drag(ctx, sx, sy, tx, ty,
-              on_hold=lambda frame: ctx.capture(
-                  "j5", "j5-lift", path + ["Hold page %d" % source],
-                  "Raw evdev down/hold/move; pixels captured mid-hold.",
-                  state="j5-lift", image_bytes=frame))
+              on_hold=lambda frame: (
+                  ctx.capture(
+                      "j5", "j5-lift", path + ["Hold page %d" % source],
+                      "Raw evdev down/hold/move; pixels captured mid-hold.",
+                      state="j5-lift", image_bytes=frame),
+                  ctx.wait_for(rid="selectionActionBar", timeout=3) is not None
+                  or (_ for _ in ()).throw(AssertionError(
+                      "J5 lift did not enter selection before release"))))
         # Provenance appears only after the commit; the drop may still be settling.
         if ctx.wait_for(regex=r"was p\.[23]|पन्ना [23] था", timeout=15) is None:
             raise AssertionError("J5 drop did not put page %d first with provenance" % source)
@@ -319,6 +349,16 @@ def walk(ctx):
             raise AssertionError("J5 organized copy is not in the library")
         ctx.capture("j5", "j5-library-first", ["Library", "New organized copy"],
                     state="j5-library-first")
+        if not ctx.tap(regex=r"\(organized\)|\(क्रम बदला\)", timeout=15):
+            raise AssertionError("J5 organized copy is not tappable")
+        if not ctx.wait_activity("DocumentViewerActivity", timeout=25):
+            raise AssertionError("J5 organized copy did not reopen")
+        if not ctx.tap(rid="ux130_l4_select_pages", timeout=10):
+            raise AssertionError("J5 reopened copy has no page grid")
+        if ctx.wait_for(rid="pageNum", timeout=12) is None:
+            raise AssertionError("J5 reopened page grid is empty")
+        ctx.capture("j5", "j5-reopen-grid", ["Library", "Organized copy", "Page grid"],
+                    state="j5-reopen-grid")
         return "J5 required states captured"
 
     ctx.step("j5", "j5-complete-organize", ["Tools", "Reorder"], journey)

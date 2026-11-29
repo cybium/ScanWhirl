@@ -23,6 +23,8 @@ EDIT_WAIT = 25.0
 REQUIRED = [
     {"name": "w5b-result-pdf", "activity": "ToolResultActivity"},
     {"name": "w5b-result-image", "activity": "ToolResultActivity"},
+    {"name": "w5b-form-documents", "activity": "ToolResultActivity",
+     "text": r"Saved to Documents"},
 ]
 
 OPTIONAL = [
@@ -190,7 +192,16 @@ def walk(ctx):
         ctx.sleep(1.5)
         ctx.capture("journeys", "w5b-result-image", ["Tools", "Form photo", "Result"],
                     state="w5b-result-image")
-        return "image result captured"
+        if ctx.wait_for(rid="toolResultAlsoSave", timeout=3) is None:
+            ctx.tap(rid="toolResultMore", timeout=8)
+        if not ctx.tap(rid="toolResultAlsoSave", timeout=10):
+            return "Also save in Documents missing"
+        if ctx.wait_for(regex=r"Saved to Documents", timeout=45) is None:
+            return "Documents save receipt missing"
+        ctx.capture("journeys", "w5b-form-documents",
+                    ["Tools", "Form photo", "Result", "Documents"],
+                    state="w5b-form-documents")
+        return "image result saved to Documents"
 
     ctx.step("journeys", "w5b-result-pdf", ["Tools", "Compress"], pdf)
     ctx.step("journeys", "w5b-result-image", ["Tools", "Form photo"], image)
