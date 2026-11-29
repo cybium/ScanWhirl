@@ -2,36 +2,22 @@ package com.scanwhirl.app.ui.kit
 
 import android.content.Context
 import android.content.res.ColorStateList
-import android.graphics.Color
-import android.graphics.drawable.RippleDrawable
 import android.view.Gravity
 import android.view.View
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
-import androidx.core.view.AccessibilityDelegateCompat
-import androidx.core.view.ViewCompat
-import androidx.core.view.accessibility.AccessibilityNodeInfoCompat
 import com.scanwhirl.app.R
 
 /**
- * The kit chip.
- *
- * Two behaviours share one class:
- *  - [bind] is the original action chip (a 48dp target painted 38dp tall, glass fill, cyan
- *    hairline, 18dp glyph). Existing callers keep their button semantics.
- *  - [bindChoice] / [setChecked] is C5's explicit checkable choice: 14sp/600 label,
- *    12dp radius, a real check marker before the label, `tok_accent_soft` + `tok_accent`
- *    1dp stroke when ON, `tok_surface` + `tok_boundary` when OFF, and CheckBox semantics
- *    to TalkBack. The ON state never relies on a faint fill or a cyan label alone.
+ * v2 UI: 08_text_ocr — the kit chip: a 48dp touch target painted 38dp tall, 12dp radius, glass fill with a
+ * cyan hairline, an 18dp cyan glyph and a 13sp bold label. An optional
+ * trailing view (the PRO pill) rides on the right.
  */
 class SwChip(context: Context) : LinearLayout(context) {
 
     val iconView: ImageView
     val labelView: TextView
-    private val checkView: ImageView
-    private var choice = false
-    private var checked = false
 
     init {
         id = R.id.swChip
@@ -39,29 +25,22 @@ class SwChip(context: Context) : LinearLayout(context) {
         gravity = Gravity.CENTER_VERTICAL
         isClickable = true
         isFocusable = true
-        background = actionFace()
+        val face = SwStyle.rounded(
+            context,
+            SwStyle.color(context, R.color.glass_surface_raised),
+            radiusDp = 12f,
+            stroke = SwStyle.color(context, R.color.sw_cyan_hair)
+        )
+        // KT1: the touch target is 48dp, but the painted face keeps its 38dp look. The inset
+        // draws the same glass pill 5dp short of each edge; existing fixChip callers stay correct.
+        val inset = (SwStyle.dp(context, 48f) - SwStyle.dp(context, 38f)) / 2
+        background = android.graphics.drawable.InsetDrawable(face, 0, inset, 0, inset)
         val padH = SwStyle.dp(context, 10f)
         setPadding(padH, 0, padH, 0)
         minimumHeight = SwStyle.dp(context, 48f)
         // V2R R1 state/focus audit: the chip is a named action, so it speaks as a Button.
         SwStyle.asButton(this)
         SwMotion.press(this)
-
-        checkView = ImageView(context).apply {
-            id = R.id.swChipCheck
-            setImageResource(R.drawable.ic_sw_check)
-            imageTintList = ColorStateList.valueOf(
-                SwStyle.color(context, R.color.tok_accent)
-            )
-            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
-            visibility = View.GONE
-        }
-        addView(
-            checkView,
-            LayoutParams(SwStyle.dp(context, 18f), SwStyle.dp(context, 18f)).apply {
-                marginEnd = SwStyle.dp(context, 8f)
-            }
-        )
 
         iconView = ImageView(context).apply {
             id = R.id.swChipIcon
@@ -94,14 +73,6 @@ class SwChip(context: Context) : LinearLayout(context) {
     }
 
     fun bind(iconRes: Int?, label: CharSequence): SwChip = apply {
-        choice = false
-        checked = false
-        checkView.visibility = View.GONE
-        val padH = SwStyle.dp(context, 10f)
-        setPadding(padH, 0, padH, 0)
-        background = actionFace()
-        setTextSizeForAction()
-        setTextColor(SwStyle.color(context, R.color.text_hologram_hi))
         if (iconRes != null) {
             iconView.setImageResource(iconRes)
             iconView.visibility = View.VISIBLE
@@ -110,104 +81,6 @@ class SwChip(context: Context) : LinearLayout(context) {
         }
         labelView.text = label
         contentDescription = label
-        isSelected = false
-        ViewCompat.setAccessibilityDelegate(this, null)
-        SwStyle.asButton(this)
-    }
-
-    /**
-     * A checkable choice (filter, size cap, a short peer choice). The host owns the value and
-     * calls [setChecked]; the chip stays a 48dp target and keeps its label position.
-     */
-    fun bindChoice(
-        iconRes: Int?,
-        label: CharSequence,
-        checked: Boolean = false
-    ): SwChip = apply {
-        choice = true
-        val padH = SwStyle.dp(context, 12f)
-        val padV = SwStyle.dp(context, 8f)
-        setPadding(padH, padV, padH, padV)
-        minimumHeight = SwStyle.dp(context, 48f)
-        labelView.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, SwType.LABEL_SP)
-        labelView.includeFontPadding = com.scanwhirl.app.util.AppLanguage.showingHindi(context)
-        labelView.isSingleLine = false
-        labelView.maxLines = 1
-        checkView.visibility = View.VISIBLE
-        if (iconRes != null) {
-            iconView.setImageResource(iconRes)
-            iconView.visibility = View.VISIBLE
-        } else {
-            iconView.visibility = View.GONE
-        }
-        labelView.text = label
-        setChecked(checked)
-    }
-
-    fun setChecked(value: Boolean): SwChip = apply {
-        checked = value
-        if (!choice) return@apply
-        isSelected = value
-        labelView.typeface = SwType.of(context, if (value) SwType.BOLD else SwType.SEMIBOLD)
-        labelView.setTextColor(SwStyle.color(context, R.color.tok_text))
-        checkView.visibility = if (value) View.VISIBLE else View.INVISIBLE
-        background = choiceFace(value)
-        contentDescription = context.getString(
-            if (value) R.string.kit_a11y_checked else R.string.kit_a11y_not_checked,
-            labelView.text
-        )
-        ViewCompat.setAccessibilityDelegate(this, object : AccessibilityDelegateCompat() {
-            override fun onInitializeAccessibilityNodeInfo(
-                host: View,
-                info: AccessibilityNodeInfoCompat
-            ) {
-                super.onInitializeAccessibilityNodeInfo(host, info)
-                info.className = android.widget.CheckBox::class.java.name
-                info.isCheckable = true
-                info.isChecked = value
-            }
-        })
-    }
-
-    val isChecked: Boolean get() = checked
-
-    private fun actionFace(): android.graphics.drawable.Drawable {
-        val face = SwStyle.rounded(
-            context,
-            SwStyle.color(context, R.color.glass_surface_raised),
-            radiusDp = 12f,
-            stroke = SwStyle.color(context, R.color.sw_cyan_hair)
-        )
-        // KT1: the touch target is 48dp, but the painted face keeps its 38dp look.
-        val inset = (SwStyle.dp(context, 48f) - SwStyle.dp(context, 38f)) / 2
-        return android.graphics.drawable.InsetDrawable(face, 0, inset, 0, inset)
-    }
-
-    private fun choiceFace(on: Boolean): RippleDrawable {
-        val fill = SwStyle.color(
-            context,
-            if (on) R.color.tok_accent_soft else R.color.tok_surface
-        )
-        val stroke = SwStyle.color(
-            context,
-            if (on) R.color.tok_accent else R.color.tok_boundary
-        )
-        val content = SwStyle.rounded(context, fill, 12f, stroke = stroke)
-        val press = ColorStateList.valueOf(
-            androidx.core.graphics.ColorUtils.setAlphaComponent(
-                SwStyle.color(context, R.color.tok_on_accent), 30
-            )
-        )
-        return RippleDrawable(press, content, SwStyle.rounded(context, Color.WHITE, 12f))
-    }
-
-    private fun setTextSizeForAction() {
-        labelView.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 12f)
-        labelView.includeFontPadding = false
-    }
-
-    private fun setTextColor(colour: Int) {
-        labelView.setTextColor(colour)
     }
 
     /**

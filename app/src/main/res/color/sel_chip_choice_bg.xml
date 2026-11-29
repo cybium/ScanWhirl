@@ -1,7 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<!-- C5 choice chip: ON = accent-soft surface + accent stroke; OFF = plain surface with a
-     functional boundary. The label switches to primary ink on ON. -->
-<selector xmlns:android="http://schemas.android.com/apk/res/android">
-    <item android:color="@color/tok_accent_soft" android:state_checked="true" />
-    <item android:color="@color/tok_surface" />
-</selector>

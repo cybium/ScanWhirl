@@ -140,12 +140,12 @@ class W5aFoundationsTest {
     @Test
     fun `type space shape touch and motion come from the one token set`() {
         val r = app.resources
-        assertEquals(22f, SwType.TITLE_SP, 0f)
-        assertEquals(18f, SwType.HEADING_SP, 0f)
-        assertEquals(16f, SwType.BODY_SP, 0f)
-        assertEquals(14f, SwType.SMALL_SP, 0f)
+        assertEquals(20f, SwType.TITLE_SP, 0f)
+        assertEquals(17f, SwType.HEADING_SP, 0f)
+        assertEquals(15f, SwType.BODY_SP, 0f)
+        assertEquals(13f, SwType.SMALL_SP, 0f)
         assertEquals(12f, SwType.CAPTION_SP, 0f)
-        assertEquals(22f, r.getDimension(R.dimen.sw_text_title) / r.displayMetrics.scaledDensity, 0.05f)
+        assertEquals(20f, r.getDimension(R.dimen.sw_text_title) / r.displayMetrics.scaledDensity, 0.05f)
         assertEquals(16f, SwStyle.RADIUS_CARD_DP, 0f)
         assertEquals(12f, SwStyle.RADIUS_CONTROL_DP, 0f)
         assertEquals(24f, SwStyle.RADIUS_SHEET_DP, 0f)

@@ -80,95 +80,11 @@
         <item name="android:textColor">@color/text_hologram_mid</item>
     </style>
 
-    <!-- UX L5-04: explicit role tokens, additive only. Body 16sp; metadata 12sp, 
+    <!-- UX L5-04: explicit role tokens, additive only. Body 16sp; metadata 12sp,
          Devanagari metadata 14sp with font padding so matras keep their base letters. -->
     <style name="TextAppearance.ScanWhirl.L5.Body" parent="TextAppearance.Material3.BodyMedium">
         <item name="android:textSize">@dimen/ux_l5_text_body</item>
         <item name="android:textColor">@color/text_hologram_hi</item>
-        <item name="android:includeFontPadding">true</item>
-    </style>
-
-    <!-- Kit C1-C8 role type. Manrope is bundled (`@font/manrope`); Hindi resolves through the
-         tested platform fallback in SwType, so XML screens and code-built views share one face.
-         No role below 14sp except nonessential Latin metadata (@dimen/sw_text_meta, 14sp in HI). -->
-    <style name="TextAppearance.ScanWhirl.Kit.ResultTitle" parent="TextAppearance.Material3.HeadlineSmall">
-        <item name="android:fontFamily">@font/manrope</item>
-        <item name="android:textSize">@dimen/sw_text_result</item>
-        <item name="android:textStyle">bold</item>
-        <item name="android:textColor">@color/tok_text</item>
-        <item name="android:letterSpacing">0</item>
-        <item name="android:includeFontPadding">true</item>
-    </style>
-
-    <style name="TextAppearance.ScanWhirl.Kit.TaskTitle" parent="TextAppearance.Material3.TitleLarge">
-        <item name="android:fontFamily">@font/manrope</item>
-        <item name="android:textSize">@dimen/sw_text_title</item>
-        <item name="android:textStyle">bold</item>
-        <item name="android:textColor">@color/tok_text</item>
-        <item name="android:letterSpacing">0</item>
-        <item name="android:includeFontPadding">true</item>
-    </style>
-
-    <style name="TextAppearance.ScanWhirl.Kit.Body" parent="TextAppearance.Material3.BodyMedium">
-        <item name="android:fontFamily">@font/manrope</item>
-        <item name="android:textSize">@dimen/sw_text_body</item>
-        <item name="android:textColor">@color/tok_text</item>
-        <item name="android:letterSpacing">0</item>
-        <item name="android:includeFontPadding">true</item>
-    </style>
-
-    <style name="TextAppearance.ScanWhirl.Kit.BodySecondary" parent="TextAppearance.ScanWhirl.Kit.Body">
-        <item name="android:textColor">@color/tok_text_2</item>
-    </style>
-
-    <style name="TextAppearance.ScanWhirl.Kit.Label" parent="TextAppearance.Material3.BodyMedium">
-        <item name="android:fontFamily">@font/manrope</item>
-        <item name="android:textSize">@dimen/sw_text_label</item>
-        <item name="android:textColor">@color/tok_text_2</item>
-        <item name="android:letterSpacing">0</item>
-        <item name="android:includeFontPadding">true</item>
-    </style>
-
-    <style name="TextAppearance.ScanWhirl.Kit.Meta" parent="TextAppearance.Material3.BodySmall">
-        <item name="android:fontFamily">@font/manrope</item>
-        <item name="android:textSize">@dimen/sw_text_meta</item>
-        <item name="android:textColor">@color/tok_text_3</item>
-        <item name="android:letterSpacing">0</item>
-        <item name="android:includeFontPadding">true</item>
-    </style>
-
-    <style name="TextAppearance.ScanWhirl.Kit.SheetTitle" parent="TextAppearance.Material3.TitleLarge">
-        <item name="android:fontFamily">@font/manrope</item>
-        <item name="android:textSize">@dimen/sw_text_title</item>
-        <item name="android:textStyle">bold</item>
-        <item name="android:textColor">@color/tok_text</item>
-        <item name="android:letterSpacing">0</item>
-        <item name="android:includeFontPadding">true</item>
-    </style>
-
-    <style name="TextAppearance.ScanWhirl.Kit.Command" parent="TextAppearance.Material3.BodyMedium">
-        <item name="android:fontFamily">@font/manrope</item>
-        <item name="android:textSize">@dimen/sw_text_body</item>
-        <item name="android:textStyle">bold</item>
-        <item name="android:textColor">@color/tok_text</item>
-        <item name="android:letterSpacing">0</item>
-        <item name="android:includeFontPadding">true</item>
-    </style>
-
-    <style name="TextAppearance.ScanWhirl.Kit.GroupLabel" parent="TextAppearance.Material3.BodySmall">
-        <item name="android:fontFamily">@font/manrope</item>
-        <item name="android:textSize">@dimen/sw_text_label</item>
-        <item name="android:textColor">@color/tok_text_2</item>
-        <item name="android:letterSpacing">0</item>
-        <item name="android:includeFontPadding">true</item>
-    </style>
-
-    <style name="TextAppearance.ScanWhirl.Kit.PrimaryAction" parent="TextAppearance.Material3.LabelLarge">
-        <item name="android:fontFamily">@font/manrope</item>
-        <item name="android:textSize">@dimen/sw_text_body</item>
-        <item name="android:textStyle">bold</item>
-        <item name="android:textColor">@color/tok_on_accent</item>
-        <item name="android:letterSpacing">0</item>
         <item name="android:includeFontPadding">true</item>
     </style>
 

@@ -2,15 +2,11 @@ package com.scanwhirl.app.ui.kit
 
 import android.app.Dialog
 import android.content.Context
-import android.content.res.ColorStateList
 import android.graphics.Color
 import android.graphics.Typeface
-import android.graphics.drawable.RippleDrawable
-import android.graphics.drawable.StateListDrawable
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
-import android.widget.FrameLayout
 import android.widget.ImageButton
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -50,38 +46,32 @@ class SwSheet private constructor(
 
     init {
         val density = context.resources.displayMetrics.density
-        val padH = (16 * density).toInt()
+        val padH = (20 * density).toInt()
 
         val root = LinearLayout(context).apply {
             id = R.id.swSheetRoot
             orientation = LinearLayout.VERTICAL
-            // C4: 16dp sides/bottom, 24dp top corners only, no cyan outline around the panel.
-            setPadding(padH, (8 * density).toInt(), padH, (16 * density).toInt())
-            background = SwStyle.roundedTop(
+            setPadding(padH, (10 * density).toInt(), padH, (22 * density).toInt())
+            background = SwStyle.rounded(
                 context,
+                // Opaque ink: the reader dock must never show through a sheet. A semantic
+                // token now, so a future Paper palette can repaint it without a code edit.
                 SwStyle.color(context, R.color.rv_surface),
-                SwStyle.RADIUS_SHEET_DP
+                radiusDp = 28f,
+                stroke = SwStyle.color(context, R.color.sw_cyan_hair_strong)
             )
         }
 
-        // The grip lives in a real 48dp gesture region; when the sheet is locked there is no
-        // decorative fake handle at all (lockDrag hides this host).
-        val grabHost = FrameLayout(context).apply {
-            id = R.id.swSheetGrabHost
-            layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, (48 * density).toInt()
-            )
-        }
         val grab = View(context).apply {
             id = R.id.swSheetGrab
             background = SwStyle.rounded(
-                context, SwStyle.color(context, R.color.tok_drag_handle), radiusDp = 2f
+                context, SwStyle.color(context, R.color.sw_sheet_grab), radiusDp = 999f
             )
+            layoutParams = LinearLayout.LayoutParams((42 * density).toInt(), (5 * density).toInt()).apply {
+                gravity = Gravity.CENTER_HORIZONTAL
+                bottomMargin = (14 * density).toInt()
+            }
         }
-        grabHost.addView(
-            grab,
-            FrameLayout.LayoutParams((32 * density).toInt(), (4 * density).toInt(), Gravity.CENTER)
-        )
         bodyColumn = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
         bodyScroll = object : androidx.core.widget.NestedScrollView(context) {
             override fun onInterceptTouchEvent(event: android.view.MotionEvent): Boolean =
@@ -95,27 +85,22 @@ class SwSheet private constructor(
         root.addView(bodyScroll, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, 1f
         ))
-        bodyColumn.addView(grabHost)
+        bodyColumn.addView(grab)
 
         val header = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            minimumHeight = (48 * density).toInt()
         }
-        titleView = SwStyle.text(context, SwType.TITLE_SP, SwStyle.color(context, R.color.tok_text), bold = true).apply {
+        titleView = SwStyle.text(context, 21f, SwStyle.color(context, R.color.text_hologram_hi), bold = true).apply {
             id = R.id.swSheetTitle
             typeface = SwType.bold(context)
-            gravity = Gravity.CENTER_VERTICAL
-            maxLines = 3
-            ellipsize = null
-            includeFontPadding = com.scanwhirl.app.util.AppLanguage.showingHindi(context)
         }
         header.addView(
             titleView,
             LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
         )
         closeButton = SwStyle.iconButton(
-            context, R.drawable.ic_sym_close, SwStyle.color(context, R.color.tok_text_2)
+            context, R.drawable.ic_sym_close, SwStyle.color(context, R.color.text_hologram_dim)
         ).apply {
             id = R.id.swSheetClose
             contentDescription = context.getString(R.string.sheet_close)
@@ -127,7 +112,7 @@ class SwSheet private constructor(
         bodyColumn.addView(header)
 
         messageView = SwStyle.text(
-            context, SwType.BODY_SP, SwStyle.color(context, R.color.tok_text_2)
+            context, 14f, SwStyle.color(context, R.color.text_hologram_mid), metadata = true
         ).apply {
             id = R.id.swSheetMessage
             setLineSpacing(0f, 1.25f)
@@ -137,7 +122,7 @@ class SwSheet private constructor(
             messageView,
             LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply { topMargin = (8 * density).toInt() }
+            ).apply { topMargin = (6 * density).toInt() }
         )
 
         contentContainer = LinearLayout(context).apply {
@@ -150,21 +135,18 @@ class SwSheet private constructor(
         primaryButton = actionText(context).apply {
             id = R.id.swSheetPrimary
             gravity = Gravity.CENTER
-            setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, SwType.BODY_SP)
+            setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 16f)
             typeface = SwType.bold(context)
-            setTextColor(androidx.core.content.ContextCompat.getColorStateList(
-                context, R.color.sel_kit_primary_text
-            ))
-            background = SwStyle.commitBackground(context)
-            foreground = SwStyle.pressRipple(context, 16f)
-            minHeight = (56 * density).toInt()
-            maxLines = 2
-            ellipsize = null
-            hyphenationFrequency = android.text.Layout.HYPHENATION_FREQUENCY_NONE
-            // minHeight keeps the 56dp look at 100%; the button grows with a two-line label.
-            val padH2 = (16 * density).toInt()
-            val padV = (12 * density).toInt()
-            setPadding(padH2, padV, padH2, padV)
+            setTextColor(SwStyle.color(context, R.color.sw_disc_ink))
+            background = SwStyle.rounded(
+                context, SwStyle.color(context, R.color.sw_scan), radiusDp = 16f
+            )
+            minHeight = (54 * density).toInt()
+            // SAFE-UNLOCK-CONSENT a11y: a 54dp fixed height cut a two-line primary at 200% font
+            // ("Remove password and continue" needed 163px, had 108px). minHeight keeps the
+            // 54dp look at 100%; the button now grows with its label.
+            val padV = (8 * density).toInt()
+            setPadding(0, padV, 0, padV)
             isVisible = false
         }
         root.addView(
@@ -177,9 +159,9 @@ class SwSheet private constructor(
         secondaryButton = actionText(context).apply {
             id = R.id.swSheetSecondary
             gravity = Gravity.CENTER
-            setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, SwType.BODY_SP)
-            typeface = SwType.of(context, SwType.SEMIBOLD)
-            setTextColor(SwStyle.color(context, R.color.tok_text_2))
+            setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 15f)
+            typeface = SwType.bold(context)
+            setTextColor(SwStyle.color(context, R.color.text_hologram_mid))
             minHeight = (48 * density).toInt()
             val padV = (8 * density).toInt()
             setPadding(0, padV, 0, padV)
@@ -259,15 +241,15 @@ class SwSheet private constructor(
             setHintTextColor(SwStyle.color(context, R.color.text_hologram_dim))
             setTextColor(SwStyle.color(context, R.color.text_hologram_hi))
             typeface = SwType.regular(context)
-            setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, SwType.BODY_SP)
+            setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 15f)
             this.inputType = inputType
             background = SwStyle.rounded(
                 context,
-                SwStyle.color(context, R.color.tok_surface_2),
-                12f,
-                stroke = SwStyle.color(context, R.color.tok_boundary)
+                SwStyle.color(context, R.color.glass_surface_raised),
+                14f,
+                stroke = SwStyle.color(context, R.color.sw_cyan_hair)
             )
-            val padH = SwStyle.dp(context, 12f)
+            val padH = SwStyle.dp(context, 14f)
             val padV = SwStyle.dp(context, 12f)
             setPadding(padH, padV, padH, padV)
             minHeight = SwStyle.dp(context, 48f)
@@ -297,6 +279,9 @@ class SwSheet private constructor(
         val context = view.context
         val multi = multiChecked != null
         val selected = multiChecked?.copyOf() ?: BooleanArray(labels.size) { it == checked }
+        val ripple = android.util.TypedValue().also {
+            context.theme.resolveAttribute(android.R.attr.selectableItemBackground, it, true)
+        }
         // A single choice closes the sheet: a double tap must not reach the caller twice.
         // Multi-choice rows keep toggling (that is their purpose) and are not one-shot.
         var optionPicked = false
@@ -307,19 +292,19 @@ class SwSheet private constructor(
         fun render() {
             list.removeAllViews()
             labels.forEachIndexed { index, label ->
-                val isChecked = selected[index]
                 val row = LinearLayout(context).apply {
                     orientation = LinearLayout.HORIZONTAL
                     gravity = Gravity.CENTER_VERTICAL
                     isClickable = true
                     isFocusable = true
-                    minimumHeight = SwStyle.dp(context, 56f)
+                    minimumHeight = SwStyle.dp(context, 48f)
                     tag = index
                     contentDescription = label
                     // F3 (hunt H6-3): the tick is decorative, so TalkBack must hear the choice
                     // state from the row itself: "checked / not checked" (multi) or
                     // "selected" (single), never just the label.
                     isSelected = selected[index]
+                    val isChecked = selected[index]
                     androidx.core.view.ViewCompat.setAccessibilityDelegate(
                         this,
                         object : androidx.core.view.AccessibilityDelegateCompat() {
@@ -338,19 +323,16 @@ class SwSheet private constructor(
                             }
                         }
                     )
-                    background = SwStyle.selectableRow(context, selected = isChecked)
+                    setBackgroundResource(ripple.resourceId)
                     setPadding(
-                        SwStyle.dp(context, 12f), SwStyle.dp(context, 8f),
-                        SwStyle.dp(context, 12f), SwStyle.dp(context, 8f)
+                        SwStyle.dp(context, 6f), SwStyle.dp(context, 6f),
+                        SwStyle.dp(context, 6f), SwStyle.dp(context, 6f)
                     )
                 }
                 row.addView(
                     SwStyle.twoLineLabel(
-                        context, SwType.BODY_SP, SwStyle.color(context, R.color.tok_text)
-                    ).apply {
-                        text = label
-                        typeface = SwType.of(context, SwType.SEMIBOLD)
-                    },
+                        context, 15f, SwStyle.color(context, R.color.text_hologram_hi)
+                    ).apply { text = label },
                     LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
                         .apply { marginEnd = SwStyle.dp(context, 12f) }
                 )
@@ -369,12 +351,12 @@ class SwSheet private constructor(
                     imageTintList = android.content.res.ColorStateList.valueOf(
                         SwStyle.color(
                             context,
-                            if (on) R.color.tok_accent else R.color.tok_boundary
+                            if (on) R.color.cyan_primary else R.color.text_hologram_dim
                         )
                     )
                     importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
                     layoutParams = LinearLayout.LayoutParams(
-                        SwStyle.dp(context, 24f), SwStyle.dp(context, 24f)
+                        SwStyle.dp(context, 20f), SwStyle.dp(context, 20f)
                     )
                 })
                 row.setOnClickListener {
@@ -480,74 +462,6 @@ class SwSheet private constructor(
             }
         }
 
-    /**
-     * C4: grouped, scrollable command rows with one pinned header and one exit. Commands execute
-     * on tap; a `checked` command is a one-of radio and updates its siblings before the host
-     * reacts. Groups are separated by one inset hairline; destructive groups are visibly set
-     * apart. Uses the same single body viewport as [setOptions].
-     */
-    fun setCommands(
-        groups: List<SwSheetCommandGroup>,
-        onCommand: (String) -> Unit
-    ): SwSheet = apply {
-        val context = view.context
-        val list = LinearLayout(context).apply {
-            id = R.id.swSheetCommands
-            orientation = LinearLayout.VERTICAL
-        }
-        var firstGroup = true
-        groups.forEach { group ->
-            if (group.commands.isEmpty()) return@forEach
-            if (!firstGroup) {
-                list.addView(
-                    SwSheetActionRow.GroupSeparator(context),
-                    LinearLayout.LayoutParams(
-                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-                    ).apply {
-                        topMargin = SwStyle.dp(context, 8f)
-                        bottomMargin = SwStyle.dp(context, 8f)
-                    }
-                )
-            }
-            firstGroup = false
-            group.title?.let { title ->
-                list.addView(
-                    SwSheetActionRow.GroupLabel(context, title),
-                    LinearLayout.LayoutParams(
-                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-                    ).apply { topMargin = SwStyle.dp(context, 8f) }
-                )
-            }
-            group.commands.forEach { command ->
-                val row = SwSheetActionRow(context)
-                row.bind(command)
-                if (command.enabled) {
-                    row.setOnClickListener {
-                        if (command.checked != null) {
-                            group.commands.forEach { sibling ->
-                                list.findViewWithTag<SwSheetActionRow>(sibling.id)
-                                    ?.setChecked(sibling.id == command.id)
-                            }
-                        }
-                        onCommand(command.id)
-                    }
-                }
-                list.addView(
-                    row,
-                    LinearLayout.LayoutParams(
-                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-                    )
-                )
-            }
-        }
-        val scroll = androidx.core.widget.NestedScrollView(context).apply {
-            isFillViewport = false
-            addView(list)
-        }
-        setContent(scroll)
-        SwMotion.stagger(list)
-    }
-
     /** Closes on the primary button; disable for a form that validates itself. */
     fun keepOpenOnPrimary() = apply {
         primaryButton.setOnClickListener(null)
@@ -604,8 +518,7 @@ class SwSheet private constructor(
         dialog.behavior.isDraggable = false
         dialog.behavior.isHideable = false
         dialog.setCancelable(false)
-        // A grab bar that cannot drag is a lie: hide its whole gesture region.
-        view.findViewById<View>(R.id.swSheetGrabHost)?.isVisible = false
+        // A grab bar that cannot drag is a lie: hide it.
         view.findViewById<View>(R.id.swSheetGrab)?.isVisible = false
     }
 
@@ -642,11 +555,6 @@ class SwSheet private constructor(
             multiChecked: BooleanArray? = null,
             onPick: (Int, Boolean) -> Unit
         ) = apply { sheet.setOptions(labels, checked, multiChecked, onPick) }
-
-        fun setCommands(
-            groups: List<SwSheetCommandGroup>,
-            onCommand: (String) -> Unit
-        ) = apply { sheet.setCommands(groups, onCommand) }
         fun setPrimary(text: CharSequence, onClick: (() -> Unit)? = null) = apply {
             sheet.setPrimary(text, onClick)
         }
