@@ -539,7 +539,7 @@ class StampEditorActivity : BaseActivity() {
             content.addView(sheetRow(icon, label) { sheet.dismiss(); run() })
         }
         fun header(label: Int) {
-            content.addView(SwStyle.text(this, SwType.SMALL,
+            content.addView(SwStyle.text(this, SwType.SMALL_SP,
                 SwStyle.color(this, R.color.text_hologram_mid)).apply {
                 setText(label)
                 setPadding(dp(12f), dp(12f), dp(12f), dp(4f))
@@ -659,7 +659,7 @@ class StampEditorActivity : BaseActivity() {
             layoutParams = FrameLayout.LayoutParams(dp(14f), dp(14f), Gravity.TOP or Gravity.END)
         })
         cell.addView(box)
-        cell.addView(SwStyle.text(this, SwType.SMALL,
+        cell.addView(SwStyle.text(this, SwType.SMALL_SP,
             SwStyle.color(this, R.color.text_hologram_mid)).apply {
             setText(label)
             maxLines = 1
