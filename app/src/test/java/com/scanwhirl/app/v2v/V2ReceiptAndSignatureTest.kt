@@ -68,8 +68,8 @@ class V2ReceiptAndSignatureTest {
             assertFalse("the screen must stay open behind the receipt", screen.isFinishing)
             val labels = (sheet.window?.decorView
                 ?: sheet.findViewById<View>(android.R.id.content)).texts()
-            assertTrue("a named Trash route must be offered: $labels",
-                labels.any { it.contains("Move original to Trash") })
+            assertTrue("original management lives behind More: $labels",
+                labels.any { it == app.getString(R.string.j34_more) })
             StampSaveRunner.consume(id)
         } finally {
             controller.destroy()
@@ -87,17 +87,32 @@ class V2ReceiptAndSignatureTest {
             val primary = receipt.findViewById<TextView>(R.id.swSheetPrimary).text.toString()
             val secondary = receipt.findViewById<TextView>(R.id.swSheetSecondary).text.toString()
             assertEquals("Keep original must be the primary", app.getString(R.string.v2v_keep_original), primary)
-            assertEquals("Trash must be the secondary", app.getString(R.string.v2v_move_original_to_trash), secondary)
+            assertEquals("original management lives behind More", app.getString(R.string.j34_more), secondary)
 
             receipt.findViewById<View>(R.id.swSheetSecondary).performClick()
             shadowOf(android.os.Looper.getMainLooper()).idle()
-            val confirm = ShadowDialog.getLatestDialog()
+            val more = ShadowDialog.getLatestDialog()!!
+            clickLabelled(more.window!!.decorView,
+                app.getString(R.string.v2v_move_original_to_trash))
+            var confirm: android.app.Dialog? = null
+            val confirmDeadline = System.currentTimeMillis() + 4000L
+            while (System.currentTimeMillis() < confirmDeadline) {
+                shadowOf(android.os.Looper.getMainLooper()).idle()
+                val candidate = ShadowDialog.getLatestDialog()
+                val title = candidate?.findViewById<TextView>(R.id.swSheetTitle)?.text?.toString()
+                if (title == app.getString(R.string.v2v_trash_original_confirm)) {
+                    confirm = candidate
+                    break
+                }
+                Thread.sleep(20)
+            }
             assertNotNull("a confirm sheet must appear before any deletion", confirm)
+            val confirmed = requireNotNull(confirm)
             assertTrue("original still exists before confirmation", repo.getDocument(id) != null)
             assertEquals("confirm also keeps Keep primary", app.getString(R.string.v2v_keep_original),
-                confirm.findViewById<TextView>(R.id.swSheetPrimary).text.toString())
+                confirmed.findViewById<TextView>(R.id.swSheetPrimary).text.toString())
 
-            confirm.findViewById<View>(R.id.swSheetSecondary).performClick()
+            confirmed.findViewById<View>(R.id.swSheetSecondary).performClick()
             val deadline = System.currentTimeMillis() + 8000L
             while (repo.getDocument(id) != null && System.currentTimeMillis() < deadline) {
                 shadowOf(android.os.Looper.getMainLooper()).idle()
@@ -171,5 +186,13 @@ class V2ReceiptAndSignatureTest {
         }
         walk(this)
         return out
+    }
+
+    private fun clickLabelled(root: android.view.View, text: String) {
+        val label = com.scanwhirl.app.ui.stamp.J34TestFlow.all(root)
+            .filterIsInstance<TextView>().first { it.text.toString() == text }
+        var view: android.view.View? = label
+        while (view != null && !view.isClickable) view = view.parent as? android.view.View
+        (view ?: label).performClick()
     }
 }
