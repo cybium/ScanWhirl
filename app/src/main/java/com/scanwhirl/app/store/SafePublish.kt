@@ -81,7 +81,29 @@ object SafePublish {
         val write: suspend (File) -> Unit
     )
 
-    private class Prepared(val item: Item, val temp: File)
+    /**
+     * The blocking form, for an old synchronous producer (Office/ZIP writers) that cannot become
+     * suspend without changing every caller. The commit check is [isCancelled] at exactly the
+     * same boundary as the suspend form's `ensureActive()`.
+     */
+    class BlockingItem(
+        val destination: File,
+        val expectedBytes: Long? = null,
+        val minBytes: Long = 1L,
+        val replace: Boolean = false,
+        val verify: (File) -> Unit = {},
+        val write: (File) -> Unit
+    )
+
+    private class StageSpec(
+        val destination: File,
+        val expectedBytes: Long?,
+        val minBytes: Long,
+        val replace: Boolean,
+        val verify: (File) -> Unit
+    )
+
+    private class Prepared(val spec: StageSpec, val temp: File)
 
     private class Swap(val destination: File, val backup: File?)
 
@@ -134,26 +156,81 @@ object SafePublish {
      */
     suspend fun publishGroup(items: List<Item>): List<File> {
         require(items.isNotEmpty()) { "Nothing to publish" }
-        items.forEach { item ->
-            require(item.destination.absoluteFile.parentFile != null) {
-                "A publish destination needs a parent folder"
-            }
-        }
+        validateDestinations(items.map { it.destination })
+        // ensureActive() is not suspend on a captured context, so the same commit loop can be
+        // shared with the blocking form without re-reading the coroutine context in it.
+        val context = currentCoroutineContext()
+        return stageAndPublishSuspend(
+            specs = items.map { StageSpec(it.destination, it.expectedBytes, it.minBytes, it.replace, it.verify) },
+            writes = items.map { it.write },
+            checkActive = { context.ensureActive() }
+        )
+    }
+
+    /**
+     * Publishes one file or folder from a synchronous producer.
+     *
+     * [isCancelled] is asked immediately before the rename, exactly where the suspend form calls
+     * `ensureActive()`. The default observes thread interruption; a UI producer should pass its
+     * own generation/lifecycle predicate.
+     *
+     * @return [destination], now complete and visible.
+     */
+    fun publishFileBlocking(
+        destination: File,
+        expectedBytes: Long? = null,
+        minBytes: Long = 1L,
+        replace: Boolean = false,
+        isCancelled: () -> Boolean = { Thread.currentThread().isInterrupted },
+        verify: (File) -> Unit = {},
+        write: (File) -> Unit
+    ): File {
+        publishGroupBlocking(
+            listOf(BlockingItem(destination, expectedBytes, minBytes, replace, verify, write)),
+            isCancelled
+        )
+        return destination
+    }
+
+    /** The blocking form of [publishGroup], with the same all-or-nothing rollback. */
+    fun publishGroupBlocking(
+        items: List<BlockingItem>,
+        isCancelled: () -> Boolean = { Thread.currentThread().isInterrupted }
+    ): List<File> {
+        require(items.isNotEmpty()) { "Nothing to publish" }
+        validateDestinations(items.map { it.destination })
         val prepared = ArrayList<Prepared>(items.size)
         var primary: Throwable? = null
+        val cancelled: () -> Unit = {
+            if (isCancelled()) throw CancellationException("cancelled immediately before publish")
+        }
         try {
             for (item in items) {
-                currentCoroutineContext().ensureActive()
+                cancelled()
                 if (item.destination.exists() && !item.replace) {
                     throw Failure.Conflict("${item.destination.name} already exists")
                 }
+                val spec = StageSpec(
+                    item.destination, item.expectedBytes, item.minBytes, item.replace, item.verify
+                )
                 val temp = newTemp(item.destination)
-                prepared += Prepared(item, temp)
+                prepared += Prepared(spec, temp)
                 liveTemps.add(canonical(temp))
-                stage(item, temp)
+                probe?.invoke(Phase.BEFORE_WRITE, temp)
+                try {
+                    item.write(temp)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Failure) {
+                    throw e
+                } catch (e: Exception) {
+                    throw Failure.Stage("Could not stage ${item.destination.name}", e)
+                }
+                probe?.invoke(Phase.AFTER_WRITE, temp)
+                finishStage(spec, temp)
             }
-            currentCoroutineContext().ensureActive()
-            return publishPrepared(prepared)
+            cancelled()
+            return publishPrepared(prepared, cancelled)
         } catch (t: Throwable) {
             primary = t
             throw t
@@ -173,42 +250,97 @@ object SafePublish {
         }
     }
 
-    private suspend fun stage(item: Item, temp: File) {
+    private fun validateDestinations(destinations: List<File>) {
+        destinations.forEach { destination ->
+            require(destination.absoluteFile.parentFile != null) {
+                "A publish destination needs a parent folder"
+            }
+        }
+    }
+
+    private suspend fun stageAndPublishSuspend(
+        specs: List<StageSpec>,
+        writes: List<suspend (File) -> Unit>,
+        checkActive: () -> Unit
+    ): List<File> {
+        val prepared = ArrayList<Prepared>(specs.size)
+        var primary: Throwable? = null
+        try {
+            for (index in specs.indices) {
+                val spec = specs[index]
+                checkActive()
+                if (spec.destination.exists() && !spec.replace) {
+                    throw Failure.Conflict("${spec.destination.name} already exists")
+                }
+                val temp = newTemp(spec.destination)
+                prepared += Prepared(spec, temp)
+                liveTemps.add(canonical(temp))
+                stage(spec, writes[index], temp)
+            }
+            checkActive()
+            return publishPrepared(prepared, checkActive)
+        } catch (t: Throwable) {
+            primary = t
+            throw t
+        } finally {
+            prepared.forEach { p ->
+                liveTemps.remove(canonical(p.temp))
+                try {
+                    if (p.temp.exists() && !p.temp.deleteRecursively()) {
+                        primary?.addSuppressed(
+                            Failure.Stage("Could not remove the private temp ${p.temp.name}")
+                        )
+                    }
+                } catch (t: Throwable) {
+                    primary?.addSuppressed(t)
+                }
+            }
+        }
+    }
+
+    /**
+     * Blocking producers pass a non-suspend write through this adapter. [stageAndPublish] only
+     * needs a suspend lambda; invoking a plain lambda inside one is the bridge.
+     */
+    private suspend fun stage(spec: StageSpec, write: suspend (File) -> Unit, temp: File) {
         probe?.invoke(Phase.BEFORE_WRITE, temp)
         try {
-            item.write(temp)
+            write(temp)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Failure) {
             throw e
         } catch (e: Exception) {
-            throw Failure.Stage("Could not stage ${item.destination.name}", e)
+            throw Failure.Stage("Could not stage ${spec.destination.name}", e)
         }
         probe?.invoke(Phase.AFTER_WRITE, temp)
+        finishStage(spec, temp)
+    }
 
+    private fun finishStage(spec: StageSpec, temp: File) {
         // The size/verify gate is here, while the bytes are still private. It is never run after
         // the rename: a file that fails verification must not become visible even for an instant.
-        if (!temp.exists()) throw Failure.Verify("Nothing was staged for ${item.destination.name}")
+        if (!temp.exists()) throw Failure.Verify("Nothing was staged for ${spec.destination.name}")
         val size = sizeOf(temp)
-        item.expectedBytes?.let { expected ->
+        spec.expectedBytes?.let { expected ->
             if (size != expected) {
                 throw Failure.Verify(
-                    "${item.destination.name} is $size bytes, expected $expected"
+                    "${spec.destination.name} is $size bytes, expected $expected"
                 )
             }
         }
-        if (size < item.minBytes) {
-            throw Failure.Verify("${item.destination.name} is only $size bytes")
+        if (size < spec.minBytes) {
+            throw Failure.Verify("${spec.destination.name} is only $size bytes")
         }
         probe?.invoke(Phase.BEFORE_VERIFY, temp)
         try {
-            item.verify(temp)
+            spec.verify(temp)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Failure) {
             throw e
         } catch (e: Exception) {
-            throw Failure.Verify("Verification failed for ${item.destination.name}", e)
+            throw Failure.Verify("Verification failed for ${spec.destination.name}", e)
         }
         probe?.invoke(Phase.AFTER_VERIFY, temp)
 
@@ -220,37 +352,37 @@ object SafePublish {
         } catch (e: Failure) {
             throw e
         } catch (e: Exception) {
-            throw Failure.Stage("Could not sync ${item.destination.name}", e)
+            throw Failure.Stage("Could not sync ${spec.destination.name}", e)
         }
         probe?.invoke(Phase.AFTER_FSYNC, temp)
     }
 
-    private suspend fun publishPrepared(prepared: List<Prepared>): List<File> {
+    private fun publishPrepared(prepared: List<Prepared>, checkActive: () -> Unit): List<File> {
         val swapped = ArrayList<Swap>(prepared.size)
         try {
             for (p in prepared) {
                 // The last cancellation observation before the irreversible step. This is the
                 // check the J2 review found missing: verification/meta work must never run
                 // between it and the rename.
-                currentCoroutineContext().ensureActive()
+                checkActive()
                 probe?.invoke(Phase.BEFORE_RENAME, p.temp)
-                val backup = if (p.item.replace && p.item.destination.exists()) {
-                    moveAside(p.item.destination)
+                val backup = if (p.spec.replace && p.spec.destination.exists()) {
+                    moveAside(p.spec.destination)
                 } else {
                     null
                 }
-                if (!renameSeam(p.temp, p.item.destination)) {
-                    if (backup != null && !backup.renameTo(p.item.destination)) {
+                if (!renameSeam(p.temp, p.spec.destination)) {
+                    if (backup != null && !backup.renameTo(p.spec.destination)) {
                         throw Failure.Rollback(
-                            "Could not restore ${p.item.destination.name}; its previous copy is " +
+                            "Could not restore ${p.spec.destination.name}; its previous copy is " +
                                 "at ${backup.absolutePath}"
                         )
                     }
-                    throw Failure.Rename("Could not publish ${p.item.destination.name}")
+                    throw Failure.Rename("Could not publish ${p.spec.destination.name}")
                 }
-                swapped += Swap(p.item.destination, backup)
-                probe?.invoke(Phase.AFTER_RENAME, p.item.destination)
-                p.item.destination.parentFile?.let { Durable.syncDir(it) }
+                swapped += Swap(p.spec.destination, backup)
+                probe?.invoke(Phase.AFTER_RENAME, p.spec.destination)
+                p.spec.destination.parentFile?.let { Durable.syncDir(it) }
             }
         } catch (t: Throwable) {
             val problems = rollback(swapped)
@@ -270,7 +402,7 @@ object SafePublish {
             swap.backup?.let { runCatching { it.deleteRecursively() } }
             swap.destination.parentFile?.let { Durable.syncDir(it) }
         }
-        return prepared.map { it.item.destination }
+        return prepared.map { it.spec.destination }
     }
 
     private fun moveAside(destination: File): File {

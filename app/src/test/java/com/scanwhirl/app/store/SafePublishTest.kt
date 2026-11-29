@@ -55,7 +55,7 @@ class SafePublishTest {
     private fun temps(): List<File> =
         root.listFiles().orEmpty().filter { it.name.startsWith(SafePublish.TEMP_PREFIX) }
 
-    private fun publishBytes(dest: File, bytes: ByteArray) = runCatching {
+    private suspend fun publishBytes(dest: File, bytes: ByteArray): Result<File> = runCatching {
         SafePublish.publishFile(dest) { temp -> temp.writeBytes(bytes) }
     }
 
@@ -316,6 +316,38 @@ class SafePublishTest {
         assertTrue(failure is CancellationException)
         assertFalse("no half group stays visible", first.exists())
         assertFalse(second.exists())
+        assertTrue(temps().isEmpty())
+    }
+
+    @Test
+    fun `a blocking cancel immediately before the rename publishes nothing`() = runTest {
+        val dest = File(root, "blocking-cancel.pdf")
+
+        val failure = runCatching {
+            SafePublish.publishFileBlocking(
+                dest,
+                isCancelled = { true }
+            ) { temp -> temp.writeText("never visible") }
+        }.exceptionOrNull()
+
+        assertTrue(failure is CancellationException)
+        assertFalse(dest.exists())
+        assertTrue(temps().isEmpty())
+    }
+
+    @Test
+    fun `a blocking verifier refusal publishes nothing`() = runTest {
+        val dest = File(root, "blocking-refused.pdf")
+
+        val failure = runCatching {
+            SafePublish.publishFileBlocking(
+                dest,
+                verify = { throw IOException("fictional refusal") }
+            ) { temp -> temp.writeText("not acceptable") }
+        }.exceptionOrNull()
+
+        assertTrue(failure is SafePublish.Failure.Verify)
+        assertFalse(dest.exists())
         assertTrue(temps().isEmpty())
     }
 

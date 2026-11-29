@@ -1,9 +1,9 @@
 package com.scanwhirl.app.util
 
+import com.scanwhirl.app.store.SafePublish
 import java.io.BufferedOutputStream
 import java.io.File
 import java.io.FileOutputStream
-import java.io.IOException
 import java.util.Locale
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
@@ -37,13 +37,21 @@ object XlsxWriter {
 
     data class Numeric(val value: Double, val kind: NumberKind)
 
-    fun write(outFile: File, sheets: List<Sheet>) {
+    fun write(
+        outFile: File,
+        sheets: List<Sheet>,
+        isCancelled: () -> Boolean = { Thread.currentThread().isInterrupted }
+    ) {
         require(sheets.isNotEmpty()) { "No sheets to write" }
         sheets.forEach { require(it.name.isNotBlank()) { "A sheet needs a name" } }
-        outFile.parentFile?.mkdirs()
-        val partial = File(outFile.parentFile, outFile.name + ".part")
-        try {
-            ZipOutputStream(BufferedOutputStream(FileOutputStream(partial))).use { zip ->
+        SafePublish.publishFileBlocking(
+            destination = outFile,
+            minBytes = 1L,
+            replace = true,
+            isCancelled = isCancelled,
+            verify = { staged -> OfficeExportVerify.requirePackage(staged, "xl/workbook.xml") }
+        ) { staged ->
+            ZipOutputStream(BufferedOutputStream(FileOutputStream(staged))).use { zip ->
                 entry(zip, "[Content_Types].xml", contentTypes(sheets.size))
                 entry(zip, "_rels/.rels", ROOT_RELS)
                 entry(zip, "xl/workbook.xml", workbook(sheets))
@@ -53,11 +61,6 @@ object XlsxWriter {
                     entry(zip, "xl/worksheets/sheet${index + 1}.xml", worksheet(sheet))
                 }
             }
-            if (partial.length() <= 0L) throw IOException("The workbook is empty")
-            if (!partial.renameTo(outFile)) throw IOException("Could not save the workbook")
-        } catch (e: Exception) {
-            partial.delete()
-            throw e
         }
     }
 

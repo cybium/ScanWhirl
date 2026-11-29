@@ -151,7 +151,7 @@ class DerivedDataTest {
         val indexRoot = File(app.filesDir, "digital_index_v1")
         listOf(live, trashed, drafted, gone).forEach {
             File(indexRoot, it).mkdirs()
-            File(indexRoot, it, "page.txt").writeText("words")
+            File(File(indexRoot, it), "page.txt").writeText("words")
         }
         File(app.filesDir, "digital_documents_v1/$live").mkdirs()
         File(app.filesDir, "trash/$trashed~1").mkdirs()

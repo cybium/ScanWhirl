@@ -11,6 +11,7 @@ import androidx.core.view.isVisible
 import androidx.lifecycle.lifecycleScope
 import com.scanwhirl.app.R
 import com.scanwhirl.app.databinding.DialogResizeBinding
+import com.scanwhirl.app.store.SafePublish
 import com.scanwhirl.app.store.ScanRepository
 import com.scanwhirl.app.ui.CropView
 import com.scanwhirl.app.ui.ExportResultActivity
@@ -46,6 +47,10 @@ class ResizeFlow(
     private val compute: (ByteArray, ExactResize.Options) -> ExactResize.Result =
         { bytes, opts -> ExactResize.process(bytes, opts) }
 ) {
+
+    /** Test seam: signalled after the commit attempt, including a cancel at the commit. */
+    @androidx.annotation.VisibleForTesting
+    internal var afterPublishForTest: (() -> Unit)? = null
 
     fun start(uri: Uri) {
         activity.lifecycleScope.launch {
@@ -323,7 +328,26 @@ class ResizeFlow(
                 val base = FlowUtil.sanitizeFileName(name).substringBeforeLast('.').ifBlank { "image" }
                 val fileName = "${base}_${result.width}x${result.height}.jpg"
                 val file = File(dir, fileName)
-                withContext(Dispatchers.IO) { file.writeBytes(result.bytes) }
+                // Stage, verify the real JPEG dimensions, fsync and then rename. A cancelled
+                // worker or a truncated encoder never leaves a visible resize output.
+                withContext(Dispatchers.IO) {
+                    try {
+                        SafePublish.publishFile(
+                            file,
+                            expectedBytes = result.bytes.size.toLong(),
+                            verify = { staged ->
+                                val dims = ImageTools.imageSize(staged.readBytes())
+                                require(dims != null) { "The resized image is not decodable" }
+                                require(dims.first == result.width && dims.second == result.height) {
+                                    "The resized image is ${dims.first}x${dims.second}, " +
+                                        "expected ${result.width}x${result.height}"
+                                }
+                            }
+                        ) { staged -> staged.writeBytes(result.bytes) }
+                    } finally {
+                        afterPublishForTest?.invoke()
+                    }
+                }
 
                 // Report from the saved file, decoded again, not from the request.
                 val saved = withContext(Dispatchers.IO) {
