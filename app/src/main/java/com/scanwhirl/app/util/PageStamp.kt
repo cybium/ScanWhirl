@@ -469,6 +469,31 @@ object PageStamp {
         }
     }
 
+    /**
+     * Burn [marks] from [source] into a new [target], never writing the source's raw pixels to
+     * [target]: a process death can leave only the already-burned page. Verifies solid/encoded
+     * exactly like [applyPage].
+     */
+    fun applyPageFromSource(
+        source: File,
+        target: File,
+        marks: List<Mark>,
+        pageNumber: Int,
+        pageCount: Int
+    ) {
+        require(marks.isNotEmpty()) { "Add a mark first" }
+        val work = decodeWorking(source)
+        try {
+            render(work, marks, pageNumber, pageCount)
+            val redactions = marks.filterIsInstance<Mark.Redact>()
+            if (redactions.isNotEmpty()) verifySolid(work, redactions)
+            PageReplace.commit(PageReplace.stageJpeg(target, work, 95))
+            if (redactions.isNotEmpty()) verifyEncoded(target, redactions)
+        } finally {
+            work.recycle()
+        }
+    }
+
     private fun decodeWorking(file: File): Bitmap {
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeFile(file.path, bounds)

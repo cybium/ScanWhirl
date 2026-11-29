@@ -134,6 +134,9 @@
     <string name="j34_position_error">जगह और आकार पन्ने के अंदर रखें।</string>
     <string name="j34_place">रखने के लिए छुएँ या खींचें।</string>
     <string name="j34_review">जाँचें</string>
+    <string name="j34_page_changed">पन्ना बदल गया है। फिर से जाँचें।</string>
+    <string name="j34_review_permanence">छिपाए हुए हिस्से हमेशा के लिए हट जाते हैं।</string>
+    <string name="j34_preview_failed">इस पन्ने की झलक नहीं बन सकी, इसलिए इसे जाँचा नहीं जा सकता।</string>
     <string name="j34_hidden">छिपाया हुआ</string>
     <string name="j34_original">मूल</string>
     <string name="j34_checked">मैंने हर पन्ना जाँच लिया है</string>

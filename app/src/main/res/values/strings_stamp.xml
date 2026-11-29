@@ -137,6 +137,9 @@
     <string name="j34_position_error">Enter a position and size inside the page.</string>
     <string name="j34_place">Tap or drag to place.</string>
     <string name="j34_review">Review</string>
+    <string name="j34_page_changed">The page changed. Review again.</string>
+    <string name="j34_review_permanence">Hidden areas are removed for good.</string>
+    <string name="j34_preview_failed">This page cannot be previewed, so it cannot be checked.</string>
     <string name="j34_hidden">Hidden</string>
     <string name="j34_original">Original</string>
     <string name="j34_checked">I checked every page</string>

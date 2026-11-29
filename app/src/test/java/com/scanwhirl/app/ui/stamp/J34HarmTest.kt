@@ -95,6 +95,7 @@ class J34HarmTest {
         val s = screen(1)
         cAdd(s)
         s.openReview()
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(700))
         val dialog = ShadowDialog.getLatestDialog()!!
         val views = J34TestFlow.all(dialog.window!!.decorView)
         val check = views.first { it.tag == "review-checked" } as CheckBox
@@ -135,6 +136,50 @@ class J34HarmTest {
             captured.first { it.pageIndex == 2 }.marks, preview().marks)
         assertEquals(3, preview().pageNumber)
         assertNotEquals(captured.first { it.pageIndex == 0 }.marks, preview().marks)
+    }
+
+    @Test fun `review states the hidden areas are removed for good`() {
+        val s = screen(1)
+        cAdd(s)
+        s.openReview()
+        val dialog = ShadowDialog.getLatestDialog()!!
+        val text = J34TestFlow.all(dialog.window!!.decorView)
+            .first { it.tag == "review-permanence" } as TextView
+        assertTrue("the permanence notice must be explicit",
+            text.text.toString().contains("removed for good", ignoreCase = true))
+    }
+
+    @Test fun `a page changed after review is refused`() {
+        val s = screen(1)
+        cAdd(s)
+        s.openReview()
+        val id = s.intent.getStringExtra(StampEditorActivity.EXTRA_DOC_ID)!!
+        val page = repo.getDocument(id)!!.pageFiles.first()
+        page.writeBytes(page.readBytes().reversedArray())
+        J34TestFlow.completeReview()
+        J34TestFlow.confirmName()
+        StampSaveRunner.pendingFor(id)?.let { assertTrue(awaitCompletion(it)) }
+        assertEquals("a changed page publishes nothing", 1, repo.listDocuments().size)
+        assertTrue("Save is usable again after the refusal",
+            s.findViewById<View>(R.id.saveCopy).isEnabled)
+    }
+
+    @Test fun `a blank preview cannot be acknowledged`() {
+        val id = DocFixtures.saved(repo, app, pages = 1, name = "Blank review")
+        val page = repo.getDocument(id)!!.pageFiles.first()
+        val blank = Bitmap.createBitmap(400, 600, Bitmap.Config.ARGB_8888)
+        blank.eraseColor(Color.WHITE)
+        java.io.FileOutputStream(page).use { blank.compress(Bitmap.CompressFormat.JPEG, 95, it) }
+        blank.recycle()
+        val s = Robolectric.buildActivity(StampEditorActivity::class.java,
+            StampEditorActivity.intent(app, id, StampEditorActivity.TOOL_REDACT)).setup().get()
+        cAdd(s)
+        s.openReview()
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(1200))
+        val dialog = ShadowDialog.getLatestDialog()!!
+        val check = J34TestFlow.all(dialog.window!!.decorView)
+            .first { it.tag == "review-checked" } as CheckBox
+        assertFalse("a blank rendered page never counts as checked", check.isEnabled)
     }
 
     @Test fun `nudge moves one page point and five with coarse on`() {
@@ -290,6 +335,7 @@ class J34HarmTest {
         val s = screen(1)
         cAdd(s)
         s.openReview()
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(700))
         val dialog = ShadowDialog.getLatestDialog()!!
         val check = J34TestFlow.all(dialog.window!!.decorView).first { it.tag == "review-checked" } as CheckBox
         check.isChecked = true

@@ -49,47 +49,15 @@
             android:layout_height="match_parent" />
     </FrameLayout>
 
-    <!-- FX1 critic: the page pill is its own row below the canvas, never painted over a page. -->
+    <!-- C3: SwPagePager is added in this slot in code (keeps the agreed order under the page). -->
     <LinearLayout
         android:id="@+id/pageNav"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:gravity="center"
         android:orientation="horizontal"
-        android:paddingVertical="@dimen/sw_space_1">
-
-        <TextView
-            android:id="@+id/prevPage"
-            android:layout_width="48dp"
-            android:layout_height="wrap_content"
-            android:minHeight="48dp"
-            android:contentDescription="@string/stamp_prev_page"
-            android:gravity="center"
-            android:text="@string/stamp_prev_symbol"
-            android:textColor="@color/cyan_primary"
-            android:textSize="22sp" />
-
-        <TextView
-            android:id="@+id/pageIndicator"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:minWidth="64dp"
-            android:gravity="center"
-            android:textColor="@color/text_hologram_hi"
-            android:textSize="14sp"
-            android:textStyle="bold" />
-
-        <TextView
-            android:id="@+id/nextPage"
-            android:layout_width="48dp"
-            android:layout_height="wrap_content"
-            android:minHeight="48dp"
-            android:contentDescription="@string/stamp_next_page"
-            android:gravity="center"
-            android:text="@string/stamp_next_symbol"
-            android:textColor="@color/cyan_primary"
-            android:textSize="22sp" />
-    </LinearLayout>
+        android:paddingVertical="@dimen/sw_space_1"
+        android:visibility="gone" />
 
     <View
         android:layout_width="match_parent"

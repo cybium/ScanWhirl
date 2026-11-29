@@ -5042,7 +5042,9 @@ class ScanRepository(private val context: Context) {
     suspend fun stampDocument(
         id: String,
         edits: List<PageStamp.PageEdits>,
-        suggestedName: String?
+        suggestedName: String?,
+        /** Reviewed page identity: name -> sha256, in page order. Empty only for a plain edit. */
+        expectedPages: Map<String, String> = emptyMap()
     ): ScanDocument = withContext(Dispatchers.IO) {
         val source = loadDocument(rasterDir(id))
             ?: throw IllegalStateException(context.getString(R.string.stamp_not_found))
@@ -5078,30 +5080,47 @@ class ScanRepository(private val context: Context) {
             source.pageFiles.sumOf { it.length() },
             copyPdf = false
         ) { staging ->
-            val pageMap = LinkedHashMap<String, String>()
-            source.pageFiles.forEachIndexed { i, page ->
-                currentCoroutineContext().ensureActive()
-                Durable.copyFile(page, File(staging, page.name))
-                pageMap[page.name] = page.name
-                OpFaults.at("stamp:page:$i")
+            // S1: the burn and the copy are bound to the reviewed bytes. PDF_LOCK is the same lock
+            // rotate/crop/delete hold, so no page can change between verification and read.
+            synchronized(PDF_LOCK) {
+                if (expectedPages.isNotEmpty()) {
+                    if (source.pageFiles.map { it.name } != expectedPages.keys.toList()) {
+                        throw IOException(context.getString(R.string.j34_page_changed))
+                    }
+                    source.pageFiles.forEach { page ->
+                        if (Sha256.of(page) != expectedPages[page.name]) {
+                            throw IOException(context.getString(R.string.j34_page_changed))
+                        }
+                    }
+                }
+                val pageMap = LinkedHashMap<String, String>()
+                val redacted = HashSet<String>()
+                val editsByPage = effective.groupBy { it.pageIndex }
+                source.pageFiles.forEachIndexed { i, page ->
+                    currentCoroutineContext().ensureActive()
+                    val pageEdits = editsByPage[i]
+                    if (pageEdits == null) {
+                        // Untouched pages are copied verbatim (no hidden content).
+                        Durable.copyFile(page, File(staging, page.name))
+                    } else {
+                        // Affected pages are burned from the source straight to the staged page:
+                        // their raw pixels are never written to staging.
+                        val pageMarks = pageEdits.flatMap { it.marks }
+                        PageStamp.applyPageFromSource(
+                            page, File(staging, page.name), pageMarks, i + 1, source.pageFiles.size
+                        )
+                        if (pageMarks.any { it is PageStamp.Mark.Redact }) redacted += page.name
+                        OpFaults.at("stamp:burn:$i")
+                    }
+                    pageMap[page.name] = page.name
+                    OpFaults.at("stamp:page:$i")
+                }
+                writePageSizes(staging, sourcePageSizes(source.pageFiles))
+                // Search text survives only on pages whose visible text did not change.
+                val keep = pageMap.filterKeys { it !in redacted }
+                carryOcr(id, staging, keep, keep.keys, emptyMap())
+                OpFaults.at("stamp:prepared")
             }
-            val staged = pageFilesIn(staging)
-            val sizes = sourcePageSizes(staged)
-            val redacted = HashSet<String>()
-            effective.groupBy { it.pageIndex }.toSortedMap().forEach { (index, pageEdits) ->
-                val page = staged[index]
-                val pageMarks = pageEdits.flatMap { it.marks }
-                PageStamp.applyPage(page, pageMarks, index + 1, staged.size)
-                // The burned pixels replace the old ones; no stale .orig may rebuild them.
-                File(page.parentFile, page.nameWithoutExtension + ".orig").delete()
-                if (pageMarks.any { it is PageStamp.Mark.Redact }) redacted += page.name
-                OpFaults.at("stamp:burn:$index")
-            }
-            writePageSizes(staging, sizes)
-            // Search text survives only on pages whose visible text did not change.
-            val keep = pageMap.filterKeys { it !in redacted }
-            carryOcr(id, staging, keep, keep.keys, emptyMap())
-            OpFaults.at("stamp:prepared")
         }
     }
 
