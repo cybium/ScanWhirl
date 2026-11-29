@@ -185,7 +185,7 @@ class W7b3ImportRenderTest {
         fun walk(view: View) {
             if (view.id == R.id.swSheetPrimary) primaries++
             if (view.visibility == View.VISIBLE && view.isClickable &&
-                !(view is android.widget.TextView && view.textIsSelectable)) {
+                !(view is android.widget.TextView && view.isTextSelectable)) {
                 assertTrue(
                     "$label: ${name(view)} is below 48 dp " +
                         "(min=${view.minimumHeight}, h=${view.height})",
