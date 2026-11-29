@@ -212,6 +212,18 @@ class J5RenderTest {
                     check(button.isShown && button.isEnabled,
                         "${leg.name}: ${name(a, rid)} enabled")
                 }
+                // S2 (round 4): the read-row actions share one outlined style and one height.
+                val copyAll = a.findViewById<View>(R.id.btnCopyAll)
+                val editText = a.findViewById<View>(R.id.btnEditText)
+                check(copyAll.isShown && editText.isShown,
+                    "${leg.name}: both read-row actions are visible")
+                check(kotlin.math.abs(copyAll.height - editText.height) <= 1,
+                    "${leg.name}: read-row actions share a height " +
+                        "(${copyAll.height} vs ${editText.height})")
+                check(target(copyAll, a) && target(editText, a),
+                    "${leg.name}: read-row actions keep 48dp targets")
+                check(copyAll.background != null && editText.background != null,
+                    "${leg.name}: read-row actions are both outlined actions")
                 walkLabels(a, leg, "ocr-read")
                 capture(leg, "ocr-read", a)
             } else {

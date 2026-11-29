@@ -118,6 +118,33 @@ class OcrEmptyStateTest {
         }
     }
 
+    @Test
+    fun `the selected page tab uses the segment accent treatment`() {
+        val id = DocFixtures.saved(repo, app, pages = 3, name = "Invoice 0231")
+        launch(id) { a ->
+            val group = a.findViewById<com.google.android.material.chip.ChipGroup>(R.id.pageTabs)
+            val selected = group.getChildAt(0) as com.google.android.material.chip.Chip
+            val other = group.getChildAt(1) as com.google.android.material.chip.Chip
+            val checked = intArrayOf(android.R.attr.state_checked)
+            val idle = intArrayOf()
+            assertEquals("the selected tab has a pale-cyan fill",
+                com.scanwhirl.app.ui.kit.SwStyle.color(a, R.color.sw_cyan_soft),
+                selected.chipBackgroundColor!!.getColorForState(checked, 0))
+            assertEquals("the selected tab uses accent text",
+                com.scanwhirl.app.ui.kit.SwStyle.color(a, R.color.cyan_primary),
+                selected.textColors.getColorForState(checked, 0))
+            assertEquals("the selected tab has the accent outline",
+                com.scanwhirl.app.ui.kit.SwStyle.color(a, R.color.cyan_primary),
+                selected.chipStrokeColor!!.getColorForState(checked, 0))
+            assertEquals("an unselected tab keeps the hairline outline",
+                com.scanwhirl.app.ui.kit.SwStyle.color(a, R.color.sw_cyan_hair),
+                other.chipStrokeColor!!.getColorForState(idle, 0))
+            assertTrue("the two states are visibly different",
+                selected.chipBackgroundColor!!.getColorForState(checked, 0) !=
+                    other.chipBackgroundColor!!.getColorForState(idle, 0))
+        }
+    }
+
     @Test @Config(qualifiers = "w320dp-h640dp-xhdpi")
     fun `large type uses compact page tabs so no chip is cut`() {
         RuntimeEnvironment.setFontScale(2f)

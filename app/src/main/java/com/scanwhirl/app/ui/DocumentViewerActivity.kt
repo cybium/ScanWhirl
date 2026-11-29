@@ -326,7 +326,9 @@ class DocumentViewerActivity : BaseActivity(), HomeHost {
         // A fresh Organize entry on a source whose arrangement was already published discards
         // the kept draft; Result Adjust (EXTRA_ADJUST) keeps it as the exact inputs.
         adjustEntry = intent.getBooleanExtra(EXTRA_ADJUST, false)
-        discardPublishedOnLoad = organize && savedInstanceState == null && !adjustEntry
+        // A published arrangement is only re-applied by Result Adjust. Any other entry
+        // (normal viewer, Organize from the hub, a deep link) shows the saved source state.
+        discardPublishedOnLoad = savedInstanceState == null && !adjustEntry
         organizeName = savedInstanceState?.getString("j5-name")
         // B2: a storage-permission answer may be re-delivered here after a rotation. The token
         // carries only the action kind and document id, never the document's bytes or text.
@@ -554,7 +556,10 @@ class DocumentViewerActivity : BaseActivity(), HomeHost {
         if (incoming != null && incoming != docId) {
             docId = incoming
             resetWorkspace()
-            reloadWorkspace()
+            if (!adjust) lifecycleScope.launch {
+                withContext(Dispatchers.IO) { draftStore.discardPublished(incoming) }
+                reloadWorkspace()
+            } else reloadWorkspace()
             return
         }
         resultShown = false
@@ -563,12 +568,11 @@ class DocumentViewerActivity : BaseActivity(), HomeHost {
                 adjustEntry = true
                 reloadWorkspace()
             }
-            organize -> lifecycleScope.launch {
-                // A fresh Organize entry (not Adjust) drops a published arrangement.
+            else -> lifecycleScope.launch {
+                // Any non-Adjust entry drops a published arrangement.
                 withContext(Dispatchers.IO) { docId?.let { draftStore.discardPublished(it) } }
                 reloadWorkspace()
             }
-            else -> updateDraftBar()
         }
     }
 

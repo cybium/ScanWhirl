@@ -1,6 +1,7 @@
 package com.scanwhirl.app.ui.pagegrid
 
 import android.app.Application
+import android.content.Intent
 import android.os.Looper
 import android.view.View
 import android.view.HapticFeedbackConstants
@@ -11,6 +12,7 @@ import com.scanwhirl.app.R
 import com.scanwhirl.app.store.DocFixtures
 import com.scanwhirl.app.store.ScanRepository
 import com.scanwhirl.app.ui.DocumentViewerActivity
+import com.scanwhirl.app.ui.tools.ToolResultActivity
 import com.scanwhirl.app.util.ResetDialogShadowsRule
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.*
@@ -18,6 +20,7 @@ import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
@@ -271,11 +274,37 @@ class J5OrganizeIntegrityTest {
         }
     }
 
-    @Test fun `save keeps a marked draft, a fresh entry clears it, and Adjust saves again`() {
+    @Test fun `a normal open clears the published draft and shows the saved source`() {
+        val id = DocFixtures.saved(repo, app, pages = 3, name = "Admission form")
+        val before = actual(id)
+        val stores = com.scanwhirl.app.store.DraftStore(app.filesDir)
+        open(id) { _, grid ->
+            assertTrue(grid.simulateDrag(2, 0))
+            waitFor { actual(id).first() == before[2] }
+            runBlocking { repo.saveDraftAsNew(id, "Admission form (organized)", listOf(0, 1, 2)) }
+            stores.markPublished(id)
+        }
+        assertNotNull("the arrangement is kept for Adjust", runBlocking { repo.draftOf(id) })
+        ActivityScenario.launch<DocumentViewerActivity>(
+            DocumentViewerActivity.intent(app, id)
+        ).use { scenario ->
+            scenario.onActivity { a ->
+                waitFor { a.findViewById<TextView>(R.id.pageCount).text.isNotEmpty() }
+                waitFor { runBlocking { repo.draftOf(id) } == null }
+                assertEquals("the normal viewer shows the saved source order",
+                    before, a.findViewById<PageGridView>(R.id.pageList).pageOrder())
+                assertFalse("no stale draft bar in the normal viewer",
+                    a.findViewById<View>(R.id.draftHeader).isShown)
+            }
+        }
+    }
+
+    @Test fun `save keeps a marked draft and the real result Adjust saves again`() {
         val id = DocFixtures.saved(repo, app, pages = 3, name = "Admission form")
         val before = actual(id)
         val original = repo.getDocument(id)!!.pdfFile.readBytes()
         val stores = com.scanwhirl.app.store.DraftStore(app.filesDir)
+        var resultIntent: Intent? = null
         ActivityScenario.launch<DocumentViewerActivity>(
             DocumentViewerActivity.organizeIntent(app, id)
         ).use { scenario ->
@@ -284,51 +313,58 @@ class J5OrganizeIntegrityTest {
                 val grid = a.findViewById<PageGridView>(R.id.pageList)
                 layoutGrid(grid)
                 assertTrue(grid.simulateDrag(2, 0))
-                waitFor { actual(id).first() == before[2] && a.findViewById<View>(R.id.btnDraftSave).isEnabled }
-                val saved = runBlocking { repo.saveDraftAsNew(id, "Admission form (organized)",
-                    listOf(0, 1, 2)) }
-                stores.markPublished(id)
-                assertEquals("the organized copy is the newest library document",
-                    saved.id, repo.listDocuments().first().id)
-                assertArrayEquals("the copy's first page is the moved page",
-                    before[2].readBytes(), saved.pageFiles[0].readBytes())
-                assertNotNull("the saved arrangement stays as the exact inputs",
-                    runBlocking { repo.draftOf(id) })
-                assertTrue("the kept draft is marked published", stores.isPublished(id))
-                assertEquals("the kept order is the saved order",
-                    before[2], actual(id).first())
+                waitFor { !grid.isSettlingForTest() &&
+                    a.findViewById<View>(R.id.btnDraftSave).isEnabled }
+                a.findViewById<View>(R.id.btnDraftSave).performClick()
+                waitFor { org.robolectric.shadows.ShadowDialog.getLatestDialog()?.isShowing == true }
+                org.robolectric.shadows.ShadowDialog.getLatestDialog()
+                    .findViewById<View>(R.id.swSheetPrimary).performClick()
             }
-            // Result Adjust re-enters this workspace on the SOURCE with the kept arrangement.
-            scenario.onActivity { a -> a.handleIncomingIntent(
-                DocumentViewerActivity.organizeIntent(app, id, adjust = true)) }
-            var saveEnabled = false
             waitFor {
-                scenario.onActivity { a ->
-                    saveEnabled = a.findViewById<View>(R.id.btnDraftSave).isEnabled
-                }
-                saveEnabled
+                stores.isPublished(id) &&
+                    repo.listDocuments().count { it.name.contains("organized") } == 1
             }
+            scenario.onActivity { a -> resultIntent = shadowOf(a).nextStartedActivity }
+        }
+        assertNotNull("the save opens the shared result", resultIntent)
+        assertEquals(ToolResultActivity::class.java.name, resultIntent!!.component?.className)
+
+        // The real result screen's Adjust action, not a direct handler call.
+        var adjustIntent: Intent? = null
+        Robolectric.buildActivity(ToolResultActivity::class.java, resultIntent).setup().use { c ->
+            val result = c.get()
+            val adjust = result.window.decorView.findViewWithTag<View>("result-adjust")
+            assertNotNull("the result offers Adjust", adjust)
+            adjust.performClick()
+            adjustIntent = shadowOf(result).nextStartedActivity
+        }
+        assertNotNull("Adjust starts the organizer", adjustIntent)
+        assertEquals(DocumentViewerActivity::class.java.name, adjustIntent!!.component?.className)
+        assertEquals(id, adjustIntent!!.getStringExtra(DocumentViewerActivity.EXTRA_DOC_ID))
+        assertTrue("Adjust targets the source with the adjust flag",
+            adjustIntent!!.getBooleanExtra("adjust", false))
+        assertTrue("Adjust is CLEAR_TOP|SINGLE_TOP",
+            adjustIntent!!.flags and Intent.FLAG_ACTIVITY_CLEAR_TOP != 0 &&
+                adjustIntent!!.flags and Intent.FLAG_ACTIVITY_SINGLE_TOP != 0)
+
+        ActivityScenario.launch<DocumentViewerActivity>(adjustIntent!!).use { scenario ->
             scenario.onActivity { a ->
+                waitFor { a.findViewById<TextView>(R.id.pageCount).text.isNotEmpty() }
                 val grid = a.findViewById<PageGridView>(R.id.pageList)
                 layoutGrid(grid)
-                assertEquals("Adjust shows the saved order", before[2], grid.pageOrder().first())
+                assertEquals("Adjust shows the saved arrangement", before[2],
+                    grid.pageOrder().first())
+                waitFor { a.findViewById<View>(R.id.btnDraftSave).isEnabled }
                 // Saving again publishes another copy from the same source draft (no DraftStale).
                 a.findViewById<View>(R.id.btnDraftSave).performClick()
-                waitFor {
-                    org.robolectric.shadows.ShadowDialog.getLatestDialog()?.isShowing == true
-                }
-                val sheet = org.robolectric.shadows.ShadowDialog.getLatestDialog()
-                assertNotNull("the name sheet opens", sheet)
-                sheet.findViewById<View>(R.id.swSheetPrimary).performClick()
+                waitFor { org.robolectric.shadows.ShadowDialog.getLatestDialog()?.isShowing == true }
+                org.robolectric.shadows.ShadowDialog.getLatestDialog()
+                    .findViewById<View>(R.id.swSheetPrimary).performClick()
             }
             waitFor { repo.listDocuments().count { it.name.contains("organized") } == 2 }
-            assertTrue("the saved arrangement is still marked", stores.isPublished(id))
-            stores.discardPublished(id)
-            assertNull("a fresh Organize entry drops the published arrangement",
-                runBlocking { repo.draftOf(id) })
-            assertArrayEquals("the original is untouched", original,
-                repo.getDocument(id)!!.pdfFile.readBytes())
         }
+        assertArrayEquals("the original is untouched", original,
+            repo.getDocument(id)!!.pdfFile.readBytes())
     }
 
     @Test fun `a vaulted document with a residual draft cannot publish or extract`() {

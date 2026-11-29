@@ -631,9 +631,18 @@ class OcrEditorActivity : BaseActivity() {
             return
         }
         chipGroup.visibility = View.VISIBLE
-        // V036: at 2.0 a full "Page n · not read" chip is wider than the screen, so the strip
-        // clipped the third label. Large type keeps a compact number tab; the banner still
-        // names the unread pages and the full label is announced.
+        // S2 (round 4): the checked tab was a flat white pill over outlined peers, so ON looked
+        // OFF. Use the Page/Text segment treatment: pale-cyan fill, accent outline and text.
+        val cyan = com.scanwhirl.app.ui.kit.SwStyle.color(this, R.color.cyan_primary)
+        val soft = com.scanwhirl.app.ui.kit.SwStyle.color(this, R.color.sw_cyan_soft)
+        val hair = com.scanwhirl.app.ui.kit.SwStyle.color(this, R.color.sw_cyan_hair)
+        val ink = com.scanwhirl.app.ui.kit.SwStyle.color(this, R.color.text_hologram_hi)
+        val states = arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf())
+        val fillStates = android.content.res.ColorStateList(states,
+            intArrayOf(soft, android.graphics.Color.TRANSPARENT))
+        val strokeStates = android.content.res.ColorStateList(states, intArrayOf(cyan, hair))
+        val textStates = android.content.res.ColorStateList(states, intArrayOf(cyan, ink))
+        val strokePx = com.scanwhirl.app.ui.kit.SwStyle.dp(this, 1f).toFloat()
         val compact = resources.configuration.fontScale > 1.5f
 
         for (key in pageTexts.keys.sortedWith(PageOrder.keyComparator)) {
@@ -652,7 +661,10 @@ class OcrEditorActivity : BaseActivity() {
                 tag = key
                 setCheckable(true)
                 isChecked = (key == currentPageKey)
-                chipBackgroundColor = null // use the theme's chip style colors
+                chipBackgroundColor = fillStates
+                setChipStrokeColor(strokeStates)
+                chipStrokeWidth = strokePx
+                setTextColor(textStates)
                 setOnClickListener { showPage(key) }
             }
             chipGroup.addView(chip)
@@ -907,34 +919,31 @@ class OcrEditorActivity : BaseActivity() {
             hideTxtFailure()
             saveCurrent()
         }
-        // Buttons default to a single line; a wrapped label must break between words
-        // instead of clipping or splitting a word at large type.
+        // S2 (round 4): the read row mixed a bare text link with an outlined pill at a
+        // different height. All three read-mode actions use the kit's outlined action at one
+        // height with a shared baseline; the only filled primary on this screen is Save .txt.
+        val d = resources.displayMetrics.density
         for (button in listOf(binding.btnCopyAll, binding.btnSaveEdits, binding.btnEditText)) {
             button.isSingleLine = false
             button.maxLines = 3
             button.ellipsize = null
-        }
-        // The Edit action was the only bare blue text button on this screen. Paint it like
-        // the SwChip actions below it: glass face, cyan hairline, bright label. Style only;
-        // its label, mode toggle and TalkBack name are unchanged.
-        binding.btnEditText.apply {
-            backgroundTintList = android.content.res.ColorStateList.valueOf(
-                com.scanwhirl.app.ui.kit.SwStyle.color(
-                    this@OcrEditorActivity, R.color.glass_surface_raised
-                )
-            )
-            strokeColor = android.content.res.ColorStateList.valueOf(
-                com.scanwhirl.app.ui.kit.SwStyle.color(
-                    this@OcrEditorActivity, R.color.sw_cyan_hair
-                )
-            )
-            strokeWidth = com.scanwhirl.app.ui.kit.SwStyle.dp(this@OcrEditorActivity, 1f)
-            cornerRadius = com.scanwhirl.app.ui.kit.SwStyle.dp(this@OcrEditorActivity, 12f)
-            setTextColor(
-                com.scanwhirl.app.ui.kit.SwStyle.color(
-                    this@OcrEditorActivity, R.color.text_hologram_hi
-                )
-            )
+            button.minHeight = (if (resources.configuration.fontScale >= 1.6f) 72 else 48) *
+                d.toInt()
+            button.minimumWidth = (48 * d).toInt()
+            button.textSize = 13f
+            button.gravity = android.view.Gravity.CENTER
+            button.includeFontPadding = false
+            button.setPadding((12 * d).toInt(), 0, (12 * d).toInt(), 0)
+            button.insetTop = 0
+            button.insetBottom = 0
+            button.setTextColor(com.scanwhirl.app.ui.kit.SwStyle.color(
+                this, R.color.text_hologram_hi))
+            button.backgroundTintList = android.content.res.ColorStateList.valueOf(
+                com.scanwhirl.app.ui.kit.SwStyle.color(this, R.color.glass_surface_raised))
+            button.strokeColor = android.content.res.ColorStateList.valueOf(
+                com.scanwhirl.app.ui.kit.SwStyle.color(this, R.color.sw_cyan_hair))
+            button.strokeWidth = com.scanwhirl.app.ui.kit.SwStyle.dp(this, 1f)
+            button.cornerRadius = com.scanwhirl.app.ui.kit.SwStyle.dp(this, 12f)
         }
         reflowReadRowForLargeText()
         reflowActionsForLargeText()
