@@ -419,6 +419,23 @@ class J5OrganizeIntegrityTest {
         }
     }
 
+    @Test fun `protecting and reopening a document keeps corrected OCR text`() {
+        val id = DocFixtures.saved(repo, app, pages = 2)
+        repo.updateOcrPages(id, mapOf("page_000.jpg" to "corrected words"))
+        // The Vault/protect transition on open must invalidate caches only; the saved OCR is
+        // the user's data and is removed only when the document itself is deleted or purged.
+        repo.setVaulted(id, true)
+        ActivityScenario.launch<DocumentViewerActivity>(
+            DocumentViewerActivity.intent(app, id)
+        ).use { scenario ->
+            scenario.onActivity { a ->
+                waitFor { a.findViewById<TextView>(R.id.pageCount).text.isNotEmpty() }
+            }
+        }
+        repo.setVaulted(id, false)
+        assertEquals("corrected words", repo.ocrDoc(id)["page_000.jpg"])
+    }
+
     @Test fun `protected docs block selected extract and share`() {
         val id = DocFixtures.locked(repo, app, password = "1234", pages = 3)
         val original = repo.getDocument(id)!!.pdfFile.readBytes()

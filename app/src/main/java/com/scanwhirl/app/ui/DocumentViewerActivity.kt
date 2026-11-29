@@ -1010,9 +1010,12 @@ class DocumentViewerActivity : BaseActivity(), HomeHost {
         document = doc
         // #7 (audit): protecting/vaulting a document revokes its drafts and thumbnails.
         if (doc.isLocked || doc.isVaulted) {
+            // #7: a protect/Vault transition invalidates CACHES only. The user's saved OCR
+            // text and geometry (including corrections) are never deleted here; only a
+            // permanent delete or purge removes them.
             withContext(Dispatchers.IO) {
                 draftStore.discard(doc.id)
-                DerivedData(this@DocumentViewerActivity).purge(doc.id)
+                DerivedData(this@DocumentViewerActivity).dropDigitalDerivedCaches(doc.id)
             }
             PageThumbLoader.clear()
         }
