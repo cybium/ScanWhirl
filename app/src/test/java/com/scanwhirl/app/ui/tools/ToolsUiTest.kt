@@ -264,23 +264,20 @@ class ToolsUiTest {
     }
 
     @Test(timeout = 60_000)
-    fun `pages by range offers separate files and one new PDF`() {
+    fun `pages by range offers separate files or one PDF`() {
         ActivityScenario.launch<ToolSetupActivity>(ToolSetupActivity.intent(app, "pages_by_range")).use { scenario ->
             scenario.onActivity { activity ->
                 idle()
                 val separate = activity.findViewById<View>(R.id.toolSetupRangeSeparate)
-                val one = activity.findViewById<View>(R.id.toolSetupRangeOne)
-                assertNotNull("Pages by range needs the separate-files outcome", separate)
-                assertNotNull("Pages by range needs the one-PDF outcome", one)
-                assertTrue("the default is the one-PDF outcome", one.isSelected)
-                assertFalse("only one outcome is selected", separate.isSelected)
-                separate.performClick()
+                assertNotNull("Pages by range needs the separate-files choice", separate)
+                val box = separate as android.widget.CheckBox
+                assertFalse("the default is one new PDF", box.isChecked)
+                box.performClick()
                 idle()
-                assertTrue("choosing separate files selects it", separate.isSelected)
-                assertFalse("and clears the other outcome", one.isSelected)
-                one.performClick()
+                assertTrue("choosing separate files checks the box", box.isChecked)
+                box.performClick()
                 idle()
-                assertTrue("choosing one PDF selects it back", one.isSelected)
+                assertFalse("turning it off returns to one PDF", box.isChecked)
             }
         }
     }

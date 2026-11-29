@@ -685,41 +685,37 @@ class ToolSetupActivity : BaseActivity() {
 
     private fun buildRangesOption() {
         // LAUNCH DECISION 29 Nov: Split + Extract are one screen with one mode choice. The
-        // two outcomes share this range parser and only differ in the run step.
-        val separate = chip(getString(R.string.range_mode_separate), R.id.toolSetupRangeSeparate)
-        val one = chip(getString(R.string.range_mode_one), R.id.toolSetupRangeOne)
-        fun paintModes() {
-            paintChip(separate, rangeSeparate)
-            paintChip(one, !rangeSeparate)
+        // checkbox sits in the range field's own row, so the field's proven position above
+        // the pinned Continue never moves (ToolSetupRangeFieldOverlapTest).
+        val rangeField = field(R.string.tools_setup_ranges_hint, R.id.toolSetupRanges, rangesText) { rangesText = it }
+        val separate = android.widget.CheckBox(this).apply {
+            id = R.id.toolSetupRangeSeparate
+            text = getString(R.string.range_mode_separate)
+            isChecked = rangeSeparate
+            minHeight = SwStyle.dp(this@ToolSetupActivity, 48f)
+            setTextColor(SwStyle.color(this@ToolSetupActivity, R.color.text_hologram_hi))
+            buttonTintList = android.content.res.ColorStateList.valueOf(
+                SwStyle.color(this@ToolSetupActivity, R.color.cyan_primary)
+            )
+            setOnCheckedChangeListener { _, on ->
+                rangeSeparate = on
+                optionsHost.findViewById<TextView>(R.id.toolSetupRangePreview)?.let { updateRangePreview(it) }
+            }
         }
-        separate.setOnClickListener {
-            rangeSeparate = true
-            paintModes()
-            optionsHost.findViewById<TextView>(R.id.toolSetupRangePreview)?.let { updateRangePreview(it) }
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
         }
-        one.setOnClickListener {
-            rangeSeparate = false
-            paintModes()
-            optionsHost.findViewById<TextView>(R.id.toolSetupRangePreview)?.let { updateRangePreview(it) }
-        }
-        // Full-width rows: at 2.0 two half-width labels cannot both stay whole.
-        val modes = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        modes.addView(separate, LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, SwStyle.dp(this, 48f)
-        ).apply { bottomMargin = SwStyle.dp(this@ToolSetupActivity, 8f) })
-        modes.addView(one, LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, SwStyle.dp(this, 48f)
-        ))
-        paintModes()
-        optionsHost.addView(field(R.string.tools_setup_ranges_hint, R.id.toolSetupRanges, rangesText) { rangesText = it })
+        row.addView(rangeField, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        row.addView(separate, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { marginStart = SwStyle.dp(this@ToolSetupActivity, 8f) })
+        optionsHost.addView(row)
         val preview = SwStyle.text(this, 14f, SwStyle.color(this, R.color.text_hologram_hi)).apply {
             id = R.id.toolSetupRangePreview
             setLineSpacing(0f, 1.2f)
         }
         optionsHost.addView(preview)
-        // The outcome choice sits under the measured preview: the range field keeps its
-        // proven position above the pinned Continue (ToolSetupRangeFieldOverlapTest).
-        optionsHost.addView(modes)
         updateRangePreview(preview)
     }
 

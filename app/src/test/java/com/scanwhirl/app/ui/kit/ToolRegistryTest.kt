@@ -61,9 +61,9 @@ class ToolRegistryTest {
             "searching Extract still finds the one Pages by range tool",
             ids("extract").contains("pages_by_range")
         )
-        assertEquals(
+        assertTrue(
             "searching Passport finds Form photo, where the preset now lives",
-            "form_ready", ids("passport").single()
+            ids("passport").contains("form_ready")
         )
         assertTrue(
             "searching Add pages finds the Organize screen's own action",

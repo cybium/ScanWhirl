@@ -153,7 +153,7 @@ object ToolRegistry {
         // its document chooser keeps the honest empty-library state.
         ready(
             "organize_pages", ToolGroup.ORGANIZE, R.string.tool_organize_pages,
-            R.drawable.ic_sym_view_module, "organize organize pages reorder rearrange move add pages insert क्रम बदलें फिर से सजाएँ",
+            R.drawable.ic_sym_view_module, "organize organize pages reorder rearrange move add pages insert pages insert क्रम बदलें फिर से सजाएँ",
             launch = { host, tool ->
                 val activity = host as? android.app.Activity
                 if (activity != null) {
