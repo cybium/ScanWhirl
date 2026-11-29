@@ -615,9 +615,6 @@ class PdfBoxEngine @JvmOverloads constructor(
             }
         }
         if (depth != 0) return false
-        val cursor = ProbeCursor(raw, pos)
-        cursor.skip()
-        if (!cursor.word("endobj")) return false
         return when (filter) {
             "Standard" -> keys.containsAll(setOf("O", "U", "P"))
             "Adobe.PubSec" -> keys.contains("Recipients") || keys.contains("SubFilter")
