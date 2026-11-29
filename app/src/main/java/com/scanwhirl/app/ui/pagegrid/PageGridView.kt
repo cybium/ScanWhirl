@@ -688,31 +688,11 @@ class PageGridView @JvmOverloads constructor(
                 LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
                 bottomMargin = px(8f).toInt()
             })
-            // A short screen (small24) caps the grid row below a 3:4 page box plus the
-            // number and provenance rows, which squeezed both to 3 px. Cap the artwork
-            // instead: the identity rows are the J5 contract and must never be clipped.
-            binding.root.addOnLayoutChangeListener(
-                object : View.OnLayoutChangeListener {
-                    override fun onLayoutChange(
-                        v: View, left: Int, top: Int, right: Int, bottom: Int,
-                        oldLeft: Int, oldTop: Int, oldRight: Int, oldBottom: Int
-                    ) {
-                        val cellH = bottom - top
-                        val art = binding.pageThumb.parent as View
-                        val width = art.width
-                        if (cellH <= 0 || width <= 0) return
-                        val numH = binding.pageNum.paint.fontMetricsInt.let {
-                            it.descent - it.ascent
-                        } + px(8f).toInt()
-                        val provH = provenance.paint.fontMetricsInt.let {
-                            it.descent - it.ascent
-                        } + px(8f).toInt()
-                        val target = minOf(width * 4 / 3, cellH - numH - provH)
-                        if (target > 0 && art.layoutParams.height != target) {
-                            art.layoutParams = art.layoutParams.apply { height = target }
-                        }
-                    }
-                })
+            // R-19: the 3:4 paper box is owned by AspectRatioLayout, exactly as in 1.3.0.
+            // A self-referential "cap the artwork to the current cell" listener used to
+            // shrink the page on every layout pass until only the number rows were left
+            // (bare 1/2/3 cards). Never derive the paper height from the card height: the
+            // card height is the paper plus these identity rows.
             binding.pageNum.typeface = SwType.bold(context)
             binding.pageNum.textSize = SwType.BODY_SP
             binding.root.minimumHeight = px(48f).toInt()

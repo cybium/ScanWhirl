@@ -927,7 +927,15 @@ class OcrEditorActivity : BaseActivity() {
         // different height. All three read-mode actions use the kit's outlined action at one
         // height with a shared baseline; the only filled primary on this screen is Save .txt.
         val d = resources.displayMetrics.density
-        for (button in listOf(binding.btnCopyAll, binding.btnSaveEdits, binding.btnEditText)) {
+        for ((index, button) in listOf(
+            binding.btnCopyAll, binding.btnSaveEdits, binding.btnEditText
+        ).withIndex()) {
+            // O1: one 8 dp token between the outlined read-row actions; the old row
+            // butted their strokes together.
+            (button.layoutParams as? LinearLayout.LayoutParams)?.let {
+                it.marginStart = if (index == 0) 0 else (8 * d).toInt()
+                button.layoutParams = it
+            }
             button.isSingleLine = false
             button.maxLines = 3
             button.ellipsize = null
@@ -954,19 +962,29 @@ class OcrEditorActivity : BaseActivity() {
         compactLargeTextSpacing()
     }
 
-    /** W5: at 200 % on 320dp, a few 2–4dp gaps decide whether the Hindi footer fits. */
+    /**
+     * W5: at 200 % on 320dp the groups must still read as groups. O1 (GPT review): the old
+     * pass collapsed every gap to 0–2 dp, so the outlined controls touched each other and
+     * the empty text pane's border met the bottom edge. Keep one existing spacing token
+     * (4/8 dp) between groups and a real bottom clearance under the last empty-state action.
+     */
     private fun compactLargeTextSpacing() {
         if (resources.configuration.fontScale <= 1.5f) return
         val d = resources.displayMetrics.density
-        binding.ocrReadRow.setPadding((12 * d).toInt(), 0, (12 * d).toInt(), 0)
+        binding.ocrReadRow.setPadding((12 * d).toInt(), (4 * d).toInt(), (12 * d).toInt(), (4 * d).toInt())
         binding.ocrSegmentRow.setPadding(
-            (12 * d).toInt(), (2 * d).toInt(), (12 * d).toInt(), 0
+            (12 * d).toInt(), (8 * d).toInt(), (12 * d).toInt(), (4 * d).toInt()
         )
         binding.ocrActions.setPadding(
-            (12 * d).toInt(), (4 * d).toInt(), (12 * d).toInt(), (2 * d).toInt()
+            (12 * d).toInt(), (8 * d).toInt(), (12 * d).toInt(), (4 * d).toInt()
         )
+        (binding.editText.layoutParams as? LinearLayout.LayoutParams)?.let {
+            it.topMargin = (8 * d).toInt()
+            it.bottomMargin = (8 * d).toInt()
+            binding.editText.layoutParams = it
+        }
         (binding.ocrFootNote.layoutParams as? LinearLayout.LayoutParams)?.let {
-            it.bottomMargin = (2 * d).toInt()
+            it.bottomMargin = (8 * d).toInt()
             binding.ocrFootNote.layoutParams = it
         }
     }

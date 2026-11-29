@@ -456,7 +456,15 @@ class DocumentViewerActivity : BaseActivity(), HomeHost {
                 ProtectionDialogs.guardExport(this, repo, doc, onResolved = { lifecycleScope.launch { reloadDocument() } }) {
                     // W1: the id decides, not the screen's transient handle; a draft asks first and
                     // "Use saved version" hands over the saved document's own bytes.
-                    val shareRun: (ScanDocument) -> Unit = { bound -> ShareUtils.share(this, bound) }
+                    // A/066: Share binds the same fresh revision/authority Save copy uses.
+                    val shareRun: (ScanDocument) -> Unit = { bound ->
+                        lifecycleScope.launch {
+                            val fresh = withContext(Dispatchers.IO) {
+                                runCatching { repo.getDocument(bound.id) }.getOrNull()
+                            } ?: bound
+                            ShareUtils.share(this@DocumentViewerActivity, fresh)
+                        }
+                    }
                     DocumentActionDispatcher.dispatch(
                         activity = this,
                         repo = repo,
@@ -671,6 +679,9 @@ class DocumentViewerActivity : BaseActivity(), HomeHost {
             }
             primaryButton.id = R.id.btnDraftSave
         }
+        // V1: SwPrimaryBar is the one surface for Save copy. The legacy draft card's
+        // outline around it drew a second box around the cyan commit.
+        binding.draftBar.setBackgroundColor(android.graphics.Color.TRANSPARENT)
         binding.draftBar.addView(saveBar, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
             topMargin = dp(6f)
@@ -685,6 +696,9 @@ class DocumentViewerActivity : BaseActivity(), HomeHost {
         bar.removeAllViews()
         bar.orientation = LinearLayout.HORIZONTAL
         val rail = com.scanwhirl.app.ui.kit.SwEditorToolRail(this).apply {
+            // V1: the rounded selection bar is the one host. The rail used to paint an
+            // opaque square tok_surface inside it, breaking the bar's rounded outline.
+            setBackgroundColor(android.graphics.Color.TRANSPARENT)
             setTools(listOf(
                 com.scanwhirl.app.ui.kit.SwEditorToolRail.EditorTool(
                     "rotate", getString(R.string.action_rotate), R.drawable.ic_sw_rotate),
