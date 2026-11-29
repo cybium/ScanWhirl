@@ -275,7 +275,7 @@ class V2RMoveBackSafetyTest {
     }
 
     @Test
-    fun `the guard checks the manifest-designated PDF, not only scan.pdf`() {
+    fun `the guard checks the manifest-designated PDF, not only scan pdf`() {
         val dir = File(app.cacheDir, "manifest-pdf-guard").apply { mkdirs() }
         File(dir, "scan.pdf").writeText(
             "%PDF-1.4\n1 0 obj<<>>endobj\ntrailer\n<< /Size 1 /Root 1 0 R >>\n%%EOF\n"
