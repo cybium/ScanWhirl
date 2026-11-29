@@ -373,25 +373,22 @@ class LibraryScreen(
             )
             maxLines = 2
             ellipsize = null
-            background = readableBand()
-            // L2: one band, on the same 18dp content gutter as the search field, the control
-            // band and the Quick group; it stays attached to the document list below.
+            // Plain heading on the gutter (no separate box). The list follows after an 8dp gap.
+            background = android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT)
+            setPadding(0, SwStyle.dp(context, 8f), 0, SwStyle.dp(context, 2f))
             layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
                 val m = SwStyle.dp(context, 18f)
-                setMargins(m, SwStyle.dp(context, 8f), m, 0)
+                setMargins(m, 0, m, SwStyle.dp(context, 8f))
             }
         }
         // A sort persisted from before this screen was created must already have the
         // right heading; renderSortLabel() ran while docHeading was not yet initialised.
         renderSortLabel()
         quickHeader = quickToolsHeader().apply {
-            background = readableBand()
-            layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
-                val m = SwStyle.dp(context, 18f)
-                setMargins(m, SwStyle.dp(context, 8f), m, 0)
-            }
+            // The one band is painted by quickGroup below, behind the heading AND the row.
+            background = android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT)
+            layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT)
         }
-        addView(quickHeader)
         // One row on Home. Four saved tools fit as equal-width centred cells inside the same
         // 18dp content gutter as the rest of the Library; a longer set keeps the horizontal
         // scroller, whose viewport is also gutter-inset so the last tile can scroll fully
@@ -410,7 +407,19 @@ class LibraryScreen(
                 FrameLayout.LayoutParams.WRAP_CONTENT
             ))
         }
-        addView(quickRow)
+        // L2: ONE band for the whole Quick group (heading + tile row), on the same 18dp
+        // gutter as the search field and the control band, 12dp below the filter row.
+        val quickGroup = LinearLayout(context).apply {
+            orientation = VERTICAL
+            background = readableBand()
+            layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
+                val m = SwStyle.dp(context, 16f)
+                setMargins(m, SwStyle.dp(context, 12f), m, 0)
+            }
+        }
+        quickGroup.addView(quickHeader)
+        quickGroup.addView(quickRow)
+        addView(quickGroup)
         addView(docHeading)
 
         val selectBar = selectionBar()
@@ -780,8 +789,8 @@ class LibraryScreen(
             }
         }
         fun controlParams(): LayoutParams = if (bandStacked()) {
-            LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT)
-                .apply { topMargin = SwStyle.dp(context, 4f) }
+            // Compact stacked rows: exactly the 48dp touch target, no extra vertical gap.
+            LayoutParams(LayoutParams.MATCH_PARENT, SwStyle.dp(context, 48f))
         } else {
             LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f)
         }
@@ -2148,26 +2157,29 @@ class LibraryScreen(
     internal fun buildQuickRows() {
         quickStrip.removeAllViews()
         val tools = quickIds.mapNotNull { ToolRegistry.byId(it) }
-        // F5 (restored 1.3.0 geometry): the four everyday tools fill the row as equal-width
-        // cells, and each cell centres its 48dp plate and label inside itself. The old RC
-        // strip pinned every tile to x=0, so the row looked slid off the screen. A longer set
-        // stays a scroller; its trailing 18dp inset lets the last tile scroll fully inside
-        // the content gutter.
-        val equalCells = tools.size == 4 && !largeFont()
-        val width = quickTileWidth()
-        quickRow.isFillViewport = equalCells
-        quickStrip.setPadding(0, 0, if (equalCells) 0 else SwStyle.dp(context, 18f), 0)
+        // The default four are ALWAYS four equal-width cells inside the band's inner width,
+        // at every width and font scale: cell = innerWidth / 4. A customized set longer than
+        // four flows onto a second row of the same cells, never a clipped horizontal strip.
+        quickRow.isFillViewport = true
+        quickStrip.orientation = VERTICAL
+        quickStrip.setPadding(0, 0, 0, 0)
         quickStrip.layoutParams = FrameLayout.LayoutParams(
-            if (equalCells) FrameLayout.LayoutParams.MATCH_PARENT
-            else FrameLayout.LayoutParams.WRAP_CONTENT,
+            FrameLayout.LayoutParams.MATCH_PARENT,
             FrameLayout.LayoutParams.WRAP_CONTENT
         )
-        for (tool in tools) {
-            quickStrip.addView(
-                quickTile(tool),
-                if (equalCells) LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f)
-                else LayoutParams(width, LayoutParams.WRAP_CONTENT)
-            )
+        // Four equal cells at normal/130 % widths. At 200 % a single word like "Compress"
+        // cannot fit innerWidth/4 without a mid-word break, so the same cells use two columns
+        // (two rows for the default four) and every label stays whole.
+        val columns = if (largeFont()) 2 else 4
+        for (chunk in tools.chunked(columns)) {
+            val row = LinearLayout(context).apply { orientation = HORIZONTAL }
+            for (tool in chunk) {
+                row.addView(quickTile(tool), LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
+            }
+            repeat(columns - chunk.size) {
+                row.addView(View(context), LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
+            }
+            quickStrip.addView(row, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
         }
         quickRow.isVisible = tools.isNotEmpty()
         updateChrome()
