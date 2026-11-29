@@ -98,6 +98,13 @@ object UiInvariants {
                     skips += "${idOf(view)}: disabled or muted control (WCAG exempt)"
                     continue
                 }
+                // Contrast is measured on fully visible text. A label cut by the fold is owned
+                // by the clip/sliver checks (it is reachable by scrolling), and its partial
+                // pixels sample the surface, not the glyphs.
+                if (!sameSize(visibleRect(root, view), rectIn(root, view))) {
+                    skips += "${idOf(view)}: clipped at the fold; the clip check owns it"
+                    continue
+                }
                 val under = options.occluders.firstOrNull { bar ->
                     bar.isShown && !isDescendant(view, bar) &&
                         Rect.intersects(rectIn(root, view), rectIn(root, bar))
