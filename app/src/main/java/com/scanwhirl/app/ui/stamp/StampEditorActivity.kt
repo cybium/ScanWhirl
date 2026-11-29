@@ -503,9 +503,9 @@ class StampEditorActivity : BaseActivity() {
         row.post {
             val viewport = (row.parent as View).width
             if (row.width > viewport) {
-                findViewById<View>(R.id.toolFind)?.visibility = View.GONE
+                findViewById<View>(R.id.toolSelect)?.visibility = View.GONE
                 row.post {
-                    if (row.width > viewport) findViewById<View>(R.id.toolSelect)?.visibility = View.GONE
+                    if (row.width > viewport) findViewById<View>(R.id.toolFind)?.visibility = View.GONE
                 }
             }
         }
@@ -619,7 +619,7 @@ class StampEditorActivity : BaseActivity() {
             gravity = Gravity.CENTER_HORIZONTAL
             isClickable = true
             isFocusable = true
-            minimumWidth = dp(96f)
+            minimumWidth = dp(64f)
             minimumHeight = dp(64f)
             setPadding(dp(6f), dp(4f), dp(6f), dp(4f))
             layoutParams = LinearLayout.LayoutParams(
