@@ -120,6 +120,8 @@ class C2ReviewReceiptsTest {
             val replacement = ImportFixtures.image(width = 200)
             activity.replaceStagedPage(1, replacement)
             await { ImageTools.imageSize(File(dir, "page_001.jpg").readBytes())?.first == 200 }
+            // The retake receipt is written after the page bytes; wait for the real end state.
+            await { V2cReceiptStore.latestIn(dir) != null }
             assertEquals(3, PendingScans.pages(dir).size)
             assertEquals(200, ImageTools.imageSize(File(dir, "page_001.jpg").readBytes())!!.first)
             assertEquals(122, ImageTools.imageSize(File(dir, "page_002.jpg").readBytes())!!.first)
@@ -127,6 +129,7 @@ class C2ReviewReceiptsTest {
                 app.getString(R.string.v2c_receipt_retake),
                 V2cReceiptStore.latestIn(dir)!!.name
             )
+            await { activity.findViewById<TextView>(R.id.v2cReceipt).text.toString().contains(app.getString(R.string.v2c_receipt_retake)) }
             val shown = activity.findViewById<TextView>(R.id.v2cReceipt).text.toString()
             assertTrue("named receipt shown: $shown", shown.contains(app.getString(R.string.v2c_receipt_retake)))
         } finally {
