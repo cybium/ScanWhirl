@@ -689,8 +689,10 @@ object PdfDecryptor {
         if (map["Filter"]?.name != "Standard") {
             throw UnsupportedScheme("This PDF does not use the standard password format")
         }
-        // /EFF names the filter for embedded-file streams. Even /Identity is refused: with the key
-        // absent the streams inherit /StmF instead, so "no /EFF" is not "no encryption".
+        // /EFF names the filter for embedded-file streams. Even /Identity is refused: the
+        // rewriter cannot tell an embedded-file stream from a document stream, so it would
+        // apply /StmF to bytes that are deliberately plain. (An absent /EFF is not "no
+        // encryption": streams then inherit /StmF, which is handled below.)
         if (map.containsKey("EFF")) {
             throw UnsupportedScheme("This PDF names a separate embedded-file filter, which ScanWhirl cannot rewrite")
         }

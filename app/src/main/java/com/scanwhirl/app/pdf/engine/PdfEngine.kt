@@ -22,6 +22,7 @@ data class PdfEngineBudgets(
     val maxTextContentBytes: Long = 8L * 1024 * 1024,
     val maxTextPageBytes: Long = 4L * 1024 * 1024,
     val maxTextBytes: Long = 32L * 1024 * 1024,
+    val maxTextGlyphs: Long = 500_000,
     val wallTimeMs: Long = 180_000L
 )
 

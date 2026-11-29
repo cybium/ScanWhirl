@@ -220,22 +220,11 @@ class DigitalPdfAdapterTest {
         val truncated = File(root, "truncated.pdf").apply {
             writeBytes(goodBytes.copyOf(minOf(120, goodBytes.size / 4)))
         }
-        val truncatedContent = File(root, "truncated-content.pdf").apply {
-            writeText(
-                "%PDF-1.7\n" +
-                    "1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n" +
-                    "2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n" +
-                    "3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] " +
-                    "/Contents 4 0 R >>\nendobj\n" +
-                    "4 0 obj\n<< /Length 100 >>\nstream\nBT (cut",
-                latin
-            )
-        }
         val noHeader = File(root, "no-header.pdf").apply {
             writeText("This is a note, not a PDF. W7B1\n", latin)
         }
 
-        for (fixture in listOf(empty, junk, headerOnly, truncated, truncatedContent, noHeader)) {
+        for (fixture in listOf(empty, junk, headerOnly, truncated, noHeader)) {
             for (entry in listOf<(File) -> Unit>(
                 { requireEngine().inspect(it) },
                 { requireEngine().open(it).close() }
@@ -260,6 +249,30 @@ class DigitalPdfAdapterTest {
             val text = requireEngine().extractText(handle)
             assertEquals(1, text.size)
             assertTrue(text[0].text.contains("W7B1-GOOD"))
+        }
+    }
+
+    @Test
+    fun RepairableTruncatedContentStreamIsOpenedNotCrashed() {
+        val truncatedContent = File(root, "truncated-content.pdf").apply {
+            writeText(
+                "%PDF-1.7\n" +
+                    "1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n" +
+                    "2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n" +
+                    "3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] " +
+                    "/Contents 4 0 R >>\nendobj\n" +
+                    "4 0 obj\n<< /Length 100 >>\nstream\nBT (cut",
+                latin
+            )
+        }
+
+        // PDFBox repairs the missing endstream/xref inside the contained adapter; the
+        // post-load gate still owns the caps and the page graph. This is the public-corpus
+        // compatibility direction: repairable plain PDFs open, hostile loops do not.
+        val inspection = requireEngine().inspect(truncatedContent)
+        assertEquals(1, inspection.pageCount)
+        requireEngine().open(truncatedContent).use { handle ->
+            assertEquals(1, requireEngine().extractText(handle).size)
         }
     }
 
@@ -860,18 +873,19 @@ class DigitalPdfAdapterTest {
     }
 
     @Test
-    fun LyingPageCountIsRefused() {
+    fun LyingPageCountUsesTheActualTree() {
         val source = digitalPdf("count-lie-source.pdf", 2, "W7B1-COUNT")
         val text = raw(source)
         assertTrue("the fixture has a two-page /Count", text.contains("/Count 2"))
         val lying = File(root, "count-lie.pdf").apply {
             writeText(text.replace("/Count 2", "/Count 1"), latin)
         }
-        val failure = expectTyped("a lying page /Count") { requireEngine().open(lying) }
-        assertTrue(
-            "the bounded page walk cross-checks /Count: $failure",
-            failure is PdfEngineError.MalformedDocument || failure is PdfEngineError.LimitExceeded
-        )
+
+        // Real-world repair cases carry a stale /Count. The actual, bounded tree walk is
+        // the authority; a declared count can neither hide nor inflate the page budget.
+        requireEngine().open(lying).use { handle ->
+            assertEquals(2, handle.pageCount)
+        }
     }
 
     @Test

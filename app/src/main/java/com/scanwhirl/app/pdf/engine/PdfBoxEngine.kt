@@ -25,6 +25,7 @@ import com.tom_roush.pdfbox.pdmodel.graphics.image.PDImageXObject
 import com.tom_roush.pdfbox.rendering.ImageType
 import com.tom_roush.pdfbox.rendering.PDFRenderer
 import com.tom_roush.pdfbox.text.PDFTextStripper
+import com.tom_roush.pdfbox.text.TextPosition
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileOutputStream
@@ -856,7 +857,6 @@ class PdfBoxEngine @JvmOverloads constructor(
         doc.use {
             val first = if (page > 0) page else 1
             val last = if (page > 0) page else it.numberOfPages
-            val stripper = PDFTextStripper()
             val out = StringBuilder()
             var total = 0L
             for (current in first..last) {
@@ -865,6 +865,7 @@ class PdfBoxEngine @JvmOverloads constructor(
                 if (pageContentBytes(it, current - 1, started) > budgets.maxTextContentBytes) {
                     throw PdfEngineError.LimitExceeded("text content bytes")
                 }
+                val stripper = BoundedTextStripper(started)
                 stripper.startPage = current
                 stripper.endPage = current
                 val text = stripper.getText(it)
@@ -901,6 +902,19 @@ class PdfBoxEngine @JvmOverloads constructor(
             }
         }
         return total
+    }
+
+    /** One page of text, refusing before PDFTextStripper retains an unbounded glyph list. */
+    private inner class BoundedTextStripper(private val started: Long) : PDFTextStripper() {
+        private var glyphs = 0L
+        override fun processTextPosition(text: TextPosition) {
+            glyphs += 1
+            if (glyphs > budgets.maxTextGlyphs) {
+                throw PdfEngineError.LimitExceeded("text glyphs")
+            }
+            if (glyphs % 1024L == 0L) deadline(started)
+            super.processTextPosition(text)
+        }
     }
 
     /** Drops carriers that could hide data on a page we otherwise keep digital. */

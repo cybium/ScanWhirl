@@ -5,6 +5,7 @@ import com.tom_roush.pdfbox.cos.COSArray
 import com.tom_roush.pdfbox.cos.COSBase
 import com.tom_roush.pdfbox.cos.COSDictionary
 import com.tom_roush.pdfbox.cos.COSName
+import com.tom_roush.pdfbox.cos.COSNull
 import com.tom_roush.pdfbox.cos.COSObject
 import com.tom_roush.pdfbox.cos.COSStream
 import com.tom_roush.pdfbox.io.MemoryUsageSetting
@@ -51,7 +52,11 @@ data class DigitalPdfCaps(
     val maxOutputBytes: Long = 128L * 1024 * 1024,
     val maxPages: Int = 500,
     val maxObjects: Int = 100_000,
-    val maxNesting: Int = 64,
+    /** Pre-parse cap: PDFBox keeps roughly 4-5 KiB per COS object on the heap. */
+    val maxParseObjects: Int = 50_000,
+    /** A 65k-row xref table costs hundreds of MiB before the post-load walk runs. */
+    val maxParseXrefRows: Int = 50_000,
+    val maxNesting: Int = 256,
     val maxDictionaryEntries: Int = 4096,
     val maxContainers: Int = 100_000,
     val maxPrevEntries: Int = 64,
@@ -61,14 +66,17 @@ data class DigitalPdfCaps(
     val maxDecodedAggregateBytes: Long = defaultAggregateBytes(),
     val maxDecodeRatio: Int = 200,
     val ratioFloorBytes: Long = 1L * 1024 * 1024,
-    val maxImagePixels: Long = 6_000_000,
-    val maxBitmapBytes: Long = 24L * 1024 * 1024,
+    /** Source-image declaration budget; render output has its own smaller budget below. */
+    val maxImageSide: Int = 100_000,
+    val maxImagePixels: Long = 268_435_456,
+    val maxImageBitmapBytes: Long = 128L * 1024 * 1024,
     val maxRenderPixels: Long = 6_000_000,
     val maxRenderSide: Int = 3000,
     val maxScratchBytes: Long = 128L * 1024 * 1024,
     val maxTextBytes: Long = 32L * 1024 * 1024,
     val maxTextPageBytes: Long = 4L * 1024 * 1024,
     val maxTextContentBytes: Long = 8L * 1024 * 1024,
+    val maxTextGlyphs: Long = 500_000,
     val maxOverlayPngBytes: Int = 4 * 1024 * 1024,
     val maxOverlayTextBytes: Int = 64 * 1024,
     val maxWorkBytes: Long = 512L * 1024 * 1024,
@@ -148,13 +156,16 @@ class DigitalPdfGate(val caps: DigitalPdfCaps = DigitalPdfCaps()) {
         } catch (e: IOException) {
             throw PdfEngineError.Io(e)
         }
+        // A missing or versionless header is repairable by PDFBox; the lexical pre-scan
+        // and the post-load walk remain the authority. Keep the observed version when it
+        // is readable so inspection still reports it.
         val marker = indexOf(head, PDF_HEADER)
-        if (marker < 0) {
-            throw PdfEngineError.MalformedDocument("the file does not carry a PDF header")
+        val version = if (marker >= 0) {
+            readVersion(head, marker + PDF_HEADER.length)
+        } else {
+            null
         }
-        val version = readVersion(head, marker + PDF_HEADER.length)
-            ?: throw PdfEngineError.MalformedDocument("the PDF header has no version")
-        return ScreenedPdf(file, length, version)
+        return ScreenedPdf(file, length, version ?: UNKNOWN_PDF_VERSION)
     }
 
     /** Bounded lexical scan; must run before the engine's parser. */
@@ -201,11 +212,10 @@ class DigitalPdfGate(val caps: DigitalPdfCaps = DigitalPdfCaps()) {
                 ?: throw PdfEngineError.MalformedDocument("the PDF has no catalog")
             val pagesRoot = resolveDictionary(catalog.getDictionaryObject(COSName.PAGES))
                 ?: throw PdfEngineError.MalformedDocument("the PDF has no page tree")
+            // The actual bounded tree walk, not the declared /Count, is authoritative.
+            // Real-world repair cases carry a stale /Count; the walk still caps every
+            // page, node and array width, so the actual count is the safe bound.
             val pageCount = countPagesBounded(pagesRoot, started)
-            val declared = pagesRoot.getInt(COSName.COUNT, -1)
-            if (declared >= 0 && declared != pageCount) {
-                throw PdfEngineError.MalformedDocument("the page /Count does not match the page tree")
-            }
             if (pageCount > caps.maxPages) throw PdfEngineError.LimitExceeded("page count")
 
             val seen = Collections.newSetFromMap(IdentityHashMap<COSBase, Boolean>())
@@ -249,19 +259,23 @@ class DigitalPdfGate(val caps: DigitalPdfCaps = DigitalPdfCaps()) {
             nodes += 1
             if (nodes > caps.maxObjects) throw PdfEngineError.LimitExceeded("page tree nodes")
             val type = node.getDictionaryObject(COSName.TYPE) as? COSName
-            if (type?.name == "Page") {
+            val kids = node.getDictionaryObject(COSName.KIDS)
+            // A leaf is either declared /Type /Page or simply has no /Kids (some
+            // real-world generators omit /Type). A non-leaf still must have a real array.
+            if (type?.name == "Page" || kids == null) {
                 pages += 1
                 if (pages > caps.maxPages) throw PdfEngineError.LimitExceeded("page count")
                 continue
             }
-            val kids = node.getDictionaryObject(COSName.KIDS) ?: continue
             val array = kids as? COSArray
                 ?: throw PdfEngineError.MalformedDocument("a page /Kids value is not an array")
             if (array.size() > caps.maxPages) {
                 throw PdfEngineError.LimitExceeded("page tree width")
             }
             for (index in 0 until array.size()) {
-                val child = resolveDictionary(array.get(index))
+                val entry = array.get(index)
+                if (entry == null || entry is COSNull) continue
+                val child = resolveDictionary(entry)
                     ?: throw PdfEngineError.MalformedDocument("a page /Kids entry is not a dictionary")
                 stack.addLast(child)
             }
@@ -326,12 +340,17 @@ class DigitalPdfGate(val caps: DigitalPdfCaps = DigitalPdfCaps()) {
             }
             is COSStream -> {
                 countContainer(counter)
+                countEntries(counter, base.keySet().size)
                 val subtype = base.getDictionaryObject(COSName.SUBTYPE) as? COSName
                 if (subtype?.name == "Image") {
-                    checkImage(base)
+                    // The declared pixels are the bound for an image payload; decode it
+                    // through a counting stream only up to that declared size. A filter
+                    // this build cannot decode is skipped, not treated as hostile.
+                    val declared = checkImage(base)
+                    decodeImage(base, counter, declared)
+                } else {
+                    decodeStream(base, counter)
                 }
-                countEntries(counter, base.keySet().size)
-                decodeStream(base, counter)
                 for (name in base.keySet()) {
                     walk(base.getDictionaryObject(name), depth + 1, seen, counter)
                 }
@@ -373,13 +392,13 @@ class DigitalPdfGate(val caps: DigitalPdfCaps = DigitalPdfCaps()) {
      * DCT/JPX/JBIG2 all carry /Width, /Height and /BitsPerComponent; a tiny compressed
      * file with a huge declaration is refused here.
      */
-    private fun checkImage(stream: COSStream) {
+    private fun checkImage(stream: COSStream): Long {
         val width = stream.getInt(COSName.WIDTH, -1)
         val height = stream.getInt(COSName.HEIGHT, -1)
         if (width <= 0 || height <= 0) {
             throw PdfEngineError.MalformedDocument("an image has no valid dimensions")
         }
-        if (width > caps.maxRenderSide || height > caps.maxRenderSide) {
+        if (width > caps.maxImageSide || height > caps.maxImageSide) {
             throw PdfEngineError.LimitExceeded("image side")
         }
         val pixels = width.toLong() * height.toLong()
@@ -392,9 +411,11 @@ class DigitalPdfGate(val caps: DigitalPdfCaps = DigitalPdfCaps()) {
         }
         val components = imageComponents(stream)
         val bytesPerPixel = ((bits + 7) / 8).toLong() * components.toLong()
-        if (pixels * bytesPerPixel > caps.maxBitmapBytes) {
+        val bytes = pixels * bytesPerPixel
+        if (bytes > caps.maxImageBitmapBytes) {
             throw PdfEngineError.LimitExceeded("image bitmap bytes")
         }
+        return bytes
     }
 
     private fun imageComponents(stream: COSStream): Int {
@@ -414,6 +435,35 @@ class DigitalPdfGate(val caps: DigitalPdfCaps = DigitalPdfCaps()) {
             }
         }
         return 3
+    }
+
+    /**
+     * An image is bounded by its declared pixels. Decoding is best-effort: a filter
+     * this build lacks (JPX/JBIG2) or a damaged payload is skipped, because the
+     * declaration already caps the bitmap. If a decoder does produce more bytes than
+     * the declaration, the counting read refuses it.
+     */
+    private fun decodeImage(stream: COSStream, counter: Counter, declaredBytes: Long) {
+        val allowed = min(caps.maxImageBitmapBytes, declaredBytes + DECODE_CHUNK)
+        var decoded = 0L
+        try {
+            stream.createInputStream().use { input ->
+                val buffer = ByteArray(DECODE_CHUNK)
+                while (true) {
+                    checkDeadline(counter.started)
+                    val read = input.read(buffer)
+                    if (read < 0) break
+                    decoded += read
+                    if (decoded > allowed) {
+                        throw PdfEngineError.LimitExceeded("decoded image bytes")
+                    }
+                }
+            }
+        } catch (e: PdfEngineError) {
+            throw e
+        } catch (e: IOException) {
+            // No decoder in this build or a damaged image: the declared size stands.
+        }
     }
 
     private fun decodeStream(stream: COSStream, counter: Counter) {
@@ -447,9 +497,9 @@ class DigitalPdfGate(val caps: DigitalPdfCaps = DigitalPdfCaps()) {
         } catch (e: PdfEngineError) {
             throw e
         } catch (e: IOException) {
-            // A filter this build cannot bound (for example JPX without its decoder) is
-            // refused instead of being allowed to allocate outside the budget.
-            throw PdfEngineError.UnsupportedFeature("a stream filter ScanWhirl cannot bound")
+            // A filter this build cannot decode (indirect arrays, JPX without a codec)
+            // produced no bytes; the stream cannot allocate outside the budget. The
+            // lexical pre-scan still bounds the Flate payloads it can read.
         }
     }
 
@@ -551,5 +601,6 @@ class DigitalPdfGate(val caps: DigitalPdfCaps = DigitalPdfCaps()) {
         const val PDF_HEADER = "%PDF-"
         const val HEADER_WINDOW = 1024
         const val DECODE_CHUNK = 64 * 1024
+        const val UNKNOWN_PDF_VERSION = "unknown"
     }
 }
