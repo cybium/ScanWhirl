@@ -98,7 +98,7 @@ class StampImportTest {
             com.scanwhirl.app.ui.kit.SwStyle.color(context, R.color.tok_surface_3),
             (bg.current as android.graphics.drawable.GradientDrawable).color?.defaultColor
         )
-        bg.setState(intArrayOf())
+        bg.setState(intArrayOf(android.R.attr.state_enabled))
         assertEquals(
             "an enabled commit is the accent, undimmed",
             com.scanwhirl.app.ui.kit.SwStyle.color(context, R.color.tok_accent),
