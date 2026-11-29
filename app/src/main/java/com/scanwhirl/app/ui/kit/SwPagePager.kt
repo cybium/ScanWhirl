@@ -87,7 +87,7 @@ class SwPagePager @JvmOverloads constructor(
         }
 
         singleRow = LinearLayout(context).apply {
-            orientation = HORIZONTAL
+            orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
             setPadding(padH, padV, padH, padV)
             addView(previousButton)
@@ -95,13 +95,13 @@ class SwPagePager @JvmOverloads constructor(
             addView(nextButton)
         }
         stackedArrows = LinearLayout(context).apply {
-            orientation = HORIZONTAL
+            orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
             addView(stackedPrevious)
             addView(stackedNext)
         }
         stacked = LinearLayout(context).apply {
-            orientation = VERTICAL
+            orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
             setPadding(padH, padV, padH, padV)
             addView(counterStacked)

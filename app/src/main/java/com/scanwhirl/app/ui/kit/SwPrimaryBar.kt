@@ -27,7 +27,7 @@ import com.scanwhirl.app.R
  * Not for navigation or tool cells: a tool row is [SwEditorToolRail], a destination list is
  * `ToolRow`, and the shell's own nav is not this bar.
  */
-class SwPrimaryBar @JvmOverloads constructor(
+open class SwPrimaryBar @JvmOverloads constructor(
     context: Context,
     attrs: AttributeSet? = null
 ) : LinearLayout(context, attrs) {
@@ -163,7 +163,9 @@ class SwPrimaryBar @JvmOverloads constructor(
     val isWorking: Boolean get() = working
 
     fun setOnActionClickListener(listener: (() -> Unit)?): SwPrimaryBar = apply {
-        primaryButton.setOnClickListener(listener)
+        primaryButton.setOnClickListener(
+            listener?.let { action -> View.OnClickListener { action() } }
+        )
     }
 
     fun setTopSeparatorVisible(visible: Boolean): SwPrimaryBar = apply {

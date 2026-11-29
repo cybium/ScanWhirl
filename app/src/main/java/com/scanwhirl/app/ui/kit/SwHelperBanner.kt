@@ -114,9 +114,9 @@ class SwHelperBanner @JvmOverloads constructor(
         }
         // A settled warning or error is announced once; a passive hint is not a live region.
         accessibilityLiveRegion = if (kind == Kind.NEUTRAL) {
-            AccessibilityNodeInfo.LIVE_REGION_NONE
+            View.ACCESSIBILITY_LIVE_REGION_NONE
         } else {
-            AccessibilityNodeInfo.LIVE_REGION_POLITE
+            View.ACCESSIBILITY_LIVE_REGION_POLITE
         }
         contentDescription = text
         visibility = if (text.isBlank()) GONE else VISIBLE

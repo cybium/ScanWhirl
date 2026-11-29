@@ -517,7 +517,7 @@ class KitComponentContractTest {
         assertFalse(banner.isClickable)
         assertFalse(banner.isFocusable)
         assertEquals(
-            android.view.accessibility.AccessibilityNodeInfo.LIVE_REGION_NONE,
+            View.ACCESSIBILITY_LIVE_REGION_NONE,
             banner.accessibilityLiveRegion
         )
         assertEquals(SwType.BODY_SP, banner.textView.textSize / activity.resources.displayMetrics.scaledDensity, 0.1f)
@@ -525,7 +525,7 @@ class KitComponentContractTest {
         banner.bind("Couldn't read text on these pages.", SwHelperBanner.Kind.ERROR)
         layout(banner, 320, 100)
         assertEquals(
-            android.view.accessibility.AccessibilityNodeInfo.LIVE_REGION_POLITE,
+            View.ACCESSIBILITY_LIVE_REGION_POLITE,
             banner.accessibilityLiveRegion
         )
         assertEquals(

@@ -177,7 +177,7 @@ class SwSheet private constructor(
             id = R.id.swSheetSecondary
             gravity = Gravity.CENTER
             setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, SwType.BODY_SP)
-            typeface = SwType.SEMIBOLD
+            typeface = SwType.of(context, SwType.SEMIBOLD)
             setTextColor(SwStyle.color(context, R.color.tok_text_2))
             minHeight = (48 * density).toInt()
             val padV = (8 * density).toInt()
