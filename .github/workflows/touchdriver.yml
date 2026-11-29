@@ -1,0 +1,60 @@
+# touchdriver: build the standalone multi-touch injection APK for the physical-device lab and publish
+# it with its sha256. It builds tools/touchdriver (its own settings.gradle.kts/build.gradle.kts), NOT
+# :app, and never touches gate.yml.
+name: touchdriver
+
+on:
+  push:
+    branches: ["ci/touchdriver*"]
+  workflow_dispatch:
+
+concurrency:
+  group: touchdriver-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: false
+
+      - name: Build the touchdriver APK (standalone build)
+        run: ./gradlew -p tools/touchdriver :assembleDebug --no-daemon
+
+      - name: Publish APK + sha256
+        run: |
+          set -euo pipefail
+          APK=$(ls tools/touchdriver/build/outputs/apk/debug/*.apk | head -n1)
+          echo "built $(basename "$APK") ($(stat -c %s "$APK") bytes)"
+          mkdir -p dist
+          cp "$APK" dist/touchdriver-debug.apk
+          ( cd dist && sha256sum touchdriver-debug.apk | tee ../touchdriver-apk.sha256 )
+          {
+            echo "### touchdriver APK"
+            echo '```'
+            cat touchdriver-apk.sha256
+            echo '```'
+            echo "Install with \`adb install -r touchdriver-debug.apk\`; usage in tools/touchdriver/README.md."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: touchdriver-apk
+          if-no-files-found: error
+          retention-days: 14
+          path: |
+            dist/touchdriver-debug.apk
+            touchdriver-apk.sha256
