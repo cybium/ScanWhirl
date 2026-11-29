@@ -22,11 +22,14 @@ internal class DigitalTransaction(private val repo: ScanRepository) {
      * the verifier runs on staged bytes, never a mutable provider URI.
      * No production import callers until W7b-3.
      */
+    fun publish(source: File, name: String, token: String, verify: (File) -> List<PageRef>): ScanDocument =
+        publish(source, name, token, { false }, verify)
+
     fun publish(
         source: File,
         name: String,
         token: String,
-        cancelled: () -> Boolean = { false },
+        cancelled: () -> Boolean,
         verify: (File) -> List<PageRef>
     ): ScanDocument {
         require(DigitalStorage.token(token))
