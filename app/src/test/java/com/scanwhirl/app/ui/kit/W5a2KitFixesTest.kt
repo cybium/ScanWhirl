@@ -116,6 +116,12 @@ class W5a2KitFixesTest {
     fun `theme palette dots sit inside the ring instead of outside it`() {
         val xml = source("res/drawable/ic_palette.xml")
         assertTrue("palette ring is one closed stroke", xml.contains("a8.6,8.6"))
+        // A ring plus three dots alone reads as a face at 24 dp (R3-5): the mark needs the
+        // palette's thumb hole and a scattered well layout to stay legible as a tool icon.
+        assertTrue(
+            "palette needs its thumb hole, or the ring + wells read as a face",
+            xml.contains("M8.4,14.8a1.9,1.9")
+        )
         val fill = xml.substringAfter("fillColor=\"#FFFFFFFF\"")
         val dots = Regex("M([0-9.]+),([0-9.]+)a").findAll(fill).map {
             it.groupValues[1].toDouble() to it.groupValues[2].toDouble()
