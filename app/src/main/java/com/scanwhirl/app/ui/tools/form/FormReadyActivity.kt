@@ -938,7 +938,16 @@ class FormReadyActivity : BaseActivity() {
             val dh = src.height() * scale
             val dx = left + (fw - dw) / 2f
             val dy = top + (fh - dh) / 2f
-            canvas.drawBitmap(source, src, RectF(dx, dy, dx + dw, dy + dh), paint)
+            val srcI = android.graphics.Rect(
+                src.left.toInt().coerceIn(0, source.width - 1),
+                src.top.toInt().coerceIn(0, source.height - 1),
+                src.right.toInt().coerceIn(1, source.width),
+                src.bottom.toInt().coerceIn(1, source.height)
+            )
+            val dstI = android.graphics.Rect(
+                dx.toInt(), dy.toInt(), (dx + dw).toInt(), (dy + dh).toInt()
+            )
+            canvas.drawBitmap(source, srcI, dstI, paint)
         }
     }
 
