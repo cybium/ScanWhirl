@@ -16,12 +16,7 @@ import org.apache.pdfbox.cos.COSNumber
 import org.apache.pdfbox.cos.COSStream
 import org.apache.pdfbox.cos.COSString
 import org.apache.pdfbox.pdfparser.PDFStreamParser
-import org.apache.pdfbox.pdmodel.PDDocument
-import org.apache.pdfbox.pdmodel.PDPage
-import org.apache.pdfbox.rendering.ImageType
-import org.apache.pdfbox.rendering.PDFRenderer
 import org.apache.pdfbox.text.PDFTextStripper
-import org.apache.pdfbox.text.TextPosition
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -335,22 +330,32 @@ class DigitalStampTest {
         val stamp = newStamp()
         try {
             stamp.redact(source, mapOf(0 to listOf(PdfStampFixtures.topBox)), out)
-            Loader.loadPDF(out).use { doc ->
-                val image = PDFRenderer(doc).renderImageWithDPI(0, 144f, ImageType.RGB)
-                val box = PdfStampFixtures.topBox
-                for (fx in listOf(0.05f, 0.5f, 0.95f)) for (fy in listOf(0.05f, 0.5f, 0.95f)) {
-                    val x = ((box.left + box.width * fx) * image.width).toInt()
-                    val y = ((box.top + box.height * fy) * image.height).toInt()
-                    val rgb = image.getRGB(x, y)
-                    assertTrue(
-                        "box pixel ($x,$y) is not black",
-                        Color.red(rgb) < 24 && Color.green(rgb) < 24 && Color.blue(rgb) < 24
-                    )
+            val handle = engine.open(out)
+            try {
+                val info = engine.inspectPages(handle)[0]
+                val width = kotlin.math.ceil(info.widthPoints * 2.0).toInt()
+                val height = kotlin.math.ceil(info.heightPoints * 2.0).toInt()
+                val image = engine.renderPage(handle, 0, width, height)
+                try {
+                    val box = PdfStampFixtures.topBox
+                    for (fx in listOf(0.05f, 0.5f, 0.95f)) for (fy in listOf(0.05f, 0.5f, 0.95f)) {
+                        val x = ((box.left + box.width * fx) * image.width).toInt()
+                        val y = ((box.top + box.height * fy) * image.height).toInt()
+                        val rgb = image.getPixel(x, y)
+                        assertTrue(
+                            "box pixel ($x,$y) is not black",
+                            Color.red(rgb) < 24 && Color.green(rgb) < 24 && Color.blue(rgb) < 24
+                        )
+                    }
+                    // Outside the box the public page background is still white; an all-black
+                    // page would falsely pass every box check.
+                    val outside = image.getPixel(image.width / 2, image.height - 8)
+                    assertTrue("the whole page was painted black", Color.red(outside) > 200)
+                } finally {
+                    image.recycle()
                 }
-                // Outside the box the public page background is still white; an all-black
-                // page would falsely pass every box check.
-                val outside = image.getRGB(image.width / 2, image.height - 8)
-                assertTrue("the whole page was painted black", Color.red(outside) > 200)
+            } finally {
+                handle.close()
             }
         } finally {
             stamp.close()
