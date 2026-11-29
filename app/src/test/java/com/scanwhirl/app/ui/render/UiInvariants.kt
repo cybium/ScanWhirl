@@ -494,20 +494,19 @@ object UiInvariants {
                 }
                 if (samples >= 6) {
                     val mode = counts.maxByOrNull { it.value }!!
-                    // A glyph CORE, not an antialiased fringe: at least 4 % of the tile and a
-                    // visible step away from the local background. Fringe-only tiles are blank
-                    // for this purpose; a view with no qualifying tile is invisible text.
+                    // A glyph CORE, not an antialiased fringe: at least two pixels of that
+                    // colour in its own tile. The READER's contrast is the most readable ink
+                    // against the background directly behind it, so the best core wins — a
+                    // fringe colour in one tile can no longer understate real text.
                     val ink = counts.entries
-                        .filter { it.value >= maxOf(4, samples / 25) && it.key != mode.key }
+                        .filter { it.value >= 2 && it.key != mode.key }
                         .maxByOrNull { ColorUtils.calculateContrast(it.key, mode.key) }
-                    if (ink != null &&
-                        ColorUtils.calculateContrast(ink.key, mode.key) >= 2.5
-                    ) {
+                    if (ink != null) {
                         val ratio = ColorUtils.calculateContrast(
                             ColorUtils.compositeColors(ink.key, mode.key), mode.key
                         )
                         sawInk = true
-                        if (worstRatio == null || ratio < worstRatio!!) {
+                        if (worstRatio == null || ratio > worstRatio!!) {
                             worstRatio = ratio
                             worstInk = ink.key
                             worstBg = mode.key

@@ -831,9 +831,16 @@ class ToolResultActivity : BaseActivity() {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
             ).apply { topMargin = SwStyle.dp(this@ToolResultActivity, 8f) })
         }
-        column.addView(more, LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-        ).apply { topMargin = SwStyle.dp(this@ToolResultActivity, 8f) })
+        if (stacksActionsAtLargeFont()) {
+            // At 200 % the disclosure is part of the dock: never a sliver at the scroll fold.
+            bottomBar.addView(more, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ))
+        } else {
+            column.addView(more, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = SwStyle.dp(this@ToolResultActivity, 8f) })
+        }
         // The panel is the disclosed group the older tests look for by tag.
         morePanel.tag = "result-secondary"
         column.addView(morePanel, LinearLayout.LayoutParams(

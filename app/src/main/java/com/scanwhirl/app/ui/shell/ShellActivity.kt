@@ -570,7 +570,7 @@ class ShellActivity : com.scanwhirl.app.ui.BaseActivity(), ToolHost, HomeHost {
                 LinearLayout.LayoutParams(SwStyle.dp(this@ShellActivity, 24f), SwStyle.dp(this@ShellActivity, 24f))
             )
             cell.addView(
-                SwStyle.text(this@ShellActivity, 11f, SwStyle.color(this@ShellActivity, R.color.text_hologram_dim), bold = true).apply {
+                SwStyle.text(this@ShellActivity, 11f, SwStyle.color(this@ShellActivity, R.color.text_hologram_mid), bold = true).apply {
                     text = getString(label)
                     gravity = Gravity.CENTER
                     tag = "label"

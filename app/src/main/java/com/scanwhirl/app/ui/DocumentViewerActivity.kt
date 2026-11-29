@@ -442,7 +442,11 @@ class DocumentViewerActivity : BaseActivity(), HomeHost {
         // category picker (the old "Categorize" list dialog is gone).
         // v2 UI: 07_reader_dock — the 48 dp container is the tap target; the pill itself is
         // only 32 dp tall, so the visible chip can stay small and calm.
-        binding.docCategoryTouch.setOnClickListener { promptCategorize() }
+        // V111 (lead decision): categories are read-only app-wide. A legacy value is still
+        // shown, but the chip is not a control: no picker, no write, no dead tap target.
+        binding.docCategoryTouch.isClickable = false
+        binding.docCategoryTouch.isFocusable = false
+        binding.docCategoryTouch.setOnClickListener(null)
         // Selection mode (owner revision): long-press enters it; the top bar counts,
         // closes and selects all; the bottom bar acts on the ticked pages.
         binding.btnSelClose.setOnClickListener { exitSelectMode() }
@@ -582,8 +586,7 @@ class DocumentViewerActivity : BaseActivity(), HomeHost {
         // carries the spoken label, so the pill never has to be a 48 dp box.
         val categoryLabel = com.scanwhirl.app.util.CategoryLabels.display(this, doc.category)
         binding.docCategoryLabel.text = categoryLabel
-        binding.docCategoryTouch.contentDescription =
-            getString(R.string.doc_category_action, categoryLabel)
+        binding.docCategoryTouch.contentDescription = categoryLabel
         binding.docCategoryDot.backgroundTintList = android.content.res.ColorStateList.valueOf(
             com.scanwhirl.app.util.CategoryStyle.color(doc.category, this)
         )
