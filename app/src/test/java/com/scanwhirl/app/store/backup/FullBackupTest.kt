@@ -636,11 +636,11 @@ class FullBackupTest {
             }
             assertTrue(
                 "a kill at $step leaves either nothing or only a complete document",
-                !File(docsDir, id).exists() || File(docsDir, id, "scan.pdf").isFile
+                !File(docsDir, id).exists() || File(File(docsDir, id), "scan.pdf").isFile
             )
 
             val report = backup.restore(out, password)
-            assertTrue("the retry has the complete document at $step", File(docsDir, id, "scan.pdf").isFile)
+            assertTrue("the retry has the complete document at $step", File(File(docsDir, id), "scan.pdf").isFile)
             assertTrue("the retry reports success or already-here at $step", report.documents + report.docsAlreadyHere >= 1)
             assertEquals(
                 "no duplicate document at $step",
