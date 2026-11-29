@@ -97,8 +97,8 @@ class V2ReceiptAndSignatureTest {
                 .first { it.text.toString() == app.getString(R.string.v2v_move_original_to_trash) }
                 .performClick()
             var confirm: android.app.Dialog? = null
-            val deadline = System.currentTimeMillis() + 4000L
-            while (System.currentTimeMillis() < deadline) {
+            val confirmDeadline = System.currentTimeMillis() + 4000L
+            while (System.currentTimeMillis() < confirmDeadline) {
                 shadowOf(android.os.Looper.getMainLooper()).idle()
                 val candidate = ShadowDialog.getLatestDialog()
                 val title = candidate?.findViewById<TextView>(R.id.swSheetTitle)?.text?.toString()
@@ -109,11 +109,12 @@ class V2ReceiptAndSignatureTest {
                 Thread.sleep(20)
             }
             assertNotNull("a confirm sheet must appear before any deletion", confirm)
+            val confirmed = requireNotNull(confirm)
             assertTrue("original still exists before confirmation", repo.getDocument(id) != null)
             assertEquals("confirm also keeps Keep primary", app.getString(R.string.v2v_keep_original),
-                confirm.findViewById<TextView>(R.id.swSheetPrimary).text.toString())
+                confirmed.findViewById<TextView>(R.id.swSheetPrimary).text.toString())
 
-            confirm.findViewById<View>(R.id.swSheetSecondary).performClick()
+            confirmed.findViewById<View>(R.id.swSheetSecondary).performClick()
             val deadline = System.currentTimeMillis() + 8000L
             while (repo.getDocument(id) != null && System.currentTimeMillis() < deadline) {
                 shadowOf(android.os.Looper.getMainLooper()).idle()
