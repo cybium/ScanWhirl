@@ -117,6 +117,7 @@
     <string name="vault_remove">तिजोरी की प्रति मिटाएँ</string>
     <string name="vault_remove_note">तिजोरी की यह कूटबद्ध प्रति हमेशा के लिए मिटेगी। कागज़ात वाली प्रति पहले ही हटाई जा चुकी है।</string>
     <string name="vault_removed">तिजोरी से हटा दिया</string>
+    <string name="vault_remove_failed">यह आइटम पूरी तरह नहीं हटाया जा सका। फिर से कोशिश करें।</string>
     <string name="vault_open_failed">यह दस्तावेज़ नहीं खुल सका: %1$s</string>
 
     <string name="vault_backup_name">ScanWhirl-vault-%1$s.swvault</string>

@@ -1653,6 +1653,49 @@ class ScanRepository(private val context: Context) {
             }
         }
 
+    /**
+     * A1: move a raster original into the private purge area only when it still holds exactly
+     * the files the Vault entry was built from. The check runs under the same PDF/OCR/Trash
+     * locks as the move, so a concurrent save cannot slip a newer revision past it.
+     */
+    fun moveRasterOriginalToVaultPendingPurge(
+        id: String,
+        expected: Map<String, Pair<Long, String>>
+    ): Boolean = synchronized(PDF_LOCK) {
+        OcrStore.locked {
+            synchronized(TRASH_LOCK) {
+                val src = File(docsDir, id)
+                if (!src.isDirectory) {
+                    false
+                } else if (!rasterMatches(src, expected)) {
+                    false
+                } else {
+                    val dest = File(vaultPendingPurgeDir, id)
+                    if (dest.exists()) {
+                        false
+                    } else if (!vaultPendingMove(src, dest)) {
+                        false
+                    } else {
+                        Durable.syncDir(docsDir)
+                        dest.parentFile?.let { Durable.syncDir(it) }
+                        true
+                    }
+                }
+            }
+        }
+    }
+
+    private fun rasterMatches(dir: File, expected: Map<String, Pair<Long, String>>): Boolean {
+        if (expected.isEmpty()) return false
+        val files = dir.walkTopDown().filter { it.isFile }.toList()
+        if (files.size != expected.size) return false
+        return files.all { file ->
+            val rel = file.relativeTo(dir).invariantSeparatorsPath
+            val record = expected[rel] ?: return@all false
+            file.length() == record.first && Sha256.of(file) == record.second
+        }
+    }
+
     /** True while a plaintext original is still waiting to be purged for [id]. */
     fun vaultPendingPurgeExists(id: String): Boolean = File(vaultPendingPurgeDir, id).exists()
 

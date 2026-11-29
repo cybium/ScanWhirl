@@ -12,6 +12,7 @@ import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
 import java.io.IOException
+import java.util.UUID
 
 /**
  * The `.swvault` backup container: the Vault key wrapped by the recovery code plus every
@@ -55,11 +56,15 @@ object VaultBackup {
         dest: File,
         recoveryBlob: ByteArray,
         entryDirs: List<File>,
-        extraFiles: List<File> = emptyList()
+        extraFiles: List<File> = emptyList(),
+        /** Authenticates each extracted entry with the live key before the archive is published. */
+        verifyEntry: ((File) -> Unit)? = null
     ) {
         if (recoveryBlob.isEmpty() || recoveryBlob.size > MAX_RECOVERY_BLOB) {
             throw IOException("The Vault key file is not usable for a backup")
         }
+        // A3: never replace or truncate a file that already has content.
+        if (dest.exists() && dest.length() > 0) throw IOException("The backup file already exists")
         val part = File(dest.parentFile, "${dest.name}.part")
         try {
             dest.parentFile?.mkdirs()
@@ -94,6 +99,19 @@ object VaultBackup {
                 out.flush()
                 Durable.syncStream(fos, part)
             }
+            // A3: read the staged archive back before it gets the final name. Framing and every
+            // declared member must parse, and the caller authenticates each entry with the key.
+            val check = File(dest.parentFile, "${dest.name}.check-${UUID.randomUUID().toString().take(8)}")
+            try {
+                val contents = extract(part, check)
+                if (contents.entryIds.size != entryDirs.count { it.isDirectory }) {
+                    throw IOException("The backup could not be verified")
+                }
+                if (verifyEntry != null) contents.entryIds.forEach { id -> verifyEntry(File(check, id)) }
+            } finally {
+                check.deleteRecursively()
+            }
+            if (dest.exists() && dest.length() > 0) throw IOException("The backup file already exists")
             if (!part.renameTo(dest)) throw IOException("Could not write the backup file")
         } catch (e: Exception) {
             part.delete()

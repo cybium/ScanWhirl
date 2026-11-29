@@ -20,6 +20,7 @@ import com.scanwhirl.app.ui.vault.VaultActivity
 import com.scanwhirl.app.util.WorkIdle
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -154,8 +155,11 @@ class VaultPickerStaleResultTest {
         shadowOf(app.contentResolver).registerOutputStream(uri, written)
         shadowOf(activity).callOnActivityResult(request.first, Activity.RESULT_OK, Intent().setData(uri))
 
-        val cleaned = await { documents.calls.any { it.first == "android:deleteDocument" } }
-        assertTrue("the empty document the picker created is removed: ${documents.calls}", cleaned)
+        idle()
+        assertFalse(
+            "a stale picker result must never delete a URI it cannot prove it created: ${documents.calls}",
+            documents.calls.any { it.first == "android:deleteDocument" }
+        )
         assertEquals("no recovery code is written after a relock", 0, written.size())
         assertTrue(
             "no sheet is left on the locked screen: ${latestDialog()?.isShowing}",
@@ -184,9 +188,10 @@ class VaultPickerStaleResultTest {
         shadowOf(app.contentResolver).registerOutputStream(uri, written)
         shadowOf(activity).callOnActivityResult(request.first, Activity.RESULT_OK, Intent().setData(uri))
 
-        assertTrue(
-            "the stale document is removed: ${documents.calls}",
-            await { documents.calls.any { it.first == "android:deleteDocument" } }
+        idle()
+        assertFalse(
+            "a stale picker result must never delete a URI it cannot prove it created: ${documents.calls}",
+            documents.calls.any { it.first == "android:deleteDocument" }
         )
         assertEquals(
             "a code that belongs to the Vault this phone no longer has is never written",

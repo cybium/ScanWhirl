@@ -587,6 +587,15 @@ class BackupActivity : BaseActivity() {
             .setInput(hint = getString(R.string.backup_code_hint))
             .build()
         val input = checkNotNull(sheet.inputView)
+        // This field carries the Vault recovery key: mask it and secure its own window before
+        // it is ever shown (audit #13). API 26+ guard for minSdk 24.
+        input.inputType = android.text.InputType.TYPE_CLASS_TEXT or
+            android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
+        input.isSaveEnabled = false
+        if (android.os.Build.VERSION.SDK_INT >= 26) {
+            input.importantForAutofill = android.view.View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS
+        }
+        sheet.secure()
         sheet.bindCredentialSubmit(
             this, input, R.string.backup_continue, dispatcher = ioWork,
             read = {
@@ -612,7 +621,7 @@ class BackupActivity : BaseActivity() {
             create(code, FullBackup.Wrap.RECOVERY_CODE)
         }
         sheet.setSecondary(R.string.backup_cancel) { }
-        sheet.show()
+        sheet.secure().show()
     }
 
     private fun askPassword() {
@@ -757,32 +766,15 @@ class BackupActivity : BaseActivity() {
      * cannot be opened makes this false, so the screen says the backup could not be written
      * instead of "Saved to ...".
      */
-    private fun destinationIsEmpty(uri: Uri): Boolean = runCatching {
-        contentResolver.openInputStream(uri)?.use { it.read() == -1 } ?: false
-    }.getOrDefault(false)
+    private fun destinationIsEmpty(uri: Uri): Boolean =
+        com.scanwhirl.app.util.SafeDestination.isProvablyEmpty(contentResolver, uri)
 
-    private fun writeDurably(file: File, uri: Uri): Boolean {
-        // Provider name/metadata is not proof of an empty file. Recheck before opening.
-        if (!destinationIsEmpty(uri)) return false
-        val expected = file.length()
-        if (expected <= 0L) return false
-        val stream = contentResolver.openOutputStream(uri, "w") ?: return false
-        var copied = 0L
-        stream.use { out ->
-            file.inputStream().use { input ->
-                val buffer = ByteArray(64 * 1024)
-                while (true) {
-                    val read = input.read(buffer)
-                    if (read < 0) break
-                    out.write(buffer, 0, read)
-                    copied += read
-                }
-            }
-            out.flush()
-            (out as? java.io.FileOutputStream)?.fd?.sync()
-        }
-        return copied == expected
-    }
+    private fun writeDurably(file: File, uri: Uri): Boolean = runCatching {
+        // A3: append to a provably empty destination, never truncate `w`; then require the
+        // provider to serve back the exact archive hash.
+        com.scanwhirl.app.util.SafeDestination.publish(contentResolver, uri, file)
+        true
+    }.getOrDefault(false)
 
     /** The destination's own display name (allowed to be unknown): shown, never proof. */
     private fun displayName(uri: Uri): String? = runCatching {

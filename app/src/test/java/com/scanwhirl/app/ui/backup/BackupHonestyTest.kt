@@ -168,7 +168,15 @@ class BackupHonestyTest {
         val ready = createBackup()
         val uri = Uri.parse("content://scanwhirl-test/chosen-backup.swbackup")
         val sink = java.io.ByteArrayOutputStream()
-        shadowOf(app.contentResolver).registerInputStream(uri, java.io.ByteArrayInputStream(byteArrayOf()))
+        // The destination starts empty; after the write the same provider serves the stored
+        // bytes back for SafeDestination's hash check.
+        shadowOf(app.contentResolver).registerInputStream(uri, object : java.io.InputStream() {
+            private var index = 0
+            override fun read(): Int {
+                val bytes = sink.toByteArray()
+                return if (index < bytes.size) bytes[index++].toInt() and 0xFF else -1
+            }
+        })
         shadowOf(app.contentResolver).registerOutputStream(uri, sink)
         assertEquals("nothing is recorded before the save", 0L, lastBackupPref())
 

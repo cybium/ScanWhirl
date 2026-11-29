@@ -4,6 +4,7 @@ import org.junit.Rule
 
 import android.app.Application
 import android.app.Dialog
+import android.net.Uri
 import android.os.Looper
 import android.view.View
 import android.widget.TextView
@@ -18,7 +19,9 @@ import com.scanwhirl.app.store.vault.VaultSession
 import com.scanwhirl.app.store.vault.VaultStore
 import com.scanwhirl.app.ui.backup.BackupActivity
 import com.scanwhirl.app.ui.vault.VaultActivity
+import kotlinx.coroutines.runBlocking
 import org.junit.After
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
@@ -224,6 +227,67 @@ class V2RMoveBackSafetyTest {
         assertFalse(
             "a cancelled unlock prompt must not leave a fake interruption marker",
             prefs.contains("ux_v2r_interrupted_operation")
+        )
+    }
+
+    @Test
+    fun `A2 raster move-back refuses a PDF with its own password`() {
+        val repo = ScanWhirlApp.from(app).repository
+        val lockedName = "Fictional independently locked PDF"
+        val id = DocFixtures.saved(repo, app, pages = 1, name = lockedName)
+        File(repo.docsDir, id, "scan.pdf").writeText(
+            "%PDF-1.4\n1 0 obj<<>>endobj\ntrailer\n" +
+                "<< /Size 2 /Root 1 0 R /Encrypt 2 0 R >>\n%%EOF\n"
+        )
+        store.addDocument(id)
+        assertTrue("the fixture is a locked PDF", store.hasEntry(id))
+
+        launch()
+        val entry = store.listEntries().first { it.name == lockedName }
+        val method = VaultActivity::class.java.getDeclaredMethod(
+            "moveBackToLibrary", VaultStore.Entry::class.java
+        ).apply { isAccessible = true }
+        method.invoke(controller!!.get(), entry)
+
+        val body = receiptBody()
+        assertTrue(
+            "the refusal names the password: $body",
+            body.contains(app.getString(R.string.locked_source_refused, lockedName))
+        )
+        assertTrue("the Vault entry survives", store.hasEntry(id))
+        assertFalse("no plain PDF is published", repo.listDocuments().any { it.name == lockedName })
+    }
+
+    @Test
+    fun `A5 a raster move-back receipt finishes removal without a duplicate`() {
+        val repo = ScanWhirlApp.from(app).repository
+        val entry = store.listEntries().first { it.name == name }
+        val opened = store.openDocument(entry.id)
+        val reviewDir = store.rasterMoveReviewDir(entry.id).apply { mkdirs() }
+        val created = runBlocking {
+            repo.saveScan(
+                opened.pageFiles.map { Uri.fromFile(it) },
+                null,
+                suggestedName = entry.name,
+                reviewDir = reviewDir
+            )
+        }
+        store.recordRasterMove(entry.id, created.id, opened.pageFiles.size)
+        opened.dir.deleteRecursively()
+
+        // This is the state a kill after the verified publish leaves behind.
+        store.recover()
+
+        assertFalse("the encrypted source is removed", store.hasEntry(entry.id))
+        assertNotNull("the verified Library copy is kept", repo.getDocument(created.id))
+        assertEquals(
+            "no second Library copy is created",
+            1,
+            repo.listDocuments().count { it.name == name }
+        )
+        assertFalse(
+            "the receipt is finished",
+            File(app.filesDir, "vault2/.moving-raster-${entry.id}").exists()
         )
     }
 
