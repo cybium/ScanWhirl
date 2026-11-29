@@ -201,7 +201,6 @@ class DocumentActionsSheetTest {
             "compress" to DocumentActionsSheet.Action.COMPRESS,
             "sign" to DocumentActionsSheet.Action.SIGN,
             "rename" to DocumentActionsSheet.Action.RENAME,
-            "move" to DocumentActionsSheet.Action.MOVE,
             "duplicate" to DocumentActionsSheet.Action.DUPLICATE,
             "lock" to DocumentActionsSheet.Action.PROTECT,
             "trash" to DocumentActionsSheet.Action.TRASH

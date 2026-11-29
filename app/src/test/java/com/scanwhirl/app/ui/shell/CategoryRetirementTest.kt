@@ -87,8 +87,9 @@ class CategoryRetirementTest {
 
     @Test(timeout = 60_000)
     fun `a user with legacy categories keeps read-only filter chips`() {
-        seed("Lecture notes", CategoryRules.STUDY)
-        seed("Electricity bill", CategoryRules.RECEIPTS)
+        // An explicit choice that differs from the automatic name guess is real user data.
+        seed("Electricity bill", CategoryRules.STUDY)
+        seed("Lecture notes", CategoryRules.RECEIPTS)
 
         ActivityScenario.launch(ShellActivity::class.java).use { scenario ->
             scenario.onActivity { activity ->
@@ -125,8 +126,9 @@ class CategoryRetirementTest {
 
     @Test(timeout = 60_000)
     fun `a new user sees folders only`() {
-        seed("Lecture notes", null)
-        seed("Electricity bill", null)
+        // Neutral names: the automatic guess stays "Unsorted", so nothing is category data.
+        seed("Scan 1", null)
+        seed("Scan 2", null)
 
         ActivityScenario.launch(ShellActivity::class.java).use { scenario ->
             scenario.onActivity { activity ->

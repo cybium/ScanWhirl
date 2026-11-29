@@ -2366,8 +2366,14 @@ class LibraryScreen(
         if (!::categoryRow.isInitialized) return
         categoryRow.removeAllViews()
         val counts = docs.groupingBy { it.category }.eachCount()
-        val legacy = CategoryRules.ALL.filter { (counts[it] ?: 0) > 0 }
-        // V111: a new user sees folders only. The legacy chips are read-only filters.
+        // V111: only an EXPLICIT choice counts as legacy category data. Every new scan gets an
+        // automatic guess from its name (CategoryRules.classify); a document whose stored
+        // category equals that guess carries no user choice, so a new user sees folders only.
+        val explicit = docs.filter {
+            val stored = it.category ?: return@filter false
+            stored != CategoryRules.classify(it.name)
+        }
+        val legacy = CategoryRules.ALL.filter { cat -> explicit.any { it.category == cat } }
         categoryHeading?.isVisible = legacy.isNotEmpty()
         if (legacy.isEmpty()) return
         categoryRow.addView(
@@ -2379,7 +2385,7 @@ class LibraryScreen(
             }
         )
         for (cat in legacy) {
-            val count = counts[cat] ?: 0
+            val count = explicit.count { it.category == cat }
             val label = context.getString(
                 R.string.home_chip_category, CategoryLabels.display(context, cat), count
             )
