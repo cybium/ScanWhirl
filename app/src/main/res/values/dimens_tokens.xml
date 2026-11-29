@@ -1,19 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Kit (C1-C8) type, shape and geometry tokens. The Kotlin accessors are SwStyle / SwType;
-     XML text styles in styles_fonts.xml resolve the same values. Sizes are sp at font 1.0 and
-     scale with the platform font setting: no autosizing and no fixed-px text. -->
+<!-- W5a: the Kotlin-facing type / space / shape / touch scale from core/tokens.css.
+     SwType and SwStyle are the only Kotlin accessors; these are their resource source. -->
 <resources>
-    <!-- Font size roles (sp). -->
-    <dimen name="sw_text_result">24sp</dimen>
-    <dimen name="sw_text_title">22sp</dimen>
-    <dimen name="sw_text_heading">18sp</dimen>
-    <dimen name="sw_text_body">16sp</dimen>
-    <dimen name="sw_text_label">14sp</dimen>
-    <!-- Legacy aliases: SMALL was 13sp; the spec floor for a role label is 14sp. -->
-    <dimen name="sw_text_small">14sp</dimen>
+    <!-- Font size tokens (sp), read through SwType constants. -->
+    <dimen name="sw_text_title">20sp</dimen>
+    <dimen name="sw_text_heading">17sp</dimen>
+    <dimen name="sw_text_body">15sp</dimen>
+    <dimen name="sw_text_small">13sp</dimen>
     <dimen name="sw_text_caption">12sp</dimen>
-    <!-- The only sub-14sp role: nonessential Latin metadata. values-hi raises it to 14sp. -->
-    <dimen name="sw_text_meta">12sp</dimen>
 
     <!-- Shape tokens (dp). -->
     <dimen name="sw_radius_card">16dp</dimen>
@@ -22,39 +16,4 @@
 
     <!-- The one accessibility touch floor for kit controls (dp). -->
     <dimen name="sw_touch_min">48dp</dimen>
-
-    <!-- C1: bottom primary bar. -->
-    <dimen name="sw_primary_height">56dp</dimen>
-    <dimen name="sw_primary_radius">16dp</dimen>
-    <dimen name="sw_primary_pad_h">16dp</dimen>
-    <dimen name="sw_primary_pad_v">12dp</dimen>
-    <dimen name="sw_dock_pad_h">16dp</dimen>
-    <dimen name="sw_dock_pad_v">8dp</dimen>
-
-    <!-- C2: editor/viewer tool rail. -->
-    <dimen name="sw_rail_cell_min_w">56dp</dimen>
-    <dimen name="sw_rail_cell_min_h">64dp</dimen>
-    <dimen name="sw_rail_gap">8dp</dimen>
-    <dimen name="sw_rail_pad">8dp</dimen>
-    <dimen name="sw_rail_glyph">24dp</dimen>
-
-    <!-- C3: page pager. -->
-    <dimen name="sw_pager_min_w">160dp</dimen>
-    <dimen name="sw_pager_max_w">244dp</dimen>
-    <dimen name="sw_pager_arrow">48dp</dimen>
-    <dimen name="sw_pager_glyph">20dp</dimen>
-    <dimen name="sw_pager_pad_h">8dp</dimen>
-    <dimen name="sw_pager_pad_v">4dp</dimen>
-
-    <!-- C4/C7: list and sheet rows. -->
-    <dimen name="sw_row_min_h">56dp</dimen>
-    <dimen name="sw_row_min_h_two">64dp</dimen>
-    <dimen name="sw_row_pad_h">16dp</dimen>
-    <dimen name="sw_row_pad_v">8dp</dimen>
-    <dimen name="sw_row_gap_icon">12dp</dimen>
-
-    <!-- C6: result blocks. -->
-    <dimen name="sw_preview_single_h">160dp</dimen>
-    <dimen name="sw_preview_pair_h">120dp</dimen>
-    <dimen name="sw_receipt_pad">12dp</dimen>
 </resources>

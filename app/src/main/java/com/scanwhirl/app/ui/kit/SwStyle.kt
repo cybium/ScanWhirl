@@ -18,12 +18,11 @@ import com.scanwhirl.app.R
 import com.scanwhirl.app.util.AppLanguage
 
 /**
- * The shared paint for the kit. Colours, radii and roles come from the semantic tokens in
- * `colors_tokens.xml` / `values-night/colors_tokens.xml` and `dimens_tokens.xml`; screens never
- * invent a hex value or a size.
+ * v2 UI: 01_home_A — shared paint for the kit. Colours and radii come from
+ * `res/values/colors.xml` and `dimens_v2.xml`, mirroring `sw.css`.
  *
- * Manrope is the design's typeface and is bundled (`res/font/manrope_*.ttf`); [SwType] loads it
- * by weight, with the platform Devanagari fallback for Hindi.
+ * Manrope is the design's typeface; this tree has no TTF assets (offline), so
+ * kit text uses the platform sans family at the same sizes and weights.
  */
 object SwStyle {
 
@@ -103,8 +102,8 @@ object SwStyle {
 
     /**
      * Shared text factory. [metadata] is additive: callers that do not pass it keep the exact
-     * old size. Hindi always keeps font padding (matras need their ascent/descent room) and
-     * zero tracking; Latin metadata keeps `includeFontPadding = false` at 12sp.
+     * old size and `includeFontPadding = false`. Touched metadata callers get a 12sp floor
+     * (14sp for Hindi, where matras need their padding back).
      */
     fun text(
         context: Context,
@@ -120,9 +119,7 @@ object SwStyle {
         typeface = SwType.of(context, if (bold) SwType.BOLD else SwType.REGULAR)
         // Latin tracking pulls Devanagari matras off their base letters. Hindi keeps 0.
         this.letterSpacing = tracking(context, letterSpacing)
-        // Hindi keeps font padding on every role (matras need the ascent/descent room);
-        // English keeps the shipped tight metrics, which existing tile/dock geometry pins.
-        includeFontPadding = AppLanguage.showingHindi(context)
+        includeFontPadding = metadata && AppLanguage.showingHindi(context)
     }
 
     /** L5 role token: 12sp metadata floor, 14sp where Devanagari is on screen. */
@@ -227,106 +224,6 @@ object SwStyle {
         }
         setBackgroundColor(color(context, R.color.tok_hairline_functional))
     }
-
-    /**
-     * The v2 comment above is obsolete: the bundled Manrope faces DO exist
-     * (`res/font/manrope_*.ttf`) and SwType loads them; Hindi resolves through the tested
-     * platform Devanagari fallback. Screens ask for a role; they never name a family.
-     */
-
-    /** Rounded surface with only the top corners (the sheet's 24dp top, square bottom). */
-    fun roundedTop(context: Context, fill: Int, radiusDp: Float): GradientDrawable =
-        GradientDrawable().apply {
-            shape = GradientDrawable.RECTANGLE
-            setColor(fill)
-            val r = dp(context, radiusDp).toFloat()
-            cornerRadii = floatArrayOf(r, r, r, r, 0f, 0f, 0f, 0f)
-        }
-
-    /** C7: one group card for settings/command lists. 16dp radius, 1dp decorative line. */
-    fun groupCard(context: Context): GradientDrawable = rounded(
-        context,
-        color(context, R.color.tok_surface),
-        RADIUS_CARD_DP,
-        stroke = color(context, R.color.tok_line)
-    )
-
-    /**
-     * A quiet press layer for a 12dp-radius row or cell. [selected] paints the persistent ON
-     * surface (accent soft); the ripple is the bounded press, never a second colour system.
-     */
-    fun selectableRow(
-        context: Context,
-        selected: Boolean = false,
-        radiusDp: Float = RADIUS_CONTROL_DP
-    ): android.graphics.drawable.RippleDrawable {
-        val fill = if (selected) color(context, R.color.tok_accent_soft) else Color.TRANSPARENT
-        val press = android.content.res.ColorStateList.valueOf(
-            androidx.core.graphics.ColorUtils.setAlphaComponent(
-                color(context, R.color.tok_on_accent), 30
-            )
-        )
-        return android.graphics.drawable.RippleDrawable(
-            press,
-            rounded(context, fill, radiusDp),
-            rounded(context, Color.WHITE, radiusDp)
-        )
-    }
-
-    /** The 2dp keyboard focus outline used by kit cells (selection keeps its own marker). */
-    fun focusOutline(context: Context, radiusDp: Float = RADIUS_CONTROL_DP): GradientDrawable =
-        rounded(
-            context,
-            Color.TRANSPARENT,
-            radiusDp,
-            stroke = color(context, R.color.tok_boundary),
-            strokeDp = 2f
-        )
-
-    /** C1: centred action text that speaks as a Button. */
-    fun actionLabel(context: Context, sizeSp: Float): TextView =
-        object : androidx.appcompat.widget.AppCompatTextView(context) {
-            override fun getAccessibilityClassName(): CharSequence =
-                android.widget.Button::class.java.name
-        }.apply {
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, sizeSp)
-            typeface = SwType.of(context, SwType.BOLD)
-            gravity = Gravity.CENTER
-            letterSpacing = 0f
-            includeFontPadding = AppLanguage.showingHindi(context)
-        }
-
-    /** C1 commit surface: accent, a visible focus ring, and a real disabled fill. */
-    fun commitBackground(context: Context): android.graphics.drawable.StateListDrawable {
-        val accent = color(context, R.color.tok_accent)
-        val radius = 16f
-        return android.graphics.drawable.StateListDrawable().apply {
-            addState(
-                intArrayOf(-android.R.attr.state_enabled),
-                rounded(context, color(context, R.color.tok_surface_3), radius)
-            )
-            addState(
-                intArrayOf(android.R.attr.state_focused),
-                rounded(
-                    context, accent, radius,
-                    stroke = color(context, R.color.tok_boundary), strokeDp = 2f
-                )
-            )
-            addState(intArrayOf(), rounded(context, accent, radius))
-        }
-    }
-
-    /** The bounded press layer for a filled action; content is null, the mask is the shape. */
-    fun pressRipple(context: Context, radiusDp: Float = RADIUS_CONTROL_DP):
-        android.graphics.drawable.RippleDrawable = android.graphics.drawable.RippleDrawable(
-        android.content.res.ColorStateList.valueOf(
-            androidx.core.graphics.ColorUtils.setAlphaComponent(
-                color(context, R.color.tok_on_accent), 30
-            )
-        ),
-        null,
-        rounded(context, Color.WHITE, radiusDp)
-    )
 
     /** Section header: uppercase label + count, on a glass card. */
     fun sectionHeader(context: Context, title: String, count: Int): LinearLayout =

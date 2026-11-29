@@ -16,20 +16,14 @@ import java.util.WeakHashMap
 object SwType {
 
     /**
-     * The one type scale (DESIGN_DIRECTION §C). Screens ask for a role, never an ad-hoc
-     * sp literal. Values are sp at font scale 1.0 and are exposed as `sw_text_*` dimens
-     * for XML that cannot call Kotlin.
-     *
-     * The design spec's role sizes are 22/16/14 (not the old 20/15/13): a task header is
-     * 22sp/700, body and command rows 16sp, labels 14sp, and only nonessential Latin
-     * metadata may sit at 12sp. Hindi metadata is floored at 14sp by the resource override.
+     * W5a: the one type scale (frontend-v09/core/tokens.css `--fs-*`). Screens ask for
+     * a role, never an ad-hoc sp literal. Values are sp at font scale 1.0 and are
+     * exposed as `sw_text_*` dimens for XML that cannot call Kotlin.
      */
-    const val RESULT_TITLE_SP = 24f
-    const val TITLE_SP = 22f
-    const val HEADING_SP = 18f
-    const val BODY_SP = 16f
-    const val LABEL_SP = 14f
-    const val SMALL_SP = 14f
+    const val TITLE_SP = 20f
+    const val HEADING_SP = 17f
+    const val BODY_SP = 15f
+    const val SMALL_SP = 13f
     const val CAPTION_SP = 12f
 
     const val REGULAR = 400
@@ -49,18 +43,6 @@ object SwType {
     }
 
     fun of(context: Context, weight: Int): Typeface {
-        // Hindi: Manrope has no Devanagari glyphs. Android's tested sans-serif fallback
-        // (Roboto + Noto Sans Devanagari on device) keeps every matra attached and the
-        // baseline stable; mixing the two faces inside one label is what broke Sign/Hide.
-        if (com.scanwhirl.app.util.AppLanguage.showingHindi(context)) {
-            val style = when {
-                weight >= BOLD -> Typeface.BOLD
-                weight >= SEMIBOLD -> Typeface.BOLD
-                weight >= MEDIUM -> Typeface.NORMAL
-                else -> Typeface.NORMAL
-            }
-            return Typeface.create("sans-serif", style)
-        }
         val perContext = cache.getOrPut(context) { mutableMapOf() }
         perContext[weight]?.let { return it }
         val loaded = runCatching {

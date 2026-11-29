@@ -264,7 +264,7 @@ class W5a2KitFixesTest {
             android.text.Layout.HYPHENATION_FREQUENCY_NONE)
         assertTrue("row fits 320dp", row.width <= width)
         assertEquals("chevron uses the functional affordance colour",
-            ContextCompat.getColor(activity, R.color.tok_chevron),
+            ContextCompat.getColor(activity, R.color.sf_outline),
             (row.chevronView.imageTintList ?: error("chevron tint missing")).defaultColor)
     }
 }
