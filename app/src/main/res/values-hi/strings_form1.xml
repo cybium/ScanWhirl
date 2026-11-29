@@ -98,9 +98,9 @@
     <string name="form1_range_positive">पिक्सेल सीमा कम से कम 1 रखें</string>
     <string name="form1_range_reversed">अधिकतम न्यूनतम से कम न हो</string>
     <string name="form1_range_too_big">%1$d px तक लें।</string>
-    <string name="form1_kb_info">1 KB = 1024 B</string>
+    <string name="form1_kb_info">KB = 1000 bytes</string>
     <string name="form1_kb_info_title">यहाँ KB का अर्थ</string>
-    <string name="form1_kb_info_body">फ़ॉर्म फ़ोटो में 1 KB = 1024 बाइट माना जाता है। यहाँ सहेजी गई JPG को मापकर असली आकार दिखाया जाता है। किसी फ़ॉर्म की सूचना में अलग नियम हो सकता है; अपनी सूचना देखें।</string>
+    <string name="form1_kb_info_body">आकार दशमलव KB में दिखता है (1 KB = 1000 बाइट), जैसे आपके Files ऐप में। फ़ॉर्म की सीमा दोनों तरह से पूरी होती है: अधिकतम N KB का अर्थ है अधिकतम N × 1000 बाइट, और न्यूनतम N KB का अर्थ है कम से कम N × 1024 बाइट।</string>
     <string name="form1_crop_to_fit">फ़िट करने के लिए काटें</string>
     <string name="form1_apply_crop">कटाई लागू करें</string>
     <string name="form1_cancel_crop">कटाई रद्द करें</string>

@@ -89,6 +89,25 @@ def pick_photo(ctx):
     return False
 
 
+def scroll_to(ctx, rid, tries=12):
+    """Scroll [rid] into view WITHOUT tapping it (tapping an EditText opens the IME)."""
+    for _ in range(tries):
+        root = ctx.hierarchy()
+        node = ctx.find(root, rid=rid) if root is not None else None
+        if node is not None:
+            b = _bounds(node)
+            screen = _screen_height(ctx)
+            if len(b) == 4 and screen:
+                if 40 <= (b[1] + b[3]) // 2 <= screen - 40:
+                    return True
+                ctx.scroll_page(up=(b[1] + b[3]) // 2 < 0)
+            else:
+                return True
+        else:
+            ctx.scroll_page()
+    return False
+
+
 def walk(ctx):
     def rules():
         if not ctx.open_tool_tile("form_ready", "Form photo"):
@@ -146,7 +165,7 @@ def walk(ctx):
         if not tap_control(ctx, "formReadyModeRange"):
             return "Range mode unavailable"
         # The bounds sit below the fold at 320 dp; scroll them into the captured tree.
-        if not tap_control(ctx, "formReadyMinWidth"):
+        if not scroll_to(ctx, "formReadyMinWidth"):
             return "Range bounds missing after choosing Range"
         ctx.sleep(0.4)
         ctx.capture("j1", "range-whole", ["Tools", "Form photo", "Range"],
@@ -155,7 +174,7 @@ def walk(ctx):
         scroll_top(ctx)
         if not tap_control(ctx, "formReadyModeExact"):
             return "Exact mode unavailable"
-        if not tap_control(ctx, "formReadyWidth"):
+        if not scroll_to(ctx, "formReadyWidth"):
             return "Exact dimensions missing after choosing Exact"
         ctx.sleep(0.4)
         ctx.capture("j1", "exact-bars", ["Tools", "Form photo", "Exact"],

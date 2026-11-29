@@ -17,6 +17,7 @@ import com.scanwhirl.app.R
 import com.scanwhirl.app.ui.result.ResultSpec
 import com.scanwhirl.app.ui.tools.ToolResultActivity
 import com.scanwhirl.app.ui.tools.form.FormReadyActivity
+import com.scanwhirl.app.util.FormPresets
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -79,6 +80,7 @@ class J1RenderMatrixTest {
             }
         }
         add(Variant(360, 800, 1f, false, "hi-rIN"))
+        add(Variant(320, 640, 2f, false, "hi-rIN"))
     }
 
     private val written = mutableListOf<File>()
@@ -323,6 +325,19 @@ class J1RenderMatrixTest {
                 R.id.formReadyMaxHeight to "Max height",
                 R.id.formReadyApply to "Make file"
             )) assertReachable(a, id, label)
+            // Min/Max pairs share one baseline (equal label heights) at 320 dp/2.0.
+            for ((left, right) in listOf(
+                R.id.formReadyMinWidth to R.id.formReadyMaxWidth,
+                R.id.formReadyMinHeight to R.id.formReadyMaxHeight
+            )) {
+                val l = rectIn(a.window.decorView, a.findViewById<View>(left))
+                val r = rectIn(a.window.decorView, a.findViewById<View>(right))
+                assertTrue(
+                    "${variant.name}: ${name(a.findViewById(left))} and ${name(a.findViewById(right))} " +
+                        "sit on different baselines ($l vs $r)",
+                    abs(l.top - r.top) <= 1
+                )
+            }
             capture(a, "form-range", variant)
 
             // Crop: one explicit step with Apply/Cancel, and the entry action is gone.
@@ -336,6 +351,7 @@ class J1RenderMatrixTest {
                 a.findViewById<View>(R.id.formReadyCropCancel).visibility)
             assertNoClipping(a, variant, "crop")
             assertTouchTargets(a, variant, "crop")
+            assertInViewport(a, scroll, a.findViewById(R.id.formReadyCrop), "crop editor")
             capture(a, "form-crop", variant)
             // Apply crop confirms the frame and returns to the honest preview.
             a.findViewById<View>(R.id.formReadyCropApply).performClick()
@@ -346,6 +362,7 @@ class J1RenderMatrixTest {
                 a.findViewById<View>(R.id.formReadyFitPreview).visibility)
             assertEquals("${variant.name}: an applied crop can still be cancelled", View.VISIBLE,
                 a.findViewById<View>(R.id.formReadyCropCancel).visibility)
+            assertInViewport(a, scroll, a.findViewById(R.id.formReadyFitPreview), "applied crop")
             capture(a, "form-crop-applied", variant)
         }
         assertTrue("no renders written", written.isNotEmpty())
@@ -400,12 +417,18 @@ class J1RenderMatrixTest {
                     bmp.recycle()
                 }
             }
+            val bytes = file.length()
+            val sizeText = FormPresets.formatKb(bytes)
+            val band = app.getString(R.string.form1_band_short, 20, 50)
+            // Real production strings and the fixture's real measured size: no stale copy.
             val intent = ToolResultActivity.intent(app, ResultSpec(
                 "form_ready", files = listOf(file), mime = "image/jpeg",
-                note = "200 × 230 px · 18.6 KB\nX 18.6 KB (needs 20 to 50 KB) · 200 DPI",
-                statusLine = "Only 18.6 KB · 20 to 50 KB asked. Some forms still accept it.",
+                note = app.getString(R.string.form1_result_hero, 200, 230, sizeText) + "\n" +
+                    app.getString(R.string.form1_band_bad, sizeText, band, 200) + "\n" +
+                    app.getString(R.string.form1_result_under, sizeText),
+                statusLine = app.getString(R.string.form1_result_under_face, sizeText, band, 200),
                 sourceKept = true,
-                facts = ResultSpec.Facts(bytes = file.length(), width = 200, height = 230)
+                facts = ResultSpec.Facts(bytes = bytes, width = 200, height = 230)
             ))
             val controller = Robolectric.buildActivity(ToolResultActivity::class.java, intent).setup()
             controllers += controller
@@ -525,7 +548,7 @@ class J1RenderMatrixTest {
                     val before = text[start - 1]
                     val after = text[start]
                     if (!before.isWhitespace() && !after.isWhitespace() &&
-                        before != '-' && before != '·' && before.isLetter() && after.isLetter()
+                        before != '-' && before != 'Â·' && before.isLetter() && after.isLetter()
                     ) {
                         assertTrue(
                             "$screen/${variant.name}: ${name(v)} breaks '${text.substring(

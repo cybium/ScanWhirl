@@ -98,9 +98,9 @@
     <string name="form1_range_positive">Pixel limits must be at least 1.</string>
     <string name="form1_range_reversed">Maximum must be at least the minimum.</string>
     <string name="form1_range_too_big">Use up to %1$d px.</string>
-    <string name="form1_kb_info">1 KB = 1024 B</string>
+    <string name="form1_kb_info">KB = 1000 bytes</string>
     <string name="form1_kb_info_title">What KB means here</string>
-    <string name="form1_kb_info_body">Form photos use 1 KB = 1024 bytes. This tool measures the saved JPG and shows its real size. A form notice may use a different rule; check yours.</string>
+    <string name="form1_kb_info_body">Sizes are shown in decimal KB (1 KB = 1000 bytes), like your Files app. A form limit is met for both readings: a maximum of N KB means at most N × 1000 bytes, and a minimum of N KB means at least N × 1024 bytes.</string>
     <string name="form1_crop_to_fit">Crop to fit</string>
     <string name="form1_apply_crop">Apply crop</string>
     <string name="form1_cancel_crop">Cancel crop</string>

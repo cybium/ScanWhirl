@@ -183,6 +183,10 @@ class FormReadyActivity : BaseActivity() {
     @Volatile
     internal var lastAdjustIntentForTest: Intent? = null
 
+    /** Tests: true once the IO block (encode/write) has returned or thrown, even after destroy. */
+    @Volatile
+    internal var ioFinishedForTest = false
+
     /** Tests: "whole" / "bars" / "crop" - what the live preview is actually showing. */
     internal var lastFramingForTest: String = "whole"
 
@@ -453,7 +457,10 @@ class FormReadyActivity : BaseActivity() {
             maxWidthField to R.string.form1_max_width
         ).forEachIndexed { index, (field, label) ->
             val cell = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-            cell.addView(fieldLabel(0, label))
+            val labelView = fieldLabel(0, label)
+            // Equal label heights keep the paired Min/Max fields on one baseline at 320 dp/2.0.
+            labelView.minLines = 2
+            cell.addView(labelView)
             cell.addView(field, LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
             ))
@@ -466,7 +473,10 @@ class FormReadyActivity : BaseActivity() {
             maxHeightField to R.string.form1_max_height
         ).forEachIndexed { index, (field, label) ->
             val cell = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-            cell.addView(fieldLabel(0, label))
+            val labelView = fieldLabel(0, label)
+            // Equal label heights keep the paired Min/Max fields on one baseline at 320 dp/2.0.
+            labelView.minLines = 2
+            cell.addView(labelView)
             cell.addView(field, LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
             ))
@@ -1728,7 +1738,8 @@ class FormReadyActivity : BaseActivity() {
         val minNow = minKb
         val maxNow = maxKb
         val minBytes = minNow * FormPresets.BYTES_PER_KB
-        val maxBytes = maxNow * FormPresets.BYTES_PER_KB
+        // Display KB is decimal; a target maximum of N KB must also be <= N*1000 bytes.
+        val maxBytes = maxNow * FormPresets.DISPLAY_BYTES_PER_KB
         val doCleanup = cleanup && isSignatureMode()
 
         busy = true
@@ -1786,6 +1797,7 @@ class FormReadyActivity : BaseActivity() {
                     } finally {
                         cleaned?.recycle()
                         if (region !== source) region.recycle()
+                        ioFinishedForTest = true
                     }
                 }
                 progress.isVisible = false
@@ -1915,7 +1927,7 @@ class FormReadyActivity : BaseActivity() {
             ready = false
             lines += getString(R.string.form1_result_dpi_bad, dpiNow ?: 0, requestedDpi)
         }
-        if (savedBytes !in (min * FormPresets.BYTES_PER_KB)..(max * FormPresets.BYTES_PER_KB)) {
+        if (savedBytes !in (min * FormPresets.BYTES_PER_KB)..(max * FormPresets.DISPLAY_BYTES_PER_KB)) {
             ready = false
             lines += getString(R.string.form1_result_band_bad, sizeText, bandText, dpiNow ?: 0)
         }
@@ -2079,7 +2091,7 @@ class FormReadyActivity : BaseActivity() {
          * Passport is merged into Form photo (lead, 29 Nov). The removed Passport tile routes
          * here with [EXTRA_PRESET] = [PRESET_PASSPORT]; polish1 references these two constants.
          */
-        const val EXTRA_PRESET = "form1_preset"
+        const val EXTRA_PRESET = "EXTRA_PRESET"
         const val PRESET_PASSPORT = "passport"
 
         private const val KEY_SPEC = "form1_spec"

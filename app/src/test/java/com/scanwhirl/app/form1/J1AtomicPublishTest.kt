@@ -124,11 +124,14 @@ class J1AtomicPublishTest {
             // onDestroy deletes form1_out while the worker is still in the encoder.
             controller.pause().stop().destroy()
             controllers.remove(controller)
-            // destroyed is already true; the worker's pre-publish guard can only throw, and a
-            // worker that already made the dir had it swept by onDestroy. Nothing recreates it.
+            release.countDown()
+            // Wait for the real end of the IO job (not a timer). The pre-publish guard is the
+            // negative control: remove it and the worker recreates form1_out, failing this test.
+            val deadline = System.nanoTime() + 15_000_000_000L
+            while (!a.ioFinishedForTest && System.nanoTime() < deadline) Thread.onSpinWait()
+            assertTrue("the encode IO job did not finish", a.ioFinishedForTest)
             val out = File(app.cacheDir, "form1_out")
             assertFalse("a destroyed screen must not recreate its output directory", out.exists())
-            release.countDown()
         } finally {
             release.countDown()
             ExactKbEncoder.beforeEncode = null

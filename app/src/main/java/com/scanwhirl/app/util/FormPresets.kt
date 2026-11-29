@@ -26,12 +26,18 @@ object FormPresets {
 
     const val BYTES_PER_KB = 1_024L
 
-    /** The KB shown to the person, always derived from the SAVED file's byte length. */
+    /**
+     * DISPLAY sizes use decimal KB (1000 bytes), matching Android's own Files app. TARGETS must
+     * satisfy both readings: a maximum of N KB means at most N*1000 bytes, a minimum of N KB
+     * means at least N*1024 bytes. So a 20-50 KB band is 20,480..50,000 bytes.
+     */
+    const val DISPLAY_BYTES_PER_KB = 1_000L
+
+    /** The KB shown to the person, from the SAVED file's byte length, in decimal KB. */
     fun formatKb(bytes: Long): String {
-        val kb = bytes / BYTES_PER_KB.toDouble()
+        val kb = bytes / DISPLAY_BYTES_PER_KB.toDouble()
         val nearest = kotlin.math.round(kb)
-        // One decimal only where it changes the truth (18.6 KB, not 19 KB). The result summary
-        // and this note must read the same number for the same file.
+        // One decimal only where it changes the truth (18.6 KB, not 19 KB).
         return if (kotlin.math.abs(kb - nearest) < 0.05) {
             String.format(Locale.ROOT, "%.0f KB", kb)
         } else {
@@ -143,7 +149,7 @@ object FormPresets {
         val maxH: Int = heightPx
     ) {
         val minBytes: Long get() = minKb * BYTES_PER_KB
-        val maxBytes: Long get() = maxKb * BYTES_PER_KB
+        val maxBytes: Long get() = maxKb * DISPLAY_BYTES_PER_KB
         val aspect: Float get() = widthPx.toFloat() / heightPx.coerceAtLeast(1)
     }
 
