@@ -43,7 +43,7 @@ class Sec1VaultStartupPurgeTest {
     }
 
     @Test(timeout = 30_000)
-    fun `startup recovery purges an original left pending by an interrupted vault add`() {
+    fun `startup keeps the plaintext until an unlock authenticates the interrupted add`() {
         val id = DocFixtures.saved(repo, app, pages = 1, name = "Fictional interrupted purge")
         val vault = VaultStore(
             app, repo, FakeVaultKeys(), VaultPasscodeGate(clock = { 0L }), 2_000
@@ -65,13 +65,17 @@ class Sec1VaultStartupPurgeTest {
             Robolectric.buildActivity(ShellActivity::class.java)
         try {
             controller.setup()
-            val deadline = System.nanoTime() + 5_000_000_000L
-            while (repo.vaultPendingPurgeExists(id) && System.nanoTime() < deadline) {
-                shadowOf(Looper.getMainLooper()).idle()
-                Thread.sleep(10)
-            }
+            shadowOf(Looper.getMainLooper()).idle()
+            // Locked startup cannot authenticate the entry, so the plaintext stays.
+            assertTrue(
+                "a locked launcher must not purge on marker metadata alone",
+                repo.vaultPendingPurgeExists(id)
+            )
+            assertTrue(File(app.filesDir, "vault2/.adding-$id").isFile)
+            // The unlock authenticates the entry and finishes the authorized purge.
+            assertTrue(vault.unlockWithPasscode("246810").ok)
             assertFalse(
-                "the launcher's startup recovery must purge a pending Vault original",
+                "the authenticated unlock must purge the pending original",
                 repo.vaultPendingPurgeExists(id)
             )
             assertFalse("the durable marker is cleared only after the purge",

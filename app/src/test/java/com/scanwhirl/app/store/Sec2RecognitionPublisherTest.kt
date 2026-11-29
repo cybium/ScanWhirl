@@ -130,7 +130,7 @@ class Sec2RecognitionPublisherTest {
     }
 
     @Test(timeout = 30_000)
-    fun `recover sweeps pending purge even when the vault is not set up`() {
+    fun `recover keeps a markerless pending purge because it has no replacement authority`() {
         val pending = File(repo.vaultPendingPurgeDir, "pending-id").apply {
             mkdirs()
             File(this, "ocr.txt").writeText("plaintext")
@@ -139,7 +139,10 @@ class Sec2RecognitionPublisherTest {
 
         vault.recover()
 
-        assertFalse("a not-set-up Vault must still sweep its pending purge", pending.exists())
+        assertTrue(
+            "a markerless plaintext folder may be the only copy and is retained",
+            pending.exists()
+        )
     }
 
     @Test(timeout = 30_000)

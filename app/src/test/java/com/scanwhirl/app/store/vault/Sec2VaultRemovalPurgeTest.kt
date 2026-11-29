@@ -91,7 +91,7 @@ class Sec2VaultRemovalPurgeTest {
     }
 
     @Test(timeout = 30_000)
-    fun `a pending-purge folder with no live add marker is swept on recovery`() {
+    fun `a pending-purge folder with no live add marker is retained on recovery`() {
         val id = DocFixtures.saved(repo, app, pages = 1, name = "Fictional orphaned purge")
         val vault = store()
         vault.setupConfirmed("246810")
@@ -105,6 +105,9 @@ class Sec2VaultRemovalPurgeTest {
         VaultSession.close()
         store().recover()
 
-        assertFalse("an unowned pending-purge folder must be purged", repo.vaultPendingPurgeExists(id))
+        assertTrue(
+            "a markerless plaintext folder may be the only copy and is retained",
+            repo.vaultPendingPurgeExists(id)
+        )
     }
 }

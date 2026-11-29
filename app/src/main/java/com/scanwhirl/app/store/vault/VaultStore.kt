@@ -62,6 +62,7 @@ class VaultStore(
         private const val STAGING_PREFIX = ".incoming-"
         private const val RESTORE_PREFIX = ".restore-"
         private const val ADDING_PREFIX = ".adding-"
+        private const val REMOVING_PREFIX = ".removing-"
         private const val MANIFEST_VERSION = "v1"
         // VaultBackup allows 10,000 files per entry, one of which is the manifest.
         internal const val MAX_ENTRY_RECORDS = 9_999
@@ -292,6 +293,8 @@ class VaultStore(
         try {
             gate.onSuccess()
             VaultSession.open(key)
+            // Pending work that could not authenticate while locked is retried now.
+            runCatching { recover() }
             migrateRestoredLegacy()
             return@synchronized UnlockResult(true, triesLeft = gate.triesLeft())
         } finally {
@@ -351,6 +354,7 @@ class VaultStore(
     private fun finishRecoveryUnlock(key: ByteArray): Boolean {
         gate.onSuccess()
         VaultSession.open(key)
+        runCatching { recover() }
         migrateRestoredLegacy()
         return true
     }
@@ -539,10 +543,15 @@ class VaultStore(
             OpFaults.at("vault:published")
 
             // SEC1 1.3.0: the plaintext original goes straight to a private area,
-            // never into the ordinary (listable, restorable) Trash. If the move
-            // fails the original stays in the Library, the durable marker is kept
-            // for recover(), and the honest result says cleanup is not finished.
-            if (!repo.moveOriginalToVaultPendingPurge(docId)) {
+            // never into the ordinary (listable, restorable) Trash. If the source no longer
+            // matches the verified entry, keep it: the plaintext is the only proved-good copy.
+            if (!rasterSourceMatches(src, manifest)) {
+                return@synchronized AddResult(manifest.toEntry(), false)
+            }
+            if (!repo.moveRasterOriginalToVaultPendingPurge(
+                    docId, manifest.files.associate { it.rel to (it.size to it.sha) }
+                )
+            ) {
                 return@synchronized AddResult(manifest.toEntry(), false)
             }
             // Fault name kept so existing process-death recovery tests still
@@ -612,10 +621,19 @@ class VaultStore(
     fun removeFromVault(id: String) = synchronized(LOCK) {
         requireKey()
         requireCompleted()
+        // A user-authorized removal that cannot finish its purge keeps a durable receipt, so a
+        // partial delete is retried on the next start instead of stranding plaintext.
+        val receipt = File(vaultDir, "$REMOVING_PREFIX$id")
+        Durable.atomicWriteText(receipt, "v1\n$id\n")
+        Durable.syncDir(vaultDir)
         entryDir(id).deleteRecursively()
         File(openDir, id).deleteRecursively()
         val purged = repo.purgeVaultPendingOriginal(id)
-        if (purged) File(vaultDir, "$ADDING_PREFIX$id").delete()
+        if (purged) {
+            File(vaultDir, "$ADDING_PREFIX$id").delete()
+            receipt.delete()
+            Durable.syncDir(vaultDir)
+        }
     }
 
     // ------------------------------------------------------------------
@@ -781,6 +799,25 @@ class VaultStore(
             return@synchronized
         }
 
+        // A removal the user already authorized is retried from its own receipt. This is the
+        // one pending-purge path that does not need the encrypted entry (it is intentionally
+        // gone); a partial delete or a kill after the entry removal finishes here.
+        vaultDir.listFiles { f -> f.isFile && f.name.startsWith(REMOVING_PREFIX) }?.forEach { receipt ->
+            val id = receipt.name.removePrefix(REMOVING_PREFIX)
+            if (!isSafeEntryId(id)) {
+                receipt.delete()
+                return@forEach
+            }
+            val entry = File(vaultDir, id)
+            if (entry.exists() && !entry.deleteRecursively()) return@forEach
+            File(openDir, id).deleteRecursively()
+            if (repo.purgeVaultPendingOriginal(id)) {
+                File(vaultDir, "$ADDING_PREFIX$id").delete()
+                receipt.delete()
+                Durable.syncDir(vaultDir)
+            }
+        }
+
         // S6A: restored/adopted entries and legacy (pre-marker) entries have no deletion
         // authority. A legacy Library original may remain: a privacy leftover is preferable
         // to irreversible data loss while locked and unable to authenticate the manifest.
@@ -792,13 +829,32 @@ class VaultStore(
                 return@forEach
             }
             try {
-                // SEC1 1.3.0: an original still in the Library goes straight to the
-                // private purge area, never into the ordinary Trash.
-                if (File(repo.docsDir, id).exists()) repo.moveOriginalToVaultPendingPurge(id)
-                // Legacy copies that an older build left in ordinary Trash must not
-                // stay restorable; deleting one with a checked result is safe here.
+                // The marker alone is not authority. Authenticate the encrypted entry and bind
+                // it to the exact plaintext revision; while locked or on any doubt, keep both.
+                val key = VaultSession.keyOrNull() ?: return@forEach
+                val entry = containedFile(vaultDir, id)
+                if (!entry.isDirectory) return@forEach
+                val manifest = readManifest(entry, key)
+                if (manifest.id != id) return@forEach
+                verifyEntry(entry, manifest, key, adopting = true)
+                // SEC1 1.3.0: an original still in the Library goes straight to the private
+                // purge area, never into the ordinary Trash. The move is a CAS on the exact
+                // file set/digests the entry was built from.
+                val live = File(repo.docsDir, id)
+                if (live.isDirectory) {
+                    if (!rasterSourceMatches(live, manifest)) return@forEach
+                    val moved = repo.moveRasterOriginalToVaultPendingPurge(
+                        id, manifest.files.associate { it.rel to (it.size to it.sha) }
+                    )
+                    if (!moved) return@forEach
+                }
+                // Delete only a Trash copy that is byte-identical to the verified entry. A
+                // newer/different version in Trash is data and is never removed by recovery.
                 repo.listTrash().filter { it.originalId == id }.forEach { item ->
-                    repo.deleteFromTrash(item.key)
+                    val dir = item.document.pdfFile?.parentFile
+                    if (dir != null && rasterSourceMatches(dir, manifest)) {
+                        runCatching { repo.deleteFromTrash(item.key) }
+                    }
                 }
                 // Only a completed purge clears the durable marker; a partial delete
                 // leaves it for the next open to retry.
@@ -819,13 +875,23 @@ class VaultStore(
      * add owns its folder; a checked failure leaves it for the next start.
      */
     private fun sweepPendingPurges() {
-        repo.vaultPendingPurgeIds().forEach { id ->
-            if (File(vaultDir, "$ADDING_PREFIX$id").exists()) return@forEach
-            try {
-                repo.purgeVaultPendingOriginal(id)
-            } catch (_: Exception) {
-                // Keep the plaintext for a checked retry; never claim success.
-            }
+        // No pending plaintext is purged without an authenticated `.adding` marker. A folder
+        // with no marker is not proof that a verified replacement exists; retain it.
+    }
+
+    /**
+     * True only when [dir] still holds exactly the files that were encrypted into [manifest]:
+     * same names, same lengths and SHA-256, with no extra or missing file.
+     */
+    private fun rasterSourceMatches(dir: File, manifest: Manifest): Boolean {
+        val expected = manifest.files.associateBy { it.rel }
+        if (expected.size != manifest.files.size) return false
+        val actual = dir.walkTopDown().filter { it.isFile }.toList()
+        if (actual.size != expected.size) return false
+        return actual.all { file ->
+            val rel = file.relativeTo(dir).invariantSeparatorsPath
+            val record = expected[rel] ?: return@all false
+            file.length() == record.size && Sha256.of(file) == record.sha
         }
     }
 

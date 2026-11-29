@@ -422,7 +422,7 @@ class VaultStoreTest {
     }
 
     @Test
-    fun `local pending add recovers after publish and trash while locked`() {
+    fun `local pending add recovers after publish and trash once the Vault is unlocked`() {
         listOf("vault:published", "vault:trashed").forEach { step ->
             val id = DocFixtures.saved(repo, app, pages = 1, name = "Fictional interrupted add $step")
             val vault = store()
@@ -432,13 +432,73 @@ class VaultStoreTest {
             Faults.resetAll()
             assertTrue("S6A local provenance must precede publication", File(app.filesDir, "vault2/.adding-$id").isFile)
             vault.lock()
+            // While locked the entry cannot be authenticated, so the plaintext stays.
             vault.recover()
+            if (step == "vault:published") {
+                assertNotNull("locked recovery keeps the last good copy", repo.getDocument(id))
+            } else {
+                assertTrue("the moved copy waits in the private purge area",
+                    repo.vaultPendingPurgeIds().contains(id))
+            }
+            assertTrue(File(app.filesDir, "vault2/.adding-$id").isFile)
+            assertTrue(vault.unlockWithPasscode("246810").ok)
             assertNull(repo.getDocument(id))
             assertTrue(repo.listTrash().none { it.originalId == id })
             assertFalse(File(app.filesDir, "vault2/.adding-$id").exists())
-            assertTrue(vault.unlockWithPasscode("246810").ok)
             assertTrue(vault.openDocument(id).pdfFile.isFile)
         }
+    }
+
+    @Test
+    fun `startup keeps a source that changed after the Vault entry was verified`() {
+        val id = DocFixtures.saved(repo, app, pages = 1, name = "Fictional changed source")
+        val vault = store()
+        vault.setupConfirmed("246810")
+        Faults.dieAtOp("vault:published")
+        assertThrows(SimulatedProcessDeath::class.java) { vault.addDocument(id) }
+        Faults.resetAll()
+
+        val live = File(repo.docsDir, id)
+        val page = live.listFiles()!!.first { it.name.startsWith("page_") }
+        val changed = page.readBytes()
+        changed[changed.size / 2] = (changed[changed.size / 2].toInt() xor 0x5A).toByte()
+        page.writeBytes(changed)
+        val before = snapshot(live)
+
+        vault.lock()
+        assertTrue("the unlocked recovery authenticates before deciding", vault.unlockWithPasscode("246810").ok)
+        assertEquals("the changed source is never purged", before, snapshot(live))
+        assertTrue("the encrypted entry is kept", vault.hasEntry(id))
+        assertTrue(
+            "the pending marker is kept for a later retry",
+            File(app.filesDir, "vault2/.adding-$id").isFile
+        )
+    }
+
+    @Test
+    fun `startup keeps the source when the encrypted replacement is damaged`() {
+        val id = DocFixtures.saved(repo, app, pages = 1, name = "Fictional damaged entry")
+        val vault = store()
+        vault.setupConfirmed("246810")
+        Faults.dieAtOp("vault:published")
+        assertThrows(SimulatedProcessDeath::class.java) { vault.addDocument(id) }
+        Faults.resetAll()
+
+        val entry = File(app.filesDir, "vault2/$id")
+        val payload = entry.listFiles()!!.first { it.name.startsWith("f") }
+        val bytes = payload.readBytes()
+        bytes[bytes.size - 1] = (bytes[bytes.size - 1].toInt() xor 0x7F).toByte()
+        payload.writeBytes(bytes)
+        val before = snapshot(File(repo.docsDir, id))
+
+        vault.lock()
+        assertTrue("the unlocked recovery reads the damaged entry", vault.unlockWithPasscode("246810").ok)
+        assertEquals("the last good plaintext is kept", before, snapshot(File(repo.docsDir, id)))
+        assertTrue("the damaged entry is kept for diagnosis", entry.isDirectory)
+        assertTrue(
+            "the pending marker is not dropped on an unauthenticated entry",
+            File(app.filesDir, "vault2/.adding-$id").isFile
+        )
     }
 
     @Test
