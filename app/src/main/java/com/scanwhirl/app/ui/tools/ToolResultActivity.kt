@@ -1221,7 +1221,12 @@ class ToolResultActivity : BaseActivity() {
         if (!idCardFlow && visualHost.layoutParams is LinearLayout.LayoutParams) {
             visualHost.layoutParams = (visualHost.layoutParams as LinearLayout.LayoutParams).apply {
                 height = if (proofIsCompare || expanded) ViewGroup.LayoutParams.WRAP_CONTENT
-                else SwStyle.dp(this@ToolResultActivity, PREVIEW_COMPACT_DP)
+                // R14/R3: at 200% the whole-page image card gives 20 dp back to the fold; the
+                // page stays whole (MATCH_PARENT), it is just drawn smaller.
+                else SwStyle.dp(
+                    this@ToolResultActivity,
+                    if (resources.configuration.fontScale >= 1.8f) 130f else PREVIEW_COMPACT_DP
+                )
             }
         }
     }
