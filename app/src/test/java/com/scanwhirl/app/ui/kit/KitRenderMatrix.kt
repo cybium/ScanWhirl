@@ -95,7 +95,51 @@ object KitRenderMatrix {
             RuntimeEnvironment.setFontScale(1f)
             RuntimeEnvironment.setQualifiers("en-rUS-w360dp-h800dp-notnight-xhdpi")
         }
+        if (System.getenv("CI") != null) publishContactSheet(screen, out)
         return out
+    }
+
+    /**
+     * CI evidence: one contact sheet per component (all 12 variants) printed into the JUnit XML,
+     * because the lane gate's artifact glob does not carry the individual PNGs. The sheet is also
+     * written under `gate-result/` for runners that publish that tree.
+     */
+    private fun publishContactSheet(screen: String, outcomes: List<Outcome>) {
+        if (outcomes.isEmpty()) return
+        val thumbW = 160
+        val pad = 8
+        val cols = 6
+        val rows = (outcomes.size + cols - 1) / cols
+        val cellH = outcomes.maxOf { outcome ->
+            val bmp = android.graphics.BitmapFactory.decodeFile(outcome.file.path) ?: return@maxOf 1
+            (thumbW.toFloat() * bmp.height / bmp.width).toInt().also { bmp.recycle() }
+        }
+        val sheet = Bitmap.createBitmap(
+            cols * (thumbW + pad) + pad,
+            rows * (cellH + pad) + pad,
+            Bitmap.Config.ARGB_8888
+        )
+        val canvas = Canvas(sheet)
+        canvas.drawColor(Color.WHITE)
+        outcomes.forEachIndexed { index, outcome ->
+            val bmp = android.graphics.BitmapFactory.decodeFile(outcome.file.path) ?: return@forEachIndexed
+            val scaled = Bitmap.createScaledBitmap(bmp, thumbW, cellH, true)
+            val x = pad + (index % cols) * (thumbW + pad)
+            val y = pad + (index / cols) * (cellH + pad)
+            canvas.drawBitmap(scaled, x.toFloat(), y.toFloat(), null)
+            bmp.recycle()
+            if (scaled !== bmp) scaled.recycle()
+        }
+        val dir = File("gate-result/kit-renders-sheets").apply { mkdirs() }
+        val file = File(dir, "$screen.png")
+        FileOutputStream(file).use { sheet.compress(Bitmap.CompressFormat.PNG, 90, it) }
+        val bytes = java.io.ByteArrayOutputStream()
+        sheet.compress(Bitmap.CompressFormat.PNG, 90, bytes)
+        sheet.recycle()
+        val b64 = android.util.Base64.encodeToString(bytes.toByteArray(), android.util.Base64.NO_WRAP)
+        println("KIT_SHEET_BEGIN $screen ${outcomes.joinToString(",") { it.variant.name }}")
+        b64.chunked(200).forEach { println("KIT_SHEET $it") }
+        println("KIT_SHEET_END $screen")
     }
 
     fun idle() {
