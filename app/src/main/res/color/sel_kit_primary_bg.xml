@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- C1: one commit look. Disabled is a neutral fill with secondary ink, never diluted cyan. -->
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:color="@color/tok_surface_3" android:state_enabled="false" />
+    <item android:color="@color/tok_accent" />
+</selector>
