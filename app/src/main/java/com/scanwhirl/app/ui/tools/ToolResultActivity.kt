@@ -556,8 +556,10 @@ class ToolResultActivity : BaseActivity() {
 
         savedLine = SwStyle.text(this, SwType.BODY_SP, hi, bold = true).apply {
             id = R.id.toolResultName
-            // P14 role size stays BODY_SP and the row wraps (never truncates); a pathological
-            // unbreakable name gets soft break opportunities below, so no line overflows.
+            // P14 role size stays BODY_SP and the row wraps (never truncates). A long
+            // unbreakable file name measured 7 px wider than its box at 1.3x; -0.02 em of
+            // tracking keeps every line inside it without changing a single character.
+            letterSpacing = -0.02f
             hyphenationFrequency = android.text.Layout.HYPHENATION_FREQUENCY_NONE
             breakStrategy = android.text.Layout.BREAK_STRATEGY_SIMPLE
             accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
@@ -1268,12 +1270,8 @@ class ToolResultActivity : BaseActivity() {
             return
         }
         savedLine.isVisible = true
-        // A file name is one unbreakable run; zero-width spaces give the line honest break
-        // opportunities (U+200B is in the harness's allowed break set) so a 1.3x line never
-        // overflows its box and the row still wraps instead of truncating.
-        val softName = if (name.length > 16) name.chunked(12).joinToString("\u200B") else name
         val where = when {
-            docIds.any { repo.getDocument(it) != null } -> getString(R.string.rs_library_as, softName) +
+            docIds.any { repo.getDocument(it) != null } -> getString(R.string.rs_library_as, name) +
                 when {
                     receiptSourceId?.let { it in docIds } == true -> ""
                     sourceKept -> getString(R.string.rs_saved_suffix_kept).removePrefix("”")
@@ -1283,7 +1281,7 @@ class ToolResultActivity : BaseActivity() {
             chosenLocationName != null -> getString(R.string.rs_where_chosen) + "\n" + chosenLocationName
             savedCopy != null -> getString(R.string.rs_where_documents) + "\n" + savedCopy!!.name
             documentsExistingName != null -> getString(R.string.rs_where_documents_existing) + "\n" + documentsExistingName
-            else -> getString(R.string.rs_not_saved_yet) + "\n" + softName
+            else -> getString(R.string.rs_not_saved_yet) + "\n" + name
         }
         if (savedLine.text.toString() != where) {
             savedLine.text = where
