@@ -366,8 +366,8 @@ class W6PickerPilotTest {
                 scenario.onActivity { activity ->
                     assertTrue("the picker is up", waitUntil { pickerRows(picker()).isNotEmpty() })
                     assertEquals(
-                        "the font scale reached the picker",
-                        scale.toDouble(),
+                        "the font scale reached the picker (capped at 130 %)",
+                        com.scanwhirl.app.util.FontScaleCap.apply(scale).toDouble(),
                         activity.resources.configuration.fontScale.toDouble(),
                         0.001
                     )

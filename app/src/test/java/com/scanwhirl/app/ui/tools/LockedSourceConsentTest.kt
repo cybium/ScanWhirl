@@ -511,8 +511,8 @@ class LockedSourceConsentTest {
                 submitPassword(openPasswordSheet(activity), "1234")
                 val consent = consentSheet()
                 assertEquals(
-                    "the font scale reached the sheet",
-                    scale.toDouble(),
+                    "the font scale reached the sheet (capped at 130 %)",
+                    com.scanwhirl.app.util.FontScaleCap.apply(scale).toDouble(),
                     activity.resources.configuration.fontScale.toDouble(),
                     0.001
                 )

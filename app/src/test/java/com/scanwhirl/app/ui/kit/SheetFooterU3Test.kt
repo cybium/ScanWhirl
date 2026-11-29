@@ -18,6 +18,7 @@ import com.scanwhirl.app.store.DocFixtures
 import com.scanwhirl.app.store.ScanRepository
 import com.scanwhirl.app.tools.CompressFlow
 import com.scanwhirl.app.ui.DocumentViewerActivity
+import com.scanwhirl.app.util.FontScaleCap
 import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -227,7 +228,12 @@ class SheetFooterU3Test {
                     DocumentViewerActivity.intent(app, id)
                 ).use { scenario -> scenario.onActivity { activity ->
                     assertEquals(lang, activity.resources.configuration.locales[0].language)
-                    assertEquals(scale, activity.resources.configuration.fontScale, 0.01f)
+                    // 1.3.1 fallback: the 2.0 leg still runs, now proving the capped layout.
+                    assertEquals(
+                        FontScaleCap.apply(scale),
+                        activity.resources.configuration.fontScale,
+                        0.01f
+                    )
                     fun await(condition: () -> Boolean) {
                         val deadline = System.currentTimeMillis() + 20000
                         while (System.currentTimeMillis() < deadline) {

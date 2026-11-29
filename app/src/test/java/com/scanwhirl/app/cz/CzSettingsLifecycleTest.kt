@@ -93,14 +93,22 @@ class CzSettingsLifecycleTest {
     }
 
     @Test(timeout = 30_000)
-    fun `default leaves the phone scale untouched even at 200 percent`() {
-        RuntimeEnvironment.setFontScale(2f)
-        val a = open()
-        try {
-            assertEquals(2f, a.get().resources.configuration.fontScale, 0.001f)
-        } finally {
-            a.pause().stop().destroy()
+    fun `default follows the phone up to the 130 percent release cap`() {
+        for ((system, effective) in listOf(1f to 1f, 1.2f to 1.2f, 2f to 1.3f)) {
+            RuntimeEnvironment.setFontScale(system)
+            val a = open()
+            try {
+                assertEquals(
+                    "system $system",
+                    effective,
+                    a.get().resources.configuration.fontScale,
+                    0.001f
+                )
+            } finally {
+                a.pause().stop().destroy()
+            }
         }
+        RuntimeEnvironment.setFontScale(1f)
     }
 
     @Test(timeout = 30_000)

@@ -17,6 +17,7 @@ import com.scanwhirl.app.store.DocFixtures
 import com.scanwhirl.app.store.ScanRepository
 import com.scanwhirl.app.tools.CompressFlow
 import com.scanwhirl.app.ui.shell.ShellActivity
+import com.scanwhirl.app.util.FontScaleCap
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -68,7 +69,12 @@ class R3FitTest(private val language: String, private val widthDp: Int, private 
         ActivityScenario.launch(ShellActivity::class.java).use { scenario ->
             scenario.onActivity { activity ->
                 assertEquals(language, activity.resources.configuration.locales[0].language)
-                assertEquals(scale, activity.resources.configuration.fontScale, 0.01f)
+                // 1.3.1 fallback: the 2.0 leg still runs, now proving the capped layout.
+                assertEquals(
+                    FontScaleCap.apply(scale),
+                    activity.resources.configuration.fontScale,
+                    0.01f
+                )
                 CompressFlow(activity, repo, activity, {}, { repo.listDocuments() })
                     .startWith(requireNotNull(repo.getDocument(id)))
                 val dialog = requireNotNull(ShadowDialog.getLatestDialog())
@@ -122,7 +128,11 @@ class R3FitTest(private val language: String, private val widthDp: Int, private 
         ActivityScenario.launch(TrashActivity::class.java).use { scenario ->
             scenario.onActivity { activity ->
                 assertEquals(language, activity.resources.configuration.locales[0].language)
-                assertEquals(scale, activity.resources.configuration.fontScale, 0.01f)
+                assertEquals(
+                    FontScaleCap.apply(scale),
+                    activity.resources.configuration.fontScale,
+                    0.01f
+                )
                 val root = activity.findViewById<ViewGroup>(R.id.trashRoot)
                 val label = activity.resources.getQuantityString(R.plurals.trash_count, 3, 3)
                 waitFor("the count for three trashed documents") {

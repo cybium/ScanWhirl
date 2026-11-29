@@ -16,7 +16,8 @@ import org.robolectric.annotation.Config
  *
  * RED on base: TextSizePrefs does not exist. These tests pin the council factors
  * (§8: Small 0.9 / Default follows phone / Large 1.15 / Largest 1.3), persistence,
- * and the 0.85-2.0 clamp before any UI is wired.
+ * and the 0.85-1.3 clamp: 1.3.1 caps every effective scale so a 200 % phone renders
+ * at 130 % and no in-app mode can bypass that ceiling.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35])
@@ -55,7 +56,10 @@ class CzTextSizePrefsTest {
         assertEquals(1.3f, TextSizePrefs.effectiveFontScale(app), 0.001f)
 
         RuntimeEnvironment.setFontScale(2f)
-        assertEquals(2f, TextSizePrefs.effectiveFontScale(app), 0.001f)
+        assertEquals(1.3f, TextSizePrefs.effectiveFontScale(app), 0.001f)
+        // The cap is on the final value: even the in-app Largest cannot go past it.
+        TextSizePrefs.setMode(app, TextSizePrefs.MODE_LARGEST)
+        assertEquals(1.3f, TextSizePrefs.effectiveFontScale(app), 0.001f)
 
         RuntimeEnvironment.setFontScale(0.9f)
         TextSizePrefs.setMode(app, TextSizePrefs.MODE_SMALL)
