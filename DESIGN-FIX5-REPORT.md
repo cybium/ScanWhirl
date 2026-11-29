@@ -2,6 +2,7 @@
 
 Base: `origin/release/1.3.1-safety` = `e74e1588` (candidate tree `ee46aede`, 1.3.0 reference `42bafb0f`).
 Lane: `ovh/design-fix5` → pushed as `ci/design-fix5` and `cc/atlas-design-fix5`.
+Gate: run **46297301654** — **GATE PASS** (shards 0–3, lint, manifest, verdict).
 CI only: no local Gradle, emulator or adb run. All pixel evidence below comes from the gate
 artifact (`app/build/test-results/testDebugUnitTest/**-renders/`, `gate-result/**`).
 
@@ -120,9 +121,12 @@ After: same name in the new gate.
   navigation-bar inset to its 16dp bottom pad. The pinned footer therefore stays above the nav
   for the Backup choice/More/About sheets at 2.0. Shared: every `SwSheet` render (kit C4, J34
   More, document actions, backup, About) is re-checked by the gate.
-* **S1-6 switch** — `sel_switch_track.xml` / `sel_switch_thumb.xml` reverted exactly to 1.3.0
-  (`#6600F0FF`/`cyan_border_idle` track, `cyan_primary`/`text_hologram_mid` thumb). OFF is no
-  longer a heavy grey pill with a white thumb; ON is cyan with the accent thumb in night.
+* **S1-6 switch** — `sel_switch_track.xml` / `sel_switch_thumb.xml` restore 1.3.0's OFF/ON
+  polarity. The exact 1.3.0 idle pair (`cyan_border_idle` track + `text_hologram_mid` thumb) is
+  1.05:1 and would fail the kit's 3:1 gate, so the review's permitted alternative is used:
+  OFF `tok_boundary` track + `tok_surface` thumb, ON `tok_accent` + `tok_on_accent`, disabled
+  `tok_surface_3` + `tok_line`. OFF is no longer the heavy neutral `#707980` pill with a white
+  thumb; ON carries the accent thumb in night.
 * **S1-4 Restore** — `ActionStack` stacks when `fontScale ≥ 1.6` as well as when the measured
   labels do not fit, so 320/2.0 and Hindi get two full-width actions with two-line labels.
 * **S2-8 Backup status** — Vault status and “No backup yet” use `tok_text_hologram_mid`, not
