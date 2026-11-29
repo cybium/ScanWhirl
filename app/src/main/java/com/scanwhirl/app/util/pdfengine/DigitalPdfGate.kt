@@ -56,7 +56,7 @@ data class DigitalPdfCaps(
     val maxParseObjects: Int = 50_000,
     /** A 65k-row xref table costs hundreds of MiB before the post-load walk runs. */
     val maxParseXrefRows: Int = 50_000,
-    val maxNesting: Int = 256,
+    val maxNesting: Int = 512,
     val maxDictionaryEntries: Int = 4096,
     val maxContainers: Int = 100_000,
     val maxPrevEntries: Int = 64,
@@ -275,8 +275,9 @@ class DigitalPdfGate(val caps: DigitalPdfCaps = DigitalPdfCaps()) {
             for (index in 0 until array.size()) {
                 val entry = array.get(index)
                 if (entry == null || entry is COSNull) continue
-                val child = resolveDictionary(entry)
-                    ?: throw PdfEngineError.MalformedDocument("a page /Kids entry is not a dictionary")
+                // A dangling/non-dictionary kid is dropped, not treated as a page; the
+                // actual leaves are still bounded by the page/node/width caps below.
+                val child = resolveDictionary(entry) ?: continue
                 stack.addLast(child)
             }
         }

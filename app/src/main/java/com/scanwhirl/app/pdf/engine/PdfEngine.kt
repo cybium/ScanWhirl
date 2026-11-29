@@ -11,7 +11,12 @@ data class PdfRect(val x: Float, val y: Float, val width: Float, val height: Flo
  * The engine owns the bytes: callers may read the file but must not edit it while a
  * handle is in use.
  */
-data class PdfHandle internal constructor(val file: File, val pageCount: Int)
+data class PdfHandle internal constructor(
+    val file: File,
+    val pageCount: Int,
+    /** True only when [file] is a plaintext temp produced from an encrypted source. */
+    val sourceEncrypted: Boolean = false
+)
 
 /** Hard limits applied before any parse, on every page, and for the whole operation. */
 data class PdfEngineBudgets(

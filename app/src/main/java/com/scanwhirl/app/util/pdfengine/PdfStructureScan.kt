@@ -102,34 +102,87 @@ internal class PdfStructureScan(private val caps: DigitalPdfCaps) {
             if (rows > caps.maxParseXrefRows) return rows
         }
 
-        var declaredSize = 0L
-        index = 0
-        while (index + 5 < raw.size) {
-            if (raw[index] == '/'.code.toByte() &&
-                raw[index + 1] == 'S'.code.toByte() &&
-                raw[index + 2] == 'i'.code.toByte() &&
-                raw[index + 3] == 'z'.code.toByte() &&
-                raw[index + 4] == 'e'.code.toByte() &&
-                isXrefDelimiter(raw[index + 5])
-            ) {
+        return max(rows, countXrefStreamRows(raw, started))
+    }
+
+    /**
+     * An xref stream's /Index counts are the actual rows; /Size is a fail-closed
+     * fallback only when /Index is absent. A /Size found outside a /Type /XRef
+     * dictionary (content text, a classic trailer) is ignored: those values are not
+     * parser allocations and several real PDFs carry huge stale ones.
+     */
+    private fun countXrefStreamRows(raw: ByteArray, started: Long): Long {
+        var best = 0L
+        var index = 0
+        while (index + 10 < raw.size) {
+            if (matchesToken(raw, index, "/Type")) {
                 var cursor = index + 5
                 while (cursor < raw.size && isPdfSpace(raw[cursor])) cursor++
-                var value = 0L
-                var digits = 0
-                while (cursor < raw.size) {
-                    val digit = (raw[cursor].toInt() and 0xFF) - '0'.code
-                    if (digit !in 0..9 || digits >= 10) break
-                    value = value * 10 + digit
-                    digits++
-                    cursor++
+                if (matchesToken(raw, cursor, "/XRef")) {
+                    val from = max(0, index - 2048)
+                    val to = min(raw.size, index + 4096)
+                    val rows = indexArrayRows(raw, from, to) ?: sizeValue(raw, from, to) ?: 0L
+                    best = max(best, rows)
+                    index = to
                 }
-                if (digits > 0) declaredSize = max(declaredSize, value)
             }
             index++
             if ((index and 0xFFFF) == 0) checkDeadline(started)
-            if (declaredSize > caps.maxParseXrefRows) return declaredSize
+            if (best > caps.maxParseXrefRows) return best
         }
-        return max(rows, declaredSize)
+        return best
+    }
+
+    private fun indexArrayRows(raw: ByteArray, from: Int, to: Int): Long? {
+        var index = from
+        while (index + 6 < to) {
+            if (matchesToken(raw, index, "/Index")) {
+                var cursor = index + 6
+                while (cursor < to && isPdfSpace(raw[cursor])) cursor++
+                if (cursor >= to || raw[cursor] != '['.code.toByte()) return null
+                cursor++
+                var valueNumber = 0
+                var sum = 0L
+                while (cursor < to) {
+                    while (cursor < to && isPdfSpace(raw[cursor])) cursor++
+                    if (cursor >= to || raw[cursor] == ']'.code.toByte()) break
+                    val start = cursor
+                    while (cursor < to && raw[cursor] in '0'.code.toByte()..'9'.code.toByte()) cursor++
+                    if (cursor == start || cursor - start > 10) return null
+                    val value = raw.decodeToString(start, cursor).toLongOrNull() ?: return null
+                    if (valueNumber % 2 == 1) sum += value
+                    valueNumber++
+                }
+                if (valueNumber == 0) return null
+                return sum
+            }
+            index++
+        }
+        return null
+    }
+
+    private fun sizeValue(raw: ByteArray, from: Int, to: Int): Long? {
+        var index = from
+        while (index + 5 < to) {
+            if (matchesToken(raw, index, "/Size")) {
+                var cursor = index + 5
+                while (cursor < to && isPdfSpace(raw[cursor])) cursor++
+                val start = cursor
+                while (cursor < to && raw[cursor] in '0'.code.toByte()..'9'.code.toByte()) cursor++
+                if (cursor == start || cursor - start > 10) return null
+                return raw.decodeToString(start, cursor).toLongOrNull()
+            }
+            index++
+        }
+        return null
+    }
+
+    private fun matchesToken(raw: ByteArray, at: Int, token: String): Boolean {
+        if (at < 0 || at + token.length >= raw.size) return false
+        for (offset in token.indices) {
+            if (raw[at + offset] != token[offset].code.toByte()) return false
+        }
+        return isXrefDelimiter(raw[at + token.length])
     }
 
     private fun isXrefEntryLine(raw: ByteArray, start: Int, end: Int): Boolean {

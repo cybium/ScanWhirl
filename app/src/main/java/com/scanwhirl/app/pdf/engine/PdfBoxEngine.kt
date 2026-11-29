@@ -963,7 +963,12 @@ class PdfBoxEngine @JvmOverloads constructor(
                 throw PdfEngineError.LimitExceeded("page count")
             }
             deadline(started)
-            PdfHandle(loaded.canonicalFile, it.numberOfPages)
+            PdfHandle(
+                loaded.canonicalFile,
+                it.numberOfPages,
+                sourceEncrypted = decrypted != null ||
+                    loaded.canonicalFile != input.canonicalFile
+            )
         }
     }
 
@@ -983,14 +988,27 @@ class PdfBoxEngine @JvmOverloads constructor(
             // not have; never let PDFBox reach its security handler with raw bytes.
             throw PdfEngineError.UnsupportedFeature("a certificate-protected PDF")
         }
+        var headerRepair: File? = null
         val doc = try {
-            if (password.isNullOrEmpty()) {
-                PDDocument.load(input, memoryUsage())
-            } else {
-                PDDocument.load(input, password, memoryUsage())
-            }
+            loadLenient(input, password)
         } catch (t: Throwable) {
-            throw mapError(t)
+            val mapped = mapError(t)
+            if (mapped is PdfEngineError.MalformedDocument &&
+                mapped.message.orEmpty().contains("Header", ignoreCase = true) &&
+                !hasPdfHeader(input) &&
+                !containsBytes(input, "/Encrypt", started)
+            ) {
+                val repaired = prependPdfHeader(input, started)
+                headerRepair = repaired
+                try {
+                    loadLenient(repaired, password)
+                } catch (t2: Throwable) {
+                    repaired.delete()
+                    throw mapError(t2)
+                }
+            } else {
+                throw mapped
+            }
         }
         var out: File? = null
         try {
@@ -1019,9 +1037,11 @@ class PdfBoxEngine @JvmOverloads constructor(
             }
             deadline(started)
             if (!encrypted) {
-                // PDFBox repaired the structure in memory; point at the source so the
-                // caller keeps the original file and never reports it as decrypted.
-                return PdfHandle(input.canonicalFile, doc.numberOfPages)
+                // PDFBox repaired the structure in memory; point at the source (or the
+                // header-repaired temp) so the caller keeps the bytes it can reopen.
+                val plain = headerRepair ?: input
+                if (headerRepair != null) retain(headerRepair)
+                return PdfHandle(plain.canonicalFile, doc.numberOfPages, sourceEncrypted = false)
             }
             val temp = temp("lenient")
             out = temp
@@ -1033,13 +1053,74 @@ class PdfBoxEngine @JvmOverloads constructor(
                 }
             }
             retain(temp)
-            return PdfHandle(temp.canonicalFile, pages)
+            return PdfHandle(temp.canonicalFile, pages, sourceEncrypted = true)
         } catch (t: Throwable) {
             out?.delete()
+            headerRepair?.delete()
             throw mapError(t)
         } finally {
             doc.close()
         }
+    }
+
+    private fun loadLenient(file: File, password: String?): PDDocument =
+        if (password.isNullOrEmpty()) {
+            PDDocument.load(file, memoryUsage())
+        } else {
+            PDDocument.load(file, password, memoryUsage())
+        }
+
+    private fun hasPdfHeader(file: File): Boolean {
+        val length = minOf(file.length(), 1024L).toInt()
+        if (length <= 0) return false
+        val head = ByteArray(length)
+        try {
+            java.io.FileInputStream(file).use { input ->
+                var read = 0
+                while (read < length) {
+                    val count = input.read(head, read, length - read)
+                    if (count < 0) break
+                    read += count
+                }
+            }
+        } catch (e: IOException) {
+            throw PdfEngineError.Io(e)
+        }
+        val marker = "%PDF-".toByteArray(Charsets.ISO_8859_1)
+        outer@ for (index in 0..head.size - marker.size) {
+            for (offset in marker.indices) {
+                if (head[index + offset] != marker[offset]) continue@outer
+            }
+            return true
+        }
+        return false
+    }
+
+    /** A parser needs a header; prepend one without touching the original bytes. */
+    private fun prependPdfHeader(file: File, started: Long): File {
+        val repaired = temp("header")
+        try {
+            FileOutputStream(repaired).use { output ->
+                output.write("%PDF-1.4\n".toByteArray(Charsets.ISO_8859_1))
+                file.inputStream().use { input ->
+                    val buffer = ByteArray(64 * 1024)
+                    while (true) {
+                        checkCancelled()
+                        deadline(started)
+                        val read = input.read(buffer)
+                        if (read < 0) break
+                        output.write(buffer, 0, read)
+                    }
+                }
+            }
+        } catch (e: PdfEngineError) {
+            repaired.delete()
+            throw e
+        } catch (e: IOException) {
+            repaired.delete()
+            throw PdfEngineError.Io(e)
+        }
+        return repaired
     }
 
     override fun copyPages(source: PdfHandle, indices: IntArray, destination: String): PdfHandle = execute {
