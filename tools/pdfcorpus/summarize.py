@@ -133,6 +133,17 @@ def main() -> int:
         out.append("  #%s %-24s %s" % (r["index"], r["result"], r["file"]))
     out.append("Encrypted fixtures opened with published password: %d / %d"
                % (len(encrypted_opened), len(encrypted)))
+    heap_row = max(results, key=lambda r: int(r["peak_heap_mb"])
+                   if r["peak_heap_mb"].isdigit() else -1)
+    out.append("Max per-file heap: %s MiB (%s)"
+               % (heap_row["peak_heap_mb"], heap_row["file"]))
+    text_refused = [r for r in results if "text-refusal:" in r["detail"]]
+    perm_refused = [r for r in text_refused if "not permitted by this PDF" in r["detail"]]
+    out.append("Text extraction refused: %d (%d by PDF permission bits)"
+               % (len(text_refused), len(perm_refused)))
+    for r in text_refused:
+        out.append("  #%s %-24s %s :: %s"
+                   % (r["index"], r["result"], r["file"], r["detail"].strip()))
     out.append("")
     out.append("20 slowest files")
     out.append("  %-8s %-7s %-24s %s" % ("ms", "heapMB", "result", "file"))

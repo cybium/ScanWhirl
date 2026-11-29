@@ -240,6 +240,9 @@ abstract class PdfCorpusCase {
         text = try {
             if (driver.text(source, password).isNotBlank()) "yes" else "no"
         } catch (e: PdfEngineError) {
+            // Keep the message: a permission-bit refusal is an expected outcome for a
+            // restricted user-password file, not a crash, and must stay distinguishable.
+            detail.append("text-refusal: ${e.javaClass.simpleName}: ${e.message} ")
             "error:${kind(e)}"
         } catch (e: OutOfMemoryError) {
             return Outcome("oom", pages, "error", millis(started), 0L, "fail",
