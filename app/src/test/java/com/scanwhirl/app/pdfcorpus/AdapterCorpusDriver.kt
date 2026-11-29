@@ -51,7 +51,21 @@ class AdapterCorpusDriver(context: Context, workDir: File) : CorpusDriver {
     override fun text(file: File, password: String?): String {
         val opened = handle
             ?: throw PdfEngineError.MalformedDocument("corpus: no open handle")
-        return remote.extractText(opened, null).joinToString("\n") { it.text }
+        // Round 5 delivers text lazily: use each page, do not accumulate the strings
+        // inside the cursor, and close it on every path (the adapter admits one cursor
+        // at a time). The harness keeps one String for the "text present" decision.
+        val cursor = remote.extractText(opened, null)
+        try {
+            val text = StringBuilder()
+            while (true) {
+                val page = cursor.next() ?: break
+                if (text.isNotEmpty()) text.append('\n')
+                text.append(page.text)
+            }
+            return text.toString()
+        } finally {
+            cursor.close()
+        }
     }
 
     override fun cancel() {
