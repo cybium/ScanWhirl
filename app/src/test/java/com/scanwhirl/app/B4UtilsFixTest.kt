@@ -27,6 +27,7 @@ import com.scanwhirl.app.util.ZipExporter
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -190,17 +191,6 @@ class B4UtilsFixTest {
         }
     }
 
-    private fun waitUntil(timeoutMs: Long = 10_000, condition: () -> Boolean): Boolean {
-        val deadline = System.currentTimeMillis() + timeoutMs
-        while (System.currentTimeMillis() < deadline) {
-            shadowOf(Looper.getMainLooper()).idle()
-            if (condition()) return true
-            Thread.sleep(10)
-        }
-        shadowOf(Looper.getMainLooper()).idle()
-        return condition()
-    }
-
     private fun fakeDoc(id: String, name: String, bytes: ByteArray?): ScanDocument {
         val dir = File(app.cacheDir, "b4_doc_$id").apply { mkdirs() }
         val pdf = File(dir, "scan.pdf")
@@ -210,10 +200,11 @@ class B4UtilsFixTest {
 
     @Test fun `multi file share copies off main without blocking it and starts one chooser`() {
         val pool = Executors.newSingleThreadExecutor { r -> Thread(r, "sw-b4-io") }
+        val worker = pool.asCoroutineDispatcher()
         val threads = Collections.synchronizedList(mutableListOf<String>())
         val copyStarted = CountDownLatch(1)
         val releaseCopy = CountDownLatch(1)
-        ShareUtils.shareCopyDispatcher = pool.asCoroutineDispatcher()
+        ShareUtils.shareCopyDispatcher = worker
         ShareUtils.namedShareCopy = { src, out ->
             threads += Thread.currentThread().name
             copyStarted.countDown()
@@ -236,7 +227,11 @@ class B4UtilsFixTest {
         } finally {
             releaseCopy.countDown()
         }
-        assertTrue("exactly one chooser is posted after the copies", waitUntil { context.started.size == 1 })
+        // Join this pool instead of polling for the chooser: once the queued copy work is done,
+        // the chooser post is on Main and one idle runs it. No wall clock involved.
+        runBlocking { withContext(worker) { } }
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals("exactly one chooser is posted after the copies", 1, context.started.size)
         shadowOf(Looper.getMainLooper()).idle()
         assertEquals(1, context.started.size)
         assertEquals("the chooser runs on main", true, context.chooserOnMain.single())
