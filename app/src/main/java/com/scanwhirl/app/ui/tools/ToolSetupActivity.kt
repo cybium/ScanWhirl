@@ -1915,8 +1915,9 @@ class ToolSetupActivity : BaseActivity() {
                     // The same decimal-KB parser as the sheet keeps the 2 GiB safety ceiling.
                     when (val parsed = CompressTarget.parse("$raw $compressUnit")) {
                         is CompressTarget.Result.Bytes -> parsed.value
-                        CompressTarget.Result.TooLarge ->
+                        CompressTarget.Result.TooLarge -> {
                             compressSizeFail(getString(R.string.compress_target_too_large)); return
+                        }
                         else -> { compressSizeFail(getString(R.string.ux130_l3_compress_invalid_custom)); return }
                     }
                 } else null

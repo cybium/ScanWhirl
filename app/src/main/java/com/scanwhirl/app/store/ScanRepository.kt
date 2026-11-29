@@ -2303,6 +2303,9 @@ class ScanRepository(private val context: Context) {
                 OpFaults.at("op:sealed")
             }
 
+            // Capture the context before the non-suspending critical sections: a cancel must be
+            // observed at the rename without suspending inside synchronized().
+            val publishCtx = currentCoroutineContext()
             if (seal?.replaces != null) {
                 // Replace: two renames under PDF → OCR → Trash (F6). Recovery rolls forward a death
                 // between them; a user-deleted base is never resurrected (no `previous` marker).
@@ -2320,7 +2323,7 @@ class ScanRepository(private val context: Context) {
                             if (SaveFormat.pagesDigest(baseDoc.pageFiles) != seal.basePages) {
                                 throw DraftStore.DraftStale(context.getString(R.string.draft_stale))
                             }
-                            currentCoroutineContext().ensureActive()
+                            publishCtx.ensureActive()
                             val key = trashUnderLocks(base, seal.replaces, staging.name)
                             OpFaults.at("replace:base_trashed")
                             if (!staging.renameTo(base)) {
@@ -2345,7 +2348,7 @@ class ScanRepository(private val context: Context) {
                     OpFaults.at("op:before_rename")
                     // S1: a cancel that lands after verification/meta/sync but before the rename
                     // must not publish. Check immediately before the irreversible rename.
-                    currentCoroutineContext().ensureActive()
+                    publishCtx.ensureActive()
                     resolveNameBeforePublish(staging)
                     if (!staging.renameTo(File(docsDir, newId))) {
                         throw IOException(context.getString(R.string.op_publish_failed))
