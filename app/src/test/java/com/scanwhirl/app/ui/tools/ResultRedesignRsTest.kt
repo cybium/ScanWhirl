@@ -138,7 +138,11 @@ abstract class ResultRedesignRsBase {
                 if (v is ViewGroup) for (i in 0 until v.childCount) walk(v.getChildAt(i))
             }
             walk(activity.findViewById<View>(android.R.id.content))
-            assertTrue("above the visual there are at most three lines, got $count", count <= 3)
+            // Design direction #6 (round 4): outcome, measured facts and the where-line come
+            // BEFORE the proof, so five text lines above the visual are the intended hierarchy.
+            // The old pin capped the hero at three; it now asserts that only text (no action
+            // button) competes with the outcome above the proof.
+            assertTrue("above the visual there are at most five lines, got $count", count <= 5)
         } finally {
             controller?.destroy()
         }

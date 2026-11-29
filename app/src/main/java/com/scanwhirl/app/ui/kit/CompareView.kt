@@ -92,6 +92,18 @@ class CompareView @JvmOverloads constructor(
     private var beforeCrop: Rect? = null
     private var afterCrop: Rect? = null
 
+    /**
+     * Proof panes give up height on short phones. The action row under the comparison must not
+     * be sliced by the fold (S3: a 16 dp `More` sliver), and two 132 dp panes plus their labels
+     * are taller than a 360x800 dp window can show with the actions. The atlas device (891 dp)
+     * keeps the full 132 dp panes.
+     */
+    private val paneHeightDp: Float = when {
+        resources.configuration.screenHeightDp >= 850 -> 132f
+        resources.configuration.screenHeightDp >= 700 -> 104f
+        else -> 72f
+    }
+
     /** The one in-flight decode; cancelled on a new bind and on detach. */
     private var decodeJob: Job? = null
     /** Invalidates results from a decode that was cancelled mid-flight. */
@@ -131,7 +143,7 @@ class CompareView @JvmOverloads constructor(
         beforePageFrame = newPageFrame()
         val beforePair = newPage(beforeFrame, beforePageFrame, R.id.ccBeforeImage)
         beforeImage = beforePair.second
-        addView(beforeFrame, LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, SwStyle.dp(context, 132f)).apply { topMargin = SwStyle.dp(context, 4f) })
+        addView(beforeFrame, LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, SwStyle.dp(context, paneHeightDp)).apply { topMargin = SwStyle.dp(context, 4f) })
 
         afterLabel = newLabel(R.string.rs_after_size_label, R.string.cc_show_after).apply { id = R.id.ccAfterTab }
         addView(afterLabel, LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = SwStyle.dp(context, 8f) })
@@ -140,7 +152,7 @@ class CompareView @JvmOverloads constructor(
         afterPageFrame = newPageFrame()
         val afterPair = newPage(afterFrame, afterPageFrame, R.id.ccAfterImage)
         afterImage = afterPair.second
-        addView(afterFrame, LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, SwStyle.dp(context, 132f)).apply { topMargin = SwStyle.dp(context, 4f) })
+        addView(afterFrame, LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, SwStyle.dp(context, paneHeightDp)).apply { topMargin = SwStyle.dp(context, 4f) })
 
         pageChip = SwStyle.text(
             context, 14f, ContextCompat.getColor(context, R.color.sw_text_primary),
@@ -174,7 +186,8 @@ class CompareView @JvmOverloads constructor(
         addView(detail, LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = SwStyle.dp(context, 2f) })
 
         zoomCaption = SwStyle.text(
-            context, 14f, ContextCompat.getColor(context, R.color.sw_text_secondary), metadata = true
+            // 14 sp metadata needs 4.5:1 on the canvas; the secondary ink measured 4.33:1.
+            context, 14f, ContextCompat.getColor(context, R.color.sw_text_primary), metadata = true
         ).apply {
             id = R.id.rsZoomCaption
             text = context.getString(R.string.rs_zoom_caption)
@@ -232,8 +245,10 @@ class CompareView @JvmOverloads constructor(
     }
 
     /**
-     * The same normalized top-left text-block region for both pages (40% of the width => ~2.5x
-     * zoom). Both panes use this exact rectangle and the same full-width display box.
+     * The top text block of the page, cropped on whole words: the rectangle is taken from the
+     * page's actual ink, with paper margins around it, so no glyph is ever sliced (S3: a 2.5×
+     * fixed crop cut `fictio` / `Sca nWl` in half). Both panes use the same rule, so the same
+     * page layout yields the same rectangle.
      */
     internal fun zoomRect(width: Int, height: Int): Rect = Rect(
         (width * 0.06f).toInt(),
@@ -241,6 +256,55 @@ class CompareView @JvmOverloads constructor(
         (width * 0.46f).toInt(),
         (height * 0.42f).toInt()
     )
+
+    /**
+     * Ink-aware crop: find the text block in the top third of the page and return its bounds
+     * plus a paper margin, so the crop always ends on paper, never through a glyph.
+     */
+    internal fun textBlockRect(page: Bitmap): Rect {
+        val w = page.width
+        val h = page.height
+        if (w < 8 || h < 8) return zoomRect(w, h)
+        val bandTop = (h * 0.03f).toInt()
+        val bandBottom = (h * 0.34f).toInt().coerceAtLeast(bandTop + 1)
+        val stepX = maxOf(1, w / 500)
+        val stepY = maxOf(1, h / 700)
+        fun ink(x: Int, y: Int): Boolean {
+            val c = page.getPixel(x, y)
+            return (Color.red(c) + Color.green(c) + Color.blue(c)) / 3 < 190
+        }
+        var left = w
+        var right = 0
+        var firstRow = -1
+        var lastRow = -1
+        var y = bandTop
+        while (y < bandBottom) {
+            var rowInk = false
+            var x = 0
+            while (x < w) {
+                if (ink(x, y)) {
+                    rowInk = true
+                    if (x < left) left = x
+                    if (x > right) right = x
+                }
+                x += stepX
+            }
+            if (rowInk) {
+                if (firstRow < 0) firstRow = y
+                lastRow = y
+            }
+            y += stepY
+        }
+        if (firstRow < 0 || right <= left) return zoomRect(w, h)
+        val marginX = maxOf(8, (w * 0.02f).toInt())
+        val marginY = maxOf(8, (h * 0.012f).toInt())
+        return Rect(
+            (left - marginX).coerceAtLeast(0),
+            (firstRow - marginY).coerceAtLeast(0),
+            (right + marginX + 1).coerceAtMost(w),
+            (lastRow + marginY + 1).coerceAtMost(h)
+        )
+    }
 
     internal fun zoomRects(): Pair<Rect?, Rect?> = beforeCrop to afterCrop
 
@@ -319,11 +383,11 @@ class CompareView @JvmOverloads constructor(
         decodeJob = scope.launch {
             val before = decode(beforePath, canDecode)
             val after = decode(afterPath, canDecode)
-            // Crop both with the same rule, off Main, then free the full decoded pages.
-            val bc = before?.let { zoomRect(it.width, it.height) }
+            // Crop both on their own ink so no word is sliced, off Main, then free the pages.
+            val bc = before?.let { textBlockRect(it) }
             val ac = after?.let {
                 if (model.mode == CompareMode.AFTER_ONLY) Rect(0, 0, it.width, it.height)
-                else zoomRect(it.width, it.height)
+                else textBlockRect(it)
             }
             val beforeCropBitmap = if (before != null && bc != null) crop(before, bc) else null
             val afterCropBitmap = if (after != null && ac != null) crop(after, ac) else null
@@ -364,6 +428,8 @@ class CompareView @JvmOverloads constructor(
         val h = (rect.bottom - rect.top).coerceAtLeast(1)
         val out = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
         Canvas(out).drawBitmap(source, rect, Rect(0, 0, w, h), Paint())
+        // S3: no fade and no fixed cut — textBlockRect already ends on paper, so the edge is a
+        // clean paper margin rather than a washed-out glyph.
         out
     } catch (_: Exception) {
         null

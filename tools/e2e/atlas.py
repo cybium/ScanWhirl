@@ -1947,8 +1947,11 @@ def walk_library():
             return "selection bar did not appear"
         capture("library", "selection", ["Library", "Select document"])
         tap({"rid": "cbSelMore"}, timeout=4)
-        if wait_for({"rid": "swSheetRoot"}, timeout=5) is None:
-            return "selection overflow sheet did not open"
+        # W5b round 4: More opens a sheet in the shared-selection build and reveals the inline
+        # cbSelOverflow row in older builds. Accept either and capture the declared state.
+        if (wait_for({"rid": "swSheetRoot"}, timeout=3) is None
+                and wait_for({"rid": "cbSelOverflow"}, timeout=3) is None):
+            return "selection overflow did not open"
         capture("library", "selection-overflow-sheet", ["Library", "Selection", "More"])
         dismiss_sheet()
         tap({"rid": "swSelDone"}, timeout=4)
