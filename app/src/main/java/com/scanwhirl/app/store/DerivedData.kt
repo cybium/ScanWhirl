@@ -13,8 +13,11 @@ import java.io.IOException
  * The independent reviews kept finding one class of leak: a document was deleted (or moved to the
  * Vault) but one of these plaintext derivatives stayed behind because each producer knew only its
  * own path. Every producer must name its root here instead of hard-coding it, and every
- * delete/Trash/Vault/protect path must call [purge] (or [dropDigitalDerivedCaches] for the digital
- * subset) rather than deleting one path by hand.
+ * delete/Trash path must call [purge] rather than deleting one path by hand.
+ *
+ * A Vault/protect transition is different: it must call [dropDigitalDerivedCaches] only. The
+ * user's saved OCR text and geometry are not caches; they are the corrections the OCR Editor
+ * saved, and they are removed only when the document itself is deleted or purged.
  *
  * [sweepOrphans] is the cold-start safety net: a derived root whose document has no authority
  * anywhere (library, Trash, draft, escrow, Vault, digital roots) is deleted. It is conservative:
@@ -83,7 +86,8 @@ class DerivedData(context: Context) {
             File(cacheRoot, "documents/$BATCH/$docId"),
             File(cacheRoot, "$OCR_CACHE/$docId"),
             // OCR text/geometry inside the live document folder: derived from its pixels, so it
-            // must not survive a permanent delete or a Vault/protect transition.
+            // must not survive a permanent delete or a Trash purge. Protect/Vault does NOT come
+            // here: the user's OCR corrections survive that transition (see dropDigitalDerivedCaches).
             File(filesRoot, "documents/$docId/ocr.txt"),
             File(filesRoot, "documents/$docId/ocr.txt.tmp"),
             File(filesRoot, "documents/$docId/ocr_geo.txt"),
@@ -93,8 +97,9 @@ class DerivedData(context: Context) {
     }
 
     /**
-     * Deletes every derived root of [docId]. Use on permanent delete, Trash purge, import-discard
-     * expiry, Vault add, and protect/unlock transitions that remove plaintext.
+     * Deletes every derived root of [docId]. Use only when the document itself is deleted or
+     * purged (permanent delete, Trash purge, import-discard expiry). A Vault/protect transition
+     * must use [dropDigitalDerivedCaches]: the saved OCR is user data, not a cache.
      */
     fun purge(docId: String): PurgeResult {
         val result = purgePaths(rootsFor(docId))
