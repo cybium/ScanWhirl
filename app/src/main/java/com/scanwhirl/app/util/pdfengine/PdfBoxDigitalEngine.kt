@@ -378,12 +378,22 @@ class PdfBoxDigitalEngine(
                 throw PdfEngineError.MalformedDocument("a page index is outside the document")
             }
             val stripper = PDFTextStripper()
+            var totalBytes = 0L
             indices.map { index ->
                 checkCancelled()
                 deadline(started)
                 stripper.startPage = index + 1
                 stripper.endPage = index + 1
-                PdfTextPage(index, stripper.getText(doc))
+                val text = stripper.getText(doc)
+                val bytes = text.toByteArray(Charsets.UTF_8).size.toLong()
+                if (bytes > caps.maxTextPageBytes) {
+                    throw PdfEngineError.LimitExceeded("text page bytes")
+                }
+                totalBytes += bytes
+                if (totalBytes > caps.maxTextBytes) {
+                    throw PdfEngineError.LimitExceeded("text result bytes")
+                }
+                PdfTextPage(index, text)
             }
         }
     }
@@ -429,7 +439,7 @@ class PdfBoxDigitalEngine(
                 names?.embeddedFiles != null
             } || namesCos?.containsKey(COS_EMBEDDED_FILES) == true || cos.containsKey(COS_COLLECTION)
             val hasJavaScript = feature("action scan") {
-                scanActions(opened.doc.document.trailer, 0, actionSeen(), started)
+                scanActions(cos, 0, actionSeen(), started)
             } || namesCos?.containsKey(COS_JAVASCRIPT) == true ||
                 cos.containsKey(COS_AA) ||
                 containsAsciiToken(opened.handle.file, "/JavaScript", started)
@@ -532,7 +542,11 @@ class PdfBoxDigitalEngine(
             deadline(started)
             stripper.startPage = page
             stripper.endPage = page
-            if (stripper.getText(doc).isNotBlank()) return true
+            val text = stripper.getText(doc)
+            if (text.toByteArray(Charsets.UTF_8).size.toLong() > caps.maxTextPageBytes) {
+                throw PdfEngineError.LimitExceeded("text page bytes")
+            }
+            if (text.isNotBlank()) return true
         }
         return false
     }
@@ -586,6 +600,31 @@ class PdfBoxDigitalEngine(
             owned = opened.decrypted,
             digest = opened.digest
         )
+    }
+
+    /**
+     * Byte-oriented entry used by the contained service. The password is decoded to a
+     * String only here, at the W7a/PdfDecryptor boundary (their API requires String),
+     * and the caller's byte array is wiped before returning. No String is created in the
+     * service process itself; this is the exact unavoidable copy documented for W7b-7.
+     */
+    internal fun openBytes(source: File, password: ByteArray?): DigitalPdfHandle {
+        val text = password?.toString(Charsets.UTF_8)
+        try {
+            return open(source, text)
+        } finally {
+            password?.fill(0)
+        }
+    }
+
+    /** Byte-oriented inspect; same exact boundary and wipe rule as [openBytes]. */
+    internal fun inspectBytes(source: File, password: ByteArray?): PdfInspection {
+        val text = password?.toString(Charsets.UTF_8)
+        try {
+            return inspect(source, text)
+        } finally {
+            password?.fill(0)
+        }
     }
 
     override fun beginEdit(source: DigitalPdfHandle): DigitalPdfHandle = execute {
@@ -944,6 +983,11 @@ class PdfBoxDigitalEngine(
         delegate.cancel()
     }
 
+    internal fun resetCancellation() {
+        cancelled.set(false)
+        delegate.resetCancellation()
+    }
+
     override fun close() {
         if (!closed.compareAndSet(false, true)) return
         cancelled.set(true)
@@ -1006,8 +1050,8 @@ class PdfBoxDigitalEngine(
         val liveAdapterDirs = mutableSetOf<String>()
         val LIVE_LOCK = Any()
         val ACTION_KEYS = listOf(
-            "A", "AA", "Next", "Fields", "Kids", "Outlines", "First", "Last",
-            "Annots", "OpenAction", "Names", "JavaScript", "JS"
+            "Root", "Pages", "AcroForm", "Outlines", "A", "AA", "Next", "Fields", "Kids",
+            "First", "Last", "Annots", "OpenAction", "Names", "JavaScript", "JS"
         )
     }
 }

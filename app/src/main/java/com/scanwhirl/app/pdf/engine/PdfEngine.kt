@@ -75,5 +75,8 @@ interface PdfEngine : Closeable {
 
     fun cancel()
 
+    /** Clears a cooperative cancel so the next operation can run (service-level). */
+    fun resetCancellation()
+
     val isCancelled: Boolean
 }

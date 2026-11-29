@@ -66,6 +66,10 @@ data class DigitalPdfCaps(
     val maxRenderPixels: Long = 6_000_000,
     val maxRenderSide: Int = 3000,
     val maxScratchBytes: Long = 128L * 1024 * 1024,
+    val maxTextBytes: Long = 32L * 1024 * 1024,
+    val maxTextPageBytes: Long = 4L * 1024 * 1024,
+    val maxOverlayPngBytes: Int = 4 * 1024 * 1024,
+    val maxOverlayTextBytes: Int = 64 * 1024,
     val maxWorkBytes: Long = 512L * 1024 * 1024,
     val reserveBytes: Long = 16L * 1024 * 1024,
     val wallTimeMs: Long = 120_000

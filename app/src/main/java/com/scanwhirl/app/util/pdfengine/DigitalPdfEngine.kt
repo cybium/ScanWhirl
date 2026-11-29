@@ -59,7 +59,7 @@ class DigitalPdfHandle internal constructor(
     internal val owned: Boolean,
     digest: String = "",
     internal var remoteToken: String? = null,
-    private val release: (() -> Unit)? = null
+    internal var release: (() -> Unit)? = null
 ) : Closeable {
 
     var pageCount: Int = pageCount
@@ -132,7 +132,10 @@ interface DigitalPdfEngine : Closeable {
     /** Full save (never incremental) of a verified handle, with text parity before publish. */
     fun saveFull(handle: DigitalPdfHandle, destination: File): DigitalPdfHandle
 
-    /** One fresh PDF per range, all verified before any part becomes visible. */
+    /**
+     * Unavailable in W7b-1: the adapter refuses with `UnsupportedFeature` before any
+     * staging. W7b-4 owns the crash-durable all-or-nothing group transaction.
+     */
     fun split(source: DigitalPdfHandle, ranges: List<IntRange>, destinationDir: File): List<DigitalPdfHandle>
 
     /** Production extraction; separate from the engine's QA text read. */

@@ -1157,6 +1157,10 @@ class PdfBoxEngine @JvmOverloads constructor(
         cancelled.set(true)
     }
 
+    override fun resetCancellation() {
+        cancelled.set(false)
+    }
+
     override fun close() {
         cancelled.set(true)
         executor.shutdown()
