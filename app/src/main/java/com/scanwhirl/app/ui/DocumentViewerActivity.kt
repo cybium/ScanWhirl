@@ -444,9 +444,11 @@ class DocumentViewerActivity : BaseActivity(), HomeHost {
         // only 32 dp tall, so the visible chip can stay small and calm.
         // V111 (lead decision): categories are read-only app-wide. A legacy value is still
         // shown, but the chip is not a control: no picker, no write, no dead tap target.
+        // setOnClickListener(null) re-enables clickable (AOSP), so it must clear the listener
+        // BEFORE the control flags are turned off.
+        binding.docCategoryTouch.setOnClickListener(null)
         binding.docCategoryTouch.isClickable = false
         binding.docCategoryTouch.isFocusable = false
-        binding.docCategoryTouch.setOnClickListener(null)
         // Selection mode (owner revision): long-press enters it; the top bar counts,
         // closes and selects all; the bottom bar acts on the ticked pages.
         binding.btnSelClose.setOnClickListener { exitSelectMode() }

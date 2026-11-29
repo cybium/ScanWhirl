@@ -454,12 +454,15 @@ object UiInvariants {
     private data class Contrast(val ratio: Double?, val ink: Int?, val background: Int?, val skip: String?)
 
     /**
-     * Samples the rendered window inside [view] in LOCAL tiles: each tile's modal colour is the
-     * BACKGROUND directly behind those glyphs, and the ink is the colour the view actually draws
-     * ([expectedInk] - its resolved text colour / tint - when the render proves it is present,
-     * otherwise the dominant covered colour of the tile). The WORST tile decides, so a label
-     * over a photo, a gradient or a busy pattern fails where its letters are unreadable and is
-     * never skipped wholesale. A view with pixels but no differing ink is invisible: ratio 1.0.
+     * Measures contrast from the rendered pixels: the ink is the colour the view actually draws
+     * ([expectedInk] - its resolved text colour / tint) and the background is sampled from the
+     * pixels AROUND those glyph pixels, per tile. So a label over a photo, a gradient or a busy
+     * pattern is graded where its letters are, never skipped wholesale; a tile with no glyph
+     * pixels is not a background sample. The WORST tile decides.
+     *
+     * When the render does not contain the resolved ink at all (a shader, or text that is not
+     * drawn), the tile's dominant covered colour is used instead. A view with pixels but no
+     * differing ink is invisible text: ratio 1.0, which fails.
      */
     private fun pixelContrast(
         bitmap: Bitmap,
@@ -482,11 +485,13 @@ object UiInvariants {
         }
         if (area.width() < 3 || area.height() < 3) return Contrast(null, null, null, "too small")
 
-        class Tile(val counts: Map<Int, Int>, val samples: Int)
-
+        val ink = expectedInk?.takeIf { it ushr 24 != 0 }?.let { it or 0xFF000000.toInt() }
         val tileW = (area.width() / 3).coerceAtLeast(4)
         val tileH = (area.height() / 3).coerceAtLeast(4)
-        val tiles = mutableListOf<Tile>()
+        var worstRatio: Double? = null
+        var worstInk = 0
+        var worstBg = 0
+        var sawInk = false
         var y = area.top
         while (y < area.bottom) {
             var x = area.left
@@ -495,68 +500,84 @@ object UiInvariants {
                 val stepX = maxOf(1, tile.width() / 40)
                 val stepY = maxOf(1, tile.height() / 40)
                 val counts = HashMap<Int, Int>()
+                val byColumn = HashMap<Int, HashMap<Int, Int>>()
                 var samples = 0
                 var ty = tile.top
                 while (ty < tile.bottom) {
                     var tx = tile.left
                     while (tx < tile.right) {
-                        val c = bitmap.getPixel(tx, ty)
+                        val c = bitmap.getPixel(tx, ty) or 0xFF000000.toInt()
                         counts[c] = (counts[c] ?: 0) + 1
+                        byColumn.getOrPut(tx) { HashMap() }[ty] = c
                         samples++
                         tx += stepX
                     }
                     ty += stepY
                 }
-                if (samples >= 6) tiles += Tile(counts, samples)
+                if (samples >= 6) {
+                    var tileInk: Int? = null
+                    var tileBg: Int? = null
+                    if (ink != null) {
+                        // The background is voted by the pixels NEXT TO the glyph pixels: the
+                        // colour a reader's eye sees directly behind each stroke.
+                        val votes = HashMap<Int, Int>()
+                        var glyphPixels = 0
+                        for ((px, column) in byColumn) {
+                            for ((py, colour) in column) {
+                                if (colourDistance(colour, ink) >= 24) continue
+                                glyphPixels++
+                                for (dx in intArrayOf(-stepX, stepX)) {
+                                    val n = byColumn[px + dx]?.get(py)
+                                    if (n != null && colourDistance(n, ink) >= 24) {
+                                        votes[n] = (votes[n] ?: 0) + 1
+                                    }
+                                }
+                                val up = column[py - stepY]
+                                val down = column[py + stepY]
+                                if (up != null && colourDistance(up, ink) >= 24) {
+                                    votes[up] = (votes[up] ?: 0) + 1
+                                }
+                                if (down != null && colourDistance(down, ink) >= 24) {
+                                    votes[down] = (votes[down] ?: 0) + 1
+                                }
+                            }
+                        }
+                        if (glyphPixels >= 2) {
+                            tileInk = ink
+                            tileBg = votes.maxByOrNull { it.value }?.key
+                        }
+                    }
+                    if (tileInk == null) {
+                        // The resolved ink is absent here (shader, or not drawn): grade the
+                        // dominant covered colour of the tile against its background.
+                        val mode = counts.maxByOrNull { it.value }!!.key
+                        val core = counts.entries
+                            .filter { it.key != mode }
+                            .maxByOrNull { it.value }
+                            ?.takeIf { it.value >= maxOf(3, samples / 25) }
+                            ?.takeIf { ColorUtils.calculateContrast(it.key, mode) >= 2.0 }
+                            ?.key
+                        if (core != null) {
+                            tileInk = core
+                            tileBg = mode
+                        }
+                    }
+                    val drawnInk = tileInk
+                    val bg = tileBg
+                    if (drawnInk == null || bg == null) continue
+                    val ratio = ColorUtils.calculateContrast(
+                        ColorUtils.compositeColors(drawnInk, bg), bg
+                    )
+                    sawInk = true
+                    if (worstRatio == null || ratio < worstRatio!!) {
+                        worstRatio = ratio
+                        worstInk = drawnInk
+                        worstBg = bg
+                    }
+                }
                 x += tileW
             }
             y += tileH
-        }
-        if (tiles.isEmpty()) return Contrast(null, null, null, "no pixels")
-
-        // The resolved ink is authoritative only when the render actually contains it (a
-        // selector state, a fade or a wrong colour would otherwise be graded as intended).
-        val intended = expectedInk?.takeIf { ink -> ink ushr 24 != 0 }?.let { ink ->
-            val opaque = ink or 0xFF000000.toInt()
-            val present = tiles.any { tile ->
-                tile.counts.any { (colour, count) ->
-                    count >= 3 && colourDistance(colour or 0xFF000000.toInt(), opaque) < 12
-                }
-            }
-            if (present) ink else null
-        }
-
-        var worstRatio: Double? = null
-        var worstInk = 0
-        var worstBg = 0
-        var sawInk = false
-        for (tile in tiles) {
-            val mode = tile.counts.maxByOrNull { it.value }!!.key
-            // Only a tile that contains the glyph run is graded: the background is the colour
-            // directly behind letters, never a border or a divider that crosses the view.
-            val glyphTile = if (intended != null) {
-                val opaque = intended or 0xFF000000.toInt()
-                tile.counts.any { (colour, count) ->
-                    count >= 2 && colourDistance(colour or 0xFF000000.toInt(), opaque) < 24
-                }
-            } else true
-            if (!glyphTile) continue
-            val ink = intended ?: tile.counts.entries
-                .filter { it.key != mode }
-                .maxByOrNull { it.value }
-                ?.takeIf { it.value >= maxOf(3, tile.samples / 25) }
-                ?.takeIf { ColorUtils.calculateContrast(it.key, mode) >= 2.0 }
-                ?.key
-            if (ink == null) continue
-            val ratio = ColorUtils.calculateContrast(
-                ColorUtils.compositeColors(ink, mode), mode
-            )
-            sawInk = true
-            if (worstRatio == null || ratio < worstRatio!!) {
-                worstRatio = ratio
-                worstInk = ink
-                worstBg = mode
-            }
         }
         if (!sawInk) {
             val bg = bitmap.getPixel(area.centerX(), area.centerY())
