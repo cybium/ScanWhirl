@@ -447,6 +447,30 @@ class J5OrganizeIntegrityTest {
         assertEquals("corrected words", geometry.lines.first().text)
     }
 
+    @Test fun `protecting and unlocking a document keeps corrected OCR text and geometry`() {
+        val id = DocFixtures.saved(repo, app, pages = 2)
+        repo.ocrStore.putPage(
+            id, "page_000.jpg", "corrected words",
+            com.scanwhirl.app.model.OcrPage(
+                600, 800,
+                listOf(com.scanwhirl.app.model.OcrLine("corrected words", 10, 20, 300, 60))
+            )
+        )
+        runBlocking { repo.protectPdf(id, "1234") }
+        // Opening a protected document must invalidate caches only, exactly like the Vault path.
+        ActivityScenario.launch<DocumentViewerActivity>(
+            DocumentViewerActivity.intent(app, id)
+        ).use { scenario ->
+            scenario.onActivity { shadowOf(Looper.getMainLooper()).idle() }
+        }
+        runBlocking { repo.unlockPdf(id, "1234") }
+        assertEquals("corrected words", repo.ocrDoc(id)["page_000.jpg"])
+        val geometry = repo.ocrGeometry(id)["page_000.jpg"]
+        assertNotNull("the corrected geometry survives protect/open/unlock", geometry)
+        assertEquals(1, geometry!!.lines.size)
+        assertEquals("corrected words", geometry.lines.first().text)
+    }
+
     @Test fun `protected docs block selected extract and share`() {
         val id = DocFixtures.locked(repo, app, password = "1234", pages = 3)
         val original = repo.getDocument(id)!!.pdfFile.readBytes()
