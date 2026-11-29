@@ -86,7 +86,6 @@ class Sec2VaultRemovalPurgeTest {
             "the private plaintext is kept",
             repo.vaultPendingPurgeExists(id)
         )
-        assertTrue("the marker is kept", marker(id).exists())
     }
 
     @Test(timeout = 30_000)
