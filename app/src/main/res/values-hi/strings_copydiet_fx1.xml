@@ -29,7 +29,7 @@
     <string name="cdf1_setup_word_pictures_note">लिखावट के ऊपर पन्नों की तस्वीरें</string>
     <string name="cdf1_setup_pptx_note">तस्वीर वाली स्लाइड; लिखावट बोलने की टिप्पणियों में</string>
     <string name="cdf1_setup_excel_note">फ़ाइल इस्तेमाल करने से पहले तालिका के कॉलम जाँचें</string>
-    <string name="cdf1_setup_no_text">पहले लिखावट पढ़ रहे हैं…</string>
+    <string name="cdf1_setup_no_text">निर्यात से पहले पाठ पढ़ा जाता है।</string>
     <string name="cdf1_setup_metadata_note">EXIF और छोटी झलक के बिना नई प्रति</string>
     <string name="cdf1_batch_hint">दस्तावेज़ और एक काम चुनें</string>
     <string name="cdf1_batch_action_note">एक-एक दस्तावेज़ पर काम होगा; रुकावट पर बाकी चलते रहेंगे</string>

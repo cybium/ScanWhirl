@@ -457,6 +457,12 @@ class ToolSetupActivity : BaseActivity() {
                     SwStyle.color(this@ToolSetupActivity, R.color.gold_pro_glow),
                     SwStyle.color(this@ToolSetupActivity, R.color.gold_tile_border)
                 )
+            }, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply {
+                // POLISH1: at 2.0 "Last result" touched the PRO pill; 8 dp keeps the two
+                // controls visibly separate while both stay on the title row.
+                marginStart = SwStyle.dp(this@ToolSetupActivity, 8f)
             })
         }
         return bar
@@ -1121,6 +1127,9 @@ class ToolSetupActivity : BaseActivity() {
             isFocusable = true
             val pad = SwStyle.dp(this@ToolSetupActivity, 12f)
             setPadding(pad, pad, pad, pad)
+            // POLISH1: a fixed 48 dp row clipped "Include page pictures" at 2.0; the row
+            // sizes to its label but never drops below the 48 dp touch target.
+            minimumHeight = SwStyle.dp(this@ToolSetupActivity, 48f)
             background = SwStyle.rounded(
                 this@ToolSetupActivity,
                 if (wordPictures) SwStyle.color(this@ToolSetupActivity, R.color.glass_surface_raised)
@@ -1153,7 +1162,7 @@ class ToolSetupActivity : BaseActivity() {
             )
         }
         optionsHost.addView(row, LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, SwStyle.dp(this@ToolSetupActivity, 48f)
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
         ).apply { topMargin = SwStyle.dp(this@ToolSetupActivity, 6f) })
         if (wordPictures) optionsHost.addView(note(getString(R.string.cdf1_setup_word_pictures_note)))
     }

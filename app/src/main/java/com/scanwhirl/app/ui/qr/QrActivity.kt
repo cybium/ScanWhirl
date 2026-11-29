@@ -290,22 +290,16 @@ class QrActivity : BaseActivity() {
             },
             LinearLayout.LayoutParams(SwStyle.dp(this, 56f), SwStyle.dp(this, 56f))
         )
+        // POLISH1: the QR status line above already says "Scan a QR code"; repeating it as
+        // a card heading was a duplicate title (checklist item 1).
         card.addView(
-            SwStyle.text(this, 18f, SwStyle.color(this, R.color.text_hologram_hi), bold = true).apply {
-                text = getString(R.string.qr_scan_title)
-                gravity = Gravity.CENTER
-            },
-            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
-                .apply { topMargin = SwStyle.dp(this@QrActivity, 12f) }
-        )
-        card.addView(
-            SwStyle.text(this, 13f, SwStyle.color(this, R.color.text_hologram_mid)).apply {
+            SwStyle.text(this, 13f, SwStyle.color(this@QrActivity, R.color.text_hologram_mid)).apply {
                 text = getString(R.string.qr_scan_body)
                 gravity = Gravity.CENTER
                 setLineSpacing(0f, 1.3f)
             },
             LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
-                .apply { topMargin = SwStyle.dp(this@QrActivity, 6f) }
+                .apply { topMargin = SwStyle.dp(this@QrActivity, 12f) }
         )
         card.addView(
             primaryButton(R.string.qr_scan_button).apply {

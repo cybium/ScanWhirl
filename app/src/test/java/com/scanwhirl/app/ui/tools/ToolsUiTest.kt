@@ -205,6 +205,53 @@ class ToolsUiTest {
     }
 
     @Test(timeout = 60_000)
+    fun `the page pictures row grows at 2x font instead of clipping its label`() {
+        // POLISH1: the row was pinned to 48 dp, so at 2.0 "Include page pictures" was cut
+        // across the lower half of every glyph (W5e round 2). It must size to its label
+        // and still keep the 48 dp touch target.
+        org.robolectric.RuntimeEnvironment.setFontScale(2f)
+        try {
+            ActivityScenario.launch<ToolSetupActivity>(ToolSetupActivity.intent(app, "to_word")).use { scenario ->
+                scenario.onActivity { activity ->
+                    idle()
+                    val host = activity.window.decorView
+                    host.measure(
+                        View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY),
+                        View.MeasureSpec.makeMeasureSpec(2400, View.MeasureSpec.EXACTLY)
+                    )
+                    host.layout(0, 0, 1080, 2400)
+                    val row = activity.findViewById<View>(R.id.toolSetupWordPictures)
+                    assertNotNull("To Word needs the page-pictures row", row)
+                    assertEquals(
+                        "the row must size to its label, not to a fixed height",
+                        android.view.ViewGroup.LayoutParams.WRAP_CONTENT, row.layoutParams.height
+                    )
+                    val minDp = (48 * activity.resources.displayMetrics.density).toInt()
+                    assertTrue(
+                        "the row still needs its 48 dp target (was ${row.height}px)",
+                        row.height >= minDp
+                    )
+                    val label = (0 until (row as android.view.ViewGroup).childCount)
+                        .map { row.getChildAt(it) }
+                        .filterIsInstance<TextView>()
+                        .firstOrNull { it.text == activity.getString(R.string.tools_setup_word_pictures) }
+                    assertNotNull("the page-pictures label is in the row", label)
+                    val layout = label!!.layout
+                    assertNotNull("the label is laid out", layout)
+                    assertEquals("the label stays one line", 1, layout!!.lineCount)
+                    assertEquals("the label is never ellipsized", 0, layout.getEllipsisCount(0))
+                    assertTrue(
+                        "the row must be tall enough for the 2.0 label",
+                        row.height >= label.height
+                    )
+                }
+            }
+        } finally {
+            org.robolectric.RuntimeEnvironment.setFontScale(1f)
+        }
+    }
+
+    @Test(timeout = 60_000)
     fun `to word setup offers the page pictures option and toggles it`() {
         ActivityScenario.launch<ToolSetupActivity>(ToolSetupActivity.intent(app, "to_word")).use { scenario ->
             scenario.onActivity { activity ->
