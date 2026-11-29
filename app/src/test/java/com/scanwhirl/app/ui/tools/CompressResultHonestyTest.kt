@@ -96,7 +96,7 @@ abstract class CompressResultHonestyBase {
     private fun summaryLines(activity: android.app.Activity): List<String> =
         activity.findViewById<TextView>(R.id.toolResultSummary).text.toString().split("\n")
 
-    private fun fmt(bytes: Long): String = StatusLine.formatBytes(bytes)
+    private fun fmt(bytes: Long): String = StatusLine.formatBytes(bytes).replace(" ", "\u00A0")
 
     /** The "Above your … limit" half of the line, without the size before it. */
     private fun overTail(): String =

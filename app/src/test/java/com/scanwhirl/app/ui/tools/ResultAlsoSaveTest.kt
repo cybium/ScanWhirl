@@ -633,7 +633,7 @@ class ResultAlsoSaveTest {
             scenario.onActivity { activity ->
                 idle()
                 val summary = activity.findViewById<TextView>(R.id.toolResultSummary).text.toString()
-                assertEquals("RS: the one hero line is the measured size", StatusLine.formatBytes(bytes), summary)
+                assertEquals("RS: the one hero line is the measured size", StatusLine.formatBytes(bytes), summary.replace('\u00A0', ' '))
                 assertEquals(
                     "RS: the target miss is the title",
                     app.getString(R.string.cp1_compress_header_missed),
@@ -653,7 +653,7 @@ class ResultAlsoSaveTest {
             scenario.onActivity { activity ->
                 idle()
                 val summary = activity.findViewById<TextView>(R.id.toolResultSummary).text.toString()
-                assertEquals("RS: the one hero line is the measured size", StatusLine.formatBytes(bytes), summary)
+                assertEquals("RS: the one hero line is the measured size", StatusLine.formatBytes(bytes), summary.replace('\u00A0', ' '))
                 assertFalse("no miss when the size was met: $summary", summary.contains(missSuffix()))
             }
         }
@@ -699,7 +699,7 @@ class ResultAlsoSaveTest {
                     val summary = activity.findViewById<TextView>(R.id.toolResultSummary).text.toString()
                     assertTrue(
                         "RS: the measured size is the hero: $summary",
-                        summary.contains(StatusLine.formatBytes(bytes))
+                        summary.replace('\u00A0', ' ').contains(StatusLine.formatBytes(bytes))
                     )
                 }
             }

@@ -993,8 +993,15 @@ class ToolResultActivity : BaseActivity() {
      * existing copy pins keep their exact wording.)
      */
     private fun keepUnits(text: String): String = text
+        .replace(" x ", " x\u00A0")
         .replace(" × ", " ×\u00A0")
-        .replace(Regex("(\\d) px\\b"), "$1\u00A0px")
+        // N5: a locale-formatted number and its unit are one token ("45.8\u00A0KB"). The same
+        // rule covers px/DPI and every size formatter (KB/MB/GB/bytes).
+        .replace(
+            Regex("(?i)\\b(\\d+(?:[.,]\\d+)?)\\s*(px|dpi|kb|mb|gb|b|bytes?|cm|mm|inch)\\b"),
+            "$1\u00A0$2"
+        )
+        .replace(Regex("\\bDPI\\s+(\\d)"), "DPI\u00A0$1")
 
     // ---- V2T T2: verified-copy chaining ----------------------------------
     /** Only a single live library output can be chained; never a foreign or stale id. */
@@ -1128,6 +1135,8 @@ class ToolResultActivity : BaseActivity() {
         // and its unit are one word, and so is a dimension pair.
         summary.text = keepUnits(summary.text.toString())
         summary.contentDescription = keepUnits(summary.contentDescription?.toString().orEmpty())
+        chipView.text = keepUnits(chipView.text.toString())
+        chipView.contentDescription = keepUnits(chipView.contentDescription?.toString().orEmpty())
 
         val name = when {
             docs.size == 1 -> docs.first().name
@@ -1171,7 +1180,7 @@ class ToolResultActivity : BaseActivity() {
                 view.gravity = Gravity.CENTER_VERTICAL
                 SwStyle.asButton(view)
                 view.setOnClickListener {
-                    SwSheet.note(this, getString(R.string.rs_details_title), full)
+                    SwSheet.note(this, getString(R.string.rs_details_title), keepUnits(full))
                 }
             }
         }
@@ -1584,12 +1593,12 @@ class ToolResultActivity : BaseActivity() {
             outcome = summary.text.toString(),
             before = ComparePane(
                 imagePath = beforeImage,
-                caption = before?.let { StatusLine.formatBytes(it) } ?: getString(R.string.cc_no_numbers),
+                caption = before?.let { keepUnits(StatusLine.formatBytes(it)) } ?: getString(R.string.cc_no_numbers),
                 emptyText = if (beforeImage == null) getString(R.string.cc_no_before_image) else null
             ),
             after = ComparePane(
                 imagePath = afterImage,
-                caption = after?.let { StatusLine.formatBytes(it) } ?: getString(R.string.cc_no_numbers),
+                caption = after?.let { keepUnits(StatusLine.formatBytes(it)) } ?: getString(R.string.cc_no_numbers),
                 emptyText = if (afterImage == null) getString(R.string.cc_no_after_image) else null
             ),
             pageLabel = getString(R.string.cc_page, 1),
@@ -1683,7 +1692,7 @@ class ToolResultActivity : BaseActivity() {
         ).apply { topMargin = SwStyle.dp(this@ToolResultActivity, 12f) })
         val meta = SwStyle.text(this, 14f, SwStyle.color(this, R.color.sw_text_primary)).apply {
             id = R.id.toolResultFileMeta
-            text = StatusLine.formatBytes(file.length())
+            text = keepUnits(StatusLine.formatBytes(file.length()))
             gravity = Gravity.CENTER
         }
         card.addView(meta, LinearLayout.LayoutParams(
@@ -1711,7 +1720,7 @@ class ToolResultActivity : BaseActivity() {
             val count = withContext(Dispatchers.IO) { OfficeFileCounts.count(file) }
             if (count != null && !isFinishing) {
                 meta.text = getString(
-                    R.string.tools_result_with_size, StatusLine.formatBytes(file.length()), countLabel(extension, count)
+                    R.string.tools_result_with_size, keepUnits(StatusLine.formatBytes(file.length())), countLabel(extension, count)
                 )
             }
             if (extension == "pptx") {

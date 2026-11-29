@@ -297,7 +297,7 @@ class FormFx2PhoneEvidenceTest {
             assertFalse("below-min must never show OK: $note", note.contains("OK"))
             assertFalse("below-min must never show inside band: $note", note.contains("Within "))
             assertFalse("below-min must never show ready: $note", note.contains("Matches your limits"))
-            assertTrue("hero must be measured from the saved file: $note", note.contains(
+            assertTrue("hero must be measured from the saved file: $note", note.replace('\u00A0', ' ').contains(
                 app.getString(R.string.form1_result_hero, 140, 60, formatKb(file.length()))
             ))
         } finally {
@@ -331,11 +331,11 @@ class FormFx2PhoneEvidenceTest {
             assertTrue("file never made", waitUntil { a.lastOutputForTest() != null })
             val file = a.lastOutputForTest()!!
             val note = a.lastNoteForTest.orEmpty()
-            assertTrue("hero must be measured from the saved file: $note", note.contains(
+            assertTrue("hero must be measured from the saved file: $note", note.replace('\u00A0', ' ').contains(
                 app.getString(R.string.form1_result_hero, 200, 230, formatKb(file.length()))
             ))
             assertTrue("note must show ${formatKb(file.length())} from 1024-byte KB: $note",
-                note.contains(formatKb(file.length())))
+                note.replace('\u00A0', ' ').contains(formatKb(file.length())))
         } finally {
             c.pause().stop().destroy()
         }

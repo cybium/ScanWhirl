@@ -88,7 +88,7 @@ abstract class CopyDietRsBase {
             idle()
             val chip = controller.get().findViewById<TextView>(R.id.rsChip).text.toString()
             val expected = if (isHi) "100 B से ज़्यादा" else "Above 100 B"
-            assertEquals(expected, chip)
+            assertEquals(expected.replace(" B", "\u00A0B"), chip)
         } finally {
             controller?.destroy()
         }

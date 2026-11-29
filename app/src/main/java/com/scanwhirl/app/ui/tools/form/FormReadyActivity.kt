@@ -1097,7 +1097,7 @@ class FormReadyActivity : BaseActivity() {
         val source = bitmap
         val bars = source != null &&
             kotlin.math.abs(w.toFloat() / h - source.width.toFloat() / source.height) > 1e-3f
-        framingNote.text = when {
+        framingNote.text = keepUnits(when {
             output == null ->
                 if (rangeMode && rangeErrorText() != null) "" else getString(R.string.form1_doesnt_fit)
             cropEditorOpen -> getString(
@@ -1109,12 +1109,12 @@ class FormReadyActivity : BaseActivity() {
                 getString(R.string.form1_readout, w, h)
             bars -> getString(R.string.form1_bars_note)
             else -> getString(R.string.form1_whole_kept)
-        }
+        })
         val framing = getString(
             R.string.form1_fitting_summary, w, h,
             getString(if (cropExplicit) R.string.form1_crop_to_fit else R.string.form1_whole_kept)
         )
-        fitPreview.contentDescription = framing + if (bars) " · " + getString(R.string.form1_bars_note) else ""
+        fitPreview.contentDescription = keepUnits(framing + if (bars) " · " + getString(R.string.form1_bars_note) else "")
         lastFramingForTest = if (cropExplicit) "crop" else if (bars) "bars" else "whole"
     }
 
@@ -1464,12 +1464,14 @@ class FormReadyActivity : BaseActivity() {
         val output = outputPixels()
         val (w, h) = output ?: currentPixels()
         val tooLarge = !FormPresets.fitsFormLimit(w, h)
-        readout.text = getString(R.string.form1_readout, w, h)
-        example.text = if (rangeMode) {
-            getString(R.string.form1_example_range, minW, maxW, minH, maxH, minKb, maxKb)
-        } else {
-            getString(R.string.form1_example, spec.widthPx, spec.heightPx, spec.minKb, spec.maxKb)
-        }
+        readout.text = keepUnits(getString(R.string.form1_readout, w, h))
+        example.text = keepUnits(
+            if (rangeMode) {
+                getString(R.string.form1_example_range, minW, maxW, minH, maxH, minKb, maxKb)
+            } else {
+                getString(R.string.form1_example, spec.widthPx, spec.heightPx, spec.minKb, spec.maxKb)
+            }
+        )
         val sizeMessage = getString(R.string.form1_size_too_large)
         val fitMessage = getString(R.string.form1_doesnt_fit)
         val targetMissed = rangeMode && rangeCheck == null && output == null && hasImageForTest()
@@ -1948,6 +1950,19 @@ class FormReadyActivity : BaseActivity() {
      * and one status per failed check, each with numbers and an OK/X marker. No repeated receipt
      * lines, no "kept" size that disagrees with the file. Below-minimum is always X, never "ready".
      */
+    /**
+     * N5: a number and its unit are one non-breaking token ("45.8\u00A0KB", "413\u00A0px",
+     * "200\u00A0DPI"), so a wrap never strands the unit or the value.
+     */
+    private fun keepUnits(text: String): String = text
+        .replace(" x ", " x\u00A0")
+        .replace(" × ", " ×\u00A0")
+        .replace(
+            Regex("(?i)\\b(\\d+(?:[.,]\\d+)?)\\s*(px|dpi|kb|mb|gb|b|bytes?|cm|mm|inch)\\b"),
+            "$1\u00A0$2"
+        )
+        .replace(Regex("\\bDPI\\s+(\\d)"), "DPI\u00A0$1")
+
     private fun buildNote(
         file: File,
         requestedWidth: Int,
@@ -1994,7 +2009,7 @@ class FormReadyActivity : BaseActivity() {
         if (ready) {
             lines += getString(R.string.form1_result_ok, sizeText, requestedDpi)
         }
-        return lines.joinToString("\n")
+        return keepUnits(lines.joinToString("\n"))
     }
 
     override fun onDestroy() {
