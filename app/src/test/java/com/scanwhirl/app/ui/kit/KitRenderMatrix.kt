@@ -130,10 +130,17 @@ object KitRenderMatrix {
         // The Gradle test task's working directory differs between the local mirror and CI;
         // write to both candidate roots so the gate's `app/build/test-results/**` glob always
         // publishes the PNG evidence.
-        val roots = listOf(
+        val gradleRoots = listOf(
             File("build/test-results/testDebugUnitTest/kit-renders/$screen"),
             File("app/build/test-results/testDebugUnitTest/kit-renders/$screen")
         )
+        val roots = if (System.getenv("CI") == null) {
+            gradleRoots
+        } else {
+            // The lane gate publishes `gate-result/**`; keep the PNG evidence downloadable even
+            // when the runner's test task uses a different working directory.
+            gradleRoots + File("gate-result/kit-renders/$screen")
+        }
         var first: File? = null
         for (dir in roots) {
             dir.mkdirs()
