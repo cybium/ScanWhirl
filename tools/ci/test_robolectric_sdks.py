@@ -25,6 +25,15 @@ class TestRobolectricSdks(unittest.TestCase):
                              "pinned %d -> %r is not an android-all-instrumented artifact id"
                              % (level, version))
 
+    def test_api34_is_pinned(self):
+        # W7b-1/W7b-7/W7b-3 use @Config(sdk = [24, 34]); the un-pinned table made their shards fail
+        # fetching android-all-instrumented at test runtime. The artifact id is Robolectric 4.14.1's
+        # API 34 jar; sha512 (verified against both the Google mirror and repo1):
+        # 7cdc0b1306e7865f1acd25a363073149654caee5b8e278c5ae37ff4724185724eff39f0b0111800b521e640bb28698d9d2e655134a801569a0f07470e7b5f455
+        pinned = rs.read_pinned()
+        self.assertIn(34, pinned)
+        self.assertEqual(pinned[34], "14-robolectric-10818077-i7")
+
     def test_every_sdk_used_by_the_test_sources_is_pinned(self):
         # the control that would have caught deflake4's API 24/26 jars missing from the prefetch
         used, symbolic = rs.scan_used()
@@ -71,20 +80,34 @@ class TestRobolectricSdks(unittest.TestCase):
         self.assertEqual(used, [])
         self.assertEqual(len(symbolic), 1)
 
-    def test_check_cli_fails_on_a_missing_sdk(self):
-        # end-to-end through the CLI with a pinned file that lacks 24
+    def test_check_fails_on_a_missing_sdk_from_a_synthetic_fixture(self):
+        # Synthetic on purpose: an earlier version read the live app/src/test tree and assumed only
+        # 24/26/27/28/35 were used, so pinning 34 for the W7b lanes broke it in the verdict self-test
+        # even though nothing was wrong. This control must never depend on which SDKs the app uses.
+        # API 30 is genuinely unused and is deliberately absent from the temporary pinned table.
         import tempfile
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
+        source = os.path.join(tmp.name, "UsesThirty.kt")
+        with open(source, "w", encoding="utf-8") as fh:
+            fh.write("class C {\n  @Config(sdk = [30])\n  fun a() {}\n}\n")
+        used, symbolic = rs.scan_used([source])
+        self.assertEqual(used, [30])
+        self.assertEqual(symbolic, [])
+
         pinned = os.path.join(tmp.name, "pinned.txt")
         with open(pinned, "w", encoding="utf-8") as fh:
             fh.write("# only 35\n35\t15-robolectric-12650502-i7\n")
-        saved = rs.PINNED_FILE
-        rs.PINNED_FILE = pinned
-        try:
-            self.assertEqual(rs.check(), [24, 26, 27, 28])
-        finally:
-            rs.PINNED_FILE = saved
+        self.assertEqual(rs.read_pinned(pinned), {35: "15-robolectric-12650502-i7"})
+        self.assertEqual(rs.check(pinned=rs.read_pinned(pinned), used=used), [30])
+
+        # and the real table covers the W7b list without inventing a miss
+        self.assertEqual(rs.check(pinned=rs.read_pinned(), used=[24, 34]), [])
+
+    def test_w7b_sdk_list_resolves_against_the_real_table(self):
+        # 24 + 34 is the @Config(sdk = [24, 34]) pair the W7b-1/W7b-7/W7b-3 tests use.
+        used = [24, 26, 27, 28, 34, 35]
+        self.assertEqual(rs.check(pinned=rs.read_pinned(), used=used), [])
 
 
 if __name__ == "__main__":
