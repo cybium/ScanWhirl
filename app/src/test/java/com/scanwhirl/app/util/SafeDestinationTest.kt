@@ -69,12 +69,15 @@ class SafeDestinationTest {
     /** Empty for the preflight read, then different bytes for the readback. */
     private class WrongAfterEmptyStream : InputStream() {
         private var preflight = true
+        private var sent = 0
+        private val wrong = byteArrayOf(0x41, 0x42, 0x43)
+
         override fun read(): Int {
             if (preflight) {
                 preflight = false
                 return -1
             }
-            return 0x41
+            return if (sent < wrong.size) wrong[sent++].toInt() and 0xFF else -1
         }
 
         override fun read(b: ByteArray, off: Int, len: Int): Int {
@@ -82,9 +85,11 @@ class SafeDestinationTest {
                 preflight = false
                 return -1
             }
-            if (len <= 0) return 0
-            b[off] = 0x41
-            return 1
+            if (sent >= wrong.size || len <= 0) return -1
+            val count = minOf(len, wrong.size - sent)
+            System.arraycopy(wrong, sent, b, off, count)
+            sent += count
+            return count
         }
     }
 
