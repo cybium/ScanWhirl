@@ -107,7 +107,7 @@ internal class PdfStructureScan(private val caps: DigitalPdfCaps) {
                         maxDepth = max(maxDepth, dicts.size)
                     }
                     c.startsWith(">>") -> {
-                        val ctx = dicts.pollLast() ?: throw PdfEngineError.MalformedDocument("unbalanced dictionary")
+                        val ctx = dicts.pollLast() ?: throw PdfEngineError.MalformedDocument("unbalanced dictionary", repairable = true)
                         c.pos += 2
                         if (ctx.hasEncrypt) encrypted = true
                         if (ctx.isPages && ctx.pageCount != null) {
@@ -180,16 +180,16 @@ internal class PdfStructureScan(private val caps: DigitalPdfCaps) {
                             "stream" -> {
                                 val dict = lastDict
                                 val bodyStart = c.streamBodyStart()
-                                if (bodyStart < 0) throw PdfEngineError.MalformedDocument("a stream has no body")
+                                if (bodyStart < 0) throw PdfEngineError.MalformedDocument("a stream has no body", repairable = true)
                                 val bodyEnd = findStreamEndRaw(bodyStart, dict?.length, started)
-                                if (bodyEnd < 0) throw PdfEngineError.MalformedDocument("a stream has no endstream")
+                                if (bodyEnd < 0) throw PdfEngineError.MalformedDocument("a stream has no endstream", repairable = true)
                                 if (dict?.flateFirst == true) {
                                     flateRanges += intArrayOf(bodyStart, bodyEnd)
                                 }
                                 c.pos = bodyEnd
                                 c.skip()
                                 if (!c.word("endstream")) {
-                                    throw PdfEngineError.MalformedDocument("a stream is not closed by endstream")
+                                    throw PdfEngineError.MalformedDocument("a stream is not closed by endstream", repairable = true)
                                 }
                                 lastDict = null
                             }
@@ -198,7 +198,7 @@ internal class PdfStructureScan(private val caps: DigitalPdfCaps) {
                     }
                 }
             }
-            if (dicts.isNotEmpty()) throw PdfEngineError.MalformedDocument("a dictionary is not closed")
+            if (dicts.isNotEmpty()) throw PdfEngineError.MalformedDocument("a dictionary is not closed", repairable = true)
         }
 
         private fun onName(ctx: DictCtx?, name: String) {
@@ -363,7 +363,7 @@ internal class PdfStructureScan(private val caps: DigitalPdfCaps) {
         } catch (e: PdfEngineError) {
             throw e
         } catch (e: IOException) {
-            throw PdfEngineError.MalformedDocument(e.message ?: "a broken Flate stream")
+            throw PdfEngineError.MalformedDocument(e.message ?: "a broken Flate stream", repairable = true)
         }
         return decoded to peak
     }
@@ -486,7 +486,7 @@ internal class PdfStructureScan(private val caps: DigitalPdfCaps) {
                     ch == ')'.code -> depth--
                 }
             }
-            if (depth != 0) throw PdfEngineError.MalformedDocument("a PDF string is not closed")
+            if (depth != 0) throw PdfEngineError.MalformedDocument("a PDF string is not closed", repairable = true)
         }
 
         fun skipHex() {
@@ -496,7 +496,7 @@ internal class PdfStructureScan(private val caps: DigitalPdfCaps) {
                 pos++
                 if (ch == '>'.code) return
             }
-            throw PdfEngineError.MalformedDocument("a hex string is not closed")
+            throw PdfEngineError.MalformedDocument("a hex string is not closed", repairable = true)
         }
 
         fun streamBodyStart(): Int {
