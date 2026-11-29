@@ -70,7 +70,7 @@ class RcpickerImportCancelTest {
         val repo = ScanRepository(app)
         lateinit var job: Job
         ScanRepository.importFault = { stage ->
-            if (stage == ScanRepository.ImportStage.BEFORE_COPY) {
+            if (stage == ScanRepository.Companion.ImportStage.BEFORE_COPY) {
                 assertTrue(
                     "the test reached the before-copy boundary",
                     stagingRoot().listFiles()?.isNotEmpty() == true
@@ -116,7 +116,7 @@ class RcpickerImportCancelTest {
         ScanRepository.importFault = { stage ->
             // The last reversible instant: the name is already resolved, only the
             // atomic rename is left.
-            if (stage == ScanRepository.ImportStage.BEFORE_RENAME) {
+            if (stage == ScanRepository.Companion.ImportStage.BEFORE_RENAME) {
                 val staged = stagingRoot().listFiles()?.singleOrNull()
                 assertTrue(
                     "the test reached the real last boundary with a full staged document",

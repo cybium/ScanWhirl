@@ -97,7 +97,7 @@ class RcpickerPickerCancelTest {
 
             assertTrue(
                 "the person sees a cancelled state, not a silent success",
-                pollFor("the cancelled toast appears") {
+                awaitTrue("the cancelled toast appears") {
                     ShadowToast.getTextOfLatestToast() ==
                         activity.getString(R.string.ck_picker_import_cancelled)
                 }
@@ -130,6 +130,18 @@ class RcpickerPickerCancelTest {
         }
         shadowOf(Looper.getMainLooper()).idle()
         return requireNotNull(block()) { what }
+    }
+
+    /** Bounded wait for a Boolean end state; drives the main looper, never polls blind. */
+    private fun awaitTrue(what: String, timeoutMs: Long = 20_000, condition: () -> Boolean): Boolean {
+        val deadline = System.currentTimeMillis() + timeoutMs
+        while (System.currentTimeMillis() < deadline) {
+            shadowOf(Looper.getMainLooper()).idle()
+            if (condition()) return true
+            Thread.sleep(20)
+        }
+        shadowOf(Looper.getMainLooper()).idle()
+        return condition()
     }
 
     /** Test-only gate: the first rendered page waits until the test taps Cancel. */

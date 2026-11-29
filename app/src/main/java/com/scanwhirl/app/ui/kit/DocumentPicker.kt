@@ -671,6 +671,18 @@ class DocumentPicker private constructor(
                 return@launch
             } catch (e: Exception) {
                 progress?.dismiss()
+                if (cancelRequested || job?.isCancelled == true) {
+                    // A cancel can surface as a wrapped write error because it arrived
+                    // while the blocking publish was interrupted. It is still a cancel.
+                    if (!activity.isFinishing) {
+                        Toast.makeText(
+                            activity,
+                            R.string.ck_picker_import_cancelled,
+                            Toast.LENGTH_SHORT
+                        ).show()
+                    }
+                    return@launch
+                }
                 SwDialog.card(activity)
                     .setTitle(R.string.ck_picker_import_failed_title)
                     .setMessage(R.string.ck_picker_import_failed_msg)
