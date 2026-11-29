@@ -68,18 +68,40 @@ public final class ContainedEngineInstrumentation extends Instrumentation {
             copied.close();
             handle.close();
 
+            if (!com.scanwhirl.app.BuildConfig.PDF_ENGINE_TEST_HOOKS) {
+                throw new AssertionError("PDF_ENGINE_TEST_HOOKS is false in the smoke build");
+            }
+            int beforePid = engine.servicePidForTests();
+            engine.forceServiceDeathForTests();
+            boolean crashed = false;
             try {
-                engine.forceServiceDeathForTests();
-                throw new AssertionError("forced death did not produce a typed refusal");
+                engine.open(source, null);
             } catch (PdfEngineError.Crashed expected) {
-                Log.i(TAG, "forced service death mapped to Crashed");
+                crashed = true;
+                Log.i(TAG, "observed binder death mapped to Crashed");
+            }
+            if (!crashed) {
+                throw new AssertionError("the forced kill did not produce a transport Crashed");
+            }
+            int afterPid = engine.servicePidForTests();
+            if (beforePid == afterPid) {
+                throw new AssertionError("the service PID did not change after the real kill");
+            }
+
+            try {
+                engine.testTimeoutForTests();
+                throw new AssertionError("the forced hang did not time out");
+            } catch (PdfEngineError.LimitExceeded expected) {
+                Log.i(TAG, "real client timeout mapped to LimitExceeded");
             }
 
             DigitalPdfHandle rebound = engine.open(source, null);
             rebound.close();
 
-            Log.i(TAG, "contained engine workflow OK cold_bind_ms=" + coldMs);
-            result.putString("result", "contained engine workflow OK cold_bind_ms=" + coldMs);
+            Log.i(TAG, "contained engine workflow OK cold_bind_ms=" + coldMs
+                + " pid_before=" + beforePid + " pid_after=" + afterPid);
+            result.putString("result", "contained engine workflow OK cold_bind_ms=" + coldMs
+                + " pid_before=" + beforePid + " pid_after=" + afterPid);
             finish(Activity.RESULT_OK, result);
         } catch (Throwable failure) {
             Log.e(TAG, "contained engine workflow FAILED", failure);

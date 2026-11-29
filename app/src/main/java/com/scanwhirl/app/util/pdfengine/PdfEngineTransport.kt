@@ -45,7 +45,7 @@ internal interface PdfEngineTransport : Closeable {
     fun reorder(handle: TransportHandle, order: IntArray)
     fun rotate(handle: TransportHandle, pageIndex: Int, degrees: Int)
     fun delete(handle: TransportHandle, indices: IntArray): Int
-    fun overlay(handle: TransportHandle, pageIndex: Int, png: ByteArray, rect: PdfRect, text: String, date: String)
+    fun overlay(handle: TransportHandle, payload: File)
     fun redact(source: TransportHandle, pageIndex: Int, boxes: List<PdfRect>, destination: File): TransportHandle
     fun saveFull(handle: TransportHandle, destination: File): TransportHandle
     fun extractText(handle: TransportHandle, pages: IntArray?, destination: File)
@@ -100,12 +100,18 @@ internal class InProcessTransport(private val engine: PdfBoxDigitalEngine) : Pdf
 
     override fun overlay(
         handle: TransportHandle,
-        pageIndex: Int,
-        png: ByteArray,
-        rect: PdfRect,
-        text: String,
-        date: String
-    ) = engine.overlay(resolve(handle), pageIndex, png, rect, text, date)
+        payload: File
+    ) {
+        val overlay = PdfOverlayFile.read(payload, engine.caps)
+        engine.overlay(
+            resolve(handle),
+            overlay.pageIndex,
+            overlay.png,
+            overlay.rect,
+            overlay.text,
+            overlay.date
+        )
+    }
 
     override fun redact(
         source: TransportHandle,
@@ -118,7 +124,7 @@ internal class InProcessTransport(private val engine: PdfBoxDigitalEngine) : Pdf
         register(engine.saveFull(resolve(handle), destination))
 
     override fun extractText(handle: TransportHandle, pages: IntArray?, destination: File) {
-        PdfTextFile.write(destination, engine.extractText(resolve(handle), pages))
+        PdfTextFile.write(destination, engine.extractText(resolve(handle), pages), engine.caps)
     }
 
     override fun inspectPages(handle: TransportHandle): List<PdfPageInfo> =
@@ -144,6 +150,8 @@ internal class InProcessTransport(private val engine: PdfBoxDigitalEngine) : Pdf
         handles.remove(token)?.close()
     }
 
+    internal fun liveHandleCount(): Int = handles.size
+
     override fun cancel() = engine.cancel()
 
     override fun close() {
@@ -153,32 +161,131 @@ internal class InProcessTransport(private val engine: PdfBoxDigitalEngine) : Pdf
     }
 }
 
+/** Overlay payload over a file; no PNG or long text crosses the binder. */
+internal object PdfOverlayFile {
+    data class Payload(
+        val pageIndex: Int,
+        val png: ByteArray,
+        val rect: PdfRect,
+        val text: String,
+        val date: String
+    )
+
+    fun write(
+        file: File,
+        pageIndex: Int,
+        png: ByteArray,
+        rect: PdfRect,
+        text: String,
+        date: String,
+        caps: DigitalPdfCaps
+    ) {
+        if (png.size > caps.maxOverlayPngBytes) {
+            throw PdfEngineError.LimitExceeded("overlay image bytes")
+        }
+        val textBytes = text.toByteArray(Charsets.UTF_8)
+        val dateBytes = date.toByteArray(Charsets.UTF_8)
+        if (textBytes.size > caps.maxOverlayTextBytes || dateBytes.size > caps.maxOverlayTextBytes) {
+            throw PdfEngineError.LimitExceeded("overlay text bytes")
+        }
+        DataOutputStream(BufferedOutputStream(FileOutputStream(file))).use { out ->
+            out.writeInt(pageIndex)
+            out.writeInt(png.size)
+            out.write(png)
+            out.writeFloat(rect.x)
+            out.writeFloat(rect.y)
+            out.writeFloat(rect.width)
+            out.writeFloat(rect.height)
+            out.writeInt(textBytes.size)
+            out.write(textBytes)
+            out.writeInt(dateBytes.size)
+            out.write(dateBytes)
+        }
+    }
+
+    fun read(file: File, caps: DigitalPdfCaps): Payload {
+        if (file.length() > caps.maxOverlayPngBytes + caps.maxOverlayTextBytes * 2L + 1024L) {
+            throw PdfEngineError.LimitExceeded("overlay file bytes")
+        }
+        DataInputStream(BufferedInputStream(file.inputStream())).use { input ->
+            val page = input.readInt()
+            val pngLength = input.readInt()
+            if (pngLength < 0 || pngLength > caps.maxOverlayPngBytes) {
+                throw PdfEngineError.LimitExceeded("overlay image bytes")
+            }
+            val png = ByteArray(pngLength)
+            input.readFully(png)
+            val rect = PdfRect(input.readFloat(), input.readFloat(), input.readFloat(), input.readFloat())
+            val textLength = input.readInt()
+            if (textLength < 0 || textLength > caps.maxOverlayTextBytes) {
+                throw PdfEngineError.LimitExceeded("overlay text bytes")
+            }
+            val textBytes = ByteArray(textLength)
+            input.readFully(textBytes)
+            val dateLength = input.readInt()
+            if (dateLength < 0 || dateLength > caps.maxOverlayTextBytes) {
+                throw PdfEngineError.LimitExceeded("overlay text bytes")
+            }
+            val dateBytes = ByteArray(dateLength)
+            input.readFully(dateBytes)
+            return Payload(
+                page,
+                png,
+                rect,
+                textBytes.toString(Charsets.UTF_8),
+                dateBytes.toString(Charsets.UTF_8)
+            )
+        }
+    }
+}
 /** Page text over a file, so large extractions never hit the binder transaction limit. */
 internal object PdfTextFile {
-    fun write(file: File, pages: List<PdfTextPage>) {
+    fun write(file: File, pages: List<PdfTextPage>, caps: DigitalPdfCaps) {
+        if (pages.size > caps.maxPages) throw PdfEngineError.LimitExceeded("text page count")
+        var total = 0L
+        val encoded = ArrayList<Pair<Int, ByteArray>>(pages.size)
+        for (page in pages) {
+            val bytes = page.text.toByteArray(Charsets.UTF_8)
+            if (bytes.size.toLong() > caps.maxTextPageBytes) {
+                throw PdfEngineError.LimitExceeded("text page bytes")
+            }
+            total += bytes.size
+            if (total > caps.maxTextBytes) {
+                throw PdfEngineError.LimitExceeded("text result bytes")
+            }
+            encoded += page.index to bytes
+        }
         DataOutputStream(BufferedOutputStream(FileOutputStream(file))).use { out ->
-            out.writeInt(pages.size)
-            for (page in pages) {
-                out.writeInt(page.index)
-                val bytes = page.text.toByteArray(Charsets.UTF_8)
+            out.writeInt(encoded.size)
+            for ((index, bytes) in encoded) {
+                out.writeInt(index)
                 out.writeInt(bytes.size)
                 out.write(bytes)
             }
         }
     }
 
-    fun read(file: File): List<PdfTextPage> {
+    fun read(file: File, caps: DigitalPdfCaps): List<PdfTextPage> {
+        val maxFileBytes = caps.maxTextBytes + 16L * 1024 * 1024
+        if (file.length() > maxFileBytes) {
+            throw PdfEngineError.LimitExceeded("text result file")
+        }
         DataInputStream(BufferedInputStream(file.inputStream())).use { input ->
             val count = input.readInt()
-            if (count < 0 || count > 100_000) {
-                throw PdfEngineError.MalformedDocument("the text result is invalid")
+            if (count < 0 || count > caps.maxPages) {
+                throw PdfEngineError.LimitExceeded("text page count")
             }
             val pages = ArrayList<PdfTextPage>(count)
+            var total = 0L
             repeat(count) {
                 val index = input.readInt()
                 val length = input.readInt()
-                if (length < 0 || length > 16 * 1024 * 1024) {
-                    throw PdfEngineError.MalformedDocument("the text result is invalid")
+                if (length < 0 || length.toLong() > caps.maxTextPageBytes) {
+                    throw PdfEngineError.LimitExceeded("text page bytes")
+                }
+                total += length
+                if (total > caps.maxTextBytes) {
+                    throw PdfEngineError.LimitExceeded("text result bytes")
                 }
                 val bytes = ByteArray(length)
                 input.readFully(bytes)

@@ -19,6 +19,10 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import java.io.File
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * Harm prevented: the main process must never run PDFBox, and a contained engine death,
@@ -217,5 +221,141 @@ class RemoteDigitalPdfEngineTest {
             assertTrue(failure is PdfEngineError.UnsupportedFeature)
             assertFalse("split must not reach the transport", called)
         }
+    }
+
+    @Test
+    fun OneOperationCancelDoesNotPoisonTheQueuedOperation() {
+        val pdf = source("two-ops.pdf", 1)
+        val base = InProcessTransport(core())
+        val started = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        val cancelSeen = AtomicBoolean(false)
+        val blocking = object : PdfEngineTransport by base {
+            override fun copyPages(
+                handle: TransportHandle,
+                indices: IntArray,
+                destination: File
+            ): TransportHandle {
+                started.countDown()
+                if (!release.await(10, TimeUnit.SECONDS)) {
+                    throw AssertionError("the cancel never reached the transport")
+                }
+                throw TransportException.Cancelled()
+            }
+
+            override fun cancel() {
+                cancelSeen.set(true)
+                release.countDown()
+            }
+        }
+        val engine = remoteWith(blocking)
+        val handle = engine.open(pdf)
+        val pool = Executors.newFixedThreadPool(2)
+        try {
+            val submitted = CountDownLatch(2)
+            engine.onSubmitted = { submitted.countDown() }
+            val first = pool.submit<PdfEngineError?> {
+                try {
+                    engine.copyPages(handle, intArrayOf(0), File(root, "op1.pdf"))
+                    null
+                } catch (e: PdfEngineError) {
+                    e
+                }
+            }
+            assertTrue("the first op started", started.await(5, TimeUnit.SECONDS))
+            val second = pool.submit<PdfInspection> { engine.inspect(pdf, null) }
+            assertTrue("both calls were submitted", submitted.await(5, TimeUnit.SECONDS))
+            engine.cancel()
+            val firstResult = first.get(15, TimeUnit.SECONDS)
+            val secondResult = second.get(15, TimeUnit.SECONDS)
+            assertTrue("the cancelled op is Cancelled: $firstResult", firstResult is PdfEngineError.Cancelled)
+            assertEquals("the queued op still completes", 1, secondResult.pageCount)
+            assertTrue("the cancel reached the transport", cancelSeen.get())
+            assertFalse("a completed op does not leave the engine cancelled", engine.isCancelled)
+        } finally {
+            pool.shutdownNow()
+            handle.close()
+        }
+    }
+
+    @Test
+    fun OutputHandleOperationsReleaseServiceHandles() {
+        val base = InProcessTransport(core())
+        val engine = remoteWith(base)
+        val pdf = source("handle-accounting.pdf", 1)
+        val output = File(root, "handle-accounting-out.pdf")
+        val source = engine.open(pdf)
+        val copied = engine.copyPages(source, intArrayOf(0), output)
+        repeat(5) {
+            assertEquals(1, engine.extractText(copied, null).size)
+            assertEquals(1, engine.inspectPages(copied).size)
+        }
+        copied.close()
+        source.close()
+        assertEquals("every service handle is released", 0, base.liveHandleCount())
+    }
+
+    @Test
+    fun MismatchedReceiptPathIsRefused() {
+        val base = InProcessTransport(core())
+        val wrong = File(root, "wrong-receipt.pdf")
+        val fake = object : PdfEngineTransport by base {
+            override fun copyPages(
+                handle: TransportHandle,
+                indices: IntArray,
+                destination: File
+            ): TransportHandle = base.copyPages(handle, indices, destination).copy(file = wrong)
+        }
+        val engine = remoteWith(fake)
+        val pdf = source("receipt.pdf", 1)
+        val destination = File(root, "receipt-out.pdf")
+        engine.open(pdf).use { handle ->
+            val failure = expectTyped("a mismatched receipt") {
+                engine.copyPages(handle, intArrayOf(0), destination)
+            }
+            assertTrue("a mismatched receipt is VerificationFailed", failure is PdfEngineError.VerificationFailed)
+            assertFalse("nothing is published from a mismatched receipt", destination.exists())
+        }
+    }
+
+    @Test
+    fun BindDeathDoesNotDeadlock() {
+        val transport = ServicePdfEngineTransport(ApplicationProvider.getApplicationContext())
+        transport.bindForTests = { _, connection ->
+            Thread { connection.onServiceDisconnected(null) }.start()
+            true
+        }
+        try {
+            val started = System.nanoTime()
+            val failure = try {
+                transport.inspect(File(root, "missing.pdf"), null)
+                null
+            } catch (e: TransportException) {
+                e
+            }
+            val elapsedMs = (System.nanoTime() - started) / 1_000_000L
+            assertTrue("a bind death is a typed bind failure: $failure", failure is TransportException.Crashed)
+            assertTrue("the bind callback did not deadlock for the 10 s timeout", elapsedMs < 5_000)
+        } finally {
+            transport.close()
+        }
+    }
+
+    @Test
+    fun OverlayPayloadUsesFilesAndCaps() {
+        val caps = DigitalPdfCaps(maxOverlayPngBytes = 1_024, maxOverlayTextBytes = 64)
+        val file = File(root, "overlay.bin")
+        val failure = expectTyped("an oversized overlay image") {
+            PdfOverlayFile.write(
+                file,
+                0,
+                ByteArray(2_048),
+                PdfRect(0f, 0f, 10f, 10f),
+                "text",
+                "date",
+                caps
+            )
+        }
+        assertTrue("the overlay PNG is capped before the binder", failure is PdfEngineError.LimitExceeded)
     }
 }
