@@ -276,6 +276,9 @@ object RenderMatrix {
 
     private fun layout(root: View, w: Int, h: Int) {
         repeat(3) {
+            // Dirty the whole tree: a TextView that wrapped at an earlier width must rebuild
+            // its Layout for the final one, or a clipped line would be a stale-measure ghost.
+            dirtyTree(root)
             root.measure(
                 View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY),
                 View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.EXACTLY)
@@ -283,6 +286,11 @@ object RenderMatrix {
             root.layout(0, 0, w, h)
             idle(Duration.ZERO)
         }
+    }
+
+    private fun dirtyTree(view: View) {
+        view.forceLayout()
+        if (view is ViewGroup) for (i in 0 until view.childCount) dirtyTree(view.getChildAt(i))
     }
 
     /** Real system-bar insets, so `applySystemBarsPadding` reserves the nav bar. */
