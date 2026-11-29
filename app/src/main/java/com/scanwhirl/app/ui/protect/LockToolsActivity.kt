@@ -7,6 +7,7 @@ import android.view.ViewGroup
 import android.widget.LinearLayout
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.view.isVisible
 import com.google.android.material.button.MaterialButton
 import com.scanwhirl.app.R
 import com.scanwhirl.app.ScanWhirlApp
@@ -142,21 +143,23 @@ class LockToolsActivity : BaseActivity(), HomeHost {
             )
         } else {
             val locked = all.filter { it.isLocked && !it.isVaulted }
-            DocumentPicker.show(
+            // S2 Unlock picker: a new Scan cannot create a password-protected source, so the
+            // generic Scan/Import empty fallbacks are not wired here at all. The one real route
+            // is the explicit PDF file action, which takes the password and unlocks that file.
+            val picker = DocumentPicker.show(
                 activity = this,
                 title = getString(R.string.lock_choose_document),
                 docs = locked,
-                noEligibleTitle = R.string.r3fit_no_locked.takeIf { all.isNotEmpty() && locked.isEmpty() },
-                extraAction = if (all.isEmpty()) null else {
-                    DocumentPicker.ExtraAction(getString(R.string.lock_from_pdf)) {
-                        moveOn { pickPdf.launch("application/pdf") }
-                    }
+                noEligibleTitle = R.string.r3fit_no_locked.takeIf { locked.isEmpty() },
+                extraAction = DocumentPicker.ExtraAction(getString(R.string.lock_from_pdf)) {
+                    moveOn { pickPdf.launch("application/pdf") }
                 },
-                onEmptyScan = { moveOn { FlowUtil.openHome(this) } },
-                onEmptyImport = { moveOn { pickPdf.launch("application/pdf") } },
                 onPick = { doc -> moveOn { flow.unlockDocument(doc) } },
                 onDismiss = { finish() }
             )
+            // The shared picker also pins its generic "From this phone" import. Here it duplicated
+            // the explicit "From a PDF file" action and led to a PDF that is not password-protected.
+            picker.view.findViewById<View>(R.id.docPickerFromPhone)?.isVisible = false
         }
     }
 

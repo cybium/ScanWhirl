@@ -2,6 +2,7 @@ package com.scanwhirl.app.ui.qr
 
 import android.app.Activity
 import android.content.Context
+import androidx.annotation.StringRes
 import com.google.mlkit.vision.barcode.common.Barcode
 import com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions
 import com.google.mlkit.vision.codescanner.GmsBarcodeScanning
@@ -16,6 +17,28 @@ sealed class QrScanOutcome {
     /** The scanner could not run (module not downloaded yet, no Play services, bad image). */
     data class Failed(val message: String) : QrScanOutcome()
 }
+
+/**
+ * S3 QR failure copy: the scanner's generic fallback IS a user-facing sentence ("The scanner could
+ * not start"). Wrapping it in "Could not start the scanner: %1$s" printed the same cause twice.
+ * A specific reason, when one exists, still uses that template.
+ */
+internal fun scannerFailure(
+    context: Context,
+    @StringRes specificReason: Int? = null
+): QrScanOutcome.Failed =
+    if (specificReason == null) {
+        QrScanOutcome.Failed(
+            context.getString(com.scanwhirl.app.R.string.s1_reason_scanner_failed)
+        )
+    } else {
+        QrScanOutcome.Failed(
+            context.getString(
+                com.scanwhirl.app.R.string.qr_scanner_error,
+                context.getString(specificReason)
+            )
+        )
+    }
 
 /**
  * Seam around the Google code scanner (design §3 "QR code reader").
@@ -76,25 +99,11 @@ class GoogleCodeScanner(private val context: Context) : QrScanner {
                     }
                 }
                 .addOnCanceledListener { callback(QrScanOutcome.Cancelled) }
-                .addOnFailureListener { error ->
-                    callback(
-                        QrScanOutcome.Failed(
-                            context.getString(
-                                com.scanwhirl.app.R.string.qr_scanner_error,
-                                context.getString(com.scanwhirl.app.R.string.s1_reason_scanner_failed)
-                            )
-                        )
-                    )
+                .addOnFailureListener { _ ->
+                    callback(scannerFailure(context))
                 }
         } catch (e: Exception) {
-            callback(
-                QrScanOutcome.Failed(
-                    context.getString(
-                        com.scanwhirl.app.R.string.qr_scanner_error,
-                        context.getString(com.scanwhirl.app.R.string.s1_reason_scanner_failed)
-                    )
-                )
-            )
+            callback(scannerFailure(context))
         }
     }
 

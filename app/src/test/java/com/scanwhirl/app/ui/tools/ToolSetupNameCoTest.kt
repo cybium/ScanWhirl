@@ -25,8 +25,10 @@ import org.robolectric.annotation.GraphicsMode
 /**
  * Council lane O, output names on screen. The editable field is prefilled with the source stem
  * (plus a collision number, because the source itself occupies the stem), is at least 48 dp,
- * sits in the scrolling viewport so the keyboard cannot clip it, and carries the "new copy,
- * original kept" receipt. Every lifecycle test destroys its ActivityController in finally.
+ * sits in the scrolling viewport so the keyboard cannot clip it, and carries the prospective
+ * "new copy, original kept" note. The past-tense completion receipt is reserved for a real copy
+ * and must never appear on a setup screen (S2 merge receipt fix). Every lifecycle test destroys
+ * its ActivityController in finally.
  */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -78,10 +80,14 @@ class ToolSetupNameCoTest {
             assertTrue("field is inside the viewport", isInside(field, scroll!!))
 
             val receipt = findByTag(scroll, RECEIPT_TAG) as? TextView
-            assertNotNull("the new-copy receipt sits under the field", receipt)
+            assertNotNull("the new-copy note sits under the field", receipt)
             assertEquals(
-                activity.getString(R.string.co_new_copy_receipt),
+                activity.getString(R.string.co_new_copy_prospective),
                 receipt!!.text.toString()
+            )
+            assertFalse(
+                "a setup screen must not claim a copy already exists",
+                receipt.text.toString() == activity.getString(R.string.co_new_copy_receipt)
             )
         } finally {
             controller.pause().stop().destroy()
@@ -113,7 +119,7 @@ class ToolSetupNameCoTest {
 
     @Test(timeout = 30_000)
     @Config(qualifiers = "hi")
-    fun `hindi receipt is localised under the field`() {
+    fun `hindi note is localised under the field`() {
         val repo = ScanRepository(app)
         DocFixtures.saved(repo, app, pages = 1, name = "किराया")
         val controller = Robolectric.buildActivity(
@@ -124,8 +130,12 @@ class ToolSetupNameCoTest {
             val activity = controller.get()
             val receipt = findByTag(activity.findViewById(R.id.toolSetupScroll), RECEIPT_TAG) as? TextView
             assertNotNull(receipt)
-            assertEquals(activity.getString(R.string.co_new_copy_receipt), receipt!!.text.toString())
+            assertEquals(activity.getString(R.string.co_new_copy_prospective), receipt!!.text.toString())
             assertTrue("purna viram in Hindi", receipt.text.toString().contains("।"))
+            assertFalse(
+                "the completion receipt is not setup copy",
+                receipt.text.toString() == activity.getString(R.string.co_new_copy_receipt)
+            )
         } finally {
             controller.pause().stop().destroy()
         }
@@ -152,12 +162,19 @@ class ToolSetupNameCoTest {
     }
 
     @Test(timeout = 30_000)
-    fun `the merge pdf sheet prefills a unique name and shows the receipt`() {
+    fun `the merge pdf sheet states the prospective outcome, not a receipt`() {
         val source = java.io.File(
             "src/main/java/com/scanwhirl/app/ui/MergePdfActivity.kt"
         ).readText()
         assertTrue("prefill uses the shared naming rule", source.contains("OutputNames.forNewCopy"))
-        assertTrue("receipt is shown", source.contains("R.string.co_new_copy_receipt"))
+        assertTrue(
+            "pre-commit copy is prospective",
+            source.contains("R.string.co_new_copy_prospective")
+        )
+        assertFalse(
+            "no completion receipt before any merge",
+            source.contains("R.string.co_new_copy_receipt")
+        )
         assertFalse("no forced merge suffix", source.contains("\" - Merged\""))
     }
 
@@ -181,6 +198,6 @@ class ToolSetupNameCoTest {
     }
 
     private companion object {
-        const val RECEIPT_TAG = "co_new_copy_receipt"
+        const val RECEIPT_TAG = "co_new_copy_prospective"
     }
 }

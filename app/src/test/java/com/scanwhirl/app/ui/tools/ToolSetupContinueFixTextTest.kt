@@ -3,6 +3,7 @@ package com.scanwhirl.app.ui.tools
 import android.app.Activity
 import android.os.Looper
 import android.view.View
+import android.widget.EditText
 import android.widget.LinearLayout
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
@@ -24,6 +25,10 @@ import org.robolectric.annotation.GraphicsMode
  * H13 (found on device, 1.2.2): Merge with one document showed a Continue button that
  * looked ready and did nothing (the message existed only after the tap). The button is
  * now visibly disabled until two documents are picked, and enabled at two.
+ *
+ * ET2: the combined Pages screen follows the same rule for its real facts - a selected
+ * document plus a range the parser accepts. No document, a blank range or an out-of-range
+ * page keeps Continue greyed and non-clickable instead of answering with an error.
  */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -87,12 +92,29 @@ class ToolSetupContinueFixTextTest {
     }
 
     @Test
-    fun `single document tools keep an enabled Continue`() {
+    fun `Pages Continue follows the selected source and a valid range`() {
         ActivityScenario.launch<ToolSetupActivity>(ToolSetupActivity.intent(app, "split")).use { scenario ->
             scenario.onActivity { activity ->
                 assertTrue("the library is listed", waitUntil { rows(activity).isNotEmpty() })
                 val run = activity.findViewById<View>(R.id.toolSetupRun)
-                assertTrue("one document is enough for Split", run.isEnabled)
+                // ET2: the source is selected, but the range is still blank.
+                assertFalse("a blank range is not ready", run.isEnabled)
+                assertFalse("a blank range is not clickable", run.isClickable)
+                assertEquals("the disabled button is visibly greyed", 0.38f, run.alpha, 0.01f)
+
+                val ranges = activity.findViewById<EditText>(R.id.toolSetupRanges)
+                ranges.setText("9")
+                idle()
+                assertFalse(
+                    "a page outside the document keeps Continue disabled",
+                    run.isEnabled
+                )
+
+                ranges.setText("1")
+                idle()
+                assertTrue("one document and a valid range are enough", run.isEnabled)
+                assertTrue("the enabled Continue is clickable", run.isClickable)
+                assertEquals("the button returns to full strength", 1f, run.alpha, 0.01f)
             }
         }
     }

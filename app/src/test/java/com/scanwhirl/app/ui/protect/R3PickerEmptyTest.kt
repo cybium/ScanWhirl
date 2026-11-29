@@ -64,11 +64,15 @@ class R3PickerEmptyTest(private val language: String) {
                 else "None of your documents are password-protected",
                 title(dialog)
             )
-            // KT1: a non-empty library with no eligible documents is no longer a dead end - the
-            // caller's real Scan/Import routes stay available, with an honest explanation.
-            assertTrue(visible(dialog, R.id.docPickerEmptyScan))
-            assertTrue(visible(dialog, R.id.docPickerEmptyImport))
-            assertTrue(visible(dialog, R.id.docPickerExtra))
+            // S2 Unlock picker: a scan cannot create a password-protected source, so the
+            // generic Scan/Import actions are gone. The one real route is the PDF file action.
+            assertFalse("a Scan cannot make an unlockable document",
+                visible(dialog, R.id.docPickerEmptyScan))
+            assertFalse("a generic Import is not the unlock route",
+                visible(dialog, R.id.docPickerEmptyImport))
+            assertTrue("the explicit PDF file action stays", visible(dialog, R.id.docPickerExtra))
+            assertEquals(app.getString(R.string.lock_from_pdf),
+                dialog.findViewById<TextView>(R.id.docPickerExtra)?.text.toString())
             assertFalse(visible(dialog, R.id.docPickerClear))
             assertTrue("the no-eligible state explains itself",
                 dialog.findViewById<TextView>(R.id.docPickerEmptyBody)?.text.toString().isNotBlank())
@@ -95,17 +99,17 @@ class R3PickerEmptyTest(private val language: String) {
     @Test
     fun trulyEmptyLibraryKeepsTheOriginalCopyAndOnePdfAction() {
         chooser(LockToolsActivity.MODE_UNLOCK) { dialog ->
-            assertEquals(app.getString(R.string.w6_picker_empty_title), title(dialog))
-            assertEquals(
-                app.getString(R.string.w6_picker_empty_body),
-                dialog.findViewById<TextView>(R.id.docPickerEmptyBody)?.text.toString()
-            )
-            assertTrue(visible(dialog, R.id.docPickerEmptyScan))
+            // A truthful title for Unlock even when the library is empty: no document here has a
+            // password to remove. The explicit PDF file action is the one route that can help.
+            assertEquals(app.getString(R.string.r3fit_no_locked), title(dialog))
+            assertFalse("no generic Scan empty fallback", visible(dialog, R.id.docPickerEmptyScan))
             assertEquals(
                 "a single PDF action",
                 1,
                 listOf(R.id.docPickerExtra, R.id.docPickerEmptyImport).count { visible(dialog, it) }
             )
+            assertTrue("that one action is the explicit PDF file action",
+                visible(dialog, R.id.docPickerExtra))
         }
     }
 
