@@ -5097,7 +5097,6 @@ class ScanRepository(private val context: Context) {
                 val redacted = HashSet<String>()
                 val editsByPage = effective.groupBy { it.pageIndex }
                 source.pageFiles.forEachIndexed { i, page ->
-                    currentCoroutineContext().ensureActive()
                     val pageEdits = editsByPage[i]
                     if (pageEdits == null) {
                         // Untouched pages are copied verbatim (no hidden content).

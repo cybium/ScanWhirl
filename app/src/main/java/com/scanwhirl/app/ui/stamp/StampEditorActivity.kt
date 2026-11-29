@@ -176,6 +176,10 @@ class StampEditorActivity : BaseActivity() {
     private var saving = false
     private var savingStartedAt = 0L
     private var review: StampReview? = null
+    private var pager: SwPagePager? = null
+    private var rail: SwEditorToolRail? = null
+    /** Page identity (name -> sha256) captured when the review opened. */
+    private var reviewedPages: Map<String, String> = emptyMap()
     private var reviewSaveButton: TextView? = null
     private var outputName = ""
     private var receiptCopyId: String? = null
