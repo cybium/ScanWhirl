@@ -112,14 +112,13 @@ class W7b3DigitalImportTest {
         return out.toByteArray()
     }
 
-    /** An interactive PDF: a JavaScript OpenAction is not eligible for digital editing. */
+    /** An interactive PDF: an AcroForm is not eligible for digital editing. */
     private fun javascriptPdf(): ByteArray {
         val out = ByteArrayOutputStream()
         PDDocument().use { doc ->
             doc.addPage(PDPage(PDRectangle.A4))
-            val action = com.tom_roush.pdfbox.pdmodel.interactive.action.PDActionJavaScript()
-            action.action = "app.alert('fictional');"
-            doc.documentCatalog.openAction = action
+            doc.documentCatalog.acroForm =
+                com.tom_roush.pdfbox.pdmodel.interactive.form.PDAcroForm(doc)
             doc.save(out)
         }
         return out.toByteArray()
@@ -214,7 +213,10 @@ class W7b3DigitalImportTest {
         // door test (W7b3ImportConsentTest) proves both doors then show the D1 consent;
         // this proof is that no raster work or document starts without the choice.
         val refusal = runBlocking { repo.digitalImport.probe(app, stream(javascriptPdf())) }
-        assertEquals(DigitalImport.Probe.Refused(DigitalRefusal.SCRIPT), refusal)
+        assertEquals(
+            DigitalImport.Probe.Refused(DigitalRefusal.INTERACTIVE_FORM),
+            refusal
+        )
         assertTrue("no document published by the preflight", repo.listDocuments().isEmpty())
     }
 
@@ -362,8 +364,8 @@ class W7b3DigitalImportTest {
         // A stale receipt writes nothing and never claims a phone copy.
         val live = File(liveRoot(), doc.id)
         File(live, DigitalStorage.PDF).writeBytes(digitalPdf(1, "STALE"))
-        Prefs.setAutoCopyToDocuments(app, false)
-        assertNull(AutoExport.afterSave(app, repo, doc))
+        Prefs.setAutoCopyToDocuments(app, true)
+        assertNull("stale revision is not exported", AutoExport.afterSave(app, repo, doc))
     }
 
     // ---------------------------------------------------------------- utility

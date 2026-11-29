@@ -132,7 +132,9 @@ class ScanRepository(private val context: Context) {
 
     /** Unsupported digital operations must not reach a JPEG builder. */
     private fun rasterDir(id: String): File {
-        if (digitalStorage.hasLive(id)) throw IOException("This operation does not yet support digital PDFs")
+        if (digitalStorage.hasLive(id)) {
+            throw IOException(context.getString(R.string.digital_tool_unavailable))
+        }
         return File(docsDir, id)
     }
 
