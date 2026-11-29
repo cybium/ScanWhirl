@@ -200,6 +200,9 @@ class PdfAExport(private val context: Context, private val repo: ScanRepository)
         SafePublish.publishFile(
             destination = out,
             minBytes = 1L,
+            // The cache file name is stable across runs. A leftover from a cancelled run must be
+            // replaced by this complete verified archive, not turn the next export into a Conflict.
+            replace = true,
             verify = { staged ->
                 PdfVerifier.verify(
                     staged,

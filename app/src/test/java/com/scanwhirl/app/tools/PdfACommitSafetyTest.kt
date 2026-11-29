@@ -65,6 +65,28 @@ class PdfACommitSafetyTest {
     }
 
     @Test
+    fun `a leftover PDF-A cache file does not block the next export`() = runBlocking {
+        val id = DocFixtures.saved(repo, app, pages = 1, name = "Leftover Case")
+        val dir = File(app.cacheDir, "pdfa").apply { mkdirs() }
+        // A cancelled/killed earlier run can leave the stable-name scratch file behind.
+        val leftover = File(dir, "leftover-case-pdfa.pdf").apply {
+            writeText("stale bytes from an interrupted run")
+        }
+
+        val published = PdfAExport(app, repo).export(id)
+
+        assertTrue("the export must replace the leftover", published.isFile)
+        assertTrue(
+            "the published bytes are a real PDF/A, not the leftover",
+            String(published.readBytes(), Charsets.ISO_8859_1).startsWith("%PDF-1.7")
+        )
+        assertTrue("no private temp may survive", dir.listFiles().orEmpty().none {
+            it.name.startsWith(SafePublish.TEMP_PREFIX)
+        })
+        Unit
+    }
+
+    @Test
     fun `a cancel at the PDF-A share copy commit publishes no share file`() = runBlocking {
         val id = DocFixtures.saved(repo, app, pages = 1, name = "Fictional Share Copy")
         var commits = 0
