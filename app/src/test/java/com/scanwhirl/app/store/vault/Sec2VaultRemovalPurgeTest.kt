@@ -80,7 +80,8 @@ class Sec2VaultRemovalPurgeTest {
         VaultSession.close()
         ScanRepository.resetTestSeams()
         val restarted = store()
-        if (!restarted.isSetUp()) restarted.unlockWithPasscode("246810")
+        assertTrue("the restarted Vault is set up", restarted.isSetUp())
+        assertTrue("the restarted Vault unlocks", restarted.unlockWithPasscode("246810").ok)
         restarted.recover()
 
         assertFalse(

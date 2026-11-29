@@ -566,7 +566,10 @@ class VaultStoreTest {
         vault.lock()
         VaultSession.close()
         val fresh = store()
-        assertTrue("a fresh process unlocks", fresh.unlockWithPasscode("246810").ok)
+        assertTrue(
+            "a fresh process unlocks with the restored recovery code",
+            fresh.unlockWithRecovery(setup.recoveryCode)
+        )
         assertTrue("the stale receipt must not delete the new entry", fresh.hasEntry(id))
         fresh.openDocument(id)
         assertFalse(
