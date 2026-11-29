@@ -64,9 +64,14 @@ def _import_digital(ctx):
         return "Create import row missing"
     ctx.wait_for_picker(timeout=15)
     if not ctx.tap(text=FIXTURE, timeout=8):
-        # API 24 lists the fixture provider root instead of Downloads.
+        # API 24 lists the fixture provider root instead of Downloads; focus the exact
+        # row and tap its coordinates (the ctx API has no raw key event).
         if not ctx.tab_to_fixture(name=FIXTURE):
             return "fixture not listed by DocumentsUI"
+        picker = ctx.hierarchy()
+        row = ctx.find(picker, text=FIXTURE) if picker is not None else None
+        if row is None or not ctx.tap_node(picker, row):
+            return "fixture row could not be activated"
 
     # The plan sheet is the digital import consent; it must appear for the eligible
     # source instead of the D1 raster warning.
