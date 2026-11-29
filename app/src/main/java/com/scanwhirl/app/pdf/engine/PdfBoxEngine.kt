@@ -99,6 +99,9 @@ class PdfBoxEngine @JvmOverloads constructor(
     /** Test-only visibility for the encryption gate's three-state answer. */
     internal fun encryptionProbeName(raw: ByteArray): String = encryptionProbe(raw).name
 
+    /** Test-only visibility for the structural protection evidence, including damaged trailers. */
+    internal fun protectionEvidenceForTests(raw: ByteArray): Boolean = originalProtectionEvidence(raw)
+
     /** Test-only visibility for this engine's temp-hygiene assertions. */
     internal fun stagedTempPaths(): List<File> =
         (context.filesDir.listFiles { f ->

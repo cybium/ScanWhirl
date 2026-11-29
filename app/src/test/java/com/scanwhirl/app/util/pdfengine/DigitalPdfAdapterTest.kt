@@ -3,6 +3,7 @@ package com.scanwhirl.app.util.pdfengine
 import android.content.Context
 import android.graphics.Bitmap
 import androidx.test.core.app.ApplicationProvider
+import com.scanwhirl.app.pdf.engine.PdfBoxEngine
 import com.scanwhirl.app.pdf.engine.PdfEngineError
 import com.scanwhirl.app.util.Durable
 import com.scanwhirl.app.util.PdfDecryptor
@@ -625,6 +626,19 @@ class DigitalPdfAdapterTest {
         val before = appFiles("swpdf-private-").map { it.name }.toSet()
         for ((index, bytes) in damaged.withIndex()) {
             val broken = File(root, "lost-trailer-$index.pdf").apply { writeText(bytes, latin) }
+            val probe = PdfBoxEngine(
+                ApplicationProvider.getApplicationContext(),
+                File(root, "probe-$index"),
+                enforceWorkerThread = false
+            )
+            try {
+                assertTrue(
+                    "the detached Standard dictionary is structural evidence",
+                    probe.protectionEvidenceForTests(broken.readBytes())
+                )
+            } finally {
+                probe.close()
+            }
             for (credential in listOf(null, password)) {
                 val open = expectTyped("the damaged encrypted source") {
                     requireEngine().open(broken, credential).close()
