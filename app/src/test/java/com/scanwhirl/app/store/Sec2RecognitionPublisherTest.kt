@@ -130,7 +130,7 @@ class Sec2RecognitionPublisherTest {
     }
 
     @Test(timeout = 30_000)
-    fun `recover sweeps pending purge even when the vault is not set up`() {
+    fun `recover never deletes a pending purge, even when the vault is not set up`() {
         val pending = File(repo.vaultPendingPurgeDir, "pending-id").apply {
             mkdirs()
             File(this, "ocr.txt").writeText("plaintext")
@@ -139,7 +139,7 @@ class Sec2RecognitionPublisherTest {
 
         vault.recover()
 
-        assertFalse("a not-set-up Vault must still sweep its pending purge", pending.exists())
+        assertTrue("recovery is deletion-free", pending.exists())
     }
 
     @Test(timeout = 30_000)

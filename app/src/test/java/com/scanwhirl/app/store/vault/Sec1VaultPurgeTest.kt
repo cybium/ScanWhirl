@@ -97,15 +97,15 @@ class Sec1VaultPurgeTest {
             assertTrue("the original stays in the Library, never in Trash", repo.getDocument(id) != null)
             assertTrue("the durable marker keeps retry authority", marker(id).isFile)
 
-            // Next Vault open: a new store recovers from the durable marker.
+            // Next Vault open: recovery keeps the plaintext (deletion-free fallback).
             ScanRepository.vaultPendingMove = { from, to -> from.renameTo(to) }
             vault.lock()
-            vault.recover()
-            assertNull(repo.getDocument(id))
-            assertTrue(repo.listTrash().isEmpty())
-            assertFalse(repo.vaultPendingPurgeExists(id))
-            assertFalse(marker(id).exists())
             assertTrue(vault.unlockWithPasscode("246810").ok)
+            assertTrue(
+                "the plaintext survives",
+                repo.getDocument(id) != null || repo.vaultPendingPurgeExists(id)
+            )
+            assertTrue("the marker is kept", marker(id).isFile)
             assertTrue(vault.openDocument(id).pdfFile.isFile)
         } finally {
             ScanRepository.resetTestSeams()
@@ -113,7 +113,7 @@ class Sec1VaultPurgeTest {
     }
 
     @Test(timeout = 30_000)
-    fun `a partial recursive delete reports incomplete and is retried next open`() {
+    fun `a partial recursive delete keeps the plaintext and the marker`() {
         val id = DocFixtures.saved(repo, app, pages = 1, name = "Fictional partial purge")
         val vault = store()
         vault.setupConfirmed("246810")
@@ -135,9 +135,11 @@ class Sec1VaultPurgeTest {
             assertTrue("the marker survives for retry", marker(id).isFile)
 
             vault.lock()
-            vault.recover()
-            assertFalse("the retry finishes the purge", repo.vaultPendingPurgeExists(id))
-            assertFalse(marker(id).exists())
+            // The fallback never deletes pending plaintext on recovery.
+            assertTrue(vault.unlockWithPasscode("246810").ok)
+            assertTrue("the pending plaintext is kept", repo.vaultPendingPurgeExists(id))
+            assertTrue("the marker is kept", marker(id).exists())
+            assertTrue("the encrypted entry survives", vault.hasEntry(id))
         } finally {
             ScanRepository.resetTestSeams()
         }

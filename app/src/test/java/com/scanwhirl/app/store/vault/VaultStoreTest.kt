@@ -422,7 +422,7 @@ class VaultStoreTest {
     }
 
     @Test
-    fun `local pending add recovers after publish and trash while locked`() {
+    fun `interrupted add recovery keeps the plaintext and the entry`() {
         listOf("vault:published", "vault:trashed").forEach { step ->
             val id = DocFixtures.saved(repo, app, pages = 1, name = "Fictional interrupted add $step")
             val vault = store()
@@ -433,12 +433,70 @@ class VaultStoreTest {
             assertTrue("S6A local provenance must precede publication", File(app.filesDir, "vault2/.adding-$id").isFile)
             vault.lock()
             vault.recover()
-            assertNull(repo.getDocument(id))
-            assertTrue(repo.listTrash().none { it.originalId == id })
-            assertFalse(File(app.filesDir, "vault2/.adding-$id").exists())
+            // Recovery is deletion-free: the plaintext is moved to the private area if it was
+            // still live, and is always kept.
+            assertTrue(
+                "the plaintext survives recovery at $step",
+                repo.getDocument(id) != null || repo.vaultPendingPurgeExists(id)
+            )
             assertTrue(vault.unlockWithPasscode("246810").ok)
+            assertTrue("the encrypted entry survives", vault.hasEntry(id))
             assertTrue(vault.openDocument(id).pdfFile.isFile)
         }
+    }
+
+    @Test
+    fun `recovery never deletes plaintext with a damaged or unrelated Vault target`() {
+        val vault = store()
+        vault.setupConfirmed("246810")
+
+        // 1. A pending plaintext whose encrypted entry is damaged.
+        val damaged = DocFixtures.saved(repo, app, pages = 1, name = "Fictional damaged target")
+        ScanRepository.vaultPendingDelete = { false }
+        vault.addDocumentWithResult(damaged)
+        ScanRepository.resetTestSeams()
+        val damagedEntry = File(app.filesDir, "vault2/$damaged")
+        val payload = damagedEntry.listFiles()!!.first { it.name.startsWith("f") }
+        val damagedBytes = payload.readBytes()
+        damagedBytes[damagedBytes.size - 1] = (damagedBytes[damagedBytes.size - 1].toInt() xor 0x5A).toByte()
+        payload.writeBytes(damagedBytes)
+
+        // 2. A pending plaintext whose entry is an unrelated valid entry under the same id.
+        val unrelated = DocFixtures.saved(repo, app, pages = 1, name = "Fictional unrelated target")
+        ScanRepository.vaultPendingDelete = { false }
+        vault.addDocumentWithResult(unrelated)
+        ScanRepository.resetTestSeams()
+        val other = DocFixtures.saved(repo, app, pages = 1, name = "Fictional other entry")
+        vault.addDocumentWithResult(other)
+        val unrelatedEntry = File(app.filesDir, "vault2/$unrelated")
+        unrelatedEntry.deleteRecursively()
+        File(app.filesDir, "vault2/$other").copyRecursively(unrelatedEntry)
+
+        // 3. A live plaintext whose entry is damaged.
+        val live = DocFixtures.saved(repo, app, pages = 1, name = "Fictional live damaged target")
+        Faults.dieAtOp("vault:published")
+        assertThrows(SimulatedProcessDeath::class.java) { vault.addDocument(live) }
+        Faults.resetAll()
+        val liveEntry = File(app.filesDir, "vault2/$live")
+        val livePayload = liveEntry.listFiles()!!.first { it.name.startsWith("f") }
+        val liveBytes = livePayload.readBytes()
+        liveBytes[liveBytes.size - 1] = (liveBytes[liveBytes.size - 1].toInt() xor 0x33).toByte()
+        livePayload.writeBytes(liveBytes)
+
+        vault.lock()
+        assertTrue(vault.unlockWithPasscode("246810").ok)
+        assertTrue(
+            "a damaged target keeps the pending plaintext",
+            repo.vaultPendingPurgeExists(damaged)
+        )
+        assertTrue(
+            "an unrelated target keeps the pending plaintext",
+            repo.vaultPendingPurgeExists(unrelated)
+        )
+        assertTrue(
+            "a damaged target never deletes the live plaintext",
+            repo.getDocument(live) != null || repo.vaultPendingPurgeExists(live)
+        )
     }
 
     @Test

@@ -300,6 +300,7 @@
     <string name="unlock_pdf_wrong">Incorrect password</string>
     <string name="locked_edit_refused">Unlock this document to edit its pages.</string>
     <string name="locked_source_refused">Unlock “%1$s” first. Tools can’t use a password-protected document yet.</string>
+    <string name="vault_move_back_password">This file has its own PDF password. Remove the password first, then move it out.</string>
     <string name="locked_no_pages">This document has no page images, so its password can’t be changed or removed.</string>
     <string name="unlock_current_pw_title">Current password</string>
     <string name="password_charset">Use at least 6 characters. Letters, numbers, symbols, Hindi and emoji all work. Only an incomplete character pair is not accepted.</string>

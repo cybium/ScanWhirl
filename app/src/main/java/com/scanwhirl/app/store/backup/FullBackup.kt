@@ -21,6 +21,7 @@ import java.io.BufferedOutputStream
 import java.io.DataInputStream
 import java.io.DataOutputStream
 import com.scanwhirl.app.store.DigitalStorage
+import com.scanwhirl.app.store.OpFaults
 import com.scanwhirl.app.store.ScanRepository
 import java.io.File
 import java.io.FileInputStream
@@ -786,21 +787,19 @@ class FullBackup(
                 if (currentName != null && repo.listDocuments(includeVaulted = true).any { it.name == currentName }) {
                     repo.resolveNameBeforePublish(dir)
                 }
+                // 1.3.0 behaviour: publish with one rename. If it fails, skip the item and
+                // report it; never copy into the live Library where a kill could leave a
+                // partial document that blocks retry.
+                OpFaults.at("fullbackup:raster_before_publish")
                 val renamed = try {
                     dir.renameTo(target)
-            } catch (_: SecurityException) {
-                false
-            }
-                renamed || try {
-                // B1: a rename can fail across storage volumes or on a locked source. Copy the
-                // whole document first, then drop the staging copy; never leave a half document.
-                dir.copyRecursively(target, overwrite = false)
-                dir.deleteRecursively()
-                true
-            } catch (_: Exception) {
-                target.deleteRecursively()
-                false
-            }
+                } catch (_: SecurityException) {
+                    false
+                } catch (_: Exception) {
+                    false
+                }
+                if (renamed) OpFaults.at("fullbackup:raster_after_publish")
+                renamed
             }
             if (placed) {
                 c.documents++

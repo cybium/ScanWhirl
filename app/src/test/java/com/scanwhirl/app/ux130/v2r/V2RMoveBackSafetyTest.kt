@@ -228,6 +228,40 @@ class V2RMoveBackSafetyTest {
     }
 
     @Test
+    fun `move-back refuses an independent PDF password and keeps it intact`() {
+        val repo = ScanWhirlApp.from(app).repository
+        val lockedName = "Fictional independently locked PDF"
+        val id = DocFixtures.saved(repo, app, pages = 1, name = lockedName)
+        File(File(repo.docsDir, id), "scan.pdf").writeText(
+            "%PDF-1.4\n1 0 obj<<>>endobj\ntrailer\n" +
+                "<< /Size 2 /Root 1 0 R /Encrypt 2 0 R >>\n%%EOF\n"
+        )
+        store.addDocument(id)
+        assertTrue("the fixture is a locked PDF", store.hasEntry(id))
+
+        launch()
+        val entry = store.listEntries().first { it.name == lockedName }
+        val method = VaultActivity::class.java.getDeclaredMethod(
+            "moveBackToLibrary", VaultStore.Entry::class.java
+        ).apply { isAccessible = true }
+        method.invoke(controller!!.get(), entry)
+
+        val body = receiptBody()
+        assertTrue(
+            "the refusal is the fixed sentence: $body",
+            body.contains(app.getString(R.string.vault_move_back_password))
+        )
+        assertTrue("the Vault entry survives", store.hasEntry(id))
+        assertFalse("no plain PDF is published", repo.listDocuments().any { it.name == lockedName })
+        val opened = store.openDocument(id)
+        assertTrue(
+            "the PDF still carries its own password",
+            com.scanwhirl.app.util.PdfProtection.isEncrypted(opened.pdfFile) != false
+        )
+        opened.dir.deleteRecursively()
+    }
+
+    @Test
     fun `move-back keeps store page order and cleans the decrypted folder`() {
         val source = File("src/main/java/com/scanwhirl/app/ui/vault/VaultActivity.kt").readText()
         val body = source.substringAfter("private fun moveBackToLibrary").substringBefore("// ------------------------------------------------------------------")
