@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Self-instrumenting lab APK: the <instrumentation> element targets this same package, so there is
+  no separate app under test and no signing dependency on ScanWhirl. Injected input goes to whatever
+  window has focus (the ScanWhirl screen the lab is exercising).
+
+  Run: adb shell am instrument -w -e gesture pinch -e cx 540 -e cy 1200 -e from 200 -e to 600 \
+         -e ms 400 com.scanwhirl.touchdriver/.Driver
+-->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <application
+        android:allowBackup="false"
+        android:hasCode="true"
+        android:label="TouchDriver" />
+
+    <instrumentation
+        android:name="com.scanwhirl.touchdriver.Driver"
+        android:targetPackage="com.scanwhirl.touchdriver"
+        android:functionalTest="true"
+        android:handleProfiling="false" />
+
+</manifest>

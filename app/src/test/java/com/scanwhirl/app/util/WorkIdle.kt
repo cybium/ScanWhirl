@@ -3,6 +3,7 @@ package com.scanwhirl.app.util
 import android.os.Looper
 import com.scanwhirl.app.ui.backup.BackupActivity
 import com.scanwhirl.app.ui.vault.VaultActivity
+import com.scanwhirl.app.util.ShareUtils
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.asCoroutineDispatcher
@@ -59,12 +60,16 @@ object WorkIdle {
         VaultActivity.workDispatcherOverride = vaultWork
         BackupActivity.workDispatcherOverride = backgroundWork
         BoundedCopy.dispatcherOverride = backgroundWork
+        // R09 F3's share copies already had this seam; pointing it at the same worker lets a share
+        // test join the copy instead of polling for the chooser it posts.
+        ShareUtils.shareCopyDispatcher = backgroundWork
     }
 
     fun reset() {
         VaultActivity.workDispatcherOverride = null
         BackupActivity.workDispatcherOverride = null
         BoundedCopy.dispatcherOverride = null
+        ShareUtils.shareCopyDispatcher = kotlinx.coroutines.Dispatchers.IO
     }
 
     /** Run the queued Vault, archive and copy work and the main looper to completion. */
