@@ -3,6 +3,7 @@ package com.scanwhirl.app.util.pdfengine
 import android.content.Context
 import android.graphics.Bitmap
 import androidx.test.core.app.ApplicationProvider
+import com.scanwhirl.app.pdf.engine.PdfBoxEngine
 import com.scanwhirl.app.pdf.engine.PdfEngineError
 import com.scanwhirl.app.util.Durable
 import com.scanwhirl.app.util.PdfDecryptor
@@ -556,6 +557,87 @@ class DigitalPdfAdapterTest {
     }
 
     @Test
+    fun PlainEncryptTokensInCommentsAreNotProtectionEvidence() {
+        val source = digitalPdf("plain-encrypt-decoy.pdf", 1, "W7B1-PLAIN-DECOY")
+        val original = raw(source)
+        val eof = original.lastIndexOf("%%EOF")
+        assertTrue("the plain fixture has an EOF marker", eof > 0)
+        val decoy = original.substring(0, eof) +
+            "% /Encrypt 9 0 R << /Filter /Standard /O <00> /U <00> /P 0 >>\n" +
+            original.substring(eof)
+        val file = File(root, "plain-encrypt-decoy-comment.pdf").apply { writeText(decoy, latin) }
+
+        val probe = PdfBoxEngine(
+            ApplicationProvider.getApplicationContext(),
+            File(root, "probe-decoy"),
+            enforceWorkerThread = false
+        )
+        try {
+            assertFalse(
+                "a commented /Encrypt and dictionary shape are not structural protection evidence",
+                probe.protectionEvidenceForTests(file.readBytes())
+            )
+        } finally {
+            probe.close()
+        }
+        val inspection = requireEngine().inspect(file)
+        assertFalse("a plain decoy is not reported as encrypted", inspection.sourceWasEncrypted)
+        requireEngine().open(file).use { handle ->
+            assertFalse("the decoy opens as plain", handle.sourceWasEncrypted)
+            requireEngine().extractText(handle).use { cursor ->
+                assertTrue(checkNotNull(cursor.next()).text.contains("W7B1-PLAIN-DECOY"))
+            }
+        }
+    }
+
+    @Test
+    fun StandardHandlerCoversCompressedEncryptedLayoutsAndPermissions() {
+        val source = digitalPdf("compressed-protected-source.pdf", 1, "W7B1-COMPRESSED-PROTECTED")
+        val compressed = File(root, "compressed-protected.pdf")
+        Loader.loadPDF(source).use { doc ->
+            val access = org.apache.pdfbox.pdmodel.encryption.AccessPermission().apply {
+                setCanExtractContent(false)
+                setCanModify(false)
+                setCanPrint(false)
+            }
+            val policy = org.apache.pdfbox.pdmodel.encryption.StandardProtectionPolicy(
+                "owner-password",
+                "user-password",
+                access
+            )
+            policy.encryptionKeyLength = 256
+            doc.protect(policy)
+            doc.save(
+                compressed,
+                org.apache.pdfbox.pdfwriter.compress.CompressParameters.DEFAULT_COMPRESSION
+            )
+        }
+        assertTrue("the fixture uses an xref stream", raw(compressed).contains("/XRef"))
+
+        requireEngine().open(compressed, "user-password").use { handle ->
+            assertTrue("the source was encrypted", handle.sourceWasEncrypted)
+            assertFalse("user extraction is restricted", handle.permissions.canExtract)
+            assertFalse("user printing is restricted", handle.permissions.canPrint)
+            assertFalse("user editing is restricted", handle.permissions.canModify)
+            val extract = expectTyped("restricted extraction") {
+                requireEngine().extractText(handle)
+            }
+            assertTrue("extraction is a typed permission refusal", extract is PdfEngineError.UnsupportedFeature)
+            val save = expectTyped("restricted save") {
+                requireEngine().saveFull(handle, File(root, "should-not-exist.pdf"))
+            }
+            assertTrue("save is a typed permission refusal", save is PdfEngineError.UnsupportedFeature)
+        }
+        requireEngine().open(compressed, "owner-password").use { handle ->
+            assertTrue("owner has all permissions", handle.permissions.owner)
+            requireEngine().extractText(handle).use { cursor ->
+                assertEquals(1, cursor.pageCount)
+                assertTrue(checkNotNull(cursor.next()).text.contains("W7B1-COMPRESSED-PROTECTED"))
+            }
+        }
+    }
+
+    @Test
     fun TrailerRepairCannotForgetOriginalEncryption() {
         val source = digitalPdf("lost-trailer-source.pdf", 1, "W7B1-PROTECTED")
         val encrypted = File(root, "lost-trailer-encrypted.pdf")
@@ -578,6 +660,21 @@ class DigitalPdfAdapterTest {
         val before = appFiles("swpdf-private-").map { it.name }.toSet()
         for ((index, bytes) in damaged.withIndex()) {
             val broken = File(root, "lost-trailer-$index.pdf").apply { writeText(bytes, latin) }
+            val probe = PdfBoxEngine(
+                ApplicationProvider.getApplicationContext(),
+                File(root, "probe-$index"),
+                enforceWorkerThread = false
+            )
+            try {
+                val evidenceBytes = broken.readBytes()
+                assertTrue(
+                    "the detached Standard dictionary is structural evidence (probe=" +
+                        probe.encryptionProbeName(evidenceBytes) + ")",
+                    probe.protectionEvidenceForTests(evidenceBytes)
+                )
+            } finally {
+                probe.close()
+            }
             for (credential in listOf(null, password)) {
                 val open = expectTyped("the damaged encrypted source") {
                     requireEngine().open(broken, credential).close()

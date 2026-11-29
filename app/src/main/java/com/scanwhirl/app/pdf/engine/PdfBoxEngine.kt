@@ -99,6 +99,9 @@ class PdfBoxEngine @JvmOverloads constructor(
     /** Test-only visibility for the encryption gate's three-state answer. */
     internal fun encryptionProbeName(raw: ByteArray): String = encryptionProbe(raw).name
 
+    /** Test-only visibility for the structural protection evidence, including damaged trailers. */
+    internal fun protectionEvidenceForTests(raw: ByteArray): Boolean = originalProtectionEvidence(raw)
+
     /** Test-only visibility for this engine's temp-hygiene assertions. */
     internal fun stagedTempPaths(): List<File> =
         (context.filesDir.listFiles { f ->
@@ -402,17 +405,25 @@ class PdfBoxEngine @JvmOverloads constructor(
      */
     private fun encryptionProbe(raw: ByteArray): EncryptionProbe {
         if (forceProbeAbsentForTests) return EncryptionProbe.Absent
-        val eof = lastEofMarker(raw) ?: return EncryptionProbe.Unknown
-        for (i in eof + EOF_MARKER.length until raw.size) {
-            if (!isPdfWhitespace(raw[i])) return EncryptionProbe.Unknown
+        var chain = EncryptionProbe.Unknown
+        val eof = lastEofMarker(raw)
+        if (eof != null) {
+            var trailingClean = true
+            for (i in eof + EOF_MARKER.length until raw.size) {
+                if (!isPdfWhitespace(raw[i])) {
+                    trailingClean = false
+                    break
+                }
+            }
+            val marker = if (trailingClean) lastStartxrefBefore(raw, eof) else null
+            val first = marker?.let { trailerOffset(raw, it + STARTXREF.length) }
+            if (first != null) chain = probeTrailerChain(raw, first)
         }
-        val marker = lastStartxrefBefore(raw, eof) ?: return EncryptionProbe.Unknown
-        val first = trailerOffset(raw, marker + STARTXREF.length) ?: return EncryptionProbe.Unknown
-        val chain = probeTrailerChain(raw, first)
         if (chain == EncryptionProbe.Present) return EncryptionProbe.Present
 
         val dictionaries = scanEncryptDictionaries(raw)
         if (dictionaries == EncryptionProbe.Present) return EncryptionProbe.Present
+        if (scanTolerantEncryptionDictionaries(raw)) return EncryptionProbe.Present
         val trailers = scanMalformedTrailers(raw)
         if (trailers == EncryptionProbe.Present) return EncryptionProbe.Present
         if (chain == EncryptionProbe.Unknown || dictionaries == EncryptionProbe.Unknown ||
@@ -501,11 +512,29 @@ class PdfBoxEngine @JvmOverloads constructor(
                     val at = c.pos
                     val entries = readProbeDictionary(c, 0)
                     if (entries == null) {
+                        if (tolerantEncryptionDictionary(raw, at)) return EncryptionProbe.Present
                         c.pos = at + 2
-                    } else if (entries.containsKey("Encrypt") ||
-                        ("O" in entries && "U" in entries && "P" in entries && "Filter" in entries)
-                    ) {
-                        return EncryptionProbe.Present
+                    } else {
+                        val type = entries["Type"]?.name
+                        val filter = entries["Filter"]?.name
+                        val encryptionDictionary = filter != null &&
+                            entries.containsKey("O") && entries.containsKey("U") &&
+                            entries.containsKey("P")
+                        val publicKey = filter == "Adobe.PubSec" &&
+                            (entries.containsKey("Recipients") || entries.containsKey("SubFilter"))
+                        val xrefEncrypt = type == "XRef" && entries.containsKey("Encrypt")
+                        if (encryptionDictionary || publicKey || xrefEncrypt ||
+                            tolerantEncryptionDictionary(raw, at)
+                        ) {
+                            return EncryptionProbe.Present
+                        }
+                        val after = c.pos
+                        c.skip()
+                        if (c.word("stream")) {
+                            if (!skipProbeStream(c)) c.pos = after
+                        } else {
+                            c.pos = after
+                        }
                     }
                 }
                 c.peek() == '<'.code -> {
@@ -522,6 +551,164 @@ class PdfBoxEngine @JvmOverloads constructor(
                 }
             }
         }
+    }
+
+    /**
+     * Tolerant structural check for one top-level object dictionary. Used only when the
+     * strict probe cannot parse a binary `/O`/`/U` literal; it skips strings, comments and
+     * hex strings, requires the dictionary to end its object, and requires a known handler
+     * with the key material.
+     */
+    private fun tolerantEncryptionDictionary(raw: ByteArray, start: Int): Boolean {
+        if (start + 1 >= raw.size || raw[start] != '<'.code.toByte() || raw[start + 1] != '<'.code.toByte()) {
+            return false
+        }
+        var pos = start
+        var depth = 0
+        var filter: String? = null
+        var expectFilter = false
+        val keys = HashSet<String>()
+        while (pos < raw.size) {
+            val ch = raw[pos].toInt() and 0xFF
+            when {
+                ch == '('.code -> {
+                    pos++
+                    var escaped = false
+                    while (pos < raw.size) {
+                        val c = raw[pos].toInt() and 0xFF
+                        pos++
+                        if (escaped) {
+                            escaped = false
+                        } else if (c == '\\'.code) {
+                            escaped = true
+                        } else if (c == ')'.code) {
+                            break
+                        }
+                    }
+                    expectFilter = false
+                }
+                ch == '<'.code && pos + 1 < raw.size && raw[pos + 1] == '<'.code.toByte() -> {
+                    depth++
+                    pos += 2
+                }
+                ch == '>'.code && pos + 1 < raw.size && raw[pos + 1] == '>'.code.toByte() -> {
+                    depth--
+                    pos += 2
+                    if (depth == 0) break
+                }
+                ch == '<'.code -> {
+                    pos++
+                    while (pos < raw.size && raw[pos] != '>'.code.toByte()) pos++
+                    if (pos < raw.size) pos++
+                    expectFilter = false
+                }
+                ch == '%'.code -> {
+                    while (pos < raw.size && raw[pos] != '\n'.code.toByte() &&
+                        raw[pos] != '\r'.code.toByte()
+                    ) pos++
+                }
+                ch == '/'.code -> {
+                    val cursor = ProbeCursor(raw, pos)
+                    val name = cursor.readName()
+                    if (name == null) {
+                        pos++
+                    } else {
+                        pos = cursor.pos
+                        if (expectFilter) {
+                            filter = name
+                            expectFilter = false
+                        } else {
+                            keys += name
+                            expectFilter = name == "Filter"
+                        }
+                    }
+                }
+                else -> pos++
+            }
+        }
+        if (depth != 0) return false
+        return when (filter) {
+            "Standard" -> keys.containsAll(setOf("O", "U", "P"))
+            "Adobe.PubSec" -> keys.contains("Recipients") || keys.contains("SubFilter")
+            else -> false
+        }
+    }
+
+    /**
+     * Last-resort structural scan when binary encrypted data desynchronises the lexical walk:
+     * visit every `<<` that is not inside a comment, a literal/hex string or a stream body, and
+     * test that dictionary with the tolerant parser. Strings, comments and stream data are
+     * skipped exactly because a bare `/Encrypt` or `/Filter` token there is not evidence.
+     */
+    private fun scanTolerantEncryptionDictionaries(raw: ByteArray): Boolean {
+        var index = 0
+        var examined = 0
+        while (index + 1 < raw.size) {
+            val ch = raw[index].toInt() and 0xFF
+            when {
+                ch == '%'.code -> {
+                    while (index < raw.size && raw[index] != 0x0A.toByte() &&
+                        raw[index] != 0x0D.toByte()
+                    ) index++
+                }
+                ch == '('.code -> {
+                    index++
+                    var depth = 1
+                    while (index < raw.size && depth > 0) {
+                        val c = raw[index].toInt() and 0xFF
+                        index++
+                        if (c == '\\'.code) {
+                            if (index < raw.size) index++
+                        } else if (c == '('.code) {
+                            depth++
+                        } else if (c == ')'.code) {
+                            depth--
+                        }
+                    }
+                }
+                ch == '<'.code && raw[index + 1] == '<'.code.toByte() -> {
+                    if (++examined > MAX_PROBE_DICTIONARIES) return false
+                    if (tolerantEncryptionDictionary(raw, index)) return true
+                    index += 2
+                }
+                ch == '<'.code -> {
+                    index++
+                    while (index < raw.size && raw[index] != '>'.code.toByte()) index++
+                    if (index < raw.size) index++
+                }
+                ch == 's'.code && matchesAt(raw, index, "stream") &&
+                    (index == 0 || isPdfWhitespace(raw[index - 1]) ||
+                        raw[index - 1] == '>'.code.toByte()) -> {
+                    val c = ProbeCursor(raw, index + "stream".length)
+                    if (skipProbeStream(c)) {
+                        index = c.pos
+                    } else {
+                        index += "stream".length
+                    }
+                }
+                else -> index++
+            }
+        }
+        return false
+    }
+
+    /** Skip raw stream data so binary bytes cannot be mistaken for PDF dictionaries. */
+    private fun skipProbeStream(c: ProbeCursor): Boolean {
+        if (c.pos < c.size && c.raw[c.pos] == '\r'.code.toByte()) {
+            c.pos++
+            if (c.pos < c.size && c.raw[c.pos] == '\n'.code.toByte()) c.pos++
+        } else if (c.pos < c.size && c.raw[c.pos] == '\n'.code.toByte()) {
+            c.pos++
+        }
+        var index = c.pos
+        while (index + "endstream".length <= c.size) {
+            if (matchesAt(c.raw, index, "endstream")) {
+                c.pos = index + "endstream".length
+                return true
+            }
+            index++
+        }
+        return false
     }
 
     /**
@@ -770,6 +957,62 @@ class PdfBoxEngine @JvmOverloads constructor(
      * Plain files skip the decryptor entirely; encrypted and unparseable files go through
      * it, and a genuinely unsupported scheme is a typed refusal before PDFBox sees bytes.
      */
+    /**
+     * Verified standard-handler fallback for a structurally protected layout the app's JCA
+     * rewriter still refuses (for example an encrypted attachment with a per-stream `/Crypt`
+     * filter, or a filter/predictor outside the rewriter). The password is authenticated by
+     * PDFBox's standard handler; a wrong password never reaches the save, and a repaired plain
+     * document is refused rather than classified as unprotected.
+     */
+    private fun standardDecryptToTemp(source: File, password: String?, started: Long): File? {
+        if (containsBytes(source, PUBLIC_KEY_FILTER, started)) {
+            throw PdfEngineError.UnsupportedFeature("this PDF uses certificate protection")
+        }
+        val doc = try {
+            PDDocument.load(source, password.orEmpty(), memoryUsage())
+        } catch (t: Throwable) {
+            throw mapError(t)
+        }
+        var temp: File? = null
+        try {
+            if (!doc.isEncrypted) {
+                // The structural evidence said protected, but PDFBox did not authenticate a
+                // handler. Never return these bytes as plain.
+                throw PdfEngineError.UnsupportedFeature(
+                    "the password protection could not be authenticated"
+                )
+            }
+            val access = doc.currentAccessPermission
+            lastDecryptAccess = PdfPermissions(
+                owner = access.isOwnerPermission,
+                canExtract = access.isOwnerPermission || access.canExtractContent(),
+                canPrint = access.isOwnerPermission || access.canPrint(),
+                canModify = access.isOwnerPermission || access.canModify()
+            )
+            doc.setAllSecurityToBeRemoved(true)
+            val out = temp("standard")
+            temp = out
+            saveBounded(doc, out, started)
+            val pages = doc.numberOfPages
+            loadDocument(out, started).use { verified ->
+                if (isEncryptedDocument(verified)) {
+                    throw PdfEngineError.UnsupportedFeature(
+                        "an /Encrypt dictionary ScanWhirl cannot read"
+                    )
+                }
+                if (verified.numberOfPages != pages) {
+                    throw PdfEngineError.VerificationFailed("protected page count changed")
+                }
+            }
+            return out
+        } catch (t: Throwable) {
+            temp?.delete()
+            throw mapError(t)
+        } finally {
+            doc.close()
+        }
+    }
+
     private fun decryptToTemp(
         raw: ByteArray,
         password: String,
@@ -794,7 +1037,7 @@ class PdfBoxEngine @JvmOverloads constructor(
             )
         } catch (e: PdfDecryptor.Unsupported) {
             if (force || probe == EncryptionProbe.Present || originalProtectionEvidence(raw)) {
-                throw PdfEngineError.UnsupportedFeature("damaged password protection")
+                throw PdfEngineError.UnsupportedFeature("the password protection could not be read")
             }
             throw PdfEngineError.MalformedDocument(e.message ?: "unreadable password protection")
         }
@@ -816,22 +1059,45 @@ class PdfBoxEngine @JvmOverloads constructor(
     }
 
     /**
-     * Repair may abandon the original trailer, even one with an escaped or dangling
-     * /Encrypt name. Do not derive a "plain" verdict from a repaired COS graph alone.
+     * Structural protection evidence only: a `/Encrypt` key in a trailer or xref-stream
+     * dictionary, or a standalone object dictionary with an encryption `/Filter` and the
+     * required `/O`, `/U`, `/P` entries. A bare `/Encrypt` name in content, a string, a
+     * comment or a damaged trailer is not evidence.
      */
-    private fun originalProtectionEvidence(raw: ByteArray): Boolean {
-        val cursor = ProbeCursor(raw, 0)
-        while (cursor.pos < raw.size) {
-            if (cursor.peek() == '/'.code) {
-                val before = cursor.pos
-                if (cursor.readName() == "Encrypt") return true
-                if (cursor.pos == before) cursor.pos++
-            } else {
-                cursor.pos++
+    private fun originalProtectionEvidence(raw: ByteArray): Boolean =
+        encryptionProbe(raw) == EncryptionProbe.Present
+
+    /** A usable trailer/xref chain that names an /Encrypt entry. */
+    private fun trailerChainProtected(raw: ByteArray): Boolean {
+        val eof = lastEofMarker(raw) ?: return false
+        val marker = lastStartxrefBefore(raw, eof) ?: return false
+        val first = trailerOffset(raw, marker + STARTXREF.length) ?: return false
+        return probeTrailerChain(raw, first) == EncryptionProbe.Present
+    }
+
+    /**
+     * The standard-handler fallback is allowed only when the protected structure has a
+     * trailer/xref `/Encrypt` entry. A standalone encryption dictionary in a document
+     * with no usable xref stays a hard refusal (the damaged-trailer regression).
+     */
+    private fun standardFallbackEligible(raw: ByteArray): Boolean {
+        if (trailerChainProtected(raw)) return true
+        if (scanMalformedTrailers(raw) == EncryptionProbe.Present) return true
+        if (!hasXrefStreamDictionary(raw)) return false
+        return encryptionProbe(raw) == EncryptionProbe.Present
+    }
+
+    private fun hasXrefStreamDictionary(raw: ByteArray): Boolean {
+        var index = 0
+        while (index + 6 < raw.size) {
+            if (matchesAt(raw, index, "/Type")) {
+                var cursor = index + 5
+                while (cursor < raw.size && isPdfWhitespace(raw[cursor])) cursor++
+                if (matchesAt(raw, cursor, "/XRef")) return true
             }
+            index++
         }
-        return scanEncryptDictionaries(raw) != EncryptionProbe.Absent ||
-            scanMalformedTrailers(raw) != EncryptionProbe.Absent
+        return false
     }
 
     /** Replace without deleting the old file first; sync file and both directory entries. */
@@ -979,7 +1245,9 @@ class PdfBoxEngine @JvmOverloads constructor(
             strictOpen(source, password)
         } catch (e: PdfEngineError) {
             // Only plain structural repair is a fallback. A protection refusal is final.
-            if (e is PdfEngineError.MalformedDocument) {
+            if (e is PdfEngineError.MalformedDocument &&
+                !originalProtectionEvidence(source.readBytes())
+            ) {
                 lenientOpen(source)
             } else {
                 throw e
@@ -999,7 +1267,23 @@ class PdfBoxEngine @JvmOverloads constructor(
         val input = checkedInput(source, started)
         val raw = input.readBytes()
         val sourceSawEncrypt = originalProtectionEvidence(raw)
-        val decrypted = decryptToTemp(raw, password.orEmpty(), force = sourceSawEncrypt)
+        val decrypted = try {
+            decryptToTemp(raw, password.orEmpty(), force = sourceSawEncrypt)
+        } catch (e: PdfEngineError) {
+            val handlerRefusal = e is PdfEngineError.UnsupportedFeature &&
+                e.message.orEmpty().let {
+                    it.contains("certificate", ignoreCase = true) ||
+                        it.contains("security handler", ignoreCase = true) ||
+                        it.contains("standard password format", ignoreCase = true)
+                }
+            if (sourceSawEncrypt && standardFallbackEligible(raw) && !handlerRefusal &&
+                (e is PdfEngineError.UnsupportedFeature || e is PdfEngineError.MalformedDocument)
+            ) {
+                standardDecryptToTemp(input, password, started) ?: throw e
+            } else {
+                throw e
+            }
+        }
         val plain = decrypted ?: input
         val (doc, loaded) = loadPlainGuarded(
             raw, plain, password, decrypted, started, keepDecrypted = false
@@ -1034,7 +1318,9 @@ class PdfBoxEngine @JvmOverloads constructor(
             throw PdfEngineError.UnsupportedFeature("a certificate-protected PDF")
         }
         if (originalProtectionEvidence(input.readBytes())) {
-            throw PdfEngineError.UnsupportedFeature("damaged password protection")
+            throw PdfEngineError.UnsupportedFeature(
+                "the password protection could not be authenticated"
+            )
         }
         var repairedBasis: File? = null
         val loaded: Pair<PDDocument, File?> = try {
