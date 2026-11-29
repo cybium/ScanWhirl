@@ -14,11 +14,16 @@ class TestRobolectricSdks(unittest.TestCase):
     def test_pinned_file_parses(self):
         pinned = rs.read_pinned()
         self.assertIn(24, pinned)
-        self.assertEqual(pinned[24], "7.0.0_r1")
-        self.assertEqual(pinned[26], "8.0.0_r4")
+        self.assertEqual(pinned[24], "7.0.0_r1-robolectric-r1-i7")
+        self.assertEqual(pinned[26], "8.0.0_r4-robolectric-r1-i7")
         for level, version in pinned.items():
             self.assertIsInstance(level, int)
             self.assertTrue(version, level)
+            # the artifact id is "<android version>-robolectric-<build>-i7"; a bare "7.0.0_r1"
+            # 404s on Maven Central (that was the ci-p5 prefetch failure)
+            self.assertRegex(version, r"-robolectric-.+-i\d+$",
+                             "pinned %d -> %r is not an android-all-instrumented artifact id"
+                             % (level, version))
 
     def test_every_sdk_used_by_the_test_sources_is_pinned(self):
         # the control that would have caught deflake4's API 24/26 jars missing from the prefetch

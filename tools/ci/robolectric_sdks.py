@@ -36,7 +36,7 @@ SDK_SYMBOLIC = re.compile(r"sdk\s*=\s*\[?\s*([A-Za-z][\w.]*)")
 def read_pinned(path=None):
     path = path or PINNED_FILE
     pinned = {}
-    with open(path, encoding="utf-8") as fh:
+    with open(path, encoding="utf-8-sig") as fh:
         for raw in fh:
             line = raw.strip()
             if not line or line.startswith("#"):

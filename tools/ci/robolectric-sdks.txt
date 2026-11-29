@@ -7,8 +7,8 @@
 # and tools/ci/prefetch_robolectric.sh downloads exactly this list.
 #
 # API 24 and 26 were missing until they failed 8 tests with a Maven 429 (deflake4, run 46201954968).
-24	7.0.0_r1
-26	8.0.0_r4
+24	7.0.0_r1-robolectric-r1-i7
+26	8.0.0_r4-robolectric-r1-i7
 27	8.1.0-robolectric-4611349-i7
 28	9-robolectric-4913185-2-i7
 # 32 is not named by an explicit @Config today; it stays pinned because classes without their own
