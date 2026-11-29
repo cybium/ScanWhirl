@@ -114,6 +114,11 @@ object RenderMatrix {
         maxFilledPrimaries: Int = 1,
         scrollToEnd: Boolean = false,
         contrast: Boolean = true,
+        /**
+         * J34: a sheet rendered as the whole screen has no shell chrome to stay clear of; the
+         * default keeps the real nav-bar inset for activities.
+         */
+        bottomInsetDp: Float = NAV_BAR_DP,
         launch: (Variant) -> ActivityController<out Activity>,
         prepare: (Activity) -> Unit = {}
     ): List<Outcome> {
@@ -133,7 +138,7 @@ object RenderMatrix {
                     val outcome = capture(
                         activity, screen, variant, roots, primary, primaryTag, texts, actions,
                         occluders, minFilledPrimaries, maxFilledPrimaries, scrollToEnd, contrast,
-                        manifests
+                        bottomInsetDp, manifests
                     )
                     outcomes += outcome
                 } finally {
@@ -165,6 +170,7 @@ object RenderMatrix {
         maxFilledPrimaries: Int,
         scrollToEnd: Boolean,
         contrast: Boolean,
+        bottomInsetDp: Float,
         manifests: MutableList<String>
     ): Outcome {
         idle(Duration.ZERO)
@@ -254,7 +260,7 @@ object RenderMatrix {
                 occluders = chrome + occluderViews,
                 chrome = chrome,
                 chromeHost = chromeHost,
-                bottomInsetPx = dp(density, NAV_BAR_DP),
+                bottomInsetPx = dp(density, bottomInsetDp),
                 minFilledPrimaries = minFilledPrimaries,
                 maxFilledPrimaries = maxFilledPrimaries,
                 checkContrast = contrast
