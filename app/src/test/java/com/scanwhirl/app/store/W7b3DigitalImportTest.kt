@@ -368,6 +368,20 @@ class W7b3DigitalImportTest {
         assertNull("stale revision is not exported", AutoExport.afterSave(app, repo, doc))
     }
 
+    @Test
+    fun ProtectRefusesDigitalWithoutTouchingBytes() {
+        val bytes = digitalPdf(1, "PROTECT")
+        val doc = import(bytes)!!
+        try {
+            runBlocking { repo.protectPdf(doc.id, "fictional-password") }
+            throw AssertionError("digital protect must be refused until W7b-7")
+        } catch (e: IOException) {
+            assertEquals(app.getString(R.string.digital_tool_unavailable), e.message)
+        }
+        assertArrayEquals(bytes, doc.authoritativePdf.readBytes())
+        assertEquals(ContentKind.DIGITAL, repo.getDocument(doc.id)!!.contentKind)
+    }
+
     // ---------------------------------------------------------------- utility
 
     private fun moduleRoot(): File {

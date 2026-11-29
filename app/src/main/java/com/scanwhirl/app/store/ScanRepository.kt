@@ -132,10 +132,15 @@ class ScanRepository(private val context: Context) {
 
     /** Unsupported digital operations must not reach a JPEG builder. */
     private fun rasterDir(id: String): File {
+        refuseDigital(id)
+        return File(docsDir, id)
+    }
+
+    /** Protection/Vault/editing are unavailable for digital documents until their slices. */
+    private fun refuseDigital(id: String) {
         if (digitalStorage.hasLive(id)) {
             throw IOException(context.getString(R.string.digital_tool_unavailable))
         }
-        return File(docsDir, id)
     }
 
     internal val ocrStore: OcrStore
@@ -3514,6 +3519,7 @@ class ScanRepository(private val context: Context) {
      */
     suspend fun unlockPdf(id: String, password: String): ScanDocument =
         withContext(Dispatchers.IO) {
+            refuseDigital(id)
             if (!verifyPdfPassword(id, password)) {
                 throw PdfProtection.WrongPassword(context.getString(R.string.unlock_pdf_wrong))
             }
@@ -3593,6 +3599,7 @@ class ScanRepository(private val context: Context) {
      * `chpw:swapped`.
      */
     suspend fun changePdfPassword(id: String, current: String, new: String): ScanDocument {
+        refuseDigital(id)
         val grant = checkPdfPassword(id, current)
             ?: throw PdfProtection.WrongPassword(context.getString(R.string.unlock_pdf_wrong))
         return changePdfPassword(id, grant, new)
