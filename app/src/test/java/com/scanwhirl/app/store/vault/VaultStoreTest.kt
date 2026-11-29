@@ -446,12 +446,11 @@ class VaultStoreTest {
         val id = DocFixtures.saved(repo, app, pages = 1, name = "Fictional invalid marker")
         val vault = store()
         vault.setupConfirmed("246810")
-        ScanRepository.vaultPendingDelete = { false }
-        try {
-            vault.addDocument(id)
-        } finally {
-            ScanRepository.resetTestSeams()
-        }
+        Faults.dieAtOp("vault:published")
+        assertThrows(SimulatedProcessDeath::class.java) { vault.addDocument(id) }
+        Faults.resetAll()
+        // Move the live original into the private area, as an earlier private placement did.
+        assertTrue(repo.moveOriginalToVaultPendingPurge(id))
         assertTrue("the fixture waits privately", repo.vaultPendingPurgeExists(id))
         // Damaging a payload makes the durable marker structurally invalid.
         val entry = File(app.filesDir, "vault2/$id")

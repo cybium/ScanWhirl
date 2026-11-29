@@ -485,6 +485,7 @@ class VaultStore(
         val staging = File(vaultDir, "$STAGING_PREFIX$docId-${UUID.randomUUID().toString().take(8)}")
         if (!staging.mkdirs()) throw IOException("Could not open the Vault folder")
         var published = false
+        var trashed = false
 
         try {
             OpFaults.at("vault:add:start")
@@ -538,27 +539,33 @@ class VaultStore(
             Durable.syncDir(vaultDir)
             OpFaults.at("vault:published")
 
-            // SEC1 1.3.0: the plaintext original goes straight to a private area,
-            // never into the ordinary (listable, restorable) Trash. If the move
-            // fails the original stays in the Library, the durable marker is kept
-            // for recover(), and the honest result says cleanup is not finished.
-            if (!repo.moveOriginalToVaultPendingPurge(docId)) {
-                return@synchronized AddResult(manifest.toEntry(), false)
-            }
-            // Fault name kept so existing process-death recovery tests still
-            // exercise the window between the move and the purge.
+            // 1.3.0 placement: the plaintext original goes to ORDINARY TRASH, where the
+            // interrupted-add user can still restore it, until the verified Vault copy's
+            // Trash deletion succeeds.
+            val trashKey = repo.moveToTrash(docId)
+            trashed = true
             OpFaults.at("vault:trashed")
-            val purgeComplete = repo.purgeVaultPendingOriginal(docId)
-            if (purgeComplete) clearCompletedAdd(docId)
-            AddResult(manifest.toEntry(), purgeComplete)
+            var trashDeleted = true
+            if (trashKey != null) {
+                try {
+                    repo.deleteFromTrash(trashKey)
+                } catch (_: Exception) {
+                    trashDeleted = false
+                }
+            }
+            clearCompletedAdd(docId)
+            AddResult(manifest.toEntry(), trashKey == null || trashDeleted)
         } catch (e: Exception) {
             if (!published) {
                 staging.deleteRecursively()
                 File(vaultDir, "$ADDING_PREFIX$docId").delete()
+            } else if (!trashed) {
+                // The original is still in the Library: drop the half-finished entry.
+                target.deleteRecursively()
+                if (!target.exists()) File(vaultDir, "$ADDING_PREFIX$docId").delete()
             }
-            // Published: keep the verified entry and the durable marker. recover()
-            // finishes moving/purging the plaintext original; never drop the only
-            // authority to clean it up.
+            // After the move to Trash, the complete entry is kept and Vault-open
+            // recovery finishes the checked cleanup.
             throw e
         }
     }

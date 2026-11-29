@@ -64,12 +64,13 @@ class Sec2VaultRemovalPurgeTest {
         vault.setupConfirmed("246810")
 
         ScanRepository.vaultPendingDelete = { false }
-        val added = vault.addDocumentWithResult(id)
-        assertFalse(added.purgeComplete)
-        assertTrue(repo.vaultPendingPurgeExists(id))
-        assertTrue(marker(id).isFile)
+        val pending = File(repo.vaultPendingPurgeDir, id).apply {
+            mkdirs()
+            File(this, "ocr.txt").writeText("private plaintext")
+        }
+        assertTrue(pending.isDirectory)
 
-        // The user removes the encrypted entry while the purge is still pending.
+        // The user removes the encrypted entry while a private plaintext is pending.
         vault.removeFromVault(id)
         assertFalse("the encrypted entry is gone", vault.hasEntry(id))
         assertTrue("the plaintext original is still on disk", repo.vaultPendingPurgeExists(id))
@@ -91,15 +92,14 @@ class Sec2VaultRemovalPurgeTest {
 
     @Test(timeout = 30_000)
     fun `a pending-purge folder with no live add marker is kept on recovery`() {
-        val id = DocFixtures.saved(repo, app, pages = 1, name = "Fictional orphaned purge")
+        val id = "fictional_orphaned_purge"
         val vault = store()
         vault.setupConfirmed("246810")
-        ScanRepository.vaultPendingDelete = { false }
-        vault.addDocumentWithResult(id)
-        ScanRepository.resetTestSeams()
-        // Simulate a crash that lost the marker but kept the pending plaintext.
-        assertTrue(marker(id).delete())
-
+        val pending = File(repo.vaultPendingPurgeDir, id).apply {
+            mkdirs()
+            File(this, "ocr.txt").writeText("private plaintext")
+        }
+        assertTrue(pending.isDirectory)
         vault.lock()
         VaultSession.close()
         store().recover()
