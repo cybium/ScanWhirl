@@ -448,7 +448,7 @@ class DigitalPagesTest {
         assertNoStaging()
 
         val raster = DocFixtures.saved(repo, app, pages = 2, name = "Fictional raster")
-        File(repo.docsDir, raster, PdfProtection.LOCK_FILE).writeText("v1\n")
+        File(File(repo.docsDir, raster), PdfProtection.LOCK_FILE).writeText("v1\n")
         val beforeRaster = repo.docsDir.listFiles()!!.map { it.name }.toSet()
         try {
             runBlocking { repo.extractPages(raster, listOf(0)) }
