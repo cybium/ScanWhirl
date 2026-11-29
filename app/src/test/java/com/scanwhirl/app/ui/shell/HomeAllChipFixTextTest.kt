@@ -77,11 +77,12 @@ class HomeAllChipFixTextTest {
     }
 
     @Test
-    fun `the shared chooser offers categories and filtering stays reversible`() {
+    fun `the shared chooser offers legacy categories and filtering stays reversible`() {
+        // V111: an explicit choice that differs from the automatic name guess is legacy data.
         val receipt = DocFixtures.saved(repo, app, pages = 1, name = "Electricity bill")
-        repo.setCategory(receipt, CategoryRules.RECEIPTS)
+        repo.setCategory(receipt, CategoryRules.STUDY)
         DocFixtures.saved(repo, app, pages = 1, name = "Lecture notes").let {
-            repo.setCategory(it, CategoryRules.STUDY)
+            repo.setCategory(it, CategoryRules.RECEIPTS)
         }
 
         ActivityScenario.launch(ShellActivity::class.java).use { scenario ->
@@ -103,7 +104,7 @@ class HomeAllChipFixTextTest {
                 idle()
                 assertEquals(
                     "picking Receipts filters the library",
-                    listOf("Electricity bill"),
+                    listOf("Lecture notes"),
                     cards(activity)
                 )
 

@@ -41,7 +41,10 @@ class L3_02_ResultHierarchyTest {
     @Test
     fun `result screen separates secondary navigation from its single dock action`() {
         val src = java.io.File("src/main/java/com/scanwhirl/app/ui/tools/ToolResultActivity.kt").readText()
-        assertTrue("secondary navigation must scroll", src.contains("column.addView(secondary)"))
+        // Design direction #6: the disclosed commands are one More group inside the scroll,
+        // not a row of adjacent secondary buttons above the dock.
+        assertTrue("the disclosed commands scroll", src.contains("column.addView(morePanel"))
+        assertTrue("one More opens them", src.contains("R.id.toolResultMore"))
         assertTrue("one primary belongs in the dock", src.contains("bottomBar.addView(primary,"))
         assertTrue("must use the lane remove-copy label", src.contains("R.string.ux130_l3_result_remove_copy"))
         assertTrue(

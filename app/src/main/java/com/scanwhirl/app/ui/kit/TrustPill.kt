@@ -19,7 +19,8 @@ class TrustPill(context: Context) : AppCompatTextView(context) {
         setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f)
         typeface = SwType.bold(context)
         maxLines = 1
-        // W5a-2 (V072): never split a word; show an ellipsis when the pill is capped.
+        // W5a-2 (V072): never split a word; show an ellipsis if a host still caps the pill.
+        // At 200 % the Pro promise row stacks (ProScreen), so the cap never bites there.
         ellipsize = android.text.TextUtils.TruncateAt.END
         hyphenationFrequency = android.text.Layout.HYPHENATION_FREQUENCY_NONE
         // The three trust pills share one row; cap the label so 2.0x font
