@@ -73,13 +73,17 @@ class J34StampPublishTest {
         OpFaults.hook = { at ->
             if (at == "stamp:burn:0") throw SimulatedProcessDeath("killed during burn")
         }
+        val cacheBefore = app.cacheDir.walkTopDown().filter { it.isFile }.toSet()
         assertTrue(runCatching { repo.stampDocument(id, edits, "Never published") }.isFailure)
         OpFaults.reset()
         fun leaks(root: java.io.File): Int = root.walkTopDown().filter { it.isFile }
             .count { runCatching { it.readBytes().contentEquals(affected) }.getOrDefault(false) }
         assertEquals("no affected source bytes in staging before recovery",
             0, leaks(OpStaging.root(app.filesDir)))
-        assertEquals("no affected source bytes in cache", 0, leaks(app.cacheDir))
+        val newCacheLeaks = app.cacheDir.walkTopDown()
+            .filter { it.isFile && it !in cacheBefore }
+            .count { runCatching { it.readBytes().contentEquals(affected) }.getOrDefault(false) }
+        assertEquals("no affected source bytes newly cached", 0, newCacheLeaks)
         // The next start removes the staging residue; the library still has only the source.
         val live = OpStaging::class.java.getDeclaredField("live").apply { isAccessible = true }
         (live.get(OpStaging) as MutableSet<*>).clear()

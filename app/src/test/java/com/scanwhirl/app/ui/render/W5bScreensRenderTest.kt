@@ -62,6 +62,8 @@ class W5bScreensRenderTest {
     @Before
     fun setUp() {
         app = ApplicationProvider.getApplicationContext()
+        // Test isolation: a Recent-tools entry left by another class must not change this hub.
+        app.getSharedPreferences("scanwhirl_prefs", 0).edit().clear().commit()
         AppCompatDelegate.setApplicationLocales(LocaleListCompat.getEmptyLocaleList())
         ProGate.setPro(app, true)
         ProGate.setTestOverride(app, null)
