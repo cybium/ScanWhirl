@@ -1,6 +1,7 @@
 package com.scanwhirl.app.util.pdfengine
 
 import android.graphics.Bitmap
+import com.scanwhirl.app.pdf.engine.PdfPermissions
 import com.scanwhirl.app.pdf.engine.PdfRect
 import java.io.Closeable
 import java.io.File
@@ -23,7 +24,9 @@ data class PdfInspection(
     val hasSignature: Boolean,
     val hasOpenAction: Boolean,
     /** True when the source bytes looked password-protected; the adapter already opened it. */
-    val sourceWasEncrypted: Boolean
+    val sourceWasEncrypted: Boolean,
+    /** Permissions of the authenticated role; owner authentication grants all. */
+    val permissions: PdfPermissions = PdfPermissions.ALL
 )
 
 /** One page of production text extraction; the actual glyph text is kept, not normalised. */
@@ -53,13 +56,18 @@ data class PdfPageInfo(
  * so no edit can ever mutate the authoritative canonical bytes by accident.
  */
 class DigitalPdfHandle internal constructor(
+    /** Public identity: the original source for an open, the published output for a result. */
     val file: File,
     pageCount: Int,
     val writable: Boolean,
     internal val owned: Boolean,
     digest: String = "",
     internal var remoteToken: String? = null,
-    internal var release: (() -> Unit)? = null
+    internal var release: (() -> Unit)? = null,
+    /** The service-private working file; never handed to the main process. */
+    internal val workingFile: File = file,
+    /** Authenticated role permissions, retained for the whole handle lifetime. */
+    val permissions: PdfPermissions = PdfPermissions.ALL
 ) : Closeable {
 
     var pageCount: Int = pageCount
@@ -70,7 +78,7 @@ class DigitalPdfHandle internal constructor(
 
     override fun close() {
         release?.invoke()
-        if (owned) file.delete()
+        if (owned) workingFile.delete()
     }
 }
 
@@ -138,8 +146,12 @@ interface DigitalPdfEngine : Closeable {
      */
     fun split(source: DigitalPdfHandle, ranges: List<IntRange>, destinationDir: File): List<DigitalPdfHandle>
 
-    /** Production extraction; separate from the engine's QA text read. */
-    fun extractText(handle: DigitalPdfHandle, pages: IntArray? = null): List<PdfTextPage>
+    /**
+     * Production extraction as a lazy, one-page-at-a-time cursor. The main process holds
+     * at most [DigitalPdfCaps.maxTextCharsPage] characters for the page it just read;
+     * close the cursor to delete the bounded result file.
+     */
+    fun extractText(handle: DigitalPdfHandle, pages: IntArray? = null): PdfTextCursor
 
     /** Page count, media/crop boxes and normalised rotation, bounded by the page budget. */
     fun inspectPages(handle: DigitalPdfHandle): List<PdfPageInfo>

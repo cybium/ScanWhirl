@@ -88,7 +88,17 @@ object PdfDecryptor {
      * An empty [password] is a real user password, not a bypass: owner-only documents have one, and
      * it is verified exactly like any other, so it cannot open a file that needs a typed password.
      */
-    fun decrypt(raw: ByteArray, password: String): ByteArray = try {
+    data class Access(
+        val plain: ByteArray,
+        /** The raw /P bits of the authenticated role (owner always has all bits). */
+        val permissions: Int,
+        val owner: Boolean
+    )
+
+    fun decrypt(raw: ByteArray, password: String): ByteArray = decryptWithAccess(raw, password).plain
+
+    /** Same work as [decrypt], plus the authenticated role and its /P bits. */
+    fun decryptWithAccess(raw: ByteArray, password: String): Access = try {
         decryptChecked(raw, password)
     } catch (e: WrongPassword) {
         throw e
@@ -107,7 +117,7 @@ object PdfDecryptor {
         throw Damaged("This PDF's password protection could not be read")
     }
 
-    private fun decryptChecked(raw: ByteArray, password: String): ByteArray {
+    private fun decryptChecked(raw: ByteArray, password: String): Access {
         val xref = readXref(raw)
         if (xref.entries.isEmpty()) throw Unsupported("This PDF has no objects ScanWhirl can read")
         if (xref.entries.size > MAX_OBJECTS) {
@@ -147,7 +157,7 @@ object PdfDecryptor {
 
         val scheme = securityHandler(encryptionDict, trailer, password)
         val output = rewriter(raw, objects, xref, scheme, encryptObject)
-        return output
+        return Access(output, scheme.permissions, scheme.owner)
     }
 
     // ------------------------------------------------------------------
@@ -797,7 +807,8 @@ object PdfDecryptor {
             if ((o != null && o.size != 48) || (oe != null && oe.size != 32)) {
                 throw Unsupported("The PDF encryption dictionary has invalid AES-256 entries")
             }
-            val key = PdfAes.userKey(password, u, ue, revision)
+            val userKey = PdfAes.userKey(password, u, ue, revision)
+            val key = userKey
                 ?: o?.let { owner -> oe?.let { ownerEnc -> PdfAes.ownerKey(password, owner, ownerEnc, u, revision) } }
                 ?: throw WrongPassword()
             val permissions = intValue(map["P"])
@@ -807,7 +818,7 @@ object PdfDecryptor {
             if (!PdfAes.permsValid(key, perms, permissions, encryptMetadata)) {
                 throw Unsupported("The PDF permission block does not match its /P value")
             }
-            return Scheme(key, 32, stream, string, encryptMetadata, revision)
+            return Scheme(key, 32, stream, string, encryptMetadata, revision, permissions, userKey == null)
         }
 
         val o = map["O"]?.bytes ?: throw Unsupported("The PDF encryption dictionary is incomplete")
@@ -817,11 +828,14 @@ object PdfDecryptor {
         if (o.size < 32 || u.size < 32) {
             throw Unsupported("The PDF encryption dictionary has invalid entry lengths")
         }
-        val key = legacyKey(
+        val keyed = legacyKey(
             password, o.copyOf(32), u, permissions, firstFileId(trailer),
             revision, keyBytes, encryptMetadata
         ) ?: throw WrongPassword()
-        return Scheme(key, keyBytes, stream, string, encryptMetadata, revision)
+        return Scheme(
+            keyed.key, keyBytes, stream, string, encryptMetadata, revision,
+            permissions, keyed.owner
+        )
     }
 
     private class Filter(val cipher: Int, val keyBytes: Int)
@@ -832,7 +846,9 @@ object PdfDecryptor {
         val stream: Filter,
         val string: Filter,
         val encryptMetadata: Boolean,
-        val revision: Int
+        val revision: Int,
+        val permissions: Int,
+        val owner: Boolean
     )
 
     private fun intValue(value: Pv?): Int? {
@@ -861,6 +877,8 @@ object PdfDecryptor {
 
     private val IV_BYTES = 16
 
+    private data class LegacyKey(val key: ByteArray, val owner: Boolean)
+
     private fun legacyKey(
         password: String,
         o: ByteArray,
@@ -870,11 +888,11 @@ object PdfDecryptor {
         revision: Int,
         keyBytes: Int,
         encryptMetadata: Boolean
-    ): ByteArray? {
+    ): LegacyKey? {
         val typed = pdfDocEncoding(password) ?: return null
         val paddedPassword = padded(typed)
         var key = legacyFileKey(paddedPassword, o, permissions, fileId, revision, keyBytes, encryptMetadata)
-        if (legacyUserMatches(key, u, revision, fileId)) return key
+        if (legacyUserMatches(key, u, revision, fileId)) return LegacyKey(key, owner = false)
         // Algorithm 5: /O holds the padded user password, encrypted with the owner key.
         var ownerKey = md5(paddedPassword)
         // Algorithm 3 step (b): 50 rounds over the FULL 16-byte digest (not the key length).
@@ -888,7 +906,7 @@ object PdfDecryptor {
             recovered
         }
         key = legacyFileKey(recovered, o, permissions, fileId, revision, keyBytes, encryptMetadata)
-        return if (legacyUserMatches(key, u, revision, fileId)) key else null
+        return if (legacyUserMatches(key, u, revision, fileId)) LegacyKey(key, owner = true) else null
     }
 
     private fun legacyFileKey(

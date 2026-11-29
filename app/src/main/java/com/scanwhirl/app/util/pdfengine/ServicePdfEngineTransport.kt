@@ -75,6 +75,10 @@ internal object PdfEngineProtocol {
     const val K_PAGE_COUNT = "pageCount"
     const val K_WRITABLE = "writable"
     const val K_DIGEST = "digest"
+    const val K_PERM_OWNER = "perm.owner"
+    const val K_PERM_EXTRACT = "perm.extract"
+    const val K_PERM_PRINT = "perm.print"
+    const val K_PERM_MODIFY = "perm.modify"
 
     const val K_INSPECT_PAGES = "inspect.pages"
     const val K_INSPECT_BYTES = "inspect.bytes"
@@ -338,7 +342,13 @@ internal class ServicePdfEngineTransport(private val context: Context) : PdfEngi
             hasJavaScript = reply.getBoolean(PdfEngineProtocol.K_INSPECT_JS),
             hasSignature = reply.getBoolean(PdfEngineProtocol.K_INSPECT_SIGNATURE),
             hasOpenAction = reply.getBoolean(PdfEngineProtocol.K_INSPECT_OPEN_ACTION),
-            sourceWasEncrypted = reply.getBoolean(PdfEngineProtocol.K_INSPECT_ENCRYPTED)
+            sourceWasEncrypted = reply.getBoolean(PdfEngineProtocol.K_INSPECT_ENCRYPTED),
+            permissions = com.scanwhirl.app.pdf.engine.PdfPermissions(
+                owner = reply.getBoolean(PdfEngineProtocol.K_PERM_OWNER),
+                canExtract = reply.getBoolean(PdfEngineProtocol.K_PERM_EXTRACT),
+                canPrint = reply.getBoolean(PdfEngineProtocol.K_PERM_PRINT),
+                canModify = reply.getBoolean(PdfEngineProtocol.K_PERM_MODIFY)
+            )
         )
     }
 
@@ -495,7 +505,13 @@ internal class ServicePdfEngineTransport(private val context: Context) : PdfEngi
         File(reply.getString(PdfEngineProtocol.K_FILE) ?: ""),
         reply.getInt(PdfEngineProtocol.K_PAGE_COUNT),
         reply.getBoolean(PdfEngineProtocol.K_WRITABLE),
-        reply.getString(PdfEngineProtocol.K_DIGEST) ?: ""
+        reply.getString(PdfEngineProtocol.K_DIGEST) ?: "",
+        com.scanwhirl.app.pdf.engine.PdfPermissions(
+            owner = reply.getBoolean(PdfEngineProtocol.K_PERM_OWNER),
+            canExtract = reply.getBoolean(PdfEngineProtocol.K_PERM_EXTRACT),
+            canPrint = reply.getBoolean(PdfEngineProtocol.K_PERM_PRINT),
+            canModify = reply.getBoolean(PdfEngineProtocol.K_PERM_MODIFY)
+        )
     )
 
     override fun close() {

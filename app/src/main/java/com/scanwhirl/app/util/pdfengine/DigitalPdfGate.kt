@@ -76,6 +76,9 @@ data class DigitalPdfCaps(
     val maxTextBytes: Long = 32L * 1024 * 1024,
     val maxTextPageBytes: Long = 4L * 1024 * 1024,
     val maxTextContentBytes: Long = 8L * 1024 * 1024,
+    /** Main-process held characters: one page at a time, at most 1 Mi chars per page. */
+    val maxTextChars: Long = 8L * 1024 * 1024,
+    val maxTextCharsPage: Int = 1_000_000,
     val maxTextGlyphs: Long = 500_000,
     val maxOverlayPngBytes: Int = 4 * 1024 * 1024,
     val maxOverlayTextBytes: Int = 64 * 1024,

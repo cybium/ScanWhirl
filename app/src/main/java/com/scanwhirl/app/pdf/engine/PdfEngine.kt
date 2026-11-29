@@ -15,7 +15,9 @@ data class PdfHandle internal constructor(
     val file: File,
     val pageCount: Int,
     /** True only when [file] is a plaintext temp produced from an encrypted source. */
-    val sourceEncrypted: Boolean = false
+    val sourceEncrypted: Boolean = false,
+    /** The authenticated role's permissions; encryption is carried through the handle. */
+    val permissions: PdfPermissions = PdfPermissions.ALL
 )
 
 /** Hard limits applied before any parse, on every page, and for the whole operation. */
@@ -27,6 +29,8 @@ data class PdfEngineBudgets(
     val maxTextContentBytes: Long = 8L * 1024 * 1024,
     val maxTextPageBytes: Long = 4L * 1024 * 1024,
     val maxTextBytes: Long = 32L * 1024 * 1024,
+    val maxTextChars: Long = 8L * 1024 * 1024,
+    val maxTextCharsPage: Int = 1_000_000,
     val maxTextGlyphs: Long = 500_000,
     val wallTimeMs: Long = 180_000L
 )

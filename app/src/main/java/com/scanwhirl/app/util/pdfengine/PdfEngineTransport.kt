@@ -2,6 +2,7 @@ package com.scanwhirl.app.util.pdfengine
 
 import android.graphics.Bitmap
 import com.scanwhirl.app.pdf.engine.PdfEngineError
+import com.scanwhirl.app.pdf.engine.PdfPermissions
 import com.scanwhirl.app.pdf.engine.PdfRect
 import java.io.BufferedInputStream
 import java.io.BufferedOutputStream
@@ -19,7 +20,8 @@ internal data class TransportHandle(
     val file: File,
     val pageCount: Int,
     val writable: Boolean,
-    val digest: String
+    val digest: String,
+    val permissions: PdfPermissions = PdfPermissions.ALL
 )
 
 /** Transport-level failures. The remote facade maps these to typed PdfEngineError values. */
@@ -63,7 +65,14 @@ internal class InProcessTransport(private val engine: PdfBoxDigitalEngine) : Pdf
     private fun register(handle: DigitalPdfHandle): TransportHandle {
         val token = UUID.randomUUID().toString()
         handles[token] = handle
-        return TransportHandle(token, handle.file, handle.pageCount, handle.writable, handle.digest)
+        return TransportHandle(
+            token,
+            handle.file,
+            handle.pageCount,
+            handle.writable,
+            handle.digest,
+            handle.permissions
+        )
     }
 
     private fun resolve(handle: TransportHandle): DigitalPdfHandle {
@@ -124,7 +133,7 @@ internal class InProcessTransport(private val engine: PdfBoxDigitalEngine) : Pdf
         register(engine.saveFull(resolve(handle), destination))
 
     override fun extractText(handle: TransportHandle, pages: IntArray?, destination: File) {
-        PdfTextFile.write(destination, engine.extractText(resolve(handle), pages), engine.caps)
+        engine.extractText(resolve(handle), pages).use { it.copyTo(destination) }
     }
 
     override fun inspectPages(handle: TransportHandle): List<PdfPageInfo> =
@@ -243,15 +252,23 @@ internal object PdfTextFile {
     fun write(file: File, pages: List<PdfTextPage>, caps: DigitalPdfCaps) {
         if (pages.size > caps.maxPages) throw PdfEngineError.LimitExceeded("text page count")
         var total = 0L
+        var chars = 0L
         val encoded = ArrayList<Pair<Int, ByteArray>>(pages.size)
         for (page in pages) {
             val bytes = page.text.toByteArray(Charsets.UTF_8)
+            if (page.text.length > caps.maxTextCharsPage) {
+                throw PdfEngineError.LimitExceeded("text page characters")
+            }
             if (bytes.size.toLong() > caps.maxTextPageBytes) {
                 throw PdfEngineError.LimitExceeded("text page bytes")
             }
             total += bytes.size
+            chars += page.text.length
             if (total > caps.maxTextBytes) {
                 throw PdfEngineError.LimitExceeded("text result bytes")
+            }
+            if (chars > caps.maxTextChars) {
+                throw PdfEngineError.LimitExceeded("text result characters")
             }
             encoded += page.index to bytes
         }

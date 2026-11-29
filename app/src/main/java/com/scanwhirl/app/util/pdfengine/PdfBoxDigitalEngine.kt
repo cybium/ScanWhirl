@@ -9,6 +9,7 @@ import com.scanwhirl.app.pdf.engine.PdfEngine
 import com.scanwhirl.app.pdf.engine.PdfEngineBudgets
 import com.scanwhirl.app.pdf.engine.PdfEngineError
 import com.scanwhirl.app.pdf.engine.PdfHandle
+import com.scanwhirl.app.pdf.engine.PdfPermissions
 import com.scanwhirl.app.pdf.engine.PdfRect
 import com.scanwhirl.app.util.Durable
 import com.tom_roush.pdfbox.cos.COSArray
@@ -145,6 +146,8 @@ class PdfBoxDigitalEngine(
                 maxTextContentBytes = gate.caps.maxTextContentBytes,
                 maxTextPageBytes = gate.caps.maxTextPageBytes,
                 maxTextBytes = gate.caps.maxTextBytes,
+                maxTextChars = gate.caps.maxTextChars,
+                maxTextCharsPage = gate.caps.maxTextCharsPage,
                 maxTextGlyphs = gate.caps.maxTextGlyphs,
                 wallTimeMs = gate.caps.wallTimeMs
             ),
@@ -255,16 +258,16 @@ class PdfBoxDigitalEngine(
             .orEmpty()
 
     private fun checkHandle(handle: DigitalPdfHandle) {
-        if (!handle.file.isFile) {
+        if (!handle.workingFile.isFile) {
             throw PdfEngineError.MalformedDocument("the PDF handle is no longer available")
         }
-        if (handle.file.length() > caps.maxOutputBytes) {
+        if (handle.workingFile.length() > caps.maxOutputBytes) {
             throw PdfEngineError.LimitExceeded("output bytes")
         }
         if (handle.pageCount < 0 || handle.pageCount > caps.maxPages) {
             throw PdfEngineError.LimitExceeded("page count")
         }
-        if (handle.digest.isNotEmpty() && fileDigest(handle.file) != handle.digest) {
+        if (handle.digest.isNotEmpty() && fileDigest(handle.workingFile) != handle.digest) {
             throw PdfEngineError.MalformedDocument("the PDF changed after it was opened")
         }
     }
@@ -274,6 +277,7 @@ class PdfBoxDigitalEngine(
         if (!handle.writable) {
             throw PdfEngineError.UnsupportedFeature("an in-place edit of a read-only library PDF")
         }
+        handle.permissions.requireModify()
     }
 
     private fun loadPlainDocument(file: File, started: Long): PDDocument {
@@ -302,6 +306,7 @@ class PdfBoxDigitalEngine(
         val doc: PDDocument,
         val decrypted: Boolean,
         val sourceEncrypted: Boolean,
+        val permissions: PdfPermissions,
         val pageCount: Int,
         val digest: String
     )
@@ -310,8 +315,10 @@ class PdfBoxDigitalEngine(
         // Caps, loops and structural floods are final. A closure/stream-end violation is
         // only a fast-path miss: PDFBox may repair it, and the post-load walk still owns
         // every cap and the /Encrypt recheck.
+        var sourceSawEncrypt = false
         val repairablePreScan = try {
             gate.scanStructure(screened.file, started)
+            sourceSawEncrypt = gate.lastFacts?.encrypted == true
             false
         } catch (e: PdfEngineError.MalformedDocument) {
             if (!e.repairable) throw e
@@ -328,26 +335,33 @@ class PdfBoxDigitalEngine(
                 throw e
             }
         }
-        val decrypted = !samePath(handle.file, screened.file)
+        if (sourceSawEncrypt && !handle.sourceEncrypted) {
+            if (!samePath(handle.workingFile, screened.file)) handle.workingFile.delete()
+            throw PdfEngineError.UnsupportedFeature(
+                "a damaged password protection that cannot be verified"
+            )
+        }
+        val decrypted = !samePath(handle.workingFile, screened.file)
         try {
             // The post-load walk re-opens the (plain) bytes and rechecks /Encrypt before
             // touching the page tree, so a lenient parse cannot smuggle encrypted bytes
             // or a page bomb into text/render work.
-            val validated = gate.validateDocument(handle.file, started)
+            val validated = gate.validateDocument(handle.workingFile, started)
             if (validated.pageCount > caps.maxPages) {
                 throw PdfEngineError.LimitExceeded("page count")
             }
-            val digest = fileDigest(handle.file)
+            val digest = fileDigest(handle.workingFile)
             return Opened(
                 handle,
                 validated.doc,
                 decrypted,
                 handle.sourceEncrypted,
+                handle.permissions,
                 validated.pageCount,
                 digest
             )
         } catch (t: Throwable) {
-            if (decrypted) handle.file.delete()
+            if (decrypted) handle.workingFile.delete()
             throw t
         }
     }
@@ -414,6 +428,7 @@ class PdfBoxDigitalEngine(
                 throw PdfEngineError.MalformedDocument("a page index is outside the document")
             }
             var totalBytes = 0L
+            var totalChars = 0L
             indices.map { index ->
                 checkCancelled()
                 deadline(started)
@@ -426,6 +441,9 @@ class PdfBoxDigitalEngine(
                 stripper.startPage = index + 1
                 stripper.endPage = index + 1
                 val text = stripper.getText(doc)
+                if (text.length > caps.maxTextCharsPage) {
+                    throw PdfEngineError.LimitExceeded("text page characters")
+                }
                 val bytes = text.toByteArray(Charsets.UTF_8).size.toLong()
                 if (bytes > caps.maxTextPageBytes) {
                     throw PdfEngineError.LimitExceeded("text page bytes")
@@ -434,6 +452,10 @@ class PdfBoxDigitalEngine(
                 if (totalBytes > caps.maxTextBytes) {
                     throw PdfEngineError.LimitExceeded("text result bytes")
                 }
+                if (totalChars + text.length > caps.maxTextChars) {
+                    throw PdfEngineError.LimitExceeded("text result characters")
+                }
+                totalChars += text.length
                 PdfTextPage(index, text)
             }
         }
@@ -536,7 +558,8 @@ class PdfBoxDigitalEngine(
                 hasJavaScript = hasJavaScript,
                 hasSignature = hasSignature,
                 hasOpenAction = cos.containsKey(COS_OPEN_ACTION),
-                sourceWasEncrypted = opened.sourceEncrypted
+                sourceWasEncrypted = opened.sourceEncrypted,
+                permissions = opened.permissions
             )
         } finally {
             opened.doc.close()
@@ -623,8 +646,10 @@ class PdfBoxDigitalEngine(
                 throw PdfEngineError.LimitExceeded("text content bytes")
             }
             val text = stripper.getText(doc)
-            if (text.toByteArray(Charsets.UTF_8).size.toLong() > caps.maxTextPageBytes) {
-                throw PdfEngineError.LimitExceeded("text page bytes")
+            if (text.length > caps.maxTextCharsPage ||
+                text.toByteArray(Charsets.UTF_8).size.toLong() > caps.maxTextPageBytes
+            ) {
+                throw PdfEngineError.LimitExceeded("text page budget")
             }
             if (text.isNotBlank()) return true
         }
@@ -674,11 +699,13 @@ class PdfBoxDigitalEngine(
         val opened = openValidated(screened, password, started)
         opened.doc.close()
         DigitalPdfHandle(
-            opened.handle.file,
+            screened.file,
             opened.pageCount,
             writable = false,
             owned = opened.decrypted,
-            digest = opened.digest
+            digest = opened.digest,
+            workingFile = opened.handle.file,
+            permissions = opened.permissions
         )
     }
 
@@ -709,15 +736,24 @@ class PdfBoxDigitalEngine(
 
     override fun beginEdit(source: DigitalPdfHandle): DigitalPdfHandle = execute {
         checkHandle(source)
+        source.permissions.requireModify()
         val started = System.nanoTime()
         val copy = privateTemp("edit")
         var success = false
         try {
-            io { Durable.copyFile(source.file, copy) }
+            io { Durable.copyFile(source.workingFile, copy) }
             val count = pageCountOf(copy, started)
             if (count > 0) gate.requirePageCount(count)
             success = true
-            DigitalPdfHandle(copy, count, writable = true, owned = true, digest = fileDigest(copy))
+            DigitalPdfHandle(
+                source.file,
+                count,
+                writable = true,
+                owned = true,
+                digest = fileDigest(copy),
+                workingFile = copy,
+                permissions = source.permissions
+            )
         } finally {
             if (!success) copy.delete()
         }
@@ -751,23 +787,24 @@ class PdfBoxDigitalEngine(
         destination: File
     ): DigitalPdfHandle = execute {
         checkHandle(source)
+        source.permissions.requireExtract()
         if (indices.isEmpty()) {
             throw PdfEngineError.MalformedDocument("no pages were selected")
         }
         gate.requirePageCount(indices.size)
-        requireDistinct(destination, listOf(source.file))
+        requireDistinct(destination, listOf(source.workingFile))
         val started = System.nanoTime()
-        preflight(destination, source.file.length(), 1, min(caps.maxOutputBytes, max(source.file.length(), MIN_CANDIDATE_BYTES)))
+        preflight(destination, source.workingFile.length(), 1, min(caps.maxOutputBytes, max(source.workingFile.length(), MIN_CANDIDATE_BYTES)))
         val staged = privateTemp("copy")
         try {
             beforeDelegateOperation?.invoke()
             val result = delegate.copyPages(
-                PdfHandle(source.file, source.pageCount),
+                PdfHandle(source.workingFile, source.pageCount),
                 indices,
                 staged.absolutePath
             )
             deadline(started)
-            val before = textPages(source.file, indices, started)
+            val before = textPages(source.workingFile, indices, started)
             val after = textPages(staged, IntArray(indices.size) { it }, started)
             requireSameText(before, after, "the page copy")
             publish(staged, destination)
@@ -778,6 +815,7 @@ class PdfBoxDigitalEngine(
     }
 
     override fun merge(sources: List<DigitalPdfHandle>, destination: File): DigitalPdfHandle = execute {
+        sources.forEach { it.permissions.requireExtract() }
         if (sources.size < 2) {
             throw PdfEngineError.MalformedDocument("merge needs at least two files")
         }
@@ -794,7 +832,7 @@ class PdfBoxDigitalEngine(
             deadline(started)
             val before = ArrayList<PdfTextPage>(total)
             for (source in sources) {
-                before += textPages(source.file, allPages(source), started)
+                before += textPages(source.workingFile, allPages(source), started)
             }
             requireSameText(before, textPages(staged, IntArray(total) { it }, started), "the merge")
             publish(staged, destination)
@@ -810,12 +848,12 @@ class PdfBoxDigitalEngine(
             throw PdfEngineError.MalformedDocument("reorder needs each page exactly once")
         }
         val started = System.nanoTime()
-        delegate.reorder(PdfHandle(handle.file, handle.pageCount), order)
+        delegate.reorder(PdfHandle(handle.workingFile, handle.pageCount), order)
         deadline(started)
-        if (pageCountOf(handle.file, started) != handle.pageCount) {
+        if (pageCountOf(handle.workingFile, started) != handle.pageCount) {
             throw PdfEngineError.VerificationFailed("reorder changed the page count")
         }
-        handle.digest = fileDigest(handle.file)
+        handle.digest = fileDigest(handle.workingFile)
         Unit
     }
 
@@ -825,12 +863,12 @@ class PdfBoxDigitalEngine(
             throw PdfEngineError.MalformedDocument("page index outside the document")
         }
         val started = System.nanoTime()
-        delegate.rotate(PdfHandle(handle.file, handle.pageCount), pageIndex, degrees)
+        delegate.rotate(PdfHandle(handle.workingFile, handle.pageCount), pageIndex, degrees)
         deadline(started)
-        if (pageCountOf(handle.file, started) != handle.pageCount) {
+        if (pageCountOf(handle.workingFile, started) != handle.pageCount) {
             throw PdfEngineError.VerificationFailed("rotation changed the page count")
         }
-        handle.digest = fileDigest(handle.file)
+        handle.digest = fileDigest(handle.workingFile)
         Unit
     }
 
@@ -844,14 +882,14 @@ class PdfBoxDigitalEngine(
             throw PdfEngineError.MalformedDocument("a PDF needs at least one page")
         }
         val started = System.nanoTime()
-        delegate.delete(PdfHandle(handle.file, handle.pageCount), indices)
+        delegate.delete(PdfHandle(handle.workingFile, handle.pageCount), indices)
         deadline(started)
-        val count = pageCountOf(handle.file, started)
+        val count = pageCountOf(handle.workingFile, started)
         if (count != handle.pageCount - unique.size) {
             throw PdfEngineError.VerificationFailed("delete changed the page count unexpectedly")
         }
         handle.pageCount = count
-        handle.digest = fileDigest(handle.file)
+        handle.digest = fileDigest(handle.workingFile)
         Unit
     }
 
@@ -868,12 +906,12 @@ class PdfBoxDigitalEngine(
             throw PdfEngineError.MalformedDocument("page index outside the document")
         }
         val started = System.nanoTime()
-        delegate.overlay(PdfHandle(handle.file, handle.pageCount), pageIndex, signaturePng, rect, text, date)
+        delegate.overlay(PdfHandle(handle.workingFile, handle.pageCount), pageIndex, signaturePng, rect, text, date)
         deadline(started)
-        if (pageCountOf(handle.file, started) != handle.pageCount) {
+        if (pageCountOf(handle.workingFile, started) != handle.pageCount) {
             throw PdfEngineError.VerificationFailed("overlay changed the page count")
         }
-        handle.digest = fileDigest(handle.file)
+        handle.digest = fileDigest(handle.workingFile)
         Unit
     }
 
@@ -884,24 +922,25 @@ class PdfBoxDigitalEngine(
         destination: File
     ): DigitalPdfHandle = execute {
         checkHandle(source)
+        source.permissions.requireModify()
         if (pageIndex !in 0 until source.pageCount) {
             throw PdfEngineError.MalformedDocument("page index outside the document")
         }
         if (boxes.isEmpty()) {
             throw PdfEngineError.MalformedDocument("no areas were selected")
         }
-        requireDistinct(destination, listOf(source.file))
+        requireDistinct(destination, listOf(source.workingFile))
         val started = System.nanoTime()
         preflight(
             destination,
-            source.file.length(),
+            source.workingFile.length(),
             1,
-            min(caps.maxOutputBytes, max(source.file.length(), MIN_CANDIDATE_BYTES))
+            min(caps.maxOutputBytes, max(source.workingFile.length(), MIN_CANDIDATE_BYTES))
         )
         val staged = privateTemp("redacted")
         try {
             val result = delegate.redact(
-                PdfHandle(source.file, source.pageCount),
+                PdfHandle(source.workingFile, source.pageCount),
                 pageIndex,
                 boxes,
                 staged.absolutePath
@@ -913,7 +952,7 @@ class PdfBoxDigitalEngine(
             }
             val kept = (0 until source.pageCount).filter { it != pageIndex }.toIntArray()
             requireSameText(
-                textPages(source.file, kept, started),
+                textPages(source.workingFile, kept, started),
                 textPages(staged, kept, started),
                 "the redaction"
             )
@@ -926,17 +965,18 @@ class PdfBoxDigitalEngine(
 
     override fun saveFull(handle: DigitalPdfHandle, destination: File): DigitalPdfHandle = execute {
         checkHandle(handle)
-        requireDistinct(destination, listOf(handle.file))
+        handle.permissions.requireModify()
+        requireDistinct(destination, listOf(handle.workingFile))
         val started = System.nanoTime()
         preflight(
             destination,
-            handle.file.length(),
+            handle.workingFile.length(),
             1,
-            min(caps.maxOutputBytes, max(handle.file.length(), MIN_CANDIDATE_BYTES))
+            min(caps.maxOutputBytes, max(handle.workingFile.length(), MIN_CANDIDATE_BYTES))
         )
         val staged = privateTemp("full")
         try {
-            loadPlainDocument(handle.file, started).use { doc ->
+            loadPlainDocument(handle.workingFile, started).use { doc ->
                 if (doc.numberOfPages != handle.pageCount) {
                     throw PdfEngineError.VerificationFailed("the handle page count is stale")
                 }
@@ -949,7 +989,7 @@ class PdfBoxDigitalEngine(
             }
             io { Durable.syncFile(staged) }
             requireSameText(
-                textPages(handle.file, allPages(handle), started),
+                textPages(handle.workingFile, allPages(handle), started),
                 textPages(staged, allPages(handle), started),
                 "the full save"
             )
@@ -973,18 +1013,27 @@ class PdfBoxDigitalEngine(
 
     // ------------------------------------------------------------- text / render / save
 
-    override fun extractText(handle: DigitalPdfHandle, pages: IntArray?): List<PdfTextPage> = execute {
+    override fun extractText(handle: DigitalPdfHandle, pages: IntArray?): PdfTextCursor = execute {
         checkHandle(handle)
+        handle.permissions.requireExtract()
         val indices = pages ?: allPages(handle)
         if (indices.size > caps.maxPages) throw PdfEngineError.LimitExceeded("page count")
         val started = System.nanoTime()
-        textPages(handle.file, indices, started)
+        val result = textPages(handle.workingFile, indices, started)
+        val file = privateTemp("text")
+        try {
+            PdfTextFile.write(file, result, caps)
+            PdfTextCursor(file, owned = true, caps = caps)
+        } catch (t: Throwable) {
+            file.delete()
+            throw t
+        }
     }
 
     override fun inspectPages(handle: DigitalPdfHandle): List<PdfPageInfo> = execute {
         checkHandle(handle)
         val started = System.nanoTime()
-        loadPlainDocument(handle.file, started).use { doc ->
+        loadPlainDocument(handle.workingFile, started).use { doc ->
             val count = doc.numberOfPages
             if (count != handle.pageCount) {
                 throw PdfEngineError.MalformedDocument("the page count changed after it was opened")
@@ -1011,11 +1060,12 @@ class PdfBoxDigitalEngine(
         maxHeightPx: Int
     ): Bitmap = execute {
         checkHandle(handle)
+        handle.permissions.requirePrint()
         if (pageIndex !in 0 until handle.pageCount) {
             throw PdfEngineError.MalformedDocument("page index outside the document")
         }
         val started = System.nanoTime()
-        loadPlainDocument(handle.file, started).use { doc ->
+        loadPlainDocument(handle.workingFile, started).use { doc ->
             if (doc.numberOfPages != handle.pageCount) {
                 throw PdfEngineError.MalformedDocument("the page count changed after it was opened")
             }

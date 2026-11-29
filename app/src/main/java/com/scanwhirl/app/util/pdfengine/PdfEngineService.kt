@@ -265,6 +265,10 @@ class PdfEngineService : Service() {
             putBoolean(PdfEngineProtocol.K_INSPECT_SIGNATURE, inspection.hasSignature)
             putBoolean(PdfEngineProtocol.K_INSPECT_OPEN_ACTION, inspection.hasOpenAction)
             putBoolean(PdfEngineProtocol.K_INSPECT_ENCRYPTED, inspection.sourceWasEncrypted)
+            putBoolean(PdfEngineProtocol.K_PERM_OWNER, inspection.permissions.owner)
+            putBoolean(PdfEngineProtocol.K_PERM_EXTRACT, inspection.permissions.canExtract)
+            putBoolean(PdfEngineProtocol.K_PERM_PRINT, inspection.permissions.canPrint)
+            putBoolean(PdfEngineProtocol.K_PERM_MODIFY, inspection.permissions.canModify)
         }
         send(replyTo, data, reply)
     }
@@ -283,6 +287,10 @@ class PdfEngineService : Service() {
             putInt(PdfEngineProtocol.K_PAGE_COUNT, handle.pageCount)
             putBoolean(PdfEngineProtocol.K_WRITABLE, handle.writable)
             putString(PdfEngineProtocol.K_DIGEST, handle.digest)
+            putBoolean(PdfEngineProtocol.K_PERM_OWNER, handle.permissions.owner)
+            putBoolean(PdfEngineProtocol.K_PERM_EXTRACT, handle.permissions.canExtract)
+            putBoolean(PdfEngineProtocol.K_PERM_PRINT, handle.permissions.canPrint)
+            putBoolean(PdfEngineProtocol.K_PERM_MODIFY, handle.permissions.canModify)
         }
         send(replyTo, data, reply)
     }
@@ -291,7 +299,7 @@ class PdfEngineService : Service() {
         val handle = resolve(data)
         val destination = File(requirePath(data.getString(PdfEngineProtocol.K_DEST)))
         val pages = data.getIntArray(PdfEngineProtocol.K_PAGES)
-        PdfTextFile.write(destination, engine.extractText(handle, pages), engine.caps)
+        engine.extractText(handle, pages).use { it.copyTo(destination) }
         replyOk(replyTo, data)
     }
 

@@ -160,16 +160,19 @@ class RemoteDigitalPdfEngine internal constructor(
             .orEmpty()
 
     private fun checkHandle(handle: DigitalPdfHandle) {
-        if (!handle.file.isFile) {
-            throw PdfEngineError.MalformedDocument("the PDF handle is no longer available")
-        }
-        if (handle.file.length() > caps.maxOutputBytes) {
-            throw PdfEngineError.LimitExceeded("output bytes")
-        }
+        // A remote handle is an opaque token: main must never read or hash the service's
+        // working file. Only published output handles have a local file to verify.
         if (handle.pageCount < 0 || handle.pageCount > caps.maxPages) {
             throw PdfEngineError.LimitExceeded("page count")
         }
-        if (handle.digest.isNotEmpty() && fileDigest(handle.file) != handle.digest) {
+        if (handle.remoteToken != null) return
+        if (!handle.workingFile.isFile) {
+            throw PdfEngineError.MalformedDocument("the PDF handle is no longer available")
+        }
+        if (handle.workingFile.length() > caps.maxOutputBytes) {
+            throw PdfEngineError.LimitExceeded("output bytes")
+        }
+        if (handle.digest.isNotEmpty() && fileDigest(handle.workingFile) != handle.digest) {
             throw PdfEngineError.MalformedDocument("the PDF changed after it was opened")
         }
     }
@@ -283,7 +286,9 @@ class RemoteDigitalPdfEngine internal constructor(
             owned = false,
             digest = receipt.digest,
             remoteToken = receipt.token,
-            release = { transport.release(receipt) }
+            release = { transport.release(receipt) },
+            workingFile = receipt.file,
+            permissions = receipt.permissions
         )
     }
 
@@ -297,7 +302,9 @@ class RemoteDigitalPdfEngine internal constructor(
             owned = false,
             digest = receipt.digest,
             remoteToken = receipt.token,
-            release = { transport.release(receipt) }
+            release = { transport.release(receipt) },
+            workingFile = receipt.file,
+            permissions = receipt.permissions
         )
     }
 
@@ -363,14 +370,14 @@ class RemoteDigitalPdfEngine internal constructor(
     override fun reorder(handle: DigitalPdfHandle, order: IntArray) = execute {
         checkHandle(handle)
         transport.reorder(toTransport(handle), order)
-        handle.digest = fileDigest(handle.file)
+        if (handle.remoteToken == null) handle.digest = fileDigest(handle.workingFile)
         Unit
     }
 
     override fun rotate(handle: DigitalPdfHandle, pageIndex: Int, degrees: Int) = execute {
         checkHandle(handle)
         transport.rotate(toTransport(handle), pageIndex, degrees)
-        handle.digest = fileDigest(handle.file)
+        if (handle.remoteToken == null) handle.digest = fileDigest(handle.workingFile)
         Unit
     }
 
@@ -378,7 +385,7 @@ class RemoteDigitalPdfEngine internal constructor(
         checkHandle(handle)
         val count = transport.delete(toTransport(handle), indices)
         handle.pageCount = count
-        handle.digest = fileDigest(handle.file)
+        if (handle.remoteToken == null) handle.digest = fileDigest(handle.workingFile)
         Unit
     }
 
@@ -395,7 +402,7 @@ class RemoteDigitalPdfEngine internal constructor(
         try {
             PdfOverlayFile.write(payload, pageIndex, signaturePng, rect, text, date, caps)
             transport.overlay(toTransport(handle), payload)
-            handle.digest = fileDigest(handle.file)
+            if (handle.remoteToken == null) handle.digest = fileDigest(handle.workingFile)
             Unit
         } finally {
             if (payload.exists()) payload.delete()
@@ -554,14 +561,21 @@ class RemoteDigitalPdfEngine internal constructor(
 
     private fun toTransport(handle: DigitalPdfHandle): TransportHandle {
         val token = handle.remoteToken ?: run {
-            val opened = transport.open(handle.file, null)
+            val opened = transport.open(handle.workingFile, null)
             handle.remoteToken = opened.token
             if (handle.release == null) {
                 handle.release = { transport.release(opened) }
             }
             opened.token
         }
-        return TransportHandle(token, handle.file, handle.pageCount, handle.writable, handle.digest)
+        return TransportHandle(
+            token,
+            handle.workingFile,
+            handle.pageCount,
+            handle.writable,
+            handle.digest,
+            handle.permissions
+        )
     }
 
     companion object {

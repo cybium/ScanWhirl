@@ -74,6 +74,9 @@ class PdfBoxEngine @JvmOverloads constructor(
      */
     internal var forceProbeAbsentForTests = false
 
+    /** Set by [decryptToTemp] on this single-worker engine for the current open. */
+    private var lastDecryptAccess: PdfPermissions? = null
+
     override val isCancelled: Boolean get() = cancelled.get()
 
     init {
@@ -770,10 +773,11 @@ class PdfBoxEngine @JvmOverloads constructor(
         password: String,
         force: Boolean = false
     ): File? {
+        lastDecryptAccess = null
         val probe = encryptionProbe(raw)
         if (probe == EncryptionProbe.Absent && !force) return null
-        val plain = try {
-            PdfDecryptor.decrypt(raw, password)
+        val access = try {
+            PdfDecryptor.decryptWithAccess(raw, password)
         } catch (e: PdfDecryptor.WrongPassword) {
             throw PdfEngineError.InvalidPassword()
         } catch (e: PdfDecryptor.UnsupportedScheme) {
@@ -789,8 +793,9 @@ class PdfBoxEngine @JvmOverloads constructor(
         } catch (e: PdfDecryptor.Unsupported) {
             throw PdfEngineError.MalformedDocument(e.message ?: "unreadable password protection")
         }
+        lastDecryptAccess = PdfPermissions.fromBits(access.permissions, access.owner)
         val out = temp("plain")
-        Durable.writeFile(out, plain)
+        Durable.writeFile(out, access.plain)
         return out
     }
 
@@ -869,6 +874,9 @@ class PdfBoxEngine @JvmOverloads constructor(
                 stripper.startPage = current
                 stripper.endPage = current
                 val text = stripper.getText(it)
+                if (text.length > budgets.maxTextCharsPage) {
+                    throw PdfEngineError.LimitExceeded("text page characters")
+                }
                 val bytes = text.toByteArray(Charsets.UTF_8).size.toLong()
                 if (bytes > budgets.maxTextPageBytes) {
                     throw PdfEngineError.LimitExceeded("text page bytes")
@@ -876,6 +884,9 @@ class PdfBoxEngine @JvmOverloads constructor(
                 total += bytes
                 if (total > budgets.maxTextBytes) {
                     throw PdfEngineError.LimitExceeded("text result bytes")
+                }
+                if (out.length + text.length > budgets.maxTextChars) {
+                    throw PdfEngineError.LimitExceeded("text result characters")
                 }
                 out.append(text)
             }
@@ -952,12 +963,19 @@ class PdfBoxEngine @JvmOverloads constructor(
     private fun strictOpen(source: File, password: String?): PdfHandle {
         val started = System.nanoTime()
         val input = checkedInput(source, started)
+        val sourceSawEncrypt = containsBytes(input, "/Encrypt", started)
         val raw = input.readBytes()
         val decrypted = decryptToTemp(raw, password.orEmpty())
         val plain = decrypted ?: input
         val (doc, loaded) = loadPlainGuarded(
             raw, plain, password, decrypted, started, keepDecrypted = true
         )
+        val sourceEncrypted = decrypted != null || loaded.canonicalFile != input.canonicalFile
+        if (!sourceEncrypted && sourceSawEncrypt) {
+            throw PdfEngineError.UnsupportedFeature(
+                "a damaged password protection that cannot be verified"
+            )
+        }
         return doc.use {
             if (it.numberOfPages > budgets.maxPages) {
                 throw PdfEngineError.LimitExceeded("page count")
@@ -966,8 +984,8 @@ class PdfBoxEngine @JvmOverloads constructor(
             PdfHandle(
                 loaded.canonicalFile,
                 it.numberOfPages,
-                sourceEncrypted = decrypted != null ||
-                    loaded.canonicalFile != input.canonicalFile
+                sourceEncrypted = sourceEncrypted,
+                permissions = lastDecryptAccess ?: PdfPermissions.ALL
             )
         }
     }
@@ -988,6 +1006,7 @@ class PdfBoxEngine @JvmOverloads constructor(
             // not have; never let PDFBox reach its security handler with raw bytes.
             throw PdfEngineError.UnsupportedFeature("a certificate-protected PDF")
         }
+        val sourceSawEncrypt = containsBytes(input, "/Encrypt", started)
         var headerRepair: File? = null
         var repairedBasis: File? = null
         val loaded: Pair<PDDocument, File?> = try {
@@ -1024,6 +1043,24 @@ class PdfBoxEngine @JvmOverloads constructor(
         try {
             val encrypted = doc.isEncrypted ||
                 doc.document.trailer?.containsKey(COSName.ENCRYPT) == true
+            if (!encrypted && sourceSawEncrypt) {
+                // PDFBox's trailer rebuild can drop a damaged /Encrypt entry. The original
+                // bytes still name it, so this document is not proved plain.
+                throw PdfEngineError.UnsupportedFeature(
+                    "a damaged password protection that cannot be verified"
+                )
+            }
+            val permissions = if (doc.isEncrypted) {
+                val access = doc.currentAccessPermission
+                PdfPermissions(
+                    owner = access.isOwnerPermission,
+                    canExtract = access.isOwnerPermission || access.canExtractContent,
+                    canPrint = access.isOwnerPermission || access.canPrint,
+                    canModify = access.isOwnerPermission || access.canModify
+                )
+            } else {
+                PdfPermissions.ALL
+            }
             if (encrypted) {
                 if (!doc.isEncrypted) {
                     // The trailer claims encryption but PDFBox could not install a handler;
@@ -1051,7 +1088,12 @@ class PdfBoxEngine @JvmOverloads constructor(
                 // header-repaired temp) so the caller keeps the bytes it can reopen.
                 val plain = headerRepair ?: input
                 if (headerRepair != null) retain(headerRepair)
-                return PdfHandle(plain.canonicalFile, doc.numberOfPages, sourceEncrypted = false)
+                return PdfHandle(
+                    plain.canonicalFile,
+                    doc.numberOfPages,
+                    sourceEncrypted = false,
+                    permissions = PdfPermissions.ALL
+                )
             }
             val temp = temp("lenient")
             out = temp
@@ -1063,7 +1105,12 @@ class PdfBoxEngine @JvmOverloads constructor(
                 }
             }
             retain(temp)
-            return PdfHandle(temp.canonicalFile, pages, sourceEncrypted = true)
+            return PdfHandle(
+                temp.canonicalFile,
+                pages,
+                sourceEncrypted = true,
+                permissions = permissions
+            )
         } catch (t: Throwable) {
             out?.delete()
             headerRepair?.delete()
