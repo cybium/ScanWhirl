@@ -109,9 +109,12 @@
     <string name="private_info_saved">निजी जानकारी छिपाकर प्रति सहेजी: %1$s। मूल दस्तावेज़ कागज़ात में है और नहीं बदला है।</string>
     <!-- review: J3/J4 shared editor -->
     <string name="j34_find">खोजें</string>
+    <string name="j34_sign_short">साइन</string>
     <string name="j34_select">चुनें</string>
     <string name="j34_date">तारीख</string>
     <string name="j34_more">और विकल्प</string>
+    <string name="j34_more_page">पन्ना और ज़ूम</string>
+    <string name="j34_more_edit">बदलें</string>
     <string name="j34_marks">इस पन्ने के निशान</string>
     <string name="j34_position">जगह और आकार</string>
     <string name="j34_add_box">छिपाने का खांचा जोड़ें</string>

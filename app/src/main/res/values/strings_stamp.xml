@@ -112,9 +112,12 @@
 <string name="private_info_label">Private info hidden</string>
 <string name="private_info_saved">Saved a copy with private info hidden: %1$s. The original document stays unchanged in your library.</string>
     <string name="j34_find">Find</string>
+    <string name="j34_sign_short">Sign</string>
     <string name="j34_select">Select</string>
     <string name="j34_date">Date</string>
     <string name="j34_more">More</string>
+    <string name="j34_more_page">Page & zoom</string>
+    <string name="j34_more_edit">Edit</string>
     <string name="j34_marks">Marks on this page</string>
     <string name="j34_position">Position and size</string>
     <string name="j34_add_box">Add hide box</string>

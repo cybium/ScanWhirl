@@ -87,9 +87,15 @@ class V2ReceiptAndSignatureTest {
             val primary = receipt.findViewById<TextView>(R.id.swSheetPrimary).text.toString()
             val secondary = receipt.findViewById<TextView>(R.id.swSheetSecondary).text.toString()
             assertEquals("Keep original must be the primary", app.getString(R.string.v2v_keep_original), primary)
-            assertEquals("Trash must be the secondary", app.getString(R.string.v2v_move_original_to_trash), secondary)
+            assertEquals("original management lives behind More", app.getString(R.string.j34_more), secondary)
 
             receipt.findViewById<View>(R.id.swSheetSecondary).performClick()
+            shadowOf(android.os.Looper.getMainLooper()).idle()
+            val more = ShadowDialog.getLatestDialog()!!
+            com.scanwhirl.app.ui.stamp.J34TestFlow.all(more.window!!.decorView)
+                .filterIsInstance<TextView>()
+                .first { it.text.toString() == app.getString(R.string.v2v_move_original_to_trash) }
+                .performClick()
             shadowOf(android.os.Looper.getMainLooper()).idle()
             val confirm = ShadowDialog.getLatestDialog()
             assertNotNull("a confirm sheet must appear before any deletion", confirm)
