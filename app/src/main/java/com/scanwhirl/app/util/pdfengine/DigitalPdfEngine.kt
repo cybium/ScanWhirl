@@ -30,6 +30,22 @@ data class PdfInspection(
 data class PdfTextPage(val index: Int, val text: String)
 
 /**
+ * One measured image-compression policy for a digital PDF. Only embedded photographic
+ * image XObjects are re-encoded; the page graph, text and vectors are saved unchanged.
+ * [maxImageSide] caps the longest image side (never enlarges) and [quality] is the JPEG
+ * quality (1..100). These values are a policy, not a promised output size.
+ */
+data class PdfImageCompressionPolicy(
+    val quality: Int,
+    val maxImageSide: Int
+) {
+    init {
+        require(quality in 1..100) { "JPEG quality must be between 1 and 100" }
+        require(maxImageSide >= 16) { "The image side cap must be at least 16 px" }
+    }
+}
+
+/**
  * Geometry W7b-2's `pages.v1` manifest needs: page index, media/crop boxes in PDF
  * points, and the normalised clockwise rotation. Boxes are the values PDFBox exposes
  * for the page; the adapter does not re-derive them from a preview.
@@ -67,6 +83,10 @@ class DigitalPdfHandle internal constructor(
 
     var digest: String = digest
         internal set
+
+    /** Image-pass counts from the last [DigitalPdfEngine.compressImages] on this handle. */
+    internal var imagesEncoded: Int = -1
+    internal var imagesSkipped: Int = -1
 
     override fun close() {
         release?.invoke()
@@ -153,11 +173,18 @@ interface DigitalPdfEngine : Closeable {
     ): Bitmap
 
     /**
-     * Digital image compression is not enabled in this build; W7b-6 owns the pass and
-     * its text-parity proof. The capability must refuse, never fall back to a raster
-     * rebuild of the whole document.
+     * Digital image compression: replaces appropriate embedded image XObjects with
+     * JPEG-encoded versions (bounded side and quality), leaves every other page object
+     * untouched, and verifies page count plus extracted text before the output becomes
+     * visible. A text-only or uncompressible document produces a measured (possibly
+     * larger) candidate; the caller decides "no gain". The capability must refuse on an
+     * unusable input, never fall back to a raster rebuild of the whole document.
      */
-    fun compressImages(handle: DigitalPdfHandle, destination: File, quality: Int): DigitalPdfHandle
+    fun compressImages(
+        handle: DigitalPdfHandle,
+        destination: File,
+        policy: PdfImageCompressionPolicy
+    ): DigitalPdfHandle
 
     fun cancel()
 

@@ -79,6 +79,8 @@ data class DigitalPdfCaps(
     val maxTextGlyphs: Long = 500_000,
     val maxOverlayPngBytes: Int = 4 * 1024 * 1024,
     val maxOverlayTextBytes: Int = 64 * 1024,
+    /** One re-encoded image may not exceed this JPEG size; larger candidates are skipped. */
+    val maxCompressedImageBytes: Long = 16L * 1024 * 1024,
     val maxWorkBytes: Long = 512L * 1024 * 1024,
     val reserveBytes: Long = 16L * 1024 * 1024,
     val wallTimeMs: Long = 120_000

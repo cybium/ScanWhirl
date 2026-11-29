@@ -127,6 +127,10 @@ class PdfBoxDigitalEngine(
     internal var beforeDelegateOperation: (() -> Unit)? = null
     internal var freeSpaceProbe: (File) -> Long = { it.usableSpace }
 
+    /** Last image pass statistics, for a test that proves a shared image is encoded once. */
+    @Volatile
+    internal var lastCompressionStats: PdfImageCompressor.Stats? = null
+
     init {
         gate.memoryUsage = memory
         synchronized(LIVE_LOCK) {
@@ -1048,12 +1052,58 @@ class PdfBoxDigitalEngine(
     override fun compressImages(
         handle: DigitalPdfHandle,
         destination: File,
-        quality: Int
+        policy: PdfImageCompressionPolicy
     ): DigitalPdfHandle = execute {
         checkHandle(handle)
-        throw PdfEngineError.UnsupportedFeature(
-            "digital image compression, which arrives with W7b-6"
+        requireDistinct(destination, listOf(handle.file))
+        val started = System.nanoTime()
+        preflight(
+            destination,
+            handle.file.length(),
+            1,
+            min(caps.maxOutputBytes, max(handle.file.length(), MIN_CANDIDATE_BYTES))
         )
+        val staged = privateTemp("compressed")
+        try {
+            loadPlainDocument(handle.file, started).use { doc ->
+                if (doc.numberOfPages != handle.pageCount) {
+                    throw PdfEngineError.VerificationFailed("the handle page count is stale")
+                }
+                lastCompressionStats = PdfImageCompressor.compress(
+                    doc,
+                    policy,
+                    caps,
+                    { checkCancelled() },
+                    { deadline(started) }
+                )
+                deadline(started)
+                io {
+                    FileOutputStream(staged).use { stream ->
+                        doc.save(BoundedOutputStream(stream, started))
+                    }
+                }
+            }
+            io { Durable.syncFile(staged) }
+            requireSameText(
+                textPages(handle.file, allPages(handle), started),
+                textPages(staged, allPages(handle), started),
+                "the compression"
+            )
+            if (pageCountOf(staged, started) != handle.pageCount) {
+                throw PdfEngineError.VerificationFailed("the compression changed the page count")
+            }
+            publish(staged, destination)
+            DigitalPdfHandle(destination.canonicalFile, handle.pageCount, false, false, fileDigest(destination))
+                .also { created ->
+                    val stats = lastCompressionStats
+                    if (stats != null) {
+                        created.imagesEncoded = stats.encoded
+                        created.imagesSkipped = stats.skipped
+                    }
+                }
+        } finally {
+            if (staged.exists()) staged.delete()
+        }
     }
 
     // ----------------------------------------------------------------------- lifecycle

@@ -109,19 +109,28 @@ class ScanRepository(private val context: Context) {
         val pdf = File(dir, DigitalStorage.PDF)
         if (dir.list()?.contains(DigitalStorage.PDF) == true || !DigitalStorage.owned(pdf))
             throw IOException("Digital staging PDF already exists")
-        source.inputStream().use { input ->
-            FileOutputStream(pdf).use { output ->
-                val buffer = ByteArray(64 * 1024)
-                var total = 0L
-                while (true) {
-                    if (Thread.currentThread().isInterrupted) throw java.io.InterruptedIOException()
-                    val n = input.read(buffer)
-                    if (n < 0) break
-                    total += n
-                    if (total > DigitalStorage.MAX_PDF_BYTES) throw IOException("Digital PDF too large")
-                    output.write(buffer, 0, n)
+        // The shared publish protocol, even inside a private staging folder: a crash,
+        // cancel or short copy leaves no canonical PDF behind, and the size is exact.
+        SafePublish.publishFileBlocking(
+            pdf,
+            expectedBytes = source.length(),
+            verify = { staged ->
+                if (staged.length() != source.length()) throw IOException("Digital PDF copy changed size")
+            }
+        ) { staged ->
+            source.inputStream().use { input ->
+                FileOutputStream(staged).use { output ->
+                    val buffer = ByteArray(64 * 1024)
+                    var total = 0L
+                    while (true) {
+                        if (Thread.currentThread().isInterrupted) throw java.io.InterruptedIOException()
+                        val n = input.read(buffer)
+                        if (n < 0) break
+                        total += n
+                        if (total > DigitalStorage.MAX_PDF_BYTES) throw IOException("Digital PDF too large")
+                        output.write(buffer, 0, n)
+                    }
                 }
-                Durable.syncStream(output, pdf)
             }
         }
     }

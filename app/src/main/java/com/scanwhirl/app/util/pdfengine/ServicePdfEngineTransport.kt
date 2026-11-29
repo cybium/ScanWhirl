@@ -47,6 +47,7 @@ internal object PdfEngineProtocol {
     const val OP_PID = 19
     const val OP_TEST_HANG = 20
     const val OP_OVERLAY_FILE = 21
+    const val OP_COMPRESS = 22
 
     const val K_REQUEST = "request"
     const val K_OP = "op"
@@ -66,6 +67,8 @@ internal object PdfEngineProtocol {
     const val K_PAGES = "pages"
     const val K_PID = "pid"
     const val K_HANG_MS = "hangMs"
+    const val K_QUALITY = "quality"
+    const val K_MAX_SIDE = "maxSide"
 
     const val K_OK = "ok"
     const val K_KIND = "kind"
@@ -75,6 +78,8 @@ internal object PdfEngineProtocol {
     const val K_PAGE_COUNT = "pageCount"
     const val K_WRITABLE = "writable"
     const val K_DIGEST = "digest"
+    const val K_IMAGES_ENCODED = "imagesEncoded"
+    const val K_IMAGES_SKIPPED = "imagesSkipped"
 
     const val K_INSPECT_PAGES = "inspect.pages"
     const val K_INSPECT_BYTES = "inspect.bytes"
@@ -417,6 +422,17 @@ internal class ServicePdfEngineTransport(private val context: Context) : PdfEngi
             putString(PdfEngineProtocol.K_DEST, destination.absolutePath)
         }))
 
+    override fun compressImages(
+        handle: TransportHandle,
+        destination: File,
+        quality: Int,
+        maxImageSide: Int
+    ): TransportHandle = handleFrom(call(PdfEngineProtocol.OP_COMPRESS, handleOf(handle).apply {
+        putInt(PdfEngineProtocol.K_QUALITY, quality)
+        putInt(PdfEngineProtocol.K_MAX_SIDE, maxImageSide)
+        putString(PdfEngineProtocol.K_DEST, destination.absolutePath)
+    }))
+
     override fun extractText(handle: TransportHandle, pages: IntArray?, destination: File) {
         call(PdfEngineProtocol.OP_EXTRACT_TEXT, handleOf(handle).apply {
             if (pages != null) putIntArray(PdfEngineProtocol.K_PAGES, pages)
@@ -495,7 +511,9 @@ internal class ServicePdfEngineTransport(private val context: Context) : PdfEngi
         File(reply.getString(PdfEngineProtocol.K_FILE) ?: ""),
         reply.getInt(PdfEngineProtocol.K_PAGE_COUNT),
         reply.getBoolean(PdfEngineProtocol.K_WRITABLE),
-        reply.getString(PdfEngineProtocol.K_DIGEST) ?: ""
+        reply.getString(PdfEngineProtocol.K_DIGEST) ?: "",
+        reply.getInt(PdfEngineProtocol.K_IMAGES_ENCODED, -1),
+        reply.getInt(PdfEngineProtocol.K_IMAGES_SKIPPED, -1)
     )
 
     override fun close() {

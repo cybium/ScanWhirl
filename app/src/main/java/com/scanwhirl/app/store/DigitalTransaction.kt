@@ -168,6 +168,7 @@ internal class DigitalTransaction(private val repo: ScanRepository) {
         repo.resolveNameBeforePublish(stage)
         if (DigitalStorage.identity(stage) != prepared.identity)
             throw IOException("Digital identity changed before publish")
+        if (Thread.currentThread().isInterrupted) throw java.io.InterruptedIOException()
         OpFaults.at("digital:before_rename")
         if (!stage.renameTo(dest)) throw IOException("Cannot publish digital document")
         OpFaults.at("digital:renamed")

@@ -19,7 +19,9 @@ internal data class TransportHandle(
     val file: File,
     val pageCount: Int,
     val writable: Boolean,
-    val digest: String
+    val digest: String,
+    val imagesEncoded: Int = -1,
+    val imagesSkipped: Int = -1
 )
 
 /** Transport-level failures. The remote facade maps these to typed PdfEngineError values. */
@@ -48,6 +50,12 @@ internal interface PdfEngineTransport : Closeable {
     fun overlay(handle: TransportHandle, payload: File)
     fun redact(source: TransportHandle, pageIndex: Int, boxes: List<PdfRect>, destination: File): TransportHandle
     fun saveFull(handle: TransportHandle, destination: File): TransportHandle
+    fun compressImages(
+        handle: TransportHandle,
+        destination: File,
+        quality: Int,
+        maxImageSide: Int
+    ): TransportHandle
     fun extractText(handle: TransportHandle, pages: IntArray?, destination: File)
     fun inspectPages(handle: TransportHandle): List<PdfPageInfo>
     fun renderPage(handle: TransportHandle, pageIndex: Int, maxWidthPx: Int, maxHeightPx: Int, destination: File)
@@ -63,7 +71,15 @@ internal class InProcessTransport(private val engine: PdfBoxDigitalEngine) : Pdf
     private fun register(handle: DigitalPdfHandle): TransportHandle {
         val token = UUID.randomUUID().toString()
         handles[token] = handle
-        return TransportHandle(token, handle.file, handle.pageCount, handle.writable, handle.digest)
+        return TransportHandle(
+            token,
+            handle.file,
+            handle.pageCount,
+            handle.writable,
+            handle.digest,
+            handle.imagesEncoded,
+            handle.imagesSkipped
+        )
     }
 
     private fun resolve(handle: TransportHandle): DigitalPdfHandle {
@@ -122,6 +138,19 @@ internal class InProcessTransport(private val engine: PdfBoxDigitalEngine) : Pdf
 
     override fun saveFull(handle: TransportHandle, destination: File): TransportHandle =
         register(engine.saveFull(resolve(handle), destination))
+
+    override fun compressImages(
+        handle: TransportHandle,
+        destination: File,
+        quality: Int,
+        maxImageSide: Int
+    ): TransportHandle = register(
+        engine.compressImages(
+            resolve(handle),
+            destination,
+            PdfImageCompressionPolicy(quality, maxImageSide)
+        )
+    )
 
     override fun extractText(handle: TransportHandle, pages: IntArray?, destination: File) {
         PdfTextFile.write(destination, engine.extractText(resolve(handle), pages), engine.caps)

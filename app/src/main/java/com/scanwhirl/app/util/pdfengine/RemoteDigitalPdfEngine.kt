@@ -264,7 +264,10 @@ class RemoteDigitalPdfEngine internal constructor(
             writable = false,
             owned = false,
             digest = receipt.digest
-        )
+        ).also {
+            it.imagesEncoded = receipt.imagesEncoded
+            it.imagesSkipped = receipt.imagesSkipped
+        }
     }
 
     override fun inspect(source: File, password: String?): PdfInspection = execute {
@@ -490,9 +493,32 @@ class RemoteDigitalPdfEngine internal constructor(
     override fun compressImages(
         handle: DigitalPdfHandle,
         destination: File,
-        quality: Int
+        policy: PdfImageCompressionPolicy
     ): DigitalPdfHandle = execute {
-        throw PdfEngineError.UnsupportedFeature("digital image compression, which arrives with W7b-6")
+        checkHandle(handle)
+        requireDistinct(destination, listOf(handle.file))
+        preflight(
+            destination,
+            handle.file.length(),
+            1,
+            min(caps.maxOutputBytes, max(handle.file.length(), MIN_CANDIDATE))
+        )
+        val staged = staging("compressed.pdf")
+        try {
+            val receipt = transport.compressImages(
+                toTransport(handle),
+                staged,
+                policy.quality,
+                policy.maxImageSide
+            )
+            withReceipt(receipt) {
+                verifyReceipt(receipt, handle.pageCount, staged)
+                publish(staged, destination)
+                localHandle(receipt, destination)
+            }
+        } finally {
+            if (staged.exists()) staged.delete()
+        }
     }
 
     override fun cancel() {

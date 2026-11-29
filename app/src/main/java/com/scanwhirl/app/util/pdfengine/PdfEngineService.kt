@@ -181,6 +181,7 @@ class PdfEngineService : Service() {
                     }
                     PdfEngineProtocol.OP_REDACT -> replyHandle(replyTo, data, redact(data))
                     PdfEngineProtocol.OP_SAVE_FULL -> replyHandle(replyTo, data, saveFull(data))
+                    PdfEngineProtocol.OP_COMPRESS -> replyHandle(replyTo, data, compressImages(data))
                     PdfEngineProtocol.OP_EXTRACT_TEXT -> replyText(replyTo, data)
                     PdfEngineProtocol.OP_INSPECT_PAGES -> replyPages(replyTo, data)
                     PdfEngineProtocol.OP_RENDER -> replyRender(replyTo, data)
@@ -247,6 +248,15 @@ class PdfEngineService : Service() {
     private fun saveFull(data: Bundle): DigitalPdfHandle =
         engine.saveFull(resolve(data), File(requirePath(data.getString(PdfEngineProtocol.K_DEST))))
 
+    private fun compressImages(data: Bundle): DigitalPdfHandle = engine.compressImages(
+        resolve(data),
+        File(requirePath(data.getString(PdfEngineProtocol.K_DEST))),
+        PdfImageCompressionPolicy(
+            data.getInt(PdfEngineProtocol.K_QUALITY, 80),
+            data.getInt(PdfEngineProtocol.K_MAX_SIDE, 1600)
+        )
+    )
+
     private fun replyInspection(replyTo: Messenger?, data: Bundle, password: ByteArray?) {
         val inspection = engine.inspectBytes(
             File(requirePath(data.getString(PdfEngineProtocol.K_PATH))),
@@ -283,6 +293,8 @@ class PdfEngineService : Service() {
             putInt(PdfEngineProtocol.K_PAGE_COUNT, handle.pageCount)
             putBoolean(PdfEngineProtocol.K_WRITABLE, handle.writable)
             putString(PdfEngineProtocol.K_DIGEST, handle.digest)
+            putInt(PdfEngineProtocol.K_IMAGES_ENCODED, handle.imagesEncoded)
+            putInt(PdfEngineProtocol.K_IMAGES_SKIPPED, handle.imagesSkipped)
         }
         send(replyTo, data, reply)
     }
