@@ -495,9 +495,7 @@ class ToolResultActivity : BaseActivity() {
             // J2: a miss keeps Back -> library and hides the duplicate Done, so the decision
             // screen and its forty-word receipt stay within budget. At 2.0 the title row
             // cannot also hold Done at 320 dp without clipping "Compress", so Back/More carry it.
-            isVisible = !alreadyCompact && !idCardFlow &&
-                !(isCompressResult && (outcomeClass == OutcomeClass.TARGET_MISSED ||
-                    stacksActionsAtLargeFont()))
+            isVisible = !alreadyCompact && !idCardFlow && !isCompressResult
             minimumWidth = SwStyle.dp(this@ToolResultActivity, SwStyle.TOUCH_MIN_DP)
             setOnClickListener { showInLibrary() }
         })
@@ -560,18 +558,12 @@ class ToolResultActivity : BaseActivity() {
             isVisible = false
             maxLines = Int.MAX_VALUE
         }
-        heroBlock.addView(compressPercent, LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-        ).apply { topMargin = SwStyle.dp(this@ToolResultActivity, 4f) })
         compressFacts = SwStyle.text(this, 14f, mid).apply {
             tag = "result-facts"
             isVisible = false
             maxLines = Int.MAX_VALUE
             setLineSpacing(0f, 1.25f)
         }
-        heroBlock.addView(compressFacts, LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-        ).apply { topMargin = SwStyle.dp(this@ToolResultActivity, 6f) })
 
         savedLine = SwStyle.text(this, SwType.BODY_SP, hi, bold = true).apply {
             id = R.id.toolResultName
@@ -637,6 +629,16 @@ class ToolResultActivity : BaseActivity() {
         column.addView(visualHost, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
         ).apply { topMargin = SwStyle.dp(this@ToolResultActivity, 12f) })
+        val factsBlock = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        factsBlock.addView(compressPercent, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { topMargin = SwStyle.dp(this@ToolResultActivity, 4f) })
+        factsBlock.addView(compressFacts, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { topMargin = SwStyle.dp(this@ToolResultActivity, 6f) })
+        column.addView(factsBlock, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { topMargin = SwStyle.dp(this@ToolResultActivity, 8f) })
         column.addView(savedLine, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
         ).apply {
@@ -753,9 +755,7 @@ class ToolResultActivity : BaseActivity() {
         }
         // J2: the miss's top Done and More > Show in library are the same destination; keep one
         // so the decision screen stays under the forty-word receipt budget.
-        if (isExportOnlyResult() ||
-            (isCompressResult && outcomeClass == OutcomeClass.TARGET_MISSED)
-        ) library.visibility = View.GONE
+        if (isExportOnlyResult() || isCompressResult) library.visibility = View.GONE
         morePanel.addView(library, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
         ).apply { topMargin = SwStyle.dp(this@ToolResultActivity, 8f) })
@@ -1093,6 +1093,10 @@ class ToolResultActivity : BaseActivity() {
                 }
             }
             if (isCompressResult) {
+                if (outcomeClass == OutcomeClass.TARGET_MISSED && !missKept) {
+                    compressPercent.isVisible = false
+                    compressFacts.isVisible = false
+                } else {
                 val pct = if (before != null && before > 0L && measured < before) {
                     ((before - measured) * 100L / before).toInt()
                 } else null
@@ -1112,6 +1116,7 @@ class ToolResultActivity : BaseActivity() {
                 }
                 compressFacts.text = facts.joinToString("\n")
                 compressFacts.isVisible = facts.isNotEmpty()
+                }
             }
         } else {
             // UX_RULES_SCANNER: the hero is numbers only. A producer note (Form photo's six-line

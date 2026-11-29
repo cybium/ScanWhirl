@@ -21,6 +21,7 @@
     <string name="ux130_l3_compress_target_1mb">1 MB</string>
     <string name="ux130_l3_compress_target_2mb">2 MB</string>
     <string name="ux130_l3_compress_custom">Custom</string>
+    <string name="ux130_l3_compress_document">Document</string>
     <string name="ux130_l3_compress_custom_hint">e.g. 500 KB</string>
     <string name="ux130_l3_compress_custom_hint_kb">e.g. 500 KB</string>
     <string name="ux130_l3_compress_custom_hint_mb">e.g. 1 MB</string>

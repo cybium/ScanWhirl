@@ -125,7 +125,8 @@ class J2CompressHarmTest {
                 idle()
                 size.performClick()
                 idle()
-                assertEquals("1.5", activity.findViewById<EditText>(R.id.toolSetupTarget).text.toString())
+                assertEquals("1.5 KB converts to 0.0015 MB", "0.0015",
+                    activity.findViewById<EditText>(R.id.toolSetupTarget).text.toString())
                 assertTrue(
                     "the unit survives the switch",
                     activity.window.decorView.findViewWithTag<View>(ToolSetupActivity.COMPRESS_UNIT_MB_TAG)!!.isSelected
@@ -444,12 +445,14 @@ class J2CompressHarmTest {
                 idle()
                 activity.findViewById<View>(R.id.toolSetupRun).performClick()
                 idle()
-                val error = activity.findViewById<TextView>(R.id.toolSetupError)
-                assertTrue("one clear error is shown", error.isVisible)
+                val error = activity.window.decorView
+                    .findViewWithTag<TextView>(ToolSetupActivity.COMPRESS_SIZE_ERROR_TAG)
+                assertNotNull("one clear error is shown", error)
+                assertTrue("the inline error is visible", error!!.isShown)
                 assertEquals(
                     "the error names the field's problem",
                     app.getString(R.string.ux130_l3_compress_invalid_custom),
-                    error.text.toString()
+                    error!!.text.toString()
                 )
                 assertNull("nothing was started", shadowOf(activity).peekNextStartedActivity())
             }

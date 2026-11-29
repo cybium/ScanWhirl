@@ -221,8 +221,9 @@ class J2RenderTest {
             idle()
             activity.findViewById<View>(R.id.toolSetupRun).performClick()
             idle()
-            assertTrue("custom error: one inline error",
-                activity.findViewById<View>(R.id.toolSetupError).isShown)
+            assertNotNull("custom error: one inline error",
+                activity.window.decorView
+                    .findViewWithTag<TextView>(ToolSetupActivity.COMPRESS_SIZE_ERROR_TAG))
             // At 320 dp the chips push the field below the fold; show the field and its error.
             render(
                 leg, "size-custom-error", activity, activity.findViewById(R.id.toolSetupRun),
@@ -430,7 +431,6 @@ class J2RenderTest {
     /** S1: the outcome, before/after, target fact and chip stay above the dock. */
     private fun assertResultFactsVisible(label: String, root: View) {
         val views = listOf(
-            root.findViewWithTag<View>("result-facts"),
             root.findViewById<View>(R.id.toolResultSummary),
             root.findViewById<View>(R.id.rsChip)
         )

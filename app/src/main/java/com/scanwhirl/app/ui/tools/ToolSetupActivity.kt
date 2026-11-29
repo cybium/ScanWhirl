@@ -435,7 +435,10 @@ class ToolSetupActivity : BaseActivity() {
                 )
             )
         }
-        column.addView(sectionLabel(getString(R.string.tools_pick_choose_doc)))
+        column.addView(sectionLabel(getString(
+            if (tool.id == "compress") R.string.ux130_l3_compress_document
+            else R.string.tools_pick_choose_doc
+        )))
         column.addView(documentSource())
         column.addView(sectionLabel(getString(R.string.tools_setup_options)))
         optionsHost = LinearLayout(this).apply {
