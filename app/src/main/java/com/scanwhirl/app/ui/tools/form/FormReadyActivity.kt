@@ -96,6 +96,7 @@ class FormReadyActivity : BaseActivity() {
     private lateinit var presetStatusView: TextView
     private lateinit var applyBar: FrameLayout
     private lateinit var scrollView: ScrollView
+    private lateinit var contentColumn: LinearLayout
     private lateinit var rangeErrorView: TextView
     private lateinit var dimLabelsRow: LinearLayout
     private lateinit var dimsRow: LinearLayout
@@ -279,6 +280,7 @@ class FormReadyActivity : BaseActivity() {
                 SwStyle.dp(this@FormReadyActivity, 18f), SwStyle.dp(this@FormReadyActivity, 18f)
             )
         }
+        contentColumn = column
         scrollView.addView(column, FrameLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
         ))
@@ -768,6 +770,9 @@ class FormReadyActivity : BaseActivity() {
         host.addView(applyBar, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
         ))
+        applyBar.addOnLayoutChangeListener { _, _, top, _, bottom, _, oldTop, _, oldBottom ->
+            if (bottom - top != oldBottom - oldTop) updateScrollBottomInset()
+        }
         root.addView(host, FrameLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
         ))
@@ -1144,6 +1149,21 @@ class FormReadyActivity : BaseActivity() {
         // The dock itself never disappears: with an image and a broken rule it shows the disabled
         // Make file, which names the state instead of hiding the only action.
         applyBar.isVisible = true
+        // Content must END above the bar: the real laid-out bar height becomes the scroll's
+        // bottom inset, so the last control can always be scrolled clear of the dock.
+        applyBar.post { updateScrollBottomInset() }
+    }
+
+    /** J1 C1: reserve the dock's own measured height under the scroll content (W5b Pro pattern). */
+    private fun updateScrollBottomInset() {
+        val bar = if (applyBar.isVisible) applyBar.height else 0
+        val bottom = bar + SwStyle.dp(this, 18f)
+        if (contentColumn.paddingBottom != bottom) {
+            contentColumn.setPadding(
+                contentColumn.paddingLeft, contentColumn.paddingTop,
+                contentColumn.paddingRight, bottom
+            )
+        }
     }
 
     private fun isSignatureMode(): Boolean = spec.id == "signature"

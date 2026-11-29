@@ -265,6 +265,8 @@ class J1RenderMatrixTest {
             assertNoClipping(passport, variant, "passport")
             assertTouchTargets(passport, variant, "passport")
             assertOneFilledPrimary(passport, variant, "passport")
+            settleAndAssertNoBarOcclusion(passport, variant, "passport")
+
             capture(passport, "form-passport", variant)
 
             val controller = Robolectric.buildActivity(FormReadyActivity::class.java).setup()
@@ -310,6 +312,8 @@ class J1RenderMatrixTest {
                 R.id.formReadyUsePreset to "Load preset",
                 R.id.formReadyFitPreview to "post-pick preview"
             )) assertReachable(a, id, label)
+            settleAndAssertNoBarOcclusion(a, variant, "picked")
+
             capture(a, "form-picked", variant)
 
             // Range: the whole-photo rules and their real output; Save stays reachable.
@@ -347,6 +351,8 @@ class J1RenderMatrixTest {
                     )
                 }
             }
+            settleAndAssertNoBarOcclusion(a, variant, "range")
+
             capture(a, "form-range", variant)
 
             // Crop: one explicit step with Apply/Cancel, and the entry action is gone.
@@ -361,6 +367,8 @@ class J1RenderMatrixTest {
             assertNoClipping(a, variant, "crop")
             assertTouchTargets(a, variant, "crop")
             assertInViewport(a, scroll, a.findViewById(R.id.formReadyCrop), "crop editor")
+            settleAndAssertNoBarOcclusion(a, variant, "crop")
+
             capture(a, "form-crop", variant)
             // Apply crop confirms the frame and returns to the honest preview.
             a.findViewById<View>(R.id.formReadyCropApply).performClick()
@@ -372,6 +380,8 @@ class J1RenderMatrixTest {
             assertEquals("${variant.name}: an applied crop can still be cancelled", View.VISIBLE,
                 a.findViewById<View>(R.id.formReadyCropCancel).visibility)
             assertInViewport(a, scroll, a.findViewById(R.id.formReadyFitPreview), "applied crop")
+            settleAndAssertNoBarOcclusion(a, variant, "crop-applied")
+
             capture(a, "form-crop-applied", variant)
         }
         assertTrue("no renders written", written.isNotEmpty())
@@ -411,6 +421,62 @@ class J1RenderMatrixTest {
                 ratio >= 3.0
             )
         }
+    }
+
+    /** Scroll to the end and prove no visible text/button intersects the dock or is sliced by it. */
+    private fun settleAndAssertNoBarOcclusion(a: Activity, variant: Variant, screen: String) {
+        val bar = a.findViewById<View>(R.id.formReadyApplyBar)
+        val scroll = findScroll(a.window.decorView) ?: return
+        val max = ((scroll.getChildAt(0)?.height ?: 0) - scroll.height).coerceAtLeast(0)
+        scroll.scrollTo(0, max)
+        idle(); layout(a)
+        val root = a.window.decorView
+        val problems = collectBarProblems(root, bar, rectIn(root, scroll))
+        assertTrue(
+            "$screen/${variant.name}: ${problems.joinToString("; ")}",
+            problems.isEmpty()
+        )
+    }
+
+    /** Pure check so a negative control can prove it catches a covered/sliced control. */
+    private fun collectBarProblems(root: View, bar: View, viewport: android.graphics.Rect): List<String> {
+        val barRect = rectIn(root, bar)
+        val problems = mutableListOf<String>()
+        walk(root) { v ->
+            if (!v.isShown || v === bar || isDescendant(v, bar)) return@walk
+            if (v !is TextView && !v.isClickable) return@walk
+            if (v is TextView && v.text.isNullOrEmpty()) return@walk
+            val r = rectIn(root, v)
+            if (r.width() <= 0 || r.height() <= 0) return@walk
+            if (android.graphics.Rect.intersects(r, barRect)) {
+                problems += "${name(v)} intersects the pinned bar"
+            }
+            if (r.top < viewport.bottom - 1 && r.bottom > viewport.bottom + 1) {
+                problems += "${name(v)} is sliced at the fold"
+            }
+        }
+        return problems
+    }
+
+    @Test(timeout = 30_000)
+    fun `the bar-occlusion check rejects a control covered or sliced by the dock`() {
+        val context = ApplicationProvider.getApplicationContext<Application>()
+        val root = android.widget.FrameLayout(context)
+        val text = TextView(context).apply { text = "Sliced control"; isClickable = true }
+        val bar = View(context)
+        root.addView(text, android.widget.FrameLayout.LayoutParams(600, 120).apply { topMargin = 500 })
+        root.addView(bar, android.widget.FrameLayout.LayoutParams(600, 100).apply { topMargin = 560 })
+        val dm = context.resources.displayMetrics
+        root.measure(
+            View.MeasureSpec.makeMeasureSpec(dm.widthPixels, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(dm.heightPixels, View.MeasureSpec.EXACTLY)
+        )
+        root.layout(0, 0, dm.widthPixels, dm.heightPixels)
+        val viewport = android.graphics.Rect(0, 0, 600, 560)
+        assertTrue(
+            "the check must catch a control covered by the bar",
+            collectBarProblems(root, bar, viewport).isNotEmpty()
+        )
     }
 
     @Test(timeout = 30_000)
