@@ -214,8 +214,11 @@ object RenderMatrix {
         val chromeHost = disc?.parent as? View
 
         if (scrollToEnd) {
-            scrollEveryContainer(root)
+            // Scroll AFTER the final layout: ScrollView.onLayout re-clamps the offset, so a
+            // scroll followed by a layout silently snapped back to the top (the round-5
+            // "scrolled" render was a first-paint frame with a sliver at the fold).
             layout(root, widthPx, heightPx)
+            scrollEveryContainer(root)
         }
 
         idle(Duration.ZERO)

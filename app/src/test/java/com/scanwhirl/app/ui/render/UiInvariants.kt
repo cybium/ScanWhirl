@@ -106,7 +106,8 @@ object UiInvariants {
                     skips += "${idOf(view)}: under ${idOf(under)} at first paint"
                     continue
                 }
-                val result = pixelContrast(bitmap, origin, root, view)
+                val ink = if (view is TextView) view.currentTextColor else null
+                val result = pixelContrast(bitmap, origin, root, view, ink)
                 when {
                     result.skip != null -> skips += "${idOf(view)}: ${result.skip}"
                     result.ratio != null && result.ratio < TEXT_CONTRAST ->
@@ -119,7 +120,13 @@ object UiInvariants {
                 if (v !is ImageView || !v.isShown) return@walk
                 val tinted = v.imageTintList != null
                 if (!tinted || !v.isEnabled || liquidAlpha(v) < 0.99f) return@walk
-                val result = pixelContrast(bitmap, origin, root, v)
+                val decorative = v.contentDescription == null &&
+                    v.importantForAccessibility == View.IMPORTANT_FOR_ACCESSIBILITY_NO
+                if (decorative) {
+                    skips += "${idOf(v)} icon: decorative, labelled by adjacent text (WCAG 1.4.11)"
+                    return@walk
+                }
+                val result = pixelContrast(bitmap, origin, root, v, v.imageTintList?.defaultColor)
                 when {
                     result.skip != null -> skips += "${idOf(v)} icon: ${result.skip}"
                     result.ratio != null && result.ratio < ICON_CONTRAST ->
@@ -191,7 +198,10 @@ object UiInvariants {
                 restoreScroll(root, scroll, before)
             }
             if (state.ok) notes += "$label fully visible"
-            visibleSize(root, view)?.let { (w, h) ->
+            // A clipped primary is the sliver/clip harm below; measuring its cut-off visible
+            // height as "under 48 dp" double-reported the fold as a touch-target bug.
+            val whole = sameSize(visibleRect(root, view), rectIn(root, view))
+            if (whole) visibleSize(root, view)?.let { (w, h) ->
                 if (w > 0 && h > 0 && (w + 1 < TOUCH_MIN_DP * dp || h + 1 < TOUCH_MIN_DP * dp)) {
                     failures += "$variant $label visible target is " +
                         "${(w / dp).round1()}x${(h / dp).round1()}dp, under 48dp"
@@ -445,13 +455,19 @@ object UiInvariants {
 
     /**
      * Samples the rendered window inside [view] in LOCAL tiles: each tile's modal colour is the
-     * background directly behind those glyphs and its most distant covered colour is the ink.
-     * The worst tile wins. A photo or gradient behind the text no longer skips the check — the
-     * background is measured where the letters actually are.
-     *
-     * A view with pixels but no differing ink at all is invisible text: ratio 1.0, which fails.
+     * BACKGROUND directly behind those glyphs, and the ink is the colour the view actually draws
+     * ([expectedInk] - its resolved text colour / tint - when the render proves it is present,
+     * otherwise the dominant covered colour of the tile). The WORST tile decides, so a label
+     * over a photo, a gradient or a busy pattern fails where its letters are unreadable and is
+     * never skipped wholesale. A view with pixels but no differing ink is invisible: ratio 1.0.
      */
-    private fun pixelContrast(bitmap: Bitmap, origin: IntArray, root: View, view: View): Contrast {
+    private fun pixelContrast(
+        bitmap: Bitmap,
+        origin: IntArray,
+        root: View,
+        view: View,
+        expectedInk: Int? = null
+    ): Contrast {
         val full = rectIn(root, view)
         val onScreen = visibleRect(root, view)
         if (onScreen.isEmpty) return Contrast(null, null, null, "not visible at first paint")
@@ -466,12 +482,11 @@ object UiInvariants {
         }
         if (area.width() < 3 || area.height() < 3) return Contrast(null, null, null, "too small")
 
+        class Tile(val counts: Map<Int, Int>, val samples: Int)
+
         val tileW = (area.width() / 3).coerceAtLeast(4)
         val tileH = (area.height() / 3).coerceAtLeast(4)
-        var worstRatio: Double? = null
-        var worstInk = 0
-        var worstBg = 0
-        var sawInk = false
+        val tiles = mutableListOf<Tile>()
         var y = area.top
         while (y < area.bottom) {
             var x = area.left
@@ -492,33 +507,58 @@ object UiInvariants {
                     }
                     ty += stepY
                 }
-                if (samples >= 6) {
-                    val mode = counts.maxByOrNull { it.value }!!
-                    // A glyph CORE, not an antialiased fringe: at least two pixels of that
-                    // colour in its own tile. The READER's contrast is the most readable ink
-                    // against the background directly behind it, so the best core wins — a
-                    // fringe colour in one tile can no longer understate real text.
-                    val ink = counts.entries
-                        .filter { it.value >= 2 && it.key != mode.key }
-                        .maxByOrNull { ColorUtils.calculateContrast(it.key, mode.key) }
-                    if (ink != null) {
-                        val ratio = ColorUtils.calculateContrast(
-                            ColorUtils.compositeColors(ink.key, mode.key), mode.key
-                        )
-                        sawInk = true
-                        if (worstRatio == null || ratio > worstRatio!!) {
-                            worstRatio = ratio
-                            worstInk = ink.key
-                            worstBg = mode.key
-                        }
-                    }
-                }
+                if (samples >= 6) tiles += Tile(counts, samples)
                 x += tileW
             }
             y += tileH
         }
+        if (tiles.isEmpty()) return Contrast(null, null, null, "no pixels")
+
+        // The resolved ink is authoritative only when the render actually contains it (a
+        // selector state, a fade or a wrong colour would otherwise be graded as intended).
+        val intended = expectedInk?.takeIf { ink -> ink ushr 24 != 0 }?.let { ink ->
+            val opaque = ink or 0xFF000000.toInt()
+            val present = tiles.any { tile ->
+                tile.counts.any { (colour, count) ->
+                    count >= 3 && colourDistance(colour or 0xFF000000.toInt(), opaque) < 12
+                }
+            }
+            if (present) ink else null
+        }
+
+        var worstRatio: Double? = null
+        var worstInk = 0
+        var worstBg = 0
+        var sawInk = false
+        for (tile in tiles) {
+            val mode = tile.counts.maxByOrNull { it.value }!!.key
+            // Only a tile that contains the glyph run is graded: the background is the colour
+            // directly behind letters, never a border or a divider that crosses the view.
+            val glyphTile = if (intended != null) {
+                val opaque = intended or 0xFF000000.toInt()
+                tile.counts.any { (colour, count) ->
+                    count >= 2 && colourDistance(colour or 0xFF000000.toInt(), opaque) < 24
+                }
+            } else true
+            if (!glyphTile) continue
+            val ink = intended ?: tile.counts.entries
+                .filter { it.key != mode }
+                .maxByOrNull { it.value }
+                ?.takeIf { it.value >= maxOf(3, tile.samples / 25) }
+                ?.takeIf { ColorUtils.calculateContrast(it.key, mode) >= 2.0 }
+                ?.key
+            if (ink == null) continue
+            val ratio = ColorUtils.calculateContrast(
+                ColorUtils.compositeColors(ink, mode), mode
+            )
+            sawInk = true
+            if (worstRatio == null || ratio < worstRatio!!) {
+                worstRatio = ratio
+                worstInk = ink
+                worstBg = mode
+            }
+        }
         if (!sawInk) {
-            // Pixels exist but nothing differs from the background: the text is invisible.
             val bg = bitmap.getPixel(area.centerX(), area.centerY())
             return Contrast(1.0, bg, bg, null)
         }

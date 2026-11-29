@@ -393,7 +393,7 @@ class UiInvariantsControlTest {
                     addView(
                         TextView(context).apply {
                             text = "Grey on stripes"
-                            setTextColor(0xFF777777.toInt())
+                            setTextColor(0xFF8A8A8A.toInt())
                             setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f)
                             layoutParams = FrameLayout.LayoutParams(
                                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT

@@ -427,6 +427,7 @@ class LibraryScreen(
             val d = SwStyle.dp(context, if (large) 28f else 44f)
             addView(
                 ImageView(context).apply {
+                    isVisible = !large
                     setImageResource(R.drawable.ic_sym_document_scanner)
                     imageTintList = ColorStateList.valueOf(
                         SwStyle.color(context, R.color.text_hologram_dim)
@@ -437,8 +438,13 @@ class LibraryScreen(
             )
             addView(
                 SwStyle.text(context, 18f, SwStyle.color(context, R.color.text_hologram_hi), bold = true).apply {
+                    id = R.id.swEmptyTitle
                     text = context.getString(R.string.home_empty_title)
                     gravity = Gravity.CENTER
+                    // Design #8 (round 5, 320 dp / 200 %): the title and illustration above
+                    // the one action are what pushed it under the Scan disc; the list is
+                    // visibly empty, so the action block is the whole empty state.
+                    isVisible = !large
                 },
                 LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT)
                     .apply { topMargin = SwStyle.dp(context, 14f) }
@@ -2809,7 +2815,10 @@ class LibraryScreen(
             (emptyView.getChildAt(0) as? ImageView)?.setImageResource(R.drawable.ic_sym_document_scanner)
             (emptyView.getChildAt(1) as? TextView)?.text = context.getString(R.string.home_empty_title)
             (emptyView.getChildAt(2) as? TextView)?.text = context.getString(R.string.home_empty_body)
-            (emptyView.getChildAt(2) as? TextView)?.isVisible = true
+            // Design #8: the body sentence never returns at 200 % (it was re-shown here after
+            // the constructor hid it, which put the action back under the disc).
+            (emptyView.getChildAt(2) as? TextView)?.isVisible =
+                resources.configuration.fontScale < 1.6f
         }
         updateChrome()
         if (!listStaggered && shown.isNotEmpty()) {

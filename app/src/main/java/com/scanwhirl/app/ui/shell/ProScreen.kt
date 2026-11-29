@@ -273,7 +273,6 @@ class ProScreen(
         val features = listOf(
             R.drawable.ic_sym_signature to R.string.pro_feat_sign,
             R.drawable.ic_sym_description to R.string.pro_feat_word,
-            R.drawable.ic_sym_call_split to R.string.pro_feat_split,
             R.drawable.ic_sym_watermark to R.string.pro_feat_watermark,
             R.drawable.ic_sym_ink_eraser to R.string.pro_feat_redact,
             R.drawable.ic_sym_qr_code_scanner to R.string.pro_feat_scan,
