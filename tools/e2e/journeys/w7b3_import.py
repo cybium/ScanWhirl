@@ -72,24 +72,17 @@ def _import_digital(ctx):
         raise RuntimeError("Create import row missing")
     ctx.wait_for_picker(timeout=15)
     if not ctx.tap(text=FIXTURE, timeout=8):
-        # API 24 lists the fixture provider root instead of Downloads; focus the exact
-        # row and tap its coordinates (the ctx API has no raw key event).
+        # API 24's DocumentsUI does not open the file from a touch on the title node;
+        # focus the exact row with the harness's TAB walk and activate it with ENTER,
+        # exactly as the core import walk does.
         if not ctx.tab_to_fixture(name=FIXTURE):
             raise RuntimeError("fixture not listed by DocumentsUI")
-        picker = ctx.hierarchy()
-        row = ctx.find(picker, text=FIXTURE) if picker is not None else None
-        if row is None or not ctx.tap_node(picker, row):
-            raise RuntimeError("fixture row could not be activated")
-    # On API 24 the first tap can land while DocumentsUI is still settling; verify the
-    # picker closed and activate the focused row again if it did not.
+        ctx.key("KEYCODE_ENTER")
     ctx.sleep(1.2)
     if "documentsui" in ctx.current_window().lower():
         if not ctx.tab_to_fixture(name=FIXTURE):
             raise RuntimeError("fixture focus lost in DocumentsUI")
-        picker = ctx.hierarchy()
-        row = ctx.find(picker, text=FIXTURE) if picker is not None else None
-        if row is None or not ctx.tap_node(picker, row):
-            raise RuntimeError("fixture row could not be activated after focus")
+        ctx.key("KEYCODE_ENTER")
         ctx.sleep(1.2)
     if "documentsui" in ctx.current_window().lower():
         raise RuntimeError("fixture did not open from DocumentsUI")

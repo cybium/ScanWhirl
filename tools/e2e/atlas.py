@@ -2569,6 +2569,12 @@ class JourneyContext:
     def back(self):
         back()
 
+    def key(self, code):
+        """Send one hardware keyevent (e.g. KEYCODE_ENTER for API-24 DocumentsUI)."""
+        adb("shell", "input", "keyevent", str(code))
+        invalidate_hierarchy()
+        time.sleep(0.2)
+
     def launch(self):
         return launch()
 
