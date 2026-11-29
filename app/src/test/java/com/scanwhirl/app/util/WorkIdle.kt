@@ -1,6 +1,8 @@
 package com.scanwhirl.app.util
 
 import android.os.Looper
+import com.scanwhirl.app.tools.ScanLauncher
+import com.scanwhirl.app.ui.ScanReviewActivity
 import com.scanwhirl.app.ui.backup.BackupActivity
 import com.scanwhirl.app.ui.vault.VaultActivity
 import kotlinx.coroutines.CoroutineDispatcher
@@ -59,12 +61,19 @@ object WorkIdle {
         VaultActivity.workDispatcherOverride = vaultWork
         BackupActivity.workDispatcherOverride = backgroundWork
         BoundedCopy.dispatcherOverride = backgroundWork
+        // The review screen's disk work and ScanLauncher's unfinished-scan lookup: the same idea,
+        // a worker that drain() joins, so a test reads the review state after the write finished
+        // instead of polling for it (or for the resume sheet it raises).
+        ScanReviewActivity.workDispatcherOverride = backgroundWork
+        ScanLauncher.workDispatcherForTest = backgroundWork
     }
 
     fun reset() {
         VaultActivity.workDispatcherOverride = null
         BackupActivity.workDispatcherOverride = null
         BoundedCopy.dispatcherOverride = null
+        ScanReviewActivity.workDispatcherOverride = null
+        ScanLauncher.workDispatcherForTest = null
     }
 
     /** Run the queued Vault, archive and copy work and the main looper to completion. */

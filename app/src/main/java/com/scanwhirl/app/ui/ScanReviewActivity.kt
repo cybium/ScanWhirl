@@ -95,6 +95,10 @@ class ScanReviewActivity : BaseActivity() {
     private lateinit var binding: ActivityScanReviewBinding
     private val repo by lazy { (application as ScanWhirlApp).repository }
 
+    /** Disk/export work: the real IO pool unless a test installed a dispatcher. */
+    private val ioWork: kotlinx.coroutines.CoroutineDispatcher
+        get() = workDispatcherOverride ?: Dispatchers.IO
+
     private lateinit var stagingDir: File
     private var pdfFile: File? = null
     private var pages: List<File> = emptyList()
@@ -420,7 +424,7 @@ class ScanReviewActivity : BaseActivity() {
         val write = PendingScans.queueReviewState(stagingDir, reviewState())
         (application as ScanWhirlApp).appScope.launch {
             try {
-                withContext(Dispatchers.IO) { write.get() }
+                withContext(ioWork) { write.get() }
             } catch (e: Exception) {
                 withContext(Dispatchers.Main) {
                     if (!isDestroyed && !saved && stagingDir.isDirectory) Toast.makeText(this@ScanReviewActivity,
@@ -648,7 +652,7 @@ class ScanReviewActivity : BaseActivity() {
                     String.format(Locale.ROOT, "page_%03d.jpg", i) to
                         (filters[f.path] ?: ScanFilter.ORIGINAL)
                 }
-                withContext(Dispatchers.IO) {
+                withContext(ioWork) {
                     // Any pending delete must land first (its .del may collide).
                     commitPendingDeletes(pendingDeletes.toList())
                     val tmpNames = mutableListOf<File>()
@@ -711,7 +715,7 @@ class ScanReviewActivity : BaseActivity() {
         val shownIndex = currentIndex
         lifecycleScope.launch {
             try {
-                withContext(Dispatchers.IO) { targets.forEach { ImageTools.rotate90(it, clockwise) } }
+                withContext(ioWork) { targets.forEach { ImageTools.rotate90(it, clockwise) } }
                 targets.forEach { PageThumbLoader.invalidate(it) }
                 structureChanged = true
                 pageOpBusy = false
@@ -1287,7 +1291,7 @@ class ScanReviewActivity : BaseActivity() {
         lifecycleScope.launch {
             var appended = false
             try {
-                withContext(Dispatchers.IO) {
+                withContext(ioWork) {
                     // M08: count pages hidden for Undo (.del) too, so an Undo can never land on an added page.
                     var next = PendingScans.lastPageNumber(stagingDir)
                     uris.forEach { uri ->
@@ -1427,7 +1431,7 @@ class ScanReviewActivity : BaseActivity() {
         pageOpBusy = true
         lifecycleScope.launch {
             try {
-                withContext(Dispatchers.IO) {
+                withContext(ioWork) {
                     // A previous retake's Undo window is over: its backup must not linger.
                     clearRetakeBackups()
                     val backup = File(target.path + RETAKE_BACKUP_SUFFIX)
@@ -1500,7 +1504,7 @@ class ScanReviewActivity : BaseActivity() {
         lifecycleScope.launch {
             try {
                 val written = try {
-                    withContext(Dispatchers.IO) {
+                    withContext(ioWork) {
                         PendingScans.queueReviewState(stagingDir, state).get()
                     }
                 } catch (e: CancellationException) {
@@ -1545,7 +1549,7 @@ class ScanReviewActivity : BaseActivity() {
                 // owner opted in — no more silent copies on every save. Streamed from
                 // the saved PDF (never loaded whole); the original is only read.
                 // M08: shared with the direct save after Google's scanner.
-                val exported: String? = withContext(Dispatchers.IO) {
+                val exported: String? = withContext(ioWork) {
                     com.scanwhirl.app.store.AutoExport.afterSave(this@ScanReviewActivity, repo, doc)
                 }
 
@@ -1648,6 +1652,16 @@ class ScanReviewActivity : BaseActivity() {
     }
 
     companion object {
+        /**
+         * Test seam: where this screen's disk work runs (the review state, page edits, the
+         * export). Null in the app, which keeps [Dispatchers.IO]. Robolectric tests install a
+         * drainable worker through `WorkIdle`, so a test reads the review state after the write
+         * finished instead of polling for it.
+         */
+        @JvmField
+        @androidx.annotation.VisibleForTesting
+        internal var workDispatcherOverride: kotlinx.coroutines.CoroutineDispatcher? = null
+
         private const val ACTION_SAVE_REVIEW = "review_save"
         private const val ACTION_SAVE_REVIEW_NEW = "review_save_new"
         private const val EXTRA_STAGING = "staging_dir"

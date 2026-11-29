@@ -67,6 +67,14 @@ class ScanLauncher(
         @Volatile
         internal var offerDispatcherForTest: kotlinx.coroutines.CoroutineDispatcher? = null
 
+        /**
+         * Test seam: dispatcher for the unfinished-scan lookups (Dispatchers.IO in production).
+         * Null keeps the real pool: tests install a drainable worker through WorkIdle, so the
+         * lookup is joined instead of racing the sheet it must show.
+         */
+        @Volatile
+        internal var workDispatcherForTest: kotlinx.coroutines.CoroutineDispatcher? = null
+
         /** Test seams: block the lookup to exercise cancellation, and observe the guard. */
         @Volatile
         internal var beforeResumeLookupForTest: (() -> Unit)? = null
@@ -134,7 +142,7 @@ class ScanLauncher(
      */
     fun offerUnfinishedScan() {
         activity.lifecycleScope.launch(offerDispatcherForTest ?: Dispatchers.Main.immediate) {
-            val found = withContext(Dispatchers.IO) { findUnfinished() } ?: return@launch
+            val found = withContext(workDispatcherForTest ?: Dispatchers.IO) { findUnfinished() } ?: return@launch
             show(found)
         }
     }
@@ -186,7 +194,7 @@ class ScanLauncher(
         val job = activity.lifecycleScope.launch {
             var sheetShown = false
             try {
-                val found = withContext(Dispatchers.IO) {
+                val found = withContext(workDispatcherForTest ?: Dispatchers.IO) {
                     beforeResumeLookupForTest?.invoke()
                     findUnfinished()
                 }
