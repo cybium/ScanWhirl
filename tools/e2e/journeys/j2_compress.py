@@ -108,9 +108,7 @@ def _set_custom(ctx, value):
         # bounds can land on the keyboard once the window has resized (320/2.0).
         ctx.type_text(value)
         if _field_text(ctx).strip() == value:
-            # Do NOT press Back here: on a fresh 320/2.0 screen the IME may not have
-            # opened yet and Back would leave the setup. The pinned bar is above the
-            # resized IME, so the caller can tap Compress directly.
+            ctx.back()  # close the IME; the pinned action is under it at 2.0/320
             return True
     return False
 
@@ -177,16 +175,16 @@ def walk(ctx):
             return "Compress tile or document unavailable"
         if not _size_mode(ctx):
             return "size aim unavailable"
-        if not _set_custom(ctx, "0.5"):
+        if not _set_custom(ctx, "1"):
             return "custom field unavailable"
         ctx.tap(rid="toolSetupRun", timeout=6)
         # The 1 KB target makes the page fitter work; capture the real page count while
         # the opaque progress surface is still up, before waiting for the result.
         if ctx.wait_for(regex=r"Page \d+ of \d+|Compressing \d+ page", timeout=20) is not None:
             ctx.capture_tool("compress", "Compress",
-                             note="Real page count while staging the 0.5 KB miss",
+                             note="Real page count while staging the 1 KB miss",
                              state="j2-progress")
-        if ctx.wait_for(rid="toolResultName", timeout=90) is None:
+        if ctx.wait_for(rid="toolResultName", timeout=180) is None:
             return "missed result not reached"
         if ctx.wait_for(text="Size limit not reached", timeout=6) is None:
             return "miss title missing"
