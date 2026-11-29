@@ -209,7 +209,7 @@
     <string name="import_pdf_keep_text">Keep PDF text where possible</string>
     <string name="import_pdf_saved">PDF saved</string>
     <string name="digital_export_failed">Saved in ScanWhirl. The Documents copy could not be saved.</string>
-    <string name="digital_preview_unavailable">Preview unavailable — open PDF</string>
+    <string name="digital_preview_unavailable">Preview unavailable. Open PDF.</string>
     <string name="digital_text_title">Page %1$d text</string>
     <string name="digital_text_empty">This page has no selectable text.</string>
     <string name="digital_text_reading">Reading the text…</string>

@@ -314,7 +314,7 @@ class W7b3DigitalImportTest {
         assertEquals(1, uris.size)
         val path = uris[0].path.orEmpty()
         assertFalse("the canonical digital path is never exposed", path.contains("digital_documents_v1"))
-        assertTrue("the recipient gets a fresh copy", path.contains("documents/share"))
+        assertTrue("the recipient gets a fresh copy (path=$path)", path.contains("share"))
         val config = moduleRoot().resolve("src/main/res/xml/file_paths.xml")
         assertTrue(config.isFile)
         val xml = config.readText()

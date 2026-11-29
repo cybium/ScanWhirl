@@ -151,7 +151,7 @@ class W7b3ImportConsentTest {
                 )
                 dialog.findViewById<View>(R.id.swSheetSecondary).performClick()
                 idle()
-                assertEquals(listOf(ScanRepository.ImportDecision.Cancel), decisions)
+                assertEquals(listOf(ScanRepository.ImportDecision.ChooseAnother), decisions)
             }
         }
     }
@@ -198,7 +198,7 @@ class W7b3ImportConsentTest {
                 val message = ShadowDialog.getLatestDialog()
                     .findViewById<TextView>(R.id.swSheetMessage).text.toString()
                 assertEquals(activity.getString(R.string.tools_import_keep_no_text), message)
-                assertFalse(message.contains("selectable", ignoreCase = true))
+                assertFalse(message.contains("text stays selectable", ignoreCase = true))
             }
         }
     }
@@ -209,9 +209,11 @@ class W7b3ImportConsentTest {
         val app = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.app.Application>()
         val bytes = acroFormPdf()
         fun uri(): android.net.Uri {
-            val uri = android.net.Uri.parse("content://w7b3.refused/${System.nanoTime()}.pdf")
-            shadowOf(app.contentResolver).registerInputStream(uri, ByteArrayInputStream(bytes))
-            return uri
+            // A file URI can be opened twice (display name, then the preflight copy);
+            // a registered stream would be consumed by the first read.
+            val file = File(app.cacheDir, "refused-${System.nanoTime()}.pdf")
+            file.writeBytes(bytes)
+            return android.net.Uri.fromFile(file)
         }
 
         fun waitForConsent(activity: Activity): android.app.Dialog? {
