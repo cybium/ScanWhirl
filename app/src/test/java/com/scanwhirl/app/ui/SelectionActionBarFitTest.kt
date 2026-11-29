@@ -72,9 +72,14 @@ class SelectionActionBarFitTest {
                 }
                 val sp = dm.scaledDensity
                 for (actionId in actionIds) {
-                    val label = activity.findViewById<TextView>(actionId)
+                    val cell = activity.findViewById<View>(actionId) ?: continue
+                    if (!cell.isShown) continue
+                    val label = (cell as? com.scanwhirl.app.ui.kit.SwToolCell)?.labelView
+                        ?: (cell as? TextView) ?: continue
                     val text = label.text?.toString().orEmpty()
                     val where = "$locale \"$text\""
+                    assertTrue("$where keeps a 48dp target",
+                        cell.width >= 48 * dm.density && cell.height >= 48 * dm.density)
                     if (label.textSize / sp < 11.99f) problems += "$where is under 12sp"
                     if (label.maxLines < 2) problems += "$where cannot wrap (maxLines=${label.maxLines})"
                     val layout = label.layout ?: run {

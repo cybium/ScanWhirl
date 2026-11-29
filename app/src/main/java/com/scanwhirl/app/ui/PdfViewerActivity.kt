@@ -16,6 +16,7 @@ import android.view.ViewGroup
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.Toast
+import android.view.HapticFeedbackConstants
 import androidx.activity.OnBackPressedCallback
 import androidx.core.content.ContextCompat
 import androidx.core.graphics.drawable.DrawableCompat
@@ -30,6 +31,7 @@ import com.scanwhirl.app.store.vault.VaultSession
 import com.scanwhirl.app.databinding.ActivityPdfViewerBinding
 import com.scanwhirl.app.databinding.ItemPdfPageBinding
 import com.scanwhirl.app.ui.kit.SwStyle
+import com.scanwhirl.app.ui.kit.SwMotion
 import com.scanwhirl.app.util.ShareUtils
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -818,6 +820,51 @@ class PdfViewerActivity : BaseActivity() {
         return if (w > 0) (w * lastAspect).roundToInt() else 0
     }
 
+    @androidx.annotation.VisibleForTesting
+    internal fun organizeLongPressForTest(index: Int) = organizeFromReader(index)
+
+    /** The reader's page uses the organizer's long-press: select, lift, then hand over. */
+    private fun organizeFromReader(index: Int) {
+        val id = intent.getStringExtra(EXTRA_DOC_ID)
+        if (id == null) {
+            Toast.makeText(this, R.string.j5_organize_needs_saved, Toast.LENGTH_LONG).show()
+            return
+        }
+        val repo = (application as ScanWhirlApp).repository
+        val doc = repo.getDocument(id)
+        if (doc == null) {
+            Toast.makeText(this, R.string.sharegate_refused_unreadable, Toast.LENGTH_LONG).show()
+            return
+        }
+        if (doc.isLocked) {
+            Toast.makeText(this, R.string.sharegate_refused_locked, Toast.LENGTH_LONG).show()
+            return
+        }
+        if (doc.isVaulted) {
+            Toast.makeText(this, R.string.sharegate_refused_vaulted, Toast.LENGTH_LONG).show()
+            return
+        }
+        val key = docPageKeys?.getOrNull(index)
+        if (key == null) {
+            Toast.makeText(this, R.string.j5_organize_needs_pages, Toast.LENGTH_LONG).show()
+            return
+        }
+        val page = binding.pdfPager.findViewHolderForAdapterPosition(index)?.itemView
+        page?.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+        val motion = SwMotion.enabled(this)
+        page?.let { view ->
+            view.translationZ = SwStyle.dp(this, 8f).toFloat()
+            if (motion) {
+                view.animate().scaleX(1.05f).scaleY(1.05f).setDuration(150L).start()
+            }
+        }
+        val open = {
+            startActivity(DocumentViewerActivity.organizeIntent(this, id, pageKey = key))
+            finish()
+        }
+        if (motion) binding.pdfPager.postDelayed(open, 170L) else open()
+    }
+
     private fun openZoom(index: Int) {
         if (!checkVaultSession()) return
         val cached = pageCache.get(index)
@@ -884,6 +931,13 @@ class PdfViewerActivity : BaseActivity() {
             binding.pageImage.contentDescription =
                 getString(R.string.ux130_l4_page_zoom, index + 1, pageCount)
             binding.pageImage.setOnClickListener { openZoom(index) }
+            // The reader's page uses the same organizer gesture: long-press selects and lifts
+            // this page, then hands it to Organize with this page selected. No second save path:
+            // the draft, Undo and Save copy / Replace are the organizer's own.
+            binding.pageImage.setOnLongClickListener {
+                organizeFromReader(index)
+                true
+            }
             androidx.core.view.ViewCompat.setAccessibilityDelegate(
                 binding.pageImage,
                 object : androidx.core.view.AccessibilityDelegateCompat() {

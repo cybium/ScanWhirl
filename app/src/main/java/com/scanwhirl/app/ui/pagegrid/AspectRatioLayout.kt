@@ -25,7 +25,10 @@ class AspectRatioLayout @JvmOverloads constructor(
             else -> measuredWidth
         }
         if (width <= 0) return
-        val height = (width * 4f / 3f).toInt() // 3:4 cell
+        // A caller may cap the artwork (the page grid does on short screens so the
+        // number and provenance rows always survive); otherwise keep the 3:4 box.
+        val requested = layoutParams?.height ?: LayoutParams.WRAP_CONTENT
+        val height = if (requested > 0) requested else (width * 4f / 3f).toInt() // 3:4 cell
         super.onMeasure(
             View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
             View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY)

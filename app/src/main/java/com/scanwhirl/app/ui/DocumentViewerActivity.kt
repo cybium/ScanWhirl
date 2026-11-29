@@ -37,6 +37,7 @@ import com.scanwhirl.app.R
 import com.scanwhirl.app.ScanWhirlApp
 import com.scanwhirl.app.databinding.ActivityDocumentViewerBinding
 import com.scanwhirl.app.model.ScanDocument
+import com.scanwhirl.app.store.DerivedData
 import com.scanwhirl.app.store.DraftStore
 import com.scanwhirl.app.store.ExportAuthorization
 import com.scanwhirl.app.store.ScanRepository
@@ -48,7 +49,11 @@ import com.scanwhirl.app.tools.ScanLauncher
 import com.scanwhirl.app.ui.kit.ProOffer
 import com.scanwhirl.app.ui.kit.SwSheet
 import com.scanwhirl.app.ui.kit.SwStyle
+import com.scanwhirl.app.ui.kit.SwType
+import com.scanwhirl.app.ui.kit.SwMotion
+import com.scanwhirl.app.ui.tools.ToolResultActivity
 import com.scanwhirl.app.ui.stamp.StampEditorActivity
+import com.scanwhirl.app.ui.pagegrid.PageThumbLoader
 import com.scanwhirl.app.ui.tools.PhotoCropFlowActivity
 import com.scanwhirl.app.util.DownloadSaver
 import com.scanwhirl.app.util.Durable
@@ -95,6 +100,19 @@ class DocumentViewerActivity : BaseActivity(), HomeHost {
 
     /** The open page draft, or null. The first page edit creates it; opening writes nothing. */
     private var draft: DraftStore.Draft? = null
+    private val draftStore by lazy { DraftStore(filesDir) }
+    private var organize = false
+    /** Result Adjust re-enters this workspace on the source doc with the kept arrangement. */
+    private var adjustEntry = false
+    private var discardPublishedOnLoad = false
+    private var editBusy = false
+    private var resultShown = false
+    private var dragDockWasVisible = true
+    /** A page to select when Organize is opened from a reader long-press. */
+    private var pendingOrganizePage: String? = null
+    private var selectionRail: com.scanwhirl.app.ui.kit.SwEditorToolRail? = null
+    private var organizeName: String? = null
+    private var undoButton: TextView? = null
 
     /** Pages shown in the grid (document pages minus any pending Undo deletes). */
     private var visiblePages: List<java.io.File> = emptyList()
@@ -309,6 +327,15 @@ class DocumentViewerActivity : BaseActivity(), HomeHost {
         binding.toolbar.setNavigationOnClickListener { handleEditorBack() }
 
         docId = intent.getStringExtra(EXTRA_DOC_ID)
+        organize = intent.getBooleanExtra(EXTRA_ORGANIZE, false)
+        pendingOrganizePage = intent.getStringExtra(EXTRA_ORGANIZE_PAGE)
+        // A fresh Organize entry on a source whose arrangement was already published discards
+        // the kept draft; Result Adjust (EXTRA_ADJUST) keeps it as the exact inputs.
+        adjustEntry = intent.getBooleanExtra(EXTRA_ADJUST, false)
+        // A published arrangement is only re-applied by Result Adjust. Any other entry
+        // (normal viewer, Organize from the hub, a deep link) shows the saved source state.
+        discardPublishedOnLoad = savedInstanceState == null && !adjustEntry
+        organizeName = savedInstanceState?.getString("j5-name")
         // B2: a storage-permission answer may be re-delivered here after a rotation. The token
         // carries only the action kind and document id, never the document's bytes or text.
         PendingSaveAction.restore(savedInstanceState, ACTION_SAVE_PDF)?.let { (kind, target) ->
@@ -361,7 +388,7 @@ class DocumentViewerActivity : BaseActivity(), HomeHost {
         })
 
         binding.pageList.onTap = { index ->
-            if (selectMode) {
+            if (selectMode || organize) {
                 toggleSelected(index)
             } else {
                 docId?.let { id ->
@@ -371,6 +398,11 @@ class DocumentViewerActivity : BaseActivity(), HomeHost {
         }
         binding.pageList.onCheckToggle = { index -> toggleSelected(index) }
         binding.pageList.onLongPress = { index -> enterSelection(index) }
+        // A press inside a different selection moves only that page; say so instead of
+        // silently replacing the selection.
+        binding.pageList.onSelectionKept = {
+            Toast.makeText(this, R.string.j5_single_move_hint, Toast.LENGTH_SHORT).show()
+        }
         // UX-L4-01: a visible, TalkBack-reachable entry into the same selection mode.
         // The long-press shortcut stays; this control is the discoverable alternative.
         findViewById<View>(R.id.ux130_l4_select_pages).setOnClickListener { enterSelectionMode() }
@@ -378,6 +410,37 @@ class DocumentViewerActivity : BaseActivity(), HomeHost {
             selected.contains(visiblePages.getOrNull(i)?.path)
         }
         binding.pageList.onDropped = { from, to -> reorderPages(from, to) }
+        // S3 (device/acceptance): the 108 % preview is never clipped and never covers Save
+        // copy — the dock is hidden for the duration of the lift and restored on drop/cancel.
+        binding.pageList.onDragActive = { active ->
+            if (active) {
+                dragDockWasVisible = binding.draftBar.isShown
+                if (organize) binding.draftBar.visibility = View.INVISIBLE
+            } else if (dragDockWasVisible && organize) {
+                binding.draftBar.visibility = View.VISIBLE
+            }
+        }
+        if (organize) {
+            binding.pageList.onOrderDropped = { order, moved -> commitOrganizedOrder(order, moved) }
+        }
+        binding.pageList.onMoveSelected = { promptGroupMove() }
+        binding.pageList.onRotate = { index ->
+            selectOnly(index)
+            rotateSelected(true)
+        }
+        binding.pageList.onDelete = { index ->
+            selectOnly(index)
+            deleteSelectedPages()
+        }
+        binding.pageList.identityFor = { file ->
+            draft?.entries?.getOrNull(pages.indexOf(file))?.pageId ?: file.name
+        }
+        binding.pageList.provenanceFor = { file, position ->
+            val entry = draft?.entries?.getOrNull(pages.indexOf(file))
+            val original = document?.pageFiles?.indexOfFirst { it.name == entry?.source } ?: -1
+            if (entry != null && entry.pageId in draft!!.moved && original >= 0 && original != position)
+                original + 1 else null
+        }
 
         // V3: the dock is one compact row — Edit & crop, OCR, Share and Actions — each bound to
         // the document this screen shows. Compress, Sign and Save-copy now live in the Actions
@@ -443,7 +506,13 @@ class DocumentViewerActivity : BaseActivity(), HomeHost {
         // category picker (the old "Categorize" list dialog is gone).
         // v2 UI: 07_reader_dock — the 48 dp container is the tap target; the pill itself is
         // only 32 dp tall, so the visible chip can stay small and calm.
-        binding.docCategoryTouch.setOnClickListener { promptCategorize() }
+        // V111 (lead decision): categories are read-only app-wide. A legacy value is still
+        // shown, but the chip is not a control: no picker, no write, no dead tap target.
+        // setOnClickListener(null) re-enables clickable (AOSP), so it must clear the listener
+        // BEFORE the control flags are turned off.
+        binding.docCategoryTouch.setOnClickListener(null)
+        binding.docCategoryTouch.isClickable = false
+        binding.docCategoryTouch.isFocusable = false
         // Selection mode (owner revision): long-press enters it; the top bar counts,
         // closes and selects all; the bottom bar acts on the ticked pages.
         binding.btnSelClose.setOnClickListener { exitSelectMode() }
@@ -456,6 +525,7 @@ class DocumentViewerActivity : BaseActivity(), HomeHost {
         binding.btnEmptyAddPages.setOnClickListener { startInsertPages() }
         styleSelectionBars()
         reflowSelectionBarForLargeText()
+        reflowSelectionHeaderForLargeText()
         // PM-2.2c: the draft bar appears after the first edit; every action is explicit.
         styleDraftBar()
         binding.btnDraftDiscard.setOnClickListener { discardFlow() }
@@ -466,9 +536,16 @@ class DocumentViewerActivity : BaseActivity(), HomeHost {
         // Checkboxes stay hidden until Select pages is tapped (§4.5, D-D), unless a
         // restored selection means the person was already selecting before rotation.
         binding.pageList.checkboxesVisible = selectMode
+        if (organize) buildOrganizeWorkspace()
+        else addPersistentUndo()
 
         // First load (off the main thread). Opening a document writes no draft (G14).
         lifecycleScope.launch {
+            if (discardPublishedOnLoad) {
+                val id = docId
+                if (id != null) withContext(Dispatchers.IO) { draftStore.discardPublished(id) }
+                discardPublishedOnLoad = false
+            }
             if (!reloadDocument()) return@launch
             firstLoad = true
             showPendingDeleteUndo()
@@ -478,6 +555,393 @@ class DocumentViewerActivity : BaseActivity(), HomeHost {
         }
     }
 
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        handleIncomingIntent(intent)
+    }
+
+    /**
+     * Result Adjust re-enters this exact workspace on the SOURCE document. The arrangement the
+     * user just saved is kept as a valid, marked draft, so the organizer reloads it (exact
+     * inputs) and Save can publish another copy. A different document id resets the workspace
+     * instead of showing stale pages.
+     */
+    internal fun handleIncomingIntent(intent: Intent) {
+        setIntent(intent)
+        val incoming = intent.getStringExtra(EXTRA_DOC_ID)
+        val adjust = intent.getBooleanExtra(EXTRA_ADJUST, false)
+        if (incoming != null && incoming != docId) {
+            docId = incoming
+            resetWorkspace()
+            if (!adjust) lifecycleScope.launch {
+                withContext(Dispatchers.IO) { draftStore.discardPublished(incoming) }
+                reloadWorkspace()
+            } else reloadWorkspace()
+            return
+        }
+        resultShown = false
+        when {
+            adjust -> {
+                adjustEntry = true
+                reloadWorkspace()
+            }
+            else -> lifecycleScope.launch {
+                // Any non-Adjust entry drops a published arrangement.
+                withContext(Dispatchers.IO) { docId?.let { draftStore.discardPublished(it) } }
+                reloadWorkspace()
+            }
+        }
+    }
+
+    private fun resetWorkspace() {
+        binding.pageList.cancelDrag()
+        selected.clear()
+        selectMode = false
+        editBusy = false
+        pendingDeletes.clear()
+        pendingDeleteDeadline = 0L
+        clearPageDeleteBar()
+        organizeName = null
+    }
+
+    private fun reloadWorkspace() {
+        lifecycleScope.launch {
+            if (reloadDocument()) {
+                resultShown = false
+                updateSelectionUi()
+                updateDraftBar()
+            }
+        }
+    }
+
+    /**
+     * #13 (audit): a sheet over a protected/Vault document must never be capturable before
+     * it shows. The activity window is already secured on load; this is the explicit check.
+     */
+    private fun secureBeforePrivateSheet() {
+        val protected = document?.let { it.isLocked || it.isVaulted } == true
+        com.scanwhirl.app.util.SecureView.applyForDocument(this, window, protected)
+    }
+
+    private fun action(label: Int, run: () -> Unit): TextView =
+        SwStyle.quietAction(this, SwStyle.text(this, SwType.BODY_SP,
+            SwStyle.color(this, R.color.text_hologram_hi), bold = true)).apply {
+            setText(label)
+            gravity = Gravity.CENTER
+            setOnClickListener { run() }
+        }
+
+    private fun addPersistentUndo() {
+        val undo = action(R.string.undo) { undoOrganize() }.apply { tag = "j5-undo" }
+        undoButton = undo
+        binding.docHeader.addView(undo, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+    }
+
+    private fun buildOrganizeWorkspace() {
+        binding.docName.textSize = SwType.TITLE_SP
+        binding.docName.typeface = SwType.bold(this)
+        binding.toolbar.contentDescription = getString(R.string.j5_title)
+        addPersistentUndo()
+        val hint = SwStyle.text(this, SwType.BODY_SP,
+            SwStyle.color(this, R.color.text_hologram_mid)).apply {
+            setText(R.string.j5_hold_hint)
+            tag = "j5-hold-hint"
+        }
+        binding.docHeader.addView(hint)
+        binding.btnDraftDiscard.isVisible = false
+        binding.btnDraftReplace.isVisible = false
+        binding.draftHeader.isVisible = false
+        // kit2 C1: the one Save copy action is the shared primary bar. The legacy TextView
+        // gives up its id so the tests and state code resolve the kit's primary button.
+        val oldSave = binding.btnDraftSave
+        oldSave.id = View.NO_ID
+        (oldSave.parent as? View)?.isVisible = false
+        val saveBar = com.scanwhirl.app.ui.kit.SwPrimaryBar(this).apply {
+            setPrimary(getString(R.string.draft_bar_save), R.drawable.ic_sym_download) {
+                saveDraftFlow()
+            }
+            primaryButton.id = R.id.btnDraftSave
+        }
+        binding.draftBar.addView(saveBar, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+            topMargin = dp(6f)
+        })
+        binding.btnSelAll.isVisible = true
+        val bar = binding.selectionActionBar
+        // kit2 C2: one shared editor tool rail replaces the forked action row. Priority order:
+        // Rotate, Move, then Extract/Delete; the rail pins More and overflows what cannot fit.
+        val legacy = listOf(binding.btnSelRotate, binding.btnSelShare,
+            binding.btnSelExtract, binding.btnSelDelete, binding.btnSelMore)
+        legacy.forEach { (it.parent as? ViewGroup)?.removeView(it) }
+        bar.removeAllViews()
+        bar.orientation = LinearLayout.HORIZONTAL
+        val rail = com.scanwhirl.app.ui.kit.SwEditorToolRail(this).apply {
+            setTools(listOf(
+                com.scanwhirl.app.ui.kit.SwEditorToolRail.EditorTool(
+                    "rotate", getString(R.string.action_rotate), R.drawable.ic_sw_rotate),
+                com.scanwhirl.app.ui.kit.SwEditorToolRail.EditorTool(
+                    "move", getString(R.string.j5_move), R.drawable.ic_sw_move_page),
+                com.scanwhirl.app.ui.kit.SwEditorToolRail.EditorTool(
+                    "extract", getString(R.string.extract), R.drawable.ic_sym_content_cut),
+                com.scanwhirl.app.ui.kit.SwEditorToolRail.EditorTool(
+                    "delete", getString(R.string.delete), R.drawable.ic_sw_delete)
+            ))
+            onTool = { tool ->
+                when (tool.id) {
+                    "rotate" -> rotateSelected(true)
+                    "move" -> promptGroupMove()
+                    "extract" -> extractSelected()
+                    "delete" -> confirmDeleteSelected()
+                }
+            }
+            onMore = { showSelectionMore() }
+        }
+        selectionRail = rail
+        bar.addView(rail, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        // Keep the established ids on the shared cells so the behaviour tests' pins hold.
+        val labelToId = mapOf(
+            getString(R.string.action_rotate) to R.id.btnSelRotate,
+            getString(R.string.j5_move) to R.id.btnSelShare,
+            getString(R.string.extract) to R.id.btnSelExtract,
+            getString(R.string.delete) to R.id.btnSelDelete)
+        for (i in 0 until rail.childCount) {
+            val child = rail.getChildAt(i)
+            if (child is com.scanwhirl.app.ui.kit.SwToolCell) {
+                labelToId[child.labelView.text.toString()]?.let { child.id = it }
+            }
+        }
+        rail.moreButton?.id = R.id.btnSelMore
+        (bar.parent as? ViewGroup)?.let { parent ->
+            val at = parent.indexOfChild(binding.draftBar)
+            if (at >= 0) {
+                parent.removeView(bar)
+                parent.addView(bar, at)
+            }
+        }
+        binding.pageList.spanCount = if (resources.configuration.screenWidthDp <= 320 ||
+            resources.configuration.fontScale >= 2f) 2 else 3
+        // The grid stays the sole scroll owner, including at font 2.0.
+        moveActionPanel(false)
+    }
+
+    private fun selectOnly(index: Int) {
+        val path = visiblePages.getOrNull(index)?.path ?: return
+        selected.clear()
+        selected.add(path)
+        selectMode = true
+        updateSelectionUi()
+        binding.pageList.refresh()
+    }
+
+    private fun updateUndoAvailability() {
+        if (!::binding.isInitialized) return
+        val available = draft?.history?.isNotEmpty() == true
+        undoButton?.apply {
+            isVisible = organize || available
+            isEnabled = available && !editBusy
+            alpha = if (isEnabled) 1f else 0.45f
+        }
+        binding.pageList.dragEnabled = !editBusy && document?.let(::protectedReason) == null
+        if (organize) {
+            findViewById<View>(R.id.btnDraftSave)?.let { save ->
+                save.isEnabled = (draft?.changes ?: 0) > 0 && !editBusy && !resultShown
+                save.alpha = if (save.isEnabled) 1f else 0.45f
+            }
+        }
+    }
+
+    private fun restoreSelection(identities: Set<String>) {
+        val doc = document ?: return
+        selected.clear()
+        draft?.entries?.filter { it.pageId in identities }?.forEach {
+            selected.add(draftStore.fileFor(doc, it).path)
+        }
+        selectMode = selected.isNotEmpty()
+        updateSelectionUi()
+        binding.pageList.refresh()
+    }
+
+    private fun commitOrganizedOrder(
+        order: List<File>, moved: List<File>, message: CharSequence? = null
+    ) {
+        if (editBusy || order == visiblePages) return
+        val doc = docId?.let(repo::getDocument) ?: return
+        val before = visiblePages.toList()
+        val selection = selected.toSet()
+        editBusy = true
+        resultShown = false
+        updateSelectionUi()
+        lifecycleScope.launch {
+            try {
+                withContext(Dispatchers.IO) {
+                    draftStore.organizeOrder(doc, before, order, moved, selection)
+                }
+                noteImportUsed()
+                reloadDocument()
+                showEditUndo(message ?: movedMessage(moved.size))
+                moved.firstOrNull()?.let { file ->
+                    val position = order.indexOf(file)
+                    binding.pageList.scrollToPage(position)
+                    binding.pageList.post {
+                        binding.pageList.findViewHolderForAdapterPosition(position)?.itemView?.let {
+                            it.requestFocus()
+                            it.performAccessibilityAction(AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS, null)
+                        }
+                    }
+                    binding.pageList.announceForAccessibility(
+                        getString(R.string.a11y_moved_to, position + 1, order.size))
+                }
+            } catch (e: Exception) {
+                showDraftError(e)
+                reloadDocument()
+            } finally {
+                editBusy = false
+                updateSelectionUi()
+                updateDraftBar()
+            }
+        }
+    }
+
+    internal fun undoOrganize() {
+        if (editBusy) return
+        val doc = docId?.let(repo::getDocument) ?: return
+        editBusy = true
+        updateSelectionUi()
+        lifecycleScope.launch {
+            try {
+                val restored = withContext(Dispatchers.IO) { draftStore.undoOrganize(doc) }
+                reloadDocument()
+                restoreSelection(restored?.selection.orEmpty())
+            } catch (e: Exception) {
+                showDraftError(e)
+            } finally {
+                editBusy = false
+                updateSelectionUi()
+                updateDraftBar()
+            }
+        }
+    }
+
+    private fun showEditUndo(message: CharSequence) {
+        val manager = getSystemService(android.view.accessibility.AccessibilityManager::class.java)
+        val duration = if (Build.VERSION.SDK_INT >= 29) manager.getRecommendedTimeoutMillis(
+            6_000, android.view.accessibility.AccessibilityManager.FLAG_CONTENT_TEXT or
+                android.view.accessibility.AccessibilityManager.FLAG_CONTENT_CONTROLS) else 6_000
+        Snackbar.make(binding.root, message, duration)
+            .setAnchorView(if (binding.draftBar.isShown) binding.draftBar else binding.selectionActionBar)
+            .setAction(R.string.undo) { undoOrganize() }.show()
+    }
+
+    private fun showEditUndo(message: Int) = showEditUndo(getString(message))
+
+    /** One page reads as "Page moved", several as "Pages moved" (S3 acceptance). */
+    private fun movedMessage(count: Int): String = getString(
+        if (count == 1) R.string.j5_moved_one else R.string.j5_moved)
+
+    /** Destination by document position, not visual row; preview keeps selected order. */
+    private fun promptGroupMove() {
+        if (selected.isEmpty() || editBusy) return
+        secureBeforePrivateSheet()
+        val moving = visiblePages.filter { it.path in selected }
+        val before = visiblePages.toList()
+        val sheet = SwSheet.builder(this)
+            .setTitle(R.string.j5_move_selected)
+            .setInput(initial = "1", hint = getString(R.string.draft_move_to_hint),
+                inputType = android.text.InputType.TYPE_CLASS_NUMBER)
+            .setPrimary(R.string.j5_move)
+            .setSecondary(R.string.draft_keep_editing)
+            .build()
+        val input = sheet.inputView!!
+        (input.parent as ViewGroup).removeView(input)
+        val column = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val choices = android.widget.RadioGroup(this)
+        val beforeChoice = android.widget.RadioButton(this).apply {
+            id = View.generateViewId()
+            setText(R.string.j5_before)
+            minHeight = dp(SwStyle.TOUCH_MIN_DP)
+        }
+        val afterChoice = android.widget.RadioButton(this).apply {
+            id = View.generateViewId()
+            setText(R.string.j5_after)
+            minHeight = dp(SwStyle.TOUCH_MIN_DP)
+        }
+        choices.addView(beforeChoice)
+        choices.addView(afterChoice)
+        choices.check(beforeChoice.id)
+        val preview = SwStyle.text(this, SwType.BODY_SP,
+            SwStyle.color(this, R.color.text_hologram_mid)).apply { tag = "j5-move-preview" }
+        column.addView(choices)
+        column.addView(input)
+        column.addView(preview)
+        sheet.setContent(column)
+        fun proposed(): List<File>? {
+            val number = input.text.toString().toIntOrNull() ?: return null
+            val target = before.getOrNull(number - 1) ?: return null
+            if (target in moving) return null
+            val rest = before.filterNot { it in moving }.toMutableList()
+            val at = rest.indexOf(target) + if (afterChoice.isChecked) 1 else 0
+            rest.addAll(at, moving)
+            return rest
+        }
+        fun updatePreview() {
+            val order = proposed()
+            preview.text = if (order == null) getString(R.string.j5_choose_other_page)
+                else getString(R.string.j5_order_preview,
+                    order.joinToString(", ") { (before.indexOf(it) + 1).toString() })
+            sheet.primaryButton.isEnabled = order != null
+        }
+        input.addTextChangedListener(object : android.text.TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = updatePreview()
+            override fun afterTextChanged(s: android.text.Editable?) = Unit
+        })
+        choices.setOnCheckedChangeListener { _, _ -> updatePreview() }
+        sheet.keepOpenOnPrimary()
+        sheet.primaryButton.setOnClickListener {
+            proposed()?.let { order ->
+                sheet.dismiss()
+                commitOrganizedOrder(order, moving)
+            }
+        }
+        sheet.show()
+        updatePreview()
+    }
+
+    private fun changeSummary(): String {
+        val doc = document ?: return ""
+        val d = draft ?: return ""
+        val original = doc.pageFiles.map { it.name }
+        val moved = d.entries.withIndex().count { (index, entry) ->
+            // Explicitly moved pages only; an inserted page (source == null) is not "moved".
+            entry.source != null && entry.pageId in d.moved &&
+                original.indexOf(entry.source) >= 0 && original.indexOf(entry.source) != index
+        }
+        val edited = d.entries.count { it.source != null && it.replacement != null }
+        val deleted = original.count { base -> d.entries.none { it.source == base } }
+        val parts = mutableListOf(resources.getQuantityString(
+            R.plurals.j5_summary_pages, pages.size, pages.size))
+        if (moved > 0) parts += resources.getQuantityString(
+            R.plurals.j5_summary_moved, moved, moved)
+        if (edited > 0) parts += resources.getQuantityString(
+            R.plurals.j5_summary_edited, edited, edited)
+        if (deleted > 0) parts += resources.getQuantityString(
+            R.plurals.j5_summary_deleted, deleted, deleted)
+        return parts.joinToString(" · ")
+    }
+
+    private fun showOrganizeResult(copy: ScanDocument, summary: String) {
+        resultShown = true
+        updateDraftBar()
+        // Clean base (no W5b ResultSpec): the shared result screen's own contract. Adjust is a
+        // W5b-result feature and is exercised on the W5b merge, not on this base.
+        startActivity(ToolResultActivity.intent(
+            this, "organize_pages", docIds = listOf(copy.id), mime = "application/pdf",
+            note = summary, sourceKept = true
+        ))
+    }
+
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         outState.putBoolean(KEY_IMPORT_ASKED, freshImportAsked)
@@ -485,6 +949,7 @@ class DocumentViewerActivity : BaseActivity(), HomeHost {
         outState.putStringArrayList(KEY_PENDING_DELETES, ArrayList(pendingDeletes))
         outState.putLong(KEY_DELETE_DEADLINE, pendingDeleteDeadline)
         outState.putStringArrayList(KEY_SELECTED_PAGES, ArrayList(selected))
+        outState.putString("j5-name", organizeName)
         pendingPhotoPosition?.let { outState.putInt(KEY_PHOTO_INSERT_AT, it) }
         pendingPhotoCount?.let { outState.putInt(KEY_PHOTO_COUNT, it) }
         // R1: only a batch the crop flow already owns is worth restoring; a copy in flight is
@@ -544,12 +1009,28 @@ class DocumentViewerActivity : BaseActivity(), HomeHost {
         val state = withContext(Dispatchers.IO) { repo.draftState(id) }
         val doc = state.document
         if (doc == null) {
+            // #7 (audit): a deleted document's draft must not survive the screen.
+            withContext(Dispatchers.IO) {
+                draftStore.discard(id)
+                DerivedData(this@DocumentViewerActivity).purge(id)
+            }
+            PageThumbLoader.clear()
             Toast.makeText(this, R.string.doc_not_found, Toast.LENGTH_SHORT).show()
             finish()
             return false
         }
         document = doc
-        document = doc
+        // #7 (audit): protecting/vaulting a document revokes its drafts and thumbnails.
+        if (doc.isLocked || doc.isVaulted) {
+            // #7: a protect/Vault transition invalidates CACHES only. The user's saved OCR
+            // text and geometry (including corrections) are never deleted here; only a
+            // permanent delete or purge removes them.
+            withContext(Dispatchers.IO) {
+                draftStore.discard(doc.id)
+                DerivedData(this@DocumentViewerActivity).dropDigitalDerivedCaches(doc.id)
+            }
+            PageThumbLoader.clear()
+        }
         // SECURITY_AUDIT 2026-11-15: protected/Vault documents never appear in a
         // screenshot or the recents card; ordinary scans follow the user's setting.
         com.scanwhirl.app.util.SecureView.applyForDocument(
@@ -557,6 +1038,7 @@ class DocumentViewerActivity : BaseActivity(), HomeHost {
         )
         pages = state.pages
         draft = state.draft
+        binding.pageList.dragEnabled = protectedReason(doc) == null && !editBusy
         val damage = state.damage
         // T44: the record, not only this screen's flag, decides whether the import is the user's.
         // A saved copy in Documents/ScanWhirl or any page change means the import was acted on.
@@ -583,17 +1065,22 @@ class DocumentViewerActivity : BaseActivity(), HomeHost {
         // carries the spoken label, so the pill never has to be a 48 dp box.
         val categoryLabel = com.scanwhirl.app.util.CategoryLabels.display(this, doc.category)
         binding.docCategoryLabel.text = categoryLabel
-        binding.docCategoryTouch.contentDescription =
-            getString(R.string.doc_category_action, categoryLabel)
+        binding.docCategoryTouch.contentDescription = categoryLabel
         binding.docCategoryDot.backgroundTintList = android.content.res.ColorStateList.valueOf(
             com.scanwhirl.app.util.CategoryStyle.color(doc.category, this)
         )
         binding.docCategoryChip.isVisible = true
         binding.docCategoryTouch.isVisible = true
+        if (organize) {
+            binding.docCategoryTouch.isVisible = false
+            binding.pageList.spanCount = if (resources.configuration.screenWidthDp <= 320 ||
+                resources.configuration.fontScale >= 2f) 2 else 3
+        }
         refreshGrid()
         updateDraftBar()
         applyActionAvailability(doc)
         binding.btnShare.isVisible = doc.pdfFile.exists() || doc.pageFiles.isNotEmpty()
+        updateUndoAvailability()
         return true
     }
 
@@ -605,6 +1092,14 @@ class DocumentViewerActivity : BaseActivity(), HomeHost {
         // Pages that vanished (deleted/screen closed) must not stay checked.
         selected.retainAll(visiblePages.map { it.path }.toSet())
         binding.pageList.submit(visiblePages)
+        pendingOrganizePage?.let { key ->
+            pendingOrganizePage = null
+            val index = visiblePages.indexOfFirst { it.name == key }
+            if (index >= 0) binding.pageList.post {
+                enterSelection(index)
+                binding.pageList.scrollToPage(index)
+            }
+        }
         binding.gridEmpty.isVisible = visiblePages.isEmpty()
         binding.pageList.isVisible = visiblePages.isNotEmpty()
         // v2 UI: 07_reader_dock — "3 pages · 544 KB", the same shape as a library row.
@@ -651,6 +1146,12 @@ class DocumentViewerActivity : BaseActivity(), HomeHost {
                 ).apply { if (rowIndex > 0) topMargin = dp(6f) }
             )
             chunk.forEachIndexed { index, item ->
+                // U2: icon above the label, not a 24dp icon stealing a narrow text column.
+                item.iconGravity = com.google.android.material.button.MaterialButton.ICON_GRAVITY_TEXT_TOP
+                item.iconPadding = dp(SwStyle.SPACE_1_DP)
+                item.insetTop = 0
+                item.insetBottom = 0
+                item.maxLines = 3
                 val params = if (large && chunk.size == 1) {
                     // One action left in a two-column grid grows across both columns.
                     LinearLayout.LayoutParams(
@@ -790,7 +1291,10 @@ class DocumentViewerActivity : BaseActivity(), HomeHost {
                     panel,
                     LinearLayout.LayoutParams(
                         ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-                    )
+                    ).apply {
+                        leftMargin = dp(SwStyle.SPACE_3_DP)
+                        rightMargin = dp(SwStyle.SPACE_3_DP)
+                    }
                 )
             }
             if (pages.parent == null) {
@@ -809,8 +1313,8 @@ class DocumentViewerActivity : BaseActivity(), HomeHost {
                 panel.layoutParams = LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
                 ).apply {
-                    leftMargin = dp(4f)
-                    rightMargin = dp(4f)
+                    leftMargin = dp(SwStyle.SPACE_3_DP)
+                    rightMargin = dp(SwStyle.SPACE_3_DP)
                     bottomMargin = dp(4f)
                 }
                 binding.contentRoot.addView(panel)
@@ -840,26 +1344,102 @@ class DocumentViewerActivity : BaseActivity(), HomeHost {
         supportActionBar?.subtitle = null
         binding.selectionTopBar.isVisible = selectMode
         binding.selectionActionBar.isVisible = selectMode
-        binding.bottomDock.isVisible = !selectMode
-        binding.draftBar.isVisible = !selectMode && (draft?.changes ?: 0) > 0
+        binding.bottomDock.isVisible = !selectMode && !organize
+        binding.draftBar.isVisible = organize || (!selectMode && (draft?.changes ?: 0) > 0)
         binding.selCount.text = resources.getQuantityString(R.plurals.selected_count, count, count)
-        binding.btnSelAll.isEnabled = count < visiblePages.size
+        binding.btnSelAll.isEnabled = visiblePages.isNotEmpty() && !editBusy
+        binding.btnSelAll.alpha = if (binding.btnSelAll.isEnabled) 1f else 0.45f
+        binding.btnSelAll.setText(if (count == visiblePages.size && count > 0)
+            R.string.j5_deselect_all else R.string.draft_select_all)
         val reason = document?.let(::protectedReason)
         if (reason != null) binding.selCount.append("\n" + reason)
-        for (button in listOf(binding.btnSelShare, binding.btnSelExtract)) {
-            button.isEnabled = count > 0 && document != null && reason == null
+        val actionIds = listOf(R.id.btnSelRotate, R.id.btnSelDelete,
+            R.id.btnSelShare, R.id.btnSelExtract, R.id.btnSelMore)
+        for (id in actionIds) {
+            val button = findViewById<View>(id) ?: continue
+            button.isEnabled = count > 0 && !editBusy && document != null &&
+                (reason == null || id == R.id.btnSelMore) &&
+                (id != R.id.btnSelDelete || count < visiblePages.size) &&
+                (!organize || id != R.id.btnSelShare || count < visiblePages.size)
             button.alpha = if (button.isEnabled) 1f else 0.45f
-            button.contentDescription = listOfNotNull(button.text.toString(), reason).joinToString(". ")
+            if (button is TextView) {
+                button.contentDescription = listOfNotNull(button.text.toString(),
+                    reason.takeIf { !button.isEnabled }).joinToString(". ")
+                button.compoundDrawableTintList = android.content.res.ColorStateList.valueOf(
+                    SwStyle.color(this, R.color.text_hologram_mid))
+            }
         }
         binding.pageList.checkboxesVisible = selectMode
         // The entry control is redundant (and costs height) once selection is open.
-        findViewById<View>(R.id.ux130_l4_select_pages).isVisible = !selectMode
+        findViewById<View>(R.id.ux130_l4_select_pages).isVisible = !selectMode && !organize
+        binding.docHeader.findViewWithTag<View>("j5-hold-hint")?.isVisible =
+            !selectMode && (draft?.changes ?: 0) == 0
+        updateUndoAvailability()
+    }
+
+    /**
+     * S2 (acceptance): at 200 % five fixed columns squeezed labels into each other. A
+     * weighted grid gives every action its 48 dp target, an 8 dp gap and uses the full
+     * width; two columns hold whole words at 32 sp.
+     */
+    private fun fillActionGrid(bar: LinearLayout, actions: List<TextView>, columns: Int) {
+        if (actions.isEmpty()) return
+        bar.orientation = LinearLayout.VERTICAL
+        bar.removeAllViews()
+        val gap = dp(8f)
+        actions.chunked(columns).forEachIndexed { rowIndex, row ->
+            val line = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+            row.forEachIndexed { col, action ->
+                line.addView(action, LinearLayout.LayoutParams(
+                    0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                    marginStart = if (col == 0) 0 else gap
+                })
+            }
+            // Keep the last row's action the same width as the others (full-width grid).
+            repeat(columns - row.size) {
+                line.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f).apply {
+                    marginStart = gap
+                })
+            }
+            bar.addView(line, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                topMargin = if (rowIndex == 0) 0 else gap
+            })
+        }
+    }
+
+    /**
+     * S3 (320 dp at 2.0): "1 selected" wrapped between the 48 dp close and Select all. At
+     * large type the count takes the top row and Select all gets its own full-width row.
+     */
+    private fun reflowSelectionHeaderForLargeText() {
+        if (resources.configuration.fontScale < 1.6f) return
+        if (resources.configuration.screenWidthDp > 360) return
+        val bar = binding.selectionTopBar
+        val close = binding.btnSelClose
+        val count = binding.selCount
+        val all = binding.btnSelAll
+        bar.removeAllViews()
+        bar.orientation = LinearLayout.VERTICAL
+        val top = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        top.addView(close, LinearLayout.LayoutParams(dp(48f), dp(48f)))
+        count.isSingleLine = true
+        count.maxLines = 1
+        top.addView(count, LinearLayout.LayoutParams(
+            0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = dp(8f) })
+        bar.addView(top, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        all.gravity = Gravity.CENTER
+        bar.addView(all, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(48f)))
     }
 
     /**
      * TYPE12 item 3: at 200 % five fixed columns squeeze a 12sp label until Android breaks
-     * inside the word ("Rotat/e"). A wrapping flow gives each action its natural width and
-     * moves a whole action to the next line instead of splitting it.
+     * inside the word ("Rotat/e"). The constrained grid keeps whole words at 2.0.
      */
     private fun reflowSelectionBarForLargeText() {
         if (resources.configuration.fontScale <= 1.5f) return
@@ -868,28 +1448,11 @@ class DocumentViewerActivity : BaseActivity(), HomeHost {
             R.id.btnSelRotate, R.id.btnSelDelete, R.id.btnSelExtract,
             R.id.btnSelShare, R.id.btnSelMore
         )
-        val actions = ids.mapNotNull { findViewById<View>(it) }
+        val actions = ids.mapNotNull { findViewById<TextView>(it) }
         if (actions.isEmpty()) return
         for (action in actions) (action.parent as? ViewGroup)?.removeView(action)
-        bar.orientation = LinearLayout.VERTICAL
-        bar.removeAllViews()
-        val flow = com.scanwhirl.app.ui.kit.SwFlowLayout(
-            this, horizontalGapDp = 4f, verticalGapDp = 4f
-        )
-        for (action in actions) {
-            action.layoutParams = ViewGroup.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT
-            )
-            flow.addView(action)
-        }
-        bar.addView(
-            flow,
-            LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT
-            )
-        )
+        for (action in actions) action.minimumWidth = dp(SwStyle.TOUCH_MIN_DP)
+        fillActionGrid(bar, actions, 2)
     }
 
     /** Kit paint for the selection bars (icons already come from the layout). */
@@ -948,15 +1511,23 @@ class DocumentViewerActivity : BaseActivity(), HomeHost {
         updateSelectionUi()
     }
 
+    /** Test seam: renders start the selection leg from the rest state after the drag leg. */
+    internal fun clearSelectionForTest() = exitSelectMode()
+
     /** Ticks/untick a page. A tap on a tile behaves the same while selecting. */
     internal fun toggleSelected(index: Int) {
         val path = visiblePages.getOrNull(index)?.path ?: return
         if (!selected.remove(path)) selected.add(path)
+        if (organize && selected.isNotEmpty()) selectMode = true
         if (selected.isEmpty()) exitSelectMode() else updateSelectionUi()
         binding.pageList.refresh()
     }
 
     private fun selectAllPages() {
+        if (selected.size == visiblePages.size) {
+            exitSelectMode()
+            return
+        }
         visiblePages.mapTo(selected) { it.path }
         if (selected.isNotEmpty() && !selectMode) {
             selectMode = true
@@ -968,6 +1539,10 @@ class DocumentViewerActivity : BaseActivity(), HomeHost {
 
     /** Delete asks first (owner revision): an SwSheet, then the draft delete with Undo. */
     private fun confirmDeleteSelected() {
+        if (organize) {
+            deleteSelectedPages()
+            return
+        }
         val count = selected.size
         if (count == 0) return
         SwSheet.builder(this)
@@ -1008,6 +1583,7 @@ class DocumentViewerActivity : BaseActivity(), HomeHost {
 
     /** ⋯ for selection: Rotate left/right, Duplicate, Move to… (10+), Insert pages here, Extract. */
     private fun showSelectionMore() {
+        secureBeforePrivateSheet()
         data class Action(val icon: Int, val label: Int, val run: () -> Unit)
 
         val actions = mutableListOf(
@@ -1026,11 +1602,24 @@ class DocumentViewerActivity : BaseActivity(), HomeHost {
         if (document?.let(::protectedReason) != null) {
             actions.removeAll { it.label == R.string.draft_extract_new }
         }
-        if (visiblePages.size >= 10 && selected.size == 1) {
+        if (organize || (visiblePages.size >= 10 && selected.size == 1)) {
             actions.add(
                 3,
-                Action(R.drawable.ic_sw_move_page, R.string.draft_move_to) { promptMoveTo() }
+                Action(R.drawable.ic_sw_move_page, R.string.draft_move_to) {
+                    if (organize) promptGroupMove() else promptMoveTo()
+                }
             )
+        }
+        // #14: with the compact rail, Select all and Delete live here.
+        if (!binding.btnSelAll.isVisible) {
+            actions.add(0, Action(R.drawable.ic_sw_check, R.string.draft_select_all) {
+                selectAllPages()
+            })
+        }
+        if (document?.let(::protectedReason) == null) {
+            actions.add(Action(R.drawable.ic_sw_delete, R.string.j5_delete_page) {
+                if (selected.isNotEmpty()) confirmDeleteSelected()
+            })
         }
         val list = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -1090,22 +1679,36 @@ class DocumentViewerActivity : BaseActivity(), HomeHost {
 
     /** Duplicate the ticked draft pages right after the last one. */
     private fun duplicateSelectedPages() {
+        if (organize && editBusy) return
         val id = docId ?: return
         val files = pages.filter { it.path in selected }
         if (files.isEmpty()) return
         val insertAt = (pages.indexOfLast { it.path in selected } + 1).coerceAtLeast(files.size)
+        val chosen = selected.toSet()
+        if (organize) {
+            editBusy = true
+            updateSelectionUi()
+        }
         lifecycleScope.launch {
             try {
                 withContext(Dispatchers.IO) {
+                    val doc = repo.getDocument(id)
+                    val before = if (organize && doc != null) draftStore.prepareOrganize(doc, chosen) else null
                     repo.draftInsertPages(id, files, insertAt)
+                    if (doc != null && before != null) draftStore.finishOrganizeBatch(doc, before)
                 }
                 reloadDocument()
+                if (organize) showEditUndo(R.string.j5_added)
             } catch (e: Exception) {
                 Toast.makeText(
                     this@DocumentViewerActivity,
                     getString(R.string.page_op_failed, V2vFailureCopy.message(this@DocumentViewerActivity, e)),
                     Toast.LENGTH_LONG
                 ).show()
+            } finally {
+                editBusy = false
+                updateSelectionUi()
+                updateDraftBar()
             }
         }
     }
@@ -1135,6 +1738,13 @@ class DocumentViewerActivity : BaseActivity(), HomeHost {
     }
 
     internal fun moveSelectedPage(to: Int) {
+        if (organize) {
+            val moving = visiblePages.filter { it.path in selected }
+            val rest = visiblePages.filterNot { it.path in selected }.toMutableList()
+            rest.addAll(to.coerceIn(0, rest.size), moving)
+            commitOrganizedOrder(rest, moving)
+            return
+        }
         val id = docId ?: return
         val path = selected.singleOrNull() ?: return
         lifecycleScope.launch {
@@ -1366,15 +1976,31 @@ class DocumentViewerActivity : BaseActivity(), HomeHost {
 
     /** Test seam and the one writer: copied pages enter the draft at [position]. */
     internal fun insertFiles(files: List<File>, position: Int) {
+        if (organize && editBusy) {
+            files.firstOrNull()?.parentFile?.takeIf { it.name.startsWith("insert_") }
+                ?.deleteRecursively()
+            return
+        }
         val id = docId ?: return
         insertHere = null
+        val chosen = selected.toSet()
+        if (organize) {
+            editBusy = true
+            updateSelectionUi()
+        }
         // Picked camera/gallery pages live in `cacheDir/insert_<id>`: once the draft has copied
         // them they are plaintext copies of user pages, so the folder goes with them (B9).
         val tempDir = files.firstOrNull()?.parentFile?.takeIf { it.name.startsWith("insert_") }
         lifecycleScope.launch {
             try {
-                withContext(Dispatchers.IO) { repo.draftInsertPages(id, files, position) }
+                withContext(Dispatchers.IO) {
+                    val doc = repo.getDocument(id)
+                    val before = if (organize && doc != null) draftStore.prepareOrganize(doc, chosen) else null
+                    repo.draftInsertPages(id, files, position)
+                    if (doc != null && before != null) draftStore.finishOrganizeBatch(doc, before)
+                }
                 reloadDocument()
+                if (organize) showEditUndo(R.string.j5_added)
                 Toast.makeText(
                     this@DocumentViewerActivity,
                     resources.getQuantityString(R.plurals.insert_done, files.size, files.size),
@@ -1388,6 +2014,9 @@ class DocumentViewerActivity : BaseActivity(), HomeHost {
                 ).show()
             } finally {
                 tempDir?.deleteRecursively()
+                editBusy = false
+                updateSelectionUi()
+                updateDraftBar()
             }
         }
     }
@@ -1404,6 +2033,34 @@ class DocumentViewerActivity : BaseActivity(), HomeHost {
     internal fun rotateSelected(clockwise: Boolean) {
         val paths = requireSelection() ?: return
         val id = docId ?: return
+        if (organize) {
+            if (editBusy) return
+            val doc = repo.getDocument(id) ?: return
+            binding.pageList.animatePageTurns(pages.indices.filter { pages[it].path in paths }, clockwise)
+            editBusy = true
+            updateSelectionUi()
+            lifecycleScope.launch {
+                try {
+                    val result = withContext(Dispatchers.IO) {
+                        val before = draftStore.prepareOrganize(doc, selected.toSet())
+                        val indices = pages.indices.filter { pages[it].path in paths }
+                        indices.forEach { repo.draftRotate(id, it, clockwise) }
+                        draftStore.finishOrganizeBatch(doc, before)
+                    }
+                    reloadDocument()
+                    restoreSelection(result.selection)
+                    showEditUndo(if (paths.size == 1) R.string.j5_rotated_one
+                        else R.string.j5_rotated)
+                } catch (e: Exception) {
+                    showDraftError(e)
+                    reloadDocument()
+                } finally {
+                    editBusy = false
+                    updateSelectionUi()
+                }
+            }
+            return
+        }
         lifecycleScope.launch {
             try {
                 val rotated = withContext(Dispatchers.IO) {
@@ -1444,6 +2101,11 @@ class DocumentViewerActivity : BaseActivity(), HomeHost {
             Toast.makeText(this, R.string.last_page_guard, Toast.LENGTH_LONG).show()
             return
         }
+        if (organize) {
+            commitOrganizedOrder(visiblePages.filterNot { it.path in paths }, emptyList(),
+                resources.getQuantityString(R.plurals.page_deleted_count, paths.size, paths.size))
+            return
+        }
         // This snackbar replaces any previous one: the old Undo window is over.
         commitPendingDelete()
 
@@ -1468,7 +2130,9 @@ class DocumentViewerActivity : BaseActivity(), HomeHost {
         val batch = pendingDeletes.toList()
         // An absolute monotonic deadline controls expiry, not a fresh Snackbar timeout on
         // every rotation (nor a second accessibility extension of the remaining duration).
-        val bar = Snackbar.make(binding.root, R.string.page_deleted, Snackbar.LENGTH_INDEFINITE)
+        val bar = Snackbar.make(binding.root,
+            resources.getQuantityString(R.plurals.page_deleted_count, batch.size, batch.size),
+            Snackbar.LENGTH_INDEFINITE)
         pendingDeleteBar = bar
         bar
             .setAction(R.string.undo) {
@@ -1591,6 +2255,13 @@ class DocumentViewerActivity : BaseActivity(), HomeHost {
 
     /** Persists a finished drag: the grid's new order becomes the draft order. */
     internal fun reorderPages(from: Int, to: Int) {
+        if (organize) {
+            val order = visiblePages.toMutableList()
+            val moved = order.getOrNull(from) ?: return
+            order.add(to.coerceIn(0, order.lastIndex), order.removeAt(from))
+            commitOrganizedOrder(order, listOf(moved))
+            return
+        }
         val id = docId ?: return
         // The grid's pre-drag base order is exactly `visiblePages` (snapshot).
         val baseFile = visiblePages.getOrNull(from) ?: return
@@ -1751,23 +2422,13 @@ class DocumentViewerActivity : BaseActivity(), HomeHost {
     }
 
     /**
-     * T4.6: the header category chip — and, until T5.2 removes it (D-F), the
-     * overflow `Categorize` item — open the T4.2 category picker. The old
-     * single-choice "Categorize this document" list dialog is gone; a pick
-     * saves on IO and repaints the chip through [reloadDocument] (the chip
-     * itself is the confirmation, no toast).
+     * V111 (lead decision, round 5): categories are retired app-wide. Folders are the one
+     * organisation system, so this hook no longer opens the picker or writes a category; the
+     * header chip stays as a READ-ONLY label of any legacy value. J5 owns this file — the
+     * change is deliberately this one method so it can be rebased or reverted in isolation.
      */
     private fun promptCategorize() {
-        val doc = document ?: return
-        CategoryPickerSheet.show(this, doc.category) { cat ->
-            lifecycleScope.launch {
-                withContext(kotlinx.coroutines.Dispatchers.IO) {
-                    repo.setCategory(doc.id, cat)
-                }
-                noteImportUsed()
-                reloadDocument()
-            }
-        }
+        // Read-only by design: no picker, no repo.setCategory, no write.
     }
 
     private fun withStoragePermission(kind: String, target: String, action: () -> Unit) {
@@ -1789,6 +2450,9 @@ class DocumentViewerActivity : BaseActivity(), HomeHost {
     // ------------------------------------------------------------------
 
     private fun handleEditorBack() {
+        if (binding.pageList.cancelDrag()) return
+        if (editBusy) return
+        if (resultShown) { finish(); return }
         if (importDiscardInProgress) return
         // T44: the question only exists for an import the user has not touched. Once acted on
         // (a saved copy, a share, an edit) the import is kept, never offered for Discard here.
@@ -1811,6 +2475,7 @@ class DocumentViewerActivity : BaseActivity(), HomeHost {
             .setMessage(R.string.draft_back_msg)
             .setPrimary(R.string.draft_save_new) { saveDraftFlow() }
             .setSecondary(R.string.draft_discard) { discardNow() }
+            .setOptions(listOf(getString(R.string.draft_keep_editing))) { _, _ -> }
             .build()
             .show()
     }
@@ -1972,7 +2637,14 @@ class DocumentViewerActivity : BaseActivity(), HomeHost {
     /** `Draft · N pages · K changes`, visible only while K > 0. */
     private fun updateDraftBar() {
         val changes = draft?.changes ?: 0
-        binding.draftBar.isVisible = !selectMode && changes > 0
+        binding.draftBar.isVisible = organize || (!selectMode && changes > 0)
+        if (organize) {
+            findViewById<View>(R.id.btnDraftSave)?.let { save ->
+                save.isEnabled = changes > 0 && !editBusy && !resultShown
+                save.alpha = if (save.isEnabled) 1f else 0.45f
+            }
+        }
+        updateUndoAvailability()
         val pagesText = resources.getQuantityString(R.plurals.draft_pages, pages.size, pages.size)
         val changesText = resources.getQuantityString(R.plurals.draft_changes, changes, changes)
         binding.draftHeader.text = getString(R.string.draft_header, pagesText, changesText)
@@ -2060,16 +2732,31 @@ class DocumentViewerActivity : BaseActivity(), HomeHost {
      * new copy instead of closing this screen. The draft bar still just saves and finishes.
      */
     private fun saveDraftFlow(onSaved: ((ScanDocument) -> Unit)? = null) {
+        if (organize && editBusy) return
         val id = docId ?: return
         val doc = document ?: return
         lifecycleScope.launch {
             try {
                 withContext(Dispatchers.IO) { commitPendingDeletesNow() }
-                promptDraftName(getString(R.string.draft_edited_name, doc.name)) { name ->
+                val initial = if (organize) organizeName ?: getString(R.string.j5_organized_name, doc.name)
+                    else getString(R.string.draft_edited_name, doc.name)
+                promptDraftName(initial) { name ->
+                    if (organize) {
+                        organizeName = name
+                        editBusy = true
+                        updateSelectionUi()
+                    }
+                    val summary = if (organize) changeSummary() else ""
                     lifecycleScope.launch {
                         try {
                             val copy = withContext(Dispatchers.IO) {
-                                repo.saveDraftAsNew(id, name)
+                                // Keep the saved arrangement as a valid draft so Result Adjust can
+                                // return to the exact inputs on the SOURCE document; the draft is
+                                // marked published, and a fresh Organize entry discards it.
+                                val published = repo.saveDraftAsNew(id, name,
+                                    if (organize) pages.indices.toList() else null)
+                                if (organize) draftStore.markPublished(id)
+                                published
                             }
                             Toast.makeText(
                                 this@DocumentViewerActivity,
@@ -2077,13 +2764,25 @@ class DocumentViewerActivity : BaseActivity(), HomeHost {
                                 Toast.LENGTH_LONG
                             ).show()
                             if (onSaved == null) {
-                                finish()
+                                if (organize) showOrganizeResult(copy, summary) else finish()
                             } else {
                                 reloadDocument()
                                 continueAfterSave(onSaved, copy)
                             }
                         } catch (e: Exception) {
-                            showDraftError(e)
+                            if (organize && e !is DraftStore.DraftStale && e !is DraftStore.DraftDamaged) {
+                                SwSheet.builder(this@DocumentViewerActivity)
+                                    .setTitle(R.string.j5_save_failed_title)
+                                    .setMessage(getString(R.string.j5_save_failed,
+                                        V2vFailureCopy.message(this@DocumentViewerActivity, e)))
+                                    .setPrimary(R.string.j5_retry) { saveDraftFlow(onSaved) }
+                                    .setSecondary(R.string.draft_keep_editing)
+                                    .build().show()
+                            } else showDraftError(e)
+                        } finally {
+                            editBusy = false
+                            updateSelectionUi()
+                            updateDraftBar()
                         }
                     }
                 }
@@ -2197,15 +2896,25 @@ class DocumentViewerActivity : BaseActivity(), HomeHost {
 
     /** Kit name sheet (SwSheet.setInput): one field, prefilled, with Save. */
     private fun promptDraftName(initial: String, onOk: (String) -> Unit) {
+        secureBeforePrivateSheet()
         val sheet = SwSheet.builder(this)
             .setTitle(R.string.draft_save_new)
-            .setInput(initial = initial)
+            .setInput(initial = initial, hint = getString(R.string.review_name_hint))
             .setPrimary(R.string.save)
             .build()
+        if (organize) sheet.setMessage(changeSummary())
         sheet.keepOpenOnPrimary()
+        var submitted = false
         sheet.primaryButton.setOnClickListener {
+            if (submitted) return@setOnClickListener
+            val name = sheet.inputView?.text?.toString().orEmpty().trim()
+            if (organize && name.isBlank()) {
+                sheet.inputView?.error = getString(R.string.j5_name_required)
+                return@setOnClickListener
+            }
+            submitted = true
             sheet.dismiss()
-            onOk(sheet.inputView?.text?.toString().orEmpty())
+            onOk(name)
         }
         sheet.show()
         sheet.inputView?.requestFocus()
@@ -2238,8 +2947,11 @@ class DocumentViewerActivity : BaseActivity(), HomeHost {
 
     companion object {
         private const val ACTION_SAVE_PDF = "viewer_save_pdf"
-        private const val EXTRA_DOC_ID = "doc_id"
+        internal const val EXTRA_DOC_ID = "doc_id"
         private const val EXTRA_INSERT_PAGES = "insert_pages"
+        private const val EXTRA_ORGANIZE = "organize"
+    private const val EXTRA_ORGANIZE_PAGE = "organize_page"
+    private const val EXTRA_ADJUST = "adjust"
 
         /**
          * Test seam: proves which document each panel action is about to act on. Null in
@@ -2266,6 +2978,17 @@ class DocumentViewerActivity : BaseActivity(), HomeHost {
 
         fun intent(context: Context, docId: String): Intent =
             Intent(context, DocumentViewerActivity::class.java).putExtra(EXTRA_DOC_ID, docId)
+
+        fun organizeIntent(
+            context: Context,
+            docId: String,
+            adjust: Boolean = false,
+            pageKey: String? = null
+        ): Intent =
+            intent(context, docId)
+                .putExtra(EXTRA_ORGANIZE, true)
+                .putExtra(EXTRA_ADJUST, adjust)
+                .apply { if (pageKey != null) putExtra(EXTRA_ORGANIZE_PAGE, pageKey) }
 
         /** An import that just landed: Back offers Keep / Discard before anything is deleted. */
         fun intent(context: Context, docId: String, freshImport: Boolean): Intent =
@@ -2296,7 +3019,7 @@ class DocumentViewerActivity : BaseActivity(), HomeHost {
             }
             FlowUtil.pickScan(activity, R.string.tool_pick_document, docs) { doc ->
                 activity.startActivity(
-                    if (insert) insertIntent(activity, doc.id) else intent(activity, doc.id)
+                    if (insert) insertIntent(activity, doc.id) else organizeIntent(activity, doc.id)
                 )
             }
         }

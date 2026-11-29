@@ -22,21 +22,14 @@
          budget (62) and 320dp text-fit limit; the Searchable PDF first screen carries the
          plain-language distinction. -->
 
-    <!-- Page tabs: ChipGroup, only visible when there is more than one page. -->
-    <HorizontalScrollView
-        android:id="@+id/pageTabScroll"
+    <!-- Page tabs: ChipGroup, only visible when there is more than one page. It wraps:
+         the old HorizontalScrollView cut the third chip mid-label at the screen edge (V036). -->
+    <com.google.android.material.chip.ChipGroup
+        android:id="@+id/pageTabs"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:fillViewport="false"
-        android:scrollbars="none">
-
-        <com.google.android.material.chip.ChipGroup
-            android:id="@+id/pageTabs"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:paddingHorizontal="8dp"
-            android:paddingVertical="4dp" />
-    </HorizontalScrollView>
+        android:paddingHorizontal="8dp"
+        android:paddingVertical="4dp" />
 
     <!-- M06: honest recognition status (not read / unavailable / no text found),
          with Retry only when reading again can actually help. -->
@@ -66,9 +59,10 @@
 
         <com.google.android.material.button.MaterialButton
             android:id="@+id/btnOcrRetry"
-            style="@style/Widget.Material3.Button.TextButton"
+            style="@style/Widget.Material3.Button"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
+            android:minWidth="48dp"
             android:minHeight="48dp"
             android:text="@string/ocr_retry"
             android:visibility="gone" />
@@ -129,6 +123,7 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginStart="8dp"
+            android:layout_marginEnd="12dp"
             android:gravity="center_vertical"
             android:orientation="horizontal" />
     </LinearLayout>

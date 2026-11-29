@@ -1,6 +1,60 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- L5 wave 2: Organize page draft (PM-2.2b engine messages, PM-2.2c draft bar and prompts). -->
 <resources>
+    <string name="j5_title">Reorder</string>
+    <string name="j5_organized_name">%1$s (organized)</string>
+    <string name="j5_name_required">Enter a name for this copy.</string>
+    <string name="j5_save_failed_title">Couldn’t save</string>
+    <string name="j5_save_failed">Your changes are still here. %1$s</string>
+    <string name="j5_retry">Try again</string>
+    <string name="j5_hold_hint">Hold and drag to reorder.</string>
+    <string name="j5_was_page">was p.%1$d</string>
+    <string name="j5_original_page">originally page %1$d</string>
+    <string name="j5_move_first">Move to first</string>
+    <string name="j5_move_page_up">Move page %1$d up</string>
+    <string name="j5_move_earlier">Move page %1$d earlier</string>
+    <string name="j5_move_later">Move page %1$d later</string>
+    <string name="j5_single_move_hint">Only this page moves; your selection stays.</string>
+    <string name="j5_organize_needs_saved">Save this PDF to the Library first to organize its pages.</string>
+    <string name="j5_organize_needs_pages">This PDF has no page images to reorder.</string>
+    <string name="j5_move_page_down">Move page %1$d down</string>
+    <string name="j5_move_page_first">Move page %1$d to first</string>
+    <string name="j5_move_page_last">Move page %1$d to last</string>
+    <string name="j5_delete_page_number">Delete page %1$d</string>
+    <string name="j5_move_last">Move to last</string>
+    <string name="j5_move_selected">Move selected pages…</string>
+    <string name="j5_delete_page">Delete page</string>
+    <string name="j5_move">Move</string>
+    <string name="j5_moved_one">Page moved</string>
+    <string name="j5_moved">Pages moved</string>
+    <string name="j5_rotated_one">Page rotated</string>
+    <string name="j5_rotated">Pages rotated</string>
+    <string name="j5_added">Pages added</string>
+    <string name="j5_deselect_all">Deselect all</string>
+    <string name="j5_before">Before page</string>
+    <string name="j5_after">After page</string>
+    <string name="j5_choose_other_page">Choose a page outside your selection.</string>
+    <string name="j5_order_preview">New order: %1$s</string>
+    <plurals name="j5_summary_pages">
+        <item quantity="one">%1$d page</item>
+        <item quantity="other">%1$d pages</item>
+    </plurals>
+    <plurals name="j5_summary_moved">
+        <item quantity="one">%1$d moved</item>
+        <item quantity="other">%1$d moved</item>
+    </plurals>
+    <plurals name="j5_summary_edited">
+        <item quantity="one">%1$d edited</item>
+        <item quantity="other">%1$d edited</item>
+    </plurals>
+    <plurals name="j5_summary_deleted">
+        <item quantity="one">%1$d deleted</item>
+        <item quantity="other">%1$d deleted</item>
+    </plurals>
+    <plurals name="page_deleted_count">
+        <item quantity="one">Page deleted</item>
+        <item quantity="other">%1$d pages deleted</item>
+    </plurals>
     <!-- Engine -->
     <string name="draft_open_refused">Finish or discard the unsaved page edits first.</string>
     <string name="draft_stale">This document changed after the edits started. They can only be discarded.</string>

@@ -49,6 +49,9 @@ object PageThumbLoader {
     /** Test seam: counts key computations that had to stat the file. Null in production. */
     internal var keyStatProbe: (() -> Unit)? = null
 
+    /** Test seam: counts placeholder paints (a rebind of the same page must not paint one). */
+    internal var placeholderProbe: (() -> Unit)? = null
+
     /**
      * The cache key for a page thumb.
      *
@@ -104,6 +107,11 @@ object PageThumbLoader {
         revision: String? = null
     ) {
         val key = keyFor(file, targetPx, filter, revision) + if (fitExactly) "|fit" else ""
+        // Device defect: a reorder rebind repainted the placeholder for 100–180 ms because a
+        // cold cache painted it before decoding. When this view already shows the same request
+        // (same page, same revision) keep its bitmap until the decode lands; only a recycled
+        // view bound for a different page gets the placeholder.
+        val previous = into.tag as? String
         into.tag = key
 
         val cached = cache.get(key)
@@ -111,7 +119,10 @@ object PageThumbLoader {
             if (onLoaded != null) onLoaded(cached, true) else into.setImageBitmap(cached)
             return
         }
-        into.setImageResource(placeholder)
+        if (previous != key) {
+            placeholderProbe?.invoke()
+            into.setImageResource(placeholder)
+        }
         if (failed.get(key) == true) {
             onFailed?.invoke()
             return
@@ -191,6 +202,12 @@ object PageThumbLoader {
             cache.put(key, thumb)
             mainHandler.post { onResult(thumb) }
         }
+    }
+
+    /** Purges every cached thumbnail (privacy transition, Vault move, deletion). */
+    fun clear() {
+        cache.evictAll()
+        failed.evictAll()
     }
 
     /** Drops cached thumbs for a path (called after rotate/replace so mtime isn't trusted). */
