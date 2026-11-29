@@ -188,10 +188,7 @@ class J2RenderTest {
             render(leg, "quality", activity, run)
             // The doc cards sit above the options on a narrow/large-font screen; show the four
             // rows themselves too, not just the top of the page.
-            render(
-                leg, "quality-levels", activity, run,
-                scrollTo = activity.findViewById(R.id.toolSetupLevels)
-            )
+            render(leg, "quality-levels", activity, run, scrollToBottom = true)
         }
     }
 
@@ -204,8 +201,7 @@ class J2RenderTest {
             idle()
             render(
                 leg, "size-targets", activity, activity.findViewById(R.id.toolSetupRun),
-                scrollTo = activity.window.decorView
-                    .findViewWithTag<View>(ToolSetupActivity.COMPRESS_SIZE_BLOCK_TAG)
+                scrollToBottom = true
             )
         }
     }
