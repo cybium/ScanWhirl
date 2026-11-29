@@ -202,7 +202,7 @@ abstract class LibraryFirstScreenBase {
             openAllToolsDoors(activity)
             val body = activity.findViewById<ViewGroup>(R.id.swToolsBody)
             // T2 owner 2026-11-21: icon grid
-            val ids = ToolsHubScreen.tiles(body).mapNotNull { it.tool?.id }.toSet()
+            val ids = ToolsHubScreen.rows(body).mapNotNull { it.tool?.id }.toSet()
             for (id in listOf("merge", "compress", "sign", "protect", "to_word", "read_text")) {
                 assertTrue("$id is still reachable in Tools", id in ids)
             }

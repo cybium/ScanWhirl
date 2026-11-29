@@ -111,7 +111,7 @@ class LanguageSummaryTest {
         val hi = strings("hi")
         assertEquals("App language", en.getString(R.string.settings_language))
         assertEquals("ऐप की भाषा", hi.getString(R.string.settings_language))
-        assertEquals("OCR language", en.getString(R.string.cdf1_ocr_language))
+        assertEquals("Text reading language", en.getString(R.string.cdf1_ocr_language))
         assertEquals("लिखावट पढ़ने की भाषा", hi.getString(R.string.cdf1_ocr_language))
     }
 
