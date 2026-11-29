@@ -1156,7 +1156,9 @@ class LibraryScreen(
             }
         }
         val top = LinearLayout(context).apply {
-            orientation = HORIZONTAL
+            // #17: one header. At large type the exit takes its own 48 dp line so the count
+            // keeps the full width instead of breaking inside a word.
+            orientation = if (largeFont()) VERTICAL else HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
         selectionCount = SwStyle.text(context, 13.5f, SwStyle.color(context, R.color.cyan_primary), bold = true).apply {
@@ -1233,32 +1235,32 @@ class LibraryScreen(
                 .apply { marginEnd = SwStyle.dp(context, 8f) }
         )
         // The hidden named chips stay in the tree for existing handlers and tests.
-        listOf(
-            R.id.swSelTags to (R.drawable.ic_sym_badge to R.string.sel_tags),
-            R.id.swSelBatch to (R.drawable.ic_sw_batch to R.string.sel_batch),
-            R.id.swSelRename to (R.drawable.ic_sym_drive_file_rename to R.string.sel_rename),
-            R.id.swSelDelete to (R.drawable.ic_sym_delete to R.string.ux130_l1_move_to_trash)
-        ).forEach { (id, spec) ->
+        fun hiddenChip(id: Int, icon: Int, label: Int, onClick: () -> Unit) {
             overflow.addView(SwChip(context).apply {
                 this.id = id
-                bind(spec.first, context.getString(spec.second))
-                setOnClickListener {
-                    when (id) {
-                        R.id.swSelTags -> requirePro { showTagsSheet() }
-                        R.id.swSelBatch -> {
-                            val ids = docs.filter { it.id in selected }.map { it.id }
-                            if (ids.isNotEmpty()) requirePro {
-                                (context as? android.app.Activity)?.let {
-                                    com.scanwhirl.app.ui.tools.BatchLauncher.start(it, ids)
-                                }
-                            }
-                        }
-                        R.id.swSelRename -> renameSelected()
-                        else -> deleteSelected()
-                    }
-                }
+                bind(icon, context.getString(label))
+                setOnClickListener { onClick() }
             }, LayoutParams(LayoutParams.WRAP_CONTENT, SwStyle.dp(context, 48f)))
         }
+        hiddenChip(R.id.swSelTags, R.drawable.ic_sym_badge, R.string.sel_tags) {
+            requirePro { showTagsSheet() }
+        }
+        fun startBatch() {
+            val ids = docs.filter { it.id in selected }.map { it.id }
+            if (ids.isEmpty()) return
+            requirePro {
+                (context as? android.app.Activity)?.let {
+                    com.scanwhirl.app.ui.tools.BatchLauncher.start(it, ids)
+                }
+            }
+        }
+        hiddenChip(R.id.swSelBatch, R.drawable.ic_sw_batch, R.string.sel_batch) { startBatch() }
+        hiddenChip(
+            R.id.swSelRename, R.drawable.ic_sym_drive_file_rename, R.string.sel_rename
+        ) { renameSelected() }
+        hiddenChip(
+            R.id.swSelDelete, R.drawable.ic_sym_delete, R.string.ux130_l1_move_to_trash
+        ) { deleteSelected() }
         scroll.addView(actions)
         bar.addView(
             scroll,
