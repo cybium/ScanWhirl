@@ -179,10 +179,11 @@ class Sh1ShellSettingsFixTest {
                 val bar = activity.findViewById<View>(R.id.swShellNav)
                 val dock = bar.parent as View
                 assertTrue("the dock grew for wrapped labels", dock.height >= (64 * density).toInt())
-                val scroll = activity.findViewById<ViewGroup>(R.id.swTabContent).getChildAt(0) as View
+                val host = activity.findViewById<ViewGroup>(R.id.swTabContent)
+                val scroll = host.getChildAt(0)
                 assertTrue(
-                    "content clears the grown dock (pad ${scroll.paddingBottom}, dock ${dock.height})",
-                    scroll.paddingBottom >= dock.height
+                    "the viewport clears the grown dock, with a 16dp end gap",
+                    host.top + scroll.bottom <= dock.top && scroll.paddingBottom == (16 * density).toInt()
                 )
                 assertTrue("the grown dock holds the wrapped bar", dock.height >= bar.height)
             }
@@ -210,10 +211,12 @@ class Sh1ShellSettingsFixTest {
                 }
                 val bar = activity.findViewById<View>(R.id.swShellNav)
                 val dock = bar.parent as View
-                val scroll = activity.findViewById<ViewGroup>(R.id.swTabContent).getChildAt(0) as View
+                val host = activity.findViewById<ViewGroup>(R.id.swTabContent)
+                val scroll = host.getChildAt(0)
                 assertTrue(
-                    "English content clears the grown dock",
-                    scroll.paddingBottom >= dock.height
+                    "the English viewport clears the grown dock, with a 16dp end gap",
+                    host.top + scroll.bottom <= dock.top &&
+                        scroll.paddingBottom == (16 * activity.resources.displayMetrics.density).toInt()
                 )
                 assertTrue("the English dock holds the wrapped bar", dock.height >= bar.height)
                 assertTrue(

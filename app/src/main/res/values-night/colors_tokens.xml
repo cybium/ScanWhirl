@@ -46,7 +46,7 @@
     <color name="tok_badge_fill">#222C32</color>
     <color name="tok_preview_backdrop">#161D21</color>
     <color name="tok_nav_bar_dark">#0E1316</color>
-    <color name="tok_switch_track_off">#7c8a91</color>
+    <color name="tok_switch_track_off">#66777F</color>
     <color name="tok_switch_thumb_off">#ECEFF1</color>
 
     <!-- The shipped dark category hues. -->

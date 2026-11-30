@@ -453,7 +453,7 @@ class ToolsHubScreen(
         setPadding(0, 0, 0, 0)
         val gutter = SwStyle.dp(context, 8f)
         layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
-            setMargins(gutter, 0, gutter, SwStyle.dp(context, 12f))
+            setMargins(gutter, if (body.childCount == 0) 0 else SwStyle.dp(context, 12f), gutter, 0)
         }
     }
 

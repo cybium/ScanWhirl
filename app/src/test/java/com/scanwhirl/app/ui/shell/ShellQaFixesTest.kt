@@ -29,6 +29,7 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -554,11 +555,13 @@ class ShellQaFixesTest {
     fun `the library list keeps room above the nav bar`() {
         DocFixtures.saved(repo, app, pages = 1, name = "Bottom padding")
         launch { activity ->
-            val list = activity.findViewById<ViewGroup>(R.id.swDocList)
-            val need = 90 * activity.resources.displayMetrics.density
+            val root = layoutShell(activity)
+            val scroll = tabScroll(activity)
+            val dock = activity.findViewById<View>(R.id.swShellNav).parent as View
+            val gap = (16 * activity.resources.displayMetrics.density).toInt()
             assertTrue(
-                "the list's last card clears the nav/disc (${list.paddingBottom}px)",
-                list.paddingBottom >= need
+                "the list has 16dp of end clearance within a viewport above the real dock",
+                scroll.paddingBottom == gap && topIn(scroll, root) + scroll.height <= topIn(dock, root)
             )
         }
     }
@@ -684,25 +687,22 @@ class ShellQaFixesTest {
             "$name last row bottom $rowBottom must be at or above the disc ($dockTop)",
             rowBottom <= dockTop
         )
-        assertFalse("$name content may draw in its padding", scroll.clipToPadding)
+        assertTrue("$name content cannot draw in its end clearance", scroll.clipToPadding)
 
         val bar = activity.findViewById<View>(R.id.swShellNav)
         val host = bar.parent as View
-        val margin = (bar.layoutParams as ViewGroup.MarginLayoutParams).bottomMargin
+        val gap = (16 * activity.resources.displayMetrics.density).toInt()
         assertEquals(
-            "$name padding follows the dock, not a magic number",
-            host.height + margin,
+            "$name has 16dp of scroll-end clearance, not a duplicate dock inset",
+            gap,
             scroll.paddingBottom
         )
-        assertEquals(scroll.paddingBottom, activity.dockClearancePx())
-
-        val fade = (0 until (scroll.parent as ViewGroup).childCount)
-            .map { (scroll.parent as ViewGroup).getChildAt(it) }
-            .first { it.tag == ShellActivity.DOCK_FADE }
-        assertFalse("the fade must not eat taps", fade.isClickable)
+        val viewportBottom = topIn(scroll, root) + scroll.height
+        assertTrue("$name viewport stops at the dock", viewportBottom <= topIn(host, root))
+        assertNull("no overlay fade at the fold", root.findViewWithTag<View>("swDockFade"))
         assertTrue(
-            "$name last row must sit above the fade",
-            rowBottom <= topIn(fade, root)
+            "$name last row must clear the entire end gap",
+            rowBottom <= viewportBottom - gap
         )
     }
 }

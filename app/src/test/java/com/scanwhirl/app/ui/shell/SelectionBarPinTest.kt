@@ -13,8 +13,10 @@ import com.scanwhirl.app.R
 import com.scanwhirl.app.store.DocFixtures
 import com.scanwhirl.app.store.ScanRepository
 import com.scanwhirl.app.ui.kit.DocCard
+import com.scanwhirl.app.ui.kit.SwChip
 import com.scanwhirl.app.util.ProGate
 import org.junit.Assert.assertTrue
+import org.junit.Assert.assertEquals
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -29,9 +31,7 @@ import org.robolectric.annotation.GraphicsMode
  * of the scrolling content, so it slid off screen after one scroll, and its bottom
  * overlapped the first row by ~19 dp although the list reserved 92 dp.
  *
- * Now the bar is pinned in the viewport (a sticky header that rides the top edge once
- * the list scrolls past it) and the list reserves the bar's *measured* height, so no
- * row is covered at 100 % or 200 % font.
+ * The bar is now a pinned sibling of a bounded viewport, not an overlay on its rows.
  */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -138,6 +138,41 @@ class SelectionBarPinTest {
     }
 
     @Test
+    fun `the four actions fit their equal 48dp slots at both 1x target widths`() {
+        DocFixtures.saved(repo, app, pages = 1, name = "Slot fit")
+        for (width in listOf(360, 412)) {
+            RuntimeEnvironment.setQualifiers("en-w${width}dp-h800dp-xhdpi")
+            ActivityScenario.launch(ShellActivity::class.java).use { scenario ->
+                scenario.onActivity { activity ->
+                    val bar = enterSelection(activity, rows = 1)
+                    val barRect = rectInWindow(bar)
+                    val host = rectInWindow(bar.parent as View)
+                    val density = activity.resources.displayMetrics.density
+                    fun dp(value: Int) = (value * density).toInt()
+                    assertEquals(dp(16), barRect.left - host.left)
+                    assertEquals(dp(16), host.right - barRect.right)
+                    val ids = listOf(R.id.swSelMove, R.id.swSelTags, R.id.swSelShare, R.id.cbSelMore)
+                    val cells = ids.map { activity.findViewById<SwChip>(it) }
+                    assertTrue(cells.maxOf { it.width } - cells.minOf { it.width } <= 1)
+                    val rects = cells.map { rectInWindow(it) }
+                    assertEquals(barRect.left, rects.first().left)
+                    assertEquals(barRect.right, rects.last().right)
+                    rects.zipWithNext().forEach { (left, right) -> assertEquals(dp(8), right.left - left.right) }
+                    for (cell in cells) {
+                        assertEquals(dp(48), cell.height)
+                        assertEquals(dp(16), cell.iconView.width)
+                        assertEquals(dp(16), cell.iconView.height)
+                        assertEquals(12f * activity.resources.displayMetrics.scaledDensity,
+                            cell.labelView.textSize, 0.01f)
+                        assertTrue(cell.labelView.layout.getEllipsisCount(0) == 0)
+                        assertEquals(1, cell.labelView.layout.lineCount)
+                    }
+                }
+            }
+        }
+    }
+
+    @Test
     fun `the selection bar stays in the viewport after the library scrolls`() {
         DocFixtures.saved(repo, app, pages = 1, name = "Bar one")
         DocFixtures.saved(repo, app, pages = 1, name = "Bar two")
@@ -147,7 +182,8 @@ class SelectionBarPinTest {
                 idle()
                 val bar = enterSelection(activity, rows = 12)
                 val scroll = scrollOf(activity)
-                val viewportTop = rectInWindow(scroll).top + scroll.paddingTop
+                val hostTop = rectInWindow(scroll.parent as View).top
+                val gap = (8 * activity.resources.displayMetrics.density).toInt()
                 val before = rectInWindow(bar)
 
                 scroll.scrollTo(0, 10_000) // clamped to the content's real end
@@ -159,16 +195,14 @@ class SelectionBarPinTest {
                     "the test needs a real scroll to prove the pin (scrollY=${scroll.scrollY})",
                     scroll.scrollY > before.top + 10
                 )
-                assertTrue(
-                    "the bar must stay pinned at the top of the viewport (it was at " +
-                        "${before.top}px; after scrolling ${scroll.scrollY}px it sits at " +
-                        "${after.top}px, the viewport starts at $viewportTop)",
-                    after.top >= viewportTop - 2 && after.top <= viewportTop + 2
-                )
+                assertEquals("the bar stays pinned as the list moves", before, after)
+                assertEquals("the bar starts at the tab's top", hostTop, after.top)
                 assertTrue(
                     "the bar is still fully visible after scrolling",
                     after.height() > 0 && after.bottom <= rectInWindow(scroll).bottom + 1
                 )
+                assertEquals("8dp separates the strip and the hard list boundary",
+                    after.bottom + gap, rectInWindow(scroll).top)
             }
         }
     }

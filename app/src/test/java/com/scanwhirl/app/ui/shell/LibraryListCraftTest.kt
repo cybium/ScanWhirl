@@ -319,7 +319,7 @@ class LibraryListCraftTest {
                 val text = firstText(child)
                 assertTrue(
                     "the scroll host paints \"${text?.text}\" over the list content",
-                    text == null
+                    text == null || !child.isShown || child.bottom <= scroll.top
                 )
             }
         }

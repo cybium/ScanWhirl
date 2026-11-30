@@ -82,6 +82,7 @@ class DocCard(context: Context) : LinearLayout(context) {
         gravity = Gravity.CENTER_VERTICAL
         val d = resources.displayMetrics.density
         background = SwStyle.card(context, 18f)
+        foreground = SwStyle.focusForeground(context, 18f)
         // The band redesign freed the 640dp clearance; no category line now, so
         // 10dp vertical padding keeps at least two cards above the dock at 360x640.
         setPadding((12 * d).toInt(), (10 * d).toInt(), (6 * d).toInt(), (10 * d).toInt())

@@ -196,6 +196,11 @@ class CreateSheet(
             SwMotion.press(this)
         }
 
+    private fun secondaryFace(radiusDp: Float) = SwStyle.rounded(
+        context, SwStyle.color(context, R.color.tok_surface_2), radiusDp,
+        stroke = SwStyle.color(context, R.color.tok_line)
+    )
+
     // ---- normal text: tiles ------------------------------------------------
 
     private fun tileRow(items: List<Entry>): View {
@@ -208,7 +213,8 @@ class CreateSheet(
         items.forEachIndexed { index, entry ->
             val frame = FrameLayout(context).apply {
                 id = entry.id
-                background = SwStyle.card(context, 16f)
+                background = secondaryFace(16f)
+                foreground = SwStyle.focusForeground(context, 16f)
                 isClickable = true
                 isFocusable = true
                 contentDescription = describe(entry)
@@ -304,7 +310,8 @@ class CreateSheet(
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             id = entry.id
-            background = SwStyle.card(context, 14f)
+            background = secondaryFace(14f)
+            foreground = SwStyle.focusForeground(context, 14f)
             minimumHeight = SwStyle.dp(context, 48f)
             setPadding(
                 SwStyle.dp(context, 12f), SwStyle.dp(context, 8f),

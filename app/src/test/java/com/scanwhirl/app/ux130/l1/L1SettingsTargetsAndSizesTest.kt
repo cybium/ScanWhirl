@@ -4,7 +4,9 @@ import android.app.Application
 import android.os.Bundle
 import android.os.Looper
 import android.view.View
+import android.view.ViewGroup
 import android.widget.Switch
+import android.widget.TextView
 import androidx.test.core.app.ApplicationProvider
 import com.scanwhirl.app.R
 import com.scanwhirl.app.store.DocFixtures
@@ -98,6 +100,36 @@ class L1SettingsTargetsAndSizesTest {
 
     @Test(timeout = 30_000)
     fun `the greeting and screenshot switches are full targets at 200 percent`() = measure(2.0f)
+
+    @Test
+    @Config(sdk = [35], qualifiers = "en-w360dp-h800dp-xhdpi")
+    fun `the clear temporary action and its contents are centered in 52dp`() {
+        val controller = Robolectric.buildActivity(SettingsActivity::class.java).setup()
+        try {
+            val activity = controller.get()
+            val row = activity.findViewById<ViewGroup>(R.id.rowClearTemp)
+            val width = SwStyle.dp(activity, 328f)
+            row.measure(
+                View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
+            )
+            row.layout(0, 0, width, row.measuredHeight)
+
+            val icon = row.getChildAt(0)
+            val label = row.getChildAt(1) as TextView
+            assertEquals(SwStyle.dp(activity, 52f), row.height)
+            assertEquals(SwStyle.dp(activity, 20f), icon.width)
+            assertEquals(SwStyle.dp(activity, 20f), icon.height)
+            assertEquals(14f * activity.resources.displayMetrics.scaledDensity, label.textSize, .01f)
+            assertEquals(row.height, icon.top + icon.bottom)
+            assertTrue(kotlin.math.abs(row.height - (label.top + label.bottom)) <= 1)
+            val note = activity.findViewById<View>(R.id.rowUninstallNote)
+            assertEquals(SwStyle.dp(activity, 12f), note.paddingTop)
+            assertEquals(SwStyle.dp(activity, 12f), note.paddingBottom)
+        } finally {
+            controller.pause().stop().destroy()
+        }
+    }
 
     @Test(timeout = 30_000)
     fun `a switch choice persists across recreation`() {

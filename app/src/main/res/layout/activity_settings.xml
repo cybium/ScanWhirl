@@ -301,16 +301,14 @@
                         </LinearLayout>
 
                         <!-- L5-03: the switch is this row's only control and a full touch target. -->
-                        <com.google.android.material.switchmaterial.SwitchMaterial
+                        <com.scanwhirl.app.ui.kit.SwCompactSwitch
                             android:id="@+id/switchGreeting"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:minWidth="48dp"
                             android:minHeight="48dp"
                             android:contentDescription="@string/settings_greeting"
-                            android:focusable="true"
-                            app:thumbTint="@color/sel_switch_thumb"
-                            app:trackTint="@color/sel_switch_track" />
+                            android:focusable="true" />
                     </LinearLayout>
 
                     <!-- M08: decoration, not document work; removed from Settings. -->
@@ -365,12 +363,10 @@
                                 android:textColor="?android:attr/textColorSecondary" />
                         </LinearLayout>
 
-                        <com.google.android.material.switchmaterial.SwitchMaterial
+                        <com.scanwhirl.app.ui.kit.SwCompactSwitch
                             android:id="@+id/switchWallpaper"
                             android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            app:thumbTint="@color/sel_switch_thumb"
-                            app:trackTint="@color/sel_switch_track" />
+                            android:layout_height="wrap_content" />
                     </LinearLayout>
                 </LinearLayout>
             </com.google.android.material.card.MaterialCardView>
@@ -651,12 +647,10 @@
                                 android:layout_marginEnd="20dp" />
                         </LinearLayout>
 
-                        <com.google.android.material.switchmaterial.SwitchMaterial
+                        <com.scanwhirl.app.ui.kit.SwCompactSwitch
                             android:id="@+id/switchAutoEnhance"
                             android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            app:thumbTint="@color/sel_switch_thumb"
-                            app:trackTint="@color/sel_switch_track" />
+                            android:layout_height="wrap_content" />
                     </LinearLayout>
 
                     <View
@@ -707,12 +701,10 @@
                                 android:textColor="?android:attr/textColorSecondary" />
                         </LinearLayout>
 
-                        <com.google.android.material.switchmaterial.SwitchMaterial
+                        <com.scanwhirl.app.ui.kit.SwCompactSwitch
                             android:id="@+id/switchAutoCopyToDocuments"
                             android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            app:thumbTint="@color/sel_switch_thumb"
-                            app:trackTint="@color/sel_switch_track" />
+                            android:layout_height="wrap_content" />
                     </LinearLayout>
 
                     <View
@@ -763,12 +755,10 @@
                                 android:layout_marginEnd="12dp" />
                         </LinearLayout>
 
-                        <com.google.android.material.switchmaterial.SwitchMaterial
+                        <com.scanwhirl.app.ui.kit.SwCompactSwitch
                             android:id="@+id/switchSearchablePdf"
                             android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            app:thumbTint="@color/sel_switch_thumb"
-                            app:trackTint="@color/sel_switch_track" />
+                            android:layout_height="wrap_content" />
                     </LinearLayout>
                 </LinearLayout>
             </com.google.android.material.card.MaterialCardView>
@@ -913,19 +903,20 @@
                         android:id="@+id/rowClearTemp"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:minHeight="48dp"
+                        android:minHeight="52dp"
                         android:background="?attr/selectableItemBackground"
                         android:clickable="true"
                         android:focusable="true"
                         android:gravity="center_vertical"
                         android:orientation="horizontal"
-                        android:padding="16dp">
+                        android:paddingStart="16dp"
+                        android:paddingEnd="16dp">
 
                         <ImageView
                             android:importantForAccessibility="no"
-                            android:layout_width="24dp"
-                            android:layout_height="24dp"
-                            android:layout_marginEnd="14dp"
+                            android:layout_width="20dp"
+                            android:layout_height="20dp"
+                            android:layout_marginEnd="18dp"
                             android:importantForAutofill="no"
                             android:src="@drawable/ic_sym_delete"
                             app:tint="@color/cyan_primary" />
@@ -935,13 +926,15 @@
                             android:layout_height="wrap_content"
                             android:layout_weight="1"
                             android:text="@string/cdf1_storage_clear"
-                            android:textAppearance="?attr/textAppearanceTitleSmall" />
+                            android:textAppearance="?attr/textAppearanceTitleSmall"
+                            android:textSize="14sp" />
                     </LinearLayout>
 
                     <TextView
                         android:id="@+id/storageReceipt"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
+                        android:visibility="gone"
                         android:paddingStart="54dp"
                         android:paddingEnd="16dp"
                         android:paddingBottom="12dp"
@@ -964,7 +957,10 @@
                         android:minHeight="48dp"
                         android:gravity="center_vertical"
                         android:orientation="horizontal"
-                        android:padding="16dp">
+                        android:paddingStart="16dp"
+                        android:paddingEnd="16dp"
+                        android:paddingTop="12dp"
+                        android:paddingBottom="12dp">
 
                         <ImageView
                             android:importantForAccessibility="no"

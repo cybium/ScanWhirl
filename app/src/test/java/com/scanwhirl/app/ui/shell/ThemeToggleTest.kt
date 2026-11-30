@@ -5,6 +5,8 @@ import android.content.res.Configuration
 import android.os.Looper
 import android.view.View
 import android.view.ViewGroup
+import android.widget.ImageView
+import android.widget.TextView
 import androidx.appcompat.app.AppCompatDelegate
 import androidx.test.core.app.ApplicationProvider
 import com.scanwhirl.app.R
@@ -101,6 +103,10 @@ class ThemeToggleTest {
             assertEquals("a 16dp end gutter", dp(16f), column.paddingRight)
             // A 40dp visible circle: the shared 4dp inset outline on the 48dp target.
             assertNotNull("the toggle has the shared outlined circle", toggle.background)
+            val sun = (toggle as ImageView).drawable
+            assertEquals("20dp sun width", dp(20f), sun.intrinsicWidth)
+            assertEquals("20dp sun height", dp(20f), sun.intrinsicHeight)
+            assertEquals("14sp A/अ", 14f * dm.scaledDensity, (language as TextView).textSize, 0.01f)
             assertEquals(
                 "the dark theme offers the way to light",
                 activity.getString(R.string.theme_switch_to_light),

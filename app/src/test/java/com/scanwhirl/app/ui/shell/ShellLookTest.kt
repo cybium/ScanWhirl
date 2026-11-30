@@ -171,12 +171,13 @@ class ShellLookTest {
         launch { activity ->
             val host = activity.findViewById<ViewGroup>(R.id.swTabContent)
             val scroll = host.getChildAt(0) as ScrollView
-            val need = 100 * activity.resources.displayMetrics.density
+            val dock = activity.findViewById<View>(R.id.swShellNav).parent as View
+            val need = (16 * activity.resources.displayMetrics.density).toInt()
             assertTrue(
-                "content bottom padding ${scroll.paddingBottom}px clears the nav (${need.toInt()}px)",
-                scroll.paddingBottom >= need
+                "the viewport ends above the dock, with a separate 16dp end gap",
+                host.top + scroll.bottom <= dock.top && scroll.paddingBottom == need
             )
-            assertFalse("content may draw under the nav", scroll.clipToPadding)
+            assertTrue("content cannot draw in the end gap", scroll.clipToPadding)
         }
     }
 }

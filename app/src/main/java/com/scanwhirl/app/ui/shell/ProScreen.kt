@@ -17,7 +17,6 @@ import android.widget.TextView
 import androidx.core.view.ViewCompat
 import androidx.core.view.doOnPreDraw
 import com.scanwhirl.app.R
-import com.scanwhirl.app.ui.kit.SwFlowLayout
 import com.scanwhirl.app.ui.kit.SwStyle
 import com.scanwhirl.app.ui.kit.SwType
 import com.scanwhirl.app.ui.kit.ToolRegistry
@@ -82,9 +81,6 @@ class ProScreen(
     private var priceKnown = false
     private var buying = false
 
-    /** How far the dock sits below the page bottom; the pinned bar stops above it. */
-    private var dockOverlap: (() -> Int)? = null
-
     /**
      * B2-M4 (device sweep 2026-11-19): the decorative hero was a fixed 150dp, so at 200 % system
      * font the promise chips ("No ads / No account / Offline") were pushed under the pinned
@@ -140,7 +136,7 @@ class ProScreen(
             text = context.getString(R.string.copydiet_pro2_price_unavailable)
             visibility = View.GONE
         }
-        // Sits just after the trust chips so the missing-price state is immediately visible.
+        // Sits just after the trust treatment so the missing-price state is immediately visible.
 
         val hero = FrameLayout(context).apply {
             layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, SwStyle.dp(context, heroDp))
@@ -218,21 +214,24 @@ class ProScreen(
                 .apply { topMargin = SwStyle.dp(context, 6f) }
         )
 
-        val trustRow = SwFlowLayout(context).apply {
+        val trustRow = LinearLayout(context).apply {
             id = R.id.swProTrust
-            // PR1: pills keep their natural width and wrap inside the content inset.
+            orientation = VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
             val inset = SwStyle.dp(context, 18f)
             setPadding(inset, 0, inset, 0)
-        }
-        val pills = listOf(
-            TrustPill.noAds(context),
-            TrustPill.noAccount(context),
-            TrustPill.offline(context)
-        )
-        for (pill in pills) {
-            trustRow.addView(
-                pill,
+            addView(
+                TrustPill.offlineNoAds(context),
                 LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT)
+            )
+            addView(
+                SwStyle.text(context, 12f, SwStyle.color(context, R.color.tok_text_2)).apply {
+                    text = context.getString(R.string.trust_no_account)
+                    gravity = Gravity.CENTER
+                },
+                LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
+                    topMargin = SwStyle.dp(context, 4f)
+                }
             )
         }
         content.addView(
@@ -383,12 +382,10 @@ class ProScreen(
         expandedTools = LinearLayout(context).apply {
             orientation = VERTICAL
             visibility = View.GONE
-            // The last tile keeps 16 dp of air above the sticky offer/nav when scrolled to the
-            // end, so it can always be brought fully into view.
-            setPadding(0, 0, 0, SwStyle.dp(context, 16f))
         }
         val proTools = ToolRegistry.all.filter { it.pro && it.status != ToolStatus.SOON }
-        for (pair in proTools.chunked(2)) {
+        val pairs = proTools.chunked(2)
+        for ((index, pair) in pairs.withIndex()) {
             val row = EqualRow(context)
             pair.forEachIndexed { index, tool ->
                 row.addView(
@@ -405,7 +402,7 @@ class ProScreen(
             expandedTools.addView(
                 row,
                 LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT)
-                    .apply { bottomMargin = SwStyle.dp(context, 10f) }
+                    .apply { if (index != pairs.lastIndex) bottomMargin = SwStyle.dp(context, 10f) }
             )
         }
         content.addView(
@@ -544,13 +541,14 @@ class ProScreen(
                     }
             )
         }
-        content.addView(SwStyle.spacer(context, 20f))
+        content.addView(SwStyle.spacer(context, if (active) 16f else 12f))
 
         // H3: the offer itself never scrolls away. An active build has no price or Unlock row,
         // so there it is simply the scrollable page.
         val page = ScrollView(context).apply {
             isFillViewport = true
-            clipToPadding = false
+            clipToPadding = true
+            isVerticalScrollBarEnabled = false
             addView(
                 content,
                 ViewGroup.LayoutParams(
@@ -566,17 +564,8 @@ class ProScreen(
             offer = stickyBar().apply {
                 id = R.id.swProOffer
                 visibility = View.GONE
-                // S2 (round 6): the page content ENDS ABOVE the pinned offer, measured from the
-                // offer's own laid-out height.
-                addOnLayoutChangeListener { _, _, top, _, bottom, _, _, _, _ ->
-                    val height = bottom - top
-                    if (page.paddingBottom != height) {
-                        page.setPadding(page.paddingLeft, page.paddingTop, page.paddingRight, height)
-                    }
-                }
             }
             addView(offer, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
-            applyDockOverlap()
         }
         // PR1: the pinned offer is attached only when Play has returned a real price. An unknown
         // price leaves Price unavailable/Retry and free/Restore in normal page flow.
@@ -885,28 +874,6 @@ class ProScreen(
         }
     }
 
-    /**
-     * H3 (device sweep 2026-11-19): the pinned bar's bottom edge stops at the page bottom, i.e.
-     * exactly above the floating dock. Passed in by the shell so a future dock that really does
-     * cover the page (a non-zero overlap) lifts the bar by that amount, never by a guessed one.
-     */
-    fun keepClearOfDock(overlapPx: () -> Int) {
-        dockOverlap = overlapPx
-        applyDockOverlap()
-        addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> applyDockOverlap() }
-    }
-
-    private fun applyDockOverlap() {
-        val px = dockOverlap?.invoke() ?: return
-        if (px == paddingBottom) return
-        // The dock is measured on the same pass as this screen; re-pad after it settles.
-        post {
-            if (px != paddingBottom) {
-                setPadding(paddingLeft, paddingTop, paddingRight, px)
-            }
-        }
-    }
-
     /** Pinned price + Unlock row (never scrolls out of view). */
     private fun stickyBar(): View {
         val bar = LinearLayout(context).apply {
@@ -915,9 +882,9 @@ class ProScreen(
         }
         bar.addView(
             View(context).apply {
-                setBackgroundColor(SwStyle.color(context, R.color.sw_cyan_hair))
+                setBackgroundColor(SwStyle.color(context, R.color.tok_line))
             },
-            LayoutParams(LayoutParams.MATCH_PARENT, 1)
+            LayoutParams(LayoutParams.MATCH_PARENT, SwStyle.dp(context, 1f).coerceAtLeast(1))
         )
         val row = LinearLayout(context).apply {
             orientation = VERTICAL

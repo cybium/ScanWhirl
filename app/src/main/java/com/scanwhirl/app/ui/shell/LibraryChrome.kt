@@ -64,7 +64,7 @@ class LibraryFastScrollBar(context: Context) : View(context) {
         isEnabled = true
         contentDescription = context.getString(R.string.home_fast_scroll)
         importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_YES
-        setPadding(0, SwStyle.dp(context, 8f), 0, SwStyle.dp(context, 96f))
+        setPadding(0, SwStyle.dp(context, 8f), 0, SwStyle.dp(context, 16f))
         isVisible = false
     }
 
@@ -223,6 +223,7 @@ class LibraryViewportChrome(context: Context) : FrameLayout(context) {
 
     private val bar: LibraryFastScrollBar
     private var scrollView: ScrollView? = null
+    private val layoutListener = OnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> update() }
 
     init {
         id = R.id.swLibraryChrome
@@ -242,17 +243,21 @@ class LibraryViewportChrome(context: Context) : FrameLayout(context) {
     }
 
     /** Hooks the bar to [scrollView]; nothing here draws over the rows. */
-    fun attach(scrollView: ScrollView) {
+    fun attach(scrollView: ScrollView, onScroll: () -> Unit) {
         this.scrollView = scrollView
         bar.scrollView = scrollView
-        scrollView.setOnScrollChangeListener { _, _, _, _, _ -> update() }
-        scrollView.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> update() }
+        scrollView.setOnScrollChangeListener { _, _, _, _, _ ->
+            update()
+            onScroll()
+        }
+        scrollView.addOnLayoutChangeListener(layoutListener)
         update()
     }
 
     /** Detaches from the scroll view so a hidden tab leaves no listener behind. */
     fun release() {
         scrollView?.setOnScrollChangeListener(null)
+        scrollView?.removeOnLayoutChangeListener(layoutListener)
         bar.scrollView = null
         scrollView = null
     }

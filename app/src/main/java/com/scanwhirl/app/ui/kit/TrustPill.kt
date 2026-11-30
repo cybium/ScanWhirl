@@ -71,7 +71,7 @@ class TrustPill(context: Context) : AppCompatTextView(context) {
 
         fun allOffline(context: Context): TrustPill = privateNoAds(context)
 
-        // The Pro screen's three separate facts stay three distinct chips.
+        // Legacy single-fact styles. Screen headers and Pro use the shared private/no-ads pill.
         fun noAds(context: Context): TrustPill = TrustPill(context).apply {
             set(R.drawable.ic_sym_block, context.getString(R.string.trust_no_ads))
         }

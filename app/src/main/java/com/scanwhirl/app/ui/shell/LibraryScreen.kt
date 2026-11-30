@@ -194,10 +194,10 @@ class LibraryScreen(
     /** V111: the legacy-category caption, hidden entirely for a user with no category data. */
     private var categoryHeading: View? = null
     private lateinit var selectionBar: LinearLayout
+    internal val selectionStrip: View get() = selectionBar
     private lateinit var selectionCount: TextView
-    /** T32: the scroll hook that keeps the selection bar pinned in the viewport. */
-    private var selectionPin: View.OnScrollChangeListener? = null
-    /** S3: one-shot reveal of the whole bar at the viewport top when selection starts. */
+    private lateinit var listHost: FrameLayout
+    /** One-shot reveal of the list when selection starts. */
     private var selectionRevealPending = false
     private var folderNames: List<String> = emptyList()
     private var folder: String? = null
@@ -235,9 +235,7 @@ class LibraryScreen(
     /** T28: page + snippet evidence for the text hits currently shown, by document id. */
     private var rowEvidence: Map<String, DocSearchHit> = emptyMap()
 
-    // uihome: the pinned layer (sticky count + fast-scroll bar) lives above the
-    // ScrollView that ShellActivity owns; this screen may not edit that activity,
-    // so it installs the overlay into the scroll view's host on attach.
+    // The fast-scroll bar lives in the reserved end gutter of the shell viewport.
     private var chrome: LibraryViewportChrome? = null
 
     // L1 performance: never read the library on the main thread.
@@ -310,7 +308,6 @@ class LibraryScreen(
     init {
         orientation = VERTICAL
         sort = com.scanwhirl.app.util.Prefs.librarySort(context)
-        setPadding(0, 0, 0, SwStyle.dp(context, 12f))
         // No background: the shell's tinted gradient is the page background. An opaque
         // rv_bg fill here painted over it from the list down, so Home's tint looked cut
         // (Tools, Vault and Me already leave their page transparent).
@@ -443,20 +440,11 @@ class LibraryScreen(
         addView(quickGroup)
         addView(docHeading)
 
-        val selectBar = selectionBar()
+        buildSelectionStrip()
 
         docList = LinearLayout(context).apply {
             id = R.id.swDocList
             orientation = VERTICAL
-            // L1-04: reserve the fast-scroll strip's gutter so its >=48dp target never covers
-            // a card's Share/More hit area. The last card still clears the real dock (M5).
-            setPadding(0, 0, 0, listBottomInset())
-            // U5: the lifted Scan disc grows the measured dock AFTER the first layout pass.
-            // Re-read it on every layout so the last card always clears the real dock.
-            addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
-                val inset = listBottomInset()
-                if (paddingBottom != inset) setPadding(paddingLeft, paddingTop, paddingRight, inset)
-            }
         }
 
         emptyView = LinearLayout(context).apply {
@@ -563,9 +551,7 @@ class LibraryScreen(
                     .apply { topMargin = SwStyle.dp(context, 4f) }
             )
         }
-        // v2 UI: 01_home_A — the selection bar OVERLAYS the list (it never
-        // shrinks it): top bar over the first rows, which get a matching inset.
-        val listHost = FrameLayout(context).apply { id = R.id.swListHost }
+        listHost = FrameLayout(context).apply { id = R.id.swListHost }
         listHost.addView(
             docList,
             FrameLayout.LayoutParams(
@@ -577,17 +563,6 @@ class LibraryScreen(
             FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT
             )
-        )
-        listHost.addView(
-            selectBar,
-            FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT
-            ).apply {
-                gravity = Gravity.TOP
-                // Same side inset as the cards and search box (their 18dp content gutter).
-                val m = SwStyle.dp(context, 18f)
-                setMargins(m, 0, m, 0)
-            }
         )
         addView(
             listHost,
@@ -602,31 +577,36 @@ class LibraryScreen(
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
         installChrome()
-        installSelectionPin()
-        // G6: the dock grows with wrapped nav labels, so re-measure the list's reserved
-        // clearance after the shell's own layout pass, not only on the first render.
-        addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
-            val inset = listBottomInset()
-            if (docList.paddingBottom != inset) {
-                docList.setPadding(docList.paddingLeft, docList.paddingTop, docList.paddingRight, inset)
-            }
+    }
+
+    override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
+        super.onLayout(changed, left, top, right, bottom)
+        if (!selectionRevealPending || !selectionMode) return
+        val scroll = parent as? ScrollView ?: return
+        selectionRevealPending = false
+        // ScrollView may still be restoring/clamping during this layout pass.
+        post {
+            if (selectionMode && scroll.scrollY < listHost.top) scroll.scrollTo(0, listHost.top)
         }
+    }
+
+    /** Even a short selection list can reach the top of its own viewport. */
+    internal fun reserveSelectionViewport(height: Int) {
+        val wanted = if (selectionMode) height.coerceAtLeast(0) else 0
+        if (listHost.minimumHeight != wanted) listHost.minimumHeight = wanted
     }
 
     override fun onDetachedFromWindow() {
         // The host (ShellActivity's tab content) clears its children on a tab switch.
         // Drop the scroll listener but never remove a sibling while the host is
         // iterating its children; installChrome() adopts a surviving overlay.
-        releaseSelectionPin()
         chrome?.release()
         chrome = null
         super.onDetachedFromWindow()
     }
 
     /**
-     * uihome: installs the sticky count + fast-scroll bar over the library. The
-     * parent ScrollView is created by ShellActivity (not this lane's file), so the
-     * overlay is added to that ScrollView's FrameLayout host.
+     * Installs fast scroll in the library's end gutter and pages in more rows as needed.
      */
     private fun installChrome() {
         val scroll = parent as? ScrollView ?: return
@@ -642,7 +622,12 @@ class LibraryScreen(
                 )
             }
         chrome = pinned
-        pinned.attach(scroll)
+        pinned.attach(scroll) {
+            val contentHeight = scroll.getChildAt(0)?.height ?: 0
+            if (contentHeight - scroll.scrollY - scroll.height <= SwStyle.dp(context, 400f)) {
+                loadMoreCards()
+            }
+        }
         // L1lib #1: the fast-scroll thumb must imply every document is reachable, so it
         // reflects the full filtered result, not only the cards bound on the first page.
         pinned.setDocumentCount(allVisibleDocs.size)
@@ -1207,7 +1192,7 @@ class LibraryScreen(
 
     // ---- selection mode ---------------------------------------------------
 
-    private fun selectionBar(): View {
+    private fun buildSelectionStrip() {
         val bar = LinearLayout(context).apply {
             id = R.id.swSelectionBar
             orientation = VERTICAL
@@ -1218,27 +1203,16 @@ class LibraryScreen(
                 SwStyle.color(context, R.color.glass_surface_raised),
                 radiusDp = 18f
             )
-            val narrowRow = resources.configuration.screenWidthDp <= 320
-            val pad = SwStyle.dp(context, if (narrowRow) 6f else 10f)
-            setPadding(pad, pad, pad, pad)
+            setPadding(0, 0, 0, SwStyle.dp(context, 4f))
             isVisible = false
-            layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
-                val m = SwStyle.dp(context, 18f)
-                setMargins(m, SwStyle.dp(context, 4f), m, SwStyle.dp(context, 4f))
-            }
-            // T32: the reserved list space follows the bar's real height (a font
-            // scale change reshapes the bar) instead of a fixed 92 dp guess.
-            addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
-                updateSelectionInset()
-                pinSelectionBar()
-                revealSelectionIfPending()
-            }
         }
         val top = LinearLayout(context).apply {
             // #17: one header. At large type the exit takes its own 48 dp line so the count
             // keeps the full width instead of breaking inside a word.
             orientation = if (largeFont()) VERTICAL else HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
+            val inset = SwStyle.dp(context, 8f)
+            setPadding(inset, 0, inset, 0)
         }
         selectionCount = SwStyle.text(context, 13.5f, SwStyle.color(context, R.color.cyan_primary), bold = true).apply {
             id = R.id.swSelCount
@@ -1275,34 +1249,37 @@ class LibraryScreen(
             orientation = HORIZONTAL
             isVisible = false
         }
-        val scroll = HorizontalScrollView(context).apply { isHorizontalScrollBarEnabled = false }
         val actions = LinearLayout(context).apply { orientation = HORIZONTAL }
-        fun action(id: Int, icon: Int, label: Int, onClick: () -> Unit) {
+        fun action(id: Int, icon: Int, label: Int, spokenLabel: Int = label, onClick: () -> Unit) {
             val chip = SwChip(context).apply {
                 this.id = id
                 bind(icon, context.getString(label))
+                contentDescription = context.getString(spokenLabel)
                 setOnClickListener { onClick() }
-                minimumHeight = SwStyle.dp(context, 48f)
                 minimumWidth = SwStyle.dp(context, 48f)
-                // S2-14: the 38dp face sits inside a 48dp target; reserve an end inset so a
-                // 200 % label stays inside the hairline instead of crossing it.
-                // 12dp start before the icon; SwChip keeps the existing 6dp icon->label gap.
-                setPadding(
-                    SwStyle.dp(context, 12f), paddingTop,
-                    paddingRight + SwStyle.dp(context, 6f), paddingBottom
+                orientation = VERTICAL
+                gravity = Gravity.CENTER
+                background = SwStyle.rounded(
+                    context, SwStyle.color(context, R.color.tok_surface_2), 12f,
+                    stroke = SwStyle.color(context, R.color.tok_boundary)
                 )
-                labelView.maxLines = if (largeFont()) 2 else 1
-                labelView.isSingleLine = !largeFont()
+                foreground = SwStyle.focusForeground(context)
+                val side = SwStyle.dp(context, 4f)
+                setPadding(side, side, side, side)
+                (iconView.layoutParams as LayoutParams).apply {
+                    marginEnd = 0
+                    bottomMargin = SwStyle.dp(context, 2f)
+                }
+                labelView.gravity = Gravity.CENTER
+                labelView.isSingleLine = false
+                labelView.maxLines = 2
             }
             actions.addView(
                 chip,
                 LayoutParams(
-                    LayoutParams.WRAP_CONTENT,
-                    if (largeFont()) LayoutParams.WRAP_CONTENT else SwStyle.dp(context, 48f)
+                    0, LayoutParams.WRAP_CONTENT, 1f
                 ).apply {
-                    marginEnd = SwStyle.dp(
-                        context, if (resources.configuration.screenWidthDp <= 320) 4f else 8f
-                    )
+                    if (actions.childCount > 0) marginStart = SwStyle.dp(context, 8f)
                 }
             )
         }
@@ -1335,28 +1312,9 @@ class LibraryScreen(
                 if (chosen.isNotEmpty()) callbacks.onShareDocs(chosen)
             }
         }
-        val more = SwChip(context).apply {
-            id = R.id.cbSelMore
-            bind(R.drawable.ic_sym_more_horiz, context.getString(R.string.rs_more))
-            contentDescription = context.getString(R.string.cb_more_actions)
-            minimumHeight = SwStyle.dp(context, 48f)
-            minimumWidth = SwStyle.dp(context, 48f)
-            // Same 12dp start / balanced end inset as the other chips.
-            setPadding(
-                SwStyle.dp(context, 12f), paddingTop,
-                paddingRight + SwStyle.dp(context, 6f), paddingBottom
-            )
-            setOnClickListener { showSelectionMoreSheet(renameSelected, deleteSelected, shareSelected) }
+        action(R.id.cbSelMore, R.drawable.ic_sym_more_horiz, R.string.rs_more, R.string.cb_more_actions) {
+            showSelectionMoreSheet(renameSelected, deleteSelected, shareSelected)
         }
-        actions.addView(
-            more,
-            LayoutParams(LayoutParams.WRAP_CONTENT, SwStyle.dp(context, 48f))
-                .apply {
-                    marginEnd = SwStyle.dp(
-                        context, if (resources.configuration.screenWidthDp <= 320) 4f else 8f
-                    )
-                }
-        )
         // The hidden named chips stay in the tree for existing handlers and tests.
         fun hiddenChip(id: Int, icon: Int, label: Int, onClick: () -> Unit) {
             overflow.addView(SwChip(context).apply {
@@ -1384,9 +1342,8 @@ class LibraryScreen(
         hiddenChip(
             R.id.swSelDelete, R.drawable.ic_sym_delete, R.string.ux130_l1_move_to_trash
         ) { deleteSelected() }
-        scroll.addView(actions)
         bar.addView(
-            scroll,
+            actions,
             LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT)
                 .apply { topMargin = SwStyle.dp(context, 4f) }
         )
@@ -1396,61 +1353,21 @@ class LibraryScreen(
                 .apply { topMargin = SwStyle.dp(context, 4f) }
         )
         selectionBar = bar
-        return bar
     }
 
     private fun renderSelectionBar() {
         val wasSelecting = selectionBar.isVisible
         if (wasSelecting != selectionMode) callbacks.onSelectionMode(selectionMode)
         selectionBar.isVisible = selectionMode
-        // T32 (phone build 3): the bar was inside the scrolling content, so one
-        // scroll left only a 6 px sliver of it on screen, and its bottom sat ~19 dp
-        // over the first row although the list reserved 92 dp. The list now
-        // reserves the bar's *measured* height (the old 92 dp was a guess that a
-        // 200 % font beats) and the bar is pinned to the viewport top while the
-        // list scrolls under it.
-        updateSelectionInset()
-        pinSelectionBar()
         if (selectionMode) {
             selectionCount.text = resources.getQuantityString(
                 R.plurals.sel_count, selected.size, selected.size
             )
-            // The bar has no height until it is laid out; reserve it right after.
-            selectionRevealPending = true
-            selectionBar.post {
-                updateSelectionInset()
-                pinSelectionBar()
-                revealSelectionIfPending()
+            if (!wasSelecting) {
+                selectionRevealPending = true
+                requestLayout()
             }
         }
-    }
-
-    /**
-     * S3: puts the whole selection bar at the viewport top once, clear of the bottom fade and
-     * the lifted Scan disc. Runs after the bar has a real height (a post can arrive before
-     * the first layout, so the layout listener retries); later user scrolling is untouched.
-     */
-    private fun revealSelectionIfPending() {
-        if (!selectionRevealPending || !selectionMode) return
-        if (selectionBar.height <= 0) return
-        selectionRevealPending = false
-        bringSelectionBarIntoView()
-    }
-
-    /** S3: puts the whole selection bar at the viewport top, clear of the fade and disc. */
-    private fun bringSelectionBarIntoView() {
-        if (!selectionMode) return
-        val scroll = parent as? ScrollView ?: return
-        if (selectionBar.height <= 0) return
-        var offset = 0
-        var view: View? = selectionBar
-        while (view != null && view !== this) {
-            offset += view.top
-            view = view.parent as? View
-        }
-        if (offset <= 0) return
-        if (scroll.scrollY < offset) scroll.scrollTo(0, offset)
-        pinSelectionBar()
     }
 
     /**
@@ -1505,86 +1422,6 @@ class LibraryScreen(
             .show()
     }
 
-    /**
-     * T32: reserves exactly the room the selection bar takes above the list, so no
-     * row is covered at 100 % or 200 % font. The bar reports its own height, so a
-     * font scale change cannot leave a guess behind (92 dp was too small).
-     */
-    private fun updateSelectionInset() {
-        val bottom = listBottomInset()
-        if (!selectionMode) {
-            if (docList.paddingTop != 0) docList.setPadding(0, 0, 0, bottom)
-            return
-        }
-        if (selectionBar.height <= 0) {
-            // Not measured yet (first frame of selection mode): keep the previous
-            // 92 dp floor so no row flashes under the bar, then use the real height.
-            val provisional = SwStyle.dp(context, 92f)
-            if (docList.paddingTop != provisional) docList.setPadding(0, provisional, 0, bottom)
-            return
-        }
-        val lp = selectionBar.layoutParams as? MarginLayoutParams
-        val wanted = selectionBar.height +
-            (lp?.topMargin ?: 0) +
-            (lp?.bottomMargin ?: 0) +
-            SwStyle.dp(context, 6f)
-        if (docList.paddingTop != wanted) docList.setPadding(0, wanted, 0, bottom)
-    }
-
-    /**
-     * T32: keeps the bar at the top of the viewport instead of letting it scroll
-     * away. Its natural place is in the content (below the quick tools); once the
-     * list scrolls past that place, a translation holds it at the viewport's top
-     * edge. Touches follow the translation (Android hit-tests the drawn position),
-     * so Done/Move/Delete stay reachable while scrolling.
-     */
-    private fun pinSelectionBar() {
-        if (!selectionMode || selectionBar.height <= 0 || !selectionBar.isAttachedToWindow) {
-            if (selectionBar.translationY != 0f) selectionBar.translationY = 0f
-            return
-        }
-        val scroll = parent as? ScrollView ?: return
-        // Layout offset of the bar inside the scrolling content (no location reads:
-        // those lag a just-applied translation).
-        var offset = 0
-        var view: View? = selectionBar
-        while (view != null && view !== this) {
-            offset += view.top
-            view = view.parent as? View
-        }
-        val delta = scroll.scrollY - offset
-        val wanted = if (delta > 0) delta.toFloat() else 0f
-        if (selectionBar.translationY != wanted) selectionBar.translationY = wanted
-    }
-
-    /** T32: the scroll hook that keeps the selection bar pinned (removed on detach). */
-    private fun installSelectionPin() {
-        if (selectionPin != null) return
-        val scroll = parent as? ScrollView ?: return
-        // View.setOnScrollChangeListener is called synchronously from the scroll
-        // itself, so the bar is moved in the same frame as the content (no lag).
-        // The chrome's own listener did exactly this refresh; it is re-run here so
-        // taking the single slot loses nothing.
-        val listener = View.OnScrollChangeListener { view, _, scrollY, _, _ ->
-            chrome?.update()
-            pinSelectionBar()
-            // L1lib #1: load the next page before the reader runs out of rows. There is
-            // no hard cap, so the fast-scroll thumb always matches real content.
-            val scroll = view as? ScrollView ?: return@OnScrollChangeListener
-            val content = scroll.getChildAt(0)?.height ?: 0
-            if (content - scrollY - scroll.height <= SwStyle.dp(context, 400f)) {
-                loadMoreCards()
-            }
-        }
-        selectionPin = listener
-        scroll.setOnScrollChangeListener(listener)
-    }
-
-    private fun releaseSelectionPin() {
-        val listener = selectionPin ?: return
-        selectionPin = null
-        (parent as? ScrollView)?.setOnScrollChangeListener(null)
-    }
 
     private fun enterSelection(id: String) {
         selectionMode = true
@@ -1936,8 +1773,8 @@ class LibraryScreen(
             typeface = SwType.medium(context)
             gravity = Gravity.CENTER
             maxLines = 1
-            setPadding(SwStyle.dp(context, 4f), 0, SwStyle.dp(context, 4f), 0)
             background = headerCircle()
+            setPadding(SwStyle.dp(context, 4f), 0, SwStyle.dp(context, 4f), 0)
             isClickable = true
             isFocusable = true
             // FX1: git log -S shows the handler was added in 017f771c and never removed by a
@@ -1958,17 +1795,10 @@ class LibraryScreen(
         val night = isNight()
         return ImageView(context).apply {
             tag = "swThemeToggle"
-            setImageResource(if (night) R.drawable.ic_sym_light_mode else R.drawable.ic_sym_dark_mode)
-            imageTintList = ColorStateList.valueOf(
-                SwStyle.color(context, R.color.text_hologram_hi)
-            )
-            scaleType = ImageView.ScaleType.FIT_CENTER
+            setImageDrawable(AppearanceGlyph(context, sun = night))
+            scaleType = ImageView.ScaleType.CENTER_INSIDE
             contentDescription = context.getString(
                 if (night) R.string.theme_switch_to_light else R.string.theme_switch_to_dark
-            )
-            setPadding(
-                SwStyle.dp(context, 14f), SwStyle.dp(context, 14f),
-                SwStyle.dp(context, 14f), SwStyle.dp(context, 14f)
             )
             background = headerCircle()
             isClickable = true
@@ -1986,7 +1816,62 @@ class LibraryScreen(
             radiusDp = 24f,
             stroke = SwStyle.color(context, R.color.sw_cyan_hair)
         )
-        return android.graphics.drawable.InsetDrawable(visual, SwStyle.dp(context, 4f))
+        val focus = SwStyle.rounded(
+            context, SwStyle.color(context, R.color.glass_surface), 24f,
+            stroke = SwStyle.color(context, R.color.tok_accent), strokeDp = 2f
+        )
+        return android.graphics.drawable.InsetDrawable(
+            android.graphics.drawable.StateListDrawable().apply {
+                addState(intArrayOf(android.R.attr.state_focused), focus)
+                addState(intArrayOf(), visual)
+            },
+            SwStyle.dp(context, 4f)
+        )
+    }
+
+    /** Outlined at the same 1.5dp weight in both themes; no reuse of the heavy filled symbols. */
+    private class AppearanceGlyph(context: Context, private val sun: Boolean) :
+        android.graphics.drawable.Drawable() {
+        private val size = SwStyle.dp(context, 20f)
+        private val ink = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+            color = SwStyle.color(context, R.color.text_hologram_hi)
+            style = android.graphics.Paint.Style.STROKE
+            strokeWidth = 1.5f
+            strokeCap = android.graphics.Paint.Cap.ROUND
+            strokeJoin = android.graphics.Paint.Join.ROUND
+        }
+        private val crescent = android.graphics.Path().apply {
+            moveTo(9.8f, 1.8f)
+            cubicTo(5.3f, 1.9f, 1.8f, 5.5f, 1.8f, 10f)
+            cubicTo(1.8f, 14.5f, 5.5f, 18.2f, 10f, 18.2f)
+            cubicTo(14.5f, 18.2f, 18.1f, 14.7f, 18.2f, 10.2f)
+            cubicTo(13.5f, 13.4f, 6.6f, 6.5f, 9.8f, 1.8f)
+            close()
+        }
+
+        override fun getIntrinsicWidth() = size
+        override fun getIntrinsicHeight() = size
+
+        override fun draw(canvas: android.graphics.Canvas) {
+            val save = canvas.save()
+            canvas.translate(bounds.left.toFloat(), bounds.top.toFloat())
+            canvas.scale(bounds.width() / 20f, bounds.height() / 20f)
+            if (sun) {
+                canvas.drawCircle(10f, 10f, 4f, ink)
+                repeat(8) {
+                    canvas.drawLine(10f, 1.25f, 10f, 3f, ink)
+                    canvas.rotate(45f, 10f, 10f)
+                }
+            } else {
+                canvas.drawPath(crescent, ink)
+            }
+            canvas.restoreToCount(save)
+        }
+
+        override fun setAlpha(alpha: Int) { ink.alpha = alpha }
+        override fun setColorFilter(filter: android.graphics.ColorFilter?) { ink.colorFilter = filter }
+        @Suppress("DEPRECATION")
+        override fun getOpacity() = android.graphics.PixelFormat.TRANSLUCENT
     }
 
     private fun isNight(): Boolean = isNightMode(context)
@@ -2067,7 +1952,8 @@ class LibraryScreen(
                     renderDocs()
                 }
             })
-            setOnFocusChangeListener { _, _ ->
+            setOnFocusChangeListener { _, focused ->
+                box.foreground = if (focused) SwStyle.focusOutline(context, 18f) else null
                 updateChrome()
             }
         }
@@ -2854,7 +2740,7 @@ class LibraryScreen(
             newCard(doc),
             LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
                 val m = SwStyle.dp(context, 18f)
-                setMargins(m, 0, m, SwStyle.dp(context, 10f))
+                setMargins(m, if (docList.childCount == 0) 0 else SwStyle.dp(context, 10f), m, 0)
             }
         )
     }
@@ -3040,30 +2926,9 @@ class LibraryScreen(
         docHeading.isVisible = !searching && allVisibleDocs.isNotEmpty()
         listHeader.isVisible = !searching && !firstRun
         searchStatus.isVisible = query.isNotBlank() || folder != null || category != null
-        // M5: keep the list's bottom inset at or above the dock's real height (it grows when
-        // the scan disc rises over the page); never a smaller magic number.
-        val inset = listBottomInset()
         val gutter = if (allVisibleDocs.size >= LibraryFastScrollBar.MIN_DOCUMENTS)
             SwStyle.dp(context, SwStyle.TOUCH_MIN_DP) else 0
-        if (docList.paddingBottom != inset || docList.paddingRight != gutter) {
-            docList.setPadding(0, docList.paddingTop, gutter, inset)
-        }
-    }
-
-    /**
-     * How far the last row and the count must sit above the viewport bottom so the floating
-     * dock never covers them. Measured from the shell's dock (T23 M5); 96dp is the floor for
-     * hosts without the shell.
-     */
-    private fun listBottomInset(): Int {
-        val dock = (context as? ShellActivity)?.dockClearancePx() ?: 0
-        val base = maxOf(SwStyle.dp(context, 96f), dock)
-        // U5/G6: at 200 % the Scan action is lifted 40 dp above the pill, so the measured
-        // dock is taller than the nav host. Reserve that lift up front (the dock is measured
-        // only after the first layout) so the last card never hides under the disc.
-        return if (resources.configuration.fontScale >= 1.6f) {
-            base + SwStyle.dp(context, 48f)
-        } else base
+        if (docList.paddingRight != gutter) docList.setPadding(0, 0, gutter, 0)
     }
 
     private fun metaFor(doc: ScanDocument): String {

@@ -6,8 +6,8 @@ import android.view.Gravity
 import android.view.View
 import android.widget.ImageView
 import android.widget.LinearLayout
-import androidx.appcompat.widget.SwitchCompat
 import com.scanwhirl.app.R
+import com.scanwhirl.app.ui.kit.SwCompactSwitch
 import com.scanwhirl.app.ui.kit.SwStyle
 import com.scanwhirl.app.ui.kit.SwType
 import com.scanwhirl.app.ui.kit.TrustPill
@@ -30,19 +30,19 @@ class MeScreen(
     }
 
     val list: LinearLayout
+    internal val header: View
 
     /** Large system font: the decorations give the text their width and height. */
     private val largeFont = context.resources.configuration.fontScale >= 1.6f
 
     init {
         orientation = VERTICAL
-        setPadding(0, 0, 0, SwStyle.dp(context, 20f))
 
         val bar = LinearLayout(context).apply {
             orientation = HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             val pad = SwStyle.dp(context, 18f)
-            setPadding(pad, SwStyle.dp(context, 10f), pad, SwStyle.dp(context, 6f))
+            setPadding(pad, SwStyle.dp(context, 10f), pad, SwStyle.dp(context, 8f))
         }
         bar.addView(
             SwStyle.text(context, SwType.TITLE_SP, SwStyle.color(context, R.color.text_hologram_hi), bold = true).apply {
@@ -52,7 +52,7 @@ class MeScreen(
             LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f)
         )
         bar.addView(TrustPill.offlineNoAds(context))
-        addView(bar)
+        header = bar
 
         list = LinearLayout(context).apply {
             id = R.id.swMeList
@@ -154,11 +154,12 @@ class MeScreen(
             orientation = HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             background = SwStyle.card(context, SwStyle.RADIUS_CARD_DP)
+            foreground = SwStyle.focusForeground(context, SwStyle.RADIUS_CARD_DP)
             minimumHeight = SwStyle.dp(context, SwStyle.TOUCH_MIN_DP)
             val pad = SwStyle.dp(context, if (largeFont) 8f else 14f)
             setPadding(pad, pad, pad, pad)
             layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
-                bottomMargin = SwStyle.dp(context, 10f)
+                if (list.childCount > 0) topMargin = SwStyle.dp(context, 10f)
             }
             contentDescription = "$title, $summary"
         }
@@ -199,20 +200,15 @@ class MeScreen(
                 .apply { topMargin = SwStyle.dp(context, 3f) }
         )
         card.addView(info, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
-        val toggle = SwitchCompat(context).apply {
+        val toggle = SwCompactSwitch(context).apply {
             this.id = switchId
             isChecked = checked
             contentDescription = title
             isFocusable = true
-            minimumWidth = SwStyle.dp(context, SwStyle.TOUCH_MIN_DP)
-            minimumHeight = SwStyle.dp(context, SwStyle.TOUCH_MIN_DP)
         }
-        // A fixed 48dp box clipped the switch's track and thumb (half-circle at
-        // the left edge). Let it measure its natural width; 48dp stays the touch
-        // floor, and the row's end padding then contains the whole control.
         card.addView(
             toggle,
-            LayoutParams(LayoutParams.WRAP_CONTENT, SwStyle.dp(context, SwStyle.TOUCH_MIN_DP))
+            LayoutParams(SwStyle.dp(context, 48f), SwStyle.dp(context, 48f))
                 .apply {
                     // S2-3: the switch belongs to the title line, not the middle of a
                     // multi-line block.
@@ -240,6 +236,7 @@ class MeScreen(
             orientation = HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             background = SwStyle.card(context, SwStyle.RADIUS_CARD_DP)
+            foreground = SwStyle.focusForeground(context, SwStyle.RADIUS_CARD_DP)
             // UI-W8: every Me row keeps a 48dp target even when the text is short.
             minimumHeight = SwStyle.dp(context, 48f)
             isClickable = true
@@ -250,7 +247,7 @@ class MeScreen(
             val pad = SwStyle.dp(context, if (largeFont) 8f else 14f)
             setPadding(pad, pad, pad, pad)
             layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
-                bottomMargin = SwStyle.dp(context, 10f)
+                if (list.childCount > 0) topMargin = SwStyle.dp(context, 10f)
             }
             setOnClickListener { onClick() }
         }

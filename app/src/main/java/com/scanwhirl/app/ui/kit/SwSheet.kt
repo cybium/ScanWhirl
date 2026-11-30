@@ -44,6 +44,7 @@ class SwSheet private constructor(
     val secondaryButton: TextView
     private val bodyColumn: LinearLayout
     private var bodyScroll: androidx.core.widget.NestedScrollView
+    private var scrollThumb: SwStyle.ScrollThumb
     private val dismissActions = DismissActions(dialog)
     private var primaryFired = false
     private var secondaryFired = false
@@ -97,7 +98,7 @@ class SwSheet private constructor(
         root.addView(bodyScroll, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f
         ))
-        bodyScroll.isVerticalScrollBarEnabled = true
+        scrollThumb = SwStyle.ScrollThumb(root, bodyScroll)
         bodyColumn.addView(grabHost)
 
         val header = LinearLayout(context).apply {
@@ -249,16 +250,17 @@ class SwSheet private constructor(
     }
 
     /**
-     * Reuse the caller's viewport and scrollbar for title and form, never for the footer.
+     * Reuse the caller's viewport for title and form, never for the footer.
      * No nested scroll view: fields remain reachable above the pinned actions with the IME.
      */
     private fun setScrollableContent(content: androidx.core.widget.NestedScrollView): SwSheet = apply {
         val root = view as LinearLayout
-        // Reuse the existing viewport (and its scrollbar) rather than nesting scroll views.
+        // Reuse the existing viewport rather than nesting scroll views.
         val form = checkNotNull(content.getChildAt(0))
         content.removeView(form)
         setContent(form)
         bodyScroll.removeView(bodyColumn)
+        scrollThumb.dispose()
         root.removeView(bodyScroll)
         content.addView(bodyColumn, ViewGroup.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
@@ -267,6 +269,7 @@ class SwSheet private constructor(
         root.addView(content, 0, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, 1f
         ))
+        scrollThumb = SwStyle.ScrollThumb(root, content)
     }
 
     /** A quiet text field for rename / merge-name sheets. */

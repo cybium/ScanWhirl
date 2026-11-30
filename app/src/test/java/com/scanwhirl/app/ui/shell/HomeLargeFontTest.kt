@@ -307,7 +307,7 @@ abstract class HomeLargeFontBase {
     }
 
     @Test
-    fun `home list bottom padding clears the floating dock at the 130 percent cap`() {
+    fun `home viewport and its end gap clear the floating dock at the 130 percent cap`() {
         ActivityScenario.launch(ShellActivity::class.java).use { scenario ->
             scenario.onActivity { activity ->
                 idle()
@@ -317,12 +317,15 @@ abstract class HomeLargeFontBase {
                     activity.resources.configuration.fontScale,
                     0.001f
                 )
-                val list = activity.findViewById<ViewGroup>(R.id.swDocList)
-                val dock = activity.dockClearancePx()
-                assertTrue("the dock has a measured clearance", dock > 0)
+                val host = activity.findViewById<ViewGroup>(R.id.swTabContent)
+                val scroll = host.getChildAt(0)
+                val dock = activity.findViewById<View>(R.id.swShellNav).parent as View
+                assertTrue("the dock has a measured height", dock.height > 0)
+                assertEquals("16dp end clearance", (16 * activity.resources.displayMetrics.density).toInt(),
+                    scroll.paddingBottom)
                 assertTrue(
-                    "the list bottom padding ${list.paddingBottom}px must cover the dock (${dock}px)",
-                    list.paddingBottom >= dock
+                    "the list viewport must end above the real dock",
+                    host.top + scroll.bottom <= dock.top
                 )
             }
         }

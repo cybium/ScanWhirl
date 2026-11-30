@@ -4,7 +4,6 @@ import android.content.Intent
 import android.content.res.ColorStateList
 import android.graphics.Color
 import android.graphics.drawable.ColorDrawable
-import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.LayerDrawable
 import android.os.Bundle
 import android.view.Gravity
@@ -76,7 +75,7 @@ class ShellActivity : com.scanwhirl.app.ui.BaseActivity(), ToolHost, HomeHost {
     enum class Tab { LIBRARY, TOOLS, VAULT, ME }
 
     private lateinit var repo: ScanRepository
-    private lateinit var contentHost: FrameLayout
+    private lateinit var contentHost: TabContent
     private lateinit var navHost: View
     /** The shell root carries the shipped gradient until an optional wallpaper is ready. */
     private lateinit var shellRoot: LinearLayout
@@ -263,7 +262,7 @@ class ShellActivity : com.scanwhirl.app.ui.BaseActivity(), ToolHost, HomeHost {
                 radiusDp = 0f
             )
         }
-        contentHost = FrameLayout(this).apply { id = R.id.swTabContent }
+        contentHost = TabContent().apply { id = R.id.swTabContent }
         root.addView(contentHost, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
         navHost = buildNav()
         navHost.minimumHeight = SwStyle.dp(this, 100f)
@@ -287,6 +286,7 @@ class ShellActivity : com.scanwhirl.app.ui.BaseActivity(), ToolHost, HomeHost {
         // (A6 #17: the search field sat behind the keyboard).
         root.applySystemBarsPadding { insets ->
             navHost.isVisible = insets.getInsets(WindowInsetsCompat.Type.ime()).bottom == 0
+            applyDiscGap()
         }
 
         library = LibraryScreen(this, this, repo, libraryCallbacks)
@@ -554,7 +554,7 @@ class ShellActivity : com.scanwhirl.app.ui.BaseActivity(), ToolHost, HomeHost {
                 // W5a: the nav is a themed surface, not a navy literal.
                 SwStyle.color(this@ShellActivity, R.color.void_abyss),
                 radiusDp = 24f,
-                stroke = SwStyle.color(this@ShellActivity, R.color.sw_cyan_hair)
+                stroke = SwStyle.color(this@ShellActivity, R.color.tok_line)
             )
         }
         val items = LinkedHashMap<Tab, LinearLayout>()
@@ -565,6 +565,7 @@ class ShellActivity : com.scanwhirl.app.ui.BaseActivity(), ToolHost, HomeHost {
                 gravity = Gravity.CENTER
                 isClickable = true
                 isFocusable = true
+                foreground = SwStyle.focusForeground(this@ShellActivity)
                 minimumHeight = SwStyle.dp(this@ShellActivity, 48f)
                 contentDescription = getString(label)
                 setOnClickListener { showTab(tab) }
@@ -691,7 +692,36 @@ class ShellActivity : com.scanwhirl.app.ui.BaseActivity(), ToolHost, HomeHost {
      */
     private fun buildDisc(): View {
         val ctx = this@ShellActivity
-        val disc = FrameLayout(ctx).apply {
+        val disc = object : FrameLayout(ctx) {
+            private val touchModeListener =
+                android.view.ViewTreeObserver.OnTouchModeChangeListener { refreshDrawableState() }
+
+            override fun onAttachedToWindow() {
+                super.onAttachedToWindow()
+                viewTreeObserver.addOnTouchModeChangeListener(touchModeListener)
+                refreshDrawableState()
+            }
+
+            override fun onDetachedFromWindow() {
+                viewTreeObserver.removeOnTouchModeChangeListener(touchModeListener)
+                super.onDetachedFromWindow()
+            }
+
+            override fun onCreateDrawableState(extraSpace: Int): IntArray {
+                val state = super.onCreateDrawableState(extraSpace)
+                // Keep real focus for returning from Create; only suppress the visual in touch mode.
+                if (isInTouchMode && isFocused) {
+                    val index = state.indexOf(android.R.attr.state_focused)
+                    if (index >= 0) {
+                        return state.copyOf().apply {
+                            copyInto(this, index, index + 1)
+                            this[lastIndex] = 0
+                        }
+                    }
+                }
+                return state
+            }
+        }.apply {
             id = R.id.swNavScan
             isClickable = true
             isFocusable = true
@@ -758,83 +788,32 @@ class ShellActivity : com.scanwhirl.app.ui.BaseActivity(), ToolHost, HomeHost {
     }
 
     private fun scroll(child: View): ScrollView = scrolls.getOrPut(child) {
-        ScrollView(this).apply {
-            isFillViewport = true
-            // R-08: the system scroll thumb was the only full-height mark on the mint page;
-            // 1.3.0's screens carry no scroll track. Scrolling itself is unchanged.
-            isVerticalScrollBarEnabled = false
-            // The dock is a sibling under the page, so a hard clip at the fold looks
-            // like the last row was sliced. Padding equal to the dock (measured, not
-            // a magic number) lets that row scroll fully above the disc.
-            clipToPadding = false
-            // S3 Me at 2.0: 12dp more than the measured dock keeps the Trash card subtitle
-            // off the lifted Scan disc on first paint as well as at the scroll end.
-            val largeExtra = if (resources.configuration.fontScale >= 1.6f) SwStyle.dp(this@ShellActivity, 12f) else 0
-            setPadding(0, 0, 0, dockClearancePx() + largeExtra)
-            addOnLayoutChangeListener { v, _, _, _, _, _, _, _, _ ->
-                // G6: the dock grows with wrapped labels, so re-measure on every layout pass.
-                // Applied directly (not posted) so a growing dock cannot leave stale clearance.
-                val pad = dockClearancePx() + largeExtra
-                if (v.paddingBottom != pad) {
-                    v.setPadding(v.paddingLeft, v.paddingTop, v.paddingRight, pad)
+        object : ScrollView(this) {
+            override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+                if (child is LibraryScreen) {
+                    child.reserveSelectionViewport(MeasureSpec.getSize(heightMeasureSpec) - paddingBottom)
                 }
+                super.onMeasure(widthMeasureSpec, heightMeasureSpec)
             }
-            addView(
-                child,
-                ViewGroup.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-                )
-            )
+        }.apply {
+            isFillViewport = true
+            isVerticalScrollBarEnabled = false
+            clipToPadding = true
+            // The dock already occupies its own measured sibling; reserve only the end gap.
+            setPadding(0, 0, 0, SwStyle.dp(this@ShellActivity, 16f))
+            addView(child, ViewGroup.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ))
         }
     }
 
-    /**
-     * How far the last row must sit above the viewport bottom so it clears the dock.
-     * The nav host's laid-out height already holds the bar and the scan disc; the
-     * bar's own bottom margin is the breathing room under that. Read from the dock
-     * views so a resize cannot clip the last row again. Zero while the keyboard
-     * has hidden the dock.
-     */
-    internal fun dockClearancePx(): Int {
-        if (!::navHost.isInitialized || !navHost.isVisible) return 0
-        val bar = findViewById<View>(R.id.swShellNav)
-        val hostH = when {
-            navHost.height > 0 -> navHost.height
-            (navHost.layoutParams?.height ?: 0) > 0 -> navHost.layoutParams.height
-            else -> SwStyle.dp(this, 100f)
-        }
-        val margin = (bar?.layoutParams as? ViewGroup.MarginLayoutParams)?.bottomMargin
-            ?: SwStyle.dp(this, 12f)
-        return hostH + margin + discOverlapPx()
-    }
-
-    /**
-     * How far the floating dock actually covers the page bottom. The dock is a sibling under the
-     * page, so this is normally zero; a dock that is later drawn over the page returns its real
-     * overlap and the Pro screen's pinned offer lifts by exactly that.
-     */
-    internal fun dockOverlapPx(): Int {
-        if (!::navHost.isInitialized || !navHost.isVisible) return 0
-        if (contentHost.height <= 0 || navHost.height <= 0) return 0
-        val root = navHost.parent as? View ?: return 0
-        val dockTop = offsetIn(navHost, root)
-        val contentBottom = offsetIn(contentHost, root) + contentHost.height
-        return (contentBottom - dockTop).coerceAtLeast(0)
-    }
-
-    /**
-     * Design direction #8 (round 5): at large type the Scan disc is lifted over the page, so the
-     * page viewport must end above the disc itself — not just above the nav host. The gap is
-     * measured from the real nav and disc rects, so content (the empty-state import link, the
-     * Tools header/tiles, the free Pro price card) can never sit under the disc.
-     */
+    /** Stop the viewport above any part of the Scan target lifted out of the dock. */
     private fun applyDiscGap() {
         if (!::contentHost.isInitialized || !::navHost.isInitialized) return
         val lp = contentHost.layoutParams as? LinearLayout.LayoutParams ?: return
-        val wanted = if (resources.configuration.fontScale >= 1.6f) {
-            val root = navHost.parent as? View ?: return
-            val disc = findViewById<View>(R.id.swNavScan) ?: return
-            (offsetIn(navHost, root) - offsetIn(disc, root)).coerceAtLeast(0)
+        val disc = findViewById<View>(R.id.swNavScan)
+        val wanted = if (navHost.isVisible && disc?.isVisible == true) {
+            (-(disc.layoutParams as FrameLayout.LayoutParams).topMargin).coerceAtLeast(0)
         } else {
             0
         }
@@ -844,68 +823,50 @@ class ShellActivity : com.scanwhirl.app.ui.BaseActivity(), ToolHost, HomeHost {
         }
     }
 
-    /** S2/D6: how far the lifted disc reaches above the page bottom, plus breathing room. */
-    internal fun discClearancePx(): Int = discOverlapPx() + SwStyle.dp(this, 8f)
-
-    /** How many pixels the scan disc is drawn above the page. Zero while it sits in the nav host. */
-    private fun discOverlapPx(): Int {
-        if (navHost.height <= 0 || contentHost.height <= 0) return 0
-        val disc = findViewById<View>(R.id.swNavScan) ?: return 0
-        val root = navHost.parent as? View ?: return 0
-        val discTop = offsetIn(disc, root)
-        val contentBottom = offsetIn(contentHost, root) + contentHost.height
-        return (contentBottom - discTop).coerceAtLeast(0)
-    }
-
-    private fun offsetIn(view: View, ancestor: View): Int {
-        var y = 0
-        var current: View? = view
-        while (current != null && current !== ancestor) {
-            y += current.top
-            val parent = current.parent as? View ?: break
-            y -= parent.scrollY
-            current = parent
-        }
-        return y
-    }
-
     private val scrolls = mutableMapOf<View, ScrollView>()
+
+    /** A pinned heading reserves space before the viewport is measured; neither draws over the other. */
+    private inner class TabContent : FrameLayout(this@ShellActivity) {
+        var heading: View? = null
+
+        override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+            val heading = heading
+            val top = if (heading != null && heading.isVisible) {
+                measureChildWithMargins(heading, widthMeasureSpec, 0, heightMeasureSpec, 0)
+                val lp = heading.layoutParams as FrameLayout.LayoutParams
+                heading.measuredHeight + lp.topMargin + lp.bottomMargin
+            } else 0
+            for (index in 0 until childCount) {
+                val child = getChildAt(index)
+                if (child !== heading) (child.layoutParams as FrameLayout.LayoutParams).topMargin = top
+            }
+            super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+        }
+    }
 
     private fun setContent(view: View) {
         (view.parent as? ViewGroup)?.removeView(view)
         contentHost.removeAllViews()
+        val page = (view as? ScrollView)?.getChildAt(0)
+        val heading = when {
+            page === library -> library.selectionStrip
+            meScreenCreated && page === meScreen -> meScreen.header
+            else -> null
+        }
+        contentHost.heading = heading
         contentHost.addView(
             view,
             FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
         )
-        // 24dp (sw_space_6) fade into the page ink, so a card at the fold dissolves
-        // instead of being sliced on the dock. Not clickable: touches pass through.
-        // R-07 / M1: paint it only while the page can really scroll further; at the scroll
-        // end the last row must be crisp, not greyed out by a leftover overlay.
-        val fade = View(this).apply {
-            tag = DOCK_FADE
-            isClickable = false
-            isFocusable = false
-            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
-            background = GradientDrawable(
-                GradientDrawable.Orientation.TOP_BOTTOM,
-                intArrayOf(Color.TRANSPARENT, SwStyle.color(this@ShellActivity, R.color.rv_bg))
+        if (heading != null) {
+            val params = FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP
             )
-        }
-        contentHost.addView(
-            fade,
-            FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                resources.getDimensionPixelSize(R.dimen.sw_space_6)
-            ).apply { gravity = Gravity.BOTTOM }
-        )
-        if (view is ScrollView) {
-            // Keep the fade laid out (a GONE fade has no rect and pushes the clearance checks
-            // off the end of the page); vanish it only visually at the scroll end.
-            val updateFade = { fade.alpha = if (view.canScrollVertically(1)) 1f else 0f }
-            view.viewTreeObserver.addOnScrollChangedListener { updateFade() }
-            view.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> updateFade() }
-            view.post { updateFade() }
+            if (heading === library.selectionStrip) {
+                val gutter = SwStyle.dp(this, 16f)
+                params.setMargins(gutter, 0, gutter, SwStyle.dp(this, 8f))
+            }
+            contentHost.addView(heading, params)
         }
         lastShown = view
     }
@@ -956,16 +917,7 @@ class ShellActivity : com.scanwhirl.app.ui.BaseActivity(), ToolHost, HomeHost {
         com.scanwhirl.app.util.ProBilling.cachedPrice(this)?.let { screen.setPrice(it) }
         // A purchase may still be in flight after a rotation; keep its Buy row disabled.
         screen.setBuying(com.scanwhirl.app.util.ProBilling.isPurchaseInFlight())
-        // H3 (device sweep 2026-11-19): the Pro screen owns its own scroll area and pins the price
-        // and Unlock row above the dock, so the offer is readable on entry. It therefore replaces
-        // the shell's generic scroll wrapper instead of sitting inside it.
-        // S2/D6: at 200 % the disc is lifted over the page bottom. An active build pins the CTA
-        // there, so its page clears exactly the disc's own intrusion (not the whole dock, which
-        // left the CTA floating mid-screen); a free build keeps its pinned price card as before.
-        screen.keepClearOfDock {
-            if (proActive && resources.configuration.fontScale >= 1.6f) discClearancePx()
-            else dockOverlapPx()
-        }
+        // Pro's own scroll body and fixed offer both live above the shell dock.
         setContent(screen)
         paintNav()
         com.scanwhirl.app.util.ProBilling.price(this) { price ->
@@ -1169,6 +1121,7 @@ class ShellActivity : com.scanwhirl.app.ui.BaseActivity(), ToolHost, HomeHost {
         // Design direction #8: no Scan disc over a selection.
         override fun onSelectionMode(active: Boolean) {
             findViewById<View>(R.id.swNavScan)?.isVisible = !active
+            applyDiscGap()
         }
     }
 
@@ -1768,9 +1721,6 @@ class ShellActivity : com.scanwhirl.app.ui.BaseActivity(), ToolHost, HomeHost {
         private const val KEY_SELECTION = "uxl1_library_selection"
         private const val KEY_SELECTION_MODE = "uxl1_library_selection_mode"
         private const val KEY_SCROLL = "uxl1_library_scroll"
-
-        /** Tag of the non-interactive fade painted just above the dock. */
-        const val DOCK_FADE = "swDockFade"
 
         fun intent(context: android.content.Context, docId: String? = null): Intent =
             Intent(context, ShellActivity::class.java).apply {

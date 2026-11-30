@@ -2,12 +2,17 @@ package com.scanwhirl.app.ui.kit
 
 import android.content.Context
 import android.content.res.ColorStateList
+import android.graphics.Rect
+import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.LayerDrawable
+import android.util.AttributeSet
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
+import androidx.appcompat.widget.SwitchCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.accessibility.AccessibilityNodeInfoCompat
 import com.scanwhirl.app.R
@@ -35,7 +40,7 @@ class SwSettingRow(context: Context) : LinearLayout(context) {
     val subtitleView: TextView
     val chevronView: ImageView
     val valueView: TextView
-    val switchView: com.google.android.material.materialswitch.MaterialSwitch
+    val switchView: SwitchCompat
     private val mainRow: LinearLayout
 
     var trailing: Trailing = Trailing.CHEVRON
@@ -127,7 +132,7 @@ class SwSettingRow(context: Context) : LinearLayout(context) {
             }
         )
 
-        switchView = com.google.android.material.materialswitch.MaterialSwitch(context).apply {
+        switchView = SwCompactSwitch(context).apply {
             id = R.id.swRowSwitch
             isClickable = false
             isFocusable = false
@@ -323,5 +328,54 @@ class SwSettingRow(context: Context) : LinearLayout(context) {
             selected = isChecked && (trailing == Trailing.RADIO || trailing == Trailing.CHECK)
         )
         alpha = 1f
+    }
+}
+
+/** Compact paint on a full-size SwitchCompat target; checking, dragging and a11y stay native. */
+class SwCompactSwitch @JvmOverloads constructor(context: Context, attrs: AttributeSet? = null) :
+    SwitchCompat(context, attrs) {
+    init {
+        fun dp(value: Float) = SwStyle.dp(context, value)
+        fun colors(disabled: Int, on: Int, off: Int) = ColorStateList(
+            arrayOf(intArrayOf(-android.R.attr.state_enabled), intArrayOf(android.R.attr.state_checked), intArrayOf()),
+            intArrayOf(SwStyle.color(context, disabled), SwStyle.color(context, on), SwStyle.color(context, off))
+        )
+
+        val trackWidth = dp(44f)
+        val trackHeight = dp(24f)
+        val dotSize = dp(16f)
+        val edge = dp(4f)
+        trackDrawable = object : GradientDrawable() {
+            // SwitchCompat uses track padding to constrain each endpoint of the thumb's travel.
+            override fun getPadding(padding: Rect): Boolean {
+                padding.set(edge, 0, edge, 0)
+                return true
+            }
+        }.apply {
+            setSize(trackWidth, trackHeight)
+            cornerRadius = trackHeight / 2f
+            setColor(colors(R.color.tok_surface_3, R.color.tok_accent, R.color.tok_switch_track_off))
+        }
+        val dot = GradientDrawable().apply {
+            shape = GradientDrawable.OVAL
+            setSize(dotSize, dotSize)
+            setColor(colors(R.color.tok_text_3, R.color.tok_on_accent, R.color.tok_switch_thumb_off))
+        }
+        // SwitchCompat assigns the thumb the full track height; center a real 16dp circle in it.
+        thumbDrawable = LayerDrawable(arrayOf(dot)).apply {
+            setLayerSize(0, dotSize, dotSize)
+            setLayerGravity(0, Gravity.CENTER)
+        }
+        trackTintList = null
+        thumbTintList = null
+        showText = false
+        splitTrack = false
+        switchMinWidth = trackWidth
+        minimumWidth = dp(SwStyle.TOUCH_MIN_DP)
+        minimumHeight = dp(SwStyle.TOUCH_MIN_DP)
+        val side = (minimumWidth - trackWidth) / 2
+        setPadding(side, 0, side, 0)
+        gravity = Gravity.CENTER_VERTICAL
+        foreground = SwStyle.focusForeground(context)
     }
 }

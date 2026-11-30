@@ -298,16 +298,22 @@ class LibraryOrganisationTest {
                 activity.resources.getQuantityString(R.plurals.sel_count, 2, 2),
                 activity.findViewById<TextView>(R.id.swSelCount).text.toString()
             )
-            // v2 UI: 74_motion — the bar overlays the list, it does not shrink it.
-            assertEquals(
-                "the selection bar is an overlay",
-                R.id.swListHost,
-                (activity.findViewById<View>(R.id.swSelectionBar).parent as View).id
+            val host = activity.findViewById<ViewGroup>(R.id.swTabContent)
+            val bar = activity.findViewById<View>(R.id.swSelectionBar)
+            val viewport = host.getChildAt(0) as ScrollView
+            val dm = activity.resources.displayMetrics
+            host.measure(
+                View.MeasureSpec.makeMeasureSpec(dm.widthPixels, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(dm.heightPixels, View.MeasureSpec.EXACTLY)
             )
-            assertTrue(
-                "the list keeps its rows (inset, not shrunk)",
-                (activity.findViewById<View>(R.id.swDocList)).paddingTop >=
-                    90 * activity.resources.displayMetrics.density
+            host.layout(0, 0, dm.widthPixels, dm.heightPixels)
+            assertEquals(
+                "the selection bar is docked outside the scrolling list",
+                host, bar.parent
+            )
+            assertEquals(
+                "the list viewport starts 8dp below the strip",
+                bar.bottom + (8 * dm.density).toInt(), viewport.top
             )
             activity.findViewById<View>(R.id.swSelRename).performClick()
             idle()

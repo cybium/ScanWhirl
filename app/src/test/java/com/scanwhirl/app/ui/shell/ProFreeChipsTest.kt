@@ -6,6 +6,7 @@ import android.graphics.Rect
 import android.os.Looper
 import android.view.View
 import android.view.ViewGroup
+import android.widget.TextView
 import androidx.core.graphics.Insets
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
@@ -150,7 +151,7 @@ abstract class ProFreeChipsBase {
         pollUntil { activity.findViewById<View>(R.id.swProScreen) != null }
     }
 
-    /** The row of green promise pills ("No ads" / "No account" / "Offline"). */
+    /** The shared promise treatment, including the neutral No account line. */
     private fun trustRow(root: View): View? {
         var found: View? = null
         fun walk(v: View) {
@@ -203,6 +204,14 @@ abstract class ProFreeChipsBase {
                             "$chipsRect",
                         fullyVisible(chips)
                     )
+                    val trust = chips as ViewGroup
+                    val children = (0 until trust.childCount).map(trust::getChildAt)
+                    val badge = children.filterIsInstance<TrustPill>().single()
+                    assertEquals(a.getString(R.string.trust_offline_no_ads), badge.text.toString())
+                    assertEquals((26 * a.resources.displayMetrics.density).toInt(), badge.height)
+                    assertEquals((trust.width - badge.width) / 2, badge.left)
+                    assertEquals(a.getString(R.string.trust_no_account),
+                        (children.single { it !== badge } as TextView).text.toString())
                     assertTrue(
                         "@$scale: Price unavailable is not shown whole: $statusRect",
                         fullyVisible(status)

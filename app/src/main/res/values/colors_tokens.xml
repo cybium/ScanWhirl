@@ -11,6 +11,7 @@
     <color name="tok_surface_2">#EAF5F5</color>
     <color name="tok_surface_3">#D5E8E9</color>
     <color name="tok_line">#BDD7D9</color>
+    <color name="tok_scroll_thumb">#B356646C</color>
 
     <color name="tok_text">#132B30</color>
     <color name="tok_text_2">#3E5A60</color>

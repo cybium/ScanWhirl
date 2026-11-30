@@ -56,15 +56,6 @@ class SettingsActivity : BaseActivity() {
         binding.switchAutoCopyToDocuments.contentDescription =
             getString(R.string.settings_auto_copy_to_documents)
         binding.switchSearchablePdf.contentDescription = getString(R.string.settings_searchable_pdf)
-        // T32 (phone build 3): this switch measured 66 px (~24 dp) tall at 200 % font
-        // on the Infinix, half the 48 dp touch target the other rows keep, and it is
-        // the row's only control. Pin the target here instead of leaving it to the
-        // switchStyle theme attribute.
-        binding.switchSearchablePdf.minimumHeight = com.scanwhirl.app.ui.kit.SwStyle.dp(this, 48f)
-        // L5-03: the status-line switch is the row's only control too; pin it as a full target.
-        binding.switchGreeting.minimumHeight = com.scanwhirl.app.ui.kit.SwStyle.dp(this, 48f)
-        binding.switchGreeting.minimumWidth = com.scanwhirl.app.ui.kit.SwStyle.dp(this, 48f)
-        binding.switchGreeting.isFocusable = true
 
         // B2: the theme is a real choice again — System (default) / Light / Dark.
         // The row stays in the grouped Appearance card; its summary follows the pref.
@@ -309,12 +300,10 @@ class SettingsActivity : BaseActivity() {
                 0, android.view.ViewGroup.LayoutParams.WRAP_CONTENT, 1f
             ).apply { marginEnd = (12 * d).toInt() }
         )
-        val toggle = androidx.appcompat.widget.SwitchCompat(this).apply {
+        val toggle = com.scanwhirl.app.ui.kit.SwCompactSwitch(this).apply {
             id = R.id.switchBlockScreenshots
             contentDescription = getString(R.string.settings_block_screenshots)
             // L5-03: one coherent focus stop, named with its own state by SwitchCompat.
-            minimumHeight = com.scanwhirl.app.ui.kit.SwStyle.dp(this@SettingsActivity, 48f)
-            minimumWidth = com.scanwhirl.app.ui.kit.SwStyle.dp(this@SettingsActivity, 48f)
             isFocusable = true
             isChecked = Prefs.blockDocScreenshots(this@SettingsActivity)
             setOnCheckedChangeListener { _, checked ->
@@ -401,7 +390,7 @@ class SettingsActivity : BaseActivity() {
                 0, android.view.ViewGroup.LayoutParams.WRAP_CONTENT, 1f
             ).apply { marginEnd = (12 * d).toInt() }
         )
-        val toggle = androidx.appcompat.widget.SwitchCompat(this).apply {
+        val toggle = com.scanwhirl.app.ui.kit.SwCompactSwitch(this).apply {
             id = R.id.switchTestFree
             contentDescription = getString(R.string.settings_test_free)
             isChecked = com.scanwhirl.app.util.ProGate.testOverride(this@SettingsActivity) == false
@@ -807,6 +796,7 @@ class SettingsActivity : BaseActivity() {
                 } else {
                     getString(R.string.cdf1_storage_nothing)
                 }
+                binding.storageReceipt.visibility = View.VISIBLE
                 binding.rowClearTemp.isEnabled = true
                 // FX1: recompute BOTH numbers from the disk after the sweep, so a total that
                 // is still nonzero is never printed next to "already empty".

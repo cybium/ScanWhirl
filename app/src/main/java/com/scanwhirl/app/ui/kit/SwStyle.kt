@@ -51,9 +51,8 @@ object SwStyle {
         else ContextCompat.getColor(context, res)
 
     /**
-     * Kit card. The two surfaces are semantic tokens (light: white/#eef3f4,
-     * dark: #162024/#1d2a2f), so no dark-only literal survives the card paint.
-     * Radius is the token card radius; callers may still pass an explicit legacy value.
+     * Kit card: the surface is bounded by a decorative line, not a field outline.
+     * Interactive cards can supply an independent focus or selection indicator.
      */
     fun card(context: Context, radiusDp: Float = RADIUS_CARD_DP): GradientDrawable =
         GradientDrawable(
@@ -61,7 +60,7 @@ object SwStyle {
             intArrayOf(color(context, R.color.glass_surface_raised), color(context, R.color.glass_surface))
         ).apply {
             cornerRadius = dp(context, radiusDp).toFloat()
-            setStroke(dp(context, 1f).coerceAtLeast(1), color(context, R.color.sw_cyan_hair))
+            setStroke(dp(context, 1f).coerceAtLeast(1), color(context, R.color.tok_line))
         }
 
     /** Flat rounded surface (sheets, fields, nav bars). */
@@ -282,6 +281,99 @@ object SwStyle {
             stroke = color(context, R.color.tok_boundary),
             strokeDp = 2f
         )
+
+    /** Keyboard focus atop a tonal surface, without turning its idle edge into a focus ring. */
+    fun focusForeground(context: Context, radiusDp: Float = RADIUS_CONTROL_DP) =
+        android.graphics.drawable.StateListDrawable().apply {
+            addState(intArrayOf(android.R.attr.state_focused), focusOutline(context, radiusDp))
+            addState(intArrayOf(), android.graphics.drawable.ColorDrawable(Color.TRANSPARENT))
+        }
+
+    /**
+     * Decorative thumb for a single-child vertical viewport directly inside a fixed host.
+     * Draws in the host's coordinates so the 4dp inset costs no list width, even on API 24.
+     */
+    internal class ScrollThumb(
+        private val host: android.view.ViewGroup,
+        private val viewport: android.view.ViewGroup
+    ) : android.graphics.drawable.Drawable(), View.OnAttachStateChangeListener {
+        private val width = dp(host.context, 2f).coerceAtLeast(1)
+        private val inset = dp(host.context, 4f)
+        private val minimumLength = dp(host.context, 16f)
+        private val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+            color = color(host.context, R.color.tok_scroll_thumb)
+        }
+        private var moving = false
+        private var lastY = viewport.scrollY
+        private val hide = Runnable {
+            moving = false
+            invalidateSelf()
+        }
+        private val scroll = android.view.ViewTreeObserver.OnScrollChangedListener {
+            val y = viewport.scrollY
+            if (y != lastY) {
+                lastY = y
+                moving = true
+                invalidateSelf()
+                host.removeCallbacks(hide)
+                host.postDelayed(hide, 300L)
+            }
+        }
+        private val resize = View.OnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
+            setBounds(0, 0, host.width, host.height)
+        }
+
+        init {
+            check(viewport.parent === host)
+            viewport.isVerticalScrollBarEnabled = false
+            host.overlay.add(this)
+            host.addOnLayoutChangeListener(resize)
+            host.addOnAttachStateChangeListener(this)
+            setBounds(0, 0, host.width, host.height)
+            if (host.isAttachedToWindow) onViewAttachedToWindow(host)
+        }
+
+        override fun onViewAttachedToWindow(v: View) {
+            lastY = viewport.scrollY
+            v.viewTreeObserver.addOnScrollChangedListener(scroll)
+        }
+
+        override fun onViewDetachedFromWindow(v: View) {
+            v.viewTreeObserver.removeOnScrollChangedListener(scroll)
+            v.removeCallbacks(hide)
+            hide.run()
+        }
+
+        fun dispose() {
+            if (host.isAttachedToWindow) onViewDetachedFromWindow(host)
+            host.removeOnLayoutChangeListener(resize)
+            host.removeOnAttachStateChangeListener(this)
+            host.overlay.remove(this)
+        }
+
+        override fun draw(canvas: android.graphics.Canvas) {
+            if (!moving || viewport.visibility != View.VISIBLE) return
+            val content = viewport.getChildAt(0) ?: return
+            val margins = content.layoutParams as? android.view.ViewGroup.MarginLayoutParams
+            val contentHeight = content.height + (margins?.topMargin ?: 0) + (margins?.bottomMargin ?: 0)
+            val visibleHeight = viewport.height - viewport.paddingTop - viewport.paddingBottom
+            val range = contentHeight - visibleHeight
+            if (range <= 0 || visibleHeight <= 0) return
+
+            val length = maxOf(minimumLength.toFloat(), visibleHeight.toFloat() * visibleHeight / contentHeight)
+                .coerceAtMost(visibleHeight.toFloat())
+            val progress = (viewport.scrollY.toFloat() / range).coerceIn(0f, 1f)
+            val top = viewport.top + viewport.paddingTop + (visibleHeight - length) * progress
+            val right = (viewport.right - inset).toFloat()
+            val radius = width / 2f
+            canvas.drawRoundRect(right - width, top, right, top + length, radius, radius, paint)
+        }
+
+        override fun setAlpha(alpha: Int) { paint.alpha = alpha }
+        override fun setColorFilter(filter: android.graphics.ColorFilter?) { paint.colorFilter = filter }
+        @Suppress("DEPRECATION")
+        override fun getOpacity() = android.graphics.PixelFormat.TRANSLUCENT
+    }
 
     /** C1: centred action text that speaks as a Button. */
     fun actionLabel(context: Context, sizeSp: Float): TextView =
