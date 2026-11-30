@@ -2,29 +2,21 @@ package com.scanwhirl.app.ui.pagegrid
 
 import android.content.Context
 import android.graphics.Typeface
-import android.graphics.Bitmap
-import android.graphics.Canvas
-import android.graphics.RectF
 import android.os.Build
-import android.os.SystemClock
 import android.util.AttributeSet
 import android.view.HapticFeedbackConstants
-import android.view.MotionEvent
-import android.view.ViewConfiguration
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
-import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
-import android.widget.TextView
 import androidx.core.view.AccessibilityDelegateCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.accessibility.AccessibilityNodeInfoCompat
 import androidx.core.view.isVisible
-import androidx.core.view.doOnNextLayout
 import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.DefaultItemAnimator
+import androidx.recyclerview.widget.ItemTouchHelper
 import androidx.recyclerview.widget.RecyclerView
 import com.scanwhirl.app.R
 import com.scanwhirl.app.databinding.ItemPageGridBinding
@@ -117,340 +109,157 @@ class PageGridView @JvmOverloads constructor(
 
     private val gridAdapter = GridAdapter()
 
-    private data class Drag(
-        val before: List<File>,
-        val moving: List<File>,
-        val anchor: File,
-        val preview: FrameLayout,
-        val host: ViewGroup,
-        val bitmap: Bitmap,
-        val offsetX: Float,
-        val offsetY: Float,
-        val origin: RectF,
-        var lastTargetX: Float,
-        var lastTargetY: Float
-    )
+    // 1.3.0's proven ItemTouchHelper long-press drag. One gesture: the long press enters
+    // selection and starts the drag; movement reflows through notifyItemMoved; clearView
+    // commits exactly one drop. No window overlay, so there is no second-hold dead end.
+    private var dragFrom = NO_POSITION
+    private var dragTo = NO_POSITION
+    private var dragAnchor: File? = null
+    private var dragGroup: List<File> = emptyList()
+    private var dragBefore: List<File> = emptyList()
+    private var activeHolder: ViewHolder? = null
+    private var originalElevation = 0f
+    private var originalTranslationZ = 0f
+    /** Test seam: Robolectric may defer ItemTouchHelper's select callback. */
+    private var seededDrag = false
 
-    private var drag: Drag? = null
-    private var downIndex = NO_POSITION
-    private var downX = 0f
-    private var downY = 0f
-    private var fingerX = 0f
-    private var fingerY = 0f
-    private var lastFrame = 0L
-    private var edgeRemainder = 0f
-    // Paused Robolectric loopers must not drain an endless frame source. Tests drive
-    // the identical edgeScrollFrame deterministically; real Android always schedules frames.
-    private val pausedTestLooper = Build.FINGERPRINT.contains("robolectric", ignoreCase = true)
-    private var settling = false
-    private var selectionHoldConsumed = false
-    private var settlingPages: List<File> = emptyList()
-    private var settleCleanup: (() -> Unit)? = null
-    private val touchSlop = ViewConfiguration.get(context).scaledTouchSlop
-    private val hold = Runnable { holdPage(downIndex) }
-    private val edgeScroll = object : Runnable {
-        override fun run() {
-            if (drag == null) return
-            val now = SystemClock.uptimeMillis()
-            val dt = (now - lastFrame).coerceIn(0, 32) / 1000f
-            lastFrame = now
-            edgeScrollFrame(dt)
-            if (!pausedTestLooper) postOnAnimation(this)
+    private val dragCallback = object : ItemTouchHelper.SimpleCallback(
+        ItemTouchHelper.UP or ItemTouchHelper.DOWN or
+            ItemTouchHelper.LEFT or ItemTouchHelper.RIGHT,
+        0
+    ) {
+        override fun isLongPressDragEnabled(): Boolean = dragEnabled
+
+        override fun onMove(
+            recyclerView: RecyclerView,
+            viewHolder: ViewHolder,
+            target: ViewHolder
+        ): Boolean {
+            // The host refresh on selection can invalidate the dragged holder's binding
+            // position; the anchor file is the stable identity.
+            val to = target.bindingAdapterPosition
+            val from = dragAnchor?.let { gridAdapter.pages.indexOf(it) } ?: NO_POSITION
+            if (from == NO_POSITION || to == NO_POSITION || from == to) return false
+            if (dragFrom != NO_POSITION) dragTo = to
+            // (c) neighbours reflow live through the adapter's notifyItemMoved.
+            gridAdapter.move(from, to)
+            return true
         }
-    }
 
-    private fun edgeScrollFrame(seconds: Float): Float {
-        if (drag == null) return 0f
-        val band = px(48f)
-        val velocity = when {
-            fingerX !in 0f..width.toFloat() || fingerY !in 0f..height.toFloat() -> 0f
-            fingerY < band -> -((band - fingerY) / band).coerceIn(0f, 1f)
-            fingerY > height - band -> ((fingerY - height + band) / band).coerceIn(0f, 1f)
-            else -> 0f
-        } * px(600f)
-        if (velocity != 0f) {
-            val travel = velocity * seconds + edgeRemainder
-            val pixels = travel.toInt()
-            edgeRemainder = travel - pixels
-            scrollBy(0, pixels)
-            updateTarget()
-        } else edgeRemainder = 0f
-        return velocity
-    }
+        override fun onSwiped(viewHolder: ViewHolder, direction: Int) = Unit
 
-    internal fun dragFrameForTest(x: Float, y: Float, seconds: Float): Float {
-        fingerX = x
-        fingerY = y
-        followFinger()
-        return edgeScrollFrame(seconds)
-    }
-
-    private fun px(dp: Float) = SwStyle.dp(context, dp).toFloat()
-
-    /**
-     * Intercept only AFTER the configurable hold. Until then scrolling belongs to RecyclerView.
-     * A second pointer, ACTION_CANCEL, Back or detach rolls the preview back without a host call.
-     */
-    private val touches = object : SimpleOnItemTouchListener() {
-        override fun onInterceptTouchEvent(rv: RecyclerView, e: MotionEvent): Boolean {
-            if (settling) return true
-            if (e.actionMasked == MotionEvent.ACTION_DOWN) {
-                selectionHoldConsumed = false
-                removeCallbacks(hold)
-                downX = e.x
-                downY = e.y
-                fingerX = e.x
-                fingerY = e.y
-                downIndex = findChildViewUnder(e.x, e.y)?.let(::getChildAdapterPosition) ?: NO_POSITION
-                if (downIndex != NO_POSITION && (dragEnabled || onLongPress != null)) {
-                    postDelayed(hold, ViewConfiguration.getLongPressTimeout().toLong())
-                }
-            } else if (drag == null) {
-                if (e.actionMasked != MotionEvent.ACTION_MOVE ||
-                    kotlin.math.hypot(e.x - downX, e.y - downY) > touchSlop) removeCallbacks(hold)
+        override fun onSelectedChanged(viewHolder: ViewHolder?, actionState: Int) {
+            super.onSelectedChanged(viewHolder, actionState)
+            if (seededDrag && activeHolder != null) return
+            if (actionState != ItemTouchHelper.ACTION_STATE_DRAG || viewHolder == null) return
+            val index = viewHolder.bindingAdapterPosition
+            if (index == NO_POSITION) return
+            activeHolder = viewHolder
+            dragBefore = gridAdapter.pages.toList()
+            dragFrom = index
+            dragTo = index
+            dragAnchor = gridAdapter.pages.getOrNull(index)
+            val selected = dragBefore.indices.filter { checkedAt(it) }
+            val inSelection = selected.isNotEmpty() && index in selected
+            // A press outside an existing selection moves only the pressed page; the host
+            // explains it. A press inside a multi-page selection moves the whole group.
+            dragGroup = if (inSelection && selected.size > 1) {
+                selected.map { dragBefore[it] }
+            } else {
+                listOfNotNull(dragAnchor)
             }
-            return drag != null || selectionHoldConsumed
+            if (selected.isNotEmpty() && !inSelection) onSelectionKept?.invoke()
+            // (a) the same gesture selects the pressed page and starts the drag.
+            onLongPress?.invoke(index)
+            onDragActive?.invoke(true)
+            pulse(if (Build.VERSION.SDK_INT >= 34) HapticFeedbackConstants.DRAG_START
+                else HapticFeedbackConstants.LONG_PRESS)
+            // (b) lift: 8 dp elevation/translationZ and 1.05 scale, animated; reduce motion
+            // keeps the elevation but never scales.
+            val view = viewHolder.itemView
+            originalElevation = view.elevation
+            originalTranslationZ = view.translationZ
+            view.elevation = px(8f)
+            view.translationZ = px(8f)
+            if (SwMotion.enabled(context)) {
+                view.animate().scaleX(1.05f).scaleY(1.05f)
+                    .setDuration(SwMotion.duration(context, SwMotion.SHORT))
+                    .setInterpolator(SwMotion.emphasized()).start()
+            } else {
+                view.scaleX = 1f
+                view.scaleY = 1f
+            }
         }
 
-        override fun onTouchEvent(rv: RecyclerView, e: MotionEvent) {
-            if (selectionHoldConsumed) {
-                if (e.actionMasked == MotionEvent.ACTION_UP || e.actionMasked == MotionEvent.ACTION_CANCEL) {
-                    selectionHoldConsumed = false
+        override fun clearView(recyclerView: RecyclerView, viewHolder: ViewHolder) {
+            super.clearView(recyclerView, viewHolder)
+            settleLift(viewHolder, animate = SwMotion.enabled(context))
+            val from = dragFrom
+            val to = dragTo
+            val group = dragGroup
+            val before = dragBefore
+            val anchor = dragAnchor
+            activeHolder = null
+            seededDrag = false
+            dragFrom = NO_POSITION
+            dragTo = NO_POSITION
+            dragGroup = emptyList()
+            dragBefore = emptyList()
+            dragAnchor = null
+            onDragActive?.invoke(false)
+            if (from == NO_POSITION) return
+            if (group.size > 1 && onOrderDropped != null && anchor != null) {
+                // (d)/(e) one atomic group drop; the host commits the draft and provenance.
+                val current = gridAdapter.pages.toList()
+                val remaining = current.filterNot { it in group }
+                val anchorNow = current.indexOf(anchor).coerceAtLeast(0)
+                val insertAt = current.take(anchorNow).count { it !in group }
+                val order = remaining.toMutableList().apply {
+                    addAll(insertAt.coerceIn(0, size), group)
+                }
+                // The anchor moved live one slot at a time; land the whole group atomically.
+                gridAdapter.pages = order.toMutableList()
+                gridAdapter.notifyDataSetChanged()
+                if (order != before) {
+                    pulse(if (Build.VERSION.SDK_INT >= 30) HapticFeedbackConstants.CONFIRM
+                        else HapticFeedbackConstants.VIRTUAL_KEY)
+                    onOrderDropped?.invoke(order, group)
                 }
                 return
             }
-            fingerX = e.x
-            fingerY = e.y
-            when (e.actionMasked) {
-                MotionEvent.ACTION_MOVE -> {
-                    followFinger()
-                    updateTarget()
-                }
-                MotionEvent.ACTION_UP -> finishDrag(valid = e.x in 0f..width.toFloat() &&
-                    e.y in paddingTop.toFloat()..(height - paddingBottom).toFloat())
-                MotionEvent.ACTION_CANCEL, MotionEvent.ACTION_POINTER_DOWN -> cancelDrag()
+            if (from != to) {
+                pulse(if (Build.VERSION.SDK_INT >= 30) HapticFeedbackConstants.CONFIRM
+                    else HapticFeedbackConstants.VIRTUAL_KEY)
+                onDropped?.invoke(from, to)
             }
         }
     }
 
-    /**
-     * The long-press: always select the page (host enters selection), give the tick, then lift
-     * and drag when the surface may reorder. A locked/protected surface selects but never drags.
-     */
-    private fun holdPage(index: Int) {
-        if (index == NO_POSITION || settling || drag != null) return
-        if (dragEnabled && beginDrag(index)) return
-        pulse(if (Build.VERSION.SDK_INT >= 34) HapticFeedbackConstants.DRAG_START
-            else HapticFeedbackConstants.LONG_PRESS)
-        if (onLongPress != null) {
-            onLongPress?.invoke(index)
-            selectionHoldConsumed = true
-        }
-    }
+    private val dragHelper = ItemTouchHelper(dragCallback)
 
-    private fun beginDrag(index: Int): Boolean {
-        if (!dragEnabled || settling || drag != null) return false
-        val cell = findViewHolderForAdapterPosition(index)?.itemView ?: return false
-        if (cell.width <= 0 || cell.height <= 0) return false
-        val before = pageOrder()
-        val anchor = before.getOrNull(index) ?: return false
-        val selected = before.indices.filter { checkedAt(it) }
-        // Already-selected group moves together. A press outside the selection never replaces
-        // it: only the pressed page moves, and the host explains that the selection is kept.
-        val outsideSelection = selected.isNotEmpty() && index !in selected
-        val moving = if (selected.isEmpty() || outsideSelection) {
-            listOf(anchor)
-        } else selected.map { before[it] }
-        val bitmap = Bitmap.createBitmap(cell.width, cell.height, Bitmap.Config.ARGB_8888)
-        cell.draw(Canvas(bitmap))
-        // The window overlay keeps the 108 % preview whole; the host hides the dock for the
-        // duration of the lift so the preview never covers (or is clipped by) the primary.
-        val host = (rootView as? ViewGroup) ?: this
-        val preview = FrameLayout(context).apply {
-            clipChildren = false
-            importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
-            background = SwStyle.card(context)
-            elevation = px(8f)
+    /** Restore the lifted cell to its resting visuals. */
+    private fun settleLift(viewHolder: ViewHolder, animate: Boolean) {
+        val view = viewHolder.itemView
+        if (animate) {
+            view.animate().translationZ(originalTranslationZ).scaleX(1f).scaleY(1f)
+                .setDuration(SwMotion.duration(context, SwMotion.SETTLE))
+                .withEndAction { view.elevation = originalElevation }.start()
+        } else {
+            view.animate().cancel()
+            view.translationZ = originalTranslationZ
+            view.scaleX = 1f
+            view.scaleY = 1f
+            view.elevation = originalElevation
         }
-        if (moving.size > 1) {
-            for (level in 2 downTo 1) {
-                preview.addView(View(context).apply { background = SwStyle.card(context) },
-                    FrameLayout.LayoutParams(cell.width, cell.height).apply {
-                        leftMargin = px(level * 4f).toInt()
-                        topMargin = px(level * 4f).toInt()
-                    })
-            }
-        }
-        preview.addView(ImageView(context).apply { setImageBitmap(bitmap) },
-            FrameLayout.LayoutParams(cell.width, cell.height))
-        if (moving.size > 1) {
-            preview.addView(SwStyle.text(context, SwType.BODY_SP,
-                SwStyle.color(context, R.color.sw_disc_ink), bold = true).apply {
-                text = moving.size.toString()
-                setPadding(px(8f).toInt(), px(4f).toInt(), px(8f).toInt(), px(4f).toInt())
-                background = SwStyle.rounded(context, SwStyle.color(context, R.color.cyan_primary), 12f)
-            }, FrameLayout.LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT).apply {
-                gravity = android.view.Gravity.TOP or android.view.Gravity.END
-            })
-        }
-        val rootAt = IntArray(2).also(host::getLocationOnScreen)
-        val at = IntArray(2).also(cell::getLocationOnScreen)
-        val left = (at[0] - rootAt[0]).toFloat()
-        val top = (at[1] - rootAt[1]).toFloat()
-        preview.measure(MeasureSpec.makeMeasureSpec(cell.width, MeasureSpec.EXACTLY),
-            MeasureSpec.makeMeasureSpec(cell.height, MeasureSpec.EXACTLY))
-        preview.layout(left.toInt(), top.toInt(), left.toInt() + cell.width, top.toInt() + cell.height)
-        // Pivot at the touch anchor: magnification never pulls the page away from the finger.
-        preview.pivotX = (fingerX - cell.left).coerceIn(0f, cell.width.toFloat())
-        preview.pivotY = (fingerY - cell.top).coerceIn(0f, cell.height.toFloat())
-        host.overlay.add(preview)
-        drag = Drag(before, moving, anchor, preview, host, bitmap,
-            fingerX - cell.left, fingerY - cell.top,
-            RectF(left, top, left + cell.width, top + cell.height), fingerX, fingerY)
-        // The long-press always enters selection with this page selected (the organizer and
-        // viewer share the grid). A press outside an existing selection keeps that selection
-        // and moves only the pressed page, with the host's hint.
-        if (outsideSelection) onSelectionKept?.invoke() else onLongPress?.invoke(index)
-        hideMovingCells()
-        if (SwMotion.enabled(context)) {
-            preview.animate().scaleX(1.08f).scaleY(1.08f)
-                .setDuration(SwMotion.duration(context, SwMotion.SHORT))
-                .setInterpolator(SwMotion.emphasized()).start()
-        }
-        // Reduce motion: no scale at all; the elevation/shadow still marks the lift.
-        pulse(if (Build.VERSION.SDK_INT >= 34) HapticFeedbackConstants.DRAG_START
-            else HapticFeedbackConstants.LONG_PRESS)
-        onDragActive?.invoke(true)
-        parent?.requestDisallowInterceptTouchEvent(true)
-        stopScroll()
-        lastFrame = SystemClock.uptimeMillis()
-        if (!pausedTestLooper) postOnAnimation(edgeScroll)
-        return true
-    }
-
-    private fun followFinger() {
-        val d = drag ?: return
-        val gridAt = IntArray(2).also(::getLocationOnScreen)
-        val hostAt = IntArray(2).also(d.host::getLocationOnScreen)
-        d.preview.x = gridAt[0] - hostAt[0] + fingerX - d.offsetX
-        d.preview.y = gridAt[1] - hostAt[1] + fingerY - d.offsetY
-    }
-
-    /** 50% crossing of the destination cell plus 8dp spatial hysteresis. */
-    private fun updateTarget() {
-        val d = drag ?: return
-        if (fingerX !in 0f..width.toFloat() || fingerY !in 0f..height.toFloat()) return
-        val x = fingerX - d.offsetX + d.preview.width / 2f
-        val y = fingerY - d.offsetY + d.preview.height / 2f
-        val cell = (0 until childCount).map(::getChildAt).firstOrNull {
-            x >= it.left && x <= it.right && y >= it.top && y <= it.bottom &&
-                pageAt(getChildAdapterPosition(it)) !in d.moving
-        } ?: return
-        val target = getChildAdapterPosition(cell)
-        if (target == NO_POSITION) return
-        val old = gridAdapter.pages.indexOf(d.anchor)
-        val forward = target > old
-        val horizontal = old / spanCount == target / spanCount
-        val center = if (horizontal) (cell.left + cell.right) / 2f else (cell.top + cell.bottom) / 2f
-        val coordinate = if (horizontal) x else y
-        if (if (forward) coordinate < center + px(8f) else coordinate > center - px(8f)) return
-        val rest = gridAdapter.pages.filterNot { it in d.moving }.toMutableList()
-        val at = rest.indexOf(gridAdapter.pages[target]) + if (forward) 1 else 0
-        rest.addAll(at.coerceIn(0, rest.size), d.moving)
-        previewOrder(rest)
-        d.lastTargetX = fingerX
-        d.lastTargetY = fingerY
-    }
-
-    private fun previewOrder(order: List<File>) {
-        order.forEachIndexed { target, file ->
-            val from = gridAdapter.pages.indexOf(file)
-            if (from != target) gridAdapter.move(from, target)
-        }
-        // Payload binds update labels/selection only, not thumbnail decoding.
-        gridAdapter.notifyItemRangeChanged(0, gridAdapter.itemCount, POSITION_PAYLOAD)
-        post { hideMovingCells() }
-    }
-
-    private fun hideMovingCells() {
-        val moving = drag?.moving ?: settlingPages
-        for (i in 0 until childCount) {
-            val child = getChildAt(i)
-            child.alpha = if (pageAt(getChildAdapterPosition(child)) in moving) 0f else 1f
-        }
-    }
-
-    fun cancelDrag(): Boolean {
-        removeCallbacks(hold)
-        if (drag == null) return false
-        finishDrag(false)
-        return true
-    }
-
-    private fun finishDrag(valid: Boolean) {
-        val d = drag ?: return
-        removeCallbacks(edgeScroll)
-        edgeRemainder = 0f
-        removeCallbacks(hold)
-        val after = pageOrder()
-        val changed = valid && after != d.before
-        if (!changed) previewOrder(d.before)
-        settlingPages = d.moving
-        drag = null
-        settling = true
-        parent?.requestDisallowInterceptTouchEvent(false)
-        var cleaned = false
-        val done = {
-            if (!cleaned) {
-                cleaned = true
-                d.preview.animate().cancel()
-                d.host.overlay.remove(d.preview)
-                d.bitmap.recycle()
-                settling = false
-                settlingPages = emptyList()
-                settleCleanup = null
-                hideMovingCells()
-                onDragActive?.invoke(false)
-            }
-        }
-        settleCleanup = { done() }
-        if (SwMotion.enabled(context) && isAttachedToWindow) {
-            // Wait for the preview order's layout, NOT for neighbour animations. Their
-            // translation is deliberately excluded from the destination gap coordinates.
-            doOnNextLayout {
-                if (!cleaned) {
-                    val destination = findViewHolderForAdapterPosition(
-                        gridAdapter.pages.indexOf(d.anchor))?.itemView
-                    val rootAt = IntArray(2).also(d.host::getLocationOnScreen)
-                    val at = destination?.let { IntArray(2).also(it::getLocationOnScreen) }
-                    val endX = at?.let { it[0] - rootAt[0] - (destination?.translationX ?: 0f) } ?: d.origin.left
-                    val endY = at?.let { it[1] - rootAt[1] - (destination?.translationY ?: 0f) } ?: d.origin.top
-                    d.preview.animate().x(endX).y(endY).scaleX(1f).scaleY(1f).z(px(1f))
-                        .setDuration(SwMotion.duration(context, SwMotion.SETTLE))
-                        .setInterpolator(SwMotion.standard()).withEndAction { done() }.start()
-                }
-            }
-            requestLayout()
-        } else done()
-        if (changed) {
-            pulse(if (Build.VERSION.SDK_INT >= 30) HapticFeedbackConstants.CONFIRM
-                else HapticFeedbackConstants.VIRTUAL_KEY)
-            if (onOrderDropped != null) onOrderDropped?.invoke(after, d.moving)
-            else onDropped?.invoke(d.before.indexOf(d.anchor), after.indexOf(d.anchor))
-        }
-    }
-
-    private fun pulse(feedback: Int) {
-        hapticProbe?.invoke(feedback)
-        performHapticFeedback(feedback)
     }
 
     init {
         layoutManager = GridLayoutManager(context, 2)
         adapter = gridAdapter
         itemAnimator = object : DefaultItemAnimator() {
-            override fun animateMove(holder: ViewHolder, fromX: Int, fromY: Int,
-                toX: Int, toY: Int): Boolean {
+            override fun animateMove(
+                holder: ViewHolder, fromX: Int, fromY: Int, toX: Int, toY: Int
+            ): Boolean {
                 val result = super.animateMove(holder, fromX, fromY, toX, toY)
                 holder.itemView.animate().setInterpolator(SwMotion.standard())
                 return result
@@ -460,17 +269,38 @@ class PageGridView @JvmOverloads constructor(
             changeDuration = 0L
             supportsChangeAnimations = false
         }
-        addOnItemTouchListener(touches)
+        dragHelper.attachToRecyclerView(this)
         clipToPadding = false
         setPadding(paddingLeft, paddingTop, paddingRight, maxOf(paddingBottom, px(24f).toInt()))
     }
 
     override fun onDetachedFromWindow() {
         cancelDrag()
-        settleCleanup?.invoke()
-        removeCallbacks(hold)
-        removeCallbacks(edgeScroll)
         super.onDetachedFromWindow()
+    }
+
+    /**
+     * Cancel an in-flight drag: restore the pre-drag order, drop the lift visuals and clear
+     * ItemTouchHelper's own selected state. No host drop, no draft entry, no stuck screen.
+     */
+    fun cancelDrag(): Boolean {
+        val viewHolder = activeHolder ?: return false
+        settleLift(viewHolder, animate = false)
+        if (dragBefore.isNotEmpty()) {
+            gridAdapter.pages = dragBefore.toMutableList()
+            gridAdapter.notifyDataSetChanged()
+        }
+        activeHolder = null
+        seededDrag = false
+        dragFrom = NO_POSITION
+        dragTo = NO_POSITION
+        dragGroup = emptyList()
+        dragBefore = emptyList()
+        dragAnchor = null
+        onDragActive?.invoke(false)
+        dragHelper.attachToRecyclerView(null)
+        if (isAttachedToWindow) dragHelper.attachToRecyclerView(this)
+        return true
     }
 
     /** Replaces the displayed pages. The list is copied; callers may pass a temp. */
@@ -571,48 +401,76 @@ class PageGridView @JvmOverloads constructor(
         }
     }
 
-    /** Test seam: the lifted preview overlay, for elevation/scale assertions. */
-    internal fun liftForTest(): View? = drag?.preview
+    /** Test seam: the lifted cell, for elevation/scale assertions. */
+    internal fun liftForTest(): View? = activeHolder?.itemView
 
-    /** Test seam: start the same ItemTouchHelper drag a long-press would start. */
+    /** Test seam: start the same ItemTouchHelper drag a long press starts. */
     internal fun startDragAt(index: Int): Boolean {
-        selectionHoldConsumed = false
-        val cell = findViewHolderForAdapterPosition(index)?.itemView ?: return false
-        fingerX = (cell.left + cell.right) / 2f
-        fingerY = (cell.top + cell.bottom) / 2f
-        return beginDrag(index)
+        if (!dragEnabled || activeHolder != null) return false
+        val viewHolder = findViewHolderForAdapterPosition(index) ?: return false
+        dragHelper.startDrag(viewHolder)
+        // Robolectric can defer the ItemTouchHelper select callback; the test seam drives
+        // the exact same callback synchronously so the drag state is observable.
+        if (activeHolder == null) {
+            seededDrag = true
+            dragCallback.onSelectedChanged(viewHolder, ItemTouchHelper.ACTION_STATE_DRAG)
+        }
+        return true
     }
 
     /** Test seam: a full start-drag → adapter move → drop, as a finger drag would produce. */
     internal fun simulateDrag(from: Int, to: Int): Boolean {
         if (!startDragAt(from)) return false
-        val d = drag ?: return false
-        val rest = d.before.filterNot { it in d.moving }.toMutableList()
-        rest.addAll(to.coerceIn(0, rest.size), d.moving)
-        previewOrder(rest)
-        finishDrag(true)
+        val viewHolder = activeHolder ?: findViewHolderForAdapterPosition(from) ?: return false
+        if (activeHolder == null) {
+            // Robolectric can deliver startDrag without onSelectedChanged synchronously.
+            activeHolder = viewHolder
+            dragBefore = gridAdapter.pages.toList()
+            dragFrom = from
+            dragTo = from
+            dragAnchor = gridAdapter.pages.getOrNull(from)
+            dragGroup = listOfNotNull(dragAnchor)
+        }
+        moveAnchorTo(to)
+        dragCallback.clearView(this, viewHolder)
         return true
     }
 
     internal fun previewDragTo(to: Int) {
-        val d = drag ?: return
-        val rest = d.before.filterNot { it in d.moving }.toMutableList()
-        rest.addAll(to.coerceIn(0, rest.size), d.moving)
-        previewOrder(rest)
+        if (activeHolder == null) return
+        moveAnchorTo(to)
     }
 
-    /** Test seam: release the finger at [x],[y]; outside the grid is an invalid drop. */
-    internal fun dropForTest(x: Float, y: Float): Boolean {
-        if (drag == null) return false
-        fingerX = x
-        fingerY = y
-        followFinger()
-        finishDrag(valid = x in 0f..width.toFloat() &&
-            y in paddingTop.toFloat()..(height - paddingBottom).toFloat())
+    /** Move the dragged anchor to [to], the same adapter move ItemTouchHelper reports. */
+    private fun moveAnchorTo(to: Int): Boolean {
+        val anchor = dragAnchor ?: return false
+        val from = gridAdapter.pages.indexOf(anchor)
+        if (from !in 0 until gridAdapter.itemCount || to !in 0 until gridAdapter.itemCount) {
+            return false
+        }
+        if (from == to) return false
+        gridAdapter.move(from, to)
+        if (dragFrom != NO_POSITION) dragTo = to
         return true
     }
 
-    internal fun isSettlingForTest(): Boolean = settling
+    /** Test seam: release the finger at [x],[y]; outside the grid is a cancelled drag. */
+    internal fun dropForTest(x: Float, y: Float): Boolean {
+        val viewHolder = activeHolder ?: return false
+        val valid = x in 0f..width.toFloat() &&
+            y in paddingTop.toFloat()..(height - paddingBottom).toFloat()
+        if (valid) dragCallback.clearView(this, viewHolder) else cancelDrag()
+        return true
+    }
+
+    internal fun isSettlingForTest(): Boolean = false
+
+    private fun px(dp: Float) = SwStyle.dp(context, dp).toFloat()
+
+    private fun pulse(feedback: Int) {
+        hapticProbe?.invoke(feedback)
+        performHapticFeedback(feedback)
+    }
 
     /** Cell width in px, used as the thumbnail decode target. */
     private fun thumbTargetPx(): Int {
@@ -707,8 +565,7 @@ class PageGridView @JvmOverloads constructor(
         }
 
         fun bindLabels(file: File, index: Int) {
-            val originalIndex = drag?.before?.indexOf(file)?.takeIf { it >= 0 } ?: index
-            val selected = checkedAt(originalIndex)
+            val selected = checkedAt(index)
             paintCheck(selected)
             binding.pageNum.text = (index + 1).toString()
             val was = provenanceFor(file, index)
@@ -719,7 +576,7 @@ class PageGridView @JvmOverloads constructor(
                 index + 1, gridAdapter.itemCount) +
                 (was?.let { ", " + context.getString(R.string.j5_original_page, it) } ?: "")
             binding.root.isSelected = selected
-            binding.root.alpha = if (file in (drag?.moving ?: settlingPages)) 0f else 1f
+            binding.root.alpha = 1f
             binding.checkSelectTouch.isVisible = checkboxesVisible
             binding.checkSelect.isVisible = checkboxesVisible
             binding.checkSelect.imageAlpha = if (selected) 255 else 0
@@ -775,6 +632,20 @@ class PageGridView @JvmOverloads constructor(
                 val pos = bindingAdapterPosition
                 if (pos != NO_POSITION) onTap?.invoke(pos)
             }
+            // A locked/protected surface selects but never drags. ItemTouchHelper is the
+            // drag owner everywhere else; only when it is disabled do we give the cell a
+            // long-click route so selection still works.
+            binding.root.setOnLongClickListener(
+                if (!dragEnabled && onLongPress != null) {
+                    View.OnLongClickListener {
+                        val pos = bindingAdapterPosition
+                        if (pos == NO_POSITION) false else {
+                            onLongPress?.invoke(pos)
+                            true
+                        }
+                    }
+                } else null
+            )
             // Drag reorder has an accessibility twin: Move up / Move down in the local
             // context menu, so pages reorder without a long-press-and-drag gesture.
             ViewCompat.setAccessibilityDelegate(binding.root, object : AccessibilityDelegateCompat() {
@@ -850,15 +721,11 @@ class PageGridView @JvmOverloads constructor(
                     return super.performAccessibilityAction(host, action, args)
                 }
             })
-            // No OnLongClickListener here: it would consume the gesture before ItemTouchHelper
-            // can start its drag. Selection enters from onSelectedChanged (drag start), so a
-            // long-press without movement still selects; movement drags.
-            // Selected state paints the cyan stroke + tinted fill via the drawable.
+            // Selection enters from onSelectedChanged (drag start), so a long press without
+            // movement still selects; movement drags. The long-click route above exists only
+            // when ItemTouchHelper is disabled for a locked document.
             binding.root.isSelected = selected
         }
     }
 
-    private companion object {
-        const val POSITION_PAYLOAD = "position"
-    }
 }
