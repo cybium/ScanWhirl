@@ -371,8 +371,7 @@ class T1RecentToolsNarrowTest : T1RecentToolsBase() {
 
     /**
      * The narrowest leg at the 1.3x cap: history still adds nothing, every tool keeps its one
-     * tile and a real 48dp target, and no label is clipped (the 13sp label ellipsizes only as
-     * a last resort, per the design spec).
+     * tile and a real 48dp target, and every label is complete — no ellipsis, no clipped line.
      */
     @Test
     fun `history adds nothing and every tile stays whole on 320dp`() {
@@ -406,8 +405,22 @@ class T1RecentToolsNarrowTest : T1RecentToolsBase() {
                     tile.contentDescription.toString().substringBefore(", ")
                 )
                 val label = tile.labelView
-                val layout = label.layout ?: continue
-                assertTrue("${label.text} uses at most two lines", layout.lineCount <= 2)
+                val layout = label.layout
+                assertNotNull("${label.text} is laid out", layout)
+                val maxLines = if (java.util.Locale.getDefault().language == "hi") 3 else 2
+                assertTrue("${label.text} uses at most $maxLines lines", layout!!.lineCount in 1..maxLines)
+                for (line in 0 until layout.lineCount) {
+                    assertEquals(
+                        "\"${label.text}\" is ellipsized at the 1.3x cap on 320dp",
+                        0,
+                        layout.getEllipsisCount(line)
+                    )
+                    assertTrue(
+                        "\"${label.text}\" spills past its cell",
+                        layout.getLineMax(line) <=
+                            label.width - label.totalPaddingLeft - label.totalPaddingRight + 0.5f
+                    )
+                }
                 assertTrue(
                     "\"${label.text}\" is clipped",
                     layout.height + label.totalPaddingTop + label.totalPaddingBottom <=

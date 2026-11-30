@@ -157,12 +157,10 @@ abstract class QuickTileLabelBoundsBase {
                             continue
                         }
                         val avail = label.width - label.totalPaddingLeft - label.totalPaddingRight
-                        // 1.3.0: two lines at most; an ellipsis is the documented last resort,
-                        // but a drawn line may never spill outside its cell.
-                        if (l.lineCount !in 1..2) {
-                            problems += "@$scale hub \"${label.text}\" uses ${l.lineCount} lines"
-                        }
                         for (line in 0 until l.lineCount) {
+                            if (l.getEllipsisCount(line) > 0) {
+                                problems += "@$scale hub \"${label.text}\" is ellipsized"
+                            }
                             if (l.getLineMax(line) > avail + 0.5f) {
                                 problems += "@$scale hub \"${label.text}\" line $line is wider than its box"
                             }

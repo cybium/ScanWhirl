@@ -35,7 +35,8 @@ import java.util.Locale
 /**
  * T1 1.3.0 look (GPT-DESIGN-SPEC §3, `02_tools.png`):
  *  - 48x48dp icon well, 14dp radius, `tok_surface_3`, 22dp `tok_accent` glyph;
- *  - 13sp medium label on a 17sp line, 8dp below the well, at most two lines;
+ *  - 13sp medium label on a 17sp line, 8dp below the well; English wraps to two lines,
+ *    Hindi to three, and no label is ever ellipsized;
  *  - a gold PRO pill on the well's top-end corner: end flush with the well, 18dp tall,
  *    12sp semibold, top edge 10dp above the well so it overlaps by 8dp without hiding the glyph;
  *  - job cards are 18dp, `tok_surface`, a 1dp `tok_line` border and a 16sp semibold title.
@@ -126,10 +127,12 @@ abstract class ToolsLookBase {
 
         val labelSp = tile.labelView.textSize / scaledDensity
         assertTrue("label is 13sp, was $labelSp", labelSp >= 12.4f && labelSp <= 13.6f)
-        assertEquals("at most two label lines", 2, tile.labelView.maxLines)
-        assertEquals(
-            "the label ellipsizes as a last resort",
-            android.text.TextUtils.TruncateAt.END,
+        val maxLines = if (
+            tile.labelView.resources.configuration.locales.get(0).language == "hi"
+        ) 3 else 2
+        assertEquals("$maxLines label lines in this language", maxLines, tile.labelView.maxLines)
+        org.junit.Assert.assertNull(
+            "a hub label is never ellipsized",
             tile.labelView.ellipsize
         )
 
@@ -245,11 +248,15 @@ abstract class ToolsLookBase {
                         continue
                     }
                     val avail = label.width - label.totalPaddingLeft - label.totalPaddingRight
-                    if (layout.lineCount !in 1..2) bad += "${label.text}: ${layout.lineCount} lines"
+                    val maxLines = if (label.resources.configuration.locales.get(0).language == "hi") 3 else 2
+                    if (layout.lineCount !in 1..maxLines) {
+                        bad += "${label.text}: ${layout.lineCount} lines (max $maxLines)"
+                    }
                     for (line in 0 until layout.lineCount) {
-                        // A visible line never spills out of the cell. A 2-line label may end
-                        // with an ellipsis (the design's last resort), but never with pixels
-                        // painted outside the column.
+                        // B4: no label is ever cut with "…", on any line.
+                        if (layout.getEllipsisCount(line) != 0) {
+                            bad += "${label.text}: ellipsized on line $line"
+                        }
                         if (layout.getLineMax(line) > avail + 0.5f) {
                             bad += "${label.text}: line $line overflows ($avail)"
                         }
@@ -359,6 +366,9 @@ class ToolsDensityTest {
                     }
                     val label = tile.labelView
                     val layout = label.layout ?: continue
+                    for (line in 0 until layout.lineCount) {
+                        if (layout.getEllipsisCount(line) != 0) bad += "${label.text}: ellipsized"
+                    }
                     if (layout.height + label.totalPaddingTop + label.totalPaddingBottom >
                         label.height + 1
                     ) {

@@ -31,10 +31,11 @@ import com.scanwhirl.app.ui.kit.launchTool
  * T1 (1.3.0 look, restored): the Tools tab is a horizontal icon grid grouped by job.
  *
  * Each job is one rounded card: a title, a 1dp hairline, then rows of square icon tiles with
- * the label centred under the glyph and a gold PRO pill on the tile's top edge. Five columns
- * when the card's inner width reaches 330dp, four otherwise; every column has the same width
- * and the last row stays left-aligned. Tapping a tile takes the one launch path
- * ([ToolHost.launchTool]), so Pro gating is unchanged.
+ * the label centred under the glyph and a gold PRO pill on the tile's top edge. At 100% the
+ * grid is five columns at 360/412dp (four on the legacy 320dp leg) and sheds columns at the
+ * 1.3x cap so every label stays whole; every column has the same width and the last row stays
+ * left-aligned. Tapping a tile takes the one launch path ([ToolHost.launchTool]), so Pro
+ * gating is unchanged.
  *
  * Every tool the catalogue ships appears exactly once: membership comes from
  * [ToolRegistry.jobs], and there is no "Recent tools" card any more (1.3.1's Recent card
@@ -338,10 +339,11 @@ class ToolsHubScreen(
             val fontScale = resources.configuration.fontScale
             val wide = widthDp >= GRID_FIVE_COLUMN_MIN_DP
             // At the 1.3x cap a 62.4dp cell cannot hold "Watermark"/"metadata" whole at 13sp,
-            // so the grid sheds a column (the pre-existing large-font rule). 100% keeps the
-            // design's five columns at 360/412; the legacy 320dp leg keeps four at 100%.
+            // so the grid sheds columns (the pre-existing large-font rule) and keeps every
+            // label, and every one-line word, whole. 100% keeps the design's five columns at
+            // 360/412; the legacy 320dp leg keeps four at 100%.
             columnCount = when {
-                fontScale >= 1.25f -> if (wide) 4 else 3
+                fontScale >= 1.25f -> 3
                 wide -> GRID_COLUMNS
                 else -> 4
             }

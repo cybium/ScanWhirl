@@ -281,10 +281,8 @@ class ToolsHubB3NarrowTest : ToolsHubB3Base() {
             for (tile in ToolsHubScreen.rows(body)) {
                 val label = tile.labelView
                 val layout = label.layout ?: continue
-                // The 1.3.0 label is two lines at most and may ellipsize as a last resort;
-                // it must never spill or clip.
-                if (layout.lineCount !in 1..2) problems += "${label.text}: ${layout.lineCount} lines"
                 for (line in 0 until layout.lineCount) {
+                    if (layout.getEllipsisCount(line) != 0) problems += "${label.text}: tile ellipsized"
                     if (layout.getLineMax(line) > label.width - label.totalPaddingLeft - label.totalPaddingRight + 0.5f) {
                         problems += "${label.text}: tile line wider than its column"
                     }
@@ -318,13 +316,10 @@ class ToolsHubB3Small24Test : ToolsHubB3Base() {
                 val layout = label.layout
                 assertNotNull("${tile.tool?.id} has no text layout", layout)
                 assertTrue("${tile.tool?.id} has no label height", label.height > 0)
-                assertTrue("${tile.tool?.id} uses at most two lines", layout!!.lineCount in 1..2)
-                // A whole-word label ends at the last character; a too-long one ellipsizes
-                // (the design's last resort) but is never silently cut without a marker.
-                assertTrue(
+                assertEquals(
                     "${tile.tool?.id} label is cut",
-                    layout.getLineEnd(layout.lineCount - 1) == label.text.length ||
-                        layout.getEllipsisCount(layout.lineCount - 1) > 0
+                    label.text.length,
+                    layout!!.getLineEnd(layout.lineCount - 1)
                 )
                 assertTrue("${tile.tool?.id} is not a 48dp target", tile.height >= dp(48f))
             }
@@ -376,12 +371,11 @@ class ToolsHubB3Font200Test : ToolsHubB3Base() {
             for (tile in tiles) {
                 val layout = tile.labelView.layout
                 assertNotNull("${tile.tool?.id} label is not laid out", layout)
-                // 1.3.0 allows one or two lines; the row is sized to its longest label.
-                assertTrue("${tile.tool?.id} uses at most two lines", layout!!.lineCount in 1..2)
-                assertTrue(
+                assertEquals("${tile.tool?.id} wraps alone at 200%", 1, layout!!.lineCount)
+                assertEquals(
                     "${tile.tool?.id} label is cut",
-                    layout.getLineEnd(layout.lineCount - 1) == tile.labelView.text.length ||
-                        layout.getEllipsisCount(layout.lineCount - 1) > 0
+                    tile.labelView.text.length,
+                    layout.getLineEnd(layout.lineCount - 1)
                 )
             }
             assertEquals("tile heights stay equal in one row", 1, tiles.map { it.height }.toSet().size)

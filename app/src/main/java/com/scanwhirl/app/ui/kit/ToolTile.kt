@@ -334,7 +334,8 @@ class ToolTile(context: Context) : FrameLayout(context) {
      *  - 48dp icon well, 14dp radius, `tok_surface_3`, with a centred 22dp `tok_accent` glyph;
      *  - a 10dp badge lane above the well: the gold PRO pill's top edge sits 10dp above the
      *    well and its end edge is flush with the well's end, overlapping it by 8dp;
-     *  - label 13sp medium on a 17sp line, 8dp under the well, centred, at most two lines;
+     *  - label 13sp medium on a 17sp line, 8dp under the well, centred; English wraps to two
+     *    lines, Hindi to three, and no label is ever ellipsized or cut;
      *  - the whole cell is the tap/focus target.
      *
      * The Home quick row and the editor rail keep the base geometry; only the hub calls this.
@@ -403,8 +404,10 @@ class ToolTile(context: Context) : FrameLayout(context) {
         labelView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
         labelView.typeface = SwType.medium(context)
         labelView.setTextColor(SwStyle.color(context, R.color.tok_text))
-        labelView.maxLines = 2
-        labelView.ellipsize = android.text.TextUtils.TruncateAt.END
+        // Whole words only: no ellipsis. English gets two lines, Hindi three (a longer
+        // Devanagari name must never be cut to hit an English line count).
+        labelView.maxLines = if (com.scanwhirl.app.util.AppLanguage.showingHindi(context)) 3 else 2
+        labelView.ellipsize = null
         labelView.gravity = Gravity.CENTER
         // 17sp line height: compensate the typeface's natural line with extra leading.
         val fm = labelView.paint.fontMetricsInt

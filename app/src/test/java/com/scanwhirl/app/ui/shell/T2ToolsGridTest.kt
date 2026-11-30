@@ -110,7 +110,7 @@ abstract class T2ToolsGridBase {
                         val scale = dm.scaledDensity / dm.density
                         val wide = gridDp >= ToolsHubScreen.GRID_FIVE_COLUMN_MIN_DP
                         val columns = when {
-                            scale >= 1.25f -> if (wide) 4 else 3
+                            scale >= 1.25f -> 3
                             wide -> 5
                             else -> 4
                         }
@@ -140,7 +140,11 @@ abstract class T2ToolsGridBase {
                             )
                             val labelSp = tile.labelView.textSize / dm.scaledDensity
                             assertTrue("label is 13sp, was $labelSp", labelSp in 12.4f..13.6f)
-                            assertEquals("at most two label lines", 2, tile.labelView.maxLines)
+                            val hindi = tile.labelView.resources.configuration
+                                .locales.get(0).language == "hi"
+                            val maxLines = if (hindi) 3 else 2
+                            assertEquals("at most $maxLines label lines", maxLines, tile.labelView.maxLines)
+                            assertNull("a hub label is never ellipsized", tile.labelView.ellipsize)
                             assertEquals(
                                 "the label sits 8dp under the well",
                                 8f,
@@ -149,7 +153,25 @@ abstract class T2ToolsGridBase {
                             )
                             val layout = tile.labelView.layout
                             assertNotNull("${tool.id} label laid out", layout)
-                            assertTrue("at most two lines", layout.lineCount in 1..2)
+                            assertTrue("at most $maxLines lines", layout.lineCount in 1..maxLines)
+                            assertEquals(
+                                "${tool.id} keeps every character",
+                                tile.labelView.text.length,
+                                layout.getLineEnd(layout.lineCount - 1)
+                            )
+                            for (line in 0 until layout.lineCount) {
+                                assertEquals(
+                                    "${tool.id} is not ellipsized on line $line",
+                                    0,
+                                    layout.getEllipsisCount(line)
+                                )
+                                assertTrue(
+                                    "${tool.id} line $line fits its cell",
+                                    layout.getLineMax(line) <=
+                                        tile.labelView.width - tile.labelView.totalPaddingLeft -
+                                        tile.labelView.totalPaddingRight + 0.5f
+                                )
+                            }
                             assertTrue(
                                 "${tool.id} label is not clipped",
                                 layout.height + tile.labelView.totalPaddingTop +

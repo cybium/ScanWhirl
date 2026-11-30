@@ -435,8 +435,13 @@ abstract class ToolsJobsBase {
                     problems += "${label.text}: never laid out"
                     continue
                 }
-                if (layout.lineCount !in 1..2) problems += "${label.text}: ${layout.lineCount} lines"
+                val maxLines = if (Locale.getDefault().language == "hi") 3 else 2
+                if (layout.lineCount < 1) problems += "${label.text}: no line"
+                if (layout.lineCount > maxLines) problems += "${label.text}: ${layout.lineCount} lines"
                 for (line in 0 until layout.lineCount) {
+                    if (layout.getEllipsisCount(line) != 0) {
+                        problems += "${label.text}: ellipsized on line $line"
+                    }
                     if (layout.getLineMax(line) >
                         label.width - label.totalPaddingLeft - label.totalPaddingRight + 0.5f
                     ) {
@@ -451,11 +456,19 @@ abstract class ToolsJobsBase {
                 if (tile.width > cardContentWidth(tile) + 1) problems += "${label.text}: cell wider than its column"
                 if (tile.height < dp(48f)) problems += "${label.text}: ${tile.height / density}dp"
             }
-            // The longest hit must still be laid out inside its cell.
+            // The longest hit must prove it kept the whole word and is not cut anywhere.
             val longest = tiles.maxByOrNull { it.labelView.text.length }
             assertNotNull("a longest hit exists", longest)
-            assertNotNull("the longest hit (${longest!!.labelView.text}) is laid out", longest.labelView.layout)
-            assertTrue("1.3x search tile problems: ${problems.joinToString(" | ")}", problems.isEmpty())
+            val longestLayout = longest!!.labelView.layout
+            assertNotNull("the longest hit (${longest.labelView.text}) is laid out", longestLayout)
+            for (line in 0 until longestLayout!!.lineCount) {
+                assertEquals(
+                    "the longest hit (${longest.labelView.text}) is ellipsized on line $line",
+                    0,
+                    longestLayout.getEllipsisCount(line)
+                )
+            }
+            assertTrue("200% search tile problems: ${problems.joinToString(" | ")}", problems.isEmpty())
         }
     }
 
@@ -474,9 +487,14 @@ abstract class ToolsJobsBase {
                 assertTrue("a tile fits its grid", row.width <= cardContentWidth(row) + 1)
                 val label = row.labelView
                 val layout = label.layout ?: continue
-                // The design allows an ellipsis at 2 lines as a last resort; nothing may be
-                // clipped or spill outside the cell.
-                assertTrue("${label.text} uses at most two lines", layout.lineCount in 1..2)
+                val maxLines = if (Locale.getDefault().language == "hi") 3 else 2
+                assertTrue("${label.text} uses at most $maxLines lines", layout.lineCount in 1..maxLines)
+                for (line in 0 until layout.lineCount) {
+                    assertTrue(
+                        "${label.text} is ellipsized at 200%",
+                        layout.getEllipsisCount(line) == 0
+                    )
+                }
                 assertTrue(
                     "${label.text} is clipped",
                     layout.height + label.totalPaddingTop + label.totalPaddingBottom <=

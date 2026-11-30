@@ -75,7 +75,7 @@ class ShellLookTest {
     private fun drawableId(view: ImageView): Int = shadowOf(view.drawable).createdFromResId
 
     @Test
-    fun `tool hub labels are two lines at most and never clipped`() {
+    fun `tool hub labels are fully visible and never ellipsized`() {
         launch { activity ->
             activity.findViewById<View>(R.id.swNavTools).performClick()
             idle()
@@ -85,7 +85,7 @@ class ShellLookTest {
             // T2 owner 2026-11-21: icon grid
             val rows = ToolsHubScreen.rows(body)
             // T1 owner-approved 2026-11-20: no hidden tools, so every shipping tool is already
-            // a cell on the first render.
+            // a row on the first render.
             assertEquals(
                 com.scanwhirl.app.ui.kit.ToolRegistry.all
                     .count { it.status != com.scanwhirl.app.ui.kit.ToolStatus.SOON },
@@ -95,8 +95,9 @@ class ShellLookTest {
                 val label = row.findViewById<TextView>(R.id.swToolLabel)
                 val l = label.layout
                 assertNotNull("${label.text} is laid out", l)
-                // 1.3.0: two lines at most, ellipsis allowed as a last resort, never clipped.
-                assertTrue("${label.text} uses at most two lines", l!!.lineCount in 1..2)
+                for (line in 0 until l!!.lineCount) {
+                    assertEquals("${label.text} line $line is not ellipsized", 0, l.getEllipsisCount(line))
+                }
                 assertTrue(
                     "${label.text} is fully visible (needs ${l.height}px, has ${label.height}px)",
                     l.height + label.totalPaddingTop + label.totalPaddingBottom <= label.height + 1
