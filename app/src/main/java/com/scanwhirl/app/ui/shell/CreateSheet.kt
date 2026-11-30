@@ -113,8 +113,8 @@ class CreateSheet(
         // point where the sheet must use the full-width row layout. The tile grid cannot
         // hold "Import photos" in a third of the sheet at 130 % without splitting the word;
         // the row branch below is the existing, tested large-text layout (one column, every
-        // entry owns the full width and can grow). Below this threshold the tile grid is
-        // unchanged.
+        // entry owns the full width and can grow). Below this threshold the imports share
+        // one row as a wide pair.
         if (context.resources.configuration.fontScale >= com.scanwhirl.app.util.FontScaleCap.MAX_FONT_SCALE) {
             entries.forEachIndexed { index, entry -> column.addView(row(entry, index)) }
         } else {
@@ -123,7 +123,7 @@ class CreateSheet(
                 wideRow(entries.drop(3)),
                 LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-                ).apply { topMargin = SwStyle.dp(context, 10f) }
+                ).apply { topMargin = SwStyle.dp(context, 8f) }
             )
         }
         // ATLAS-F2 (005): at 200 % the entries made the sheet taller than the screen and the
@@ -208,7 +208,7 @@ class CreateSheet(
         items.forEachIndexed { index, entry ->
             val frame = FrameLayout(context).apply {
                 id = entry.id
-                background = SwStyle.card(context, 16f)
+                background = secondaryFace()
                 isClickable = true
                 isFocusable = true
                 contentDescription = describe(entry)
@@ -234,8 +234,8 @@ class CreateSheet(
                 FrameLayout.LayoutParams(
                     FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT
                 ).apply {
-                    leftMargin = SwStyle.dp(context, 6f)
-                    rightMargin = SwStyle.dp(context, 6f)
+                    leftMargin = SwStyle.dp(context, 8f)
+                    rightMargin = SwStyle.dp(context, 8f)
                     topMargin = SwStyle.dp(context, 10f)
                     bottomMargin = SwStyle.dp(context, 10f)
                 }
@@ -256,7 +256,7 @@ class CreateSheet(
             row.addView(
                 frame,
                 LinearLayout.LayoutParams(0, SwStyle.dp(context, 92f), 1f).apply {
-                    if (index > 0) marginStart = SwStyle.dp(context, 10f)
+                    if (index > 0) marginStart = SwStyle.dp(context, 8f)
                 }
             )
         }
@@ -266,22 +266,12 @@ class CreateSheet(
     private fun wideRow(items: List<Entry>): View {
         val row = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
         items.forEachIndexed { index, entry ->
-            val tile = entryRow(entry, iconSize = 26f, labelSp = 13.5f)
+            val tile = entryRow(entry, iconSize = 18f, labelSp = 14f, lines = 1, inline = true)
             row.addView(
                 tile,
-                LinearLayout.LayoutParams(0, SwStyle.dp(context, 56f), 1f).apply {
-                    if (index > 0) marginStart = SwStyle.dp(context, 10f)
+                LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                    if (index > 0) marginStart = SwStyle.dp(context, 8f)
                 }
-            )
-        }
-        // VQA V086: keep the same three-column rhythm as the row above. Without this spacer the
-        // two import tiles were each ~1.5x wider and the grid looked ragged at 320 dp.
-        if (items.size < 3) {
-            row.addView(
-                View(context).apply {
-                    importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
-                },
-                LinearLayout.LayoutParams(0, SwStyle.dp(context, 56f), (3 - items.size).toFloat())
             )
         }
         return row
@@ -299,16 +289,16 @@ class CreateSheet(
         return view
     }
 
-    private fun entryRow(entry: Entry, iconSize: Float, labelSp: Float, lines: Int = 2): View {
+    private fun entryRow(entry: Entry, iconSize: Float, labelSp: Float, lines: Int, inline: Boolean = false): View {
+        val sidePad = SwStyle.dp(context, if (inline) 8f else 12f)
         val row = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
+            gravity = if (inline) Gravity.CENTER else Gravity.CENTER_VERTICAL
             id = entry.id
-            background = SwStyle.card(context, 14f)
+            background = secondaryFace()
             minimumHeight = SwStyle.dp(context, 48f)
             setPadding(
-                SwStyle.dp(context, 12f), SwStyle.dp(context, 8f),
-                SwStyle.dp(context, 12f), SwStyle.dp(context, 8f)
+                sidePad, SwStyle.dp(context, 8f), sidePad, SwStyle.dp(context, 8f)
             )
             isClickable = true
             isFocusable = true
@@ -320,11 +310,13 @@ class CreateSheet(
             icon(entry, iconSize),
             LinearLayout.LayoutParams(
                 SwStyle.dp(context, iconSize), SwStyle.dp(context, iconSize)
-            ).apply { marginEnd = SwStyle.dp(context, 12f) }
+            ).apply { marginEnd = SwStyle.dp(context, if (inline) 6f else 12f) }
         )
         row.addView(
-            label(entry, labelSp, Gravity.START, lines),
-            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+            label(entry, labelSp, if (inline) Gravity.CENTER else Gravity.START, lines),
+            if (inline) LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ) else LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
         )
         if (entry.pro && !ProGate.isPro(context)) {
             row.addView(
@@ -338,6 +330,11 @@ class CreateSheet(
     }
 
     // ---- pieces -----------------------------------------------------------
+
+    private fun secondaryFace() = SwStyle.rounded(
+        context, SwStyle.color(context, R.color.tok_surface_2), 16f,
+        stroke = SwStyle.color(context, R.color.tok_line)
+    )
 
     private fun icon(entry: Entry, sizeDp: Float): ImageView = ImageView(context).apply {
         setImageResource(entry.icon)

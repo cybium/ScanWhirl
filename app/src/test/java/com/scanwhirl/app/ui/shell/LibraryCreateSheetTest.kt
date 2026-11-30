@@ -178,6 +178,36 @@ class LibraryCreateSheetTest {
     }
 
     @Test
+    fun `the import pair shares the sheet width and centers both labels`() {
+        launch { activity ->
+            val dialog = openSheet(activity)
+            val photos = entry(dialog, R.id.swCreatePhotos) as ViewGroup
+            val pdf = entry(dialog, R.id.swCreateImport) as ViewGroup
+            val pair = photos.parent as ViewGroup
+            val density = activity.resources.displayMetrics.density
+            val width = (328 * density).toInt()
+            pair.measure(
+                View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
+            )
+            pair.layout(0, 0, width, pair.measuredHeight)
+            assertEquals("there is no empty third tile", 2, pair.childCount)
+            assertEquals("both imports are equal peers", photos.width, pdf.width)
+            assertEquals("8 dp between imports", (8 * density).toInt(), pdf.left - photos.right)
+            for (tile in listOf(photos, pdf)) {
+                val icon = tile.getChildAt(0)
+                val label = tile.getChildAt(1) as TextView
+                assertTrue("at least 48 dp tall", tile.height >= (48 * density).toInt())
+                assertEquals("one line for each import label", 1, label.lineCount)
+                assertEquals("the 18 dp glyph precedes the label", (18 * density).toInt(), icon.width)
+                assertEquals("the contents are centered together", (tile.width / 2).toFloat(),
+                    (icon.left + label.right) / 2f, 1f)
+            }
+            dialog.dismiss()
+        }
+    }
+
+    @Test
     fun `scan entry runs the existing camera launcher`() {
         launch { activity ->
             val dialog = openSheet(activity)

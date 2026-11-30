@@ -243,7 +243,7 @@
         android:minHeight="48dp"
         android:orientation="horizontal"
         android:paddingStart="12dp"
-        android:paddingTop="2dp"
+        android:paddingTop="8dp"
         android:paddingEnd="12dp">
 
         <TextView
@@ -335,8 +335,8 @@
         android:layout_height="wrap_content"
         android:orientation="vertical"
         android:paddingHorizontal="12dp"
-        android:paddingTop="2dp"
-        android:paddingBottom="4dp" />
+         android:paddingTop="8dp"
+         android:paddingBottom="4dp" />
 
     <!-- v2 UI: 08_text_ocr — the honest footer, one short line. -->
     <TextView

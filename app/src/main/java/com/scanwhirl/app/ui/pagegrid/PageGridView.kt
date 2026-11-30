@@ -1,7 +1,10 @@
 package com.scanwhirl.app.ui.pagegrid
 
 import android.content.Context
+import android.content.res.ColorStateList
 import android.graphics.Typeface
+import android.graphics.drawable.RippleDrawable
+import android.graphics.drawable.StateListDrawable
 import android.os.Build
 import android.util.AttributeSet
 import android.view.HapticFeedbackConstants
@@ -494,8 +497,7 @@ class PageGridView @JvmOverloads constructor(
 
         override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): VH {
             val binding = ItemPageGridBinding.inflate(LayoutInflater.from(parent.context), parent, false)
-            // The glass card face: set in code (MaterialCardView drops XML backgrounds).
-            binding.root.setBackgroundResource(R.drawable.bg_glass_card_ripple)
+            binding.root.background = pageCardFace()
             return VH(binding)
         }
 
@@ -511,6 +513,32 @@ class PageGridView @JvmOverloads constructor(
         override fun getItemCount() = pages.size
     }
 
+    private fun pageCardFace(): RippleDrawable {
+        fun color(res: Int) = SwStyle.color(context, res)
+        fun face(fill: Int, edge: Int, width: Float) =
+            SwStyle.rounded(context, color(fill), 14f, stroke = color(edge), strokeDp = width)
+        val states = StateListDrawable().apply {
+            addState(
+                intArrayOf(android.R.attr.state_activated),
+                face(R.color.rv_accent_fill, R.color.rv_accent, 3f)
+            )
+            addState(
+                intArrayOf(android.R.attr.state_focused),
+                face(R.color.tok_surface_2, R.color.tok_accent, 1.25f)
+            )
+            addState(
+                intArrayOf(android.R.attr.state_selected),
+                face(R.color.tok_accent_soft, R.color.tok_accent, 1.25f)
+            )
+            addState(intArrayOf(), face(R.color.tok_surface_2, R.color.tok_line, 1f))
+        }
+        return RippleDrawable(
+            ColorStateList.valueOf(color(R.color.cyan_pressed_fill)),
+            states,
+            SwStyle.rounded(context, android.graphics.Color.WHITE, 14f)
+        )
+    }
+
     private inner class VH(private val binding: ItemPageGridBinding) :
         RecyclerView.ViewHolder(binding.root) {
 
@@ -523,9 +551,8 @@ class PageGridView @JvmOverloads constructor(
 
         init {
             val column = binding.pageNum.parent as LinearLayout
-            // 1.3.0: the number strip is directly under the paper and the selection check
-            // sits on the paper's top-right corner (item_page_grid.xml). One card, one
-            // width, one outline; the number never shares the check's row.
+            // The page number stays directly under the paper. The check is an independent
+            // 48 dp target at the preview's top-end, not part of the page-number row.
             // S2 acceptance: the provenance baseline sat on the card's rounded bottom edge and
             // its descenders were cut in every leg, worst at 2.0. A real bottom inset keeps the
             // whole label inside the card (the text node's bottom is now 8dp above the card).
@@ -559,7 +586,7 @@ class PageGridView @JvmOverloads constructor(
             val ring = if (selected) R.color.tok_accent else R.color.tok_text_2
             binding.checkSelect.background = SwStyle.rounded(
                 context, SwStyle.color(context, face), 999f,
-                SwStyle.color(context, ring), strokeDp = 1.5f)
+                SwStyle.color(context, ring), strokeDp = 1f)
             binding.checkSelect.imageTintList = android.content.res.ColorStateList.valueOf(
                 SwStyle.color(context, if (selected) R.color.tok_on_accent else R.color.tok_text_2))
         }

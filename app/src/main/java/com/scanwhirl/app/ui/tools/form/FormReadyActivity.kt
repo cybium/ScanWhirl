@@ -275,8 +275,8 @@ class FormReadyActivity : BaseActivity() {
         val column = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(
-                SwStyle.dp(this@FormReadyActivity, 18f), SwStyle.dp(this@FormReadyActivity, 10f),
-                SwStyle.dp(this@FormReadyActivity, 18f), SwStyle.dp(this@FormReadyActivity, 24f)
+                SwStyle.dp(this@FormReadyActivity, 16f), SwStyle.dp(this@FormReadyActivity, 10f),
+                SwStyle.dp(this@FormReadyActivity, 16f), SwStyle.dp(this@FormReadyActivity, 12f)
             )
         }
         scrollView.addView(column, FrameLayout.LayoutParams(
@@ -290,8 +290,8 @@ class FormReadyActivity : BaseActivity() {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setPadding(
-                SwStyle.dp(this@FormReadyActivity, 18f), SwStyle.dp(this@FormReadyActivity, 10f),
-                SwStyle.dp(this@FormReadyActivity, 18f), 0
+                SwStyle.dp(this@FormReadyActivity, 16f), SwStyle.dp(this@FormReadyActivity, 10f),
+                SwStyle.dp(this@FormReadyActivity, 16f), 0
             )
         }
         bar.addView(SwStyle.iconButton(
@@ -581,13 +581,14 @@ class FormReadyActivity : BaseActivity() {
         column.addView(bandErrorView)
 
         // J1: the 1024-byte convention is explained on demand, not in a tutorial wall.
-        SwStyle.text(this, 14f, SwStyle.color(this, R.color.f2_action_accent), bold = true).apply {
+        SwStyle.text(this, 12f, SwStyle.color(this, R.color.tok_text_2)).apply {
             id = R.id.formReadyKbInfo
             text = getString(R.string.form1_kb_info)
             contentDescription = getString(R.string.form1_kb_info_title)
             maxLines = Int.MAX_VALUE
             minimumHeight = SwStyle.dp(this@FormReadyActivity, 48f)
-            gravity = Gravity.CENTER_VERTICAL
+            gravity = Gravity.TOP or Gravity.START
+            setPadding(0, SwStyle.dp(context, 8f), 0, SwStyle.dp(context, 16f))
             isClickable = true
             isFocusable = true
             setOnClickListener {
@@ -605,7 +606,6 @@ class FormReadyActivity : BaseActivity() {
         val dpiRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(0, SwStyle.dp(this@FormReadyActivity, 10f), 0, 0)
         }
         dpiRow.addView(SwStyle.text(this, 14f, SwStyle.color(this, R.color.f2_text_primary), bold = true).apply {
             text = "DPI"
@@ -759,8 +759,8 @@ class FormReadyActivity : BaseActivity() {
             isVisible = false
             setBackgroundColor(SwStyle.color(this@FormReadyActivity, R.color.void_abyss))
             setPadding(
-                SwStyle.dp(this@FormReadyActivity, 18f), SwStyle.dp(this@FormReadyActivity, 8f),
-                SwStyle.dp(this@FormReadyActivity, 18f), SwStyle.dp(this@FormReadyActivity, 10f)
+                SwStyle.dp(this@FormReadyActivity, 16f), SwStyle.dp(this@FormReadyActivity, 8f),
+                SwStyle.dp(this@FormReadyActivity, 16f), SwStyle.dp(this@FormReadyActivity, 10f)
             )
         }
         applyButton = action(getString(R.string.form1_apply), R.id.formReadyApply, true) { apply() }

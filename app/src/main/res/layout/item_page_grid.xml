@@ -47,8 +47,7 @@
                 android:importantForAccessibility="no"
                 android:visibility="gone" />
 
-            <!-- Round selection check: visible only in selection mode (owner revision).
-                 The 48dp wrapper is the touch target; the 28dp circle is the visual. -->
+            <!-- 48dp target with a 20dp visual, inset 8dp from the preview edge. -->
             <FrameLayout
                 android:id="@+id/checkSelectTouch"
                 android:layout_width="48dp"
@@ -61,14 +60,16 @@
 
                 <ImageView
                     android:id="@+id/checkSelect"
-                    android:layout_width="28dp"
-                    android:layout_height="28dp"
-                    android:layout_gravity="center"
+                    android:layout_width="20dp"
+                    android:layout_height="20dp"
+                    android:layout_gravity="top|end"
+                    android:layout_marginTop="8dp"
+                    android:layout_marginEnd="8dp"
                     android:background="@drawable/bg_page_check"
                     android:contentDescription="@null"
                     android:importantForAccessibility="no"
-                    android:padding="5dp"
-                    android:scaleType="centerInside"
+                    android:padding="4dp"
+                    android:scaleType="fitCenter"
                     android:src="@drawable/ic_sw_check"
                     app:tint="#FFFFFFFF" />
             </FrameLayout>

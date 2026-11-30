@@ -424,18 +424,18 @@ class ToolSetupPickerUiTest {
                 )
                 val scroll = requireNotNull(activity.findViewById<ScrollView>(R.id.toolSetupScroll))
                 val column = scroll.getChildAt(0) as ViewGroup
-                // The clearance is a scrollable spacer, not bottom padding: padding was not
-                // counted in the fillViewport scroll range, so the range field hid behind Continue.
+                // The scroll viewport no longer goes behind Continue; its last child leaves
+                // 12 dp of breathing room rather than compensating for an overlapping footer.
                 val spacer = column.getChildAt(column.childCount - 1)
                 assertEquals(
                     "the last child is the scrollable clearance",
                     ToolSetupActivity.BOTTOM_SPACER_TAG,
                     spacer.tag
                 )
+                assertEquals("the list ends with 12 dp clearance", dp(activity, 12f), spacer.height)
                 assertTrue(
-                    "the list must keep room for the bar: spacer ${spacer.height}px, " +
-                        "bar ${bar.height}px",
-                    spacer.height >= bar.height
+                    "the scroll viewport itself does not overlap Continue",
+                    bottomInRoot(activity, scroll) <= bottomInRoot(activity, bar) - bar.height
                 )
             }
         }
@@ -464,6 +464,27 @@ class ToolSetupPickerUiTest {
     }
 
     // ---- 7. the compress help line and the glossary ------------------------
+
+    @Test(timeout = 60_000)
+    @Config(qualifiers = "en-w360dp-h820dp-xhdpi")
+    fun `the initial four-document compress layout shows the full selected preset`() {
+        DocFixtures.saved(repo, app, pages = 2, name = "Admission form 2026-27")
+        DocFixtures.saved(repo, app, pages = 1, name = "Electricity bill November (2)")
+        ActivityScenario.launch<ToolSetupActivity>(ToolSetupActivity.intent(app, "compress")).use { scenario ->
+            scenario.onActivity { activity ->
+                assertTrue("the library is listed", waitUntil { sourceRows(activity).size == 4 })
+                layoutScreen(activity)
+                val scroll = activity.findViewById<ScrollView>(R.id.toolSetupScroll)
+                val best = activity.findViewById<ViewGroup>(R.id.toolSetupLevelBest)
+                val bestLabel = best.findViewById<TextView>(R.id.toolSetupLevelLabel)
+                val balanced = activity.findViewById<View>(R.id.toolSetupLevelBalanced)
+                assertEquals("the preset title starts on the row inset", best.paddingStart, bestLabel.left)
+                assertTrue("Balanced is the existing default", balanced.isSelected)
+                assertTrue("the whole default preset is in the initial viewport",
+                    bottomInRoot(activity, balanced) <= bottomInRoot(activity, scroll))
+            }
+        }
+    }
 
     @Test(timeout = 60_000)
     fun `compress explains the level-or-size choice in plain words`() {

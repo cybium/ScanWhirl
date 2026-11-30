@@ -536,16 +536,14 @@ class OcrEditorActivity : BaseActivity() {
                 R.drawable.ic_sym_language,
                 getString(languageLabel(OcrLanguageSettings.get(this@OcrEditorActivity)))
             )
+            centerOcrChip()
             // L2: the chip is now the OCR language switch (English / English + हिंदी / हिंदी).
             isClickable = true
             isFocusable = true
             setOnClickListener { showLanguageSheet() }
         }
-        // S1-3: 1.3.0 kept 8.7 dp of end inset; the J5 reflow squeezed the label's
-        // right edge onto the chip's hairline. Give the chip a real end inset and its
-        // measured intrinsic width so the host cannot compress the label.
+        // Preserve the language chip's intrinsic width next to the weighted mode control.
         val d = resources.displayMetrics.density
-        chip.setPadding(chip.paddingLeft, chip.paddingTop, (12 * d).toInt(), chip.paddingBottom)
         chip.measure(
             View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED),
             View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
@@ -824,11 +822,11 @@ class OcrEditorActivity : BaseActivity() {
         // Owner F8: chips keep an 8dp gap, the rows 12dp, and every chip a 48dp touch target.
         val actions = binding.ocrActions
         val chipGap = com.scanwhirl.app.ui.kit.SwStyle.dp(this, 8f)
-        fun chip(row: LinearLayout, id: Int, icon: Int, label: Int, pro: Boolean = false, weight: Float = 1f): com.scanwhirl.app.ui.kit.SwChip {
+        fun chip(row: LinearLayout, id: Int, icon: Int, label: Int, weight: Float = 1f): com.scanwhirl.app.ui.kit.SwChip {
             val chip = com.scanwhirl.app.ui.kit.SwChip(this).apply {
                 this.id = id
                 bind(icon, getString(label))
-                if (pro) withProTag()
+                centerOcrChip()
             }
             row.addView(
                 chip,
@@ -864,7 +862,8 @@ class OcrEditorActivity : BaseActivity() {
             .setOnClickListener { shareCurrent() }
         chip(row2, R.id.btnSave, R.drawable.ic_document, R.string.ocr_save_btn)
             .setOnClickListener { saveCurrent() }
-        chip(row2, R.id.btnToWord, R.drawable.ic_sym_description, R.string.ocr_to_word_pro, weight = 1.45f)
+        val wordWeight = if (resources.configuration.fontScale <= 1.05f) 1f else 1.45f
+        chip(row2, R.id.btnToWord, R.drawable.ic_sym_description, R.string.ocr_to_word_pro, weight = wordWeight)
             .apply { labelView.setTextColor(com.scanwhirl.app.ui.kit.SwStyle.color(this@OcrEditorActivity, R.color.gold_pro_primary)) }
             .setOnClickListener {
                 // v2 UI: 08_text_ocr — the real To Word tool, not an info sheet. It is Pro, and
@@ -891,6 +890,13 @@ class OcrEditorActivity : BaseActivity() {
         updateWordCount()
         updateUndoRedoState()
         updateActionAvailability()
+    }
+
+    private fun com.scanwhirl.app.ui.kit.SwChip.centerOcrChip() {
+        val side = com.scanwhirl.app.ui.kit.SwStyle.dp(context, 8f)
+        gravity = android.view.Gravity.CENTER
+        setPaddingRelative(side, paddingTop, side, paddingBottom)
+        labelView.gravity = android.view.Gravity.CENTER
     }
 
     /**
@@ -966,6 +972,12 @@ class OcrEditorActivity : BaseActivity() {
         // different height. All three read-mode actions use the kit's outlined action at one
         // height with a shared baseline; the only filled primary on this screen is Save .txt.
         val d = resources.displayMetrics.density
+        val config = resources.configuration
+        val equal = config.fontScale <= 1.05f && config.screenWidthDp > 340
+        (binding.ocrPageIndicator.layoutParams as LinearLayout.LayoutParams).let {
+            it.marginEnd = com.scanwhirl.app.ui.kit.SwStyle.dp(this, 8f)
+            binding.ocrPageIndicator.layoutParams = it
+        }
         for ((index, button) in listOf(
             binding.btnCopyAll, binding.btnSaveEdits, binding.btnEditText
         ).withIndex()) {
@@ -973,18 +985,24 @@ class OcrEditorActivity : BaseActivity() {
             // butted their strokes together.
             (button.layoutParams as? LinearLayout.LayoutParams)?.let {
                 it.marginStart = if (index == 0) 0 else (8 * d).toInt()
+                if (equal) {
+                    it.width = 0
+                    it.weight = 1f
+                }
                 button.layoutParams = it
             }
             button.isSingleLine = false
             button.maxLines = 3
             button.ellipsize = null
-            button.minHeight = (if (resources.configuration.fontScale >= 1.6f) 72 else 48) *
-                d.toInt()
+            button.minHeight = com.scanwhirl.app.ui.kit.SwStyle.dp(
+                this, if (config.fontScale >= 1.6f) 72f else 48f
+            )
             button.minimumWidth = (48 * d).toInt()
             button.textSize = 13f
             button.gravity = android.view.Gravity.CENTER
             button.includeFontPadding = true
-            button.setPadding((12 * d).toInt(), (2 * d).toInt(), (12 * d).toInt(), (2 * d).toInt())
+            val side = com.scanwhirl.app.ui.kit.SwStyle.dp(this, if (equal) 8f else 12f)
+            button.setPadding(side, (2 * d).toInt(), side, (2 * d).toInt())
             button.insetTop = 0
             button.insetBottom = 0
             button.setTextColor(com.scanwhirl.app.ui.kit.SwStyle.color(

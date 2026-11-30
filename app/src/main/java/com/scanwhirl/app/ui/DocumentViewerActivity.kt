@@ -1174,20 +1174,26 @@ class DocumentViewerActivity : BaseActivity(), HomeHost {
         val grid = binding.actionGrid
         grid.removeAllViews()
         items.chunked(columns).forEachIndexed { rowIndex, chunk ->
-            val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                isBaselineAligned = false
+            }
             grid.addView(
                 row,
                 LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT,
                     ViewGroup.LayoutParams.WRAP_CONTENT
-                ).apply { if (rowIndex > 0) topMargin = dp(6f) }
+                ).apply { if (rowIndex > 0) topMargin = dp(8f) }
             )
             chunk.forEachIndexed { index, item ->
-                // U2: icon above the label, not a 24dp icon stealing a narrow text column.
                 item.iconGravity = com.google.android.material.button.MaterialButton.ICON_GRAVITY_TEXT_TOP
+                item.iconSize = dp(20f)
                 item.iconPadding = dp(SwStyle.SPACE_1_DP)
                 item.insetTop = 0
                 item.insetBottom = 0
+                item.gravity = Gravity.CENTER
+                item.typeface = SwType.of(this, SwType.MEDIUM)
+                item.hyphenationFrequency = android.text.Layout.HYPHENATION_FREQUENCY_NONE
                 item.maxLines = 3
                 val params = if (large && chunk.size == 1) {
                     // One action left in a two-column grid grows across both columns.
@@ -1197,8 +1203,8 @@ class DocumentViewerActivity : BaseActivity(), HomeHost {
                     )
                 } else {
                     LinearLayout.LayoutParams(
-                        0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f
-                    ).apply { if (index > 0) marginStart = dp(6f) }
+                        0, ViewGroup.LayoutParams.MATCH_PARENT, 1f
+                    ).apply { if (index > 0) marginStart = dp(8f) }
                 }
                 row.addView(item, params)
             }
@@ -1495,7 +1501,10 @@ class DocumentViewerActivity : BaseActivity(), HomeHost {
 
     /** Kit paint for the selection bars (icons already come from the layout). */
     private fun styleSelectionBars() {
-        binding.selectionActionBar.background = SwStyle.card(this, 18f)
+        binding.selectionActionBar.background = SwStyle.rounded(
+            this, SwStyle.color(this, R.color.tok_surface_2), 18f,
+            stroke = SwStyle.color(this, R.color.tok_line)
+        )
         listOf(binding.btnSelRotate, binding.btnSelDelete, binding.btnSelExtract, binding.btnSelShare, binding.btnSelMore)
             .forEach { view ->
                 view.typeface = Typeface.create("sans-serif", Typeface.BOLD)

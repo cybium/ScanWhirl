@@ -63,6 +63,15 @@ class ToolSetupContinueFixTextTest {
             .filter { it.id == R.id.toolSetupDocRow }
     }
 
+    private fun assertDisabledFace(activity: Activity, run: View) {
+        val face = run.background.current as android.graphics.drawable.GradientDrawable
+        assertEquals("disabled Continue uses the neutral opaque face",
+            activity.getColor(R.color.tok_surface_3), face.color?.defaultColor)
+        assertEquals("disabled Continue uses secondary ink",
+            activity.getColor(R.color.tok_text_2), (run as android.widget.TextView).currentTextColor)
+        assertEquals("the face is not translucent cyan", 1f, run.alpha, 0.01f)
+    }
+
     @Test
     fun `merge Continue is visibly disabled until two documents are picked`() {
         ActivityScenario.launch<ToolSetupActivity>(ToolSetupActivity.intent(app, "merge")).use { scenario ->
@@ -74,12 +83,7 @@ class ToolSetupContinueFixTextTest {
                 val run = activity.findViewById<View>(R.id.toolSetupRun)
                 assertFalse("one document is not enough for Merge", run.isEnabled)
                 assertFalse("a disabled Continue is not clickable", run.isClickable)
-                assertEquals(
-                    "a disabled Continue is visibly greyed",
-                    0.38f,
-                    run.alpha,
-                    0.01f
-                )
+                assertDisabledFace(activity, run)
 
                 rows(activity)[1].performClick()
                 idle()
@@ -100,7 +104,7 @@ class ToolSetupContinueFixTextTest {
                 // ET2: the source is selected, but the range is still blank.
                 assertFalse("a blank range is not ready", run.isEnabled)
                 assertFalse("a blank range is not clickable", run.isClickable)
-                assertEquals("the disabled button is visibly greyed", 0.38f, run.alpha, 0.01f)
+                assertDisabledFace(activity, run)
 
                 val ranges = activity.findViewById<EditText>(R.id.toolSetupRanges)
                 ranges.setText("9")

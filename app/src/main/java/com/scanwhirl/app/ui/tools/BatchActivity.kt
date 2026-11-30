@@ -150,7 +150,7 @@ class BatchActivity : BaseActivity() {
     private fun buildRoot(): View {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            val pad = SwStyle.dp(this@BatchActivity, 18f)
+            val pad = SwStyle.dp(this@BatchActivity, 16f)
             setPadding(pad, SwStyle.dp(this@BatchActivity, 10f), pad, SwStyle.dp(this@BatchActivity, 18f))
             applySystemBarsPadding()
         }
@@ -203,7 +203,7 @@ class BatchActivity : BaseActivity() {
         listHost = LinearLayout(this).apply {
             id = R.id.batchList
             orientation = LinearLayout.VERTICAL
-            setPadding(0, SwStyle.dp(this@BatchActivity, 8f), 0, SwStyle.dp(this@BatchActivity, 8f))
+            setPadding(0, SwStyle.dp(this@BatchActivity, 8f), 0, SwStyle.dp(this@BatchActivity, 12f))
         }
         val scroll = ScrollView(this).apply { isFillViewport = true }
         scroll.addView(listHost)
@@ -226,9 +226,7 @@ class BatchActivity : BaseActivity() {
             text = getString(R.string.tools_batch_continue)
             contentDescription = getString(R.string.tools_batch_continue)
             gravity = Gravity.CENTER
-            background = SwStyle.rounded(
-                this@BatchActivity, SwStyle.color(this@BatchActivity, R.color.cyan_primary), radiusDp = 16f
-            )
+            applyPickerPrimaryFace()
             isClickable = true
             isFocusable = true
             setOnClickListener {
@@ -242,7 +240,7 @@ class BatchActivity : BaseActivity() {
             }
         }
         root.addView(continueButton, LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, SwStyle.dp(this@BatchActivity, 54f)
+            ViewGroup.LayoutParams.MATCH_PARENT, SwStyle.dp(this@BatchActivity, 56f)
         ).apply { topMargin = SwStyle.dp(this@BatchActivity, 10f) })
         updateCount()
         return root
@@ -307,8 +305,8 @@ class BatchActivity : BaseActivity() {
                 )
                 visibility = if (doc.id in selected) View.VISIBLE else View.INVISIBLE
                 layoutParams = LinearLayout.LayoutParams(
-                    SwStyle.dp(this@BatchActivity, 22f), SwStyle.dp(this@BatchActivity, 22f)
-                ).apply { marginEnd = SwStyle.dp(this@BatchActivity, 12f) }
+                    SwStyle.dp(this@BatchActivity, 16f), SwStyle.dp(this@BatchActivity, 16f)
+                ).apply { marginEnd = SwStyle.dp(this@BatchActivity, 8f) }
             }
             val row = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
@@ -326,9 +324,12 @@ class BatchActivity : BaseActivity() {
                         SwStyle.color(this@BatchActivity, R.color.cyan_primary)
                     )
                 } else {
-                    SwStyle.card(this@BatchActivity, 16f)
+                    SwStyle.rounded(
+                        this@BatchActivity, SwStyle.color(this@BatchActivity, R.color.tok_surface),
+                        16f, stroke = SwStyle.color(this@BatchActivity, R.color.tok_line)
+                    )
                 }
-                val pad = SwStyle.dp(this@BatchActivity, 14f)
+                val pad = SwStyle.dp(this@BatchActivity, 12f)
                 setPadding(pad, pad, pad, pad)
                 setOnClickListener { toggle(doc.id) }
             }
@@ -382,7 +383,6 @@ class BatchActivity : BaseActivity() {
         if (!::countLabel.isInitialized) return
         countLabel.text = getString(R.string.tools_batch_count, selected.size, docs.size)
         continueButton.isEnabled = selected.isNotEmpty()
-        continueButton.alpha = if (selected.isNotEmpty()) 1f else 0.5f
     }
 
     // ---- actions ----------------------------------------------------------

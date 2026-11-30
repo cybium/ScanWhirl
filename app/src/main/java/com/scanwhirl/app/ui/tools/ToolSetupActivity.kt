@@ -3,6 +3,8 @@ package com.scanwhirl.app.ui.tools
 import android.app.Activity
 import android.content.Context
 import android.content.Intent
+import android.content.res.ColorStateList
+import android.graphics.drawable.StateListDrawable
 import android.graphics.Color
 import android.graphics.PorterDuff
 import android.graphics.PorterDuffColorFilter
@@ -113,7 +115,6 @@ class ToolSetupActivity : BaseActivity() {
     private lateinit var progressOverlay: View
     /** Scrollable spacer below the last option: the pinned Continue can never cover an input. */
     private lateinit var bottomSpacer: View
-    private var pinnedBarHeight = 0
 
     /** The four compress rows and the size label inside each (rebuilt with the options). */
     private val levelRows = mutableListOf<LinearLayout>()
@@ -254,36 +255,35 @@ class ToolSetupActivity : BaseActivity() {
 
     private fun buildRoot(): View {
         val root = FrameLayout(this)
-        // The source list can be longer than the screen: keep its scrollbar visible instead of
-        // letting it fade out, so a long library is obviously scrollable (owner screenshot).
+        val stack = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        root.addView(stack, FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
+        ))
         val scroll = ScrollView(this).apply {
             id = R.id.toolSetupScroll
             isFillViewport = true
             isVerticalScrollBarEnabled = true
-            isScrollbarFadingEnabled = false
-            scrollBarStyle = View.SCROLLBARS_INSIDE_INSET
+            isScrollbarFadingEnabled = true
+            scrollBarStyle = View.SCROLLBARS_INSIDE_OVERLAY
         }
         column = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            val pad = SwStyle.dp(this@ToolSetupActivity, 18f)
+            val pad = SwStyle.dp(this@ToolSetupActivity, 16f)
             setPadding(pad, SwStyle.dp(this@ToolSetupActivity, 10f), pad, 0)
         }
-        // Clearance is a real, scrollable child rather than bottom padding: Android does not
-        // always count a LinearLayout's bottom padding in a fillViewport ScrollView's scroll
-        // range, which is how the Split range field ended up under Continue on the phone.
         bottomSpacer = View(this).apply { tag = BOTTOM_SPACER_TAG }
         scroll.addView(column)
-        root.addView(scroll, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        stack.addView(scroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
 
         // Pinned action bar: Continue / the tool's action never scrolls away with the list.
         val bar = LinearLayout(this).apply {
             id = R.id.toolSetupBar
             orientation = LinearLayout.VERTICAL
-            val side = SwStyle.dp(this@ToolSetupActivity, 18f)
+            val side = SwStyle.dp(this@ToolSetupActivity, 16f)
             setPadding(side, SwStyle.dp(this@ToolSetupActivity, 10f), side, SwStyle.dp(this@ToolSetupActivity, 12f))
             setBackgroundColor(SwStyle.color(this@ToolSetupActivity, R.color.tok_surface))
             addView(View(this@ToolSetupActivity).apply {
-                setBackgroundColor(SwStyle.color(this@ToolSetupActivity, R.color.sw_cyan_hair))
+                setBackgroundColor(SwStyle.color(this@ToolSetupActivity, R.color.tok_line))
             }, LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, SwStyle.dp(this@ToolSetupActivity, 1f)
             ).apply { bottomMargin = SwStyle.dp(this@ToolSetupActivity, 10f) })
@@ -297,23 +297,15 @@ class ToolSetupActivity : BaseActivity() {
         ).apply { bottomMargin = SwStyle.dp(this@ToolSetupActivity, 8f) })
         runButton = actionButton(getString(R.string.tools_setup_run), primary = true).apply {
             id = R.id.toolSetupRun
+            applyPickerPrimaryFace()
             setOnClickListener { run() }
         }
         bar.addView(runButton, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, SwStyle.dp(this@ToolSetupActivity, 56f)
         ))
-        root.addView(bar, FrameLayout.LayoutParams(
+        stack.addView(bar, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-        ).apply { gravity = Gravity.BOTTOM })
-        // The spacer follows the real bar height (it grows while an error line is shown), so the
-        // last input can always be scrolled clear of Continue at 100% font, 360 and 411 dp.
-        bar.addOnLayoutChangeListener { v, _, _, _, _, _, _, _, _ ->
-            val h = v.height
-            if (h > 0 && pinnedBarHeight != h) {
-                pinnedBarHeight = h
-                resizeBottomSpacer()
-            }
-        }
+        ))
 
         progressOverlay = buildProgress()
         root.addView(progressOverlay, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
@@ -395,19 +387,9 @@ class ToolSetupActivity : BaseActivity() {
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
         ).apply { if (isRangeTool()) topMargin = gapDp(GROUP_GAP_DP) })
         column.addView(bottomSpacer, LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, spacerHeight()
+            ViewGroup.LayoutParams.MATCH_PARENT, gapDp(BAR_CLEARANCE_DP)
         ))
         applyRunEnabled()
-    }
-
-    /** At least one bar's worth of scrollable empty space below the last option. */
-    private fun spacerHeight(): Int =
-        maxOf(pinnedBarHeight + SwStyle.dp(this, 8f), SwStyle.dp(this, BAR_CLEARANCE_DP))
-
-    private fun resizeBottomSpacer() {
-        if (!::bottomSpacer.isInitialized) return
-        bottomSpacer.layoutParams?.let { it.height = spacerHeight() }
-        bottomSpacer.requestLayout()
     }
 
     /**
@@ -425,7 +407,6 @@ class ToolSetupActivity : BaseActivity() {
         val ready = runReady()
         runButton.isEnabled = ready
         runButton.isClickable = ready
-        runButton.alpha = if (ready) 1f else DISABLED_ALPHA
     }
 
     /** The same facts the run would check, asked before the tap. */
@@ -571,6 +552,7 @@ class ToolSetupActivity : BaseActivity() {
         SwStyle.text(this, 16f, SwStyle.color(this, R.color.text_hologram_hi), bold = true).apply {
             id = R.id.toolSetupSection
             this.text = text
+            typeface = SwType.of(context, SwType.SEMIBOLD)
             setPadding(0, gapDp(GROUP_GAP_DP), 0, gapDp(LABEL_GAP_DP))
         }
 
@@ -587,7 +569,7 @@ class ToolSetupActivity : BaseActivity() {
                 text = getString(R.string.tools_setup_no_docs)
                 val pad = SwStyle.dp(this@ToolSetupActivity, 14f)
                 setPadding(pad, pad, pad, pad)
-                background = SwStyle.card(this@ToolSetupActivity, 16f)
+                background = pickerCardFace()
             })
             return list
         }
@@ -628,6 +610,10 @@ class ToolSetupActivity : BaseActivity() {
 
     private fun documentRow(doc: ScanDocument): LinearLayout {
         val selectedHere = doc.id in selected
+        // Compress shares this viewport with its presets. At normal type keep the source
+        // rows compact enough to show Balanced in the four-document reference state.
+        val compact = tool.id == "compress" && resources.configuration.fontScale <= 1.05f
+        val thumbWidth = if (compact) 48f else 56f
         val row = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -637,7 +623,8 @@ class ToolSetupActivity : BaseActivity() {
             isFocusable = true
             minimumHeight = SwStyle.dp(this@ToolSetupActivity, 76f)
             val pad = SwStyle.dp(this@ToolSetupActivity, 10f)
-            setPadding(pad, pad, pad, pad)
+            val vertical = SwStyle.dp(this@ToolSetupActivity, if (compact) 8f else 10f)
+            setPadding(pad, vertical, pad, vertical)
             background = if (selectedHere) {
                 SwStyle.gradient(
                     this@ToolSetupActivity,
@@ -647,7 +634,7 @@ class ToolSetupActivity : BaseActivity() {
                     SwStyle.color(this@ToolSetupActivity, R.color.cyan_primary)
                 )
             } else {
-                SwStyle.card(this@ToolSetupActivity, 16f)
+                pickerCardFace()
             }
         }
         // 0: the tick stays the row's first child (the selection, never colour alone).
@@ -665,7 +652,7 @@ class ToolSetupActivity : BaseActivity() {
                 SwStyle.dp(this@ToolSetupActivity, 22f), SwStyle.dp(this@ToolSetupActivity, 22f)
             ).apply { marginEnd = SwStyle.dp(this@ToolSetupActivity, 10f) }
         )
-        // 1: the first page, at least 56 dp wide, 1:1.414.
+        // 1: the first page, at 1:1.414.
         val thumb = ImageView(this).apply {
             id = R.id.toolSetupDocThumb
             scaleType = ImageView.ScaleType.CENTER_CROP
@@ -679,7 +666,8 @@ class ToolSetupActivity : BaseActivity() {
             ))
         }
         row.addView(thumbFrame, LinearLayout.LayoutParams(
-            SwStyle.dp(this@ToolSetupActivity, 56f), SwStyle.dp(this@ToolSetupActivity, 79f)
+            SwStyle.dp(this@ToolSetupActivity, thumbWidth),
+            SwStyle.dp(this@ToolSetupActivity, if (compact) 68f else 79f)
         ).apply { marginEnd = SwStyle.dp(this@ToolSetupActivity, 12f) })
 
         // 2: name (two lines, ellipsis) over the page-count and size line.
@@ -732,7 +720,7 @@ class ToolSetupActivity : BaseActivity() {
         if (firstPage != null && firstPage.exists() && !doc.isLocked) {
             PageThumbLoader.load(
                 firstPage,
-                (56f * resources.displayMetrics.density * 2).toInt(),
+                (thumbWidth * resources.displayMetrics.density * 2).toInt(),
                 ScanFilter.ORIGINAL,
                 thumb,
                 fitExactly = true,
@@ -987,12 +975,13 @@ class ToolSetupActivity : BaseActivity() {
                     paintLevels()
                 }
             }
-            row.addView(check, LinearLayout.LayoutParams(
+            val checkParams = LinearLayout.LayoutParams(
                 SwStyle.dp(this@ToolSetupActivity, 20f), SwStyle.dp(this@ToolSetupActivity, 20f)
             ).apply {
                 marginEnd = SwStyle.dp(this@ToolSetupActivity, 8f)
                 if (stackEstimate) bottomMargin = SwStyle.dp(this@ToolSetupActivity, 4f)
-            })
+            }
+            if (stackEstimate) row.addView(check, checkParams)
             // L3-03 P1: in a vertical row, width 0 + weight 1 measures to zero
             // and the label disappears. A stacked label must fill the row.
             row.addView(
@@ -1007,6 +996,8 @@ class ToolSetupActivity : BaseActivity() {
                     }
                 }
             )
+            // Keep the label flush with the row inset; the tick has a stable lane by the estimate.
+            if (!stackEstimate) row.addView(check, checkParams)
             row.addView(size, LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
             ).apply { if (stackEstimate) topMargin = SwStyle.dp(this@ToolSetupActivity, 4f) })
@@ -1423,9 +1414,7 @@ class ToolSetupActivity : BaseActivity() {
     }
 
     /**
-     * The pinned bar is a sibling of the ScrollView, so a focused field near the bottom would sit
-     * behind Continue once the keyboard resizes the viewport. Scroll by the field's own offset in
-     * the content, leaving one bar plus a little air below it.
+     * The keyboard shortens the viewport. Keep a focused field inside it with footer clearance.
      */
     private fun keepFieldAboveBar(field: View) {
         field.post {
@@ -1437,7 +1426,7 @@ class ToolSetupActivity : BaseActivity() {
                 parent = parent.parent
             }
             y += field.bottom
-            val visibleBottom = scroll.height - pinnedBarHeight - SwStyle.dp(this, 12f)
+            val visibleBottom = scroll.height - gapDp(BAR_CLEARANCE_DP)
             scroll.scrollTo(0, maxOf(0, y - visibleBottom))
         }
     }
@@ -1468,6 +1457,11 @@ class ToolSetupActivity : BaseActivity() {
         radiusDp = 12f,
         stroke = if (on) SwStyle.color(this, R.color.cyan_primary)
         else SwStyle.color(this, R.color.sw_field_border)
+    )
+
+    private fun pickerCardFace() = SwStyle.rounded(
+        this, SwStyle.color(this, R.color.tok_surface), 16f,
+        stroke = SwStyle.color(this, R.color.tok_line)
     )
 
     private fun actionButton(text: String, primary: Boolean): TextView =
@@ -1989,7 +1983,7 @@ class ToolSetupActivity : BaseActivity() {
         private const val EXTRA_TOOL_ID = "tool_id"
         private const val EXTRA_SELECTED_DOC_ID = "v2t_selected_doc_id"
         /** Room kept at the end of the list for the pinned action bar (before its height is known). */
-        private const val BAR_CLEARANCE_DP = 96f
+        private const val BAR_CLEARANCE_DP = 12f
         /** One vertical rhythm: 16 dp between stacked groups, 8 dp from a label to its control. */
         private const val GROUP_GAP_DP = 16f
         private const val LABEL_GAP_DP = 8f
@@ -2004,7 +1998,6 @@ class ToolSetupActivity : BaseActivity() {
         /** Inline required-name error under the editable field. */
         const val NAME_ERROR_TAG = "co_name_required"
         /** Material's disabled alpha: a disabled button at full alpha still looks tappable. */
-        private const val DISABLED_ALPHA = 0.38f
 
         // H5-2: recreation state, so the screen keeps its document and typed values.
         private const val KEY_SELECTED = "com.scanwhirl.app.ui.tools.SELECTED"
@@ -2034,4 +2027,22 @@ class ToolSetupActivity : BaseActivity() {
         /** The tool id this intent opens (tests and the shell read it). */
         fun toolIdOf(intent: Intent): String? = intent.getStringExtra(EXTRA_TOOL_ID)
     }
+}
+
+/** The enabled and disabled picker CTA use the same opaque face geometry. */
+internal fun TextView.applyPickerPrimaryFace() {
+    val ctx = context
+    fun color(res: Int) = SwStyle.color(ctx, res)
+    typeface = SwType.of(ctx, SwType.MEDIUM)
+    background = StateListDrawable().apply {
+        addState(
+            intArrayOf(-android.R.attr.state_enabled),
+            SwStyle.rounded(ctx, color(R.color.tok_surface_3), 16f)
+        )
+        addState(intArrayOf(), SwStyle.rounded(ctx, color(R.color.scan_face), 16f))
+    }
+    setTextColor(ColorStateList(
+        arrayOf(intArrayOf(-android.R.attr.state_enabled), intArrayOf()),
+        intArrayOf(color(R.color.tok_text_2), color(R.color.scan_ink))
+    ))
 }

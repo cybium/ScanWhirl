@@ -144,17 +144,16 @@ class DocumentPicker private constructor(
     init {
         val context = activity
         val density = context.resources.displayMetrics.density
-        val padH = (20 * density).toInt()
+        val padH = SwStyle.dp(context, 16f)
 
         val root = LinearLayout(context).apply {
             id = R.id.docPickerSheetRoot
             orientation = LinearLayout.VERTICAL
             setPadding(padH, (10 * density).toInt(), padH, (18 * density).toInt())
-            background = SwStyle.rounded(
+            background = SwStyle.roundedTop(
                 context,
-                SwStyle.color(context, R.color.tok_surface_2),
-                radiusDp = SwStyle.RADIUS_SHEET_DP,
-                stroke = SwStyle.color(context, R.color.sw_cyan_hair_strong)
+                SwStyle.color(context, R.color.tok_surface),
+                radiusDp = SwStyle.RADIUS_SHEET_DP
             )
         }
 
@@ -224,12 +223,10 @@ class DocumentPicker private constructor(
                 .apply { topMargin = (12 * density).toInt() }
         )
 
-        // A short, fixed window keeps the sheet on screen at 200% and lets a long library scroll.
-        val bodyH = (context.resources.displayMetrics.heightPixels * 0.55f).toInt()
         body = FrameLayout(context)
         root.addView(
             body,
-            LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, bodyH)
+            LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f)
                 .apply { topMargin = (10 * density).toInt() }
         )
 
@@ -254,12 +251,12 @@ class DocumentPicker private constructor(
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
             isVisible = false
-            val p = (8 * density).toInt()
-            setPadding(p, p, p, p)
+            val p = SwStyle.dp(context, 8f)
+            setPadding(0, p, 0, p)
         }
         body.addView(
             emptyHost,
-            FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT)
+            FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT)
         )
         emptyTitle = SwStyle.text(context, 17f, SwStyle.color(context, R.color.text_hologram_hi), bold = true).apply {
             id = R.id.docPickerEmptyTitle
@@ -268,13 +265,17 @@ class DocumentPicker private constructor(
         emptyHost.addView(emptyTitle, LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
         ))
-        emptyBody = SwStyle.text(context, 13.5f, SwStyle.color(context, R.color.text_hologram_mid)).apply {
+        emptyBody = SwStyle.text(context, 14f, SwStyle.color(context, R.color.tok_text_2)).apply {
             id = R.id.docPickerEmptyBody
             gravity = Gravity.CENTER
-            setLineSpacing(0f, 1.3f)
+            maxWidth = SwStyle.dp(context, 280f)
+            breakStrategy = android.text.Layout.BREAK_STRATEGY_BALANCED
+            androidx.core.widget.TextViewCompat.setLineHeight(
+                this, TypedValue.COMPLEX_UNIT_SP, 20f
+            )
         }
         emptyHost.addView(emptyBody, LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
+            LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT
         ).apply { topMargin = (6 * density).toInt() })
         emptyScan = emptyAction(context, primary = true).apply {
             id = R.id.docPickerEmptyScan
@@ -309,7 +310,7 @@ class DocumentPicker private constructor(
         dialog.setOnShowListener {
             dialog.findViewById<View>(com.google.android.material.R.id.design_bottom_sheet)
                 ?.setBackgroundColor(Color.TRANSPARENT)
-            dialog.behavior.isFitToContents = false
+            dialog.behavior.isFitToContents = true
             dialog.behavior.skipCollapsed = true
             dialog.behavior.state = BottomSheetBehavior.STATE_EXPANDED
         }
@@ -333,9 +334,9 @@ class DocumentPicker private constructor(
             } else {
                 SwStyle.rounded(
                     context,
-                    SwStyle.color(context, R.color.glass_surface),
+                    SwStyle.color(context, R.color.tok_surface_2),
                     16f,
-                    stroke = SwStyle.color(context, R.color.sw_cyan_hair)
+                    stroke = SwStyle.color(context, R.color.tok_line)
                 )
             }
             minimumHeight = SwStyle.dp(context, 48f)
@@ -356,6 +357,23 @@ class DocumentPicker private constructor(
         val showEmpty = filtered.isEmpty()
         val noEligible = docs.isEmpty() && noEligibleTitle != null
         val emptyLibrary = docs.isEmpty() && noEligibleTitle == null
+        // Wrap the empty content so the expanded sheet docks at the bottom. For a long
+        // library, the body is still the only weighted/scrollable part above pinned actions.
+        view.layoutParams?.let { params ->
+            val height = if (showEmpty) ViewGroup.LayoutParams.WRAP_CONTENT else ViewGroup.LayoutParams.MATCH_PARENT
+            if (params.height != height) {
+                params.height = height
+                view.layoutParams = params
+            }
+        }
+        (body.layoutParams as LinearLayout.LayoutParams).let { params ->
+            val weight = if (showEmpty) 0f else 1f
+            if (params.weight != weight) {
+                params.height = if (showEmpty) ViewGroup.LayoutParams.WRAP_CONTENT else 0
+                params.weight = weight
+                body.layoutParams = params
+            }
+        }
         (view.findViewById<View>(R.id.docPickerScroll))?.isVisible = !showEmpty
         emptyHost.isVisible = showEmpty
         if (showEmpty) {
@@ -838,17 +856,6 @@ class DocumentPicker private constructor(
                     LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
                 ).apply { topMargin = SwStyle.dp(activity, 8f) })
             }
-            // Pin the actions: only the document body shrinks/scrolls, so at 200%
-            // font (or with a long title) they can never be pushed off-screen.
-            // Keep the dialog's own LayoutParams type (CoordinatorLayout) and change
-            // only the height: replacing it with a LinearLayout param crashes the parent.
-            root.layoutParams?.let { lp ->
-                lp.height = ViewGroup.LayoutParams.MATCH_PARENT
-                root.layoutParams = lp
-            }
-            picker.body.layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f
-            ).apply { topMargin = SwStyle.dp(activity, 10f) }
             picker.render()
             androidx.core.view.ViewCompat.setAccessibilityPaneTitle(
                 picker.view, title.toString()

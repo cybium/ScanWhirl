@@ -4,9 +4,8 @@
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
     android:orientation="vertical"
-    android:paddingHorizontal="24dp"
     android:paddingTop="16dp"
-    android:paddingBottom="4dp">
+    android:paddingBottom="12dp">
 
     <TextView
         android:id="@+id/fileInfo"
@@ -24,23 +23,31 @@
         android:layout_marginTop="12dp"
         android:orientation="horizontal">
 
-        <RadioButton
+        <com.scanwhirl.app.ui.tools.ResizeModeButton
             android:id="@+id/resizeModeCrop"
-            android:layout_width="wrap_content"
+            android:layout_width="0dp"
             android:layout_height="wrap_content"
+            android:layout_weight="1"
             android:checked="true"
+            android:gravity="start|center_vertical"
+            android:lineHeight="18sp"
             android:minHeight="48dp"
             android:text="@string/resize_mode_crop"
             android:textColor="@color/text_hologram_hi"
+            android:textSize="14sp"
             app:buttonTint="@color/cyan_primary" />
 
-        <RadioButton
+        <com.scanwhirl.app.ui.tools.ResizeModeButton
             android:id="@+id/resizeModeBorders"
-            android:layout_width="wrap_content"
+            android:layout_width="0dp"
             android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:gravity="start|center_vertical"
+            android:lineHeight="18sp"
             android:minHeight="48dp"
             android:text="@string/resize_mode_borders"
             android:textColor="@color/text_hologram_hi"
+            android:textSize="14sp"
             app:buttonTint="@color/cyan_primary" />
     </RadioGroup>
 
@@ -52,11 +59,20 @@
         android:textAppearance="?attr/textAppearanceBodySmall"
         android:textColor="@color/text_hologram_hi" />
 
-    <com.scanwhirl.app.ui.CropView
-        android:id="@+id/cropPreview"
+    <!-- CropView draws the handles after the photo. The parent provides space for that
+         drawing when a handle sits exactly on the edge of the fitted image. -->
+    <FrameLayout
         android:layout_width="match_parent"
-        android:layout_height="180dp"
-        android:layout_marginTop="8dp" />
+        android:layout_height="wrap_content"
+        android:clipChildren="false"
+        android:clipToPadding="false">
+
+        <com.scanwhirl.app.ui.CropView
+            android:id="@+id/cropPreview"
+            android:layout_width="match_parent"
+            android:layout_height="164dp"
+            android:layout_margin="8dp" />
+    </FrameLayout>
 
     <LinearLayout
         android:layout_width="match_parent"
@@ -84,11 +100,12 @@
             app:tint="@color/cyan_primary" />
     </LinearLayout>
 
-    <com.google.android.material.chip.ChipGroup
+    <com.scanwhirl.app.ui.tools.ResizePresetGroup
         android:id="@+id/presetGroup"
-        android:layout_width="wrap_content"
+        android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="8dp"
+        app:chipSpacingHorizontal="8dp"
         app:singleSelection="true">
 
         <com.google.android.material.chip.Chip
@@ -96,29 +113,57 @@
             style="@style/Widget.Material3.Chip.Filter"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="@string/v2t_size_20" />
+            android:text="@string/v2t_size_20"
+            app:chipMinHeight="32dp"
+            app:chipStartPadding="4dp"
+            app:chipEndPadding="4dp"
+            app:textStartPadding="2dp"
+            app:textEndPadding="2dp"
+            app:chipIconSize="14dp"
+            app:ensureMinTouchTargetSize="true" />
 
         <com.google.android.material.chip.Chip
             android:id="@+id/v2t_quick_50"
             style="@style/Widget.Material3.Chip.Filter"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="@string/v2t_size_50" />
+            android:text="@string/v2t_size_50"
+            app:chipMinHeight="32dp"
+            app:chipStartPadding="4dp"
+            app:chipEndPadding="4dp"
+            app:textStartPadding="2dp"
+            app:textEndPadding="2dp"
+            app:chipIconSize="14dp"
+            app:ensureMinTouchTargetSize="true" />
 
         <com.google.android.material.chip.Chip
             android:id="@+id/v2t_quick_100"
             style="@style/Widget.Material3.Chip.Filter"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="@string/v2t_size_100" />
+            android:text="@string/v2t_size_100"
+            app:chipMinHeight="32dp"
+            app:chipStartPadding="4dp"
+            app:chipEndPadding="4dp"
+            app:textStartPadding="2dp"
+            app:textEndPadding="2dp"
+            app:chipIconSize="14dp"
+            app:ensureMinTouchTargetSize="true" />
 
         <com.google.android.material.chip.Chip
             android:id="@+id/v2t_quick_200"
             style="@style/Widget.Material3.Chip.Filter"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="@string/v2t_size_200" />
-    </com.google.android.material.chip.ChipGroup>
+            android:text="@string/v2t_size_200"
+            app:chipMinHeight="32dp"
+            app:chipStartPadding="4dp"
+            app:chipEndPadding="4dp"
+            app:textStartPadding="2dp"
+            app:textEndPadding="2dp"
+            app:chipIconSize="14dp"
+            app:ensureMinTouchTargetSize="true" />
+    </com.scanwhirl.app.ui.tools.ResizePresetGroup>
 
     <EditText
         android:id="@+id/editMaxSize"

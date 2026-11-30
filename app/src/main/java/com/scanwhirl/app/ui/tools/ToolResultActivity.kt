@@ -100,9 +100,10 @@ class ToolResultActivity : BaseActivity() {
     private lateinit var nameView: TextView
     private lateinit var errorView: TextView
     private lateinit var previewHost: FrameLayout
+    private lateinit var previewCard: LinearLayout
     private lateinit var preview: ImageView
     private lateinit var previewHint: TextView
-    private lateinit var visualHost: FrameLayout
+    private lateinit var visualHost: LinearLayout
     /** Design direction #6: the proof is compact at first paint and expands on tap. */
     private var expanded = false
     /** Lane C: the one Before | After surface on this result, GONE until bindCompare succeeds. */
@@ -509,9 +510,9 @@ class ToolResultActivity : BaseActivity() {
         column.addView(SwStyle.text(this, SwType.TITLE_SP, hi, bold = true).apply {
             tag = "result-headline"
             text = if (outcomeClass == OutcomeClass.BELOW_MIN) {
-                val sizeText = com.scanwhirl.app.util.FormPresets.formatKb(measuredOutputBytes())
-                formMinKb?.let { getString(R.string.form1_below_min_warning, sizeText, it) }
-                    ?: getString(R.string.form1_min_miss, sizeText)
+                val sizeText = formResultSize(measuredOutputBytes())
+                keepUnits(formMinKb?.let { getString(R.string.form1_below_min_warning, sizeText, it) }
+                    ?: getString(R.string.form1_min_miss, sizeText))
             } else {
                 getString(when {
                     alreadyCompact -> R.string.rs_already_compact_title
@@ -521,13 +522,24 @@ class ToolResultActivity : BaseActivity() {
                     else -> R.string.rs_file_ready
                 })
             }
-            // D4: a below-minimum file is a warning, never a success headline.
+            setPadding(0, SwStyle.dp(context, SwStyle.SPACE_4_DP), 0, 0)
+            // A warning reads as an inset message, not a success headline.
             if (outcomeClass == OutcomeClass.BELOW_MIN) {
-                setTextColor(SwStyle.color(this@ToolResultActivity, R.color.f2_danger))
+                setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 16f)
+                typeface = SwType.of(context, SwType.MEDIUM)
+                androidx.core.widget.TextViewCompat.setLineHeight(
+                    this, android.util.TypedValue.COMPLEX_UNIT_SP, 22f
+                )
+                breakStrategy = android.text.Layout.BREAK_STRATEGY_BALANCED
+                setTextColor(SwStyle.color(context, R.color.tok_danger))
+                background = SwStyle.rounded(
+                    context, SwStyle.color(context, R.color.tok_danger_soft), 12f
+                )
+                val pad = SwStyle.dp(context, 12f)
+                setPadding(pad, pad, pad, pad)
             }
             isVisible = !alreadyCompact && outcomeClass != OutcomeClass.TARGET_MISSED
             androidx.core.view.ViewCompat.setAccessibilityHeading(this, true)
-            setPadding(0, SwStyle.dp(context, SwStyle.SPACE_4_DP), 0, 0)
         })
         // Facts follow the real preview, not the producer's requested dimensions.
         val heroBlock = LinearLayout(this).apply {
@@ -583,28 +595,34 @@ class ToolResultActivity : BaseActivity() {
         ))
 
         // 3. The proof last: outcome, facts and the where-line come first (design direction #6).
-        visualHost = FrameLayout(this).apply {
+        visualHost = LinearLayout(this).apply {
             id = R.id.rsVisualHost
-            // Compact at first paint; tapping it expands the real preview in place.
+            orientation = LinearLayout.VERTICAL
             isClickable = !idCardFlow
             isFocusable = !idCardFlow
             contentDescription = if (idCardFlow) null else getString(R.string.rs_preview_expand)
             setOnClickListener { showPreviewSheet() }
         }
-        previewHost = FrameLayout(this).apply {
-            id = R.id.toolResultPreviewHost
+        previewCard = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
             visibility = if (idCardFlow) View.VISIBLE else View.GONE
             if (idCardFlow) {
                 val pad = SwStyle.dp(this@ToolResultActivity, ID_PREVIEW_PADDING_DP)
                 setPadding(pad, pad, pad, pad)
+            } else {
+                val pad = SwStyle.dp(this@ToolResultActivity, 16f)
+                setPadding(pad, SwStyle.dp(this@ToolResultActivity, 8f), pad, 0)
             }
             background = SwStyle.rounded(
-                // A white paper card needs a dark backdrop in BOTH themes; the old
-                // void_abyss alias is light in light mode and erased the edge line.
-                this@ToolResultActivity, SwStyle.color(this@ToolResultActivity, R.color.tok_preview_backdrop),
-                radiusDp = 16f, stroke = ID_PREVIEW_LINE
+                this@ToolResultActivity,
+                SwStyle.color(context, if (idCardFlow) R.color.tok_preview_backdrop else R.color.tok_surface),
+                radiusDp = 16f, stroke = if (idCardFlow) ID_PREVIEW_LINE else SwStyle.color(context, R.color.tok_line)
             )
             clipToOutline = true
+        }
+        previewHost = FrameLayout(this).apply {
+            id = R.id.toolResultPreviewHost
+            visibility = if (idCardFlow) View.VISIBLE else View.GONE
         }
         preview = ImageView(this).apply {
             id = R.id.toolResultPreview
@@ -615,37 +633,37 @@ class ToolResultActivity : BaseActivity() {
         previewHost.addView(preview, FrameLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
         ))
-        visualHost.addView(previewHost, FrameLayout.LayoutParams(
+        previewCard.addView(previewHost, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT,
             if (idCardFlow) SwStyle.dp(this@ToolResultActivity, 200f)
-            else ViewGroup.LayoutParams.MATCH_PARENT
+            else SwStyle.dp(this@ToolResultActivity, PREVIEW_COMPACT_DP)
         ))
         compareView = CompareView(this).apply {
             id = R.id.ccCompare
             visibility = View.GONE
         }
         previewHint = SwStyle.text(
-            this, 12f, android.graphics.Color.WHITE, metadata = true
+            this, 12f, SwStyle.color(this, R.color.tok_text_2), metadata = true
         ).apply {
             id = R.id.rsPreviewHint
             // R4: the compact proof is a real control; say so on screen, not only to TalkBack.
             text = getString(R.string.rs_preview_expand)
             isVisible = false
             gravity = Gravity.CENTER
-            setPadding(
-                SwStyle.dp(this@ToolResultActivity, 12f), SwStyle.dp(this@ToolResultActivity, 4f),
-                SwStyle.dp(this@ToolResultActivity, 12f), SwStyle.dp(this@ToolResultActivity, 4f)
+            androidx.core.widget.TextViewCompat.setLineHeight(
+                this, android.util.TypedValue.COMPLEX_UNIT_SP, 16f
             )
-            background = SwStyle.rounded(
-                this@ToolResultActivity, 0xCC000000.toInt(), radiusDp = 8f
-            )
+            val pad = SwStyle.dp(this@ToolResultActivity, 8f)
+            setPadding(pad, pad, pad, pad)
         }
-        visualHost.addView(compareView, FrameLayout.LayoutParams(
+        previewCard.addView(previewHint, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
         ))
-        visualHost.addView(previewHint, FrameLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT,
-            Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
+        visualHost.addView(previewCard, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ))
+        visualHost.addView(compareView, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
         ))
         column.addView(heroBlock, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
@@ -821,9 +839,7 @@ class ToolResultActivity : BaseActivity() {
             icon = R.drawable.ic_sym_share) { share() }
         // The proof sits after the receipt, compact at first paint, expandable by tapping it.
         column.addView(visualHost, LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT,
-            if (idCardFlow) ViewGroup.LayoutParams.WRAP_CONTENT
-            else SwStyle.dp(this@ToolResultActivity, PREVIEW_COMPACT_DP)
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
         ).apply { topMargin = SwStyle.dp(this@ToolResultActivity, 12f) })
         val more = textAction(getString(R.string.tools_result_more_options)).apply {
             id = R.id.toolResultMore
@@ -1231,6 +1247,7 @@ class ToolResultActivity : BaseActivity() {
         val proofIsCompare = compareView?.isVisible == true
         val proofIsImage = previewHost.isVisible && preview.isVisible && preview.drawable != null
         visualHost.isVisible = proofIsCompare || proofIsImage
+        previewCard.isVisible = !proofIsCompare && proofIsImage
         // The expand affordance belongs to the compact single-image preview only; a compare
         // stack is already full and a hidden host is not a control (no dead button).
         val canExpand = !idCardFlow && !proofIsCompare && proofIsImage && !expanded
@@ -1239,18 +1256,20 @@ class ToolResultActivity : BaseActivity() {
         visualHost.contentDescription =
             if (canExpand) getString(R.string.rs_preview_expand) else null
         previewHint.isVisible = canExpand
-        if (!idCardFlow && visualHost.layoutParams is LinearLayout.LayoutParams) {
-            visualHost.layoutParams = (visualHost.layoutParams as LinearLayout.LayoutParams).apply {
-                height = if (proofIsCompare || expanded) ViewGroup.LayoutParams.WRAP_CONTENT
-                // R14/R3: at 200% the whole-page image card gives 20 dp back to the fold; the
-                // page stays whole (MATCH_PARENT), it is just drawn smaller.
-                else SwStyle.dp(
-                    this@ToolResultActivity,
-                    if (resources.configuration.fontScale >= 1.8f) 130f else PREVIEW_COMPACT_DP
+        if (!idCardFlow && proofIsImage && !expanded) {
+            previewHost.layoutParams = previewHost.layoutParams.apply {
+                height = SwStyle.dp(
+                    this@ToolResultActivity, if (resources.configuration.fontScale >= 1.8f) 130f else PREVIEW_COMPACT_DP
                 )
             }
         }
     }
+
+    /** Both Form photo readouts use the same measured decimal KB, including a decimal place. */
+    private fun formResultSize(bytes: Long): String = String.format(
+        java.util.Locale.getDefault(), "%.1f KB",
+        bytes / com.scanwhirl.app.util.FormPresets.DISPLAY_BYTES_PER_KB.toDouble()
+    )
 
     private fun renderMoreLocation() {
         val name = docIds.firstOrNull()?.let { repo.getDocument(it)?.name }
@@ -1397,7 +1416,7 @@ class ToolResultActivity : BaseActivity() {
                 resultSpec = resultSpec.copy(facts = ResultSpec.Facts(bytes,
                     width = measured.second, height = measured.third))
                 val size = if (toolId == "form_ready")
-                    String.format(java.util.Locale.getDefault(), "%.1f KB", bytes / 1024.0)
+                    formResultSize(bytes)
                 else StatusLine.formatBytes(bytes)
                 val full = getString(R.string.rs_image_facts, measured.second, measured.third,
                     files.firstOrNull()?.extension?.uppercase(java.util.Locale.ROOT).orEmpty(), size)
@@ -1538,6 +1557,7 @@ class ToolResultActivity : BaseActivity() {
             return
         }
         view.visibility = View.VISIBLE
+        if (model.mode == CompareMode.ZOOM_STACKED) styleStackedCompare(view)
         view.bind(model, lifecycleScope, canDecode = { path ->
             // Re-resolve ownership and protection on IO immediately before each decode.
             (docIds + listOfNotNull(receiptSourceId)).any { id ->
@@ -1547,6 +1567,41 @@ class ToolResultActivity : BaseActivity() {
                 } == true
             }
         })
+    }
+
+    private fun styleStackedCompare(view: CompareView) {
+        view.background = SwStyle.rounded(
+            this, SwStyle.color(this, R.color.tok_surface), 16f,
+            stroke = SwStyle.color(this, R.color.tok_line)
+        )
+        val side = SwStyle.dp(this, 16f)
+        view.setPadding(side, 0, side, SwStyle.dp(this, 12f))
+        for (id in listOf(R.id.ccBeforeFrame, R.id.ccPageFrame)) {
+            val pane = view.findViewById<View>(id)
+            pane.setPadding(0, pane.paddingTop, 0, pane.paddingBottom)
+            pane.setBackgroundColor(SwStyle.color(this, R.color.tok_surface))
+        }
+        for (id in listOf(R.id.ccBeforeTab, R.id.ccAfterTab, R.id.ccPageChip, R.id.rsZoomCaption)) {
+            val text = view.findViewById<TextView>(id)
+            androidx.core.widget.TextViewCompat.setAutoSizeTextTypeWithDefaults(
+                text, androidx.core.widget.TextViewCompat.AUTO_SIZE_TEXT_TYPE_NONE
+            )
+            text.setPadding(0, 0, 0, 0)
+            val heading = id == R.id.ccBeforeTab || id == R.id.ccAfterTab
+            text.typeface = SwType.of(this, if (heading) SwType.SEMIBOLD else SwType.REGULAR)
+            val size = when {
+                heading -> 15f
+                id == R.id.ccPageChip -> 14f
+                else -> 12f
+            }
+            text.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, size)
+            text.setTextColor(SwStyle.color(this, if (heading) R.color.tok_text else R.color.tok_text_2))
+            if (id == R.id.rsZoomCaption || id == R.id.ccPageChip) {
+                text.layoutParams = (text.layoutParams as LinearLayout.LayoutParams).apply {
+                    topMargin = SwStyle.dp(this@ToolResultActivity, if (id == R.id.rsZoomCaption) 8f else 0f)
+                }
+            }
+        }
     }
 
     private fun compareModeForTool(): CompareMode = when {

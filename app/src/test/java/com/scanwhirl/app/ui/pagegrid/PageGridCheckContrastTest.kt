@@ -131,6 +131,11 @@ class PageGridCheckContrastTest {
                         val art = cell.findViewById<ImageView>(R.id.pageThumb)?.drawable
                         assertTrue("the page art is a real bitmap ($i)", art is BitmapDrawable)
                         assertTrue("the check has a laid-out target", check.width > 0 && check.height > 0)
+                        val target = check.parent as View
+                        assertEquals("20 dp visual", SwStyle.dp(activity, 20f), check.width)
+                        assertEquals("48 dp touch target", SwStyle.dp(activity, 48f), target.width)
+                        assertEquals("8 dp top inset", SwStyle.dp(activity, 8f), check.top)
+                        assertEquals("8 dp end inset", SwStyle.dp(activity, 8f), target.width - check.right)
                         val face = Bitmap.createBitmap(check.width, check.height, Bitmap.Config.ARGB_8888)
                         check.draw(Canvas(face))
                         // 4 dp from the left edge is inside the ring, clear of the 18 dp glyph.

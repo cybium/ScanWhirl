@@ -553,10 +553,10 @@
                     android:layout_height="wrap_content"
                     android:ellipsize="none"
                     android:maxLines="3"
-                    android:paddingHorizontal="2dp"
+                    android:paddingHorizontal="8dp"
                     android:text="@string/doc_action_edit_crop"
                     android:textColor="@color/sw_disc_ink"
-                    android:textSize="14sp"
+                    android:textSize="12sp"
                     app:backgroundTint="@color/cyan_primary"
                     app:icon="@drawable/ic_sym_edit"
                     app:iconTint="@color/sw_disc_ink" />
@@ -568,10 +568,10 @@
                     android:layout_height="wrap_content"
                     android:ellipsize="none"
                     android:maxLines="3"
-                    android:paddingHorizontal="2dp"
+                    android:paddingHorizontal="8dp"
                     android:text="@string/dock_read_text"
                     android:textColor="@color/v3_text_primary"
-                    android:textSize="14sp"
+                    android:textSize="12sp"
                     app:backgroundTint="@color/glass_surface_raised"
                     app:icon="@drawable/ic_sym_ocr" />
 
@@ -582,10 +582,10 @@
                     android:layout_height="wrap_content"
                     android:ellipsize="none"
                     android:maxLines="3"
-                    android:paddingHorizontal="2dp"
+                    android:paddingHorizontal="8dp"
                     android:text="@string/share_pdf"
                     android:textColor="@color/v3_text_primary"
-                    android:textSize="14sp"
+                    android:textSize="12sp"
                     app:backgroundTint="@color/glass_surface_raised"
                     app:icon="@drawable/ic_sym_share" />
 
@@ -596,10 +596,10 @@
                     android:layout_height="wrap_content"
                     android:ellipsize="none"
                     android:maxLines="3"
-                    android:paddingHorizontal="2dp"
+                    android:paddingHorizontal="8dp"
                     android:text="@string/doc_actions"
                     android:textColor="@color/v3_text_primary"
-                    android:textSize="14sp"
+                    android:textSize="12sp"
                     app:backgroundTint="@color/glass_surface_raised"
                     app:icon="@drawable/ic_sym_more_horiz" />
             </LinearLayout>

@@ -14,6 +14,7 @@ import com.scanwhirl.app.store.DocFixtures
 import com.scanwhirl.app.store.ScanRepository
 import com.scanwhirl.app.ui.kit.SwStyle
 import com.scanwhirl.app.util.ProGate
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
@@ -30,9 +31,8 @@ import org.robolectric.annotation.GraphicsMode
 
 /**
  * Real-phone defect (run4_2a711443, Split): the page-range input sat behind the pinned Continue
- * button at 100% font. The fix is a scrollable clearance child, not bottom padding, plus
- * adjustResize and focus-time scrolling. This test proves no overlap with the keyboard closed
- * and open, at 360 and 411 dp.
+ * button at 100% font. The scroll viewport stops at the footer and retains its own 12 dp of
+ * end clearance. This test proves no overlap with the keyboard closed and open at both widths.
  */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -129,9 +129,10 @@ class ToolSetupRangeFieldOverlapTest {
 
         val spacer = findByTag(root, ToolSetupActivity.BOTTOM_SPACER_TAG)
         assertNotNull("scrollable clearance exists", spacer)
+        assertEquals("the list ends with 12 dp clearance", SwStyle.dp(activity, 12f), spacer!!.height)
         assertTrue(
-            "clearance ${spacer!!.height} >= bar ${bar.height}",
-            spacer.height >= bar.height
+            "the scroll viewport itself must stop above the footer",
+            boundsIn(root, scroll).bottom <= barRect.top
         )
         assertTrue(
             "IME resizes instead of panning",
