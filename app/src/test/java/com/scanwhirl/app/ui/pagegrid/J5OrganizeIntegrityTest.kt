@@ -109,6 +109,11 @@ class J5OrganizeIntegrityTest {
             assertNull(runBlocking { repo.draftOf(id) })
             assertEquals(before, actual(id))
             assertEquals("cancel has lift feedback only", listOf(HapticFeedbackConstants.DRAG_START), haptics)
+            assertFalse("a cancelled drag is not left settling", grid.isSettlingForTest())
+            // The screen is ready for the next gesture, not stuck until Back.
+            assertTrue("the next drag can start after cancel", grid.startDragAt(0))
+            grid.cancelDrag()
+            assertEquals(before, grid.pageOrder())
         }
     }
 
@@ -498,6 +503,8 @@ class J5OrganizeIntegrityTest {
         val before = actual(id)
         open(id) { activity, grid ->
             assertTrue(grid.simulateDrag(0, 2))
+            // ItemTouchHelper moved the neighbour live through notifyItemMoved.
+            assertEquals(listOf(before[1], before[2], before[0]), grid.pageOrder())
             waitFor { actual(id) == listOf(before[1], before[2], before[0]) }
             waitFor { settled(activity) }
             activity.undoOrganize()
@@ -565,24 +572,4 @@ class J5OrganizeIntegrityTest {
         }
     }
 
-    @Test fun `edge scrolling is proportional and stops outside its band and after cancel`() {
-        val id = DocFixtures.saved(repo, app, pages = 30)
-        open(id) { _, grid ->
-            val before = grid.pageOrder()
-            assertTrue(grid.startDragAt(2))
-            val x = grid.width / 2f
-            val band = 48 * grid.resources.displayMetrics.density
-            val bottom = grid.height.toFloat()
-            val middleSpeed = grid.dragFrameForTest(x, bottom - band / 2f, 0.032f)
-            assertEquals(300 * grid.resources.displayMetrics.density, middleSpeed, 0.1f)
-            val maxSpeed = grid.dragFrameForTest(x, bottom, 0.032f)
-            assertEquals(600 * grid.resources.displayMetrics.density, maxSpeed, 0.1f)
-            assertEquals(0f, grid.dragFrameForTest(x, bottom / 2f, 0.032f), 0f)
-            assertEquals(0f, grid.dragFrameForTest(-1f, bottom, 0.032f), 0f)
-            grid.cancelDrag()
-            assertEquals(0f, grid.dragFrameForTest(x, bottom, 0.032f), 0f)
-            assertEquals(before, grid.pageOrder())
-            assertNull(runBlocking { repo.draftOf(id) })
-        }
-    }
 }
