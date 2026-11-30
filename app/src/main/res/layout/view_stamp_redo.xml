@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- E1: Redo is the adjacent 48 dp toolbar target with a 20 dp glyph. -->
+<ImageButton xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/redo"
+    android:layout_width="48dp"
+    android:layout_height="48dp"
+    android:background="?attr/selectableItemBackgroundBorderless"
+    android:contentDescription="@string/stamp_redo"
+    android:minWidth="48dp"
+    android:minHeight="48dp"
+    android:padding="14dp"
+    android:scaleType="centerInside"
+    android:src="@drawable/ic_sym_redo"
+    android:tint="@color/tok_text" />

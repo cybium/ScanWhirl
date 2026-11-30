@@ -7,6 +7,7 @@ import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Color
 import android.view.View
+import android.view.ViewGroup
 import android.widget.TextView
 import androidx.test.core.app.ApplicationProvider
 import com.scanwhirl.app.R
@@ -119,12 +120,25 @@ class V2ReceiptAndSignatureTest {
                 Thread.sleep(10)
             }
             assertTrue("the original must be in Trash after confirmation", repo.getDocument(id) == null)
-            val barTexts = mutableListOf<String>()
-            fun walk(v: View) {
-                if (v is TextView) v.text?.toString()?.let { barTexts += it }
-                if (v is android.view.ViewGroup) for (i in 0 until v.childCount) walk(v.getChildAt(i))
+            // E1 (UI restore): Undo no longer sits in the editor's bottom bar. The safety net is
+            // the snackbar's own Undo action, so wait for that bar and prove the action exists.
+            var barTexts = emptyList<String>()
+            val undoDeadline = System.currentTimeMillis() + 8000L
+            while (app.getString(R.string.undo) !in barTexts &&
+                System.currentTimeMillis() < undoDeadline
+            ) {
+                shadowOf(android.os.Looper.getMainLooper()).idle()
+                val texts = mutableListOf<String>()
+                fun walkText(view: View) {
+                    if (view is TextView) view.text?.toString()?.let(texts::add)
+                    if (view is ViewGroup) for (i in 0 until view.childCount) {
+                        walkText(view.getChildAt(i))
+                    }
+                }
+                screen.window?.decorView?.let { walkText(it) }
+                barTexts = texts
+                if (app.getString(R.string.undo) !in barTexts) Thread.sleep(10)
             }
-            screen.window?.decorView?.let { walk(it) }
             assertTrue("the Trash route must offer Undo: $barTexts",
                 barTexts.any { it == app.getString(R.string.undo) })
             StampSaveRunner.consume(id)

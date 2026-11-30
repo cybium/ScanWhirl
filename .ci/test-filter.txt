@@ -1,0 +1,1 @@
+com.scanwhirl.app.ui.stamp.*,com.scanwhirl.app.ux130.l4.L4PdfStampTest,com.scanwhirl.app.ui.a11y.AccessibilityAuditTest,com.scanwhirl.app.ui.a11y.DeadButtonAuditTest,com.scanwhirl.app.fx1.Fx1Run5DefectsTest,com.scanwhirl.app.v2v.V2ReceiptAndSignatureTest,com.scanwhirl.app.v2v.V2vFindEmptyTest,com.scanwhirl.app.icons.IconVectorContractTest

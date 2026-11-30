@@ -164,4 +164,15 @@
     <string name="j34_named_mark">%1$s %2$d, page %3$d</string>
     <string name="j34_place_signature">Place signature by position</string>
     <string name="j34_source_changed">The original changed. Reopen it before saving another copy.</string>
+
+    <!-- E4: the selected Text mark's format bar. Colour names are localized and a selected
+         swatch/alignment is spoken as such. -->
+    <string name="stamp_format_color_black">Black</string>
+    <string name="stamp_format_color_blue">Blue</string>
+    <string name="stamp_format_color_red">Red</string>
+    <string name="stamp_format_color_teal">Teal</string>
+    <string name="stamp_format_align_left">Align left</string>
+    <string name="stamp_format_align_center">Align center</string>
+    <string name="stamp_format_align_right">Align right</string>
+    <string name="stamp_format_selected">%1$s, selected</string>
 </resources>
