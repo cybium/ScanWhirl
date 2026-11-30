@@ -80,15 +80,22 @@ def _assert_library_has_document(ctx):
 
 
 def _files(ctx):
-    listing = ctx.adb(
-        "shell", "run-as", PKG, "sh", "-c",
-        "find files -maxdepth 4 -type f -exec stat -c '%s %n' {} + 2>/dev/null",
-        timeout=40)
+    try:
+        listing = ctx.adb("shell", "run-as", PKG, "find", "files",
+                          "-maxdepth", "4", "-type", "f", timeout=40)
+    except Exception:  # noqa: BLE001
+        return []
     rows = []
-    for line in listing.splitlines():
-        parts = line.strip().split(None, 1)
-        if len(parts) == 2 and parts[0].isdigit():
-            rows.append((int(parts[0]), parts[1]))
+    for path in listing.splitlines():
+        path = path.strip()
+        if not path:
+            continue
+        try:
+            size = ctx.adb("shell", "run-as", PKG, "stat", "-c", "%s", path, timeout=20)
+            if size.strip().isdigit():
+                rows.append((int(size.strip()), path))
+        except Exception:  # noqa: BLE001
+            continue
     return rows
 
 
