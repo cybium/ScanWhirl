@@ -135,6 +135,12 @@ abstract class ToolsLookBase {
             "a hub label is never ellipsized",
             tile.labelView.ellipsize
         )
+        assertEquals(
+            "a hub label is never condensed horizontally",
+            1f,
+            tile.labelView.textScaleX,
+            0.001f
+        )
 
         assertTrue("the label sits under the well", tile.labelView.top >= tile.iconSlot.bottom)
         val labelGap = (tile.labelView.top - tile.iconSlot.bottom) / density

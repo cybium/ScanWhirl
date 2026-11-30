@@ -244,33 +244,6 @@ class ToolTile(context: Context) : FrameLayout(context) {
         setOnClickListener { host?.launchTool(tool) }
     }
 
-    /**
-     * The hub cell is only 62.4dp wide at 360dp. A single long word ("Watermark") is a few
-     * percent wider than that at 13sp, which would force a mid-word break (UI criteria L5).
-     * Condense the label's glyphs just enough for its longest word to stay whole; the 13sp
-     * size and the two-line height are unchanged, and normal labels keep textScaleX = 1.
-     */
-    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-        if (hubStyle) {
-            val available = MeasureSpec.getSize(widthMeasureSpec) -
-                labelView.totalPaddingLeft - labelView.totalPaddingRight
-            // measureText already applies the current textScaleX, so undo it to get the
-            // glyphs' natural width; otherwise alternating measure passes oscillate.
-            val current = labelView.textScaleX.coerceAtLeast(0.01f)
-            val longest = labelView.text
-                .split(' ')
-                .maxOfOrNull { labelView.paint.measureText(it.toString()) / current } ?: 0f
-            // 3% of air keeps rounding from producing a one-pixel ellipsis at the cap.
-            val target = available * 0.97f
-            labelView.textScaleX = if (available > 0 && longest > target) {
-                (target / longest).coerceIn(0.82f, 1f)
-            } else {
-                1f
-            }
-        }
-        super.onMeasure(widthMeasureSpec, heightMeasureSpec)
-    }
-
     /** A short label for the Home quick row (the tile keeps its full title elsewhere). */
     fun setLabel(text: CharSequence) {
         labelView.text = text
@@ -404,6 +377,8 @@ class ToolTile(context: Context) : FrameLayout(context) {
         labelView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
         labelView.typeface = SwType.medium(context)
         labelView.setTextColor(SwStyle.color(context, R.color.tok_text))
+        // Never condense a hub label: the column count makes every word fit at its true width.
+        labelView.textScaleX = 1f
         // Whole words only: no ellipsis. English gets two lines, Hindi three (a longer
         // Devanagari name must never be cut to hit an English line count).
         labelView.maxLines = if (com.scanwhirl.app.util.AppLanguage.showingHindi(context)) 3 else 2
