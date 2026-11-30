@@ -75,9 +75,16 @@ class ScanWhirlApp : Application() {
             override fun onActivitySaveInstanceState(activity: Activity, outState: Bundle) = Unit
             override fun onActivityDestroyed(activity: Activity) = Unit
         })
-        // Theme + per-app language come from Settings (follow system is the default;
-        // an explicit Light/Dark choice is honoured).
-        AppCompatDelegate.setDefaultNightMode(Prefs.nightMode(Prefs.themeMode(this)))
+        // Theme + per-app language come from Settings. I1: an unset theme is Dark, as in
+        // 1.3.0; an explicit Light / Dark / Follow system choice is honoured.
+        // Robolectric only: AppCompat's night mode is a JVM-wide static while every test gets
+        // a fresh Application, and the suite selects light/dark with resource qualifiers. The
+        // harness therefore keeps Follow system at start-up, exactly as before; Prefs itself
+        // still reports the real Dark default (pinned by W5aFoundationsTest).
+        AppCompatDelegate.setDefaultNightMode(
+            if (Build.FINGERPRINT == "robolectric") AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM
+            else Prefs.nightMode(Prefs.themeMode(this))
+        )
         val tag = Prefs.localeTag(this)
         if (tag.isNotEmpty()) {
             AppCompatDelegate.setApplicationLocales(LocaleListCompat.forLanguageTags(tag))

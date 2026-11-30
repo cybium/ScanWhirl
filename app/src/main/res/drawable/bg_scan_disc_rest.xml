@@ -1,13 +1,44 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- UI-identity (I4): 1.3.0's Scan disc. The 84dp host is layout only: its visible
+     footprint is 74dp, holding one soft cyan contact shadow, a 68dp dark separation
+     that matches the nav pill, and the 62dp face with the 1.3.0 upper-left #00F0FF ->
+     lower-right #00B8D4 sheen. Face and ink are pinned Scan brand roles, identical in
+     both themes. No caption, no second ring, no pulse. -->
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
-    <!-- 1.3.0 rim (restored): an 84dp host keeps the measured footprint, the page-coloured
-         outer ring covers the nav stroke, and a 6dp near-black ring separates the cyan face
-         from the pill exactly as the released disc did. True visible disc: 64dp. -->
-    <item><shape android:shape="oval"><solid android:color="@color/rv_bg"/></shape></item>
-    <item android:left="4dp" android:top="4dp" android:right="4dp" android:bottom="4dp">
-        <shape android:shape="oval"><solid android:color="#070B0D"/></shape>
+    <item
+        android:left="5dp"
+        android:top="5dp"
+        android:right="5dp"
+        android:bottom="5dp">
+        <shape android:shape="oval">
+            <gradient
+                android:type="radial"
+                android:gradientRadius="37dp"
+                android:startColor="@color/scan_halo"
+                android:centerColor="#1400F0FF"
+                android:endColor="#0000F0FF" />
+        </shape>
     </item>
-    <item android:left="6dp" android:top="6dp" android:right="6dp" android:bottom="6dp">
-        <shape android:shape="oval"><solid android:color="@color/sw_scan"/></shape>
+    <item
+        android:left="8dp"
+        android:top="8dp"
+        android:right="8dp"
+        android:bottom="8dp">
+        <shape android:shape="oval">
+            <solid android:color="@color/rv_bg" />
+        </shape>
+    </item>
+    <item
+        android:left="11dp"
+        android:top="11dp"
+        android:right="11dp"
+        android:bottom="11dp">
+        <shape android:shape="oval">
+            <gradient
+                android:type="linear"
+                android:angle="315"
+                android:startColor="@color/scan_face"
+                android:endColor="@color/scan_face_end" />
+        </shape>
     </item>
 </layer-list>

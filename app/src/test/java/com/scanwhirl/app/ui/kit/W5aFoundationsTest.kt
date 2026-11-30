@@ -84,7 +84,7 @@ class W5aFoundationsTest {
         val surface = ContextCompat.getColor(app, R.color.tok_surface)
         val text = ContextCompat.getColor(app, R.color.tok_text)
         assertEquals("light surface is the paired white", 0xFFFFFFFF.toInt(), surface)
-        assertEquals("light ink is tokens.css --text", 0xFF13252A.toInt(), text)
+        assertEquals("light ink is the 1.3.1 identity ink", 0xFF132B30.toInt(), text)
         assertEquals("legacy card name follows the token", surface,
             ContextCompat.getColor(app, R.color.glass_surface))
         assertEquals("legacy high ink follows the token", text,
@@ -100,8 +100,8 @@ class W5aFoundationsTest {
         RuntimeEnvironment.setQualifiers("en-rUS-w360dp-h800dp-night-xhdpi")
         val surface = ContextCompat.getColor(app, R.color.tok_surface)
         val text = ContextCompat.getColor(app, R.color.tok_text)
-        assertEquals("dark surface is tokens.css --surface", 0xFF162024.toInt(), surface)
-        assertEquals("dark ink is tokens.css --text", 0xFFE8F1F3.toInt(), text)
+        assertEquals("dark surface is the restored 1.3.0 surface", 0xFF161D21.toInt(), surface)
+        assertEquals("dark ink is the restored 1.3.0 ink", 0xFFECEFF1.toInt(), text)
         assertEquals("legacy card name follows the token", surface,
             ContextCompat.getColor(app, R.color.glass_surface))
         assertEquals("legacy high ink follows the token", text,
@@ -120,12 +120,12 @@ class W5aFoundationsTest {
             SwStyle.color(app, R.color.cyan_primary))
     }
 
-    // ---- 2. follow-system default -----------------------------------------
+    // ---- 2. dark default ---------------------------------------------------
 
     @Test
-    fun `theme defaults to follow system and keeps an explicit choice`() {
-        assertEquals("a fresh install follows the system", Prefs.THEME_SYSTEM, Prefs.themeMode(app))
-        assertEquals(AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM,
+    fun `theme defaults to dark and keeps an explicit choice`() {
+        assertEquals("a fresh install is dark, as in 1.3.0", Prefs.THEME_DARK, Prefs.themeMode(app))
+        assertEquals(AppCompatDelegate.MODE_NIGHT_YES,
             Prefs.nightMode(Prefs.themeMode(app)))
         Prefs.setThemeMode(app, Prefs.THEME_LIGHT)
         assertEquals(Prefs.THEME_LIGHT, Prefs.themeMode(app))
@@ -133,6 +133,17 @@ class W5aFoundationsTest {
         Prefs.setThemeMode(app, Prefs.THEME_DARK)
         assertEquals(Prefs.THEME_DARK, Prefs.themeMode(app))
         assertEquals(AppCompatDelegate.MODE_NIGHT_YES, Prefs.nightMode(Prefs.themeMode(app)))
+        // On a phone the Application applies exactly this saved/default choice at start-up;
+        // only the Robolectric harness keeps Follow system (a JVM-wide static).
+        val appSource = java.io.File("src/main/java/com/scanwhirl/app/ScanWhirlApp.kt").readText()
+        assertTrue(
+            "a real device applies Prefs.nightMode(Prefs.themeMode(..)) at start-up",
+            appSource.contains("else Prefs.nightMode(Prefs.themeMode(this))")
+        )
+        assertTrue(
+            "the follow-system start-up is limited to the Robolectric harness",
+            appSource.contains("if (Build.FINGERPRINT == \"robolectric\") AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM")
+        )
     }
 
     // ---- 3. the one scale --------------------------------------------------
@@ -430,7 +441,7 @@ class W5aFoundationsTest {
             settings.onActivity { activity ->
                 val row = activity.findViewById<View>(R.id.rowTheme)
                 assertNotNull("Settings has a Theme row", row)
-                assertEquals("Same as phone",
+                assertEquals("Dark",
                     activity.findViewById<TextView>(R.id.subTheme)!!.text.toString())
                 row!!.performClick()
             }

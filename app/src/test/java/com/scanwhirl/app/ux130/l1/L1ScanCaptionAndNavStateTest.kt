@@ -4,13 +4,12 @@ import android.app.Application
 import android.os.Looper
 import android.view.View
 import android.view.accessibility.AccessibilityNodeInfo
-import android.widget.TextView
 import androidx.test.core.app.ApplicationProvider
 import com.scanwhirl.app.R
 import com.scanwhirl.app.ui.shell.ShellActivity
 import com.scanwhirl.app.util.Prefs
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -22,11 +21,9 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
 /**
- * L1-03 (implemented part) — the centre action has a visible Scan caption inside its
- * single focus stop, and the four destinations expose real selection state to TalkBack.
- *
- * The wrapping/no-ellipsis part of G6 conflicts with SH1's pinned 200%-Hindi test and is
- * reported to the lead rather than forced through (see final report).
+ * L1-03 (1.3.0 identity): the centre action has NO visible caption — 1.3.0 drew a
+ * glyph-only disc — and the four destinations expose real selection state to TalkBack.
+ * The one localized accessibility label on the disc keeps the action named.
  */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -49,25 +46,26 @@ class L1ScanCaptionAndNavStateTest {
     }
 
     @Test(timeout = 30_000)
-    fun `the centre disc has one visible Scan caption inside the same focus stop`() {
+    fun `the centre disc has no caption and one localized named action`() {
         val controller = Robolectric.buildActivity(ShellActivity::class.java).setup()
         try {
             val activity = controller.get()
             shadowOf(Looper.getMainLooper()).idle()
             val disc = activity.findViewById<View>(R.id.swNavScan)
-            val caption = activity.findViewById<TextView>(R.id.uxL1ScanCaption)
-            assertNotNull("the caption exists", caption)
-            assertEquals("Scan", caption!!.text.toString())
-            assertTrue(
-                "the caption is inside the disc's single focus stop",
-                caption.parent?.parent === disc
+            assertNull(
+                "1.3.0's disc has no visible Scan caption",
+                activity.findViewById<View>(R.id.uxL1ScanCaption)
             )
             assertEquals(
-                "the caption is silent to TalkBack so there is only one Scan target",
-                View.IMPORTANT_FOR_ACCESSIBILITY_NO, caption.importantForAccessibility
+                "the disc keeps one localized named action",
+                activity.getString(R.string.scan_capture_desc),
+                disc.contentDescription?.toString()
             )
-            assertTrue("the disc keeps its own named action", !disc.contentDescription.isNullOrBlank())
-            assertEquals("Scan is 12sp", 12f, caption.textSize / activity.resources.displayMetrics.scaledDensity, 0.1f)
+            assertEquals(
+                "the a11y label is a Button, not a bare icon",
+                android.widget.Button::class.java.name,
+                info(disc).className.toString()
+            )
         } finally {
             controller.pause().stop().destroy()
         }
@@ -105,10 +103,19 @@ class L1ScanCaptionAndNavStateTest {
     }
 
     @Test(timeout = 30_000)
-    fun `the caption also carries the judged Hindi word`() {
-        val en = java.io.File("src/main/res/values/strings_ux130_l1.xml").readText()
-        val hi = java.io.File("src/main/res/values-hi/strings_ux130_l1.xml").readText()
-        assertTrue(en.contains("name=\"ux130_l1_scan_caption\">Scan</string>"))
-        assertTrue(hi.contains("name=\"ux130_l1_scan_caption\">स्कैन</string>"))
+    fun `the Scan action is named in both languages`() {
+        val en = java.io.File("src/main/res/values/strings_sb.xml").readText()
+        val hi = java.io.File("src/main/res/values-hi/strings_sb.xml").readText()
+        assertTrue(en.contains("name=\"scan_capture_desc\">Scan."))
+        assertTrue(hi.contains("name=\"scan_capture_desc\">स्कैन।"))
+        // The old visible caption string stays in resources for compatibility, but the
+        // 1.3.0 disc no longer draws it.
+        val shell = java.io.File(
+            "src/main/java/com/scanwhirl/app/ui/shell/ShellActivity.kt"
+        ).readText()
+        assertTrue(
+            "the shell no longer references the removed caption",
+            !shell.contains("uxL1ScanCaption")
+        )
     }
 }

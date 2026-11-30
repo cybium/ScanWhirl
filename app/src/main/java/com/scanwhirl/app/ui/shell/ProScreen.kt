@@ -95,8 +95,13 @@ class ProScreen(
     init {
         orientation = VERTICAL
         id = R.id.swProScreen
+        // UI-identity: the theme's Pro wash (butter on light, 1.3.0 gold on dark) fading into
+        // the card surface. A fixed gold over the teal-tinted light page turned olive.
         background = SwStyle.gradient(
-            context, 0x24FFB800, SwStyle.color(context, R.color.rv_bg), radiusDp = 0f
+            context,
+            SwStyle.color(context, R.color.gold_pro_glow),
+            SwStyle.color(context, R.color.glass_surface),
+            radiusDp = 0f
         )
 
         val top = LinearLayout(context).apply {

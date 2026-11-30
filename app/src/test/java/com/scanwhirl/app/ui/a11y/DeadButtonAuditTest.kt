@@ -108,10 +108,33 @@ class DeadButtonAuditTest {
         }
     }
 
+    /**
+     * Every activity this audit launches is destroyed again. finish() alone leaves a Robolectric
+     * activity registered with AppCompat, and a control that changes the global night mode (the
+     * Library theme toggle) would then recreate those stale windows from earlier screens.
+     */
+    private val launched = mutableListOf<org.robolectric.android.controller.ActivityController<*>>()
+
+    private fun destroyLaunched() {
+        for (c in launched) {
+            runCatching { c.pause() }
+            runCatching { c.stop() }
+            runCatching { c.destroy() }
+        }
+        launched.clear()
+        idle()
+    }
+
     @After
     fun tearDown() {
+        destroyLaunched()
         ProGate.setTestOverride(app, null)
         RuntimeEnvironment.setFontScale(1.0f)
+        // The audit really clicks the Library theme toggle, which sets AppCompat's JVM-wide
+        // night mode. Put the harness default back so no later class inherits it.
+        androidx.appcompat.app.AppCompatDelegate.setDefaultNightMode(
+            androidx.appcompat.app.AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM
+        )
     }
 
     // ------------------------------------------------------------------ tests
@@ -240,6 +263,7 @@ class DeadButtonAuditTest {
         }
         runCatching { activity.finish() }
         idle()
+        destroyLaunched()
     }
 
     /** Sheets: one click per launch, because dismissing the sheet removes its other rows. */
@@ -274,6 +298,7 @@ class DeadButtonAuditTest {
             dismissDialogs()
             runCatching { activity.finish() }
             idle()
+            destroyLaunched()
         }
     }
 
@@ -423,7 +448,7 @@ class DeadButtonAuditTest {
     // ------------------------------------------------------------------ screen fixtures
 
     private fun shellHost(): Pair<Activity, View> {
-        val a = Robolectric.buildActivity(ShellActivity::class.java).setup().get()
+        val a = Robolectric.buildActivity(ShellActivity::class.java).setup().also { launched += it }.get()
         idle()
         return a to contentRoot(a)
     }
@@ -465,7 +490,7 @@ class DeadButtonAuditTest {
         val a = Robolectric.buildActivity(
             DocumentViewerActivity::class.java,
             DocumentViewerActivity.intent(app, id)
-        ).setup().get()
+        ).setup().also { launched += it }.get()
         waitFor(a) { a.findViewById<TextView>(R.id.pageCount)?.text?.isNotEmpty() == true }
         return a to contentRoot(a)
     }
@@ -482,7 +507,7 @@ class DeadButtonAuditTest {
         val a = Robolectric.buildActivity(
             PageViewerActivity::class.java,
             PageViewerActivity.intent(app, id, 0)
-        ).setup().get()
+        ).setup().also { launched += it }.get()
         idle()
         return a to contentRoot(a)
     }
@@ -491,7 +516,7 @@ class DeadButtonAuditTest {
         val a = Robolectric.buildActivity(
             StampEditorActivity::class.java,
             StampEditorActivity.intent(app, id)
-        ).setup().get()
+        ).setup().also { launched += it }.get()
         idle()
         a.placeImportedStampForTest(stampInk())
         idle()
@@ -515,7 +540,7 @@ class DeadButtonAuditTest {
             OcrEditorActivity::class.java,
             Intent(app, OcrEditorActivity::class.java)
                 .putExtra(OcrEditorActivity.EXTRA_DOC_ID, id)
-        ).setup().get()
+        ).setup().also { launched += it }.get()
         idle()
         return a to contentRoot(a)
     }
@@ -530,13 +555,13 @@ class DeadButtonAuditTest {
         val a = Robolectric.buildActivity(
             ScanReviewActivity::class.java,
             ScanReviewActivity.intent(app, dir.path, null, "Dead audit review")
-        ).setup().get()
+        ).setup().also { launched += it }.get()
         idle()
         return a to contentRoot(a)
     }
 
     private fun protectSheet(): Pair<Activity, View> {
-        val host = Robolectric.buildActivity(ShellActivity::class.java).setup().get()
+        val host = Robolectric.buildActivity(ShellActivity::class.java).setup().also { launched += it }.get()
         idle()
         val dialog = ProtectSheet.show(
             host as AppCompatActivity,
@@ -548,7 +573,7 @@ class DeadButtonAuditTest {
     }
 
     private fun unlockSheet(): Pair<Activity, View> {
-        val host = Robolectric.buildActivity(ShellActivity::class.java).setup().get()
+        val host = Robolectric.buildActivity(ShellActivity::class.java).setup().also { launched += it }.get()
         idle()
         val dialog = UnlockSheet.show(host as AppCompatActivity, "Dead audit review", { false }, onUnlocked = {})
         idle()
@@ -567,7 +592,7 @@ class DeadButtonAuditTest {
         val a = Robolectric.buildActivity(
             StampEditorActivity::class.java,
             StampEditorActivity.intent(app, id, StampEditorActivity.TOOL_MASK_AADHAAR)
-        ).setup().get()
+        ).setup().also { launched += it }.get()
         idle()
         val dialog = requireNotNull(ShadowDialog.getLatestDialog()) { "no find sheet" }
         return a to (dialog.window?.decorView ?: throw IOException("no find decor"))
@@ -579,10 +604,10 @@ class DeadButtonAuditTest {
     ): Pair<Activity, View> {
         val a = if (intent != null) {
             @Suppress("UNCHECKED_CAST")
-            Robolectric.buildActivity(clazz as Class<Activity>, intent).setup().get()
+            Robolectric.buildActivity(clazz as Class<Activity>, intent).setup().also { launched += it }.get()
         } else {
             @Suppress("UNCHECKED_CAST")
-            Robolectric.buildActivity(clazz as Class<Activity>).setup().get()
+            Robolectric.buildActivity(clazz as Class<Activity>).setup().also { launched += it }.get()
         }
         idle()
         return a to contentRoot(a)

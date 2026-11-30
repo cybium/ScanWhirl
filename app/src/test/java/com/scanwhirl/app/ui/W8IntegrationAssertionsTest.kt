@@ -79,6 +79,9 @@ class W8IntegrationAssertionsTest {
 
     @Test
     fun `follow system applies the system night state under both qualifiers`() {
+        // I1: dark is the unset default; an explicit "Follow system" choice still works.
+        Prefs.setThemeMode(app, Prefs.THEME_SYSTEM)
+        AppCompatDelegate.setDefaultNightMode(Prefs.nightMode(Prefs.themeMode(app)))
         assertEquals(AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM,
             AppCompatDelegate.getDefaultNightMode())
         assertEquals(Prefs.THEME_SYSTEM, Prefs.themeMode(app))
