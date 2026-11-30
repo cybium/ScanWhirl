@@ -114,13 +114,27 @@ object ExactKbEncoder {
             }
             val encoded = best ?: ImageTools.encodeJpeg(raster, MIN_QUALITY)
             checkCancelled(isCancelled)
-            val withDpi = ImageTools.patchJpegDpi(encoded, dpi)
+            var output = ImageTools.patchJpegDpi(encoded, dpi)
+            var finalQ = bestQ
+            // D4: below the form's minimum, first spend the remaining quality budget (up to
+            // 100) on a real JPEG. Nothing is padded or otherwise faked.
+            if (output.size.toLong() < minBytes && finalQ < MAX_QUALITY) {
+                for (q in (finalQ + 1)..MAX_QUALITY) {
+                    checkCancelled(isCancelled)
+                    val candidate = ImageTools.patchJpegDpi(ImageTools.encodeJpeg(raster, q), dpi)
+                    if (candidate.size.toLong() <= maxBytes && candidate.size > output.size) {
+                        output = candidate
+                        finalQ = q
+                    }
+                    if (output.size.toLong() >= minBytes) break
+                }
+            }
             val outcome = when {
-                withDpi.size.toLong() > maxBytes -> Outcome.ABOVE_MAX
-                withDpi.size.toLong() >= minBytes -> Outcome.IN_BAND
+                output.size.toLong() > maxBytes -> Outcome.ABOVE_MAX
+                output.size.toLong() >= minBytes -> Outcome.IN_BAND
                 else -> Outcome.BELOW_MIN
             }
-            return Result(withDpi, w, h, dpi, bestQ, outcome)
+            return Result(output, w, h, dpi, finalQ, outcome)
         } finally {
             raster.recycle()
         }
