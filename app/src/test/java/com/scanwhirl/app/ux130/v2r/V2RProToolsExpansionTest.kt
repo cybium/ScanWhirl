@@ -11,7 +11,6 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
-import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
@@ -21,8 +20,9 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
 /**
- * PRO2 critic fix: the Pro screen keeps ONE "See all N Pro tools" link — the counted one that
- * opens the Tools hub. The old second, un-counted in-place catalogue link is gone.
+ * P1: the Pro screen keeps ONE counted "All N Pro tools" link, and that link now expands the
+ * full catalogue in place instead of opening the Tools hub. The old duplicate un-counted
+ * in-place link stays gone.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], qualifiers = "w360dp-h800dp-xhdpi")
@@ -63,7 +63,7 @@ class V2RProToolsExpansionTest {
     }
 
     @Test(timeout = 30_000)
-    fun `the counted See all link is the only one and it opens the Tools hub`() {
+    fun `the one counted link expands and collapses in place without opening the Tools hub`() {
         val (activity, pro, all) = screen()
         val counted = activity.getString(R.string.copydiet_pro2_all_tools, ToolRegistry.proCount())
         val more = pro.findViewById<View>(R.id.swProMore) as TextView
@@ -79,17 +79,34 @@ class V2RProToolsExpansionTest {
         )
         assertNull("no hidden in-place catalogue", pro.findViewById<View>(R.id.v2rAllTools))
 
+        assertEquals(View.GONE, pro.allToolsPanelForTest().visibility)
         more.performClick()
-        assertEquals("the single See all link opens the Tools hub", 1, all[0])
+        assertEquals("the link never opens the Tools hub", 0, all[0])
+        assertEquals(
+            "the same control becomes Show fewer",
+            activity.getString(R.string.copydiet_pro2_show_fewer),
+            more.text.toString()
+        )
+        assertEquals(View.VISIBLE, pro.allToolsPanelForTest().visibility)
+
+        more.performClick()
+        assertEquals("a second tap collapses without navigating", 0, all[0])
+        assertEquals("the counted label returns", counted, more.text.toString())
+        assertEquals(View.GONE, pro.allToolsPanelForTest().visibility)
     }
 
     @Test(timeout = 30_000)
-    fun `Hindi keeps the single counted See all link`() {
+    fun `Hindi keeps the single counted link and the Show fewer label`() {
         RuntimeEnvironment.setQualifiers("hi-rIN-w360dp-h800dp-xhdpi")
-        val (activity, pro, _) = screen()
+        val (activity, pro, all) = screen()
         val counted = activity.getString(R.string.copydiet_pro2_all_tools, ToolRegistry.proCount())
         assertEquals(1, texts(pro).count { it.text.toString() == counted })
         assertNull(pro.findViewById<View>(R.id.v2rSeeAllTools))
         assertNotNull(pro.findViewById<View>(R.id.swProMore))
+
+        (pro.findViewById<View>(R.id.swProMore) as TextView).performClick()
+        assertEquals("Hindi Show fewer", "कम दिखाएँ",
+            (pro.findViewById<View>(R.id.swProMore) as TextView).text.toString())
+        assertEquals(0, all[0])
     }
 }
