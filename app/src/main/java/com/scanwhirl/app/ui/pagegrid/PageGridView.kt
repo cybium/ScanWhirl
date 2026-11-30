@@ -446,6 +446,8 @@ class PageGridView @JvmOverloads constructor(
 
     internal fun isSettlingForTest(): Boolean = false
 
+    private fun px(dp: Float) = SwStyle.dp(context, dp).toFloat()
+
     private fun pulse(feedback: Int) {
         hapticProbe?.invoke(feedback)
         performHapticFeedback(feedback)
