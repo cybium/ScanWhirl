@@ -120,6 +120,8 @@ class PageGridView @JvmOverloads constructor(
     private var activeHolder: ViewHolder? = null
     private var originalElevation = 0f
     private var originalTranslationZ = 0f
+    /** Test seam: Robolectric may defer ItemTouchHelper's select callback. */
+    private var seededDrag = false
 
     private val dragCallback = object : ItemTouchHelper.SimpleCallback(
         ItemTouchHelper.UP or ItemTouchHelper.DOWN or
@@ -146,6 +148,7 @@ class PageGridView @JvmOverloads constructor(
 
         override fun onSelectedChanged(viewHolder: ViewHolder?, actionState: Int) {
             super.onSelectedChanged(viewHolder, actionState)
+            if (seededDrag && activeHolder != null) return
             if (actionState != ItemTouchHelper.ACTION_STATE_DRAG || viewHolder == null) return
             val index = viewHolder.bindingAdapterPosition
             if (index == NO_POSITION) return
@@ -195,6 +198,7 @@ class PageGridView @JvmOverloads constructor(
             val before = dragBefore
             val anchor = dragAnchor
             activeHolder = null
+            seededDrag = false
             dragFrom = NO_POSITION
             dragTo = NO_POSITION
             dragGroup = emptyList()
@@ -285,6 +289,7 @@ class PageGridView @JvmOverloads constructor(
             gridAdapter.notifyDataSetChanged()
         }
         activeHolder = null
+        seededDrag = false
         dragFrom = NO_POSITION
         dragTo = NO_POSITION
         dragGroup = emptyList()
@@ -402,6 +407,12 @@ class PageGridView @JvmOverloads constructor(
         if (!dragEnabled || activeHolder != null) return false
         val viewHolder = findViewHolderForAdapterPosition(index) ?: return false
         dragHelper.startDrag(viewHolder)
+        // Robolectric can defer the ItemTouchHelper select callback; the test seam drives
+        // the exact same callback synchronously so the drag state is observable.
+        if (activeHolder == null) {
+            seededDrag = true
+            dragCallback.onSelectedChanged(viewHolder, ItemTouchHelper.ACTION_STATE_DRAG)
+        }
         return true
     }
 
