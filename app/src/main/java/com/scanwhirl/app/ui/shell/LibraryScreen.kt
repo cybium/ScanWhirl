@@ -2,6 +2,7 @@ package com.scanwhirl.app.ui.shell
 
 import android.content.Context
 import android.content.res.ColorStateList
+import android.content.res.Configuration
 import android.graphics.Color
 import android.graphics.Typeface
 import android.text.Editable
@@ -24,6 +25,7 @@ import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 import androidx.core.view.isVisible
+import androidx.appcompat.app.AppCompatDelegate
 import androidx.lifecycle.lifecycleScope
 import com.google.android.material.snackbar.Snackbar
 import kotlinx.coroutines.Dispatchers
@@ -57,6 +59,7 @@ import com.scanwhirl.app.util.CategoryLabels
 import com.scanwhirl.app.util.CategoryRules
 import com.scanwhirl.app.util.CategoryStyle
 import com.scanwhirl.app.util.PageTextMatches
+import com.scanwhirl.app.util.Prefs
 import com.scanwhirl.app.util.ProGate
 import com.scanwhirl.app.util.SearchMatcher
 import com.scanwhirl.app.util.SizeUnits
@@ -64,6 +67,24 @@ import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
 import java.util.Locale
+
+/**
+ * I5: the Library header's sun/moon quick toggle. One tap flips to the opposite explicit
+ * theme; "Follow system" is resolved from the live configuration first, so the tap is
+ * never a no-op. The choice is saved through the same [Prefs] path Settings reads.
+ */
+internal fun isNightMode(context: Context): Boolean =
+    (context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
+        Configuration.UI_MODE_NIGHT_YES
+
+internal fun nextThemeMode(night: Boolean): String =
+    if (night) Prefs.THEME_LIGHT else Prefs.THEME_DARK
+
+internal fun applyThemeMode(context: Context, night: Boolean) {
+    val next = nextThemeMode(night)
+    Prefs.setThemeMode(context, next)
+    AppCompatDelegate.setDefaultNightMode(Prefs.nightMode(next))
+}
 
 /**
  * L1-02: the user's place in the library is part of the shell's saved state. Kept as a
@@ -1825,25 +1846,41 @@ class LibraryScreen(
             maxLines = 1
             isSingleLine = true
         }
-        // v4 header: mark, A/अ, search. The trust pill moved to About and the empty Library
-        // (UI_CRITIQUE #1), so the header carries no promise text any more.
+        // v4 header: mark, A/अ, theme toggle, search. The trust pill moved to About and the
+        // empty Library (UI_CRITIQUE #1), so the header carries no promise text any more.
         val language = languageChip()
+        val themeToggle = themeToggle()
+        // I5: the two 48dp targets share one row, an 8dp gap and the same 40dp visible
+        // circle; both are vertically centred on the title.
+        val actions = LinearLayout(context).apply {
+            orientation = HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        actions.addView(
+            language,
+            LayoutParams(SwStyle.dp(context, 48f), SwStyle.dp(context, 48f))
+        )
+        actions.addView(
+            themeToggle,
+            LayoutParams(SwStyle.dp(context, 48f), SwStyle.dp(context, 48f))
+                .apply { marginStart = SwStyle.dp(context, 8f) }
+        )
         val large = resources.configuration.fontScale >= 1.6f
         val column = LinearLayout(context).apply {
             orientation = VERTICAL
             // UI-B1: large text keeps every row unclipped; the header tightens so a real
             // document row still clears the dock on the first screen.
             // 1.3.0 header geometry (restored): the 32dp mark sits in an 8/4dp band, which
-            // gives it the same visual weight as the released screen.
+            // gives it the same visual weight as the released screen. 16dp end gutter.
             setPadding(
                 padH,
                 SwStyle.dp(context, if (large) 6f else 8f),
-                padH,
+                SwStyle.dp(context, 16f),
                 SwStyle.dp(context, if (large) 2f else 4f)
             )
         }
         if (resources.configuration.fontScale >= 1.6f) {
-            // H2 (200 %): brand and language stack instead of squeezing one row off the edge.
+            // H2 (200 %): brand and actions stack instead of squeezing one row off the edge.
             val brandRow = LinearLayout(context).apply {
                 orientation = HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
@@ -1856,7 +1893,7 @@ class LibraryScreen(
             brandRow.addView(wordmark, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT))
             column.addView(brandRow, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
             column.addView(
-                language,
+                actions,
                 LayoutParams(LayoutParams.WRAP_CONTENT, SwStyle.dp(context, 48f))
                     .apply {
                         topMargin = SwStyle.dp(context, 4f)
@@ -1877,9 +1914,8 @@ class LibraryScreen(
         row.addView(wordmark, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT))
         row.addView(android.view.View(context), LayoutParams(0, 1, 1f))
         row.addView(
-            language,
+            actions,
             LayoutParams(LayoutParams.WRAP_CONTENT, SwStyle.dp(context, 48f))
-                .apply { marginStart = SwStyle.dp(context, 8f) }
         )
         column.addView(row, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
         return column
@@ -1888,26 +1924,20 @@ class LibraryScreen(
     /**
      * "A/अ" chip on Home: a Hindi reader can switch language without finding the English
      * Settings row. Opens a two-choice sheet written in each language's own script.
+     *
+     * I5: 48x48dp target with a 40dp visible circle (4dp inset), 14sp medium label. It and
+     * the theme toggle share the exact same outline, tint and geometry.
      */
     private fun languageChip(): View =
-        SwStyle.text(context, 14f, SwStyle.color(context, R.color.text_hologram_hi), bold = true).apply {
+        SwStyle.text(context, 14f, SwStyle.color(context, R.color.text_hologram_hi), bold = false).apply {
             id = R.id.swLanguageChip
             text = context.getString(R.string.language_chip_label)
             contentDescription = context.getString(R.string.language_chip_desc)
+            typeface = SwType.medium(context)
             gravity = Gravity.CENTER
             maxLines = 1
-            minWidth = SwStyle.dp(context, 48f)
-            val padH = SwStyle.dp(context, 12f)
-            setPadding(padH, 0, padH, 0)
-            // S3: the 48dp hit target stays; the visible outline is drawn 4dp inside it so the
-            // chip no longer competes with the brand mark as a second large circle.
-            val visual = SwStyle.rounded(
-                context,
-                SwStyle.color(context, R.color.glass_surface),
-                radiusDp = 24f,
-                stroke = SwStyle.color(context, R.color.sw_cyan_hair)
-            )
-            background = android.graphics.drawable.InsetDrawable(visual, SwStyle.dp(context, 4f))
+            setPadding(SwStyle.dp(context, 4f), 0, SwStyle.dp(context, 4f), 0)
+            background = headerCircle()
             isClickable = true
             isFocusable = true
             // FX1: git log -S shows the handler was added in 017f771c and never removed by a
@@ -1917,6 +1947,55 @@ class LibraryScreen(
             SwStyle.asButton(this)
             setOnClickListener { pickLanguage() }
         }
+
+    /**
+     * I5: the sun/moon quick theme toggle beside A/अ. Same 48dp target, 40dp circle, tint
+     * and stroke as the language chip, with an 8dp gap between them. A tap flips dark and
+     * light; "Follow system" is resolved from the live uiMode before it flips, and the
+     * choice is saved through the same Prefs path Settings reads.
+     */
+    private fun themeToggle(): View {
+        val night = isNight()
+        return ImageView(context).apply {
+            tag = "swThemeToggle"
+            setImageResource(if (night) R.drawable.ic_sym_light_mode else R.drawable.ic_sym_dark_mode)
+            imageTintList = ColorStateList.valueOf(
+                SwStyle.color(context, R.color.text_hologram_hi)
+            )
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            contentDescription = context.getString(
+                if (night) R.string.theme_switch_to_light else R.string.theme_switch_to_dark
+            )
+            setPadding(
+                SwStyle.dp(context, 14f), SwStyle.dp(context, 14f),
+                SwStyle.dp(context, 14f), SwStyle.dp(context, 14f)
+            )
+            background = headerCircle()
+            isClickable = true
+            isFocusable = true
+            SwStyle.asButton(this)
+            setOnClickListener { toggleTheme() }
+        }
+    }
+
+    /** The shared 40dp visible circle inside a 48dp target for the header actions. */
+    private fun headerCircle(): android.graphics.drawable.Drawable {
+        val visual = SwStyle.rounded(
+            context,
+            SwStyle.color(context, R.color.glass_surface),
+            radiusDp = 24f,
+            stroke = SwStyle.color(context, R.color.sw_cyan_hair)
+        )
+        return android.graphics.drawable.InsetDrawable(visual, SwStyle.dp(context, 4f))
+    }
+
+    private fun isNight(): Boolean = isNightMode(context)
+
+    private fun toggleTheme() {
+        // I5: "Follow system" resolves the live night mode before an explicit choice is
+        // written, so one tap always lands on the opposite theme.
+        applyThemeMode(context, isNight())
+    }
 
     private fun pickLanguage() {
         val tags = listOf(AppLanguage.ENGLISH, AppLanguage.HINDI)

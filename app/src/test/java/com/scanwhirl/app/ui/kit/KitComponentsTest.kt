@@ -309,4 +309,42 @@ class KitComponentsTest {
             }
         }
     }
+    /**
+     * I6 (UI-CRITERIA + GPT design spec §2): every screen-header pill (Tools, Vault, Me) is
+     * the same promise, "Private · No ads", with the same shield-check glyph, a 12sp label,
+     * a 26dp visible height and 8dp side padding. The Pro screen's three separate facts
+     * (no ads / no account / offline) stay distinct chips.
+     */
+    @Test
+    fun `the header trust pills share one promise and one shape`() {
+        val context = app
+        val density = context.resources.displayMetrics.density
+        val headers = listOf(TrustPill.offlineNoAds(context), TrustPill.allOffline(context))
+        for (pill in headers) {
+            assertEquals(context.getString(R.string.trust_offline_no_ads), pill.text.toString())
+            pill.measure(
+                View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED),
+                View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
+            )
+            assertEquals("a 12sp label", 12f, pill.textSize / context.resources.displayMetrics.scaledDensity, 0.1f)
+            assertTrue("a 26dp visible pill", pill.measuredHeight >= (26 * density).toInt())
+            assertEquals("an 8dp side pad", (8 * density).toInt(), pill.paddingLeft)
+            assertEquals("one line", 1, pill.lineCount)
+        }
+        // Same glyph = same pixels (mutate() gives each pill its own drawable state).
+        val glyphs = headers.map { pill ->
+            val icon = pill.compoundDrawablesRelative[0]
+            assertNotNull("every header pill carries a glyph", icon)
+            val size = (12 * density).toInt()
+            android.graphics.Bitmap.createBitmap(size, size, android.graphics.Bitmap.Config.ARGB_8888)
+                .also { bmp ->
+                    icon!!.setBounds(0, 0, size, size)
+                    icon.draw(android.graphics.Canvas(bmp))
+                }
+        }
+        assertTrue("the same shield-check glyph on every header", glyphs[0].sameAs(glyphs[1]))
+        val pro = listOf(TrustPill.noAds(context), TrustPill.noAccount(context), TrustPill.offline(context))
+            .map { it.text.toString() }
+        assertEquals("the Pro screen keeps three distinct facts", 3, pro.toSet().size)
+    }
 }

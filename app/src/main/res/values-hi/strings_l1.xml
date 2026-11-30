@@ -6,7 +6,9 @@
          C1 (2026-11-20 owner): छोटा और साफ़ - "निजी" और "निजी · विज्ञापन नहीं"। -->
     <string name="trust_offline_no_ads">निजी · विज्ञापन नहीं</string>
     <string name="language_chip_desc">भाषा बदलें</string>
-    <string name="trust_all_offline">निजी</string>
+    <string name="theme_switch_to_light">हल्के रंग-रूप पर जाएँ</string>
+    <string name="theme_switch_to_dark">गहरे रंग-रूप पर जाएँ</string>
+    <string name="trust_all_offline">निजी · विज्ञापन नहीं</string>
     <string name="trust_no_ads">कोई विज्ञापन नहीं</string>
     <string name="trust_no_account">कोई खाता नहीं</string>
     <string name="trust_offline">निजी</string>

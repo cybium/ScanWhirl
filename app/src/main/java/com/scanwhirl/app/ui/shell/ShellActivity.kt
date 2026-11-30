@@ -647,10 +647,8 @@ class ShellActivity : com.scanwhirl.app.ui.BaseActivity(), ToolHost, HomeHost {
             if (wideLibrary) 1.3f else 1f))
         bar.addView(toolsItem, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT,
             if (largeFont) 1f else 1f))
-        // Measured: the disc is 84 dp wide and sits centred in the container; the gap must
-        // cover it plus a 4 dp reserve on each side so no glyph reaches the disc at 120/130 %.
-        // Measured: 84 dp disc + a 6 dp reserve keeps the Tools/Vault cells at >=48 dp of
-        // visible tap target while no glyph reaches the disc at 120/130 %.
+        // Measured: the visible disc footprint is 74 dp inside the 84 dp host; the pill gap
+        // reserves the host plus a 6 dp margin so no label glyph reaches the disc.
         val discGap = if (largeFont) 0f else 84f + 6f
         bar.addView(View(this), LinearLayout.LayoutParams(SwStyle.dp(this, discGap), 1))
         bar.addView(vaultItem, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT,
@@ -685,25 +683,14 @@ class ShellActivity : com.scanwhirl.app.ui.BaseActivity(), ToolHost, HomeHost {
     }
 
     /**
-     * Lane SB — winner 01 "Calm capture": a true 76dp cyan disc inside an 84dp host,
-     * one centred document-in-corners icon/label stack with a 2dp layout gap, flat
-     * state-list face and no perpetual motion. The real ScanWhirl brand mark elsewhere
-     * is untouched; this is an action glyph, not a second logo.
+     * UI-identity (I4): 1.3.0's Scan disc, restored. The 84dp host is layout only; the
+     * visible 74dp footprint holds the 62dp branded face (upper-left #00F0FF -> lower-right
+     * #00B8D4) and its single soft contact shadow. A centred 32dp document-in-corners glyph
+     * carries the dark #0E1316 ink. No caption in either language: the localized
+     * contentDescription is the one named Scan action for TalkBack.
      */
     private fun buildDisc(): View {
         val ctx = this@ShellActivity
-        val hindi = com.scanwhirl.app.util.AppLanguage.showingHindi(ctx)
-        // The ink must pair with the face the disc actually draws. Resolve the themed on-accent
-        // token, verify it against the real face, and fall back to plain white/black only when a
-        // stale resource cache served the other theme's token (the round-3 renders flipped
-        // between white and near-black). Contrast is guaranteed, never assumed.
-        val face = SwStyle.color(ctx, R.color.sw_scan)
-        val onAccent = SwStyle.color(ctx, R.color.sw_on_scan)
-        val foreground = when {
-            androidx.core.graphics.ColorUtils.calculateContrast(onAccent, face) >= 4.5 -> onAccent
-            androidx.core.graphics.ColorUtils.calculateLuminance(face) > 0.45 -> android.graphics.Color.BLACK
-            else -> android.graphics.Color.WHITE
-        }
         val disc = FrameLayout(ctx).apply {
             id = R.id.swNavScan
             isClickable = true
@@ -716,7 +703,7 @@ class ShellActivity : com.scanwhirl.app.ui.BaseActivity(), ToolHost, HomeHost {
             // instance, so one disc changing state (pressed/disabled) must never repaint another.
             background = androidx.core.content.ContextCompat
                 .getDrawable(ctx, R.drawable.bg_scan_disc)?.mutate()
-            // Background layer-list provides a fixed 2dp contact shadow.
+            // Background layer-list provides the single soft contact shadow.
             elevation = 0f
             com.scanwhirl.app.ui.kit.SwStyle.asButton(this)
             // UI-B1 (#2): the centre action opens the Create sheet; the camera is one choice
@@ -725,58 +712,18 @@ class ShellActivity : com.scanwhirl.app.ui.BaseActivity(), ToolHost, HomeHost {
                 com.scanwhirl.app.ui.kit.SwMotion.expandFrom(this) { showCreateSheet() }
             }
         }
-        val column = LinearLayout(ctx).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER_HORIZONTAL
-            isDuplicateParentStateEnabled = true
-            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
-            isClickable = false
-            isFocusable = false
-        }
-        // The glyph keeps its 32dp body at every font. It used to shrink to 24dp at 200 %,
-        // which made the enlarged Scan caption look detached from a tiny icon.
-        val iconSize = 32f
-        column.addView(
+        disc.addView(
             ImageView(ctx).apply {
                 setImageResource(R.drawable.ic_scan_capture)
-                imageTintList = android.content.res.ColorStateList.valueOf(foreground)
+                // Scan brand ink (#0E1316 in both themes), muted only while disabled.
+                imageTintList = androidx.core.content.ContextCompat
+                    .getColorStateList(ctx, R.color.scan_disc_foreground)
                 scaleType = ImageView.ScaleType.FIT_CENTER
                 isDuplicateParentStateEnabled = true
                 importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
             },
-            LinearLayout.LayoutParams(
-                SwStyle.dp(ctx, iconSize), SwStyle.dp(ctx, iconSize)
-            )
-        )
-        // L1-03: the visible caption stays inside the disc's single focus stop, so
-        // TalkBack still hears one named Scan action rather than a second node.
-        column.addView(
-            SwStyle.text(
-                ctx, if (hindi) 14f else 12f,
-                SwStyle.color(ctx, R.color.sw_on_scan), bold = true
-            ).apply {
-                id = R.id.uxL1ScanCaption
-                text = getString(R.string.ux130_l1_scan_caption)
-                setTextColor(foreground)
-                gravity = Gravity.CENTER
-                includeFontPadding = hindi
-                letterSpacing = 0f
-                setSingleLine(true)
-                isDuplicateParentStateEnabled = true
-                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
-                isFocusable = false
-                isClickable = false
-            },
-            LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply { topMargin = SwStyle.dp(ctx, 2f) }
-        )
-        disc.addView(
-            column,
             FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT,
+                SwStyle.dp(ctx, 32f), SwStyle.dp(ctx, 32f),
                 Gravity.CENTER
             )
         )
