@@ -67,9 +67,11 @@ class ProScreen(
     private lateinit var priceStatus: TextView
     private lateinit var retryButton: TextView
     private lateinit var moreRow: TextView
+    private lateinit var summaryGrid: LinearLayout
     private lateinit var expandedTools: LinearLayout
     private var expanded = false
     private var moreChevron = R.drawable.ic_chevron_down
+    private var restoringState = false
     private lateinit var page: ScrollView
     private lateinit var offer: View
     private lateinit var offerRow: LinearLayout
@@ -330,6 +332,7 @@ class ProScreen(
             }
         }
         content.addView(feat)
+        summaryGrid = feat
 
         moreRow = SwStyle.text(context, 14f, SwStyle.color(context, R.color.copydiet_pro2_primary), bold = true).apply {
             id = R.id.swProMore
@@ -775,7 +778,18 @@ class ProScreen(
      */
     private fun setExpanded(expanded: Boolean) {
         this.expanded = expanded
+        // Hiding/returning the summary moves the trigger inside the page by exactly the
+        // summary's height. Scroll by that amount so the control stays under the finger and
+        // cannot jump off-screen; ScrollView clamps when there is not enough range.
+        val keepTrigger = !restoringState && ::page.isInitialized && page.isLaidOut &&
+            moreRow.parent === content
+        val summaryHeight = if (keepTrigger) summaryGrid.height else 0
+        // The full list replaces the bundled summary: no tool is advertised twice.
+        summaryGrid.visibility = if (expanded) View.GONE else View.VISIBLE
         expandedTools.visibility = if (expanded) View.VISIBLE else View.GONE
+        if (keepTrigger && summaryHeight > 0) {
+            page.scrollBy(0, if (expanded) -summaryHeight else summaryHeight)
+        }
         moreRow.text = if (expanded) {
             context.getString(R.string.copydiet_pro2_show_fewer)
         } else {
@@ -802,7 +816,9 @@ class ProScreen(
     override fun onRestoreInstanceState(state: Parcelable?) {
         if (state is SavedState) {
             super.onRestoreInstanceState(state.superState)
+            restoringState = true
             setExpanded(state.expanded)
+            restoringState = false
         } else {
             super.onRestoreInstanceState(state)
         }
@@ -835,6 +851,7 @@ class ProScreen(
     // Test seams (no behavioural change).
     internal fun entrancePlayedForTest(): Boolean = entrancePlayed
     internal fun allToolsPanelForTest(): View = expandedTools
+    internal fun summaryGridForTest(): View = summaryGrid
     internal fun isExpandedForTest(): Boolean = expanded
     internal fun moreChevronForTest(): Int = moreChevron
     internal fun titleForTest(): View = titleRow
