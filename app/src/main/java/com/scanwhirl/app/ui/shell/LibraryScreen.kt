@@ -1958,7 +1958,10 @@ class LibraryScreen(
         val night = isNight()
         return ImageView(context).apply {
             tag = "swThemeToggle"
-            setImageResource(if (night) R.drawable.ic_sym_light_mode else R.drawable.ic_sym_dark_mode)
+            // Founder: the glyph shows the CURRENT look (moon in dark, sun in light); the
+            // spoken label still names the action. 16dp glyph (16dp padding in the 48dp
+            // target) so it carries the same visual weight as the 14sp A/अ beside it.
+            setImageResource(if (night) R.drawable.ic_sym_dark_mode else R.drawable.ic_sym_light_mode)
             imageTintList = ColorStateList.valueOf(
                 SwStyle.color(context, R.color.text_hologram_hi)
             )
@@ -1967,8 +1970,8 @@ class LibraryScreen(
                 if (night) R.string.theme_switch_to_light else R.string.theme_switch_to_dark
             )
             setPadding(
-                SwStyle.dp(context, 14f), SwStyle.dp(context, 14f),
-                SwStyle.dp(context, 14f), SwStyle.dp(context, 14f)
+                SwStyle.dp(context, 16f), SwStyle.dp(context, 16f),
+                SwStyle.dp(context, 16f), SwStyle.dp(context, 16f)
             )
             background = headerCircle()
             isClickable = true
