@@ -1,0 +1,1 @@
+com.scanwhirl.app.ui.kit.VfxKitPaintTest,com.scanwhirl.app.ui.shell.ProToolsExpandTest,com.scanwhirl.app.ui.shell.SelectionBarPinTest,com.scanwhirl.app.ui.shell.ThemeToggleTest,com.scanwhirl.app.ui.shell.ProFreeChips*,com.scanwhirl.app.ux130.l1.L1RotationStateTest,com.scanwhirl.app.ux130.l1.L1SettingsTargetsAndSizesTest
