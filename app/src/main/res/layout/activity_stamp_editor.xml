@@ -2,7 +2,7 @@
 <!-- L5 Stamp editor (70 §3 Edit & sign; product spec §3.7).
      v2 tokens only: the page sits on tok_canvas, the chrome on tok_bg/tok_surface, and the
      commit/delete/format controls are painted from SwStyle in StampEditorActivity so they match
-     the kit's sheets. The top bar carries the adjacent undo/redo action views (menu_stamp_editor);
+     the kit's sheets. The top bar carries adjacent undo/redo actions;
      the tool row is the horizontally scrolling 1.3.0 row; the Text format bar is docked between
      the pager and that row. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
@@ -21,11 +21,51 @@
         <com.google.android.material.appbar.MaterialToolbar
             android:id="@+id/toolbar"
             android:layout_width="match_parent"
-            android:layout_height="?attr/actionBarSize"
-            app:navigationIcon="?attr/homeAsUpIndicator"
-            app:navigationIconTint="@color/tok_text"
-            app:title="@string/stamp_title"
-            app:titleTextColor="@color/tok_text" />
+            android:layout_height="wrap_content"
+            android:minHeight="64dp"
+            app:contentInsetStart="0dp"
+            app:contentInsetEnd="0dp">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="center_vertical"
+                android:minHeight="64dp"
+                android:orientation="horizontal">
+
+                <androidx.appcompat.widget.AppCompatImageButton
+                    android:id="@+id/stampBack"
+                    android:layout_width="48dp"
+                    android:layout_height="48dp"
+                    android:background="?attr/selectableItemBackgroundBorderless"
+                    android:contentDescription="@string/abc_action_bar_up_description"
+                    android:minWidth="48dp"
+                    android:minHeight="48dp"
+                    android:padding="14dp"
+                    android:scaleType="centerInside"
+                    app:srcCompat="@drawable/ic_sym_arrow_back"
+                    app:tint="@color/tok_text" />
+
+                <TextView
+                    android:id="@+id/stampDocumentTitle"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginEnd="8dp"
+                    android:layout_weight="1"
+                    android:breakStrategy="balanced"
+                    android:ellipsize="end"
+                    android:hyphenationFrequency="none"
+                    android:maxLines="2"
+                    android:paddingVertical="4dp"
+                    android:text="@string/stamp_title"
+                    android:textColor="@color/tok_text"
+                    android:textSize="18sp" />
+
+                <include layout="@layout/view_stamp_undo" />
+
+                <include layout="@layout/view_stamp_redo" />
+            </LinearLayout>
+        </com.google.android.material.appbar.MaterialToolbar>
     </com.google.android.material.appbar.AppBarLayout>
 
     <TextView
@@ -66,9 +106,8 @@
         android:layout_height="1dp"
         android:background="@color/tok_line" />
 
-    <!-- E4: the Text format bar is docked in layout, in place of the quiet hint row, and never
-         floats over the paper. It reserves exactly its 48 dp height when a Text mark is
-         selected and is gone otherwise. 344 x 48 dp centred: four 48 dp swatch cells, an 8 dp
+    <!-- E4: the Text format bar is docked in layout, never floating over the paper. Shown
+         only when formatting a selected Text mark. 344 x 48 dp centred: four 48 dp swatch cells, an 8 dp
          lane with a centred 1 x 24 dp divider, then three 48 dp alignment cells. -->
     <FrameLayout
         android:id="@+id/textFormatBar"
@@ -328,30 +367,31 @@
         android:layout_height="wrap_content"
         android:gravity="center_vertical"
         android:orientation="horizontal"
-        android:paddingHorizontal="@dimen/sw_space_4"
-        android:paddingTop="2dp">
+        android:paddingHorizontal="@dimen/sw_space_4">
 
         <TextView
             android:id="@+id/deleteMark"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:enabled="false"
+            android:foreground="?android:attr/selectableItemBackground"
             android:gravity="center"
             android:minHeight="48dp"
-            android:minWidth="72dp"
-            android:paddingHorizontal="@dimen/sw_space_3"
+            android:minWidth="48dp"
+            android:layout_marginEnd="8dp"
+            android:paddingHorizontal="8dp"
             android:text="@string/stamp_delete"
-            android:textSize="14sp" />
+            android:textSize="14sp"
+            android:visibility="gone" />
 
         <TextView
             android:id="@+id/selectionHint"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
-            android:layout_marginStart="@dimen/sw_space_3"
             android:layout_weight="1"
             android:text="@string/stamp_no_selection"
             android:textColor="@color/tok_text_2"
-            android:textSize="14sp" />
+            android:textSize="13sp" />
     </LinearLayout>
 
     <LinearLayout
@@ -359,7 +399,7 @@
         android:layout_height="wrap_content"
         android:orientation="vertical"
         android:paddingHorizontal="@dimen/sw_space_4"
-        android:paddingTop="2dp"
+        android:paddingTop="8dp"
         android:paddingBottom="@dimen/sw_space_3">
 
         <TextView

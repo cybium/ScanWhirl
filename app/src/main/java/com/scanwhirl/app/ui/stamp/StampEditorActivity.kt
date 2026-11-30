@@ -3,6 +3,7 @@ package com.scanwhirl.app.ui.stamp
 import android.content.Context
 import android.content.Intent
 import android.content.res.ColorStateList
+import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
@@ -13,6 +14,7 @@ import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.Drawable
 import android.os.Bundle
 import android.os.SystemClock
+import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
@@ -30,6 +32,7 @@ import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.FileProvider
 import androidx.core.widget.NestedScrollView
+import androidx.core.widget.TextViewCompat
 import androidx.lifecycle.lifecycleScope
 import com.google.android.material.snackbar.Snackbar
 import com.scanwhirl.app.R
@@ -268,8 +271,12 @@ class StampEditorActivity : BaseActivity() {
         editor = StampEditorState(doc.pageCount, doc.pageFiles.map { "${doc.id}/${it.name}" })
         if (savedInstanceState != null) restoreEditorState(savedInstanceState)
 
-        binding.toolbar.setNavigationOnClickListener { confirmExit() }
-        binding.toolbar.setNavigationContentDescription(androidx.appcompat.R.string.abc_action_bar_up_description)
+        binding.stampBack.setOnClickListener { confirmExit() }
+        binding.stampDocumentTitle.apply {
+            text = document.name
+            typeface = SwType.semibold(this@StampEditorActivity)
+            TextViewCompat.setLineHeight(this, sp(22f))
+        }
 
         binding.canvas.listener = object : StampCanvasView.Listener {
             override fun onSelect(index: Int?) {
@@ -348,7 +355,10 @@ class StampEditorActivity : BaseActivity() {
         })
 
         showPage()
-        savedInstanceState?.getBundle("j34_viewport")?.let { binding.canvas.restoreViewport(it) }
+        savedInstanceState?.getBundle("j34_viewport")?.let {
+            binding.canvas.restoreViewport(it)
+            refreshSelection()
+        }
         receiptCopyId = savedInstanceState?.getString("j34_receipt")
         outputName = savedInstanceState?.getString("j34_name").orEmpty()
         if (receiptCopyId != null) {
@@ -463,12 +473,6 @@ class StampEditorActivity : BaseActivity() {
      */
     private fun buildToolRow() {
         val row = binding.stampToolRow
-        // ST1/S2-1: 1.3.0's full-width, 16 dp-inset, rounded bar. The row is the one surface
-        // (tok_surface + functional hairline), so the strip never paints a second slab.
-        row.background = SwStyle.rounded(this,
-            SwStyle.color(this, R.color.tok_surface), radiusDp = 16f,
-            stroke = SwStyle.color(this, R.color.sw_cyan_hair))
-        row.clipToOutline = true
         toolCells.clear()
 
         // The apply-to-all signature action is not one of the eight editor tools. It stays a
@@ -482,8 +486,14 @@ class StampEditorActivity : BaseActivity() {
         binding.root.addView(advanced)
 
         if (hideJourney) {
+            // Hide's separate dock keeps its original compact surface. The scrolling Sign
+            // strip has no enclosure or keyline at the edge of the viewport.
+            row.background = SwStyle.rounded(this,
+                SwStyle.color(this, R.color.tok_surface), radiusDp = 16f,
+                stroke = SwStyle.color(this, R.color.sw_cyan_hair))
+            row.clipToOutline = true
             buildHideRail(row)
-            addEditorTools { id, title, icon, action ->
+            addEditorTools(dateFirst = true) { id, title, icon, action ->
                 advanced.addView(tile(id, title, icon, action))
             }
         } else {
@@ -497,20 +507,18 @@ class StampEditorActivity : BaseActivity() {
             contentDescription = getString(R.string.cdf1_apply_signature)
             advanced.addView(this)
         }
-        binding.toolbar.title = document.name
     }
 
-    /** The eight edit actions, shared by the general strip and the Hide journey's More list. */
-    private fun addEditorTools(add: (Int, Int, Int, () -> Unit) -> Unit) {
+    /** Edit actions shared by the general strip and the Hide journey's More list. */
+    private fun addEditorTools(dateFirst: Boolean = false, add: (Int, Int, Int, () -> Unit) -> Unit) {
+        fun date() = add(R.id.toolDate, R.string.j34_date, R.drawable.ic_sym_calendar, ::promptDate)
         add(R.id.toolSignature, R.string.stamp_tool_signature, R.drawable.ic_sym_signature) {
             pickSignature()
         }
         add(R.id.toolText, R.string.stamp_tool_text, R.drawable.ic_sym_text_fields) {
             promptText()
         }
-        add(R.id.toolDate, R.string.j34_date, R.drawable.ic_sym_calendar) {
-            promptDate()
-        }
+        if (dateFirst) date()
         add(R.id.toolDraw, R.string.stamp_tool_draw, R.drawable.ic_sym_draw) {
             arm(StampCanvasView.Tool.DRAW, R.string.stamp_hint_draw)
         }
@@ -529,6 +537,7 @@ class StampEditorActivity : BaseActivity() {
         add(R.id.toolRedact, R.string.stamp_tool_redact, hideGlyph) {
             arm(StampCanvasView.Tool.REDACT, R.string.stamp_hint_redact)
         }
+        if (!dateFirst) date()
         add(R.id.toolSuggest, R.string.stamp_suggest, R.drawable.ic_sym_auto_fix_high) {
             openFindSheet()
         }
@@ -563,32 +572,25 @@ class StampEditorActivity : BaseActivity() {
 
     /**
      * The general editor: one horizontal scroll strip of all tools, 64 dp wide cells with a
-     * 20 dp glyph and a 12 sp label (up to two lines). The strip is wider than the phone at
-     * 360 dp, so the partly visible next cell is the scroll cue. More sits at the end and
-     * carries only non-tool actions.
+     * 20 dp glyph and a 12 sp label (up to two lines). A slim thumb below the cells signals
+     * overflow without touching a label. More carries only non-tool actions.
      */
     private fun buildGeneralStrip(row: LinearLayout) {
-        val scroll = HorizontalScrollView(this).apply {
-            isHorizontalScrollBarEnabled = false
-            isFillViewport = false
-            clipToPadding = false
-            overScrollMode = View.OVER_SCROLL_IF_CONTENT_SCROLLS
-            setPadding(dp(4f), 0, dp(4f), 0)
-        }
+        val scroll = layoutInflater.inflate(
+            R.layout.view_stamp_tool_scroll, row, false
+        ) as HorizontalScrollView
         val strip = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
-        scroll.addView(strip, LinearLayout.LayoutParams(
+        scroll.addView(strip, FrameLayout.LayoutParams(
             ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
         ))
-        row.addView(scroll, LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-        ))
+        row.addView(scroll)
         fun add(id: Int, title: Int, icon: Int, action: () -> Unit) {
             strip.addView(toolCell(id, title, icon, action))
         }
-        addEditorTools { id, title, icon, action -> add(id, title, icon, action) }
+        addEditorTools(add = ::add)
         add(R.id.toolMore, R.string.j34_more, R.drawable.ic_sw_more) {
             openMore()
         }
@@ -611,8 +613,7 @@ class StampEditorActivity : BaseActivity() {
             background = SwStyle.rounded(
                 this@StampEditorActivity, android.graphics.Color.TRANSPARENT, radiusDp = 12f
             )
-            layoutParams = LinearLayout.LayoutParams(dp(64f), ViewGroup.LayoutParams.WRAP_CONTENT)
-                .apply { marginEnd = dp(4f) }
+            layoutParams = LinearLayout.LayoutParams(dp(64f), ViewGroup.LayoutParams.MATCH_PARENT)
             contentDescription = getString(title)
             setOnClickListener { if (!saving) action() }
             accessibilityDelegate = object : View.AccessibilityDelegate() {
@@ -643,8 +644,8 @@ class StampEditorActivity : BaseActivity() {
             includeFontPadding = com.scanwhirl.app.util.AppLanguage.showingHindi(this@StampEditorActivity)
             hyphenationFrequency = android.text.Layout.HYPHENATION_FREQUENCY_NONE
             breakStrategy = android.graphics.text.LineBreaker.BREAK_STRATEGY_SIMPLE
-            setLineSpacing(0f, 1f)
             typeface = SwType.semibold(this@StampEditorActivity)
+            TextViewCompat.setLineHeight(this, sp(16f))
             // At the 1.3x cap a word like "numbers" is a few px wider than the 64 dp cell.
             // Condense horizontally only, exactly as the kit's Home quick row does, so the
             // longest tool word stays whole on two lines instead of being clipped.
@@ -654,6 +655,11 @@ class StampEditorActivity : BaseActivity() {
                 letterSpacing = -0.02f
                 textScaleX = 0.94f
             }
+            // Do not let a single word break mid-glyph. Keep the nominal 12 sp and the
+            // original wording, condensing only if a word would exceed the 64 dp cell.
+            val longestWord = text.split(Regex("\\s+")).maxOf { paint.measureText(it) }
+            val available = dp(62f)
+            if (longestWord > available) textScaleX *= available / longestWord
         }
         cell.addView(glyph)
         cell.addView(label, LinearLayout.LayoutParams(
@@ -692,7 +698,6 @@ class StampEditorActivity : BaseActivity() {
 
     /** E1: undo/redo as adjacent 48 dp action views at the right end of the toolbar. */
     private fun installToolbarActions() {
-        binding.toolbar.inflateMenu(R.menu.menu_stamp_editor)
         undoButton = binding.toolbar.findViewById(R.id.undo)
         redoButton = binding.toolbar.findViewById(R.id.redo)
         listOf(undoButton, redoButton).forEach { button ->
@@ -746,15 +751,11 @@ class StampEditorActivity : BaseActivity() {
         if (editor.setTextAlign(selected, align)) refresh()
     }
 
-    private fun selectedTextMark(): PageStamp.Mark.Text? =
-        editor.selected?.let { editor.marks().getOrNull(it) } as? PageStamp.Mark.Text
-
     /**
-     * E4: shown only for a selected Text mark. A mark whose colour is outside the four-swatch
+     * E4: shown only in Select mode for a selected Text mark. A mark outside the four-swatch
      * palette shows no selected swatch (and is never recoloured without a tap).
      */
-    private fun updateFormatBar() {
-        val mark = selectedTextMark()
+    private fun updateFormatBar(mark: PageStamp.Mark.Text?) {
         if (mark == null) {
             binding.textFormatBar.visibility = View.GONE
             return
@@ -1655,23 +1656,28 @@ class StampEditorActivity : BaseActivity() {
             it.isEnabled = canRedo
             it.alpha = if (canRedo) 1f else DISABLED_ALPHA
         }
-        binding.toolbar.menu.findItem(R.id.undo)?.isEnabled = canUndo
-        binding.toolbar.menu.findItem(R.id.redo)?.isEnabled = canRedo
         rail?.setToolEnabled("find", !saving)
-        binding.deleteMark.isEnabled = editor.selected != null
         val dirty = !editor.isEmpty() && editor.edits() != savedEdits
         binding.saveCopy.isEnabled = dirty && !saving
         if (!saving) binding.saveCopy.setText(
             if (hideJourney || editor.hasRedaction()) R.string.j34_review else R.string.stamp_save_copy
         )
-        binding.deleteMark.alpha = if (editor.selected != null) 1f else DISABLED_ALPHA
-        // E4: the format bar takes the quiet hint's place for a selected Text mark.
-        val textSelected = selectedTextMark() != null
-        binding.selectionHint.visibility = if (textSelected) View.GONE else View.VISIBLE
+        val tool = binding.canvas.tool
+        val editing = tool == StampCanvasView.Tool.SELECT && binding.canvas.placement == null
+        val selected = editor.selected?.let { editor.marks().getOrNull(it) }
+        val text = if (editing) selected as? PageStamp.Mark.Text else null
+        val showDelete = selected != null &&
+            tool != StampCanvasView.Tool.DRAW && tool != StampCanvasView.Tool.HIGHLIGHT
+        binding.deleteMark.visibility = if (showDelete) View.VISIBLE else View.GONE
+        binding.deleteMark.isEnabled = showDelete
+        val resizeHint = editing && selected != null && StampCanvasView.canResize(selected)
+        val idleHint = selected == null && (editing || hideJourney)
+        binding.selectionHint.visibility =
+            if (text == null && (resizeHint || idleHint)) View.VISIBLE else View.GONE
         binding.selectionHint.setText(
-            if (editor.selected != null) R.string.cdf1_stamp_hint_select else R.string.stamp_no_selection
+            if (resizeHint) R.string.cdf1_stamp_hint_select else R.string.stamp_no_selection
         )
-        updateFormatBar()
+        updateFormatBar(text)
         paintToolCells()
     }
 
@@ -2201,6 +2207,9 @@ class StampEditorActivity : BaseActivity() {
     }
 
     private fun dp(value: Float): Int = SwStyle.dp(this, value)
+    private fun sp(value: Float): Int =
+        TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, value, resources.displayMetrics)
+            .let(Math::round)
 
     // ------------------------------------------------------------------ ink from a photo
 
@@ -2423,13 +2432,12 @@ class StampEditorActivity : BaseActivity() {
         binding.saveCopy.setTextColor(androidx.core.content.ContextCompat.getColorStateList(
             this, R.color.sel_kit_primary_text
         ))
-        paint(
-            binding.deleteMark,
-            SwStyle.color(this, R.color.laser_danger_surface),
-            SwStyle.color(this, R.color.laser_danger),
-            SwStyle.color(this, R.color.laser_danger_border),
-            radiusMedium
-        )
+        SwStyle.asButton(binding.deleteMark).apply {
+            val night = resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK
+            setTextColor(if (night == Configuration.UI_MODE_NIGHT_YES) 0xFFFF8C82.toInt()
+                else SwStyle.color(this@StampEditorActivity, R.color.tok_danger))
+            typeface = SwType.semibold(this@StampEditorActivity)
+        }
         // C3: the kit pager replaces the deprecated page capsule.
         val kitPager = SwPagePager(this).apply {
             id = R.id.swPagePager

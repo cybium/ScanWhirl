@@ -104,9 +104,9 @@ class StampEditorFormatBarTest {
         assertTrue("the tool row scrolls horizontally", scroll is HorizontalScrollView)
 
         val tools = listOf(
-            R.id.toolSignature, R.id.toolText, R.id.toolDate, R.id.toolDraw,
+            R.id.toolSignature, R.id.toolText, R.id.toolDraw,
             R.id.toolHighlight, R.id.toolStamp, R.id.toolWatermark, R.id.toolPageNumbers,
-            R.id.toolRedact, R.id.toolSuggest
+            R.id.toolRedact, R.id.toolDate, R.id.toolSuggest
         )
         tools.forEach { id ->
             val cell = requireNotNull(screen.findViewById<View>(id)) { "tool $id is missing" }
@@ -116,13 +116,15 @@ class StampEditorFormatBarTest {
             assertTrue("tool $id must live inside the scrolling rail", parent === scroll)
         }
 
-        // The strip is wider than the phone: the next cell peeks in as the scroll cue.
+        // The strip is wider than the phone and More comes after the ordered tools.
         val density = app.resources.displayMetrics.density
         assertTrue("a single 360 dp screen cannot show every tool",
             (tools.size + 1) * 64f * density > 360f * density)
         val strip = (scroll as ViewGroup).getChildAt(0) as ViewGroup
         assertEquals("all tools and More live in one strip",
             tools.size + 1, strip.childCount)
+        assertEquals("Sign rail order", tools + R.id.toolMore,
+            (0 until strip.childCount).map { strip.getChildAt(it).id })
 
         // More exists for non-tool actions only: none of the tool names is in its sheet.
         screen.findViewById<View>(R.id.toolMore).performClick()
@@ -183,6 +185,28 @@ class StampEditorFormatBarTest {
     }
 
     // ------------------------------------------------------------------ E4
+
+    @Test
+    fun `arming Draw or Highlight hides text chrome without changing selection or history`() {
+        for (id in listOf(R.id.toolDraw, R.id.toolHighlight)) {
+            val screen = screen()
+            val selection = addText(screen)
+            val marks = screen.editor.marks().toList()
+            val bar = screen.findViewById<View>(R.id.textFormatBar)
+            val delete = screen.findViewById<View>(R.id.deleteMark)
+            assertEquals(View.VISIBLE, bar.visibility)
+            assertEquals(View.VISIBLE, delete.visibility)
+
+            screen.findViewById<View>(id).performClick()
+            assertEquals(View.VISIBLE, screen.findViewById<View>(R.id.hint).visibility)
+            assertEquals(View.GONE, bar.visibility)
+            assertEquals(View.GONE, delete.visibility)
+            assertEquals(selection, screen.editor.selected)
+            assertEquals(marks, screen.editor.marks())
+            assertTrue(screen.editor.undo())
+            assertTrue(screen.editor.marks().isEmpty())
+        }
+    }
 
     @Test
     fun `the format bar is docked in layout and shown only for a selected Text mark`() {
