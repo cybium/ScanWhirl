@@ -135,8 +135,10 @@ class PageGridView @JvmOverloads constructor(
             viewHolder: ViewHolder,
             target: ViewHolder
         ): Boolean {
-            val from = viewHolder.bindingAdapterPosition
+            // The host refresh on selection can invalidate the dragged holder's binding
+            // position; the anchor file is the stable identity.
             val to = target.bindingAdapterPosition
+            val from = dragAnchor?.let { gridAdapter.pages.indexOf(it) } ?: NO_POSITION
             if (from == NO_POSITION || to == NO_POSITION || from == to) return false
             if (dragFrom != NO_POSITION) dragTo = to
             // (c) neighbours reflow live through the adapter's notifyItemMoved.
@@ -429,21 +431,27 @@ class PageGridView @JvmOverloads constructor(
             dragAnchor = gridAdapter.pages.getOrNull(from)
             dragGroup = listOfNotNull(dragAnchor)
         }
-        val target = findViewHolderForAdapterPosition(to)
-        if (target != null) {
-            dragCallback.onMove(this, viewHolder, target)
-        } else {
-            gridAdapter.move(from, to)
-            dragTo = to
-        }
+        moveAnchorTo(to)
         dragCallback.clearView(this, viewHolder)
         return true
     }
 
     internal fun previewDragTo(to: Int) {
-        val viewHolder = activeHolder ?: return
-        val target = findViewHolderForAdapterPosition(to) ?: return
-        dragCallback.onMove(this, viewHolder, target)
+        if (activeHolder == null) return
+        moveAnchorTo(to)
+    }
+
+    /** Move the dragged anchor to [to], the same adapter move ItemTouchHelper reports. */
+    private fun moveAnchorTo(to: Int): Boolean {
+        val anchor = dragAnchor ?: return false
+        val from = gridAdapter.pages.indexOf(anchor)
+        if (from !in 0 until gridAdapter.itemCount || to !in 0 until gridAdapter.itemCount) {
+            return false
+        }
+        if (from == to) return false
+        gridAdapter.move(from, to)
+        if (dragFrom != NO_POSITION) dragTo = to
+        return true
     }
 
     /** Test seam: release the finger at [x],[y]; outside the grid is a cancelled drag. */
