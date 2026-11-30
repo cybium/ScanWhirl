@@ -66,6 +66,9 @@ class ToolTile(context: Context) : FrameLayout(context) {
     var proTagBelowLabel = false
         private set
 
+    /** True after [asHubTile]: the Tools hub's 1.3.0 grid geometry and accent tint. */
+    private var hubStyle = false
+
     private val inner: LinearLayout
 
     var tool: SwTool? = null
@@ -299,6 +302,107 @@ class ToolTile(context: Context) : FrameLayout(context) {
     }
 
     /**
+     * 1.3.0 Tools-hub geometry (GPT-DESIGN-SPEC §3, `02_tools.png`):
+     *
+     *  - 48dp icon well, 14dp radius, `tok_surface_3`, with a centred 22dp `tok_accent` glyph;
+     *  - a 10dp badge lane above the well: the gold PRO pill's top edge sits 10dp above the
+     *    well and its end edge is flush with the well's end, overlapping it by 8dp;
+     *  - label 13sp medium on a 17sp line, 8dp under the well, centred; English wraps to two
+     *    lines, Hindi to three, and no label is ever ellipsized or cut;
+     *  - the whole cell is the tap/focus target.
+     *
+     * The Home quick row and the editor rail keep the base geometry; only the hub calls this.
+     */
+    fun asHubTile() {
+        hubStyle = true
+        val well = SwStyle.dp(context, 48f)
+        val lane = SwStyle.dp(context, 10f)
+        val glyph = SwStyle.dp(context, 22f)
+
+        // The badge is noninteractive: the tile's own label carries the Pro entitlement.
+        proTag.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+        proTag.typeface = SwType.semibold(context)
+        proTag.setTextColor(SwStyle.color(context, R.color.tok_pro))
+        proTag.letterSpacing = 0.02f
+        proTag.gravity = Gravity.CENTER
+        // The badge is a fixed 18dp pill; font padding would clip the 12sp word at the cap.
+        proTag.includeFontPadding = false
+        proTag.setPadding(SwStyle.dp(context, 6f), 0, SwStyle.dp(context, 6f), 0)
+        val gold = SwStyle.color(context, R.color.tok_pro)
+        // A quiet 1dp gold keyline: the same token at ~35% alpha, never a second colour.
+        val keyline = (gold and 0x00FFFFFF) or (0x59 shl 24)
+        proTag.background = SwStyle.rounded(
+            context,
+            SwStyle.color(context, R.color.tok_pro_soft),
+            radiusDp = 999f,
+            stroke = keyline
+        )
+        proTag.isClickable = false
+        proTag.isFocusable = false
+        proTag.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+
+        // Reparent the badge into the icon slot: top-end corner of the well, end edge flush.
+        (proTag.parent as? ViewGroup)?.removeView(proTag)
+        iconSlot.addView(
+            proTag,
+            FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                SwStyle.dp(context, 18f),
+                Gravity.TOP or Gravity.END
+            )
+        )
+
+        // A 10dp lane above the 48dp well, so the 18dp pill overlaps the well by 8dp.
+        (iconSlot.layoutParams as LinearLayout.LayoutParams).height = lane + well
+        (iconSlot.layoutParams as LinearLayout.LayoutParams).gravity = Gravity.CENTER_HORIZONTAL
+        (iconSlot.layoutParams as LinearLayout.LayoutParams).width = well
+
+        (iconBox.layoutParams as FrameLayout.LayoutParams).apply {
+            width = well
+            height = well
+            gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
+        }
+        iconBox.background = SwStyle.rounded(
+            context, SwStyle.color(context, R.color.tok_surface_3), radiusDp = 14f
+        )
+        (iconView.layoutParams as FrameLayout.LayoutParams).apply {
+            width = glyph
+            height = glyph
+        }
+        if (tool != null) setImageResourceInternal(tool!!.icon)
+
+        val labelParams = labelView.layoutParams as LinearLayout.LayoutParams
+        labelParams.topMargin = SwStyle.dp(context, 8f)
+        labelView.layoutParams = labelParams
+        labelView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+        labelView.typeface = SwType.medium(context)
+        labelView.setTextColor(SwStyle.color(context, R.color.tok_text))
+        // Never condense a hub label: the column count makes every word fit at its true width.
+        labelView.textScaleX = 1f
+        // Whole words only: no ellipsis. English gets two lines, Hindi three (a longer
+        // Devanagari name must never be cut to hit an English line count).
+        labelView.maxLines = if (com.scanwhirl.app.util.AppLanguage.showingHindi(context)) 3 else 2
+        labelView.ellipsize = null
+        labelView.gravity = Gravity.CENTER
+        // 17sp line height: compensate the typeface's natural line with extra leading.
+        val fm = labelView.paint.fontMetricsInt
+        val natural = (fm.descent - fm.ascent).toFloat()
+        labelView.setLineSpacing(
+            (SwStyle.dp(context, 17f) - natural).coerceAtLeast(0f), 1f
+        )
+
+        inner.gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
+        inner.setPadding(0, 0, 0, 0)
+        background = SwStyle.rounded(context, Color.TRANSPARENT, radiusDp = 14f)
+        foreground = RippleDrawable(
+            ColorStateList.valueOf(SwStyle.color(context, R.color.sw_cyan_soft)),
+            null,
+            SwStyle.rounded(context, SwStyle.color(context, R.color.tok_text), radiusDp = 14f)
+        )
+        minimumHeight = SwStyle.dp(context, 48f)
+    }
+
+    /**
      * VQA V023: on a 640dp-tall phone (the API 24 leg) a 94dp tile pushes the second row's
      * labels under the dock. Reclaim the badge band and the generous gaps: the 48dp icon
      * container, the whole label and the 48dp touch target all stay; only empty space goes.
@@ -317,7 +421,14 @@ class ToolTile(context: Context) : FrameLayout(context) {
     private fun setImageResourceInternal(res: Int) {
         iconView.setImageResource(res)
         iconView.imageTintList = ColorStateList.valueOf(
-            SwStyle.color(context, if (tool?.status == ToolStatus.SOON) R.color.text_hologram_dim else R.color.cyan_primary)
+            SwStyle.color(
+                context,
+                when {
+                    tool?.status == ToolStatus.SOON -> R.color.text_hologram_dim
+                    hubStyle -> R.color.tok_accent
+                    else -> R.color.cyan_primary
+                }
+            )
         )
     }
 

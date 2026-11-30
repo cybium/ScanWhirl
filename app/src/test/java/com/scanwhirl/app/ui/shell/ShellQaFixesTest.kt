@@ -21,6 +21,7 @@ import com.scanwhirl.app.R
 import com.scanwhirl.app.store.DocFixtures
 import com.scanwhirl.app.store.ScanRepository
 import com.scanwhirl.app.ui.kit.SwSheet
+import com.scanwhirl.app.ui.kit.ToolRegistry
 import com.scanwhirl.app.util.AppLanguage
 import com.scanwhirl.app.util.Prefs
 import com.scanwhirl.app.util.ProGate
@@ -379,13 +380,13 @@ class ShellQaFixesTest {
                 return r
             }
             var checked = 0
-            // T2 owner 2026-11-21: icon grid
+            val density = activity.resources.displayMetrics.density
+            // 1.3.0: the PRO pill sits on the icon well's top-end corner, not on the name's line.
             for (row in ToolsHubScreen.rows(body)) {
                 val tag = row.proTag
                 if (!tag.isVisible) continue
-                // ATLAS-F2 (002): the Pro chip shares the tool's line, right after the name.
-                // It used to drop under the label and read as a separate row.
                 val iconRect = rectIn(row.iconView)
+                val wellRect = rectIn(row.iconBox)
                 val tagRect = rectIn(tag)
                 val labelRect = rectIn(row.labelView)
                 assertFalse(
@@ -393,9 +394,19 @@ class ShellQaFixesTest {
                     Rect.intersects(iconRect, tagRect)
                 )
                 assertFalse("${row.tool?.id} tag covers its label", Rect.intersects(tagRect, labelRect))
+                assertEquals(
+                    "${row.tool?.id} tag's end edge is flush with the well",
+                    wellRect.right,
+                    tagRect.right
+                )
+                assertEquals(
+                    "${row.tool?.id} tag's top is 10dp above the well",
+                    wellRect.top - (10 * density).toInt(),
+                    tagRect.top
+                )
                 assertTrue(
-                    "${row.tool?.id} tag follows the name on its line",
-                    tagRect.left >= labelRect.right - 1 && tagRect.top < labelRect.bottom
+                    "${row.tool?.id} tag never reaches the 22dp glyph",
+                    tagRect.bottom <= iconRect.top
                 )
                 checked++
             }
@@ -422,14 +433,31 @@ class ShellQaFixesTest {
                 (root as ViewGroup).offsetDescendantRectToMyCoords(v, r)
                 return r.left
             }
-            // T2 owner 2026-11-21: icon grid
+            // 1.3.0 grid: each well is centred in its cell and each label fills the cell.
             val rows = ToolsHubScreen.rows(body)
             val tagged = rows.count { it.proTag.isVisible }
-            assertTrue("the hub mixes tagged and untagged rows", tagged in 1 until rows.size)
-            val iconLefts = rows.map { left(it.iconBox) - left(it) }.toSet()
-            val labelLefts = rows.map { left(it.labelView) - left(it) }.toSet()
-            assertEquals("every row's icon starts in one column: $iconLefts", 1, iconLefts.size)
-            assertEquals("every row's name starts in one column: $labelLefts", 1, labelLefts.size)
+            assertTrue("the hub mixes tagged and untagged cells", tagged in 1 until rows.size)
+            for (cell in rows) {
+                val tileLeft = left(cell)
+                val tileRight = tileLeft + cell.width
+                val well = left(cell.iconBox)
+                assertEquals(
+                    "${cell.tool?.id} well is centred in its cell",
+                    ((tileLeft + tileRight) / 2).toDouble(),
+                    (well + cell.iconBox.width / 2).toDouble(),
+                    1.0
+                )
+                assertEquals(
+                    "${cell.tool?.id} label fills the cell",
+                    tileLeft,
+                    left(cell.labelView)
+                )
+                assertEquals(
+                    "${cell.tool?.id} label ends at the cell end",
+                    tileRight,
+                    left(cell.labelView) + cell.labelView.width
+                )
+            }
         }
     }
 
@@ -443,7 +471,7 @@ class ShellQaFixesTest {
     }
 
     @Test
-    fun `tools search has a clear button, clears on re-entry and ranks titles first`() {
+    fun `tools search has a clear button, clears on re-entry and keeps the ranked hits`() {
         launch { activity ->
             activity.findViewById<View>(R.id.swNavTools).performClick()
             idle()
@@ -454,8 +482,21 @@ class ShellQaFixesTest {
             search.setText("read")
             idle()
             assertTrue("clear appears", clear.isVisible)
-            val tiles = ToolsHubScreen.rows(activity.findViewById(R.id.swToolsBody))
-            assertEquals("Read text ranks first", "read_text", tiles.first().tool?.id)
+            val body = activity.findViewById<ViewGroup>(R.id.swToolsBody)
+            val tiles = ToolsHubScreen.rows(body)
+            // 1.3.0: hits stay in their job cards, so rank order is applied per group; every
+            // ranked hit is still visible and Read text leads its own job's results.
+            val expected = ToolRegistry.search(activity, "read")
+                .filter { it.status != com.scanwhirl.app.ui.kit.ToolStatus.SOON }
+                .map { it.id }
+                .toSet()
+            assertEquals("every ranked hit stays visible", expected, tiles.mapNotNull { it.tool?.id }.toSet())
+            val textCard = ToolsHubScreen.cardTagged(body, com.scanwhirl.app.ui.kit.ToolJob.TEXT) as ViewGroup
+            assertEquals(
+                "Read text leads its own job's results",
+                "read_text",
+                ToolsHubScreen.tiles(textCard).first().tool?.id
+            )
 
             clear.performClick()
             idle()

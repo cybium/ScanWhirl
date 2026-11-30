@@ -98,10 +98,10 @@ abstract class ToolsJobsBase {
 
     private fun dp(value: Float): Int = (value * density).toInt()
 
-    /** The width a row gets inside its job card (the card keeps 4dp inner gutters). */
-    private fun cardContentWidth(row: View): Int {
-        val card = row.parent as View
-        return card.width - card.paddingLeft - card.paddingRight
+    /** The width one grid cell gets inside its job card (5 cells at 100%, fewer at the cap). */
+    private fun cardContentWidth(tile: View): Int {
+        val grid = tile.parent as ViewGroup
+        return grid.getChildAt(0).width
     }
 
     // ---- registry: membership is derived, never counted by hand -------------
@@ -236,11 +236,12 @@ abstract class ToolsJobsBase {
                 app.getString(R.string.tool_compress),
                 compress!!.labelView.text.toString()
             )
-            // Design #13 / C7: one full-width row per destination.
+            // 1.3.0 grid: every tile fills exactly one equal column of its card.
             assertEquals(
-                "a row fills the group card",
-                cardContentWidth(compress),
-                compress.width
+                "a tile fills one grid cell",
+                cardContentWidth(compress).toDouble(),
+                compress.width.toDouble(),
+                1.0
             )
             assertTrue(
                 "the tile clears a 48dp touch target (${compress.height / density}dp)",
@@ -280,8 +281,8 @@ abstract class ToolsJobsBase {
                     row.proTag.text.toString()
                 )
                 assertEquals(
-                    "${tool.id} marker is gold",
-                    com.scanwhirl.app.ui.kit.SwStyle.color(app, R.color.gold_pro_primary),
+                    "${tool.id} marker uses the Pro token",
+                    com.scanwhirl.app.ui.kit.SwStyle.color(app, R.color.tok_pro),
                     row.proTag.currentTextColor
                 )
                 assertTrue(
@@ -327,25 +328,26 @@ abstract class ToolsJobsBase {
     // ---- search ------------------------------------------------------------
 
     @Test
-    fun `search results are full-width rows with the Pro marker`() {
+    fun `search results are grid tiles with the Pro marker`() {
         toolsTab { activity, body ->
             val search = activity.findViewById<android.widget.EditText>(R.id.swToolsSearch)
             search.setText("word")
             idle()
             layoutRoot(activity)
-            val rows = ToolsHubScreen.rows(body)
-            assertTrue("search renders rows", rows.isNotEmpty())
-            val word = rows.firstOrNull { it.tool?.id == "to_word" }
+            val tiles = ToolsHubScreen.tiles(body)
+            assertTrue("search renders tiles", tiles.isNotEmpty())
+            val word = tiles.firstOrNull { it.tool?.id == "to_word" }
             assertNotNull("To Word is a search hit", word)
             assertTrue("To Word keeps its Pro marker in search", word!!.proTag.isVisible)
             assertEquals("To Word is Pro", app.getString(R.string.badge_pro), word.proTag.text.toString())
-            for (row in rows) {
+            for (tile in tiles) {
                 assertEquals(
-                    "search rows fill their card",
-                    cardContentWidth(row),
-                    row.width
+                    "search tiles fill one grid cell",
+                    cardContentWidth(tile).toDouble(),
+                    tile.width.toDouble(),
+                    1.0
                 )
-                assertTrue("search rows are 48dp tall", row.height >= dp(48f))
+                assertTrue("search tiles are 48dp tall", tile.height >= dp(48f))
             }
         }
     }
@@ -379,12 +381,13 @@ abstract class ToolsJobsBase {
             search.setText("sign")
             idle()
             layoutRoot(activity)
-            val hits = ToolsHubScreen.rows(body)
-            assertEquals(
-                "results replace the jobs",
-                listOf(app.getString(R.string.tools_search_results)),
-                jobHeaders(body)
-            )
+            val hits = ToolsHubScreen.tiles(body)
+            // 1.3.0: search filters the tiles; only the job cards that hold a hit are drawn.
+            val hitIds = ToolRegistry.search(app, "sign").map { it.id }.toSet()
+            val expectedJobs = ToolRegistry.jobs()
+                .filter { (_, tools) -> tools.any { it.id in hitIds && it.status == ToolStatus.READY } }
+                .map { app.getString(it.first.title) }
+            assertEquals("only matching job cards remain", expectedJobs, jobHeaders(body))
             assertTrue(hits.isNotEmpty())
 
             activity.findViewById<View>(R.id.swToolsClear).performClick()
@@ -422,18 +425,19 @@ abstract class ToolsJobsBase {
             idle()
             layoutRoot(activity)
 
-            val rows = ToolsHubScreen.rows(body)
-            assertTrue("search renders rows at 200%", rows.isNotEmpty())
+            val tiles = ToolsHubScreen.tiles(body)
+            assertTrue("search renders tiles at the 1.3x cap", tiles.isNotEmpty())
             val problems = mutableListOf<String>()
-            for (row in rows) {
-                val label = row.labelView
+            for (tile in tiles) {
+                val label = tile.labelView
                 val layout = label.layout
                 if (layout == null) {
                     problems += "${label.text}: never laid out"
                     continue
                 }
+                val maxLines = if (Locale.getDefault().language == "hi") 3 else 2
                 if (layout.lineCount < 1) problems += "${label.text}: no line"
-                if (layout.lineCount > 8) problems += "${label.text}: ${layout.lineCount} lines"
+                if (layout.lineCount > maxLines) problems += "${label.text}: ${layout.lineCount} lines"
                 for (line in 0 until layout.lineCount) {
                     if (layout.getEllipsisCount(line) != 0) {
                         problems += "${label.text}: ellipsized on line $line"
@@ -441,7 +445,7 @@ abstract class ToolsJobsBase {
                     if (layout.getLineMax(line) >
                         label.width - label.totalPaddingLeft - label.totalPaddingRight + 0.5f
                     ) {
-                        problems += "${label.text}: line $line wider than the row"
+                        problems += "${label.text}: line $line wider than its cell"
                     }
                 }
                 if (layout.height + label.totalPaddingTop + label.totalPaddingBottom >
@@ -449,11 +453,11 @@ abstract class ToolsJobsBase {
                 ) {
                     problems += "${label.text}: clipped (${layout.height}px in ${label.height}px)"
                 }
-                if (row.width > cardContentWidth(row)) problems += "${label.text}: row wider than its card"
-                if (row.height < dp(48f)) problems += "${label.text}: row ${row.height / density}dp"
+                if (tile.width > cardContentWidth(tile) + 1) problems += "${label.text}: cell wider than its column"
+                if (tile.height < dp(48f)) problems += "${label.text}: ${tile.height / density}dp"
             }
             // The longest hit must prove it kept the whole word and is not cut anywhere.
-            val longest = rows.maxByOrNull { it.labelView.text.length }
+            val longest = tiles.maxByOrNull { it.labelView.text.length }
             assertNotNull("a longest hit exists", longest)
             val longestLayout = longest!!.labelView.layout
             assertNotNull("the longest hit (${longest.labelView.text}) is laid out", longestLayout)
@@ -464,7 +468,7 @@ abstract class ToolsJobsBase {
                     longestLayout.getEllipsisCount(line)
                 )
             }
-            assertTrue("200% search row problems: ${problems.joinToString(" | ")}", problems.isEmpty())
+            assertTrue("200% search tile problems: ${problems.joinToString(" | ")}", problems.isEmpty())
         }
     }
 
@@ -480,15 +484,22 @@ abstract class ToolsJobsBase {
                 rows.size
             )
             for (row in rows) {
-                assertTrue("a tile fits its grid", row.width <= cardContentWidth(row))
+                assertTrue("a tile fits its grid", row.width <= cardContentWidth(row) + 1)
                 val label = row.labelView
                 val layout = label.layout ?: continue
+                val maxLines = if (Locale.getDefault().language == "hi") 3 else 2
+                assertTrue("${label.text} uses at most $maxLines lines", layout.lineCount in 1..maxLines)
                 for (line in 0 until layout.lineCount) {
                     assertTrue(
                         "${label.text} is ellipsized at 200%",
                         layout.getEllipsisCount(line) == 0
                     )
                 }
+                assertTrue(
+                    "${label.text} is clipped",
+                    layout.height + label.totalPaddingTop + label.totalPaddingBottom <=
+                        label.height + 1
+                )
             }
 
             // Scroll to the very bottom: the last row must sit above the dock, not under it.

@@ -154,20 +154,28 @@ abstract class ToolsHubB3Base {
     }
 
     @Test
-    fun `searching hides the job cards`() {
+    fun `searching filters the job cards and never shows the Recent card`() {
         Prefs.recordRecentTool(app, "compress")
         toolsTab { activity, body ->
             assertNull(
                 "no student-jobs card before searching",
                 ToolsHubScreen.cardTagged(body, ToolsHubScreen.TAG_STUDENT_JOBS)
             )
-            assertNotNull("Recent is there before searching", ToolsHubScreen.cardTagged(body, ToolsHubScreen.TAG_RECENT))
+            assertNull(
+                "the rejected Recent card is never drawn",
+                ToolsHubScreen.cardTagged(body, ToolsHubScreen.TAG_RECENT)
+            )
 
             search(activity, "compress")
-            assertNull("a query must not leave job cards on screen", ToolsHubScreen.cardTagged(body, ToolsHubScreen.TAG_STUDENT_JOBS))
-            assertNull("a query must not leave Recent on screen", ToolsHubScreen.cardTagged(body, ToolsHubScreen.TAG_RECENT))
+            assertNull("a query must not leave a student-jobs card", ToolsHubScreen.cardTagged(body, ToolsHubScreen.TAG_STUDENT_JOBS))
+            assertNull("a query must not leave a Recent card", ToolsHubScreen.cardTagged(body, ToolsHubScreen.TAG_RECENT))
             assertTrue("student job rows are gone", ToolsHubScreen.studentJobRows(body).isEmpty())
-            assertEquals("only results remain", listOf(app.getString(R.string.tools_search_results)), headers(body))
+            // 1.3.0: the hit's own job card remains; every other group is hidden.
+            assertEquals(
+                "only the job holding the hit remains",
+                listOf(app.getString(R.string.tools_job_smaller)),
+                headers(body)
+            )
 
             activity.findViewById<View>(R.id.swToolsClear).performClick()
             idle()
@@ -176,7 +184,15 @@ abstract class ToolsHubB3Base {
                 "no student-jobs card returns on clear",
                 ToolsHubScreen.cardTagged(body, ToolsHubScreen.TAG_STUDENT_JOBS)
             )
-            assertNotNull("clearing search brings Recent back", ToolsHubScreen.cardTagged(body, ToolsHubScreen.TAG_RECENT))
+            assertNull(
+                "clearing search never brings the Recent card back",
+                ToolsHubScreen.cardTagged(body, ToolsHubScreen.TAG_RECENT)
+            )
+            assertEquals(
+                "all seven job cards return",
+                ToolRegistry.jobs().map { app.getString(it.first.title) },
+                headers(body)
+            )
         }
     }
 
