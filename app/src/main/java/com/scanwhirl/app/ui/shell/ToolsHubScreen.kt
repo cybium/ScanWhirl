@@ -32,8 +32,9 @@ import com.scanwhirl.app.ui.kit.launchTool
  *
  * Each job is one rounded card: a title, a 1dp hairline, then rows of square icon tiles with
  * the label centred under the glyph and a gold PRO pill on the tile's top edge. At 100% the
- * grid is five columns at 360/412dp (four on the legacy 320dp leg) and sheds columns at the
- * 1.3x cap so every label stays whole; every column has the same width and the last row stays
+ * grid is five columns at 412dp and four at 360dp (three on the legacy 320dp leg), shedding
+ * columns at the 1.3x cap so every label fits whole at 13sp with `textScaleX = 1`. One column
+ * count applies to every card; every column has the same width and the last row stays
  * left-aligned. Tapping a tile takes the one launch path ([ToolHost.launchTool]), so Pro
  * gating is unchanged.
  *
@@ -335,18 +336,10 @@ class ToolsHubScreen(
             val available = MeasureSpec.getSize(widthMeasureSpec)
             // 1.3.0's five columns at 360/412dp. The legacy 320dp leg keeps four: a 54dp cell
             // cannot hold "Watermark" at 13sp, and the design forbids a mid-word cut.
-            val widthDp = available / resources.displayMetrics.density
-            val fontScale = resources.configuration.fontScale
-            val wide = widthDp >= GRID_FIVE_COLUMN_MIN_DP
-            // At the 1.3x cap a 62.4dp cell cannot hold "Watermark"/"metadata" whole at 13sp,
-            // so the grid sheds columns (the pre-existing large-font rule) and keeps every
-            // label, and every one-line word, whole. 100% keeps the design's five columns at
-            // 360/412; the legacy 320dp leg keeps four at 100%.
-            columnCount = when {
-                fontScale >= 1.25f -> 3
-                wide -> GRID_COLUMNS
-                else -> 4
-            }
+            columnCount = columnsFor(
+                available / resources.displayMetrics.density,
+                resources.configuration.fontScale
+            )
             columnWidth = maxOf(0, (available - columnGap * (columnCount - 1)) / columnCount)
             val heights = MutableList(0) { 0 }
             for (index in 0 until childCount) {
@@ -506,11 +499,30 @@ class ToolsHubScreen(
     }
 
     companion object {
-        /** 1.3.0's grid: five columns at 360dp and at 412dp, partly filled rows included. */
+        /** 1.3.0's widest grid: five columns, partly filled rows included. */
         const val GRID_COLUMNS = 5
 
-        /** Below this grid width (the legacy 320dp phone) four columns keep words whole. */
-        const val GRID_FIVE_COLUMN_MIN_DP = 300f
+        /**
+         * The grid width at which five 13sp cells fit the widest hub word ("PowerPoint")
+         * at its true width. 412dp gives a 380dp grid (72.8dp cells); 360dp gives 328dp.
+         */
+        const val GRID_FIVE_COLUMN_MIN_DP = 376f
+
+        /** Below this grid width (the legacy 320dp phone) four columns stop fitting. */
+        const val GRID_FOUR_COLUMN_MIN_DP = 300f
+
+        /**
+         * One column count for the whole hub at a given width and font scale. Chosen so every
+         * tile label fits whole at 13sp with `textScaleX = 1`: 5 columns where they fit
+         * (412dp), 4 at 360dp, and fewer on the legacy 320dp leg or at the 1.3x cap.
+         */
+        fun columnsFor(gridWidthDp: Float, fontScale: Float): Int = when {
+            fontScale >= 1.25f ->
+                if (gridWidthDp >= GRID_FOUR_COLUMN_MIN_DP) 3 else 2
+            gridWidthDp >= GRID_FIVE_COLUMN_MIN_DP -> GRID_COLUMNS
+            gridWidthDp >= GRID_FOUR_COLUMN_MIN_DP -> 4
+            else -> 3
+        }
 
         /** Kept so a test can prove the rejected "Recent tools" card is gone. */
         const val TAG_STUDENT_JOBS = "swToolsStudentJobs"

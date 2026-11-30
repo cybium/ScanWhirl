@@ -64,7 +64,7 @@ abstract class T2ToolsGridBase {
         }
     }
 
-    @Test fun `the grid keeps every tool once in job order with five equal columns`() {
+    @Test fun `the grid keeps every tool once in job order with equal columns`() {
         for (scale in listOf(1f, 1.3f, 2f)) {
             RuntimeEnvironment.setFontScale(scale)
             ActivityScenario.launch(ShellActivity::class.java).use { scenario ->
@@ -103,17 +103,11 @@ abstract class T2ToolsGridBase {
                         val heading = (card.getChildAt(0) as ViewGroup).getChildAt(0) as TextView
                         assertTrue("job is a TalkBack heading", ViewCompat.isAccessibilityHeading(heading))
                         assertEquals("job title", app.getString(job.title), heading.text.toString())
-                        // 100%: five columns at 360/412 even when a job has fewer tiles, four
-                        // on the legacy 320dp leg. At the 1.3x cap one column is shed so the
-                        // 13sp words stay whole (the design targets 100%).
+                        // One measured rule for the whole hub: 5 columns where every label
+                        // fits at 412dp, 4 at 360dp, fewer at 320dp and at the 1.3x cap.
                         val gridDp = card.findViewById<View>(R.id.swToolsJobRows).width / dm.density
                         val scale = dm.scaledDensity / dm.density
-                        val wide = gridDp >= ToolsHubScreen.GRID_FIVE_COLUMN_MIN_DP
-                        val columns = when {
-                            scale >= 1.25f -> 3
-                            wide -> 5
-                            else -> 4
-                        }
+                        val columns = ToolsHubScreen.columnsFor(gridDp, scale)
                         assertEquals("$job uses $columns grid columns", columns, ToolsHubScreen.gridColumns(card))
 
                         val tiles = ToolsHubScreen.tiles(card)
@@ -145,6 +139,12 @@ abstract class T2ToolsGridBase {
                             val maxLines = if (hindi) 3 else 2
                             assertEquals("at most $maxLines label lines", maxLines, tile.labelView.maxLines)
                             assertNull("a hub label is never ellipsized", tile.labelView.ellipsize)
+                            assertEquals(
+                                "a hub label is never condensed horizontally",
+                                1f,
+                                tile.labelView.textScaleX,
+                                0.001f
+                            )
                             assertEquals(
                                 "the label sits 8dp under the well",
                                 8f,
@@ -270,10 +270,13 @@ class T2ToolsGridNarrowTest : T2ToolsGridBase()
 class T2ToolsGridNarrowHindiTest : T2ToolsGridBase()
 
 /**
- * GPT-DESIGN-SPEC §3: five columns at both target widths, with flat, equal cells. 360dp gives
- * 62.4dp cells and 412dp gives 72.8dp cells; a partly filled row packs from the start.
+ * The measured column rule: 5 columns at 412dp where every label fits at its true width,
+ * 4 at 360dp. One column count applies to every job card, every cell is the same width, a
+ * partly filled row packs from the start, and no label is condensed or cut.
  */
 abstract class ToolsHubColumnsBase {
+    protected abstract val expectedColumns: Int
+
     private lateinit var app: Application
 
     @Before fun setUp() {
@@ -299,7 +302,7 @@ abstract class ToolsHubColumnsBase {
         }
     }
 
-    @Test fun `five equal columns pack from the start`() {
+    @Test fun `equal columns pack from the start and every label fits whole`() {
         ActivityScenario.launch(ShellActivity::class.java).use { scenario ->
             scenario.onActivity { activity ->
                 shadowOf(Looper.getMainLooper()).idle()
@@ -309,32 +312,66 @@ abstract class ToolsHubColumnsBase {
                 val body = activity.findViewById<ViewGroup>(R.id.swToolsBody)
                 val dm = activity.resources.displayMetrics
 
-                for ((job, _) in ToolRegistry.jobs()) {
+                // One column count for the whole hub.
+                val counts = ToolRegistry.jobs().map { (job, _) ->
                     val card = ToolsHubScreen.cardTagged(body, job) as ViewGroup
-                    assertEquals("$job is five columns", 5, ToolsHubScreen.gridColumns(card))
+                    job to ToolsHubScreen.gridColumns(card)
+                }
+                assertEquals(
+                    "every job card uses the same column count: $counts",
+                    1,
+                    counts.map { it.second }.toSet().size
+                )
+                for ((job, columns) in counts) {
+                    assertEquals("$job uses $expectedColumns columns", expectedColumns, columns ?: -1)
                 }
 
                 val card = ToolsHubScreen.cardTagged(body, ToolJob.SMALLER) as ViewGroup
                 val grid = card.findViewById<View>(R.id.swToolsJobRows)
                 val expectedInner = card.width - 2 * (8 * dm.density)
                 assertEquals("the grid is the card inner width", expectedInner.toFloat(), grid.width.toFloat(), 1f)
-                val expectedCell = (grid.width - 4 * (4 * dm.density)) / 5f
+                val expectedCell =
+                    (grid.width - (expectedColumns - 1) * (4 * dm.density)) / expectedColumns.toFloat()
                 val tiles = ToolsHubScreen.tiles(card)
                 for (tile in tiles) {
                     assertEquals(
-                        "the cell width is (inner - gaps) / 5",
+                        "the cell width is (inner - gaps) / $expectedColumns",
                         expectedCell,
                         tile.width.toFloat(),
                         1.5f
                     )
                 }
                 // Three tools in Size: the first row starts at the grid's left edge and leaves
-                // the two unused cells empty.
+                // the unused cells empty.
                 assertEquals("the first cell starts at the grid's start", 0, tiles.first().left)
                 assertTrue(
                     "partly filled rows pack from the start",
                     tiles.map { it.left }.zipWithNext().all { (a, b) -> b > a }
                 )
+
+                // Every label in the hub fits whole at its normal glyph width.
+                for (tile in ToolsHubScreen.tiles(body)) {
+                    val label = tile.labelView
+                    val layout = label.layout ?: continue
+                    assertEquals(
+                        "${tile.tool?.id} label is not condensed",
+                        1f,
+                        label.textScaleX,
+                        0.001f
+                    )
+                    assertEquals(
+                        "${tile.tool?.id} keeps every character",
+                        label.text.length,
+                        layout.getLineEnd(layout.lineCount - 1)
+                    )
+                    for (line in 0 until layout.lineCount) {
+                        assertEquals(
+                            "${tile.tool?.id} is not ellipsized",
+                            0,
+                            layout.getEllipsisCount(line)
+                        )
+                    }
+                }
             }
         }
     }
@@ -343,9 +380,13 @@ abstract class ToolsHubColumnsBase {
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [35], qualifiers = "w360dp-h740dp-xhdpi")
-class ToolsHubColumns360Test : ToolsHubColumnsBase()
+class ToolsHubColumns360Test : ToolsHubColumnsBase() {
+    override val expectedColumns: Int = 4
+}
 
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [35], qualifiers = "w412dp-h915dp-xhdpi")
-class ToolsHubColumns412Test : ToolsHubColumnsBase()
+class ToolsHubColumns412Test : ToolsHubColumnsBase() {
+    override val expectedColumns: Int = 5
+}
