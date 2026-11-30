@@ -42,9 +42,11 @@ class ShellResumeLayoutTest {
     private fun assertFullShell(activity: ShellActivity, where: String) {
         layout(activity)
         val content = activity.findViewById<View>(R.id.swTabContent)
+        val navHost = (activity.findViewById<ViewGroup>(android.R.id.content).getChildAt(0) as ViewGroup)
+            .getChildAt(1)
         val nav = activity.findViewById<View>(R.id.swShellNav)
-        assertTrue("$where: the nav is visible", nav.isShown)
-        assertEquals("$where: content ends at the nav", nav.top, content.bottom)
+        assertTrue("$where: the nav is visible", nav.isShown && navHost.isShown)
+        assertEquals("$where: content ends at the nav host", navHost.top, content.bottom)
         assertTrue("$where: content is tall enough (${content.height}px)", content.height > 0)
         activity.findViewById<View>(R.id.swNavTools).performClick()
         idle()
@@ -74,6 +76,7 @@ class ShellResumeLayoutTest {
         val config = Configuration(controller.get().resources.configuration)
         config.fontScale = 1.3f
         controller.configurationChange(config)
+        controller.start().resume()
         val activity = controller.get()
         idle()
         assertFullShell(activity, "config change")
