@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Scan brand ink: always the dark #0E1316 on the cyan face, in both themes. Disabled
+     keeps the muted secondary ink so the state still reads. -->
 <selector xmlns:android="http://schemas.android.com/apk/res/android">
     <item android:state_enabled="false" android:color="@color/rv_ink_3"/>
-    <item android:color="@color/sw_on_scan"/>
+    <item android:color="@color/scan_ink"/>
 </selector>
