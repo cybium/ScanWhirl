@@ -8,7 +8,6 @@ import android.view.ViewGroup
 import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.Button
 import android.widget.ImageView
-import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.test.core.app.ApplicationProvider
 import com.scanwhirl.app.R
@@ -31,9 +30,10 @@ import org.robolectric.annotation.GraphicsMode
 import java.io.File
 
 /**
- * Lane SB — design-contest winner 01 "Calm capture" is a layout/state contract, not a
- * screenshot claim. Bounds come from a real Robolectric layout at 100% font on 360dp and
- * 411dp in English and Hindi; the caption fit check repeats at 130%.
+ * UI-identity — 1.3.0's Scan disc is a layout/state contract, not a screenshot claim.
+ * Bounds come from a real Robolectric layout at 100% font on 360dp and 411dp in English
+ * and Hindi. The disc is 62dp face inside a 74dp footprint, with no caption in any
+ * language and one localized accessibility label on the same focus stop.
  */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -56,7 +56,7 @@ class ScanDiscWinnerTest {
     private fun measure(
         qualifiers: String,
         fontScale: Float,
-        block: (ShellActivity, View, TextView, ImageView, LinearLayout) -> Unit
+        block: (ShellActivity, View, ImageView) -> Unit
     ) {
         RuntimeEnvironment.setQualifiers(qualifiers)
         RuntimeEnvironment.setFontScale(fontScale)
@@ -74,10 +74,8 @@ class ScanDiscWinnerTest {
                 root.layout(0, 0, dm.widthPixels, dm.heightPixels)
             }
             val disc = activity.findViewById<View>(R.id.swNavScan)
-            val caption = activity.findViewById<TextView>(R.id.uxL1ScanCaption)
-            val column = caption.parent as LinearLayout
-            val icon = column.getChildAt(0) as ImageView
-            block(activity, disc, caption, icon, column)
+            val icon = (disc as ViewGroup).getChildAt(0) as ImageView
+            block(activity, disc, icon)
         } finally {
             controller.pause().stop().destroy()
             RuntimeEnvironment.setFontScale(1f)
@@ -86,8 +84,8 @@ class ScanDiscWinnerTest {
     }
 
     @Test(timeout = 60_000)
-    fun `84dp host gives a 76dp visible disc and a 48dp plus touch target`() {
-        measure("en-w360dp-h800dp-xhdpi", 1f) { _, disc, _, _, _ ->
+    fun `84dp host gives a 74dp visible footprint with a 62dp face`() {
+        measure("en-w360dp-h800dp-xhdpi", 1f) { _, disc, _ ->
             assertEquals("84dp host width", dp(84f), disc.width)
             assertEquals("84dp host height", dp(84f), disc.height)
             assertTrue("touch target >= 48dp", disc.width >= dp(48f) && disc.height >= dp(48f))
@@ -97,11 +95,15 @@ class ScanDiscWinnerTest {
             assertTrue("state-list background", disc.background is StateListDrawable)
 
             val rest = File("src/main/res/drawable/bg_scan_disc_rest.xml").readText()
-            assertTrue("4dp moat on the left", rest.contains("android:left=\"4dp\""))
-            assertTrue("4dp moat on the right", rest.contains("android:right=\"4dp\""))
-            assertTrue("cyan 76dp face", rest.contains("@color/sw_scan"))
+            for (edge in listOf("left", "top", "right", "bottom")) {
+                assertTrue("74dp halo on the $edge", rest.contains("android:$edge=\"5dp\""))
+                assertTrue("62dp face on the $edge", rest.contains("android:$edge=\"11dp\""))
+            }
+            assertTrue("1.3.0 cyan face", rest.contains("@color/scan_face"))
+            assertTrue("1.3.0 deeper cyan end", rest.contains("@color/scan_face_end"))
+            assertTrue("upper-left to lower-right sheen", rest.contains("android:angle=\"315\""))
             assertFalse(
-                "no gradient in the disc",
+                "the disc is still a state list, not a flat drawable",
                 File("src/main/res/drawable/bg_scan_disc.xml").readText()
                     .contains("gradient", ignoreCase = true)
             )
@@ -109,52 +111,50 @@ class ScanDiscWinnerTest {
     }
 
     @Test(timeout = 120_000)
-    fun `icon and caption are one centred stack with a 2dp layout gap at 100 percent`() {
+    fun `the glyph is a centred 32dp mark and there is no caption`() {
         for (qualifiers in listOf(
             "en-w360dp-h800dp-xhdpi", "hi-w360dp-h800dp-xhdpi",
             "en-w411dp-h800dp-xhdpi", "hi-w411dp-h800dp-xhdpi"
         )) {
-            val word = if (qualifiers.startsWith("hi")) "स्कैन" else "Scan"
-            measure(qualifiers, 1f) { _, disc, caption, icon, column ->
-                assertEquals("$qualifiers caption", word, caption.text.toString())
-                assertEquals("$qualifiers 2dp measured gap", dp(2f), caption.top - icon.bottom)
-                val centre = column.width / 2f
+            measure(qualifiers, 1f) { activity, disc, icon ->
+                assertNull(
+                    "$qualifiers has no visible Scan caption",
+                    activity.findViewById<TextView>(R.id.uxL1ScanCaption)
+                )
+                assertEquals("$qualifiers 32dp glyph", dp(32f), icon.width)
+                assertEquals("$qualifiers 32dp glyph", dp(32f), icon.height)
                 assertEquals(
-                    "$qualifiers icon centred", centre, (icon.left + icon.right) / 2f, 1f
+                    "$qualifiers glyph is centred",
+                    disc.width / 2f, (icon.left + icon.right) / 2f, 1f
                 )
                 assertEquals(
-                    "$qualifiers caption centred", centre, (caption.left + caption.right) / 2f, 1f
+                    "$qualifiers glyph is centred",
+                    disc.height / 2f, (icon.top + icon.bottom) / 2f, 1f
                 )
-                assertEquals("$qualifiers 32dp icon", dp(32f), icon.width)
-                assertTrue("$qualifiers stack inside 76dp face", column.height <= dp(76f))
-                assertTrue("$qualifiers caption inside disc", caption.width <= disc.width)
+                assertEquals(
+                    "$qualifiers glyph is silent to TalkBack",
+                    View.IMPORTANT_FOR_ACCESSIBILITY_NO, icon.importantForAccessibility
+                )
             }
         }
     }
 
     @Test(timeout = 120_000)
-    fun `caption is not clipped at 130 percent in English or Hindi`() {
+    fun `the glyph keeps its 32dp body in both themes at 100 percent`() {
         for (qualifiers in listOf(
-            "en-w360dp-h800dp-xhdpi", "hi-w360dp-h800dp-xhdpi",
-            "en-w411dp-h800dp-xhdpi", "hi-w411dp-h800dp-xhdpi"
+            "en-w360dp-h800dp-notnight-xhdpi", "en-w360dp-h800dp-night-xhdpi"
         )) {
-            measure(qualifiers, 1.3f) { _, disc, caption, icon, column ->
-                assertEquals("$qualifiers single line", 1, caption.layout?.lineCount ?: -1)
-                assertNull("$qualifiers no ellipsis", caption.ellipsize)
-                assertTrue(
-                    "$qualifiers caption fits the 76dp face",
-                    caption.width <= dp(76f) && caption.bottom <= dp(76f)
-                )
-                assertTrue("$qualifiers stack fits the 76dp face", column.height <= dp(76f))
-                assertEquals("$qualifiers icon is not shrunk", dp(32f), icon.width)
-                assertTrue("$qualifiers caption inside disc", caption.width <= disc.width)
+            measure(qualifiers, 1f) { _, _, icon ->
+                assertEquals("$qualifiers 32dp glyph", dp(32f), icon.width)
+                assertEquals("$qualifiers 32dp glyph", dp(32f), icon.height)
+                assertTrue("$qualifiers has a colour-state tint", icon.imageTintList != null)
             }
         }
     }
 
     @Test(timeout = 120_000)
     fun `TalkBack hears one Button named for opening Create in both languages`() {
-        measure("en-w360dp-h800dp-xhdpi", 1f) { activity, disc, caption, icon, column ->
+        measure("en-w360dp-h800dp-xhdpi", 1f) { activity, disc, icon ->
             assertEquals(
                 activity.getString(R.string.scan_capture_desc),
                 disc.contentDescription?.toString()
@@ -165,52 +165,35 @@ class ScanDiscWinnerTest {
             assertEquals(Button::class.java.name, info.className.toString())
             assertTrue("the one node is clickable", info.isClickable)
             assertEquals(
-                "caption is silent to TalkBack",
-                View.IMPORTANT_FOR_ACCESSIBILITY_NO, caption.importantForAccessibility
-            )
-            assertEquals(
                 "icon is silent to TalkBack",
                 View.IMPORTANT_FOR_ACCESSIBILITY_NO, icon.importantForAccessibility
             )
-            assertEquals(
-                "stack is silent to TalkBack",
-                View.IMPORTANT_FOR_ACCESSIBILITY_NO, column.importantForAccessibility
-            )
-            assertEquals(
-                "English caption 12sp",
-                12f, caption.textSize / activity.resources.displayMetrics.scaledDensity, 0.1f
-            )
         }
-        measure("hi-w360dp-h800dp-xhdpi", 1f) { activity, disc, caption, _, _ ->
+        measure("hi-w360dp-h800dp-xhdpi", 1f) { activity, disc, _ ->
             assertEquals(
                 "स्कैन। स्कैन और फ़ाइल जोड़ने के विकल्प खोलें।",
                 disc.contentDescription.toString()
-            )
-            assertEquals("स्कैन", caption.text.toString())
-            assertEquals(
-                "Hindi caption 14sp",
-                14f, caption.textSize / activity.resources.displayMetrics.scaledDensity, 0.1f
             )
         }
     }
 
     @Test(timeout = 60_000)
     fun `state list has pressed and disabled faces and the disc never breathes`() {
-        measure("en-w360dp-h800dp-xhdpi", 1f) { _, disc, _, _, _ ->
+        measure("en-w360dp-h800dp-xhdpi", 1f) { _, disc, _ ->
             val selector = File("src/main/res/drawable/bg_scan_disc.xml").readText()
             assertTrue("disabled state", selector.contains("android:state_enabled=\"false\""))
             assertTrue("pressed state", selector.contains("android:state_pressed=\"true\""))
             assertTrue("focused state", selector.contains("android:state_focused=\"true\""))
 
             val pressed = File("src/main/res/drawable/bg_scan_disc_pressed.xml").readText()
-            assertTrue("immediate pressed face", pressed.contains("@color/rv_accent"))
+            assertTrue("pressed face keeps the cyan sheen", pressed.contains("android:angle=\"315\""))
             val disabled = File("src/main/res/drawable/bg_scan_disc_disabled.xml").readText()
             assertTrue("muted disabled face", disabled.contains("#29363C"))
             val foreground = File("src/main/res/color/scan_disc_foreground.xml").readText()
             assertTrue(
-                "disabled glyph and label",
+                "disabled glyph and the pinned Scan ink",
                 foreground.contains("android:state_enabled=\"false\"") &&
-                    foreground.contains("@color/rv_ink_3")
+                    foreground.contains("@color/scan_ink")
             )
 
             assertNull("no ambient animator on the disc", SwMotion.ambientAnimator(disc))

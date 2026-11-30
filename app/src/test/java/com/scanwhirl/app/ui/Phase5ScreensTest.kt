@@ -188,16 +188,16 @@ class Phase5ScreensTest {
     // --- 5A Settings --------------------------------------------------------
 
     @Test(timeout = 60_000)
-    fun `settings shows the theme row and follows the system by default`() {
+    fun `settings shows the theme row and is dark by default`() {
         app.getSharedPreferences("scanwhirl_prefs", 0).edit().remove("theme_mode").commit()
         ActivityScenario.launch(SettingsActivity::class.java).use { scenario ->
             scenario.onActivity { activity ->
-                // B2: the row is a real choice again, and the default is Follow system.
+                // I1: the row is a real choice again; an unset preference is Dark, as in 1.3.0.
                 val rowTheme = activity.findViewById<View>(R.id.rowTheme)
                 assertNotNull("rowTheme must remain in the tree", rowTheme)
                 assertEquals(View.VISIBLE, rowTheme.visibility)
                 val subTheme = activity.findViewById<TextView>(R.id.subTheme)
-                assertEquals("Same as phone", subTheme.text.toString())
+                assertEquals("Dark", subTheme.text.toString())
             }
         }
     }

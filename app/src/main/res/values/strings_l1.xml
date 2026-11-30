@@ -7,11 +7,13 @@
          C1 (2026-11-20 owner): "On this phone" was long and crowded, so the pills now say
          "Private", and the one line that also names ads says "Private · No ads". -->
     <string name="trust_offline_no_ads">Private · No ads</string>
-    <string name="trust_all_offline">Private</string>
+    <string name="trust_all_offline">Private · No ads</string>
     <!-- Home language chip: the visible label and sheet title are bilingual on purpose. -->
     <string name="language_chip_label" translatable="false">A/अ</string>
     <string name="language_chip_title" translatable="false">Language · भाषा</string>
     <string name="language_chip_desc">Change language</string>
+    <string name="theme_switch_to_light">Switch to light theme</string>
+    <string name="theme_switch_to_dark">Switch to dark theme</string>
     <string name="trust_no_ads">No ads</string>
     <string name="trust_no_account">No account</string>
     <string name="trust_offline">Private</string>
