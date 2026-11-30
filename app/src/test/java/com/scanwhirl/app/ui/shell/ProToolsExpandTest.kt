@@ -73,6 +73,8 @@ class ProToolsExpandTest {
         val w = (360 * d).toInt()
         val h = (heightDp * d).toInt()
         repeat(3) {
+            // The click changed visibility and text; force the manual traverse to include it.
+            pro.requestLayout()
             pro.measure(
                 View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY),
                 View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.EXACTLY)
@@ -130,6 +132,11 @@ class ProToolsExpandTest {
         assertTrue("the Pro screen is still attached", pro.isAttachedToWindow)
         assertEquals(View.VISIBLE, pro.allToolsPanelForTest().visibility)
         assertEquals(
+            "the summary grid is replaced, not repeated",
+            View.GONE,
+            pro.summaryGridForTest().visibility
+        )
+        assertEquals(
             activity.getString(R.string.copydiet_pro2_show_fewer),
             more.text.toString()
         )
@@ -171,6 +178,33 @@ class ProToolsExpandTest {
                 labels.contains(activity.getString(heldOff.title))
             )
         }
+
+        // The replaced summary is gone, so no visible tile repeats another visible tile.
+        assertFalse("the bundled summary is not visible", pro.summaryGridForTest().isShown)
+        val visible = cells(pro.allToolsPanelForTest())
+            .filter { it.isShown }
+            .map { label(it).text.toString() }
+        assertEquals("no visible tool title appears twice", visible.size, visible.toSet().size)
+    }
+
+    @Test(timeout = 30_000)
+    fun `expanding replaces the summary grid and collapsing restores it`() {
+        val (activity, pro, _) = screen()
+        layout(activity, pro)
+        val summary = pro.summaryGridForTest()
+        val panel = pro.allToolsPanelForTest()
+        assertEquals(View.VISIBLE, summary.visibility)
+        assertEquals(View.GONE, panel.visibility)
+
+        (pro.findViewById<View>(R.id.swProMore) as TextView).performClick()
+        layout(activity, pro)
+        assertEquals("the summary grid is gone while expanded", View.GONE, summary.visibility)
+        assertEquals(View.VISIBLE, panel.visibility)
+
+        (pro.findViewById<View>(R.id.swProMore) as TextView).performClick()
+        layout(activity, pro)
+        assertEquals("the summary grid returns when collapsed", View.VISIBLE, summary.visibility)
+        assertEquals(View.GONE, panel.visibility)
     }
 
     @Test(timeout = 30_000)
@@ -185,6 +219,7 @@ class ProToolsExpandTest {
         more.performClick()
         layout(activity, pro)
         assertEquals(View.GONE, pro.allToolsPanelForTest().visibility)
+        assertEquals("the summary grid comes back", View.VISIBLE, pro.summaryGridForTest().visibility)
         assertEquals(
             activity.getString(R.string.copydiet_pro2_all_tools, ToolRegistry.proCount()),
             more.text.toString()
@@ -218,19 +253,73 @@ class ProToolsExpandTest {
     }
 
     @Test(timeout = 30_000)
-    fun `expanding keeps the page scroll position`() {
+    fun `expanding keeps the trigger under the finger`() {
         val (activity, pro, _) = screen()
         pro.setPrice("$4.99")
-        layout(activity, pro, heightDp = 640)
+        // A short viewport leaves enough scroll range to compensate for the hidden summary.
+        layout(activity, pro, heightDp = 360)
         val page = scroller(pro)
-        page.scrollTo(0, dp(activity, 80f))
-        val before = page.scrollY
-        assertTrue("the page is actually scrolled before the tap", before > 0)
+        val more = pro.findViewById<View>(R.id.swProMore) as TextView
+        val summaryHeight = pro.summaryGridForTest().height
+        // Put the whole trigger comfortably in view, deeper than the summary is tall, so a
+        // full scroll compensation must be possible.
+        val content = page.getChildAt(0) as ViewGroup
+        val triggerRect = Rect()
+        content.offsetDescendantRectToMyCoords(more, triggerRect)
+        val maxScroll = (content.height - page.height + page.paddingTop + page.paddingBottom)
+            .coerceAtLeast(0)
+        val target = (triggerRect.top - dp(activity, 24f))
+            .coerceAtLeast(summaryHeight)
+            .coerceAtMost(maxScroll)
+        page.scrollTo(0, target)
+        assertEquals("the test's scroll target is reachable", target, page.scrollY)
 
-        (pro.findViewById<View>(R.id.swProMore) as TextView).performClick()
-        layout(activity, pro, heightDp = 640)
+        val beforeScroll = page.scrollY
+        assertTrue(
+            "the page can scroll further than the summary is tall ($beforeScroll vs $summaryHeight)",
+            beforeScroll >= summaryHeight
+        )
 
-        assertEquals("expanding must not jump the page", before, page.scrollY)
+        val before = triggerTopInViewport(page, more)
+        assertTrue("the trigger is on screen before the tap", before >= 0)
+        assertTrue(
+            "the whole trigger is visible before the tap ($before + ${more.height} vs ${page.height})",
+            before + more.height <= page.height
+        )
+
+        val beforeContentBottom = content.bottom
+        more.performClick()
+        layout(activity, pro, heightDp = 360)
+
+        assertEquals(
+            "the page scrolls up by exactly the hidden summary's height " +
+                "(summary=$summaryHeight, scroll=$beforeScroll->${page.scrollY})",
+            beforeScroll - summaryHeight,
+            page.scrollY
+        )
+        val after = triggerTopInViewport(page, more)
+        assertTrue(
+            "the trigger stays at the same screen position ($before -> $after; " +
+                "content ${beforeContentBottom}->${content.bottom}, " +
+                "summary ${pro.summaryGridForTest().height} " +
+                "${pro.summaryGridForTest().visibility}/${pro.allToolsPanelForTest().visibility}, " +
+                "panel ${pro.allToolsPanelForTest().height}, " +
+                "scroll $beforeScroll->${page.scrollY}, page ${page.height})",
+            kotlin.math.abs(after - before) <= 1
+        )
+        assertTrue("the trigger is still on screen", after >= 0)
+        assertTrue(
+            "the trigger is not pushed below the viewport " +
+                "(after=$after h=${more.height} page=${page.height} before=$before)",
+            after + more.height <= page.height
+        )
+    }
+
+    private fun triggerTopInViewport(page: ScrollView, more: View): Int {
+        val content = page.getChildAt(0) as ViewGroup
+        val rect = Rect()
+        content.offsetDescendantRectToMyCoords(more, rect)
+        return rect.top - page.scrollY
     }
 
     @Test(timeout = 30_000)
@@ -317,6 +406,7 @@ class ProToolsExpandTest {
 
         assertTrue("the restored screen is expanded", restored.isExpandedForTest())
         assertEquals(View.VISIBLE, restored.allToolsPanelForTest().visibility)
+        assertEquals(View.GONE, restored.summaryGridForTest().visibility)
         assertEquals(
             activity2.getString(R.string.copydiet_pro2_show_fewer),
             (restored.findViewById<View>(R.id.swProMore) as TextView).text.toString()
