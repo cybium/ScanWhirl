@@ -1878,15 +1878,20 @@ class FormReadyActivity : BaseActivity() {
                 // over/under KB target is named honestly, never reported as a fit.
                 val note = buildNote(file, targetW, targetH, dpiNow, minNow, maxNow, result.outcome)
                 lastNoteForTest = note
-                // The shared result screen is W5b r6's; integration tonight has no producer
-                // headline/status/adjust hook, so J1 does not patch it. The honest measured
-                // band/DPI/under line stays in the producer note (Details).
+                // D4: a below-minimum output reaches the result as a warning headline and the
+                // exact minimum, never as "Photo ready"; Adjust stays on the result.
                 val over = result.outcome == ExactKbEncoder.Outcome.ABOVE_MAX
+                val below = result.outcome == ExactKbEncoder.Outcome.BELOW_MIN
                 startActivity(ToolResultActivity.intent(
                     this@FormReadyActivity, TOOL_ID,
                     files = listOf(file), mime = "image/jpeg", note = note,
                     outputIdentity = identity, sourceKept = true,
-                    outcomeClass = if (over) "TARGET_MISSED" else null,
+                    outcomeClass = when {
+                        below -> "BELOW_MIN"
+                        over -> "TARGET_MISSED"
+                        else -> null
+                    },
+                    formMinKb = if (below) minNow else null,
                     // W5b: keep this exact source, rules and framing alive for Adjust.
                     adjustIntent = Intent(intent)
                 ))

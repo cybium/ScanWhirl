@@ -118,4 +118,5 @@
     <string name="form1_result_over_face">%1$s · %2$s माँगा गया · %3$d DPI। पिक्सेल घटाएँ।</string>
     <!-- Tools टाइल (मुफ़्त): फ़ॉर्म फ़ोटो। शीर्षक और रजिस्ट्री एक ही नाम। -->
     <string name="tool_form_ready">फ़ॉर्म फ़ोटो</string>
+    <string name="form1_below_min_warning">%1$s — इस फ़ॉर्म के %2$d KB न्यूनतम से कम</string>
 </resources>

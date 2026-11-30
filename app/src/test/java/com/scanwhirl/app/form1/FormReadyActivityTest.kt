@@ -13,6 +13,7 @@ import android.widget.TextView
 import androidx.core.view.ViewCompat
 import androidx.core.view.accessibility.AccessibilityNodeInfoCompat
 import androidx.test.core.app.ApplicationProvider
+import androidx.test.core.app.ActivityScenario
 import com.scanwhirl.app.R
 import com.scanwhirl.app.ui.tools.ToolResultActivity
 import com.scanwhirl.app.ui.tools.form.FormReadyActivity
@@ -160,6 +161,44 @@ class FormReadyActivityTest {
         assertTrue("note missing DPI: $note", note.contains("DPI"))
         assertTrue("note must name the saved file: ${file.name}", file.name.endsWith(" signature.jpg"))
         assertFalse("no repeated original-kept receipt", note.contains("Original photo kept"))
+    }
+
+    @Test(timeout = 60_000)
+    fun `a tiny photo below the 20 KB minimum is a warning not a success`() {
+        val a = makeActivity()
+        idle()
+        a.findViewById<View>(R.id.formReadyPresetPhoto).performClick()
+        idle()
+        a.acceptPickedBytes(jpeg(Color.WHITE, 600, 500))
+        assertTrue("photo never loaded", waitUntil { a.hasImageForTest() })
+        a.findViewById<View>(R.id.formReadyApply).performClick()
+        assertTrue("file never made", waitUntil { a.lastOutputForTest() != null })
+        idle()
+        val out = requireNotNull(a.lastOutputForTest())
+        assertTrue("the flat image must stay under the 20 KB minimum: ${out.length()}", out.length() < 20_000)
+        val note = a.lastNoteForTest.orEmpty()
+        assertTrue("the note must state the missed minimum: $note", note.contains("Only ") || note.contains("needs"))
+        val next = requireNotNull(shadowOf(a).nextStartedActivity) { "result never started" }
+        assertEquals(ToolResultActivity::class.java.name, next.component!!.className)
+        ActivityScenario.launch<ToolResultActivity>(next).use { scenario ->
+            scenario.onActivity { activity ->
+                idle()
+                val headline = requireNotNull(
+                    activity.window.decorView.findViewWithTag<TextView>("result-headline")
+                ) { "the result has no headline" }
+                val text = headline.text.toString()
+                assertTrue("D4: the result says below minimum: $text", text.contains("below", true))
+                assertTrue("D4: it names the 20 KB minimum: $text", text.contains("20"))
+                assertEquals(
+                    "D4: a below-minimum file is warning ink, not success ink",
+                    app.getColor(R.color.f2_danger), headline.currentTextColor
+                )
+                assertNotNull(
+                    "D4: Adjust is offered",
+                    activity.window.decorView.findViewWithTag<View>("result-adjust")
+                )
+            }
+        }
     }
 
     @Test(timeout = 30_000)

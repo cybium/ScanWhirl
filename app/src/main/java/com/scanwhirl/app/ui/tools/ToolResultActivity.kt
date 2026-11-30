@@ -112,8 +112,10 @@ class ToolResultActivity : BaseActivity() {
     private var note: String? = null
 
     /** Lane RS: the persisted outcome class, so a reopened Last result tells the truth. */
-    private enum class OutcomeClass { SMALLER, NOT_SMALLER, TARGET_MISSED }
+    private enum class OutcomeClass { SMALLER, NOT_SMALLER, TARGET_MISSED, BELOW_MIN }
     private var outcomeClass: OutcomeClass? = null
+    /** The form's minimum KB when the output could not reach it; null for every other result. */
+    private var formMinKb: Int? = null
     private var alreadyCompact = false
     private var noStrongerPreset = false
     /** Lane RS: our own fresh output, captured before it is removed from the library. */
@@ -234,6 +236,7 @@ class ToolResultActivity : BaseActivity() {
         // New producers reject inside staging; legacy receipts may still need guarded cleanup.
         outcomeClass = intent.getStringExtra(EXTRA_OUTCOME_CLASS)
             ?.let { runCatching { OutcomeClass.valueOf(it) }.getOrNull() }
+        formMinKb = intent.getIntExtra(EXTRA_FORM_MIN_KB, 0).takeIf { it > 0 }
         noStrongerPreset = intent.getBooleanExtra(EXTRA_NO_STRONGER_PRESET, false)
         if (isCompressResult) {
             val grew = intent.getBooleanExtra(EXTRA_COMPRESS_GREW, false)
@@ -505,13 +508,23 @@ class ToolResultActivity : BaseActivity() {
 
         column.addView(SwStyle.text(this, SwType.TITLE_SP, hi, bold = true).apply {
             tag = "result-headline"
-            text = getString(when {
-                alreadyCompact -> R.string.rs_already_compact_title
-                outcomeClass == OutcomeClass.TARGET_MISSED -> R.string.cp1_compress_header_missed
-                resultSpec.kind == ResultSpec.Kind.IMAGE -> R.string.rs_photo_ready
-                docIds.isNotEmpty() -> R.string.rs_copy_ready
-                else -> R.string.rs_file_ready
-            })
+            text = if (outcomeClass == OutcomeClass.BELOW_MIN) {
+                val sizeText = com.scanwhirl.app.util.FormPresets.formatKb(measuredOutputBytes())
+                formMinKb?.let { getString(R.string.form1_below_min_warning, sizeText, it) }
+                    ?: getString(R.string.form1_min_miss, sizeText)
+            } else {
+                getString(when {
+                    alreadyCompact -> R.string.rs_already_compact_title
+                    outcomeClass == OutcomeClass.TARGET_MISSED -> R.string.cp1_compress_header_missed
+                    resultSpec.kind == ResultSpec.Kind.IMAGE -> R.string.rs_photo_ready
+                    docIds.isNotEmpty() -> R.string.rs_copy_ready
+                    else -> R.string.rs_file_ready
+                })
+            }
+            // D4: a below-minimum file is a warning, never a success headline.
+            if (outcomeClass == OutcomeClass.BELOW_MIN) {
+                setTextColor(SwStyle.color(this@ToolResultActivity, R.color.f2_danger))
+            }
             isVisible = !alreadyCompact && outcomeClass != OutcomeClass.TARGET_MISSED
             androidx.core.view.ViewCompat.setAccessibilityHeading(this, true)
             setPadding(0, SwStyle.dp(context, SwStyle.SPACE_4_DP), 0, 0)
@@ -2466,6 +2479,7 @@ class ToolResultActivity : BaseActivity() {
 
         /** Lane RS: persisted outcome class and whether a stronger preset still exists. */
         private const val EXTRA_OUTCOME_CLASS = "rs_outcome_class"
+        private const val EXTRA_FORM_MIN_KB = "rs_form_min_kb"
         private const val EXTRA_NO_STRONGER_PRESET = "rs_no_stronger_preset"
 
         /** W3: recreation-safe receipt/undo state (never a storage policy, only this run's own copy). */
@@ -2524,12 +2538,14 @@ class ToolResultActivity : BaseActivity() {
             compareAfterDetail: List<String>? = null,
             comparePageLabel: String? = null,
             compareShowToggle: Boolean = true,
-            /** Lane RS: SMALLER / NOT_SMALLER / TARGET_MISSED, persisted for a truthful reopen. */
+            /** Lane RS: SMALLER / NOT_SMALLER / TARGET_MISSED / BELOW_MIN, persisted for a truthful reopen. */
             outcomeClass: String? = null,
             /** Lane RS: hide "Try Strong" when the strongest preset was already used. */
             noStrongerPreset: Boolean = false,
             /** W5b: the producer's own setup intent, kept alive for Adjust on the result. */
-            adjustIntent: Intent? = null
+            adjustIntent: Intent? = null,
+            /** D4: the form's minimum KB when the encoded output could not reach it. */
+            formMinKb: Int? = null
         ): Intent = Intent(context, ToolResultActivity::class.java)
             .putExtra(EXTRA_TOOL_ID, toolId)
             .putStringArrayListExtra(EXTRA_DOC_IDS, ArrayList(docIds))
@@ -2556,6 +2572,7 @@ class ToolResultActivity : BaseActivity() {
                 if (comparePageLabel != null) putExtra(EXTRA_COMPARE_PAGE, comparePageLabel)
                 if (!compareShowToggle) putExtra(EXTRA_COMPARE_SHOW_TOGGLE, false)
                 if (outcomeClass != null) putExtra(EXTRA_OUTCOME_CLASS, outcomeClass)
+                if (formMinKb != null && formMinKb > 0) putExtra(EXTRA_FORM_MIN_KB, formMinKb)
                 if (noStrongerPreset) putExtra(EXTRA_NO_STRONGER_PRESET, true)
                 // No hashing here: intent() runs on Main. Producers capture the
                 // full identity in their own IO work; any caller that did not gets

@@ -112,6 +112,7 @@
     <string name="form1_doesnt_fit">This photo’s shape doesn’t fit these limits. Change the limits or crop explicitly.</string>
     <string name="form1_result_over">Closest: %1$s. A smaller file may blur the photo.</string>
     <string name="form1_result_under">Only %1$s.</string>
+    <string name="form1_below_min_warning">%1$s — below this form&apos;s %2$d KB minimum</string>
     <string name="form1_result_title_over">Photo is above the size limit</string>
     <string name="form1_result_limits">%1$s · %2$d DPI asked</string>
     <string name="form1_result_under_face">Only %1$s · %2$s asked · %3$d DPI</string>
