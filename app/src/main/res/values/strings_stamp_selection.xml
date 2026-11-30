@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- GPT-DESIGN-SPEC §3: the X handle's accessible action, usable without precise targeting. -->
+    <string name="a11y_delete_selected_mark">Delete selected mark</string>
+</resources>
