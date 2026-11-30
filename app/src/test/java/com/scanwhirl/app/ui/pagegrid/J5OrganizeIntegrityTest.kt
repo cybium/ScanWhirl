@@ -111,6 +111,7 @@ class J5OrganizeIntegrityTest {
             assertEquals("cancel has lift feedback only", listOf(HapticFeedbackConstants.DRAG_START), haptics)
             assertFalse("a cancelled drag is not left settling", grid.isSettlingForTest())
             // The screen is ready for the next gesture, not stuck until Back.
+            layoutGrid(grid)
             assertTrue("the next drag can start after cancel", grid.startDragAt(0))
             grid.cancelDrag()
             assertEquals(before, grid.pageOrder())
