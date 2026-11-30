@@ -81,7 +81,7 @@ android {
             if (project.hasProperty("testBuild") && !project.hasProperty("demoBuild")) "ScanWhirl Test" else "ScanWhirl"
         minSdk = 24
         targetSdk = 36
-        versionCode = 26112701
+        versionCode = 26113002
         versionName = "1.3.1"
         buildConfigField("String", "PLAY_LICENSE_KEY_B64", "\"$playLicensingKey\"")
 
