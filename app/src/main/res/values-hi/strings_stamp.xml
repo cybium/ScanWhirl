@@ -161,4 +161,14 @@
     <string name="j34_named_mark">%1$s %2$d, पन्ना %3$d</string>
     <string name="j34_place_signature">जगह चुनकर हस्ताक्षर रखें</string>
     <string name="j34_source_changed">मूल दस्तावेज़ बदल गया है। दूसरी प्रति सहेजने से पहले इसे फिर खोलें।</string>
+
+    <!-- E4: चयनित टेक्स्ट का फ़ॉर्मैट बार। रंग के नाम स्थानीय हैं और चयनित अवस्था बोली जाती है। -->
+    <string name="stamp_format_color_black">काला</string>
+    <string name="stamp_format_color_blue">नीला</string>
+    <string name="stamp_format_color_red">लाल</string>
+    <string name="stamp_format_color_teal">टील</string>
+    <string name="stamp_format_align_left">बाईं ओर संरेखित करें</string>
+    <string name="stamp_format_align_center">मध्य में संरेखित करें</string>
+    <string name="stamp_format_align_right">दाईं ओर संरेखित करें</string>
+    <string name="stamp_format_selected">%1$s, चयनित</string>
 </resources>

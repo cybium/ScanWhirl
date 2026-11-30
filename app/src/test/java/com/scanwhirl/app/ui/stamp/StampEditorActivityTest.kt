@@ -15,6 +15,7 @@ import com.scanwhirl.app.store.ScanRepository
 import com.scanwhirl.app.util.PageStamp
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -229,24 +230,50 @@ class StampEditorActivityTest {
     }
 
     @Test
-    fun `the stamp tool row is one full-width surface`() {
+    fun `the stamp tool row is a horizontal scroll strip with every tool`() {
         val id = DocFixtures.saved(repo, context, pages = 1)
         val screen = activity(id)
         val row = screen.findViewById<android.widget.LinearLayout>(R.id.stampToolRow)
-        val rail = screen.findViewById<com.scanwhirl.app.ui.kit.SwEditorToolRail>(
-            R.id.swEditorToolRail
-        )
-        // ST1: the rail container is the full-width footer's partner, not a slab ending after
-        // More. The kit rail overflows tools into More, so it never needs a sideways scroller.
+        // T2: 1.3.0's horizontal row replaces the old Sign/Text/Date + More rail.
         assertEquals(
-            "the rail row spans the editor",
+            "the tool row spans the editor",
             android.view.ViewGroup.LayoutParams.MATCH_PARENT, row.layoutParams.width
         )
-        assertEquals(
-            "the rail fills its row instead of wrapping after More",
-            android.view.ViewGroup.LayoutParams.MATCH_PARENT,
-            (rail.layoutParams as android.widget.LinearLayout.LayoutParams).width
+        val scroll = row.getChildAt(0)
+        assertTrue("the tool row scrolls sideways", scroll is android.widget.HorizontalScrollView)
+        val tools = listOf(
+            R.id.toolSignature, R.id.toolText, R.id.toolDate, R.id.toolDraw,
+            R.id.toolHighlight, R.id.toolStamp, R.id.toolWatermark, R.id.toolPageNumbers,
+            R.id.toolRedact, R.id.toolSuggest
         )
+        val minTouch = (android.util.TypedValue.applyDimension(
+            android.util.TypedValue.COMPLEX_UNIT_DIP, 48f, context.resources.displayMetrics
+        )).toInt()
+        val density = context.resources.displayMetrics.density
+        tools.forEach { toolId ->
+            val cell = requireNotNull(screen.findViewById<android.view.View>(toolId)) {
+                "tool $toolId must be in the row"
+            }
+            assertTrue("tool $toolId must be inside the scroll strip", isInside(cell, scroll!!))
+            assertEquals("tool $toolId must be visible", android.view.View.VISIBLE, cell.visibility)
+            assertEquals("every tool keeps the same 64 dp cell",
+                (64 * density).toInt(), cell.layoutParams.width)
+            assertTrue("tool $toolId keeps a 48 dp target", cell.minimumHeight >= minTouch - 1)
+        }
+        // More still exists, but only for non-tool actions.
+        assertNotNull("More is available for non-tool actions",
+            screen.findViewById<android.view.View>(R.id.toolMore))
+        val child = requireNotNull(scroll as android.view.ViewGroup).getChildAt(0) as android.view.ViewGroup
+        assertEquals("all tools and More live in one strip", tools.size + 1, child.childCount)
+    }
+
+    private fun isInside(child: android.view.View, ancestor: android.view.View): Boolean {
+        var parent = child.parent as? android.view.View
+        while (parent != null) {
+            if (parent === ancestor) return true
+            parent = parent.parent as? android.view.View
+        }
+        return false
     }
 
     @Test

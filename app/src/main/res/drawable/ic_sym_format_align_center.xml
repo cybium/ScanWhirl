@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Material Symbols Rounded 'format_align_center', Apache License 2.0, Google. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp"
+    android:viewportWidth="960" android:viewportHeight="960">
+    <group android:translateY="960">
+        <path android:fillColor="@android:color/white" android:pathData="M120-760v-80h720v80H120Zm120 200v-80h480v80H240Zm-120 200v-80h720v80H120Zm120 200v-80h480v80H240Z" />
+    </group>
+</vector>
