@@ -13,6 +13,7 @@ import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.ImageButton
 import android.widget.LinearLayout
+import android.widget.ScrollView
 import android.widget.TextView
 import androidx.core.view.isVisible
 import androidx.lifecycle.DefaultLifecycleObserver
@@ -45,6 +46,7 @@ class SwSheet private constructor(
     private val bodyColumn: LinearLayout
     private var bodyScroll: androidx.core.widget.NestedScrollView
     private var scrollThumb: SwStyle.ScrollThumb
+    private var contentThumb: SwStyle.ScrollThumb? = null
     private val dismissActions = DismissActions(dialog)
     private var primaryFired = false
     private var secondaryFired = false
@@ -244,8 +246,13 @@ class SwSheet private constructor(
             setScrollableContent(content)
             return@apply
         }
+        contentThumb?.dispose()
+        contentThumb = null
         contentContainer.removeAllViews()
         contentContainer.addView(content)
+        // A capped platform ScrollView (e.g. Document actions) keeps its existing cap and
+        // separate viewport. Restyle that indicator too, without moving the title into it.
+        if (content is ScrollView) contentThumb = SwStyle.ScrollThumb(contentContainer, content)
         contentContainer.isVisible = true
     }
 

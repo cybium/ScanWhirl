@@ -6,6 +6,7 @@ import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
+import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.RadioButton
 import android.widget.TextView
@@ -149,6 +150,18 @@ class SheetFooterU3Test {
             assertFalse(scroll.onInterceptTouchEvent(down))
             assertFalse("drawing is not stolen by the new viewport", scroll.onInterceptTouchEvent(move))
         } finally { down.recycle(); move.recycle() }
+    }
+
+    @Test fun documentActionsStyleCappedViewportUsesTheSheetThumb() = withActivity { activity ->
+        val capped = com.scanwhirl.app.ui.CappedScrollView(activity).apply {
+            isVerticalScrollBarEnabled = true
+            addView(View(activity), FrameLayout.LayoutParams(-1, SwStyle.dp(activity, 800f)))
+        }
+        val sheet = SwSheet.builder(activity).setTitle("Document actions").setContent(capped).build()
+        layout(sheet.view, 360, 400)
+        assertSame("the existing capped viewport is not replaced", capped, sheet.contentContainer.getChildAt(0))
+        assertFalse("the capped content no longer draws its stock edge stripe", capped.isVerticalScrollBarEnabled)
+        assertTrue("the capped content still scrolls", capped.canScrollVertically(1))
     }
 
     @Test fun bothActionsExposeButtonRole() = withActivity { activity ->
