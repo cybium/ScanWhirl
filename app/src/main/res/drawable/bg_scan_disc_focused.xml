@@ -1,16 +1,51 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- UI-identity (I4): keyboard-focus face. The same 74dp Scan footprint with one
+     1.5dp Scan-cyan focus ring outside the dark separation; never shown on touch. -->
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
-    <!-- 1.3.0 rim (restored), focused face keeps one accent focus ring. -->
-    <item>
+    <item
+        android:left="5dp"
+        android:top="5dp"
+        android:right="5dp"
+        android:bottom="5dp">
         <shape android:shape="oval">
-            <solid android:color="@color/rv_bg"/>
-            <stroke android:width="2dp" android:color="@color/rv_accent"/>
+            <gradient
+                android:type="radial"
+                android:gradientRadius="37dp"
+                android:startColor="@color/scan_halo"
+                android:centerColor="#1400F0FF"
+                android:endColor="#0000F0FF" />
         </shape>
     </item>
-    <item android:left="4dp" android:top="4dp" android:right="4dp" android:bottom="4dp">
-        <shape android:shape="oval"><solid android:color="#070B0D"/></shape>
+    <item
+        android:left="5dp"
+        android:top="5dp"
+        android:right="5dp"
+        android:bottom="5dp">
+        <shape android:shape="oval">
+            <solid android:color="@android:color/transparent" />
+            <stroke android:width="1.5dp" android:color="@color/scan_face" />
+        </shape>
     </item>
-    <item android:left="6dp" android:top="6dp" android:right="6dp" android:bottom="6dp">
-        <shape android:shape="oval"><solid android:color="@color/sw_scan"/></shape>
+    <item
+        android:left="8dp"
+        android:top="8dp"
+        android:right="8dp"
+        android:bottom="8dp">
+        <shape android:shape="oval">
+            <solid android:color="@color/rv_bg" />
+        </shape>
+    </item>
+    <item
+        android:left="11dp"
+        android:top="11dp"
+        android:right="11dp"
+        android:bottom="11dp">
+        <shape android:shape="oval">
+            <gradient
+                android:type="linear"
+                android:angle="315"
+                android:startColor="@color/scan_face"
+                android:endColor="@color/scan_face_end" />
+        </shape>
     </item>
 </layer-list>
