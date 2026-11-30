@@ -93,6 +93,10 @@ class ThemeToggleTest {
             assertEquals("A/अ stays at 48dp wide", dp(48f), language.width)
             assertEquals("the toggle is 48dp wide", dp(48f), toggle!!.width)
             assertEquals("the toggle is 48dp tall", dp(48f), toggle.height)
+            // The glyph is 16dp (16dp padding inside the 48dp target), the weight of A/अ;
+            // the circle background must not override that padding.
+            assertEquals("16dp glyph inset (left)", dp(16f), toggle.paddingLeft)
+            assertEquals("16dp glyph inset (top)", dp(16f), toggle.paddingTop)
             assertEquals("both are vertically centred",
                 language.top + language.height / 2, toggle.top + toggle.height / 2)
             assertEquals("an 8dp gap between the two circles",

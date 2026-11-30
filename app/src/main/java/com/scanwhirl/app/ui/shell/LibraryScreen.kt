@@ -1969,14 +1969,16 @@ class LibraryScreen(
             contentDescription = context.getString(
                 if (night) R.string.theme_switch_to_light else R.string.theme_switch_to_dark
             )
-            setPadding(
-                SwStyle.dp(context, 16f), SwStyle.dp(context, 16f),
-                SwStyle.dp(context, 16f), SwStyle.dp(context, 16f)
-            )
             background = headerCircle()
             isClickable = true
             isFocusable = true
             SwStyle.asButton(this)
+            // Padding AFTER the background: the InsetDrawable circle reports its 4dp inset as
+            // padding and replaced the 16dp, so the glyph used to fill the whole 40dp circle.
+            setPadding(
+                SwStyle.dp(context, 16f), SwStyle.dp(context, 16f),
+                SwStyle.dp(context, 16f), SwStyle.dp(context, 16f)
+            )
             setOnClickListener { toggleTheme() }
         }
     }
