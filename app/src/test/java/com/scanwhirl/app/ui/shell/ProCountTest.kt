@@ -84,7 +84,16 @@ class ProCountTest {
 
                 more.performClick()
                 idle()
-                // T1 owner-approved 2026-11-20: the whole catalogue is on screen already.
+                // P1: the counted link expands the catalogue in place; it never opens the hub.
+                assertEquals(
+                    "tapping the counted link expands in place",
+                    activity.getString(R.string.copydiet_pro2_show_fewer),
+                    more.text.toString()
+                )
+                // T1 owner-approved 2026-11-20: the whole catalogue is on screen already, so the
+                // hub can be checked directly without the Pro link navigating anywhere.
+                activity.showTab(ShellActivity.Tab.TOOLS)
+                idle()
                 openAllToolsDoors(activity)
                 // T2 owner 2026-11-21: icon grid
                 val badges = ToolsHubScreen.rows(activity.findViewById(R.id.swToolsBody))

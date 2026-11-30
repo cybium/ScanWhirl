@@ -5,4 +5,7 @@
     <string name="copydiet_pro2_once">एक बार भुगतान। कोई सदस्यता नहीं।</string>
     <string name="copydiet_pro2_price_unavailable">कीमत उपलब्ध नहीं है</string>
     <string name="copydiet_pro2_all_tools">Pro के सभी %1$d काम</string>
+    <string name="copydiet_pro2_show_fewer">कम दिखाएँ</string>
+    <string name="copydiet_pro2_tools_expanded">खुला</string>
+    <string name="copydiet_pro2_tools_collapsed">बंद</string>
 </resources>

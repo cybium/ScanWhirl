@@ -5,4 +5,7 @@
     <string name="copydiet_pro2_once">One payment. No subscription.</string>
     <string name="copydiet_pro2_price_unavailable">Price unavailable</string>
     <string name="copydiet_pro2_all_tools">All %1$d Pro tools</string>
+    <string name="copydiet_pro2_show_fewer">Show fewer</string>
+    <string name="copydiet_pro2_tools_expanded">Expanded</string>
+    <string name="copydiet_pro2_tools_collapsed">Collapsed</string>
 </resources>

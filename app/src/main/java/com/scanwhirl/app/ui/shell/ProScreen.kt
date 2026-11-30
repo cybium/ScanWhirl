@@ -3,6 +3,8 @@ package com.scanwhirl.app.ui.shell
 import android.content.Context
 import android.content.res.ColorStateList
 import android.graphics.Typeface
+import android.os.Parcel
+import android.os.Parcelable
 import android.view.Gravity
 import android.view.View
 import android.view.View.MeasureSpec
@@ -12,12 +14,14 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import androidx.core.view.ViewCompat
 import androidx.core.view.doOnPreDraw
 import com.scanwhirl.app.R
 import com.scanwhirl.app.ui.kit.SwFlowLayout
 import com.scanwhirl.app.ui.kit.SwStyle
 import com.scanwhirl.app.ui.kit.SwType
 import com.scanwhirl.app.ui.kit.ToolRegistry
+import com.scanwhirl.app.ui.kit.ToolStatus
 import com.scanwhirl.app.ui.kit.TrustPill
 
 /**
@@ -63,6 +67,11 @@ class ProScreen(
     private lateinit var priceStatus: TextView
     private lateinit var retryButton: TextView
     private lateinit var moreRow: TextView
+    private lateinit var summaryGrid: LinearLayout
+    private lateinit var expandedTools: LinearLayout
+    private var expanded = false
+    private var moreChevron = R.drawable.ic_chevron_down
+    private var restoringState = false
     private lateinit var page: ScrollView
     private lateinit var offer: View
     private lateinit var offerRow: LinearLayout
@@ -323,6 +332,7 @@ class ProScreen(
             }
         }
         content.addView(feat)
+        summaryGrid = feat
 
         moreRow = SwStyle.text(context, 14f, SwStyle.color(context, R.color.copydiet_pro2_primary), bold = true).apply {
             id = R.id.swProMore
@@ -341,8 +351,13 @@ class ProScreen(
                 stroke = SwStyle.color(context, R.color.gold_tile_border)
             )
             minimumHeight = SwStyle.dp(context, 48f)
-            // Preserved: ProCountTest and the shell rely on this row opening the Tools hub.
-            setOnClickListener { callbacks.onSeeAllProTools() }
+            compoundDrawablePadding = SwStyle.dp(context, 8f)
+            compoundDrawableTintList = ColorStateList.valueOf(
+                SwStyle.color(context, R.color.copydiet_pro2_primary)
+            )
+            // P1: this control expands the honest Pro catalogue in place. It never sends the
+            // person to the Tools tab and never starts a purchase.
+            setOnClickListener { setExpanded(!expanded) }
         }
         val moreParams = LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
             val m = SwStyle.dp(context, 18f)
@@ -357,8 +372,45 @@ class ProScreen(
         // clear at first paint and never has to be scrolled for. At 100 % it stays in the page.
         val pinMoreRow = active && largeFont
         if (!pinMoreRow) content.addView(moreRow, moreParams)
-        // PRO2: one "See all N Pro tools" link only. The counted [moreRow] above opens the Tools
-        // hub; the old duplicate un-counted in-place catalogue link was removed.
+        // P1: one counted control, and it expands the complete Pro catalogue right here in the
+        // same two-column tile style as the summary grid above. The set is read from the
+        // registry, so a held-off or Coming-soon Pro tool is never advertised.
+        expandedTools = LinearLayout(context).apply {
+            orientation = VERTICAL
+            visibility = View.GONE
+            // The last tile keeps 16 dp of air above the sticky offer/nav when scrolled to the
+            // end, so it can always be brought fully into view.
+            setPadding(0, 0, 0, SwStyle.dp(context, 16f))
+        }
+        val proTools = ToolRegistry.all.filter { it.pro && it.status != ToolStatus.SOON }
+        for (pair in proTools.chunked(2)) {
+            val row = EqualRow(context)
+            pair.forEachIndexed { index, tool ->
+                row.addView(
+                    feature(tool.icon, tool.title),
+                    LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f).apply {
+                        if (index == 0) marginEnd = SwStyle.dp(context, 10f)
+                    }
+                )
+            }
+            // An odd last tile keeps one normal half-width cell, like the summary grid.
+            if (pair.size == 1) {
+                row.addView(View(context), LayoutParams(0, 0, 1f))
+            }
+            expandedTools.addView(
+                row,
+                LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT)
+                    .apply { bottomMargin = SwStyle.dp(context, 10f) }
+            )
+        }
+        content.addView(
+            expandedTools,
+            LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
+                val m = SwStyle.dp(context, 18f)
+                setMargins(m, SwStyle.dp(context, 10f), m, 0)
+            }
+        )
+        setExpanded(false)
 
         val price = LinearLayout(context).apply {
             orientation = HORIZONTAL
@@ -719,8 +771,89 @@ class ProScreen(
         }
     }
 
+    /**
+     * P1: show or hide the full Pro catalogue in place. The control in the page keeps its
+     * identity and flips its own label, so tapping "All N Pro tools" never navigates and a
+     * second tap collapses the list again.
+     */
+    private fun setExpanded(expanded: Boolean) {
+        this.expanded = expanded
+        // Hiding/returning the summary moves the trigger inside the page by exactly the
+        // summary's height. Scroll by that amount so the control stays under the finger and
+        // cannot jump off-screen; ScrollView clamps when there is not enough range.
+        val keepTrigger = !restoringState && ::page.isInitialized && page.isLaidOut &&
+            moreRow.parent === content
+        val summaryHeight = if (keepTrigger) summaryGrid.height else 0
+        // The full list replaces the bundled summary: no tool is advertised twice.
+        summaryGrid.visibility = if (expanded) View.GONE else View.VISIBLE
+        expandedTools.visibility = if (expanded) View.VISIBLE else View.GONE
+        if (keepTrigger && summaryHeight > 0) {
+            page.scrollBy(0, if (expanded) -summaryHeight else summaryHeight)
+        }
+        moreRow.text = if (expanded) {
+            context.getString(R.string.copydiet_pro2_show_fewer)
+        } else {
+            context.getString(R.string.copydiet_pro2_all_tools, ToolRegistry.proCount())
+        }
+        moreRow.contentDescription = moreRow.text
+        // The chevron points at what the next tap does: down to open, up to close.
+        moreChevron = if (expanded) R.drawable.ic_chevron_up else R.drawable.ic_chevron_down
+        moreRow.setCompoundDrawablesRelativeWithIntrinsicBounds(0, 0, moreChevron, 0)
+        // TalkBack hears the state as well as the action label.
+        ViewCompat.setStateDescription(
+            moreRow,
+            context.getString(
+                if (expanded) R.string.copydiet_pro2_tools_expanded
+                else R.string.copydiet_pro2_tools_collapsed
+            )
+        )
+    }
+
+    /** The expanded state is part of this view's own state, so a rebuild keeps it when possible. */
+    override fun onSaveInstanceState(): Parcelable =
+        SavedState(super.onSaveInstanceState()).apply { expanded = this@ProScreen.expanded }
+
+    override fun onRestoreInstanceState(state: Parcelable?) {
+        if (state is SavedState) {
+            super.onRestoreInstanceState(state.superState)
+            restoringState = true
+            setExpanded(state.expanded)
+            restoringState = false
+        } else {
+            super.onRestoreInstanceState(state)
+        }
+    }
+
+    private class SavedState : View.BaseSavedState {
+        var expanded = false
+
+        constructor(superState: Parcelable?) : super(superState)
+
+        constructor(source: Parcel) : super(source) {
+            expanded = source.readInt() == 1
+        }
+
+        override fun writeToParcel(out: Parcel, flags: Int) {
+            super.writeToParcel(out, flags)
+            out.writeInt(if (expanded) 1 else 0)
+        }
+
+        companion object {
+            @JvmField
+            val CREATOR: Parcelable.Creator<SavedState> =
+                object : Parcelable.Creator<SavedState> {
+                    override fun createFromParcel(source: Parcel) = SavedState(source)
+                    override fun newArray(size: Int) = arrayOfNulls<SavedState>(size)
+                }
+        }
+    }
+
     // Test seams (no behavioural change).
     internal fun entrancePlayedForTest(): Boolean = entrancePlayed
+    internal fun allToolsPanelForTest(): View = expandedTools
+    internal fun summaryGridForTest(): View = summaryGrid
+    internal fun isExpandedForTest(): Boolean = expanded
+    internal fun moreChevronForTest(): Int = moreChevron
     internal fun titleForTest(): View = titleRow
     internal fun priceWrapForTest(): FrameLayout = priceWrap
     internal fun buyWrapForTest(): FrameLayout = buyWrap
