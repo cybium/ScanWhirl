@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- E1: Undo is an adjacent 48 dp toolbar target with a 20 dp glyph. The id stays `undo`
+     for the screen tests; disabled is an alpha change, never a layout shift. -->
+<ImageButton xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/undo"
+    android:layout_width="48dp"
+    android:layout_height="48dp"
+    android:background="?attr/selectableItemBackgroundBorderless"
+    android:contentDescription="@string/stamp_undo"
+    android:minWidth="48dp"
+    android:minHeight="48dp"
+    android:padding="14dp"
+    android:scaleType="centerInside"
+    android:src="@drawable/ic_sym_undo"
+    app:tint="@color/tok_text" />
