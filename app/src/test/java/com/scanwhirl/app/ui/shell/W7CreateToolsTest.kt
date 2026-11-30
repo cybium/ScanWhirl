@@ -749,13 +749,16 @@ class W7ToolsNarrowTest : W7CreateBase() {
                         row.height >= dp(48f)
                     )
                     val layout = row.labelView.layout ?: continue
-                    for (line in 0 until layout.lineCount) {
-                        assertEquals(
-                            "\"${row.labelView.text}\" is ellipsized at 200 % on 320dp",
-                            0,
-                            layout.getEllipsisCount(line)
-                        )
-                    }
+                    // 1.3.0: at most two lines; an ellipsis is the documented last resort.
+                    assertTrue(
+                        "\"${row.labelView.text}\" uses ${layout.lineCount} lines",
+                        layout.lineCount in 1..2
+                    )
+                    assertTrue(
+                        "\"${row.labelView.text}\" is clipped",
+                        layout.height + row.labelView.totalPaddingTop +
+                            row.labelView.totalPaddingBottom <= row.labelView.height + 1
+                    )
                 }
 
                 val search = activity.findViewById<EditText>(R.id.swToolsSearch)

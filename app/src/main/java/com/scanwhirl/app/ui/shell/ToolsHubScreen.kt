@@ -2,7 +2,6 @@ package com.scanwhirl.app.ui.shell
 
 import android.content.Context
 import android.content.res.ColorStateList
-import android.graphics.Color
 import android.graphics.drawable.RippleDrawable
 import android.text.Editable
 import android.text.TextWatcher
@@ -11,52 +10,36 @@ import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.widget.EditText
-import android.widget.FrameLayout
 import android.widget.ImageButton
 import android.widget.ImageView
-import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.core.view.isVisible
 import com.scanwhirl.app.R
 import com.scanwhirl.app.ui.kit.SwStyle
-import com.scanwhirl.app.ui.kit.StudentJob
 import com.scanwhirl.app.ui.kit.SwTool
 import com.scanwhirl.app.ui.kit.SwType
 import com.scanwhirl.app.ui.kit.ToolHost
 import com.scanwhirl.app.ui.kit.ToolJob
 import com.scanwhirl.app.ui.kit.ToolRegistry
-import com.scanwhirl.app.ui.kit.ToolRow
 import com.scanwhirl.app.ui.kit.ToolStatus
 import com.scanwhirl.app.ui.kit.ToolTile
 import com.scanwhirl.app.ui.kit.TrustPill
 import com.scanwhirl.app.ui.kit.launchTool
-import com.scanwhirl.app.util.Prefs
 
 /**
- * UI_PLAN §0b / tools_v4 — the Tools tab answers "what do I want done?".
+ * T1 (1.3.0 look, restored): the Tools tab is a horizontal icon grid grouped by job.
  *
- * B3 (APPROVALS): three named student jobs lead the tab — "Fit a photo to a form",
- * "Sign or fill a form", "Hide private info". Each is ONE full-width 64dp+ row with a short
- * label; tapping it opens that tool's picker on the same launch path as any tile. The block
- * disappears while searching, so results are the only thing on screen.
+ * Each job is one rounded card: a title, a 1dp hairline, then rows of square icon tiles with
+ * the label centred under the glyph and a gold PRO pill on the tile's top edge. Five columns
+ * when the card's inner width reaches 330dp, four otherwise; every column has the same width
+ * and the last row stays left-aligned. Tapping a tile takes the one launch path
+ * ([ToolHost.launchTool]), so Pro gating is unchanged.
  *
- * T1 (owner-approved 2026-11-20): "Recent tools" follows the student jobs — the last up-to-six
- * distinct tools this person launched, most recent first, each one tap on the same launch path
- * as any other tool (so Pro gating is unchanged). The row is absent for someone who has never
- * launched a tool (no placeholder), and while searching.
- *
- * Then the seven approved jobs come first in reading order (Make it smaller / Combine and
- * organise / Sign and mark up / Keep it private / Get the text / Change the format / Start
- * something new), each one a wrapping grid of [ToolTile]s. "Make it smaller" is first and
- * names Compress, so making a file smaller no longer means decoding "Optimize".
- *
- * Every job lists every one of its shipping tools directly: there is no "All N tools" door,
- * no expansion state and nothing hidden behind a tap. Membership is derived from
- * [ToolRegistry.jobs]; a Coming-soon tool is never rendered.
- *
- * Search reuses the existing ranking and draws the same rows, so "Searchable PDF" reads in
- * full. The job grids instead grow labels and reduce columns at large font sizes.
+ * Every tool the catalogue ships appears exactly once: membership comes from
+ * [ToolRegistry.jobs], and there is no "Recent tools" card any more (1.3.1's Recent card
+ * repeated "Form photo" under two names, which the founder rejected). Search filters the
+ * tiles live and hides a group with no hit; the no-match message is kept.
  */
 class ToolsHubScreen(
     private val context: Context,
@@ -78,7 +61,7 @@ class ToolsHubScreen(
             setPadding(pad, SwStyle.dp(context, 6f), pad, SwStyle.dp(context, 2f))
         }
         bar.addView(
-            SwStyle.text(context, 24f, SwStyle.color(context, R.color.text_hologram_hi), bold = true).apply {
+            SwStyle.text(context, 24f, SwStyle.color(context, R.color.tok_text), bold = true).apply {
                 text = context.getString(R.string.tools_title)
                 typeface = SwType.extraBold(context)
             },
@@ -92,20 +75,19 @@ class ToolsHubScreen(
             gravity = Gravity.CENTER_VERTICAL
             background = SwStyle.rounded(
                 context,
-                SwStyle.color(context, R.color.glass_surface),
+                SwStyle.color(context, R.color.tok_surface_2),
                 radiusDp = 18f,
-                stroke = SwStyle.color(context, R.color.sw_cyan_hair)
+                stroke = SwStyle.color(context, R.color.tok_line)
             )
             setPadding(SwStyle.dp(context, 16f), 0, SwStyle.dp(context, 16f), 0)
-            // W7: 50dp is the minimum, not a cap. At 200 % the 15sp query becomes 30sp and a
-            // fixed 50dp box clips the field the person is typing in (UI_PLAN 0.8).
+            // 50dp is the minimum, not a cap: at large text the query must not be clipped.
             minimumHeight = SwStyle.dp(context, 50f)
         }
         searchBox = box
         box.addView(
             ImageView(context).apply {
                 setImageResource(R.drawable.ic_sym_search)
-                imageTintList = ColorStateList.valueOf(SwStyle.color(context, R.color.cyan_dim))
+                imageTintList = ColorStateList.valueOf(SwStyle.color(context, R.color.tok_text_2))
                 importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
             },
             LayoutParams(SwStyle.dp(context, 22f), SwStyle.dp(context, 22f))
@@ -115,8 +97,8 @@ class ToolsHubScreen(
             id = R.id.swToolsSearch
             hint = context.getString(R.string.tools_search_hint)
             contentDescription = context.getString(R.string.tools_search_hint)
-            setHintTextColor(SwStyle.color(context, R.color.text_hologram_dim))
-            setTextColor(SwStyle.color(context, R.color.text_hologram_hi))
+            setHintTextColor(SwStyle.color(context, R.color.tok_text_2))
+            setTextColor(SwStyle.color(context, R.color.tok_text))
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
             background = null
             isSingleLine = true
@@ -137,11 +119,10 @@ class ToolsHubScreen(
         }
         box.addView(searchInput, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
         clearButton = SwStyle.iconButton(
-            context, R.drawable.ic_sym_close, SwStyle.color(context, R.color.text_hologram_dim)
+            context, R.drawable.ic_sym_close, SwStyle.color(context, R.color.tok_text_2)
         ).apply {
             id = R.id.swToolsClear
             contentDescription = context.getString(R.string.tools_clear_search)
-            // M2 (device sweep): the visible glyph stays small; the touch target is 48dp.
             layoutParams = LayoutParams(SwStyle.dp(context, 48f), SwStyle.dp(context, 48f))
             setPadding(SwStyle.dp(context, 12f), SwStyle.dp(context, 12f), SwStyle.dp(context, 12f), SwStyle.dp(context, 12f))
             isVisible = false
@@ -175,10 +156,10 @@ class ToolsHubScreen(
     }
 
     /**
-     * Rebuilds the body for [query]; blank shows the seven jobs.
+     * Rebuilds the body for [query]; blank shows the seven job cards.
      *
      * W7 states, each distinct and honest:
-     *  - blank query, jobs present: the seven job cards;
+     *  - blank query, jobs present: the job cards;
      *  - blank query, nothing READY: "no tools available", never "no match";
      *  - query with no hit: the query is echoed, with a Clear search action;
      *  - catalogue failure: "tools could not load" with Try again, never an empty page.
@@ -204,11 +185,11 @@ class ToolsHubScreen(
     }
 
     private fun renderBody(query: String) {
+        // Only READY tools: a Coming-soon or unshipped entry is never a reachable tile.
+        val jobs = catalogue().map { (job, tools) ->
+            job to tools.filter { it.status == ToolStatus.READY }
+        }.filter { it.second.isNotEmpty() }
         if (query.isBlank()) {
-            // Only READY tools: a Coming-soon or unshipped entry is never a reachable row.
-            val jobs = catalogue().map { (job, tools) ->
-                job to tools.filter { it.status == ToolStatus.READY }
-            }.filter { it.second.isNotEmpty() }
             if (jobs.isEmpty()) {
                 body.addView(
                     stateCard(
@@ -218,15 +199,16 @@ class ToolsHubScreen(
                 )
                 return
             }
-            // 1.3.0 order (restored): Recent when history exists, then the grouped catalogue.
-            // The standalone B3 student-jobs card (c2241846) duplicated catalogue rows under
-            // two names and had no heading of its own; search never builds either block.
-            val recents = recentTools()
-            if (recents.isNotEmpty()) body.addView(recentCard(recents))
             for ((job, tools) in jobs) body.addView(jobCard(job, tools))
             return
         }
-        val hits = ToolRegistry.search(context, query).filter { it.status == ToolStatus.READY }
+        // T1: search filters the tiles live. Each group keeps only its hits and a group with
+        // no hit is not drawn, so a query never leaves an empty card (or an old Recent card).
+        // A query always answers, even when the catalogue itself is empty.
+        val hits = ToolRegistry.search(context, query)
+            .filter { it.status == ToolStatus.READY }
+            .map { it.id }
+            .toSet()
         if (hits.isEmpty()) {
             body.addView(
                 stateCard(
@@ -238,7 +220,10 @@ class ToolsHubScreen(
             )
             return
         }
-        body.addView(resultsCard(hits))
+        for ((job, tools) in jobs) {
+            val matching = tools.filter { it.id in hits }
+            if (matching.isNotEmpty()) body.addView(jobCard(job, matching))
+        }
     }
 
     /**
@@ -281,174 +266,38 @@ class ToolsHubScreen(
     private fun catalogue(): List<Pair<ToolJob, List<SwTool>>> =
         catalogueSource?.invoke() ?: ToolRegistry.jobs()
 
-    /**
-     * T1: the tools this person launched last, most recent first. Read through [Prefs], which
-     * drops an id this build no longer ships (never a dead row) and keeps the list short.
-     */
-    private fun recentTools(): List<SwTool> = Prefs.recentTools(context)
-        // LAUNCH DECISION 29 Nov: map an old id to the one surviving entry (Split/Extract ->
-        // Pages by range, Passport -> Form photo, Add pages -> Reorder) and drop a held-off
-        // id, so Recent never shows a duplicate or hidden tile.
-        .mapNotNull { ToolRegistry.canonicalId(it) }
-        .distinct()
-        .mapNotNull { id -> ToolRegistry.all.firstOrNull { it.id == id } }
-        .filter { it.status == ToolStatus.READY }
-        .take(Prefs.MAX_RECENT_TOOLS)
-
-    /**
-     * B3: one card holding the three approved student jobs. It is built only for a blank
-     * query; while searching, the body contains results alone (UX_EVIDENCE Tools 1–3).
-     */
-    private fun studentJobCard(): View {
-        val card = card()
-        card.tag = TAG_STUDENT_JOBS
-        // No section heading or paragraph: the three named rows ARE the section, and the
-        // 40-word screen budget stays intact at 100% / 360dp (WordBudgetGateTest).
-        for (job in ToolRegistry.studentJobs()) card.addView(studentJobRow(job))
-        return card
-    }
-
-    /**
-     * A destination row, not a tile: 44dp icon plate, one short label, chevron, 64dp minimum
-     * height and the whole row as one 48dp+ touch target. The label wraps (never clips) at
-     * font 2.0 / 320dp; a Pro job goes through the same [ToolHost.launchTool] gate as a tile.
-     */
-    private fun studentJobRow(job: StudentJob): View {
-        val tool = ToolRegistry.toolFor(job)
-        val row = LinearLayout(context).apply {
-            orientation = HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            tag = job
-            isClickable = true
-            isFocusable = true
-            minimumHeight = SwStyle.dp(context, 64f)
-            // C7 alignment: the text column starts at the same x as a ToolRow (8 + 40 + 12).
-            setPadding(SwStyle.dp(context, 8f), SwStyle.dp(context, 8f), SwStyle.dp(context, 8f), SwStyle.dp(context, 8f))
-            background = SwStyle.rounded(context, Color.TRANSPARENT, radiusDp = 12f)
-            foreground = RippleDrawable(
-                ColorStateList.valueOf(SwStyle.color(context, R.color.sw_cyan_soft)),
-                null,
-                SwStyle.rounded(context, Color.WHITE, radiusDp = 12f)
-            )
-            layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT)
-        }
-        val iconBox = FrameLayout(context).apply {
-            background = SwStyle.rounded(
-                context, SwStyle.color(context, R.color.glass_surface_high), radiusDp = 14f
-            )
-        }
-        iconBox.addView(
-            ImageView(context).apply {
-                setImageResource(tool.icon)
-                imageTintList = ColorStateList.valueOf(SwStyle.color(context, R.color.cyan_primary))
-                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
-                scaleType = ImageView.ScaleType.CENTER_INSIDE
-            },
-            FrameLayout.LayoutParams(SwStyle.dp(context, 24f), SwStyle.dp(context, 24f), Gravity.CENTER)
-        )
-        row.addView(iconBox, LayoutParams(SwStyle.dp(context, 40f), SwStyle.dp(context, 40f)))
-
-        val showPro = tool.pro && !com.scanwhirl.app.util.ProGate.isPro(context)
-        val label = SwStyle.text(context, 15f, SwStyle.color(context, R.color.text_hologram_hi)).apply {
-            id = R.id.swToolLabel
-            typeface = SwType.semibold(context)
-            text = context.getString(job.title)
-            gravity = Gravity.START or Gravity.CENTER_VERTICAL
-            maxLines = 3
-            ellipsize = null
-            hyphenationFrequency = android.text.Layout.HYPHENATION_FREQUENCY_NONE
-            breakStrategy = android.graphics.text.LineBreaker.BREAK_STRATEGY_SIMPLE
-        }
-        row.addView(
-            label,
-            LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = SwStyle.dp(context, 12f) }
-        )
-        row.addView(
-            ImageView(context).apply {
-                setImageResource(R.drawable.ic_sym_chevron_right)
-                imageTintList = ColorStateList.valueOf(SwStyle.color(context, R.color.cyan_dim))
-                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
-            },
-            LayoutParams(SwStyle.dp(context, 20f), SwStyle.dp(context, 20f)).apply {
-                marginStart = SwStyle.dp(context, 8f)
-            }
-        )
-        row.contentDescription = buildString {
-            append(label.text)
-            if (showPro) append(", ").append(context.getString(R.string.badge_pro))
-        }
-        row.accessibilityDelegate = object : View.AccessibilityDelegate() {
-            override fun onInitializeAccessibilityNodeInfo(
-                host: View, info: android.view.accessibility.AccessibilityNodeInfo
-            ) {
-                super.onInitializeAccessibilityNodeInfo(host, info)
-                info.className = android.widget.Button::class.java.name
-            }
-        }
-        row.setOnClickListener { this@ToolsHubScreen.host.launchTool(tool) }
-        return row
-    }
-
-    /**
-     * "Recent tools": the same full-width rows as a job, under their own heading, each one
-     * tapping into the one launch path ([ToolHost.launchTool]) so Pro gating is unchanged.
-     * This is the 1.3.0 presentation (ad7f538d had turned it into a horizontal tile grid,
-     * which read as a second, unlabelled strip).
-     */
-    private fun recentCard(tools: List<SwTool>): View {
-        val card = card()
-        card.tag = TAG_RECENT
-        card.addView(jobHeader(context.getString(R.string.tools_recent_title), false))
-        card.addView(headRule())
-        for (tool in tools) card.addView(row(tool))
-        return card
-    }
-
-    /** One job: its heading and every shipping tile, with nothing hidden behind another tap. */
+    /** One job: its title, hairline and every shipping tile in the equal-width grid. */
     private fun jobCard(job: ToolJob, tools: List<SwTool>): View {
         val card = card()
         // The card remembers its job, so a rebuild keeps its place and tests can find it.
         card.tag = job
-        card.addView(jobHeader(context.getString(job.title), job.pro))
+        card.addView(jobHeader(context.getString(job.title)))
         card.addView(headRule())
-        // Design #13 / C7: grouped destinations are full-width rows, the same grammar as
-        // search results, not a per-job tile grid. One group card, one row per tool.
-        val list = LinearLayout(context).apply {
-            orientation = LinearLayout.VERTICAL
-            id = R.id.swToolsJobRows
-        }
+        val grid = ToolGrid()
+        grid.id = R.id.swToolsJobRows
         for (tool in tools) {
-            list.addView(jobRow(tool), LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
+            grid.addView(tile(tool), LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
         }
-        card.addView(list, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
-        return card
-    }
-
-    private fun jobRow(tool: SwTool): ToolRow = ToolRow(context).apply {
-        host = this@ToolsHubScreen.host
-        bind(tool)
-        // C7 rows are destinations: expose them as buttons, like the old tile did.
-        accessibilityDelegate = object : View.AccessibilityDelegate() {
-            override fun onInitializeAccessibilityNodeInfo(host: View, info: android.view.accessibility.AccessibilityNodeInfo) {
-                super.onInitializeAccessibilityNodeInfo(host, info)
-                info.className = android.widget.Button::class.java.name
+        // 1.3.0 grid inset: 8dp inside the card, starting 4dp below the divider and ending
+        // 12dp below the last label.
+        card.addView(
+            grid,
+            LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
+                val inset = SwStyle.dp(context, 8f)
+                setMargins(inset, SwStyle.dp(context, 4f), inset, SwStyle.dp(context, 12f))
             }
-        }
+        )
+        return card
     }
 
     private fun tile(tool: SwTool): ToolTile = ToolTile(context).apply {
         host = this@ToolsHubScreen.host
         bind(tool)
+        // 1.3.0 grid geometry: 56dp plate, 26dp glyph, 13sp two-line label, gold pill on the
+        // plate's top edge. bind() first, so the pill already knows whether this tool is Pro.
+        asHubTile()
         // The hub renders READY tools only, so it has no Soon placeholder, even as a hidden node.
         (soonTag.parent as? ViewGroup)?.removeView(soonTag)
-        // T2 owner 2026-11-21: icon grid. Grow labels rather than hiding any part of a name.
-        labelView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
-        labelView.ellipsize = null
-        // 320dp / 2.0: keep wrapping and let the tile grow; no word is ever cut.
-        // No label inset: it changed greedy wrapping and broke "Watermark" mid-word at 100%.
-        labelView.maxLines = Int.MAX_VALUE
-        // VQA V023: the API 24 small phone cannot show two 94dp tile rows above the dock.
-        if (android.os.Build.VERSION.SDK_INT <= 24) compact()
         // One focus stop, full tool name + Pro from bind(), not separate icon/label/badge nodes.
         (getChildAt(0) as ViewGroup).importantForAccessibility =
             View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
@@ -464,34 +313,28 @@ class ToolsHubScreen(
     }
 
     /**
-     * Row-major children keep keyboard/TalkBack order identical to reading order. A 64dp
-     * minimum gives five columns in the 336dp card interior on 360dp, four on 320dp. Font
-     * scaling grows that minimum, not the glyph; content-sized labels may use extra lines.
+     * The equal-width 1.3.0 tile grid.
+     *
+     * Five columns at 360dp and at 412dp, even in a partly filled row: cells pack from the
+     * start and unused cells stay empty (a two-tool job keeps the same 62.4dp cells as a
+     * five-tool job). The grid inset is 8dp on each side and columns are separated by a 4dp
+     * gap, so the cell is `(inner - 4 * gap) / 5`: 62.4dp at 360, 72.8dp at 412. A row is as
+     * tall as its tallest tile and rows are 12dp apart; the last row stays left-aligned.
+     * Children stay in row-major order for TalkBack.
      */
-    inner class ToolGrid(private val singleRow: Boolean = false) : ViewGroup(context) {
-        var viewportWidth = 0
-        var columnCount: Int = 1
+    inner class ToolGrid : ViewGroup(context) {
+        var columnCount: Int = GRID_COLUMNS
             private set
         private var columnWidth = 0
-        private var rowHeights = emptyList<Int>()
+        private var rowHeights: List<Int> = emptyList()
+        private val columnGap = SwStyle.dp(context, 4f)
+        private val rowGap = SwStyle.dp(context, 12f)
 
         override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-            val scale = maxOf(1f, resources.configuration.fontScale)
-            // VQA V082: at 200% a 64dp column squeezes "Form photo" onto a second line while
-            // its siblings stay whole, making one tile taller than the rest. Use wider
-            // columns at large fonts (fewer columns, same whole words) and keep five at 100%.
-            val base = if (scale >= 1.6f) 72f else 64f
-            val minimum = SwStyle.dp(context, base * scale)
-            // HorizontalScrollView gives its child UNSPECIFIED width; use its actual viewport.
-            val available = if (singleRow) viewportWidth else MeasureSpec.getSize(widthMeasureSpec)
-            // Five columns is the design ceiling at 100% (a wider phone must not squeeze
-            // "Watermark" into six 64dp slots and break it mid-word). Large system fonts
-            // still reduce the count through [minimum]; the cap only stops the 411dp phone
-            // from trading whole words for a sixth column.
-            val fitting = minOf(5, maxOf(1, available / minimum))
-            columnWidth = maxOf(minimum, available / fitting)
-            columnCount = if (singleRow) maxOf(1, childCount) else fitting
-            val heights = mutableListOf<Int>()
+            val available = MeasureSpec.getSize(widthMeasureSpec)
+            columnCount = GRID_COLUMNS
+            columnWidth = maxOf(0, (available - columnGap * (columnCount - 1)) / columnCount)
+            val heights = MutableList(0) { 0 }
             for (index in 0 until childCount) {
                 val child = getChildAt(index)
                 child.measure(
@@ -503,20 +346,22 @@ class ToolsHubScreen(
                 heights[row] = maxOf(heights[row], child.measuredHeight)
             }
             rowHeights = heights
-            setMeasuredDimension(
-                if (singleRow) columnWidth * childCount else available,
-                heights.sum()
-            )
+            val gaps = rowGap * maxOf(0, heights.size - 1)
+            setMeasuredDimension(available, heights.sum() + gaps)
         }
 
-        override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
+        override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
             var y = 0
-            for (index in 0 until childCount) {
-                val column = index % columnCount
-                if (column == 0 && index > 0) y += rowHeights[index / columnCount - 1]
-                val x = column * columnWidth
-                val child = getChildAt(index)
-                child.layout(x, y, x + columnWidth, y + child.measuredHeight)
+            for (row in rowHeights.indices) {
+                val height = rowHeights[row]
+                for (column in 0 until columnCount) {
+                    val index = row * columnCount + column
+                    if (index >= childCount) break
+                    val x = column * (columnWidth + columnGap)
+                    // The tile fills its cell: the whole cell is the ripple and the touch target.
+                    getChildAt(index).layout(x, y, x + columnWidth, y + height)
+                }
+                y += height + rowGap
             }
         }
     }
@@ -533,32 +378,29 @@ class ToolsHubScreen(
         onAction: (() -> Unit)? = null
     ): View {
         val card = card()
+        card.setPadding(
+            SwStyle.dp(context, 16f), SwStyle.dp(context, 16f),
+            SwStyle.dp(context, 16f), SwStyle.dp(context, 16f)
+        )
         card.addView(
-            SwStyle.text(context, 16f, SwStyle.color(context, R.color.text_hologram_hi)).apply {
+            SwStyle.text(context, 16f, SwStyle.color(context, R.color.tok_text)).apply {
                 id = R.id.swToolsEmpty
                 typeface = SwType.semibold(context)
                 text = title
                 androidx.core.view.ViewCompat.setAccessibilityHeading(this, true)
-                setPadding(
-                    SwStyle.dp(context, 12f), SwStyle.dp(context, 14f),
-                    SwStyle.dp(context, 12f), SwStyle.dp(context, 2f)
-                )
             }
         )
         if (detail != null) {
             card.addView(
-                SwStyle.text(context, 14f, SwStyle.color(context, R.color.text_hologram_dim)).apply {
+                SwStyle.text(context, 14f, SwStyle.color(context, R.color.tok_text_2)).apply {
                     text = detail
-                    setPadding(
-                        SwStyle.dp(context, 12f), SwStyle.dp(context, 2f),
-                        SwStyle.dp(context, 12f), SwStyle.dp(context, 8f)
-                    )
+                    setPadding(0, SwStyle.dp(context, 6f), 0, 0)
                 }
             )
         }
         if (action != null && onAction != null) {
             val button = SwStyle.text(
-                context, 15f, SwStyle.color(context, R.color.cyan_primary), bold = true
+                context, 15f, SwStyle.color(context, R.color.tok_accent), bold = true
             ).apply {
                 text = action
                 gravity = Gravity.CENTER
@@ -570,62 +412,56 @@ class ToolsHubScreen(
                     SwStyle.dp(context, 12f), SwStyle.dp(context, 8f),
                     SwStyle.dp(context, 12f), SwStyle.dp(context, 8f)
                 )
-                background = SwStyle.rounded(
-                    context, android.graphics.Color.TRANSPARENT, radiusDp = 12f
-                )
-                foreground = android.graphics.drawable.RippleDrawable(
-                    ColorStateList.valueOf(SwStyle.color(context, R.color.sw_cyan_soft)),
+                background = SwStyle.rounded(context, android.graphics.Color.TRANSPARENT, radiusDp = 12f)
+                foreground = RippleDrawable(
+                    ColorStateList.valueOf(SwStyle.color(context, R.color.tok_accent_soft)),
                     null,
-                    SwStyle.rounded(context, android.graphics.Color.WHITE, radiusDp = 12f)
+                    SwStyle.rounded(context, SwStyle.color(context, R.color.tok_text), radiusDp = 12f)
                 )
                 setOnClickListener { onAction() }
             }
             card.addView(
                 button,
                 LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
-                    val m = SwStyle.dp(context, 6f)
-                    setMargins(m, 0, m, SwStyle.dp(context, 6f))
+                    topMargin = SwStyle.dp(context, 8f)
                 }
             )
         }
         return card
     }
 
-    /** Search results: the same full-width rows, under one honest "Results" heading. */
-    private fun resultsCard(hits: List<SwTool>): View {
-        val card = card()
-        card.addView(jobHeader(context.getString(R.string.tools_search_results), false))
-        card.addView(headRule())
-        for (tool in hits) card.addView(row(tool))
-        return card
-    }
-
+    /**
+     * 1.3.0 job card: radius 18, tok_surface fill, a 1dp tok_line border and 12dp between
+     * cards. The page gutter is 8dp; the header/divider carry their own 12dp inset so the
+     * grid can use the wider 8dp inset.
+     */
     private fun card(): LinearLayout = LinearLayout(context).apply {
         orientation = VERTICAL
-        background = SwStyle.card(context, 18f)
-        setPadding(
-            SwStyle.dp(context, 4f), SwStyle.dp(context, 4f),
-            SwStyle.dp(context, 4f), SwStyle.dp(context, 6f)
+        background = SwStyle.rounded(
+            context,
+            SwStyle.color(context, R.color.tok_surface),
+            radiusDp = 18f,
+            stroke = SwStyle.color(context, R.color.tok_line)
         )
-        val m = SwStyle.dp(context, 8f)
+        setPadding(0, 0, 0, 0)
+        val gutter = SwStyle.dp(context, 8f)
         layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
-            setMargins(m, 0, m, SwStyle.dp(context, 12f))
+            setMargins(gutter, 0, gutter, SwStyle.dp(context, 12f))
         }
     }
 
-    /**
-     * Sentence case (never ALL CAPS), 16sp semibold. L1-04: the job header no longer repeats
-     * a Pro chip — every gated tile already carries exactly one Pro indication in its own row.
-     */
-    private fun jobHeader(title: String, proJob: Boolean): View {
+    /** 16sp semibold sentence case, one TalkBack heading per job, in a 32dp title band. */
+    private fun jobHeader(title: String): View {
+        val inset = SwStyle.dp(context, 12f)
         val header = LinearLayout(context).apply {
             orientation = HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(SwStyle.dp(context, 8f), SwStyle.dp(context, 6f), SwStyle.dp(context, 8f), SwStyle.dp(context, 2f))
+            // 12dp top padding + a 32dp minimum title band, then 4dp to the divider below.
             minimumHeight = SwStyle.dp(context, 44f)
+            setPadding(inset, SwStyle.dp(context, 12f), inset, 0)
         }
         header.addView(
-            SwStyle.text(context, 16f, SwStyle.color(context, R.color.text_hologram_hi)).apply {
+            SwStyle.text(context, 16f, SwStyle.color(context, R.color.tok_text)).apply {
                 typeface = SwType.semibold(context)
                 text = title
                 gravity = Gravity.START or Gravity.CENTER_VERTICAL
@@ -633,23 +469,16 @@ class ToolsHubScreen(
             },
             LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f)
         )
-        @Suppress("UNUSED_VARIABLE")
-        val proJobUnused = proJob // signature kept for the callers and existing tests
         return header
     }
 
+    /** 1dp tok_line divider, 4dp below the title band and inset 12dp. */
     private fun headRule(): View = View(context).apply {
-        setBackgroundColor(SwStyle.color(context, R.color.sw_cyan_hair))
-        layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, 1).apply {
-            val m = SwStyle.dp(context, 8f)
-            setMargins(m, SwStyle.dp(context, 2f), m, SwStyle.dp(context, 2f))
+        setBackgroundColor(SwStyle.color(context, R.color.tok_line))
+        val inset = SwStyle.dp(context, 12f)
+        layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, SwStyle.dp(context, 1f).coerceAtLeast(1)).apply {
+            setMargins(inset, SwStyle.dp(context, 4f), inset, 0)
         }
-    }
-
-    private fun row(tool: SwTool): ToolRow = ToolRow(context).apply {
-        host = this@ToolsHubScreen.host
-        bind(tool)
-        layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT)
     }
 
     /** Keyboard and TalkBack focus in one stop: a list that rebuilds must not drop either. */
@@ -663,10 +492,13 @@ class ToolsHubScreen(
     }
 
     companion object {
-        /** Tag of the B3 student-jobs card, so tests find it without a private id. */
+        /** 1.3.0's grid: five columns at 360dp and at 412dp, partly filled rows included. */
+        const val GRID_COLUMNS = 5
+
+        /** Kept so a test can prove the rejected "Recent tools" card is gone. */
         const val TAG_STUDENT_JOBS = "swToolsStudentJobs"
 
-        /** Tag of the "Recent tools" card, so tests can find it without a private id. */
+        /** Kept so a test can prove the rejected "Recent tools" card is gone. */
         const val TAG_RECENT = "swToolsRecent"
 
         /** Tag of the Clear search action inside the no-match state. */
@@ -682,27 +514,7 @@ class ToolsHubScreen(
         @Volatile
         internal var catalogueSource: (() -> List<Pair<ToolJob, List<SwTool>>>)? = null
 
-
-        /** Every tool row in the hub, in screen order (tests walk them). */
-        fun rows(root: View): List<ToolRow> {
-            val found = mutableListOf<ToolRow>()
-            fun walk(view: View) {
-                if (view is ToolRow) found += view
-                if (view is ViewGroup) for (i in 0 until view.childCount) walk(view.getChildAt(i))
-            }
-            walk(root)
-            return found
-        }
-
-        /** The three B3 destination rows in approved order (blank query only). */
-        fun studentJobRows(root: View): List<View> {
-            val card = cardTagged(root, TAG_STUDENT_JOBS) ?: return emptyList()
-            return (card as? ViewGroup)?.let { group ->
-                (0 until group.childCount).mapNotNull { group.getChildAt(it).takeIf { v -> v.tag is StudentJob } }
-            }.orEmpty()
-        }
-
-        /** Catalogue and Recent tiles in row-major order (search intentionally uses rows). */
+        /** Every tile in the hub, in screen (row-major) order. */
         fun tiles(root: View): List<ToolTile> {
             val found = mutableListOf<ToolTile>()
             fun walk(view: View) {
@@ -713,22 +525,37 @@ class ToolsHubScreen(
             return found
         }
 
-        /** Grouped destinations (design #13: full-width C7 rows) in reading order. */
-        fun destinations(root: View): List<ToolRow> {
-            val found = mutableListOf<ToolRow>()
-            fun walk(view: View) {
-                if (view is ToolRow) found += view
-                if (view is ViewGroup) for (i in 0 until view.childCount) walk(view.getChildAt(i))
-            }
-            walk(root)
-            return found
-        }
+        /**
+         * The hub's tool cells in screen order. Groups are grids now, so every tool is a
+         * [ToolTile]; the name is kept for the screens' existing call sites.
+         */
+        fun rows(root: View): List<ToolTile> = tiles(root)
 
-        /** The cards the hub renders, by tag (tests find the Recent card and a job card). */
+        /** B3's three destination rows were removed in 1.3.0's grouped catalogue. */
+        fun studentJobRows(root: View): List<View> = emptyList()
+
+        /** No card is a full-width-row destination any more (kept for callers/tests). */
+        fun destinations(root: View): List<com.scanwhirl.app.ui.kit.ToolRow> = emptyList()
+
+        /** The cards the hub renders, by tag (tests find a job card). */
         fun cardTagged(root: View, tag: Any): View? {
             if (root.tag == tag) return root
             if (root is ViewGroup) {
                 for (i in 0 until root.childCount) cardTagged(root.getChildAt(i), tag)?.let { return it }
+            }
+            return null
+        }
+
+        /**
+         * Tests: the column count of the first grid under [root] after layout, or null when
+         * the hub has no grid (a state card). 5 at >=330dp interior, 4 below it.
+         */
+        fun gridColumns(root: View): Int? {
+            if (root is ToolGrid) return root.columnCount
+            if (root is ViewGroup) {
+                for (i in 0 until root.childCount) {
+                    gridColumns(root.getChildAt(i))?.let { return it }
+                }
             }
             return null
         }

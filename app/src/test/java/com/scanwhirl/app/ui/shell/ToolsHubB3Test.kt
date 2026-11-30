@@ -154,20 +154,28 @@ abstract class ToolsHubB3Base {
     }
 
     @Test
-    fun `searching hides the job cards`() {
+    fun `searching filters the job cards and never shows the Recent card`() {
         Prefs.recordRecentTool(app, "compress")
         toolsTab { activity, body ->
             assertNull(
                 "no student-jobs card before searching",
                 ToolsHubScreen.cardTagged(body, ToolsHubScreen.TAG_STUDENT_JOBS)
             )
-            assertNotNull("Recent is there before searching", ToolsHubScreen.cardTagged(body, ToolsHubScreen.TAG_RECENT))
+            assertNull(
+                "the rejected Recent card is never drawn",
+                ToolsHubScreen.cardTagged(body, ToolsHubScreen.TAG_RECENT)
+            )
 
             search(activity, "compress")
-            assertNull("a query must not leave job cards on screen", ToolsHubScreen.cardTagged(body, ToolsHubScreen.TAG_STUDENT_JOBS))
-            assertNull("a query must not leave Recent on screen", ToolsHubScreen.cardTagged(body, ToolsHubScreen.TAG_RECENT))
+            assertNull("a query must not leave a student-jobs card", ToolsHubScreen.cardTagged(body, ToolsHubScreen.TAG_STUDENT_JOBS))
+            assertNull("a query must not leave a Recent card", ToolsHubScreen.cardTagged(body, ToolsHubScreen.TAG_RECENT))
             assertTrue("student job rows are gone", ToolsHubScreen.studentJobRows(body).isEmpty())
-            assertEquals("only results remain", listOf(app.getString(R.string.tools_search_results)), headers(body))
+            // 1.3.0: the hit's own job card remains; every other group is hidden.
+            assertEquals(
+                "only the job holding the hit remains",
+                listOf(app.getString(R.string.tools_job_smaller)),
+                headers(body)
+            )
 
             activity.findViewById<View>(R.id.swToolsClear).performClick()
             idle()
@@ -176,7 +184,15 @@ abstract class ToolsHubB3Base {
                 "no student-jobs card returns on clear",
                 ToolsHubScreen.cardTagged(body, ToolsHubScreen.TAG_STUDENT_JOBS)
             )
-            assertNotNull("clearing search brings Recent back", ToolsHubScreen.cardTagged(body, ToolsHubScreen.TAG_RECENT))
+            assertNull(
+                "clearing search never brings the Recent card back",
+                ToolsHubScreen.cardTagged(body, ToolsHubScreen.TAG_RECENT)
+            )
+            assertEquals(
+                "all seven job cards return",
+                ToolRegistry.jobs().map { app.getString(it.first.title) },
+                headers(body)
+            )
         }
     }
 
@@ -265,8 +281,10 @@ class ToolsHubB3NarrowTest : ToolsHubB3Base() {
             for (tile in ToolsHubScreen.rows(body)) {
                 val label = tile.labelView
                 val layout = label.layout ?: continue
+                // The 1.3.0 label is two lines at most and may ellipsize as a last resort;
+                // it must never spill or clip.
+                if (layout.lineCount !in 1..2) problems += "${label.text}: ${layout.lineCount} lines"
                 for (line in 0 until layout.lineCount) {
-                    if (layout.getEllipsisCount(line) != 0) problems += "${label.text}: tile ellipsized"
                     if (layout.getLineMax(line) > label.width - label.totalPaddingLeft - label.totalPaddingRight + 0.5f) {
                         problems += "${label.text}: tile line wider than its column"
                     }
@@ -300,10 +318,13 @@ class ToolsHubB3Small24Test : ToolsHubB3Base() {
                 val layout = label.layout
                 assertNotNull("${tile.tool?.id} has no text layout", layout)
                 assertTrue("${tile.tool?.id} has no label height", label.height > 0)
-                assertEquals(
+                assertTrue("${tile.tool?.id} uses at most two lines", layout!!.lineCount in 1..2)
+                // A whole-word label ends at the last character; a too-long one ellipsizes
+                // (the design's last resort) but is never silently cut without a marker.
+                assertTrue(
                     "${tile.tool?.id} label is cut",
-                    label.text.length,
-                    layout!!.getLineEnd(layout.lineCount - 1)
+                    layout.getLineEnd(layout.lineCount - 1) == label.text.length ||
+                        layout.getEllipsisCount(layout.lineCount - 1) > 0
                 )
                 assertTrue("${tile.tool?.id} is not a 48dp target", tile.height >= dp(48f))
             }
@@ -355,11 +376,12 @@ class ToolsHubB3Font200Test : ToolsHubB3Base() {
             for (tile in tiles) {
                 val layout = tile.labelView.layout
                 assertNotNull("${tile.tool?.id} label is not laid out", layout)
-                assertEquals("${tile.tool?.id} wraps alone at 200%", 1, layout!!.lineCount)
-                assertEquals(
+                // 1.3.0 allows one or two lines; the row is sized to its longest label.
+                assertTrue("${tile.tool?.id} uses at most two lines", layout!!.lineCount in 1..2)
+                assertTrue(
                     "${tile.tool?.id} label is cut",
-                    tile.labelView.text.length,
-                    layout.getLineEnd(layout.lineCount - 1)
+                    layout.getLineEnd(layout.lineCount - 1) == tile.labelView.text.length ||
+                        layout.getEllipsisCount(layout.lineCount - 1) > 0
                 )
             }
             assertEquals("tile heights stay equal in one row", 1, tiles.map { it.height }.toSet().size)

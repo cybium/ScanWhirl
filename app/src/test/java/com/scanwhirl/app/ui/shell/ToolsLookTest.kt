@@ -12,6 +12,7 @@ import androidx.test.core.app.ApplicationProvider
 import com.scanwhirl.app.R
 import com.scanwhirl.app.store.DocFixtures
 import com.scanwhirl.app.store.ScanRepository
+import com.scanwhirl.app.ui.kit.SwStyle
 import com.scanwhirl.app.ui.kit.ToolJob
 import com.scanwhirl.app.ui.kit.ToolRegistry
 import com.scanwhirl.app.ui.kit.ToolStatus
@@ -30,20 +31,20 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.util.Locale
-import kotlin.math.abs
 
 /**
- * v2 UI: 03_tools_hub — owner critique 2026-11-18: a tool tile is a 48dp tonal
- * container with a 26dp accent glyph, a 12.5sp semibold label under it, the group
- * clear of the tile's top edge, and the PRO badge on the container's corner.
- * The Tools tab shows no Coming soon tile and its headings are sentence case.
+ * T1 1.3.0 look (GPT-DESIGN-SPEC §3, `02_tools.png`):
+ *  - 48x48dp icon well, 14dp radius, `tok_surface_3`, 22dp `tok_accent` glyph;
+ *  - 13sp medium label on a 17sp line, 8dp below the well, at most two lines;
+ *  - a gold PRO pill on the well's top-end corner: end flush with the well, 18dp tall,
+ *    12sp semibold, top edge 10dp above the well so it overlaps by 8dp without hiding the glyph;
+ *  - job cards are 18dp, `tok_surface`, a 1dp `tok_line` border and a 16sp semibold title.
  *
- * Run in English and Hindi at 360dp, the Hindi class also at fontScale 1.3.
+ * Run in English and Hindi at 360dp.
  */
 abstract class ToolsLookBase {
 
     private lateinit var app: Application
-    private lateinit var repo: ScanRepository
 
     private val density: Float
         get() = app.resources.displayMetrics.density
@@ -54,7 +55,7 @@ abstract class ToolsLookBase {
     @Before
     fun setUp() {
         app = ApplicationProvider.getApplicationContext()
-        repo = ScanRepository(app)
+        val repo = ScanRepository(app)
         ProGate.setPro(app, false)
         ProGate.setTestOverride(app, false) // a Free build draws every PRO badge
         Prefs.clearRecentTools(app)
@@ -97,10 +98,11 @@ abstract class ToolsLookBase {
         }
     }
 
-    /** One tile measured at the width a 4-column grid gives it on a 360dp phone. */
-    private fun tileOf(toolId: String, widthDp: Int = 78): ToolTile {
+    /** One hub tile measured at the 1.3.0 cell width on a 360dp phone (62.4dp). */
+    private fun tileOf(toolId: String, widthDp: Int = 63): ToolTile {
         val tile = ToolTile(app)
         tile.bind(ToolRegistry.byId(toolId)!!)
+        tile.asHubTile()
         val w = View.MeasureSpec.makeMeasureSpec(dp(widthDp.toFloat()), View.MeasureSpec.EXACTLY)
         val h = View.MeasureSpec.makeMeasureSpec(dp(400f), View.MeasureSpec.AT_MOST)
         tile.measure(w, h)
@@ -109,90 +111,101 @@ abstract class ToolsLookBase {
     }
 
     @Test
-    fun `a tile is a 48dp container holding a 26dp glyph with a 12_5sp label below`() {
+    fun `a hub tile is a 48dp well with a 22dp glyph and a 13sp label 8dp below`() {
         val tile = tileOf("compress")
 
-        assertEquals("container width", 48f, tile.iconBox.width / density, 0.5f)
-        assertEquals("container height", 48f, tile.iconBox.height / density, 0.5f)
-        val containerTopDp = (tile.iconSlot.top + tile.iconBox.top) / density
-        assertTrue(
-            "container top clears the tile top by >= 12dp, was ${containerTopDp}dp " +
-                "(slot top=${tile.iconSlot.top / density}, box top=${tile.iconBox.top / density}, " +
-                "slot h=${tile.iconSlot.height / density})",
-            containerTopDp >= 12f
+        assertEquals("well width", 48f, tile.iconBox.width / density, 0.5f)
+        assertEquals("well height", 48f, tile.iconBox.height / density, 0.5f)
+        assertEquals("glyph width", 22f, tile.iconView.width / density, 0.5f)
+        assertEquals("glyph height", 22f, tile.iconView.height / density, 0.5f)
+        assertEquals(
+            "the glyph is the 1.3.0 accent",
+            SwStyle.color(app, R.color.tok_accent),
+            tile.iconView.imageTintList?.defaultColor
         )
-        assertTrue("glyph is at least 24dp", tile.iconView.width / density >= 24f)
-        assertEquals("glyph width", 26f, tile.iconView.width / density, 0.5f)
-        assertEquals("glyph height", 26f, tile.iconView.height / density, 0.5f)
 
         val labelSp = tile.labelView.textSize / scaledDensity
-        assertTrue("label is 12-13sp, was $labelSp", labelSp >= 12f && labelSp <= 13f)
+        assertTrue("label is 13sp, was $labelSp", labelSp >= 12.4f && labelSp <= 13.6f)
+        assertEquals("at most two label lines", 2, tile.labelView.maxLines)
+        assertEquals(
+            "the label ellipsizes as a last resort",
+            android.text.TextUtils.TruncateAt.END,
+            tile.labelView.ellipsize
+        )
 
-        assertTrue("the label sits under the container", tile.labelView.top >= tile.iconSlot.bottom)
+        assertTrue("the label sits under the well", tile.labelView.top >= tile.iconSlot.bottom)
         val labelGap = (tile.labelView.top - tile.iconSlot.bottom) / density
-        assertTrue("the label hugs the container (8-12dp gap), was ${labelGap}dp", labelGap in 6f..12f)
+        assertEquals("the label sits 8dp under the well", 8f, labelGap, 1f)
         assertTrue(
             "the icon group is centred in the tile",
-            abs(tile.iconSlot.left - (tile.width - tile.iconSlot.right)) <= 1
+            kotlin.math.abs(tile.iconSlot.left - (tile.width - tile.iconSlot.right)) <= 1
         )
-        // Content-sized: 12dp + 48dp + 8dp + label + 8dp, with no fixed minimum height.
-        assertEquals("no fixed minimum height", 0, tile.minimumHeight)
-        val expected = dp(12f + 48f + 8f + 8f) + (tile.labelView.layout?.height ?: 0)
-        assertTrue(
-            "the tile is content-sized (${tile.height / density}dp, expected ${expected / density}dp)",
-            abs(tile.height - expected) <= dp(1f)
+        // The 10dp badge lane sits above the 48dp well inside the slot.
+        assertEquals(
+            "a 10dp badge lane sits above the well",
+            10f,
+            (tile.iconSlot.height - tile.iconBox.height) / density,
+            1f
         )
+        assertTrue("the whole cell keeps a 48dp target", tile.height >= dp(48f))
     }
 
     @Test
-    fun `the PRO badge clears the glyph and stays inside the tile`() {
+    fun `the PRO badge sits on the well top-end corner and clears the glyph`() {
         val tile = tileOf("sign")
         val tag = tile.proTag
         assertTrue("a Free build shows the PRO badge", tag.isVisible)
         assertEquals("the badge says PRO", app.getString(R.string.badge_pro), tag.text.toString())
-        assertEquals("the badge is at least 12sp", 12f, tag.textSize / scaledDensity, 0.6f)
-
-        // The badge (child of iconSlot) and the glyph (child of the container) are compared in
-        // the slot's coordinates.
-        val slot = tile.iconSlot
-        val box = tile.iconBox
-        val tagRect = Rect(tag.left, tag.top, tag.right, tag.bottom)
-        val glyph = Rect(
-            box.left + tile.iconView.left,
-            box.top + tile.iconView.top,
-            box.left + tile.iconView.right,
-            box.top + tile.iconView.bottom
+        assertEquals("the badge is 12sp", 12f, tag.textSize / scaledDensity, 0.6f)
+        assertEquals(
+            "the badge is tok_pro on tok_pro_soft",
+            SwStyle.color(app, R.color.tok_pro),
+            tag.currentTextColor
         )
-        assertFalse("the PRO badge covers the glyph ($tagRect vs $glyph)", Rect.intersects(tagRect, glyph))
+        assertEquals("the badge is 18dp tall", 18f, tag.height / density, 1f)
+        assertEquals(
+            "the badge's end edge is flush with the well",
+            tile.iconBox.right,
+            tag.right
+        )
+        assertEquals(
+            "the badge top is 10dp above the well",
+            tile.iconBox.top - dp(10f),
+            tag.top
+        )
+        assertEquals(
+            "the badge overlaps the well by 8dp",
+            tile.iconBox.top + dp(8f),
+            tag.bottom
+        )
+        // The 22dp glyph starts 13dp below the well top, so an 8dp overlap never reaches it.
+        val glyphTop = tile.iconSlot.top + tile.iconBox.top + (tile.iconBox.height - tile.iconView.height) / 2
         assertTrue(
-            "the PRO badge keeps clear of the tile's top edge (${(slot.top + tagRect.top) / density}dp)",
-            slot.top + tagRect.top >= dp(2f)
+            "the badge never reaches the glyph",
+            tile.iconSlot.top + tag.bottom <= glyphTop
         )
         assertTrue(
-            "the PRO badge stays inside the tile",
-            slot.left + tagRect.right <= tile.width
+            "the badge is not a second focus stop",
+            tag.importantForAccessibility == View.IMPORTANT_FOR_ACCESSIBILITY_NO
         )
+        assertTrue("the badge is not interactive", !tag.hasOnClickListeners())
     }
 
     @Test
-    fun `the tools tab renders no Coming soon tile and every row has an action`() {
+    fun `the tools tab renders no Coming soon tile and every tile has an action`() {
         toolsTab { _, body ->
-            // T2 owner 2026-11-21: icon grid
-            val rows = ToolsHubScreen.rows(body)
-            assertTrue("the hub renders rows", rows.isNotEmpty())
-            val soon = rows.filter { it.tool?.status == ToolStatus.SOON }
-            assertTrue("no Coming soon row in the hub: ${soon.map { it.tool?.id }}", soon.isEmpty())
-            for (row in rows) {
-                assertTrue("${row.tool?.id} must do something", row.hasOnClickListeners())
+            val tiles = ToolsHubScreen.tiles(body)
+            assertTrue("the hub renders tiles", tiles.isNotEmpty())
+            val soon = tiles.filter { it.tool?.status == ToolStatus.SOON }
+            assertTrue("no Coming soon tile in the hub: ${soon.map { it.tool?.id }}", soon.isEmpty())
+            for (tile in tiles) {
+                assertTrue("${tile.tool?.id} must do something", tile.hasOnClickListeners())
             }
-            // Design #13: one full-width C7 row per grouped destination.
-            for (row in rows) {
-                val card = row.parent as View
-                assertEquals(
-                    "row ${row.tool?.id} fills the group card",
-                    card.width - card.paddingLeft - card.paddingRight,
-                    row.width
-                )
+            // Every cell in a row has the same width, so columns never look ragged.
+            for (job in ToolJob.entries) {
+                val card = ToolsHubScreen.cardTagged(body, job) as? ViewGroup ?: continue
+                val widths = ToolsHubScreen.tiles(card).map { it.width }.toSet()
+                assertEquals("one cell width per grid", 1, widths.size)
             }
         }
     }
@@ -219,26 +232,24 @@ abstract class ToolsLookBase {
     }
 
     @Test
-    fun `tool rows keep whole labels at 100 and 130 percent`() {
+    fun `tool labels stay inside their cell at 100 and 130 percent`() {
         for (scale in listOf(1.0f, 1.3f)) {
             RuntimeEnvironment.setFontScale(scale)
             toolsTab { _, body ->
                 val bad = mutableListOf<String>()
-                for (row in ToolsHubScreen.rows(body)) {
-                    val label = row.labelView
+                for (tile in ToolsHubScreen.tiles(body)) {
+                    val label = tile.labelView
                     val layout = label.layout
                     if (layout == null) {
                         bad += "${label.text}: never laid out"
                         continue
                     }
                     val avail = label.width - label.totalPaddingLeft - label.totalPaddingRight
-                    if (layout.lineCount < 1) bad += "${label.text}: no line"
+                    if (layout.lineCount !in 1..2) bad += "${label.text}: ${layout.lineCount} lines"
                     for (line in 0 until layout.lineCount) {
-                        // B4: a row has the full width, so no label is ever cut with "…".
-                        if (layout.getEllipsisCount(line) != 0) {
-                            bad += "${label.text}: ellipsized on line $line"
-                        }
-                        // getLineMax ignores the trailing wrap whitespace, which is never drawn.
+                        // A visible line never spills out of the cell. A 2-line label may end
+                        // with an ellipsis (the design's last resort), but never with pixels
+                        // painted outside the column.
                         if (layout.getLineMax(line) > avail + 0.5f) {
                             bad += "${label.text}: line $line overflows ($avail)"
                         }
@@ -247,17 +258,15 @@ abstract class ToolsLookBase {
                         bad += "${label.text}: clipped (${layout.height}px in ${label.height}px)"
                     }
                     val sp = label.textSize / scaledDensity
-                    // Design #13 / C7: destinations are rows with a 15sp row label.
-                    if (sp < 14.5f || sp > 15.5f) bad += "${label.text}: label ${sp}sp"
+                    if (sp < 12.4f || sp > 13.6f) bad += "${label.text}: label ${sp}sp"
                 }
                 assertTrue(
-                    "row labels at ${scale}x on 360dp: ${bad.joinToString(" | ")}",
+                    "tile labels at ${scale}x on 360dp: ${bad.joinToString(" | ")}",
                     bad.isEmpty()
                 )
             }
         }
     }
-
 }
 
 @org.junit.runner.RunWith(org.robolectric.RobolectricTestRunner::class)
@@ -271,10 +280,8 @@ class ToolsLookTest : ToolsLookBase()
 class ToolsLookHindiTest : ToolsLookBase()
 
 /**
- * B4-TOOLS — the first Tools screen used to waste a 125dp tile row and show ~9 tiles. It now
- * starts with the job a person most often wants ("Make it smaller", with Compress named) and
- * uses full-width 56dp rows; the point of this check is that the first job is readable without
- * scrolling and no label is cut.
+ * 1.3.0 density: the first job is "Make it smaller" with Compress named, and one scroll brings
+ * its grid into view without a cut label.
  */
 @org.junit.runner.RunWith(org.robolectric.RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -317,7 +324,6 @@ class ToolsDensityTest {
                 // The tab content stops where the bottom dock starts (780 - 100dp dock).
                 val content = activity.findViewById<View>(R.id.swTabContent)
                 val body = activity.findViewById<ViewGroup>(R.id.swToolsBody)
-                // 1.3.0 order (restored): the grouped catalogue is the first card.
                 assertEquals(
                     "the first grouped job leads",
                     ToolJob.SMALLER,
@@ -336,7 +342,7 @@ class ToolsDensityTest {
                     scrollParent = scrollParent.parent
                 }
                 val scroll = scrollParent as android.widget.ScrollView
-                val compress = ToolsHubScreen.rows(body).first { it.tool?.id == "compress" }
+                val compress = ToolsHubScreen.tiles(body).first { it.tool?.id == "compress" }
                 val start = Rect(0, 0, compress.width, compress.height)
                 (root as ViewGroup).offsetDescendantRectToMyCoords(compress, start)
                 scroll.scrollTo(0, scroll.scrollY + start.top - content.top - 24)
@@ -345,17 +351,14 @@ class ToolsDensityTest {
 
                 val visible = mutableListOf<String>()
                 val bad = mutableListOf<String>()
-                for (row in ToolsHubScreen.rows(body)) {
-                    val rect = Rect(0, 0, row.width, row.height)
-                    (root as ViewGroup).offsetDescendantRectToMyCoords(row, rect)
+                for (tile in ToolsHubScreen.tiles(body)) {
+                    val rect = Rect(0, 0, tile.width, tile.height)
+                    (root as ViewGroup).offsetDescendantRectToMyCoords(tile, rect)
                     if (rect.top >= content.top && rect.bottom <= content.bottom) {
-                        visible += row.tool?.id.orEmpty()
+                        visible += tile.tool?.id.orEmpty()
                     }
-                    val label = row.labelView
+                    val label = tile.labelView
                     val layout = label.layout ?: continue
-                    for (line in 0 until layout.lineCount) {
-                        if (layout.getEllipsisCount(line) != 0) bad += "${label.text}: ellipsized"
-                    }
                     if (layout.height + label.totalPaddingTop + label.totalPaddingBottom >
                         label.height + 1
                     ) {

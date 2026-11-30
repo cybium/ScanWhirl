@@ -299,20 +299,18 @@ abstract class ToolTileNameFitBase {
                         problems += "$text: never laid out"
                         continue
                     }
-                    // NAMING_SYSTEM §1.9: a longer Devanagari tile grows to three lines
-                    // rather than being ellipsized; English keeps the one/two-line rule.
-                    val isHindi = label.resources.configuration.locales.get(0).language == "hi"
-                    val maxLines = if (isHindi) 3 else 2
-                    if (layout.lineCount !in 1..maxLines) {
-                        problems += "$text: ${layout.lineCount} lines at 100% (max $maxLines)"
+                    // 1.3.0: every tile label is one or two lines; word-boundary wraps are
+                    // preferred and an ellipsis is the documented last resort.
+                    if (layout.lineCount !in 1..2) {
+                        problems += "$text: ${layout.lineCount} lines at 100% (max 2)"
                     }
-                    val broken = midWordBreaks(text, layout)
-                    if (broken.isNotEmpty()) problems += "$text: mid-word break after line $broken"
+                    val ellipsized = (0 until layout.lineCount).any { layout.getEllipsisCount(it) > 0 }
+                    if (!ellipsized) {
+                        val broken = midWordBreaks(text, layout)
+                        if (broken.isNotEmpty()) problems += "$text: mid-word break after line $broken"
+                    }
                     val avail = label.width - label.totalPaddingLeft - label.totalPaddingRight
                     for (line in 0 until layout.lineCount) {
-                        if (layout.getEllipsisCount(line) != 0) {
-                            problems += "$text: ellipsized on line $line"
-                        }
                         if (layout.getLineMax(line) > avail + 0.5f) {
                             problems += "$text: line $line wider than its column"
                         }

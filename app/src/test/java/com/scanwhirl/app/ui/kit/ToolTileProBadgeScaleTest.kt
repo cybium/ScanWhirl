@@ -158,38 +158,45 @@ abstract class ToolTileProBadgeBase {
         return out
     }
 
-    /** ATLAS-F2 (002): the Pro chip on a full-width row shares the name's line, after it. */
-    private fun rowBadgeProblems(row: ToolRow, root: View, scale: Float): List<String> {
+    /**
+     * 1.3.0: the Pro pill sits on the icon well's top-end corner and deliberately overlaps the
+     * well by 8dp. What must hold at every supported font is that it stays one line, never
+     * covers the 22dp glyph, never covers the label and never leaves its cell.
+     */
+    private fun rowBadgeProblems(row: ToolTile, root: View, scale: Float): List<String> {
         val tag = row.proTag
         if (!tag.isVisible) return emptyList()
         val where = "@$scale \"${row.labelView.text}\""
         val out = mutableListOf<String>()
         if (tag.width <= 0 || tag.height <= 0) {
-            out += "$where: the PRO chip was never laid out (${tag.width}x${tag.height})"
+            out += "$where: the PRO badge was never laid out (${tag.width}x${tag.height})"
             return out
         }
         val layout = tag.layout
         if (layout == null) {
-            out += "$where: the PRO chip has no text layout"
+            out += "$where: the PRO badge has no text layout"
             return out
         }
         if (layout.lineCount != 1) {
-            out += "$where: the PRO chip draws ${layout.lineCount} lines (the word must be one line)"
+            out += "$where: the PRO badge draws ${layout.lineCount} lines (the word must be one line)"
         }
         val fits = tag.width - tag.totalPaddingLeft - tag.totalPaddingRight
         if (layout.getLineMax(0) > fits + 0.5f) {
-            out += "$where: the PRO chip line is ${layout.getLineMax(0)}px but its box fits $fits px"
+            out += "$where: the PRO badge line is ${layout.getLineMax(0)}px but its box fits $fits px"
         }
-        if (overlap(rect(tag, root), rect(row.iconBox, root))) {
-            out += "$where: the PRO chip covers the tool icon"
+        if (overlap(rect(tag, root), rect(row.iconView, root))) {
+            out += "$where: the PRO badge covers the tool glyph"
+        }
+        if (overlap(rect(tag, root), rect(row.labelView, root))) {
+            out += "$where: the PRO badge covers the label"
         }
         val rowRect = rect(row, root)
         val tagRect = rect(tag, root)
         if (tagRect[0] < rowRect[0] || tagRect[2] > rowRect[2]) {
-            out += "$where: the PRO chip leaves its row (${tagRect.toList()} vs ${rowRect.toList()})"
+            out += "$where: the PRO badge leaves its cell (${tagRect.toList()} vs ${rowRect.toList()})"
         }
         if (tagRect[3] > rowRect[3]) {
-            out += "$where: the PRO chip hangs below its row"
+            out += "$where: the PRO badge hangs below its cell"
         }
         return out
     }
