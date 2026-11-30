@@ -530,7 +530,7 @@ class ToolResultActivity : BaseActivity() {
                 androidx.core.widget.TextViewCompat.setLineHeight(
                     this, android.util.TypedValue.COMPLEX_UNIT_SP, 22f
                 )
-                breakStrategy = android.text.Layout.BREAK_STRATEGY_BALANCED
+                breakStrategy = android.graphics.text.LineBreaker.BREAK_STRATEGY_BALANCED
                 setTextColor(SwStyle.color(context, R.color.tok_danger))
                 background = SwStyle.rounded(
                     context, SwStyle.color(context, R.color.tok_danger_soft), 12f

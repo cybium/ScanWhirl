@@ -269,7 +269,7 @@ class DocumentPicker private constructor(
             id = R.id.docPickerEmptyBody
             gravity = Gravity.CENTER
             maxWidth = SwStyle.dp(context, 280f)
-            breakStrategy = android.text.Layout.BREAK_STRATEGY_BALANCED
+            breakStrategy = android.graphics.text.LineBreaker.BREAK_STRATEGY_BALANCED
             androidx.core.widget.TextViewCompat.setLineHeight(
                 this, TypedValue.COMPLEX_UNIT_SP, 20f
             )
