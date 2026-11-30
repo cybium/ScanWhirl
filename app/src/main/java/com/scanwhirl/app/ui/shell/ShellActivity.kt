@@ -485,6 +485,7 @@ class ShellActivity : com.scanwhirl.app.ui.BaseActivity(), ToolHost, HomeHost {
             getSystemService(android.view.inputmethod.InputMethodManager::class.java)
                 ?.hideSoftInputFromWindow(window.decorView.windowToken, 0)
             if (::navHost.isInitialized) navHost.isVisible = true
+            findViewById<View>(R.id.swShellNav)?.isVisible = true
             shellRoot.requestApplyInsets()
             contentHost.requestLayout()
             applyDiscGap()
