@@ -2,6 +2,9 @@ package com.scanwhirl.app.ui.stamp
 
 import android.app.Application
 import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
 import android.graphics.PointF
 import android.graphics.RectF
 import android.view.MotionEvent
@@ -44,11 +47,12 @@ class StampCanvasRotationTest {
         val selections = mutableListOf<Int?>()
         var moves = 0
         var resizes = 0
+        var rotations = 0
         val boxes = mutableListOf<PageStamp.Box>()
         override fun onSelect(index: Int?) { selections += index }
         override fun onMove(index: Int, dx: Float, dy: Float) { moves++ }
         override fun onResize(index: Int, box: PageStamp.Box) { resizes++; boxes += box }
-        override fun onRotate(index: Int, degrees: Float) {}
+        override fun onRotate(index: Int, degrees: Float) { rotations++ }
         override fun onFreehand(strokes: List<PageStamp.Stroke>) {}
         override fun onBox(tool: StampCanvasView.Tool, box: PageStamp.Box) {}
         override fun onDelete(index: Int) { deletes += index }
@@ -201,6 +205,56 @@ class StampCanvasRotationTest {
         touch(view, MotionEvent.ACTION_DOWN, 0L, rect.right, rect.top)
         touch(view, MotionEvent.ACTION_UP, 10L, rect.right, rect.top)
         assertEquals("freehand is deletable from the X", listOf(0), recorder.deletes)
+    }
+
+    @Test
+    fun `a selected footer number has a visible tap-to-delete X and no resize handles`() {
+        val (view, recorder) = canvas(listOf(PageStamp.Mark.PageNumber()))
+        val rect = view.selectionRectForTest(0)!!
+        val image = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
+        view.draw(Canvas(image))
+        assertEquals(0xFF0E1316.toInt(), image.getPixel(
+            (rect.right + dp(5f)).toInt(), rect.top.toInt()
+        ))
+        touch(view, MotionEvent.ACTION_DOWN, 0L, rect.right, rect.top)
+        assertTrue(recorder.deletes.isEmpty())
+        touch(view, MotionEvent.ACTION_UP, 10L, rect.right, rect.top)
+        assertEquals(listOf(0), recorder.deletes)
+        drag(view, PointF(rect.left - dp(24f), rect.top), -dp(30f), -dp(30f))
+        assertEquals(0, recorder.resizes)
+        assertEquals(0, recorder.moves)
+    }
+
+    @Test @Config(qualifiers = "mdpi")
+    fun `the outer trace lights up dark artwork and leaves white paper unchanged`() {
+        val (view, _) = canvas(listOf(PageStamp.Mark.Text("note", textBox())))
+        view.pageBitmap = Bitmap.createBitmap(200, 300, Bitmap.Config.ARGB_8888).apply {
+            eraseColor(Color.WHITE)
+            Canvas(this).drawRect(80f, 0f, 200f, 300f, Paint().apply { color = 0xFF163B5E.toInt() })
+        }
+        view.tool = StampCanvasView.Tool.DRAW
+        val rect = view.selectionRectForTest(0)!!
+        val image = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
+        view.draw(Canvas(image))
+        val y = rect.top.toInt() - 2
+        val white = image.getPixel(160, y)
+        val dark = image.getPixel(320, y)
+        assertEquals(Color.WHITE, white)
+        assertTrue("white trace increases luminance over the navy edge", Color.red(dark) > 0x16)
+        assertEquals("no tint inside the guide", 0xFF163B5E.toInt(), image.getPixel(320, y + 8))
+    }
+
+    @Test @Config(qualifiers = "mdpi")
+    fun `an edge-bound rotate knob stays whole and responds at its visible anchor`() {
+        val mark = PageStamp.Mark.Text("top", PageStamp.Box(0.2f, 0f, 0.6f, 0.15f))
+        val (view, recorder) = canvas(listOf(mark))
+        val rect = view.selectionRectForTest(0)!!
+        val image = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
+        view.draw(Canvas(image))
+        val anchor = PointF(rect.centerX(), rect.bottom + dp(12f))
+        assertEquals(0xFF006873.toInt(), image.getPixel(anchor.x.toInt(), anchor.y.toInt()))
+        drag(view, anchor, dp(42f), 0f)
+        assertTrue("the re-anchored knob rotates the mark", recorder.rotations > 0)
     }
 
     @Test
