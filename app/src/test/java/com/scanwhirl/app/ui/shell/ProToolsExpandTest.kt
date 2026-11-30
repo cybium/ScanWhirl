@@ -360,9 +360,14 @@ class ProToolsExpandTest {
         layout(activity, pro)
 
         val gap = dp(activity, 10f)
-        for (row in rows(pro.allToolsPanelForTest())) {
+        val rows = rows(pro.allToolsPanelForTest())
+        for ((index, row) in rows.withIndex()) {
             val params = row.layoutParams as LinearLayout.LayoutParams
-            assertEquals("rows keep the 10dp gap", gap, params.bottomMargin)
+            assertEquals("10dp between rows; the viewport supplies the final gap",
+                if (index == rows.lastIndex) 0 else gap, params.bottomMargin)
+            if (index > 0) {
+                assertEquals("10dp between laid-out rows", gap, row.top - rows[index - 1].bottom)
+            }
             if (row.childCount != 2 || row.getChildAt(1) !is LinearLayout) continue
             val left = row.getChildAt(0) as LinearLayout
             val right = row.getChildAt(1) as LinearLayout

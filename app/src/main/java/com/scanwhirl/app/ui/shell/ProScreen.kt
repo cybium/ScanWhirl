@@ -541,7 +541,7 @@ class ProScreen(
                     }
             )
         }
-        content.addView(SwStyle.spacer(context, if (active) 16f else 12f))
+        content.addView(SwStyle.spacer(context, 16f))
 
         // H3: the offer itself never scrolls away. An active build has no price or Unlock row,
         // so there it is simply the scrollable page.

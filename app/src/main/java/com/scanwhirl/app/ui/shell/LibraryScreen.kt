@@ -581,7 +581,7 @@ class LibraryScreen(
 
     override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
         super.onLayout(changed, left, top, right, bottom)
-        if (!selectionRevealPending || !selectionMode) return
+        if (!selectionRevealPending || !selectionMode || !selectionBar.isVisible) return
         val scroll = parent as? ScrollView ?: return
         selectionRevealPending = false
         // ScrollView may still be restoring/clamping during this layout pass.
@@ -755,6 +755,7 @@ class LibraryScreen(
             Toast.makeText(context, context.getString(R.string.batch_select_hint), Toast.LENGTH_SHORT).show()
             return
         }
+        selectionRevealPending = !selectionMode
         selectionMode = true
         selected.clear()
         renderDocs()
@@ -1364,7 +1365,6 @@ class LibraryScreen(
                 R.plurals.sel_count, selected.size, selected.size
             )
             if (!wasSelecting) {
-                selectionRevealPending = true
                 requestLayout()
             }
         }
@@ -1424,6 +1424,7 @@ class LibraryScreen(
 
 
     private fun enterSelection(id: String) {
+        selectionRevealPending = !selectionMode
         selectionMode = true
         selected.clear()
         if (id.isNotEmpty()) selected += id
