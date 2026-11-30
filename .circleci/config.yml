@@ -140,6 +140,7 @@ commands:
             # CircleCI runs the core scope (tabs, fixture, viewer, 37 tools,
             # journeys); GitHub runs the full scope and is the merge evidence.
             export ATLAS_SCOPE=core
+            export ATLAS_JOURNEYS='zz_rc131_upgrade'
             export ATLAS_PUSH_AT="${CIRCLE_PIPELINE_CREATED_AT:-${CIRCLE_WORKFLOW_CREATED_AT:-}}"
             # 75 minutes: the core walk alone is ~27 min and the journeys need
             # their own time; 45 min cut light/dark/font200 at the deadline.
@@ -235,7 +236,8 @@ jobs:
             cp "$HOME/old-130/app/build/outputs/apk/debug/app-debug.apk" \
                old-apk/app-1.3.0-debug.apk
             AAPT2=$(ls -d "$ANDROID_HOME"/build-tools/*/aapt2 | sort -V | tail -n1)
-            "$AAPT2" dump badging old-apk/app-1.3.0-debug.apk | head -n 3 | tee old-apk/badging-1.3.0.txt
+            "$AAPT2" dump badging old-apk/app-1.3.0-debug.apk > old-apk/badging-full-1.3.0.txt
+            head -n 3 old-apk/badging-full-1.3.0.txt | tee old-apk/badging-1.3.0.txt
             grep -q "package: name='com.scanwhirl.app.test'" old-apk/badging-1.3.0.txt
             grep -q "versionName='1.3.0'" old-apk/badging-1.3.0.txt
             sha256sum old-apk/app-1.3.0-debug.apk | tee old-apk/old-apk-sha256.txt
@@ -338,38 +340,6 @@ workflows:
             branches:
               only: /^cc\/atlas-.*/
       - atlas-light:
-          requires:
-            - build
-          filters:
-            tags:
-              ignore: /.*/
-            branches:
-              only: /^cc\/atlas-.*/
-      - atlas-dark:
-          requires:
-            - build
-          filters:
-            tags:
-              ignore: /.*/
-            branches:
-              only: /^cc\/atlas-.*/
-      - atlas-font200:
-          requires:
-            - build
-          filters:
-            tags:
-              ignore: /.*/
-            branches:
-              only: /^cc\/atlas-.*/
-      - atlas-small24:
-          requires:
-            - build
-          filters:
-            tags:
-              ignore: /.*/
-            branches:
-              only: /^cc\/atlas-.*/
-      - atlas-hindi:
           requires:
             - build
           filters:
