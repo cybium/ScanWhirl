@@ -332,7 +332,19 @@ class ToolsHubScreen(
 
         override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
             val available = MeasureSpec.getSize(widthMeasureSpec)
-            columnCount = GRID_COLUMNS
+            // 1.3.0's five columns at 360/412dp. The legacy 320dp leg keeps four: a 54dp cell
+            // cannot hold "Watermark" at 13sp, and the design forbids a mid-word cut.
+            val widthDp = available / resources.displayMetrics.density
+            val fontScale = resources.configuration.fontScale
+            val wide = widthDp >= GRID_FIVE_COLUMN_MIN_DP
+            // At the 1.3x cap a 62.4dp cell cannot hold "Watermark"/"metadata" whole at 13sp,
+            // so the grid sheds a column (the pre-existing large-font rule). 100% keeps the
+            // design's five columns at 360/412; the legacy 320dp leg keeps four at 100%.
+            columnCount = when {
+                fontScale >= 1.25f -> if (wide) 4 else 3
+                wide -> GRID_COLUMNS
+                else -> 4
+            }
             columnWidth = maxOf(0, (available - columnGap * (columnCount - 1)) / columnCount)
             val heights = MutableList(0) { 0 }
             for (index in 0 until childCount) {
@@ -494,6 +506,9 @@ class ToolsHubScreen(
     companion object {
         /** 1.3.0's grid: five columns at 360dp and at 412dp, partly filled rows included. */
         const val GRID_COLUMNS = 5
+
+        /** Below this grid width (the legacy 320dp phone) four columns keep words whole. */
+        const val GRID_FIVE_COLUMN_MIN_DP = 300f
 
         /** Kept so a test can prove the rejected "Recent tools" card is gone. */
         const val TAG_STUDENT_JOBS = "swToolsStudentJobs"

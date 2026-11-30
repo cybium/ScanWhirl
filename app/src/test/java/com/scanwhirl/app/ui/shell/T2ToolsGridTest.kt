@@ -103,8 +103,18 @@ abstract class T2ToolsGridBase {
                         val heading = (card.getChildAt(0) as ViewGroup).getChildAt(0) as TextView
                         assertTrue("job is a TalkBack heading", ViewCompat.isAccessibilityHeading(heading))
                         assertEquals("job title", app.getString(job.title), heading.text.toString())
-                        // Five columns even when this job has fewer tiles.
-                        assertEquals("$job uses 5 grid columns", 5, ToolsHubScreen.gridColumns(card))
+                        // 100%: five columns at 360/412 even when a job has fewer tiles, four
+                        // on the legacy 320dp leg. At the 1.3x cap one column is shed so the
+                        // 13sp words stay whole (the design targets 100%).
+                        val gridDp = card.findViewById<View>(R.id.swToolsJobRows).width / dm.density
+                        val scale = dm.scaledDensity / dm.density
+                        val wide = gridDp >= ToolsHubScreen.GRID_FIVE_COLUMN_MIN_DP
+                        val columns = when {
+                            scale >= 1.25f -> if (wide) 4 else 3
+                            wide -> 5
+                            else -> 4
+                        }
+                        assertEquals("$job uses $columns grid columns", columns, ToolsHubScreen.gridColumns(card))
 
                         val tiles = ToolsHubScreen.tiles(card)
                         assertEquals("every tool in registry order", tools.map { it.id }, tiles.map { it.tool!!.id })

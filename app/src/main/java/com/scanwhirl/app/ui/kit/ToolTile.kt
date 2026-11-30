@@ -254,11 +254,16 @@ class ToolTile(context: Context) : FrameLayout(context) {
         if (hubStyle) {
             val available = MeasureSpec.getSize(widthMeasureSpec) -
                 labelView.totalPaddingLeft - labelView.totalPaddingRight
+            // measureText already applies the current textScaleX, so undo it to get the
+            // glyphs' natural width; otherwise alternating measure passes oscillate.
+            val current = labelView.textScaleX.coerceAtLeast(0.01f)
             val longest = labelView.text
                 .split(' ')
-                .maxOfOrNull { labelView.paint.measureText(it.toString()) } ?: 0f
-            labelView.textScaleX = if (available > 0 && longest > available) {
-                (available.toFloat() / longest).coerceIn(0.85f, 1f)
+                .maxOfOrNull { labelView.paint.measureText(it.toString()) / current } ?: 0f
+            // 3% of air keeps rounding from producing a one-pixel ellipsis at the cap.
+            val target = available * 0.97f
+            labelView.textScaleX = if (available > 0 && longest > target) {
+                (target / longest).coerceIn(0.82f, 1f)
             } else {
                 1f
             }

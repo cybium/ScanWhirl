@@ -98,10 +98,10 @@ abstract class ToolsJobsBase {
 
     private fun dp(value: Float): Int = (value * density).toInt()
 
-    /** The width one grid cell gets inside its job card (1.3.0: 8dp inset, 4dp gaps, 5 cells). */
+    /** The width one grid cell gets inside its job card (5 cells at 100%, fewer at the cap). */
     private fun cardContentWidth(tile: View): Int {
-        val grid = tile.parent as View
-        return (grid.width - 4 * dp(4f)) / 5
+        val grid = tile.parent as ViewGroup
+        return grid.getChildAt(0).width
     }
 
     // ---- registry: membership is derived, never counted by hand -------------
