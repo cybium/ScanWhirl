@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- E4: the selected swatch keeps its true fill and gains this 1.5 dp accent ring at 24 dp
+     outer diameter (never an enlarged swatch). -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shape="oval">
+    <solid android:color="@android:color/transparent" />
+    <stroke android:width="1.5dp" android:color="@color/tok_accent" />
+</shape>

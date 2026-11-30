@@ -1,19 +1,21 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- L5 Stamp editor (70 §3 Edit & sign; product spec §3.7). Page view, a tool row along
-     the bottom, drag/resize/rotate handles, undo/redo and Save as a new copy.
-     v2 tokens: void_abyss, glass_surface*, cyan_primary and dimens_v2; the buttons are
-     painted from SwStyle in StampEditorActivity so they match the kit's sheets. -->
+<!-- L5 Stamp editor (70 §3 Edit & sign; product spec §3.7).
+     v2 tokens only: the page sits on tok_canvas, the chrome on tok_bg/tok_surface, and the
+     commit/delete/format controls are painted from SwStyle in StampEditorActivity so they match
+     the kit's sheets. The top bar carries the adjacent undo/redo action views (menu_stamp_editor);
+     the tool row is the horizontally scrolling 1.3.0 row; the Text format bar is docked between
+     the pager and that row. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@color/void_abyss"
+    android:background="@color/tok_bg"
     android:orientation="vertical">
 
     <com.google.android.material.appbar.AppBarLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:background="@color/void_abyss"
+        android:background="@color/tok_surface"
         android:foreground="@drawable/bg_appbar_hairline">
 
         <com.google.android.material.appbar.MaterialToolbar
@@ -21,9 +23,9 @@
             android:layout_width="match_parent"
             android:layout_height="?attr/actionBarSize"
             app:navigationIcon="?attr/homeAsUpIndicator"
-            app:navigationIconTint="@color/text_hologram_hi"
+            app:navigationIconTint="@color/tok_text"
             app:title="@string/stamp_title"
-            app:titleTextColor="@color/text_hologram_hi" />
+            app:titleTextColor="@color/tok_text" />
     </com.google.android.material.appbar.AppBarLayout>
 
     <TextView
@@ -33,7 +35,7 @@
         android:gravity="center"
         android:paddingHorizontal="@dimen/sw_space_6"
         android:paddingVertical="6dp"
-        android:textColor="@color/text_hologram_mid"
+        android:textColor="@color/tok_text_2"
         android:textSize="14sp"
         android:visibility="gone" />
 
@@ -41,6 +43,7 @@
         android:layout_width="match_parent"
         android:layout_height="0dp"
         android:layout_weight="1"
+        android:background="@color/tok_canvas"
         android:paddingHorizontal="@dimen/sw_space_2">
 
         <com.scanwhirl.app.ui.stamp.StampCanvasView
@@ -61,26 +64,271 @@
     <View
         android:layout_width="match_parent"
         android:layout_height="1dp"
-        android:background="@color/sw_cyan_hair" />
+        android:background="@color/tok_line" />
 
-    <!-- ST1: the rail is the same full-width surface as the footer. The kit rail allocates its
-         own cells and overflows what cannot fit into More, so it never scrolls sideways; a plain
-         full-width host is the aligned container (the old HorizontalScrollView measured the rail
-         at content width, which left a raised slab ending after More). -->
+    <!-- E4: the Text format bar is docked in layout, in place of the quiet hint row, and never
+         floats over the paper. It reserves exactly its 48 dp height when a Text mark is
+         selected and is gone otherwise. 344 x 48 dp centred: four 48 dp swatch cells, an 8 dp
+         lane with a centred 1 x 24 dp divider, then three 48 dp alignment cells. -->
+    <FrameLayout
+        android:id="@+id/textFormatBar"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:background="@color/tok_bg"
+        android:paddingVertical="@dimen/sw_space_1"
+        android:visibility="gone">
+
+        <LinearLayout
+            android:id="@+id/textFormatControls"
+            android:layout_width="344dp"
+            android:layout_height="48dp"
+            android:layout_gravity="center_horizontal"
+            android:background="@drawable/bg_stamp_format_bar"
+            android:orientation="horizontal">
+
+            <FrameLayout
+                android:id="@+id/formatBlack"
+                android:layout_width="48dp"
+                android:layout_height="48dp"
+                android:clickable="true"
+                android:focusable="true"
+                android:contentDescription="@string/stamp_format_color_black">
+
+                <View
+                    android:id="@+id/formatBlackSwatch"
+                    android:layout_width="18dp"
+                    android:layout_height="18dp"
+                    android:layout_gravity="center"
+                    android:background="@drawable/bg_stamp_swatch_black" />
+
+                <View
+                    android:id="@+id/formatBlackRing"
+                    android:layout_width="24dp"
+                    android:layout_height="24dp"
+                    android:layout_gravity="center"
+                    android:background="@drawable/bg_stamp_swatch_ring"
+                    android:visibility="gone" />
+
+                <ImageView
+                    android:id="@+id/formatBlackCheck"
+                    android:layout_width="9dp"
+                    android:layout_height="9dp"
+                    android:layout_gravity="center"
+                    android:importantForAccessibility="no"
+                    android:src="@drawable/ic_sw_check"
+                    app:tint="@color/tok_on_scrim"
+                    android:visibility="gone" />
+            </FrameLayout>
+
+            <FrameLayout
+                android:id="@+id/formatBlue"
+                android:layout_width="48dp"
+                android:layout_height="48dp"
+                android:clickable="true"
+                android:focusable="true"
+                android:contentDescription="@string/stamp_format_color_blue">
+
+                <View
+                    android:id="@+id/formatBlueSwatch"
+                    android:layout_width="18dp"
+                    android:layout_height="18dp"
+                    android:layout_gravity="center"
+                    android:background="@drawable/bg_stamp_swatch_blue" />
+
+                <View
+                    android:id="@+id/formatBlueRing"
+                    android:layout_width="24dp"
+                    android:layout_height="24dp"
+                    android:layout_gravity="center"
+                    android:background="@drawable/bg_stamp_swatch_ring"
+                    android:visibility="gone" />
+
+                <ImageView
+                    android:id="@+id/formatBlueCheck"
+                    android:layout_width="9dp"
+                    android:layout_height="9dp"
+                    android:layout_gravity="center"
+                    android:importantForAccessibility="no"
+                    android:src="@drawable/ic_sw_check"
+                    app:tint="@color/tok_on_scrim"
+                    android:visibility="gone" />
+            </FrameLayout>
+
+            <FrameLayout
+                android:id="@+id/formatRed"
+                android:layout_width="48dp"
+                android:layout_height="48dp"
+                android:clickable="true"
+                android:focusable="true"
+                android:contentDescription="@string/stamp_format_color_red">
+
+                <View
+                    android:id="@+id/formatRedSwatch"
+                    android:layout_width="18dp"
+                    android:layout_height="18dp"
+                    android:layout_gravity="center"
+                    android:background="@drawable/bg_stamp_swatch_red" />
+
+                <View
+                    android:id="@+id/formatRedRing"
+                    android:layout_width="24dp"
+                    android:layout_height="24dp"
+                    android:layout_gravity="center"
+                    android:background="@drawable/bg_stamp_swatch_ring"
+                    android:visibility="gone" />
+
+                <ImageView
+                    android:id="@+id/formatRedCheck"
+                    android:layout_width="9dp"
+                    android:layout_height="9dp"
+                    android:layout_gravity="center"
+                    android:importantForAccessibility="no"
+                    android:src="@drawable/ic_sw_check"
+                    app:tint="@color/tok_on_scrim"
+                    android:visibility="gone" />
+            </FrameLayout>
+
+            <FrameLayout
+                android:id="@+id/formatTeal"
+                android:layout_width="48dp"
+                android:layout_height="48dp"
+                android:clickable="true"
+                android:focusable="true"
+                android:contentDescription="@string/stamp_format_color_teal">
+
+                <View
+                    android:id="@+id/formatTealSwatch"
+                    android:layout_width="18dp"
+                    android:layout_height="18dp"
+                    android:layout_gravity="center"
+                    android:background="@drawable/bg_stamp_swatch_teal" />
+
+                <View
+                    android:id="@+id/formatTealRing"
+                    android:layout_width="24dp"
+                    android:layout_height="24dp"
+                    android:layout_gravity="center"
+                    android:background="@drawable/bg_stamp_swatch_ring"
+                    android:visibility="gone" />
+
+                <ImageView
+                    android:id="@+id/formatTealCheck"
+                    android:layout_width="9dp"
+                    android:layout_height="9dp"
+                    android:layout_gravity="center"
+                    android:importantForAccessibility="no"
+                    android:src="@drawable/ic_sw_check"
+                    app:tint="@color/tok_on_scrim"
+                    android:visibility="gone" />
+            </FrameLayout>
+
+            <FrameLayout
+                android:layout_width="8dp"
+                android:layout_height="48dp">
+
+                <View
+                    android:id="@+id/formatDivider"
+                    android:layout_width="1dp"
+                    android:layout_height="24dp"
+                    android:layout_gravity="center"
+                    android:background="@color/tok_line" />
+            </FrameLayout>
+
+            <FrameLayout
+                android:id="@+id/formatAlignLeft"
+                android:layout_width="48dp"
+                android:layout_height="48dp"
+                android:clickable="true"
+                android:focusable="true"
+                android:contentDescription="@string/stamp_format_align_left">
+
+                <FrameLayout
+                    android:id="@+id/formatAlignLeftChip"
+                    android:layout_width="32dp"
+                    android:layout_height="32dp"
+                    android:layout_gravity="center"
+                    android:background="@drawable/bg_stamp_align_chip">
+
+                    <ImageView
+                        android:id="@+id/formatAlignLeftIcon"
+                        android:layout_width="20dp"
+                        android:layout_height="20dp"
+                        android:layout_gravity="center"
+                        android:importantForAccessibility="no"
+                        android:src="@drawable/ic_sym_format_align_left"
+                        app:tint="@color/tok_text_2" />
+                </FrameLayout>
+            </FrameLayout>
+
+            <FrameLayout
+                android:id="@+id/formatAlignCenter"
+                android:layout_width="48dp"
+                android:layout_height="48dp"
+                android:clickable="true"
+                android:focusable="true"
+                android:contentDescription="@string/stamp_format_align_center">
+
+                <FrameLayout
+                    android:id="@+id/formatAlignCenterChip"
+                    android:layout_width="32dp"
+                    android:layout_height="32dp"
+                    android:layout_gravity="center"
+                    android:background="@drawable/bg_stamp_align_chip">
+
+                    <ImageView
+                        android:id="@+id/formatAlignCenterIcon"
+                        android:layout_width="20dp"
+                        android:layout_height="20dp"
+                        android:layout_gravity="center"
+                        android:importantForAccessibility="no"
+                        android:src="@drawable/ic_sym_format_align_center"
+                        app:tint="@color/tok_text_2" />
+                </FrameLayout>
+            </FrameLayout>
+
+            <FrameLayout
+                android:id="@+id/formatAlignRight"
+                android:layout_width="48dp"
+                android:layout_height="48dp"
+                android:clickable="true"
+                android:focusable="true"
+                android:contentDescription="@string/stamp_format_align_right">
+
+                <FrameLayout
+                    android:id="@+id/formatAlignRightChip"
+                    android:layout_width="32dp"
+                    android:layout_height="32dp"
+                    android:layout_gravity="center"
+                    android:background="@drawable/bg_stamp_align_chip">
+
+                    <ImageView
+                        android:id="@+id/formatAlignRightIcon"
+                        android:layout_width="20dp"
+                        android:layout_height="20dp"
+                        android:layout_gravity="center"
+                        android:importantForAccessibility="no"
+                        android:src="@drawable/ic_sym_format_align_right"
+                        app:tint="@color/tok_text_2" />
+                </FrameLayout>
+            </FrameLayout>
+        </LinearLayout>
+    </FrameLayout>
+
+    <!-- T2: 1.3.0's horizontal scroll row. Code adds either the general editor's scrolling
+         strip or, for the Hide journey, the compact hide/find/select rail. -->
     <LinearLayout
         android:id="@+id/stampToolRow"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginHorizontal="@dimen/sw_space_4"
-        android:orientation="horizontal"
-        android:paddingVertical="@dimen/sw_space_1" />
+        android:orientation="vertical" />
 
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:gravity="center_vertical"
         android:orientation="horizontal"
-        android:paddingHorizontal="@dimen/sw_space_3"
+        android:paddingHorizontal="@dimen/sw_space_4"
         android:paddingTop="2dp">
 
         <TextView
@@ -102,50 +350,22 @@
             android:layout_marginStart="@dimen/sw_space_3"
             android:layout_weight="1"
             android:text="@string/stamp_no_selection"
-            android:textColor="@color/text_hologram_mid"
+            android:textColor="@color/tok_text_2"
             android:textSize="14sp" />
     </LinearLayout>
 
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:gravity="center_vertical"
-        android:orientation="horizontal"
+        android:orientation="vertical"
         android:paddingHorizontal="@dimen/sw_space_4"
-        android:paddingVertical="@dimen/sw_space_3"
-        android:paddingTop="2dp">
-
-        <TextView
-            android:id="@+id/undo"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginEnd="@dimen/sw_space_2"
-            android:enabled="false"
-            android:gravity="center"
-            android:minHeight="48dp"
-            android:minWidth="72dp"
-            android:paddingHorizontal="@dimen/sw_space_3"
-            android:text="@string/stamp_undo"
-            android:textSize="14sp" />
-
-        <TextView
-            android:id="@+id/redo"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginEnd="10dp"
-            android:enabled="false"
-            android:gravity="center"
-            android:minHeight="48dp"
-            android:minWidth="72dp"
-            android:paddingHorizontal="@dimen/sw_space_3"
-            android:text="@string/stamp_redo"
-            android:textSize="14sp" />
+        android:paddingTop="2dp"
+        android:paddingBottom="@dimen/sw_space_3">
 
         <TextView
             android:id="@+id/saveCopy"
-            android:layout_width="0dp"
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_weight="1"
             android:enabled="false"
             android:gravity="center"
             android:minHeight="@dimen/sw_btn_height"

@@ -218,6 +218,30 @@ class StampEditorState(
         return true
     }
 
+    /**
+     * E4: recolours the selected Text mark. One undo step, and none at all when the value is
+     * already set. Returns false for a non-text mark or an unchanged value.
+     */
+    fun setTextColor(index: Int, color: Int): Boolean {
+        val mark = pages[currentPage].getOrNull(index) as? PageStamp.Mark.Text ?: return false
+        if (mark.color == color) return false
+        record()
+        pages[currentPage][index] = mark.copy(color = color)
+        return true
+    }
+
+    /**
+     * E4: sets the alignment of the selected Text mark inside its own text box. One undo step,
+     * and none at all when the value is unchanged.
+     */
+    fun setTextAlign(index: Int, align: PageStamp.TextAlign): Boolean {
+        val mark = pages[currentPage].getOrNull(index) as? PageStamp.Mark.Text ?: return false
+        if (mark.align == align) return false
+        record()
+        pages[currentPage][index] = mark.copy(align = align)
+        return true
+    }
+
     /** Rotation handle: signature ink and text can rotate; other marks have a designed angle. */
     fun rotateBy(index: Int, degrees: Float): Boolean {
         val mark = pages[currentPage].getOrNull(index) ?: return false
