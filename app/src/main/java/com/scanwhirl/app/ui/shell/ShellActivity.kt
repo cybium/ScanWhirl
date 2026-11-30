@@ -117,6 +117,10 @@ class ShellActivity : com.scanwhirl.app.ui.BaseActivity(), ToolHost, HomeHost {
     /** PERF 6: the first onResume must not re-list a library onCreate already listed. */
     private var skipFirstResumeReload = false
 
+    /** True while this instance was rebuilt from saved state (a background config change). */
+    private var restoredFromState = false
+    private var hasResumed = false
+
     private fun ensureToolsHub() {
         if (toolsHubCreated) return
         toolsHub = ToolsHubScreen(this, this)
@@ -242,6 +246,7 @@ class ShellActivity : com.scanwhirl.app.ui.BaseActivity(), ToolHost, HomeHost {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        restoredFromState = savedInstanceState != null
         repo = ScanWhirlApp.from(this).repository
         appliedFont = com.scanwhirl.app.util.Prefs.fontStyle(this)
         appliedLanguage = com.scanwhirl.app.util.AppLanguage.currentTag(this)
@@ -472,6 +477,19 @@ class ShellActivity : com.scanwhirl.app.ui.BaseActivity(), ToolHost, HomeHost {
             return
         }
         syncProState()
+        // D2: returning from a tool (or a background config change) must give the full window
+        // back. A focused search field could keep the IME open with navHost GONE, leaving the
+        // content at keyboard height and the bottom nav unreachable until relaunch.
+        if (hasResumed || restoredFromState) {
+            currentFocus?.clearFocus()
+            getSystemService(android.view.inputmethod.InputMethodManager::class.java)
+                ?.hideSoftInputFromWindow(window.decorView.windowToken, 0)
+            if (::navHost.isInitialized) navHost.isVisible = true
+            shellRoot.requestApplyInsets()
+            contentHost.requestLayout()
+            applyDiscGap()
+        }
+        hasResumed = true
         // Cheap once-per-process ownership check: a purchase on another phone / after a reinstall
         // unlocks, and a refund locks Pro again (release builds only).
         com.scanwhirl.app.util.ProBilling.refreshOwned(this)
