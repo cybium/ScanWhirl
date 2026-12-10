@@ -87,7 +87,7 @@ class SwDock(context: Context) : LinearLayout(context) {
     }
 
     private fun bind(items: List<Item>) {
-        items.forEach { item -> row.addView(buildSlot(item)) }
+        items.forEach { item -> buildSlot(item) } // buildSlot adds the slot to the row itself
     }
 
     private fun buildSlot(item: Item): View {

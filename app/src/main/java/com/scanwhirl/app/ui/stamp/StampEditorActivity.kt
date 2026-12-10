@@ -508,6 +508,18 @@ class StampEditorActivity : BaseActivity() {
                 enabled = enabled,
                 onClick = action
             )
+        // The Hide journey keeps its purpose-built strip: Hide (armed), Find sensitive info, Select.
+        if (hideJourney) {
+            return listOf(
+                item(hideGlyph, R.string.ed14_hide, canvasTool == StampCanvasView.Tool.REDACT) {
+                    arm(StampCanvasView.Tool.REDACT, R.string.stamp_hint_redact)
+                },
+                item(R.drawable.ic_sym_search, R.string.j34_find, false) { openFindSheet() },
+                item(R.drawable.ic_sym_gesture, R.string.j34_select,
+                    canvasTool != StampCanvasView.Tool.REDACT) { disarm(); refresh() },
+                item(R.drawable.ic_sw_more, R.string.j34_more, false) { openMore() }
+            )
+        }
         return listOf(
             item(R.drawable.ic_sym_signature, R.string.ed14_sign, placed) { pickSignature() },
             item(R.drawable.ic_sym_text_fields, R.string.stamp_tool_text, false) { promptText() },
@@ -553,7 +565,8 @@ class StampEditorActivity : BaseActivity() {
     /** Every tool cell keeps the 1.3.1 id the screen tests find. */
     private fun applyToolIds() {
         val content = toolStrip?.findViewById<LinearLayout>(R.id.swStripContent) ?: return
-        toolCellIds.forEachIndexed { index, id -> content.getChildAt(index)?.id = id }
+        val ids = if (hideJourney) listOf(R.id.toolRedact, R.id.toolFind, R.id.toolSelect, R.id.toolMore) else toolCellIds
+        ids.forEachIndexed { index, id -> content.getChildAt(index)?.id = id }
     }
 
     /** The armed tool's plate is repainted on every state change (selection, undo, save). */
