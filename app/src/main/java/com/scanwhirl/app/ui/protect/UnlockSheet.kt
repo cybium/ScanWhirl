@@ -77,9 +77,10 @@ object UnlockSheet {
         val dialog = BottomSheetDialog(activity)
         val root = LayoutInflater.from(activity).inflate(R.layout.sheet_unlock, null)
         dialog.setContentView(root)
-        dialog.window?.setDimAmount(0.85f)
+        dialog.window?.setDimAmount(0.66f)
         com.scanwhirl.app.util.SecureView.apply(dialog.window)
 
+        root.findViewById<View>(R.id.unlockClose).setOnClickListener { dialog.dismiss() }
         root.findViewById<TextView>(R.id.unlockTitle).text =
             activity.getString(R.string.unlock_sheet_title, documentName)
         dialog.setOnShowListener {
@@ -156,7 +157,7 @@ object UnlockSheet {
             }
             field.setSelection(field.text.length)
             showButton.setImageResource(
-                if (revealed) R.drawable.ic_protect_visibility_off else R.drawable.ic_visibility
+                if (revealed) R.drawable.ic_sym_visibility_off else R.drawable.ic_sym_visibility
             )
             showButton.contentDescription = activity.getString(
                 if (revealed) R.string.protect_hide_password else R.string.protect_show_password
@@ -284,7 +285,7 @@ object UnlockSheet {
         val dialog = BottomSheetDialog(activity)
         val root = LayoutInflater.from(activity).inflate(R.layout.sheet_protect, null)
         dialog.setContentView(root)
-        dialog.window?.setDimAmount(0.85f)
+        dialog.window?.setDimAmount(0.66f)
         com.scanwhirl.app.util.SecureView.apply(dialog.window)
         // Keep only the shell: title + message + two buttons.
         val parent = (root as? android.view.ViewGroup)?.getChildAt(0) as? android.widget.LinearLayout
@@ -312,7 +313,7 @@ object UnlockSheet {
                 activity.getColor(R.color.laser_danger_surface)
             )
             cornerRadius = dp(16)
-            minHeight = dp(54)
+            minHeight = dp(56)
             setOnClickListener {
                 dialog.dismiss()
                 onConfirmed()

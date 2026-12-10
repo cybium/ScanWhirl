@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 1.4.0 shell family (tag: sh14) view ids. -->
+<resources>
+    <item name="swSelSelectAll" type="id" />
+    <item name="sh14TrashCount" type="id" />
+    <item name="sh14MeChevron" type="id" />
+</resources>

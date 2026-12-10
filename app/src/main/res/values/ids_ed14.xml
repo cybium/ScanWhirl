@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 1.4.0 R2 — ids kept on the restyled Sign-editor chrome (the views now live in SwHeader). -->
+<resources>
+    <item name="stampBack" type="id" />
+    <item name="stampDocumentTitle" type="id" />
+</resources>

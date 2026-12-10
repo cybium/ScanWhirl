@@ -43,6 +43,28 @@ object SwStyle {
     /** W5a: `--touch`. Every tappable kit control keeps at least this box. */
     const val TOUCH_MIN_DP = 48f
 
+    /** 1.4.0 R1: ONE horizontal rail for every screen's content (spec §Global). */
+    const val RAIL_DP = 16f
+
+    /** 1.4.0 R1: the primary commit's fixed height and radius (spec §Global). */
+    const val PRIMARY_HEIGHT_DP = 56f
+    const val PRIMARY_RADIUS_DP = 16f
+
+    /** 1.4.0 R1: standard header, dock and the round back button. */
+    const val HEADER_HEIGHT_DP = 60f
+    const val DOCK_HEIGHT_DP = 64f
+    const val BACK_BUTTON_DP = 40f
+
+    /** 1.4.0 R1: the one scrolling strip's cell, plate, fade and indicator. */
+    const val STRIP_CELL_DP = 72f
+    const val STRIP_PLATE_WIDTH_DP = 48f
+    const val STRIP_PLATE_HEIGHT_DP = 28f
+    const val STRIP_FADE_DP = 32f
+    const val STRIP_INDICATOR_DP = 2f
+
+    /** 1.4.0 R1: ONE Pro badge size everywhere (18dp tall, 12sp/700). */
+    const val PRO_BADGE_HEIGHT_DP = 18f
+
     fun dp(context: Context, value: Float): Int =
         (value * context.resources.displayMetrics.density).toInt()
 
@@ -100,6 +122,34 @@ object SwStyle {
             setColor(fill)
             setStroke(dp(context, 1f).coerceAtLeast(1), stroke)
         }
+
+    /**
+     * 1.4.0 R1: THE Pro badge. One size everywhere (18dp tall, 12sp/700, `tok_pro` on
+     * `tok_pro_soft` with a quiet 1dp keyline). Callers add it after a label or overlay it on
+     * a cell; they never restyle a second gold pill.
+     */
+    fun proBadge(
+        context: Context,
+        text: CharSequence = context.getString(R.string.badge_pro)
+    ): TextView = TextView(context).apply {
+        this.text = text
+        setTextSize(TypedValue.COMPLEX_UNIT_SP, SwType.CAPTION_SP)
+        typeface = SwType.of(context, SwType.BOLD)
+        includeFontPadding = false
+        maxLines = 1
+        ellipsize = null
+        gravity = Gravity.CENTER
+        minimumHeight = dp(context, PRO_BADGE_HEIGHT_DP)
+        setPadding(dp(context, 6f), 0, dp(context, 6f), 0)
+        setTextColor(color(context, R.color.tok_pro))
+        val ready = color(context, R.color.tok_pro)
+        background = pill(
+            context,
+            ready,
+            color(context, R.color.tok_pro_soft),
+            androidx.core.graphics.ColorUtils.setAlphaComponent(ready, 0x59)
+        )
+    }
 
     /**
      * Shared text factory. [metadata] is additive: callers that do not pass it keep the exact
@@ -299,7 +349,7 @@ object SwStyle {
     /** C1 commit surface: accent, a visible focus ring, and a real disabled fill. */
     fun commitBackground(context: Context): android.graphics.drawable.StateListDrawable {
         val accent = color(context, R.color.tok_accent)
-        val radius = 16f
+        val radius = PRIMARY_RADIUS_DP
         return android.graphics.drawable.StateListDrawable().apply {
             addState(
                 intArrayOf(-android.R.attr.state_enabled),

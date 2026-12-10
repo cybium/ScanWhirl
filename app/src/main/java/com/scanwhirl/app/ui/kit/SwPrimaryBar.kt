@@ -61,7 +61,7 @@ open class SwPrimaryBar @JvmOverloads constructor(
 
         primaryButton = SwStyle.actionLabel(context, SwType.BODY_SP).apply {
             id = R.id.swPrimaryAction
-            minHeight = SwStyle.dp(context, 56f)
+            minHeight = SwStyle.dp(context, SwStyle.PRIMARY_HEIGHT_DP)
             val innerH = SwStyle.dp(context, 16f)
             val innerV = SwStyle.dp(context, 12f)
             setPadding(innerH, innerV, innerH, innerV)
@@ -72,7 +72,7 @@ open class SwPrimaryBar @JvmOverloads constructor(
             hyphenationFrequency = android.text.Layout.HYPHENATION_FREQUENCY_NONE
             breakStrategy = android.graphics.text.LineBreaker.BREAK_STRATEGY_SIMPLE
             background = SwStyle.commitBackground(context)
-            foreground = SwStyle.pressRipple(context, 16f)
+            foreground = SwStyle.pressRipple(context, SwStyle.PRIMARY_RADIUS_DP)
             SwMotion.press(this)
         }
         addView(

@@ -97,7 +97,18 @@ class MergePdfActivity : BaseActivity() {
         binding = ActivityMergePdfBinding.inflate(layoutInflater)
         setContentView(binding.root)
         binding.root.applySystemBarsPadding()
-        binding.toolbar.setNavigationOnClickListener { finish() }
+        val header = com.scanwhirl.app.ui.kit.SwHeader.build(
+            this,
+            title = getString(R.string.merge_builder_title),
+            subtitle = com.scanwhirl.app.ui.tools.ToolFirstScreenCopy.text(this, "merge"),
+            onBack = { finish() }
+        )
+        binding.toolbarHost.addView(header)
+        val primary = com.scanwhirl.app.ui.kit.SwPrimaryBar(this).apply {
+            setPrimary(getString(R.string.merge_action)) { promptName() }
+        }
+        primary.primaryButton.id = R.id.btnMerge
+        binding.mergePrimaryHost.addView(primary)
 
         binding.mergeList.layoutManager = LinearLayoutManager(this)
         binding.mergeList.adapter = adapter
@@ -106,7 +117,6 @@ class MergePdfActivity : BaseActivity() {
         binding.btnAddPdf.setOnClickListener {
             picker.launch(arrayOf("application/pdf"))
         }
-        binding.btnMerge.setOnClickListener { promptName() }
 
         if (savedInstanceState != null) restoreState(savedInstanceState)
         updateUi()
@@ -138,7 +148,8 @@ class MergePdfActivity : BaseActivity() {
     }
 
     private fun updateUi() {
-        binding.btnMerge.isEnabled = picked.size >= 2
+        (binding.mergePrimaryHost.getChildAt(0) as? com.scanwhirl.app.ui.kit.SwPrimaryBar)
+            ?.setActionEnabled(picked.size >= 2)
         binding.mergeHint.text = if (picked.isEmpty()) {
             getString(R.string.merge_hint)
         } else {
@@ -165,34 +176,32 @@ class MergePdfActivity : BaseActivity() {
             Toast.makeText(this, R.string.merge_needs_two_pdfs, Toast.LENGTH_SHORT).show()
             return
         }
-        // Council §5: prefill the editable field with the first source's stem, never a verb
-        // suffix. Uniqueness against the library is applied when the merge runs on IO.
-        val prefill = restored ?: OutputNames.forNewCopy(picked.first().name, emptyList())
+        // 1.4.0 naming flow B: prefill "<first PDF stem> - merged" and let the shared field edit it.
+        val existingSet = runCatching {
+            repo.listDocuments(includeVaulted = true).map { it.name }.toSet()
+        }.getOrDefault(emptySet())
+        val existingNames = { existingSet }
+        val prefill = restored ?: com.scanwhirl.app.ui.tools.ToolNaming.suggestedWithVerb(
+            picked.first().name,
+            getString(R.string.tl14_verb_merged),
+            existingNames()
+        )
         nameDraft = prefill
         sheetWasOpen = true
-        val sheet = com.scanwhirl.app.ui.kit.SwSheet.builder(this)
-            .setTitle(R.string.merge_builder_title)
-            .setInput(initial = prefill, hint = getString(R.string.co_name_hint))
-            .setSecondary(android.R.string.cancel)
-            .build()
-        sheet.setOnDismissListener { sheetWasOpen = false }
-        val field = requireNotNull(sheet.inputView)
-        val error = TextView(this).apply {
-            tag = NAME_ERROR_TAG
-            text = getString(R.string.co_name_required)
-            contentDescription = text
-            textSize = 13f
-            setTextColor(com.scanwhirl.app.ui.kit.SwStyle.color(this@MergePdfActivity, R.color.laser_danger))
-            setLineSpacing(0f, 1.2f)
-            setPadding(0, com.scanwhirl.app.ui.kit.SwStyle.dp(this@MergePdfActivity, 6f), 0, 0)
+        val content = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val nameField = com.scanwhirl.app.ui.kit.SwNameField.create(
+            this,
+            initial = prefill,
+            suffix = ".pdf",
+            existingNames = existingNames,
+            exceptName = null
+        ) { typed ->
+            nameDraft = typed
+            val bar = binding.mergePrimaryHost.getChildAt(0) as? com.scanwhirl.app.ui.kit.SwPrimaryBar
+            bar?.setActionEnabled(typed.isNotBlank())
         }
-        sheet.contentContainer.addView(
-            error,
-            LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-            )
-        )
-        sheet.contentContainer.addView(
+        content.addView(nameField)
+        content.addView(
             TextView(this).apply {
                 // S2 misleading merge receipt: this sheet is before any write, so it states
                 // the prospective outcome. `co_new_copy_receipt` belongs to a finished copy.
@@ -206,24 +215,15 @@ class MergePdfActivity : BaseActivity() {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
             )
         )
-        fun validate() {
-            val blank = field.text.toString().isBlank()
-            error.isVisible = blank
-            sheet.primaryButton.isEnabled = !blank
-            sheet.primaryButton.alpha = if (blank) 0.38f else 1f
-        }
-        field.addTextChangedListener(object : TextWatcher {
-            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
-            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
-            override fun afterTextChanged(s: Editable?) {
-                nameDraft = s?.toString().orEmpty()
-                validate()
-            }
-        })
+        val sheet = com.scanwhirl.app.ui.kit.SwSheet.builder(this)
+            .setTitle(R.string.merge_builder_title)
+            .setContent(content)
+            .setSecondary(android.R.string.cancel)
+            .build()
+        sheet.setOnDismissListener { sheetWasOpen = false }
         sheet.setPrimary(R.string.merge_action) {
-            if (field.text.toString().isNotBlank()) confirmMerge(field.text.toString())
+            if (nameField.getName().isNotBlank()) confirmMerge(nameField.finalName())
         }
-        validate()
         sheet.show()
     }
 

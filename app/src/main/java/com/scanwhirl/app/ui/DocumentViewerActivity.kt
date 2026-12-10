@@ -47,6 +47,8 @@ import com.scanwhirl.app.tools.HomeHost
 import com.scanwhirl.app.tools.OcrFlow
 import com.scanwhirl.app.tools.ScanLauncher
 import com.scanwhirl.app.ui.kit.ProOffer
+import com.scanwhirl.app.ui.kit.SwDock
+import com.scanwhirl.app.ui.kit.SwHeader
 import com.scanwhirl.app.ui.kit.SwSheet
 import com.scanwhirl.app.ui.kit.SwStyle
 import com.scanwhirl.app.ui.kit.SwType
@@ -110,9 +112,16 @@ class DocumentViewerActivity : BaseActivity(), HomeHost {
     private var dragDockWasVisible = true
     /** A page to select when Organize is opened from a reader long-press. */
     private var pendingOrganizePage: String? = null
-    private var selectionRail: com.scanwhirl.app.ui.kit.SwEditorToolRail? = null
     private var organizeName: String? = null
-    private var undoButton: TextView? = null
+
+    /** 1.4.0: the kit chrome. The header carries the round back and the labelled Undo; the
+     *  dock carries the workspace or the selection actions. */
+    private var header: SwHeader? = null
+    private var dock: SwDock? = null
+    private var selDock: SwDock? = null
+
+    /** 1.4.0: Organize opens with its first page selected (the prototype's organize state). */
+    private var organizeSeeded = false
 
     /** Pages shown in the grid (document pages minus any pending Undo deletes). */
     private var visiblePages: List<java.io.File> = emptyList()
@@ -319,12 +328,28 @@ class DocumentViewerActivity : BaseActivity(), HomeHost {
         setContentView(binding.root)
         binding.root.applySystemBarsPadding()
 
-        setSupportActionBar(binding.toolbar)
-        supportActionBar?.setDisplayHomeAsUpEnabled(true)
-        // The document's own name is the header H1 (it wraps, never an ellipsis at 200 %);
-        // the toolbar keeps only Back and the brand mark.
-        supportActionBar?.setDisplayShowTitleEnabled(false)
-        binding.toolbar.setNavigationOnClickListener { handleEditorBack() }
+        // 1.4.0 chrome: the shared kit header (round back + a labelled Undo while a draft
+        // history exists). The document's own name is the H1 below, with its pencil.
+        val head = SwHeader.build(
+            this,
+            title = "",
+            onBack = { handleEditorBack() },
+            actions = listOf(
+                SwHeader.Action(R.drawable.ic_sym_undo, getString(R.string.undo)) {
+                    undoOrganize()
+                }
+            )
+        )
+        binding.headerHost.addView(
+            head,
+            LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            )
+        )
+        header = head
+        head.setActionEnabled(0, false)
+        head.findViewById<View>(R.id.swHeaderAction)?.visibility = View.GONE
+        binding.docName.typeface = SwType.extraBold(this)
 
         docId = intent.getStringExtra(EXTRA_DOC_ID)
         organize = intent.getBooleanExtra(EXTRA_ORGANIZE, false)
@@ -509,20 +534,19 @@ class DocumentViewerActivity : BaseActivity(), HomeHost {
                 includeDockActions = false
             )
         }
+        buildWorkspaceDock()
+        buildSelectionDock()
         applyActionPanel()
-        // T4.6: the header category chip is tappable now — it opens the
-        // category picker (the old "Categorize" list dialog is gone).
-        // v2 UI: 07_reader_dock — the 48 dp container is the tap target; the pill itself is
-        // only 32 dp tall, so the visible chip can stay small and calm.
-        // V111 (lead decision): categories are read-only app-wide. A legacy value is still
-        // shown, but the chip is not a control: no picker, no write, no dead tap target.
-        // setOnClickListener(null) re-enables clickable (AOSP), so it must clear the listener
-        // BEFORE the control flags are turned off.
+        // 1.4.0: the name + pencil is ONE 48dp tap row into the rename sheet; the folder chip
+        // opens the existing Move-to-folder sheet. The legacy category pill is retired.
+        binding.docNameRow.setOnClickListener { openRenameSheet() }
+        binding.docRenamePencil.setOnClickListener { openRenameSheet() }
+        binding.docFolderChip.setOnClickListener { showMoveToFolder() }
         binding.docCategoryTouch.setOnClickListener(null)
         binding.docCategoryTouch.isClickable = false
         binding.docCategoryTouch.isFocusable = false
-        // Selection mode (owner revision): long-press enters it; the top bar counts,
-        // closes and selects all; the bottom bar acts on the ticked pages.
+        // Selection mode: long-press or Select pages enters it; the header counts and selects
+        // all; the flat selection dock acts on the ticked pages.
         binding.btnSelClose.setOnClickListener { exitSelectMode() }
         binding.btnSelAll.setOnClickListener { selectAllPages() }
         binding.btnSelRotate.setOnClickListener { rotateSelected(clockwise = true) }
@@ -531,21 +555,14 @@ class DocumentViewerActivity : BaseActivity(), HomeHost {
         binding.btnSelShare.setOnClickListener { shareSelectedPages() }
         binding.btnSelMore.setOnClickListener { showSelectionMore() }
         binding.btnEmptyAddPages.setOnClickListener { startInsertPages() }
-        styleSelectionBars()
-        reflowSelectionBarForLargeText()
-        reflowSelectionHeaderForLargeText()
+        styleSelectionHeader()
         // PM-2.2c: the draft bar appears after the first edit; every action is explicit.
         styleDraftBar()
         binding.btnDraftDiscard.setOnClickListener { discardFlow() }
         binding.btnDraftReplace.setOnClickListener { replaceFlow() }
         binding.btnDraftSave.setOnClickListener { saveDraftFlow() }
-        // Rename lives in the Actions sheet (the name row is a heading, not a button).
-        // The toolbar carries no menu: Save PDF is the panel's labelled action, exactly once.
-        // Checkboxes stay hidden until Select pages is tapped (§4.5, D-D), unless a
-        // restored selection means the person was already selecting before rotation.
         binding.pageList.checkboxesVisible = selectMode
         if (organize) buildOrganizeWorkspace()
-        else addPersistentUndo()
 
         // First load (off the main thread). Opening a document writes no draft (G14).
         lifecycleScope.launch {
@@ -556,6 +573,10 @@ class DocumentViewerActivity : BaseActivity(), HomeHost {
             }
             if (!reloadDocument()) return@launch
             firstLoad = true
+            if (organize && !organizeSeeded && !selectMode && visiblePages.isNotEmpty()) {
+                organizeSeeded = true
+                selectOnly(0)
+            }
             showPendingDeleteUndo()
             if (savedInstanceState == null && intent.getBooleanExtra(EXTRA_INSERT_PAGES, false)) {
                 startInsertPages()
@@ -639,29 +660,105 @@ class DocumentViewerActivity : BaseActivity(), HomeHost {
         com.scanwhirl.app.util.SecureView.applyForDocument(this, window, protected)
     }
 
-    private fun action(label: Int, run: () -> Unit): TextView =
-        SwStyle.quietAction(this, SwStyle.text(this, SwType.BODY_SP,
-            SwStyle.color(this, R.color.text_hologram_hi), bold = true)).apply {
-            setText(label)
-            gravity = Gravity.CENTER
-            setOnClickListener { run() }
-        }
+    private fun buildWorkspaceDock() {
+        val bar = SwDock.build(this, listOf(
+            SwDock.Item(
+                R.drawable.ic_sym_edit,
+                getString(R.string.doc_action_edit_crop),
+                primary = true
+            ) { binding.btnEdit.performClick() },
+            SwDock.Item(R.drawable.ic_sym_ocr, getString(R.string.vw14_read_text)) {
+                binding.btnText.performClick()
+            },
+            SwDock.Item(R.drawable.ic_sym_share, getString(R.string.share_pdf)) {
+                binding.btnShare.performClick()
+            },
+            SwDock.Item(R.drawable.ic_sym_more_horiz, getString(R.string.more)) {
+                binding.btnMore.performClick()
+            }
+        ))
+        binding.bottomDock.addView(
+            bar,
+            LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            )
+        )
+        dock = bar
+    }
 
-    private fun addPersistentUndo() {
-        val undo = action(R.string.undo) { undoOrganize() }.apply { tag = "j5-undo" }
-        undoButton = undo
-        binding.docHeader.addView(undo, LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+    /**
+     * One flat kit dock for the selection state: Rotate, Delete (danger), Extract, Share, More.
+     * Organize replaces Share/More with a pinned Save copy primary and keeps the real drag as
+     * the reorder path, exactly as the spec's organize dock names it.
+     */
+    private fun buildSelectionDock() {
+        val items = if (organize) {
+            listOf(
+                SwDock.Item(R.drawable.ic_sw_rotate, getString(R.string.action_rotate)) {
+                    binding.btnSelRotate.performClick()
+                },
+                SwDock.Item(
+                    R.drawable.ic_sym_content_cut, getString(R.string.extract)
+                ) { binding.btnSelExtract.performClick() },
+                SwDock.Item(
+                    R.drawable.ic_sw_delete, getString(R.string.delete), danger = true
+                ) { binding.btnSelDelete.performClick() }
+            )
+        } else {
+            listOf(
+                SwDock.Item(R.drawable.ic_sw_rotate, getString(R.string.action_rotate)) {
+                    binding.btnSelRotate.performClick()
+                },
+                SwDock.Item(
+                    R.drawable.ic_sw_delete, getString(R.string.delete), danger = true
+                ) { binding.btnSelDelete.performClick() },
+                SwDock.Item(
+                    R.drawable.ic_sym_content_cut, getString(R.string.extract)
+                ) { binding.btnSelExtract.performClick() },
+                SwDock.Item(R.drawable.ic_sym_share, getString(R.string.share_pdf)) {
+                    binding.btnSelShare.performClick()
+                },
+                SwDock.Item(R.drawable.ic_sym_more_horiz, getString(R.string.more)) {
+                    binding.btnSelMore.performClick()
+                }
+            )
+        }
+        val bar = SwDock.build(this, items)
+        binding.selectionActionBar.addView(
+            bar,
+            0,
+            LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            )
+        )
+        selDock = bar
+    }
+
+    /** One 16dp-rail, 60dp selection header: round close, "N selected" 22sp/800, Select all. */
+    private fun styleSelectionHeader() {
+        binding.selectionTopBar.setPadding(dp(SwStyle.RAIL_DP), 0, dp(SwStyle.RAIL_DP), 0)
+        binding.selectionTopBar.minimumHeight = dp(SwStyle.HEADER_HEIGHT_DP)
+        binding.selCount.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, SwType.TITLE_SP)
+        binding.selCount.typeface = SwType.extraBold(this)
+        binding.selCount.setTextColor(SwStyle.color(this, R.color.tok_text))
+        binding.btnSelAll.typeface = SwType.bold(this)
+        binding.btnSelAll.setTextColor(SwStyle.color(this, R.color.tok_accent))
+        binding.btnSelClose.background = SwStyle.rounded(
+            this, SwStyle.color(this, R.color.tok_surface), 999f,
+            stroke = SwStyle.color(this, R.color.tok_hairline_functional)
+        )
+        binding.btnSelClose.setPadding(dp(8f), dp(8f), dp(8f), dp(8f))
+        binding.btnSelClose.imageTintList =
+            android.content.res.ColorStateList.valueOf(SwStyle.color(this, R.color.tok_text))
     }
 
     private fun buildOrganizeWorkspace() {
         binding.docName.textSize = SwType.TITLE_SP
-        binding.docName.typeface = SwType.bold(this)
-        binding.toolbar.contentDescription = getString(R.string.j5_title)
-        addPersistentUndo()
+        binding.docName.typeface = SwType.extraBold(this)
+        header?.contentDescription = getString(R.string.j5_title)
         val hint = SwStyle.text(this, SwType.BODY_SP,
-            SwStyle.color(this, R.color.text_hologram_mid)).apply {
-            setText(R.string.j5_hold_hint)
+            SwStyle.color(this, R.color.tok_text_2)).apply {
+            setText(R.string.vw14_reorder_hint)
             tag = "j5-hold-hint"
         }
         binding.docHeader.addView(hint)
@@ -679,74 +776,15 @@ class DocumentViewerActivity : BaseActivity(), HomeHost {
             }
             primaryButton.id = R.id.btnDraftSave
         }
-        // V1: only the button shows. The legacy draft card and the SwPrimaryBar's own
-        // tok_surface/divider drew inset boxes behind the cyan commit.
         binding.draftBar.setBackgroundColor(android.graphics.Color.TRANSPARENT)
         saveBar.setBackgroundColor(android.graphics.Color.TRANSPARENT)
         saveBar.setTopSeparatorVisible(false)
         binding.draftBar.addView(saveBar, LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-            topMargin = dp(6f)
-        })
-        binding.btnSelAll.isVisible = true
-        val bar = binding.selectionActionBar
-        // kit2 C2: one shared editor tool rail replaces the forked action row. Priority order:
-        // Rotate, Move, then Extract/Delete; the rail pins More and overflows what cannot fit.
-        val legacy = listOf(binding.btnSelRotate, binding.btnSelShare,
-            binding.btnSelExtract, binding.btnSelDelete, binding.btnSelMore)
-        legacy.forEach { (it.parent as? ViewGroup)?.removeView(it) }
-        bar.removeAllViews()
-        bar.orientation = LinearLayout.HORIZONTAL
-        val rail = com.scanwhirl.app.ui.kit.SwEditorToolRail(this).apply {
-            // V1: the rounded selection bar is the one host. The rail used to paint an
-            // opaque square tok_surface inside it, breaking the bar's rounded outline.
-            setBackgroundColor(android.graphics.Color.TRANSPARENT)
-            setTools(listOf(
-                com.scanwhirl.app.ui.kit.SwEditorToolRail.EditorTool(
-                    "rotate", getString(R.string.action_rotate), R.drawable.ic_sw_rotate),
-                com.scanwhirl.app.ui.kit.SwEditorToolRail.EditorTool(
-                    "move", getString(R.string.j5_move), R.drawable.ic_sw_move_page),
-                com.scanwhirl.app.ui.kit.SwEditorToolRail.EditorTool(
-                    "extract", getString(R.string.extract), R.drawable.ic_sym_content_cut),
-                com.scanwhirl.app.ui.kit.SwEditorToolRail.EditorTool(
-                    "delete", getString(R.string.delete), R.drawable.ic_sw_delete)
-            ))
-            onTool = { tool ->
-                when (tool.id) {
-                    "rotate" -> rotateSelected(true)
-                    "move" -> promptGroupMove()
-                    "extract" -> extractSelected()
-                    "delete" -> confirmDeleteSelected()
-                }
-            }
-            onMore = { showSelectionMore() }
-        }
-        selectionRail = rail
-        bar.addView(rail, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-        // Keep the established ids on the shared cells so the behaviour tests' pins hold.
-        val labelToId = mapOf(
-            getString(R.string.action_rotate) to R.id.btnSelRotate,
-            getString(R.string.j5_move) to R.id.btnSelShare,
-            getString(R.string.extract) to R.id.btnSelExtract,
-            getString(R.string.delete) to R.id.btnSelDelete)
-        for (i in 0 until rail.childCount) {
-            val child = rail.getChildAt(i)
-            if (child is com.scanwhirl.app.ui.kit.SwToolCell) {
-                labelToId[child.labelView.text.toString()]?.let { child.id = it }
-            }
-        }
-        rail.moreButton?.id = R.id.btnSelMore
-        (bar.parent as? ViewGroup)?.let { parent ->
-            val at = parent.indexOfChild(binding.draftBar)
-            if (at >= 0) {
-                parent.removeView(bar)
-                parent.addView(bar, at)
-            }
-        }
-        // 1.3.0: two readable page columns on phones; the grid stays the sole scroll
-        // owner, including at font 2.0.
-        moveActionPanel(false)
+        binding.btnSelAll.isVisible = true
+        // The real order control: a drag handle on every tile (SwDragReorder), never the
+        // retired Earlier/Later buttons.
+        binding.pageList.handleReorder = true
         syncOrganizeGridBottomInset()
     }
 
@@ -781,11 +819,10 @@ class DocumentViewerActivity : BaseActivity(), HomeHost {
     private fun updateUndoAvailability() {
         if (!::binding.isInitialized) return
         val available = draft?.history?.isNotEmpty() == true
-        undoButton?.apply {
-            isVisible = organize || available
-            isEnabled = available && !editBusy
-            alpha = if (isEnabled) 1f else 0.45f
-        }
+        // The labelled Undo lives in the standard header and only while draft history exists.
+        val showUndo = available
+        header?.setActionEnabled(0, available && !editBusy)
+        header?.findViewById<View>(R.id.swHeaderAction)?.isVisible = showUndo
         binding.pageList.dragEnabled = !editBusy && document?.let(::protectedReason) == null
         if (organize) {
             findViewById<View>(R.id.btnDraftSave)?.let { save ->
@@ -793,6 +830,35 @@ class DocumentViewerActivity : BaseActivity(), HomeHost {
                 save.alpha = if (save.isEnabled) 1f else 0.45f
             }
         }
+    }
+
+    /** Rename from the H1 row: the one shared sheet, with the File name field and .pdf suffix. */
+    private fun openRenameSheet() {
+        val id = docId ?: return
+        DocumentActionsSheet.showRename(this, id) {
+            lifecycleScope.launch { reloadDocument() }
+        }
+    }
+
+    /** The folder chip: the existing Move to folder sheet (folders only, no new category). */
+    private fun showMoveToFolder() {
+        val doc = document ?: return
+        val folders = runCatching { repo.listFolders() }.getOrDefault(emptyList())
+        val labels = listOf(getString(R.string.folder_all_documents)) + folders
+        val checked = if (doc.folder == null) 0
+        else folders.indexOfFirst { it.equals(doc.folder, ignoreCase = true) } + 1
+        SwSheet.builder(this)
+            .setTitle(R.string.folder_move_title)
+            .setOptions(labels, checked.coerceAtLeast(0)) { which, _ ->
+                val target = if (which == 0) null else folders.getOrNull(which - 1)
+                lifecycleScope.launch {
+                    withContext(Dispatchers.IO) { repo.setFolder(listOf(doc.id), target) }
+                    reloadDocument()
+                }
+            }
+            .setSecondary(R.string.sheet_cancel)
+            .build()
+            .show()
     }
 
     private fun restoreSelection(identities: Set<String>) {
@@ -1029,10 +1095,7 @@ class DocumentViewerActivity : BaseActivity(), HomeHost {
 
     override fun onResume() {
         super.onResume()
-        // AppCompat re-syncs the toolbar title from the manifest label during resume; the
-        // toolbar hides its title (the header H1 carries the document name), but the Pro word
-        // on Sign must follow a purchase made while this screen was away.
-        supportActionBar?.setDisplayShowTitleEnabled(false)
+        // The Pro word on Sign must follow a purchase made while this screen was away.
         document?.let { doc ->
             binding.docName.text = doc.name
             applySignLabel()
@@ -1097,22 +1160,15 @@ class DocumentViewerActivity : BaseActivity(), HomeHost {
         // protection belongs to the exported/shared PDF. Be explicit about it.
         findViewById<View>(R.id.v2v_protected_banner).isVisible = doc.isLocked
         binding.docVaultBadge.isVisible = doc.isVaulted
-        // test25 Phase 5C: category tag in the header (recategorise funnels
-        // through here too — see promptCategorize()).
-        // v2 UI: 07_reader_dock — a compact tonal pill: 8 dp dot in the category's colour,
-        // sentence-case 13 sp label; the 48 dp container around it is the tap target and
-        // carries the spoken label, so the pill never has to be a 48 dp box.
-        val categoryLabel = com.scanwhirl.app.util.CategoryLabels.display(this, doc.category)
-        binding.docCategoryLabel.text = categoryLabel
-        binding.docCategoryTouch.contentDescription = categoryLabel
-        binding.docCategoryDot.backgroundTintList = android.content.res.ColorStateList.valueOf(
-            com.scanwhirl.app.util.CategoryStyle.color(doc.category, this)
-        )
-        binding.docCategoryChip.isVisible = true
-        binding.docCategoryTouch.isVisible = true
-        if (organize) {
-            binding.docCategoryTouch.isVisible = false
-        }
+        // 1.4.0: the meta row carries the folder (tappable -> Move to folder). The legacy
+        // category pill is retired app-wide (folders are the one organisation system).
+        val folderLabel = doc.folder?.takeIf { it.isNotBlank() }?.let { doc.folder }
+            ?: getString(R.string.vw14_no_folder)
+        binding.docFolderChip.text = folderLabel
+        binding.docFolderChip.contentDescription =
+            getString(R.string.folder_move_title) + ": " + folderLabel
+        binding.docCategoryTouch.isVisible = false
+        binding.docCategoryChip.isVisible = false
         refreshGrid()
         updateDraftBar()
         applyActionAvailability(doc)
@@ -1163,50 +1219,8 @@ class DocumentViewerActivity : BaseActivity(), HomeHost {
     private fun applyActionPanel() {
         applyActionLabels()
         val fontScale = resources.displayMetrics.scaledDensity / resources.displayMetrics.density
-        val large = fontScale >= 1.6f
-        val columns = if (large) 2 else 4
-        val items = listOf(
-            binding.btnEdit,
-            binding.btnText,
-            binding.btnShare,
-            binding.btnMore
-        )
-        val grid = binding.actionGrid
-        grid.removeAllViews()
-        items.chunked(columns).forEachIndexed { rowIndex, chunk ->
-            val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-            grid.addView(
-                row,
-                LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT,
-                    ViewGroup.LayoutParams.WRAP_CONTENT
-                ).apply { if (rowIndex > 0) topMargin = dp(6f) }
-            )
-            chunk.forEachIndexed { index, item ->
-                // U2: icon above the label, not a 24dp icon stealing a narrow text column.
-                item.iconGravity = com.google.android.material.button.MaterialButton.ICON_GRAVITY_TEXT_TOP
-                item.iconPadding = dp(SwStyle.SPACE_1_DP)
-                item.insetTop = 0
-                item.insetBottom = 0
-                item.maxLines = 3
-                val params = if (large && chunk.size == 1) {
-                    // One action left in a two-column grid grows across both columns.
-                    LinearLayout.LayoutParams(
-                        ViewGroup.LayoutParams.MATCH_PARENT,
-                        ViewGroup.LayoutParams.WRAP_CONTENT
-                    )
-                } else {
-                    LinearLayout.LayoutParams(
-                        0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f
-                    ).apply { if (index > 0) marginStart = dp(6f) }
-                }
-                row.addView(item, params)
-            }
-        }
-        // At 200 % the meta line stacks (pages/size above the chip), as the concept does. The
-        // page line takes the whole width when stacked: a 0 dp weighted cell in a VERTICAL row
-        // would measure to nothing and the "2 pages · 10 KB" line would disappear.
-        val stacked = large
+        val stacked = fontScale >= 1.6f
+        // At 200 % the meta line stacks (pages/size above the folder chip).
         binding.docMetaRow.orientation =
             if (stacked) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
         binding.pageCount.layoutParams = if (stacked) {
@@ -1217,11 +1231,10 @@ class DocumentViewerActivity : BaseActivity(), HomeHost {
         } else {
             LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
         }
-        (binding.docCategoryTouch.layoutParams as? LinearLayout.LayoutParams)?.let { chip ->
+        (binding.docFolderChip.layoutParams as? LinearLayout.LayoutParams)?.let { chip ->
             chip.topMargin = if (stacked) dp(4f) else 0
-            binding.docCategoryTouch.layoutParams = chip
+            binding.docFolderChip.layoutParams = chip
         }
-        moveActionPanel(large)
     }
 
     /** The visible and spoken labels; the Pro word on Sign follows the build's real state. */
@@ -1308,63 +1321,12 @@ class DocumentViewerActivity : BaseActivity(), HomeHost {
         }
         binding.actionPanelReason.isVisible = blocked
         binding.actionPanelReason.text = reason
+        // The visible kit dock mirrors the same availability (word still readable at 0.4).
+        dock?.setEnabled(1, !blocked)
+        dock?.setEnabled(2, !blocked && (doc.pdfFile.exists() || doc.pageFiles.isNotEmpty()))
     }
 
-    /**
-     * Standard type: the page grid owns the scroll and the panel is pinned below it.
-     * 160 % and above: the panel and the grid move together into [binding.actionFlowScroll]
-     * (panel first, pages after) so the action area grows instead of eating the page area —
-     * one scroll owner either way.
-     */
-    private fun moveActionPanel(large: Boolean) {
-        val panel = binding.bottomDock
-        val pages = binding.pageList
-        val column = binding.actionFlowColumn
-        if (large) {
-            (panel.parent as? ViewGroup)?.takeIf { it !== column }?.removeView(panel)
-            (pages.parent as? ViewGroup)?.takeIf { it !== column }?.removeView(pages)
-            if (panel.parent == null) {
-                column.addView(
-                    panel,
-                    LinearLayout.LayoutParams(
-                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-                    ).apply {
-                        leftMargin = dp(SwStyle.SPACE_3_DP)
-                        rightMargin = dp(SwStyle.SPACE_3_DP)
-                    }
-                )
-            }
-            if (pages.parent == null) {
-                pages.layoutParams = LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-                )
-                pages.isNestedScrollingEnabled = false
-                column.addView(pages)
-            }
-            binding.actionFlowScroll.isVisible = true
-        } else {
-            if (panel.parent === column) column.removeView(panel)
-            if (pages.parent === column) column.removeView(pages)
-            binding.actionFlowScroll.isVisible = false
-            if (panel.parent == null) {
-                panel.layoutParams = LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-                ).apply {
-                    leftMargin = dp(SwStyle.SPACE_3_DP)
-                    rightMargin = dp(SwStyle.SPACE_3_DP)
-                    bottomMargin = dp(4f)
-                }
-                binding.contentRoot.addView(panel)
-            }
-            if (pages.parent == null) {
-                pages.layoutParams = FrameLayout.LayoutParams(
-                    FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT
-                )
-                pages.isNestedScrollingEnabled = true
-                binding.pagesHost.addView(pages)
-            }
-        }
-    }
+    /** 1.4.0 keeps ONE pinned dock at every font scale; the 160 % relocation is retired. */
 
     /** Bytes the document occupies: its PDF, or its pages while no PDF exists. */
     private fun docSizeBytes(doc: ScanDocument): Long =
@@ -1378,7 +1340,6 @@ class DocumentViewerActivity : BaseActivity(), HomeHost {
         // UX-L4-01: clicking "Select pages" enters selection with nothing ticked yet,
         // so the bars must stay up. Only a genuinely empty document leaves the mode.
         if (selectMode && count == 0 && visiblePages.isEmpty()) selectMode = false
-        supportActionBar?.subtitle = null
         binding.selectionTopBar.isVisible = selectMode
         binding.selectionActionBar.isVisible = selectMode
         binding.bottomDock.isVisible = !selectMode && !organize
@@ -1403,8 +1364,21 @@ class DocumentViewerActivity : BaseActivity(), HomeHost {
                 button.contentDescription = listOfNotNull(button.text.toString(),
                     reason.takeIf { !button.isEnabled }).joinToString(". ")
                 button.compoundDrawableTintList = android.content.res.ColorStateList.valueOf(
-                    SwStyle.color(this, R.color.text_hologram_mid))
+                    SwStyle.color(this, R.color.tok_text_2))
             }
+        }
+        // The flat kit dock mirrors the same availability in slot order.
+        val enabled = count > 0 && !editBusy && document != null && reason == null
+        if (organize) {
+            selDock?.setEnabled(0, enabled)
+            selDock?.setEnabled(1, enabled)
+            selDock?.setEnabled(2, enabled && count < visiblePages.size)
+        } else {
+            selDock?.setEnabled(0, enabled)
+            selDock?.setEnabled(1, enabled && count < visiblePages.size)
+            selDock?.setEnabled(2, enabled)
+            selDock?.setEnabled(3, enabled)
+            selDock?.setEnabled(4, count > 0 && !editBusy && document != null)
         }
         binding.pageList.checkboxesVisible = selectMode
         // The entry control is redundant (and costs height) once selection is open.
@@ -1413,102 +1387,6 @@ class DocumentViewerActivity : BaseActivity(), HomeHost {
             !selectMode && (draft?.changes ?: 0) == 0
         updateUndoAvailability()
         syncOrganizeGridBottomInset()
-    }
-
-    /**
-     * S2 (acceptance): at 200 % five fixed columns squeezed labels into each other. A
-     * weighted grid gives every action its 48 dp target, an 8 dp gap and uses the full
-     * width; two columns hold whole words at 32 sp.
-     */
-    private fun fillActionGrid(bar: LinearLayout, actions: List<TextView>, columns: Int) {
-        if (actions.isEmpty()) return
-        bar.orientation = LinearLayout.VERTICAL
-        bar.removeAllViews()
-        val gap = dp(8f)
-        actions.chunked(columns).forEachIndexed { rowIndex, row ->
-            val line = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-            row.forEachIndexed { col, action ->
-                line.addView(action, LinearLayout.LayoutParams(
-                    0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
-                    marginStart = if (col == 0) 0 else gap
-                })
-            }
-            // Keep the last row's action the same width as the others (full-width grid).
-            repeat(columns - row.size) {
-                line.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f).apply {
-                    marginStart = gap
-                })
-            }
-            bar.addView(line, LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                topMargin = if (rowIndex == 0) 0 else gap
-            })
-        }
-    }
-
-    /**
-     * S3 (320 dp at 2.0): "1 selected" wrapped between the 48 dp close and Select all. At
-     * large type the count takes the top row and Select all gets its own full-width row.
-     */
-    private fun reflowSelectionHeaderForLargeText() {
-        if (resources.configuration.fontScale < 1.6f) return
-        if (resources.configuration.screenWidthDp > 360) return
-        val bar = binding.selectionTopBar
-        val close = binding.btnSelClose
-        val count = binding.selCount
-        val all = binding.btnSelAll
-        bar.removeAllViews()
-        bar.orientation = LinearLayout.VERTICAL
-        val top = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-        }
-        top.addView(close, LinearLayout.LayoutParams(dp(48f), dp(48f)))
-        count.isSingleLine = true
-        count.maxLines = 1
-        top.addView(count, LinearLayout.LayoutParams(
-            0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = dp(8f) })
-        bar.addView(top, LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-        all.gravity = Gravity.CENTER
-        bar.addView(all, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(48f)))
-    }
-
-    /**
-     * TYPE12 item 3: at 200 % five fixed columns squeeze a 12sp label until Android breaks
-     * inside the word ("Rotat/e"). The constrained grid keeps whole words at 2.0.
-     */
-    private fun reflowSelectionBarForLargeText() {
-        if (resources.configuration.fontScale <= 1.5f) return
-        val bar = binding.selectionActionBar
-        val ids = listOf(
-            R.id.btnSelRotate, R.id.btnSelDelete, R.id.btnSelExtract,
-            R.id.btnSelShare, R.id.btnSelMore
-        )
-        val actions = ids.mapNotNull { findViewById<TextView>(it) }
-        if (actions.isEmpty()) return
-        for (action in actions) (action.parent as? ViewGroup)?.removeView(action)
-        for (action in actions) action.minimumWidth = dp(SwStyle.TOUCH_MIN_DP)
-        fillActionGrid(bar, actions, 2)
-    }
-
-    /** Kit paint for the selection bars (icons already come from the layout). */
-    private fun styleSelectionBars() {
-        binding.selectionActionBar.background = SwStyle.card(this, 18f)
-        listOf(binding.btnSelRotate, binding.btnSelDelete, binding.btnSelExtract, binding.btnSelShare, binding.btnSelMore)
-            .forEach { view ->
-                view.typeface = Typeface.create("sans-serif", Typeface.BOLD)
-                view.minHeight = dp(64f)
-                // TYPE12: keep the 12sp readable floor explicit. Re-applying SP here resolves
-                // it against this Activity's capped configuration (1.3), not a stale XML
-                // density, and the same value at 100-130 % is unchanged.
-                view.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 12f)
-            }
-        binding.selCount.setTextColor(SwStyle.color(this, R.color.text_hologram_hi))
-        binding.selCount.typeface = Typeface.create("sans-serif", Typeface.BOLD)
-        binding.btnSelAll.setTextColor(SwStyle.color(this, R.color.cyan_primary))
-        binding.btnSelAll.typeface = Typeface.create("sans-serif", Typeface.BOLD)
     }
 
     /** Maps a grid (visible) index to the draft page index, or -1. */

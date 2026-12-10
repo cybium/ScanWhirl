@@ -227,27 +227,9 @@ class SwChip(context: Context) : LinearLayout(context) {
         }, delay)
     }
 
-    /** Adds the small gold PRO pill after the label. */
+    /** Adds the one small Pro badge after the label (18dp tall, 12sp/700, `tok_pro`). */
     fun withProTag(): SwChip = apply {
-        // V2R R1: the pill was 8sp — below every readable floor. The chip keeps its 48dp
-        // target; the pill grows with the system font instead of a fixed small size.
-        val pill = SwStyle.text(context, 12f, SwStyle.color(context, R.color.gold_pro_primary), bold = true)
-            .apply {
-                text = context.getString(R.string.badge_pro)
-                isSingleLine = true
-                maxLines = 1
-                gravity = Gravity.CENTER
-                background = SwStyle.pill(
-                    context,
-                    SwStyle.color(context, R.color.gold_pro_primary),
-                    SwStyle.color(context, R.color.gold_pro_glow),
-                    SwStyle.color(context, R.color.gold_tile_border)
-                )
-                setPadding(
-                    SwStyle.dp(context, 4f), SwStyle.dp(context, 1f),
-                    SwStyle.dp(context, 4f), SwStyle.dp(context, 1f)
-                )
-            }
+        val pill = SwStyle.proBadge(context)
         addView(
             pill,
             LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT)

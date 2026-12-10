@@ -128,7 +128,8 @@ class FormReadyActivity : BaseActivity() {
     private lateinit var rangeFields: LinearLayout
     private lateinit var pixelLimitsLabel: TextView
 
-    private val presetChips = mutableMapOf<String, TextView>()
+    /** Rebuilds the single preset chip strip after a selection change. */
+    private var presetStripPaint: (() -> Unit)? = null
     private val dpiChips = mutableMapOf<Int, TextView>()
     private val unitChips = mutableMapOf<FormUnit, TextView>()
 
@@ -286,30 +287,17 @@ class FormReadyActivity : BaseActivity() {
             ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f
         ))
 
-        val bar = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(
-                SwStyle.dp(this@FormReadyActivity, 18f), SwStyle.dp(this@FormReadyActivity, 10f),
-                SwStyle.dp(this@FormReadyActivity, 18f), 0
+        host.addView(
+            com.scanwhirl.app.ui.kit.SwHeader.build(
+                this,
+                title = getString(R.string.form1_title),
+                subtitle = com.scanwhirl.app.ui.tools.ToolFirstScreenCopy.text(this, "form_ready"),
+                onBack = { finish() }
+            ).apply { findViewById<View>(R.id.swHeaderTitle)?.id = R.id.formReadyTitle },
+            LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
             )
-        }
-        bar.addView(SwStyle.iconButton(
-            this, R.drawable.ic_sym_arrow_back, SwStyle.color(this, R.color.text_hologram_hi)
-        ).apply {
-            contentDescription = getString(R.string.tools_setup_back)
-            setOnClickListener { finish() }
-        })
-        bar.addView(SwStyle.text(this, 22f, SwStyle.color(this, R.color.f2_text_primary), bold = true).apply {
-            id = R.id.formReadyTitle
-            text = getString(R.string.form1_title)
-            maxLines = Int.MAX_VALUE
-        }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
-            marginStart = SwStyle.dp(this@FormReadyActivity, 10f)
-        })
-        host.addView(bar, 0, LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-        ))
+        )
 
         // COPY_DIET: one S14 summary, no cyan preamble. The odd live-photo and cm caveats live
         // behind the About control below; validation and measured results stay on screen.
@@ -346,8 +334,7 @@ class FormReadyActivity : BaseActivity() {
         }
         column.addView(aboutDetails)
 
-        // Council §1: preset names stay in full. Two columns normally; ONE column at 320 dp and
-        // at 2.0 font, where a half-width chip split "Declaratio/n". Never shrink the text.
+        // 1.4.0: the six form presets are ONE scrolling chip strip (never two rows).
         val presets = listOf(
             Triple(R.id.formReadyPresetPhoto, FormPresets.PHOTO, R.string.form1_preset_photo),
             Triple(R.id.formReadyPresetSignature, FormPresets.SIGNATURE, R.string.form1_preset_signature),
@@ -356,42 +343,31 @@ class FormReadyActivity : BaseActivity() {
             Triple(R.id.formReadyPresetPassport, FormPresets.PASSPORT, R.string.form1_preset_passport),
             Triple(R.id.formReadyPresetCustom, FormPresets.CUSTOM, R.string.form1_preset_custom)
         )
-        val oneColumn = resources.configuration.screenWidthDp <= 320 ||
-            resources.configuration.fontScale >= 1.5f
-        val perRow = if (oneColumn) 1 else 2
-        val rowIds = intArrayOf(
-            R.id.formReadyPresetRow1, R.id.formReadyPresetRow2, R.id.formReadyPresetRow3
+        val presetStrip = com.scanwhirl.app.ui.kit.SwToolStrip.chips(
+            this, emptyList(), SwStyle.color(this, R.color.void_abyss)
         )
-        presets.chunked(perRow).forEachIndexed { index, defs ->
-            val row = LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL
-                if (index < rowIds.size) id = rowIds[index]
-            }
-            for ((id, spec, labelRes) in defs) {
-                val chip = SwStyle.text(this, 14f, SwStyle.color(this, R.color.text_hologram_hi), bold = true).apply {
-                    this.id = id
-                    text = getString(labelRes)
-                    gravity = Gravity.CENTER
-                    maxLines = Int.MAX_VALUE
-                    minimumHeight = SwStyle.dp(this@FormReadyActivity, 48f)
-                    isClickable = true
-                    isFocusable = true
-                    setOnClickListener { selectPreset(spec) }
+        fun paintPresetStrip() {
+            presetStrip.updateChips(
+                presets.map { (_, preset, labelRes) ->
+                    com.scanwhirl.app.ui.kit.SwToolStrip.ChipItem(
+                        icon = null,
+                        label = getString(labelRes),
+                        selected = preset.id == spec.id
+                    ) { selectPreset(preset) }
                 }
-                presetChips[spec.id] = chip
-                chipA11y(chip)
-                row.addView(chip, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
-                    if (id != defs.last().first) marginEnd = SwStyle.dp(this@FormReadyActivity, 8f)
-                })
+            )
+            val host0 = presetStrip.getChildAt(0) as? ViewGroup ?: return
+            val scroller = host0.getChildAt(0) as? ViewGroup ?: return
+            val content = scroller.getChildAt(0) as? ViewGroup ?: return
+            presets.forEachIndexed { index, (id, _, _) ->
+                content.getChildAt(index)?.id = id
             }
-            // FP1: the same 8dp gap the two chips in a row get also separates consecutive rows,
-            // so a preset group reads as one grid instead of two touching bands.
-            column.addView(row, LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply {
-                if (index > 0) topMargin = SwStyle.dp(this@FormReadyActivity, 8f)
-            })
         }
+        presetStripPaint = { paintPresetStrip() }
+        column.addView(presetStrip, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { topMargin = SwStyle.dp(this@FormReadyActivity, 4f) })
+        paintPresetStrip()
 
         val exampleLabel = SwStyle.text(this, 14f, SwStyle.color(this, R.color.f2_text_secondary)).apply {
             text = getString(R.string.form1_example_label)
@@ -1146,7 +1122,11 @@ class FormReadyActivity : BaseActivity() {
             this.text = text
             gravity = Gravity.CENTER
             maxLines = Int.MAX_VALUE
-            minimumHeight = SwStyle.dp(this@FormReadyActivity, 50f)
+            minimumHeight = SwStyle.dp(
+                this@FormReadyActivity,
+                if (primary) com.scanwhirl.app.ui.kit.SwStyle.PRIMARY_HEIGHT_DP
+                else com.scanwhirl.app.ui.kit.SwStyle.TOUCH_MIN_DP
+            )
             background = SwStyle.rounded(
                 this@FormReadyActivity,
                 SwStyle.color(this@FormReadyActivity, if (primary) R.color.cyan_primary else R.color.glass_surface),
@@ -1527,18 +1507,7 @@ class FormReadyActivity : BaseActivity() {
         val soft = SwStyle.color(this, R.color.sw_cyan_soft)
         val hair = SwStyle.color(this, R.color.sw_cyan_hair_strong)
         val surface = SwStyle.color(this, R.color.rv_surface_2)
-        for ((id, chip) in presetChips) {
-            val on = id == spec.id
-            chip.tag = on
-            chip.isSelected = on
-            chip.setTextColor(hi)
-            // J1: the CTA is the ONLY filled cyan. A selected chip is a soft tint plus a hair
-            // line, so five filled blocks no longer compete with the primary. The label keeps
-            // the high-contrast text token: accent-on-soft measured 4.49:1, under the 4.5 floor.
-            chip.background = SwStyle.rounded(
-                this, if (on) soft else surface, 12f, stroke = if (on) hair else null
-            )
-        }
+        presetStripPaint?.invoke()
         for ((d, chip) in dpiChips) {
             val on = d == dpi
             chip.tag = on

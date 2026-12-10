@@ -19,15 +19,16 @@
 
     <TextView
         android:id="@+id/filmNum"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:layout_gravity="bottom|start"
+        android:layout_width="20dp"
+        android:layout_height="20dp"
+        android:layout_gravity="bottom|end"
+        android:layout_margin="4dp"
         android:background="@drawable/bg_rv_num"
-        android:importantForAccessibility="no"
-        android:minWidth="20dp"
         android:gravity="center"
-        android:paddingHorizontal="4dp"
+        android:importantForAccessibility="no"
+        android:maxLines="1"
+        android:paddingHorizontal="2dp"
         android:textColor="@color/rv_ink"
-        android:textSize="11sp"
+        android:textSize="12sp"
         android:textStyle="bold" />
 </FrameLayout>

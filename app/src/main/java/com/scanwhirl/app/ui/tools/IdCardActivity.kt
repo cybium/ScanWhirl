@@ -109,6 +109,7 @@ class IdCardActivity : BaseActivity() {
     private lateinit var progress: View
     private lateinit var screenRoot: FrameLayout
     private lateinit var contentScroll: ScrollView
+    private lateinit var createBar: com.scanwhirl.app.ui.kit.SwPrimaryBar
 
     /**
      * fixidcrop: the Passport-style corner crop screen. A photo picked from the gallery is cut
@@ -132,6 +133,8 @@ class IdCardActivity : BaseActivity() {
 
     /** The person's adjusted frame (normalised 0..1), restored once the crop screen is shown. */
     private var cropSavedRect: FloatArray? = null
+    private var frontHint: TextView? = null
+    private var backHint: TextView? = null
 
     /**
      * Invalidates an older preparation/reopen when a newer state starts (or Cancel wins).
@@ -400,35 +403,26 @@ class IdCardActivity : BaseActivity() {
 
     private fun buildRoot(): View {
         val root = FrameLayout(this)
+        val host = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val header = com.scanwhirl.app.ui.kit.SwHeader.build(
+            this,
+            title = getString(R.string.tools_id_card_name),
+            subtitle = getString(R.string.tools_id_hint),
+            onBack = { finish() }
+        )
+        host.addView(header, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ))
         contentScroll = ScrollView(this).apply { isFillViewport = true }
         val column = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            val pad = SwStyle.dp(this@IdCardActivity, 18f)
-            setPadding(pad, SwStyle.dp(this@IdCardActivity, 10f), pad, SwStyle.dp(this@IdCardActivity, 28f))
+            val rail = SwStyle.dp(this@IdCardActivity, com.scanwhirl.app.ui.kit.SwStyle.RAIL_DP)
+            setPadding(rail, 0, rail, SwStyle.dp(this@IdCardActivity, 24f))
         }
-        val bar = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-        }
-        bar.addView(SwStyle.iconButton(
-            this, R.drawable.ic_sym_arrow_back, SwStyle.color(this, R.color.text_hologram_hi)
-        ).apply {
-            contentDescription = getString(R.string.tools_setup_back)
-            setOnClickListener { finish() }
-        })
-        bar.addView(
-            SwStyle.text(this, 24f, SwStyle.color(this, R.color.text_hologram_hi), bold = true).apply {
-                text = getString(R.string.tools_id_card_name)
-            },
-            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
-                marginStart = SwStyle.dp(this@IdCardActivity, 10f)
-            }
-        )
-        column.addView(bar)
-        column.addView(SwStyle.text(this, 13f, SwStyle.color(this, R.color.text_hologram_mid)).apply {
-            text = getString(R.string.tools_id_hint)
+        column.addView(SwStyle.text(this, 14f, SwStyle.color(this, R.color.tok_text_2)).apply {
+            text = getString(R.string.tools_setup_id_note)
             setLineSpacing(0f, 1.25f)
-            setPadding(0, SwStyle.dp(this@IdCardActivity, 8f), 0, SwStyle.dp(this@IdCardActivity, 12f))
+            setPadding(0, SwStyle.dp(this@IdCardActivity, 4f), 0, SwStyle.dp(this@IdCardActivity, 12f))
         })
 
         val previews = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
@@ -436,7 +430,7 @@ class IdCardActivity : BaseActivity() {
         backPreview = previewSlot(previews, R.string.tools_setup_id_back, R.id.toolIdCardBack, Side.BACK)
         column.addView(previews)
 
-        errorView = SwStyle.text(this, 13f, SwStyle.color(this, R.color.laser_danger)).apply {
+        errorView = SwStyle.text(this, 13f, SwStyle.color(this, R.color.tok_danger)).apply {
             id = R.id.toolIdCardError
             isVisible = false
         }
@@ -445,7 +439,17 @@ class IdCardActivity : BaseActivity() {
         ).apply { topMargin = SwStyle.dp(this@IdCardActivity, 10f) })
 
         contentScroll.addView(column)
-        root.addView(contentScroll, FrameLayout.LayoutParams(
+        host.addView(contentScroll, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f
+        ))
+        createBar = com.scanwhirl.app.ui.kit.SwPrimaryBar(this).apply {
+            setPrimary(getString(R.string.tl14_create_pdf)) { showLayoutSheet() }
+            setActionEnabled(false)
+        }
+        host.addView(createBar, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ))
+        root.addView(host, FrameLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
         ))
         progress = FrameLayout(this).apply {
@@ -508,19 +512,30 @@ class IdCardActivity : BaseActivity() {
             scaleType = ImageView.ScaleType.CENTER_CROP
         }
         cell.addView(image, LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, SwStyle.dp(this@IdCardActivity, 110f)
+            ViewGroup.LayoutParams.MATCH_PARENT, SwStyle.dp(this@IdCardActivity, 84f)
         ))
         cell.addView(SwStyle.text(
-            this, 13f, SwStyle.color(this, R.color.text_hologram_mid)
+            this, 16f, SwStyle.color(this, R.color.tok_text), bold = true
         ).apply {
             text = getString(labelRes)
             gravity = Gravity.CENTER
         }, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
         ).apply { topMargin = SwStyle.dp(this@IdCardActivity, 6f) })
+        val hint = SwStyle.text(this, 12f, SwStyle.color(this, R.color.tok_text_3)).apply {
+            text = getString(
+                if (side == Side.FRONT) R.string.tl14_id_front_hint_add
+                else R.string.tl14_id_back_hint_add
+            )
+            gravity = Gravity.CENTER
+        }
+        if (side == Side.FRONT) frontHint = hint else backHint = hint
+        cell.addView(hint, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { topMargin = SwStyle.dp(this@IdCardActivity, 2f) })
         row.addView(cell, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
-            if (side == Side.FRONT) marginEnd = SwStyle.dp(this@IdCardActivity, 8f)
-            else marginStart = SwStyle.dp(this@IdCardActivity, 8f)
+            if (side == Side.FRONT) marginEnd = SwStyle.dp(this@IdCardActivity, 6f)
+            else marginStart = SwStyle.dp(this@IdCardActivity, 6f)
         })
         return image
     }
@@ -536,6 +551,13 @@ class IdCardActivity : BaseActivity() {
             SwStyle.color(this, R.color.cyan_primary)
         )
         back?.let { setPreview(backPreview, it, front = false) }
+        frontHint?.text = getString(
+            if (front != null) R.string.tl14_id_hint_replace else R.string.tl14_id_front_hint_add
+        )
+        backHint?.text = getString(
+            if (back != null) R.string.tl14_id_hint_replace else R.string.tl14_id_back_hint_add
+        )
+        if (::createBar.isInitialized) createBar.setActionEnabled(front != null && !creating)
     }
 
     /**

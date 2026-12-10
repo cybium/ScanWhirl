@@ -54,4 +54,38 @@
     <item name="swRowTrailing" type="id" />
     <item name="swRowValue" type="id" />
     <item name="swRowSwitch" type="id" />
+
+    <!-- 1.4.0 R1: shared header / back / dock / strip / name-field chrome. -->
+    <item name="swBackButton" type="id" />
+    <item name="swHeader" type="id" />
+    <item name="swHeaderBack" type="id" />
+    <item name="swHeaderTitle" type="id" />
+    <item name="swHeaderSubtitle" type="id" />
+    <item name="swHeaderActions" type="id" />
+    <item name="swHeaderAction" type="id" />
+
+    <item name="swDock" type="id" />
+    <item name="swDockDivider" type="id" />
+    <item name="swDockItem" type="id" />
+    <item name="swDockIcon" type="id" />
+    <item name="swDockLabel" type="id" />
+    <item name="swDockPro" type="id" />
+
+    <item name="swToolStrip" type="id" />
+    <item name="swStripScroll" type="id" />
+    <item name="swStripContent" type="id" />
+    <item name="swStripFade" type="id" />
+    <item name="swStripTrack" type="id" />
+    <item name="swStripThumb" type="id" />
+    <item name="swStripCell" type="id" />
+    <item name="swStripPlate" type="id" />
+    <item name="swStripIcon" type="id" />
+    <item name="swStripLabel" type="id" />
+    <item name="swStripPro" type="id" />
+
+    <item name="swNameField" type="id" />
+    <item name="swNameLabel" type="id" />
+    <item name="swNameInput" type="id" />
+    <item name="swNameSuffix" type="id" />
+    <item name="swNameHint" type="id" />
 </resources>

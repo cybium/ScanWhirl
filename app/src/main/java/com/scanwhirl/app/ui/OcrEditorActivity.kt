@@ -1,8 +1,6 @@
 package com.scanwhirl.app.ui
 
 import android.Manifest
-import android.content.ClipData
-import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -14,10 +12,9 @@ import android.text.method.TextKeyListener
 import android.view.Menu
 import android.view.MenuItem
 import android.view.View
-import android.view.ViewGroup
 import android.view.inputmethod.InputMethodManager
 import android.widget.EditText
-import android.widget.ImageButton
+import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
@@ -25,11 +22,10 @@ import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
 import androidx.core.view.isVisible
-import androidx.appcompat.app.AppCompatActivity
-import androidx.appcompat.widget.Toolbar
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
+import com.google.android.material.button.MaterialButton
 import com.google.android.material.chip.Chip
 import com.google.android.material.chip.ChipGroup
 import com.scanwhirl.app.R
@@ -40,13 +36,19 @@ import com.scanwhirl.app.store.OcrReindex
 import com.scanwhirl.app.store.ExportAuthorization
 import com.scanwhirl.app.store.OcrTextEvents
 import com.scanwhirl.app.store.ScanRepository
+import com.scanwhirl.app.ui.kit.SwHeader
+import com.scanwhirl.app.ui.kit.SwNameField
 import com.scanwhirl.app.ui.kit.SwSheet
+import com.scanwhirl.app.ui.kit.SwStyle
+import com.scanwhirl.app.ui.kit.SwToolStrip
 import com.scanwhirl.app.util.ClipboardPrivacy
 import com.scanwhirl.app.util.DownloadSaver
+import com.scanwhirl.app.util.ExportNames
 import com.scanwhirl.app.util.OcrCleanup
 import com.scanwhirl.app.util.OcrEngine
 import com.scanwhirl.app.util.OcrLanguage
 import com.scanwhirl.app.util.OcrLanguageSettings
+import com.scanwhirl.app.util.OutputNames
 import com.scanwhirl.app.util.PageOrder
 import com.scanwhirl.app.util.TextHistory
 import kotlinx.coroutines.Dispatchers
@@ -119,16 +121,14 @@ class OcrEditorActivity : BaseActivity() {
      * by an accidental tap or cursor.
      */
     private var editing = false
-    /** The Save .txt chip's glass face/ink, restored when it is not the screen's primary. */
-    private var saveChipFace: android.graphics.drawable.Drawable? = null
-    private var saveChipInk: android.content.res.ColorStateList? = null
-    private var saveChipIconTint: android.content.res.ColorStateList? = null
+    /** R1: the standard header (Read text + doc-name subtitle + labelled More). */
+    private var header: SwHeader? = null
 
     private lateinit var editText: EditText
     private lateinit var wordCount: TextView
     private lateinit var chipGroup: ChipGroup
-    private lateinit var btnUndo: ImageButton
-    private lateinit var btnRedo: ImageButton
+    private lateinit var btnUndo: MaterialButton
+    private lateinit var btnRedo: MaterialButton
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -140,12 +140,28 @@ class OcrEditorActivity : BaseActivity() {
         binding.root.applySystemBarsPadding()
         // UX-L4-02: one short footer line at 100 %, real reflow when text grows.
         binding.ocrFootNote.maxLines = if (resources.configuration.fontScale > 1.05f) 3 else 1
-        // S3: the footnote ended flush at the navigation edge (0 dp inset). The standard
-        // 12 dp gutter applies at every font scale.
-        (binding.ocrFootNote.layoutParams as? LinearLayout.LayoutParams)?.let {
-            it.bottomMargin = (12 * resources.displayMetrics.density).toInt()
-            binding.ocrFootNote.layoutParams = it
-        }
+        // R1 chrome: the text card, the segment track and the two status strips use kit paint.
+        binding.ocrCard.background = SwStyle.card(this)
+        binding.ocrModeSegment.background = SwStyle.rounded(
+            this,
+            SwStyle.color(this, R.color.tok_surface_2),
+            SwStyle.RADIUS_CONTROL_DP,
+            stroke = SwStyle.color(this, R.color.tok_line)
+        )
+        binding.ocrStatus.background = SwStyle.rounded(
+            this, SwStyle.color(this, R.color.tok_surface_2), SwStyle.RADIUS_CONTROL_DP
+        )
+        binding.ocrTxtFailure.background = SwStyle.rounded(
+            this, SwStyle.color(this, R.color.tok_surface_2), SwStyle.RADIUS_CONTROL_DP
+        )
+        // R1: ONE full-width primary "Save .txt".
+        binding.btnSave.background = SwStyle.commitBackground(this)
+        binding.btnSave.setTextColor(
+            ContextCompat.getColorStateList(this, R.color.sel_kit_primary_text)
+        )
+        binding.btnSave.typeface = com.scanwhirl.app.ui.kit.SwType.bold(this)
+        binding.btnSave.isFocusable = true
+        SwStyle.asButton(binding.btnSave)
         // N1: opening the text screen is reading, not typing: no keyboard, top of the page.
         window.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_HIDDEN)
 
@@ -277,13 +293,7 @@ class OcrEditorActivity : BaseActivity() {
         onBackPressedDispatcher.addCallback(
             object : OnBackPressedCallback(true) {
                 override fun handleOnBackPressed() {
-                    if (editing && !isDirty) {
-                        setEditing(false)
-                    } else if (isDirty) {
-                        showUnsavedConfirm()
-                    } else {
-                        finish()
-                    }
+                    back()
                 }
             }
         )
@@ -321,7 +331,6 @@ class OcrEditorActivity : BaseActivity() {
         menuInflater.inflate(R.menu.menu_ocr_editor, menu)
         // UX-L4-02: one all-pages scope, and only where there is more than one page.
         menu.findItem(R.id.ux130_l4_all_pages)?.isVisible = pageTexts.size > 1
-        A11yTargets.widenOverflow(binding.toolbar)
         return true
     }
 
@@ -512,20 +521,76 @@ class OcrEditorActivity : BaseActivity() {
     // UI setup
     // ------------------------------------------------------------------
 
+    /** R1: standard header — "Read text", the document name, a labelled More action. */
     private fun setupToolbar() {
-        val toolbar: Toolbar = binding.toolbar
-        setSupportActionBar(toolbar)
-        supportActionBar?.setDisplayHomeAsUpEnabled(true)
-        supportActionBar?.title = getString(R.string.ocr_screen_title)
-        updateSubtitle()
-        A11yTargets.stackToolbarText(toolbar)
-        toolbar.setNavigationOnClickListener {
-            when {
-                editing && !isDirty -> setEditing(false)
-                isDirty -> showUnsavedConfirm()
-                else -> finish()
-            }
+        val built = SwHeader.build(
+            context = this,
+            title = getString(R.string.ed14_read_text),
+            subtitle = docTitle,
+            onBack = { back() },
+            actions = listOf(
+                SwHeader.Action(R.drawable.ic_sw_more, getString(R.string.more)) { showMoreSheet() }
+            )
+        )
+        binding.headerHost.addView(
+            built,
+            FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.WRAP_CONTENT
+            )
+        )
+        header = built
+    }
+
+    /** Back has one route: finish editing first, then ask about unsaved corrections. */
+    private fun back() {
+        when {
+            editing && !isDirty -> setEditing(false)
+            isDirty -> showUnsavedConfirm()
+            else -> finish()
         }
+    }
+
+    /** R1: the header's labelled More action (About reading text / All pages). */
+    private fun showMoreSheet() {
+        SwSheet.builder(this)
+            .setTitle(R.string.more)
+            .setOptions(
+                listOf(
+                    getString(R.string.w5e_ocr_about_title),
+                    getString(R.string.ux130_l4_all_pages)
+                )
+            ) { which, _ ->
+                if (which == 0) showAboutReading() else showAllPagesSheet()
+            }
+            .setSecondary(android.R.string.cancel)
+            .build()
+            .show()
+    }
+
+    private fun showAllPagesSheet() {
+        if (pageTexts.size <= 1) {
+            Toast.makeText(this, R.string.ed14_one_page, Toast.LENGTH_SHORT).show()
+            return
+        }
+        SwSheet.builder(this)
+            .setTitle(R.string.ux130_l4_all_pages)
+            .setOptions(
+                listOf(
+                    getString(R.string.ocr_copy_all),
+                    getString(R.string.ocr_share_all),
+                    getString(R.string.ux130_l4_save_as_txt)
+                )
+            ) { which, _ ->
+                when (which) {
+                    0 -> copyAllPages()
+                    1 -> shareAllPages()
+                    else -> saveAllAsTxt()
+                }
+            }
+            .setSecondary(android.R.string.cancel)
+            .build()
+            .show()
     }
 
     /** v2 UI: 08_text_ocr — the language chip beside the Page/Text switch. */
@@ -818,74 +883,49 @@ class OcrEditorActivity : BaseActivity() {
         btnRedo = binding.btnRedo
         btnUndo.setOnClickListener { doUndo() }
         btnRedo.setOnClickListener { doRedo() }
+        binding.btnSave.setOnClickListener { saveCurrent() }
 
-        // v2 UI: 08_text_ocr — Copy all · Share text · Save .txt · To Word as chips,
-        // on two rows so To Word is always visible (never hidden in a scroller).
-        // Owner F8: chips keep an 8dp gap, the rows 12dp, and every chip a 48dp touch target.
+        // R1: ONE chip strip — Copy, Share, Tidy text, To Word (a single Pro badge).
         val actions = binding.ocrActions
-        val chipGap = com.scanwhirl.app.ui.kit.SwStyle.dp(this, 8f)
-        fun chip(row: LinearLayout, id: Int, icon: Int, label: Int, pro: Boolean = false, weight: Float = 1f): com.scanwhirl.app.ui.kit.SwChip {
-            val chip = com.scanwhirl.app.ui.kit.SwChip(this).apply {
-                this.id = id
-                bind(icon, getString(label))
-                if (pro) withProTag()
-            }
-            row.addView(
-                chip,
-                LinearLayout.LayoutParams(
-                    0,
-                    LinearLayout.LayoutParams.WRAP_CONTENT,
-                    weight
-                ).apply {
-                    marginEnd = chipGap
+        val strip = SwToolStrip.chips(
+            this,
+            listOf(
+                SwToolStrip.ChipItem(
+                    R.drawable.ic_sym_content_copy, getString(R.string.ed14_copy)
+                ) { copyCurrent() },
+                SwToolStrip.ChipItem(
+                    R.drawable.ic_sym_share, getString(R.string.ed14_share)
+                ) { shareCurrent() },
+                SwToolStrip.ChipItem(
+                    R.drawable.ic_sym_auto_fix_high, getString(R.string.ocr_tidy_text)
+                ) {
+                    if (!rereading) {
+                        if (!editing) setEditing(true)
+                        showTidySheet()
+                    }
+                },
+                SwToolStrip.ChipItem(
+                    R.drawable.ic_sym_description, getString(R.string.ed14_to_word), pro = true
+                ) {
+                    if (com.scanwhirl.app.ui.kit.ProOffer.require(this)) {
+                        com.scanwhirl.app.ui.tools.ToolLaunch.start(this, "to_word")
+                    }
                 }
             )
-            com.scanwhirl.app.ui.A11yTargets.fixChip(chip)
-            return chip
-        }
-        // The last chip on a row has no trailing gap: its edge lines up with the pane.
-        fun sealRow(row: LinearLayout) {
-            val last = row.getChildAt(row.childCount - 1) ?: return
-            (last.layoutParams as? LinearLayout.LayoutParams)?.marginEnd = 0
-        }
-        val row1 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        val row2 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        // Tidy shares the first action row: its own row stole the height the text pane needs at 1.3.
-        chip(row1, R.id.btnTidyText, R.drawable.ic_sym_auto_fix_high, R.string.ocr_tidy_text)
-            .setOnClickListener {
-                // W5: cleaning text is an edit, so it never changes read-only text.
-                if (rereading) return@setOnClickListener
-                if (!editing) setEditing(true)
-                showTidySheet()
-            }
-        chip(row1, R.id.btnCopy, R.drawable.ic_sym_content_copy, R.string.ocr_w5_copy_page)
-            .setOnClickListener { copyCurrent() }
-        chip(row1, R.id.btnShare, R.drawable.ic_sym_share, R.string.ocr_share_btn)
-            .setOnClickListener { shareCurrent() }
-        chip(row2, R.id.btnSave, R.drawable.ic_document, R.string.ocr_save_btn)
-            .setOnClickListener { saveCurrent() }
-        chip(row2, R.id.btnToWord, R.drawable.ic_sym_description, R.string.ocr_to_word_pro, weight = 1.45f)
-            .apply { labelView.setTextColor(com.scanwhirl.app.ui.kit.SwStyle.color(this@OcrEditorActivity, R.color.gold_pro_primary)) }
-            .setOnClickListener {
-                // v2 UI: 08_text_ocr — the real To Word tool, not an info sheet. It is Pro, and
-                // this Context overload does not pass through ToolHost.launchTool's gate, so the
-                // offer is required here; ToolSetupActivity has the registry-driven backstop.
-                if (!com.scanwhirl.app.ui.kit.ProOffer.require(this)) return@setOnClickListener
-                com.scanwhirl.app.ui.tools.ToolLaunch.start(this, "to_word")
-            }
-        actions.addView(row1, LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
-        ))
-        actions.addView(row2, LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
-        ).apply { topMargin = com.scanwhirl.app.ui.kit.SwStyle.dp(this@OcrEditorActivity, 12f) })
-        sealRow(row1)
-        sealRow(row2)
-        findViewById<com.scanwhirl.app.ui.kit.SwChip>(R.id.btnSave).let { save ->
-            saveChipFace = save.background
-            saveChipInk = save.labelView.textColors
-            saveChipIconTint = save.iconView.imageTintList
-        }
+        )
+        actions.removeAllViews()
+        actions.addView(
+            strip,
+            LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            )
+        )
+        // Keep the 1.3.1 ids on the restyled chip cells (screen tests find them by id).
+        val cells = strip.findViewById<LinearLayout>(R.id.swStripContent)
+        listOf(R.id.btnCopy, R.id.btnShare, R.id.btnTidyText, R.id.btnToWord)
+            .forEachIndexed { index, id -> cells?.getChildAt(index)?.id = id }
+
         setupModeSwitch()
         setupReadRow()
         updateWordCount()
@@ -895,7 +935,7 @@ class OcrEditorActivity : BaseActivity() {
 
     /**
      * V035/V040 (S1): text actions are real only when there is text. With nothing read the
-     * action block is hidden, Try again is the one filled primary, and the banner is the one
+     * action strip is hidden, Try again is the one filled primary, and the banner is the one
      * empty/error state. When text exists, Save .txt is the one filled primary.
      */
     private fun updateActionAvailability() {
@@ -906,7 +946,7 @@ class OcrEditorActivity : BaseActivity() {
         fun set(id: Int, on: Boolean) {
             findViewById<View>(id)?.let { view ->
                 view.isEnabled = on && !locked
-                view.alpha = if (view.isEnabled) 1f else 0.45f
+                view.alpha = if (view.isEnabled) 1f else 0.4f
             }
         }
         set(R.id.btnTidyText, current)
@@ -915,234 +955,48 @@ class OcrEditorActivity : BaseActivity() {
         set(R.id.btnSave, current)
         set(R.id.btnToWord, current)
         binding.btnCopyAll.isEnabled = any && !editing && !locked
-        binding.btnCopyAll.alpha = if (binding.btnCopyAll.isEnabled) 1f else 0.45f
+        binding.btnCopyAll.alpha = if (binding.btnCopyAll.isEnabled) 1f else 0.4f
         binding.ocrActions.isVisible = any || editing
-        // S2-12 (1.3.0): Save .txt and To Word · PRO are peer exports; both stay
-        // outlined. There is no filled chip primary in the export pair.
-        paintPrimarySave(false)
         updateStatusPrimary()
-    }
-
-    private fun paintPrimarySave(primary: Boolean) {
-        val save = findViewById<com.scanwhirl.app.ui.kit.SwChip>(R.id.btnSave) ?: return
-        val face = saveChipFace ?: return
-        if (!primary) {
-            save.background = face
-            saveChipInk?.let { save.labelView.setTextColor(it) }
-            saveChipIconTint?.let { save.iconView.imageTintList = it }
-            return
-        }
-        val context = this
-        val inset = (com.scanwhirl.app.ui.kit.SwStyle.dp(context, 48f) -
-            com.scanwhirl.app.ui.kit.SwStyle.dp(context, 38f)) / 2
-        val filled = com.scanwhirl.app.ui.kit.SwStyle.rounded(
-            context, com.scanwhirl.app.ui.kit.SwStyle.color(context, R.color.cyan_primary), 12f)
-        save.background = android.graphics.drawable.InsetDrawable(filled, 0, inset, 0, inset)
-        val ink = com.scanwhirl.app.ui.kit.SwStyle.color(context, R.color.sw_disc_ink)
-        save.labelView.setTextColor(ink)
-        save.iconView.imageTintList = android.content.res.ColorStateList.valueOf(ink)
     }
 
     /** In the empty/error state the filled Try again is the one primary; in read it is hidden. */
     private fun updateStatusPrimary() {
         val retry = binding.btnOcrRetry
         retry.isEnabled = !retrying
-        retry.alpha = if (retry.isEnabled) 1f else 0.45f
+        retry.alpha = if (retry.isEnabled) 1f else 0.4f
     }
 
     /** W5: page indicator, Copy all pages, Edit text / Done and Save edits. */
     private fun setupReadRow() {
         binding.btnCopyAll.setOnClickListener { copyAllPages() }
         binding.btnEditText.setOnClickListener {
-            if (rereading) return@setOnClickListener
-            setEditing(!editing)
+            if (!rereading) setEditing(!editing)
         }
         binding.btnSaveEdits.setOnClickListener { saveEdits() }
         binding.btnTxtRetry.setOnClickListener {
             hideTxtFailure()
             saveCurrent()
         }
-        // S2 (round 4): the read row mixed a bare text link with an outlined pill at a
-        // different height. All three read-mode actions use the kit's outlined action at one
-        // height with a shared baseline; the only filled primary on this screen is Save .txt.
-        val d = resources.displayMetrics.density
-        for ((index, button) in listOf(
-            binding.btnCopyAll, binding.btnSaveEdits, binding.btnEditText
-        ).withIndex()) {
-            // O1: one 8 dp token between the outlined read-row actions; the old row
-            // butted their strokes together.
-            (button.layoutParams as? LinearLayout.LayoutParams)?.let {
-                it.marginStart = if (index == 0) 0 else (8 * d).toInt()
-                button.layoutParams = it
-            }
-            button.isSingleLine = false
-            button.maxLines = 3
-            button.ellipsize = null
-            button.minHeight = (if (resources.configuration.fontScale >= 1.6f) 72 else 48) *
-                d.toInt()
-            button.minimumWidth = (48 * d).toInt()
+        // R1: one quiet outlined style at one height; Save .txt is the only filled primary.
+        for (button in listOf(binding.btnCopyAll, binding.btnSaveEdits, binding.btnEditText)) {
+            button.minHeight = SwStyle.dp(this, SwStyle.TOUCH_MIN_DP)
+            button.minimumWidth = SwStyle.dp(this, 48f)
             button.textSize = 13f
             button.gravity = android.view.Gravity.CENTER
             button.includeFontPadding = true
-            button.setPadding((12 * d).toInt(), (2 * d).toInt(), (12 * d).toInt(), (2 * d).toInt())
+            button.setPadding(SwStyle.dp(this, 10f), 0, SwStyle.dp(this, 10f), 0)
             button.insetTop = 0
             button.insetBottom = 0
-            button.setTextColor(com.scanwhirl.app.ui.kit.SwStyle.color(
-                this, R.color.text_hologram_hi))
+            button.setTextColor(SwStyle.color(this, R.color.tok_text))
             button.backgroundTintList = android.content.res.ColorStateList.valueOf(
-                com.scanwhirl.app.ui.kit.SwStyle.color(this, R.color.glass_surface_raised))
+                SwStyle.color(this, R.color.tok_surface_2)
+            )
             button.strokeColor = android.content.res.ColorStateList.valueOf(
-                com.scanwhirl.app.ui.kit.SwStyle.color(this, R.color.sw_cyan_hair))
-            button.strokeWidth = com.scanwhirl.app.ui.kit.SwStyle.dp(this, 1f)
-            button.cornerRadius = com.scanwhirl.app.ui.kit.SwStyle.dp(this, 12f)
-        }
-        reflowReadRowForLargeText()
-        reflowActionsForLargeText()
-        compactLargeTextSpacing()
-    }
-
-    /**
-     * W5: at 200 % on 320dp the groups must still read as groups. O1 (GPT review): the old
-     * pass collapsed every gap to 0–2 dp, so the outlined controls touched each other and
-     * the empty text pane's border met the bottom edge. Keep one existing spacing token
-     * (4/8 dp) between groups and a real bottom clearance under the last empty-state action.
-     */
-    private fun compactLargeTextSpacing() {
-        if (resources.configuration.fontScale <= 1.5f) return
-        val d = resources.displayMetrics.density
-        binding.ocrReadRow.setPadding((12 * d).toInt(), (4 * d).toInt(), (12 * d).toInt(), (4 * d).toInt())
-        binding.ocrSegmentRow.setPadding(
-            (12 * d).toInt(), (8 * d).toInt(), (12 * d).toInt(), (4 * d).toInt()
-        )
-        binding.ocrActions.setPadding(
-            (12 * d).toInt(), (8 * d).toInt(), (12 * d).toInt(), (4 * d).toInt()
-        )
-        (binding.editText.layoutParams as? LinearLayout.LayoutParams)?.let {
-            it.topMargin = (8 * d).toInt()
-            it.bottomMargin = (8 * d).toInt()
-            binding.editText.layoutParams = it
-        }
-        (binding.ocrFootNote.layoutParams as? LinearLayout.LayoutParams)?.let {
-            it.bottomMargin = (12 * d).toInt()
-            binding.ocrFootNote.layoutParams = it
-        }
-    }
-
-    /**
-     * V038 (S2): at 200 % the natural-width flow left ragged, uneven buttons and the PRO pill
-     * wrapped onto its own line. Large type now uses a 2-column weighted grid (whole-word
-     * wrapping inside a chip) and To Word on a full-width row, so every action is even and
-     * the primary Save chip keeps one clean line. It also reflows the warning to full width.
-     */
-    private fun reflowActionsForLargeText() {
-        if (resources.configuration.fontScale <= 1.5f) return
-        val container = binding.ocrActions
-        val gridIds = listOf(R.id.btnTidyText, R.id.btnCopy, R.id.btnShare, R.id.btnSave)
-        val grid = gridIds.mapNotNull { findViewById<com.scanwhirl.app.ui.kit.SwChip>(it) }
-        val toWord = findViewById<com.scanwhirl.app.ui.kit.SwChip>(R.id.btnToWord)
-        if (grid.isEmpty()) return
-        for (chip in grid) (chip.parent as? android.view.ViewGroup)?.removeView(chip)
-        (toWord?.parent as? android.view.ViewGroup)?.removeView(toWord)
-        container.removeAllViews()
-        val gap = com.scanwhirl.app.ui.kit.SwStyle.dp(this, 8f)
-        for (chip in grid + listOfNotNull(toWord)) {
-            chip.labelView.isSingleLine = false
-            chip.labelView.maxLines = 2
-            chip.labelView.ellipsize = null
-        }
-        grid.chunked(2).forEachIndexed { rowIndex, row ->
-            val line = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-            row.forEachIndexed { col, chip ->
-                line.addView(chip, LinearLayout.LayoutParams(
-                    0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
-                    marginStart = if (col == 0) 0 else gap
-                })
-            }
-            repeat(2 - row.size) {
-                line.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f).apply {
-                    marginStart = gap
-                })
-            }
-            container.addView(line, LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT).apply {
-                topMargin = if (rowIndex == 0) 0 else gap
-            })
-        }
-        if (toWord != null) {
-            container.addView(toWord, LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = gap })
-        }
-        reflowStatusForLargeText()
-    }
-
-    /** V038: the warning sat in a half-width column with Try again beside it. */
-    private fun reflowStatusForLargeText() {
-        if (resources.configuration.fontScale <= 1.5f) return
-        binding.ocrStatus.orientation = LinearLayout.VERTICAL
-        binding.ocrStatus.gravity = android.view.Gravity.START
-        val d = resources.displayMetrics.density
-        binding.ocrStatus.setPadding((12 * d).toInt(), (8 * d).toInt(), (12 * d).toInt(), (8 * d).toInt())
-        binding.ocrStatusText.layoutParams = LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
-        (binding.btnOcrRetry.layoutParams as? LinearLayout.LayoutParams)?.let {
-            it.width = LinearLayout.LayoutParams.MATCH_PARENT
-            it.topMargin = (8 * d).toInt()
-            binding.btnOcrRetry.layoutParams = it
-        }
-        binding.btnOcrRetry.gravity = android.view.Gravity.START or android.view.Gravity.CENTER_VERTICAL
-    }
-
-    /**
-     * W5: at large type three controls on one line squeeze the page indicator into
-     * clipped lines. The indicator takes a full line and the actions share the next
-     * one, which also keeps the text pane tall enough.
-     */
-    private fun reflowReadRowForLargeText() {
-        val config = resources.configuration
-        val narrow = config.screenWidthDp <= 340
-        val large = config.fontScale >= 1.6f
-        if (!narrow && config.fontScale <= 1.05f) return
-        val density = resources.displayMetrics.density
-        val gap = (8 * density).toInt()
-        val list = listOf(binding.btnCopyAll, binding.btnSaveEdits, binding.btnEditText)
-        // S2 (acceptance): a narrow screen or 200 % type stacks each action full width so
-        // every label is one line and the button grows to its full text height.
-        val stacked = large || narrow
-        val buttons = LinearLayout(this).apply {
-            orientation = if (stacked) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
-        }
-        list.forEachIndexed { index, button ->
-            (button.parent as? android.view.ViewGroup)?.removeView(button)
-            button.isSingleLine = false
-            button.maxLines = 3
-            button.ellipsize = null
-            button.minHeight = (if (large) 72 else 48) * density.toInt()
-            buttons.addView(button, if (stacked) {
-                LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.MATCH_PARENT,
-                    LinearLayout.LayoutParams.WRAP_CONTENT
-                ).apply { topMargin = if (index == 0) 0 else gap }
-            } else {
-                LinearLayout.LayoutParams(
-                    0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f
-                ).apply { marginEnd = if (index == list.lastIndex) 0 else gap }
-            })
-        }
-        binding.ocrReadRow.orientation = LinearLayout.VERTICAL
-        binding.ocrReadRow.addView(buttons, LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
-        ))
-        binding.ocrPageIndicator.layoutParams = LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
-        )
-        binding.ocrPageIndicator.maxLines = 3
-        for (button in list) {
-            button.gravity = if (stacked) android.view.Gravity.CENTER
-            else android.view.Gravity.START or android.view.Gravity.CENTER_VERTICAL
-            button.textAlignment = if (stacked) View.TEXT_ALIGNMENT_CENTER
-            else View.TEXT_ALIGNMENT_VIEW_START
+                SwStyle.color(this, R.color.tok_hairline_functional)
+            )
+            button.strokeWidth = SwStyle.dp(this, 1f)
+            button.cornerRadius = SwStyle.dp(this, SwStyle.RADIUS_CONTROL_DP)
         }
     }
 
@@ -1187,7 +1041,7 @@ class OcrEditorActivity : BaseActivity() {
             field.clearFocus()
         }
         // UX-L4-02: the decided wording, drawn and spoken, with no legacy token.
-        val editLabel = if (edit) R.string.ux130_l4_finish_editing else R.string.ocr_w5_edit_text
+        val editLabel = if (edit) R.string.ux130_l4_finish_editing else R.string.ed14_edit
         binding.btnEditText.setText(editLabel)
         binding.btnEditText.contentDescription = getString(editLabel)
         binding.btnSaveEdits.isVisible = edit
@@ -1291,14 +1145,13 @@ class OcrEditorActivity : BaseActivity() {
     }
 
     private fun updateSubtitle() {
-        val name = docTitle ?: getString(R.string.ocr_screen_title)
+        val name = docTitle ?: getString(R.string.ed14_read_text)
         val total = maxOf(1, pageTexts.size)
         val current = pageNumberOf(currentPageKey).coerceIn(1, total)
-        // W5: the filename is the toolbar subtitle; the read line below carries
+        // R1: the document name is the header subtitle; the card's header row carries
         // the explicit "Page n of m" indicator.
-        binding.toolbar.subtitle = name
+        header?.updateSubtitle(name)
         binding.ocrPageIndicator.text = getString(R.string.ocr_w5_page_of, current, total)
-        A11yTargets.stackToolbarText(binding.toolbar)
     }
 
     // ------------------------------------------------------------------
@@ -1526,9 +1379,9 @@ class OcrEditorActivity : BaseActivity() {
         val canU = !rereading && history?.canUndo == true
         val canR = !rereading && history?.canRedo == true
         btnUndo.isEnabled = canU
-        btnUndo.alpha = if (canU) 1f else 0.38f
+        btnUndo.alpha = if (canU) 1f else 0.4f
         btnRedo.isEnabled = canR
-        btnRedo.alpha = if (canR) 1f else 0.38f
+        btnRedo.alpha = if (canR) 1f else 0.4f
     }
 
     // ------------------------------------------------------------------
@@ -1557,8 +1410,6 @@ class OcrEditorActivity : BaseActivity() {
             binding.root, R.string.ocr_w5_page_copied,
             com.google.android.material.snackbar.Snackbar.LENGTH_SHORT
         ).show()
-        findViewById<com.scanwhirl.app.ui.kit.SwChip>(R.id.btnCopy)
-            ?.flashDone(R.string.ocr_w5_page_copied)
     }
 
     /**
@@ -1685,38 +1536,67 @@ class OcrEditorActivity : BaseActivity() {
         startActivity(Intent.createChooser(send, getString(R.string.ocr_share_text)))
     }
 
+    /** R1 naming B: Save .txt asks for the file name first, prefilled "<name> - text". */
     private fun saveCurrent(finishAfterSave: Boolean = false) {
         if (saving) return
-        val text = editText.text.toString()
-        val id = docId
-        if (id != null) {
-            saveDocumentTxt(id, finishAfterSave)
-        } else {
-            // Temp mode: save as .txt via DownloadSaver (M06 transaction).
-            val title = docTitle ?: "Document"
-            val fileName = "${sanitizeTitle(title)}.txt"
-            // exportText owns the permission gate and the operation token (B2).
-            exportText(
-                text,
-                fileName,
-                if (finishAfterSave) ACTION_TEMP_TXT_FINISH else ACTION_TEMP_TXT
-            ) {
-                originalTexts = pageTexts.toMap()
-                isDirty = false
-                updateWordCount()
-                if (finishAfterSave) finish()
+        val base = docTitle ?: getString(R.string.ed14_read_text)
+        val initial = OutputNames.forTool(
+            base,
+            getString(R.string.ed14_verb_text),
+            repo.listDocuments().map { it.name }
+        )
+        val field = SwNameField.create(
+            context = this,
+            initial = initial,
+            suffix = ".txt",
+            existingNames = { repo.listDocuments().map { it.name }.toSet() }
+        )
+        val sheet = SwSheet.builder(this)
+            .setTitle(R.string.ed14_save_text_title)
+            .setContent(field)
+            .setPrimary(R.string.ocr_save_btn)
+            .build()
+        sheet.keepOpenOnPrimary()
+        sheet.primaryButton.setOnClickListener {
+            val typed = field.getName()
+            if (typed.isBlank() || typed.any { it in "/\\:*?\"<>|" }) {
+                field.showMessage(getString(R.string.j34_name_error))
+                return@setOnClickListener
             }
+            val fileName = "${ExportNames.stripKnownExtension(field.finalName())}.txt"
+            sheet.dismiss()
+            val id = docId
+            if (id != null) {
+                saveDocumentTxt(id, finishAfterSave, fileName)
+            } else {
+                saveTempTxt(fileName, finishAfterSave)
+            }
+        }
+        sheet.show()
+    }
+
+    /** Temp mode: save as .txt via DownloadSaver (M06 transaction). */
+    private fun saveTempTxt(fileName: String, finishAfterSave: Boolean) {
+        exportText(
+            editText.text.toString(),
+            fileName,
+            if (finishAfterSave) ACTION_TEMP_TXT_FINISH else ACTION_TEMP_TXT
+        ) {
+            originalTexts = pageTexts.toMap()
+            isDirty = false
+            updateWordCount()
+            if (finishAfterSave) finish()
         }
     }
 
     /**
-     * H5/H6: in a document-backed editor "Save .txt" writes the OCR text as
-     * "<doc name> - text.txt" (UTF-8) into Documents/ScanWhirl, exactly like the
-     * temporary-text export. The corrected text is stored on the document first so
-     * search keeps finding it; the "edited" marker is cleared only after the .txt
-     * write succeeded. A failed write is reported and the edits stay in the editor.
+     * H5/H6: in a document-backed editor "Save .txt" writes the OCR text under the chosen
+     * file name (UTF-8) into Documents/ScanWhirl, exactly like the temporary-text export.
+     * The corrected text is stored on the document first so search keeps finding it; the
+     * "edited" marker is cleared only after the .txt write succeeded. A failed write is
+     * reported and the edits stay in the editor.
      */
-    private fun saveDocumentTxt(id: String, finishAfterSave: Boolean) {
+    private fun saveDocumentTxt(id: String, finishAfterSave: Boolean, fileName: String) {
         if (saving) return
         if (!ocrExportAllowed(ExportAuthorization.Route.OCR_TEXT)) return
         syncWithStore()
@@ -1728,8 +1608,6 @@ class OcrEditorActivity : BaseActivity() {
         val baseline = changedPages.keys.associateWith { key ->
             if (key in unreadKeys) null else originalTexts[key]
         }
-        val title = docTitle ?: getString(R.string.ocr_screen_title)
-        val fileName = "${sanitizeTitle(title)} - text.txt"
         saving = true
         updateActionAvailability()
         lifecycleScope.launch {

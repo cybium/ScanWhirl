@@ -8,8 +8,9 @@ import android.view.View
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
-import com.google.android.material.bottomsheet.BottomSheetDialog
 import com.scanwhirl.app.R
+import com.scanwhirl.app.ui.kit.SwSheet
+import com.scanwhirl.app.ui.kit.SwStyle
 import com.scanwhirl.app.util.CategoryLabels
 import com.scanwhirl.app.util.CategoryRules
 import com.scanwhirl.app.util.CategoryStyle
@@ -20,22 +21,29 @@ import com.scanwhirl.app.util.CategoryStyle
  * T4.3 (Home chip / long-press Move / bulk Move), T4.4 (Quick Sort) and
  * T4.6 (document chip) all drive it.
  *
- * Rows are built in code because the Unsorted row is conditional; the row's
- * `tag` is the stored category value, which is also what [onPick] reports.
+ * 1.4.0: the picker uses the same [SwSheet] frame as Import/Protect/Unlock
+ * (24dp top corners, 16dp padding, 48dp close). Rows are built in code because
+ * the Unsorted row is conditional; the row's `tag` is the stored category value,
+ * which is also what [onPick] reports.
  */
 object CategoryPickerSheet {
 
     fun show(activity: Activity, current: String?, onPick: (String) -> Unit) {
-        val sheet = BottomSheetDialog(activity)
-        val view = activity.layoutInflater.inflate(R.layout.sheet_category_picker, null)
-        sheet.setContentView(view)
-        val rows = view.findViewById<LinearLayout>(R.id.pickerRows)
+        val rows = LinearLayout(activity).apply {
+            id = R.id.pickerRows
+            orientation = LinearLayout.VERTICAL
+        }
 
         // Unsorted first when present (same order as Home's filter rail).
         val entries = buildList {
             if (current == CategoryRules.UNSORTED) add(CategoryRules.UNSORTED)
             addAll(CategoryRules.ALL)
         }
+        val sheet = SwSheet.builder(activity)
+            .setTitle(activity.getString(R.string.category_picker_title))
+            .setContent(rows)
+            .build()
+        sheet.titleView.id = R.id.pickerTitle
         for (cat in entries) {
             rows.addView(row(activity, sheet, cat, current, onPick))
         }
@@ -44,7 +52,7 @@ object CategoryPickerSheet {
 
     private fun row(
         activity: Activity,
-        sheet: BottomSheetDialog,
+        sheet: SwSheet,
         cat: String,
         current: String?,
         onPick: (String) -> Unit
@@ -63,9 +71,9 @@ object CategoryPickerSheet {
 
         val label = TextView(activity).apply {
             text = CategoryLabels.display(activity, cat)
-            textSize = 15f
-            setTextColor(activity.getColor(R.color.text_hologram_hi))
-            letterSpacing = com.scanwhirl.app.ui.kit.SwStyle.tracking(activity, 0.02f)
+            textSize = 16f
+            setTextColor(SwStyle.color(activity, R.color.tok_text))
+            letterSpacing = SwStyle.tracking(activity, 0f)
         }
 
         val check = ImageView(activity).apply {

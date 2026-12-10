@@ -81,8 +81,8 @@ android {
             if (project.hasProperty("testBuild") && !project.hasProperty("demoBuild")) "ScanWhirl Test" else "ScanWhirl"
         minSdk = 24
         targetSdk = 36
-        versionCode = 26113002
-        versionName = "1.3.1"
+        versionCode = 26121001
+        versionName = "1.4.0"
         buildConfigField("String", "PLAY_LICENSE_KEY_B64", "\"$playLicensingKey\"")
 
         // Pro features are unlocked in test builds so they can be tried free.

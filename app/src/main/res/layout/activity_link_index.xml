@@ -7,45 +7,22 @@
     android:background="@color/rv_bg">
 
     <LinearLayout
+        android:id="@+id/lxColumn"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
-        android:orientation="vertical"
-        android:paddingHorizontal="16dp">
+        android:orientation="vertical">
 
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:gravity="center_vertical"
-            android:orientation="horizontal"
-            android:paddingTop="12dp">
-
-            <TextView
-                android:id="@+id/lxTitle"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:text="@string/lx_tool_title"
-                android:textColor="@color/lx_primary"
-                android:textSize="22sp"
-                android:textStyle="bold" />
-
-            <ImageButton
-                android:id="@+id/lxClose"
-                android:layout_width="48dp"
-                android:layout_height="48dp"
-                android:background="?attr/selectableItemBackgroundBorderless"
-                android:contentDescription="@string/sheet_close"
-                android:src="@drawable/ic_sym_close"
-                app:tint="@color/text_hologram_mid" />
-        </LinearLayout>
-
-        <!-- Step 1: pick a document -->
+        <!-- Step 1: pick a document (top-anchored; the old centred block left dead space) -->
         <LinearLayout
             android:id="@+id/lxStepPick"
             android:layout_width="match_parent"
-            android:layout_height="match_parent"
-            android:gravity="center_vertical"
-            android:orientation="vertical">
+            android:layout_height="0dp"
+            android:layout_weight="1"
+            android:gravity="top"
+            android:orientation="vertical"
+            android:paddingHorizontal="16dp"
+            android:paddingTop="16dp"
+            android:paddingBottom="24dp">
 
             <TextView
                 android:id="@+id/lxPickSub"
@@ -66,11 +43,13 @@
 
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/lxPickLibrary"
+                style="@style/Widget.ScanWhirl.Button.Primary"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="24dp"
-                android:minHeight="48dp"
-                android:text="@string/lx_choose_doc" />
+                android:minHeight="56dp"
+                android:text="@string/lx_choose_doc"
+                app:cornerRadius="16dp" />
 
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/lxPickFile"
@@ -95,6 +74,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:orientation="vertical"
+                android:paddingHorizontal="16dp"
                 android:paddingBottom="24dp">
 
                 <TextView
@@ -238,11 +218,13 @@
 
                 <com.google.android.material.button.MaterialButton
                     android:id="@+id/lxCreate"
+                    style="@style/Widget.ScanWhirl.Button.Primary"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="16dp"
-                    android:minHeight="48dp"
-                    android:text="@string/lx_create" />
+                    android:minHeight="56dp"
+                    android:text="@string/lx_create"
+                    app:cornerRadius="16dp" />
 
                 <TextView
                     android:id="@+id/lxLimitedShort"
@@ -271,9 +253,12 @@
         <LinearLayout
             android:id="@+id/lxStepResult"
             android:layout_width="match_parent"
-            android:layout_height="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1"
             android:gravity="center_vertical"
             android:orientation="vertical"
+            android:paddingHorizontal="16dp"
+            android:paddingBottom="24dp"
             android:visibility="gone">
 
             <TextView
@@ -305,11 +290,13 @@
 
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/lxOpen"
+                style="@style/Widget.ScanWhirl.Button.Primary"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="24dp"
-                android:minHeight="48dp"
-                android:text="@string/lx_open" />
+                android:minHeight="56dp"
+                android:text="@string/lx_open"
+                app:cornerRadius="16dp" />
 
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/lxShare"
@@ -335,7 +322,7 @@
         android:id="@+id/lxProgress"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
-        android:background="#CC000000"
+        android:background="@color/tok_scrim"
         android:clickable="true"
         android:visibility="gone">
 

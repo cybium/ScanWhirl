@@ -334,7 +334,7 @@ class ScanReviewActivity : BaseActivity() {
         binding.pageGrid.filterFor = { f -> filters[f.path] ?: ScanFilter.ORIGINAL }
         binding.pageGrid.checkedAt = { i -> selected.contains(pages.getOrNull(i)?.path) }
         binding.pageGrid.currentAt = { i -> i == currentIndex }
-        binding.pageGrid.spanCount = if (resources.configuration.screenWidthDp >= 360) 3 else 2
+        binding.pageGrid.spanCount = 2
         binding.pageGrid.onTap = { i -> onGridTap(i) }
         binding.pageGrid.onCheckToggle = { i -> toggleSelect(i) }
         binding.pageGrid.onDropped = { from, to -> reorderStaging(from, to, announce = true) }
@@ -346,42 +346,27 @@ class ScanReviewActivity : BaseActivity() {
             if (checked && !applyingMode) setMode(arrange = id == R.id.btnModeArrange)
         }
         applyMode(animate = false)
-        binding.toolbar.setNavigationOnClickListener { if (!saving) confirmDiscard() }
+        // 1.4.0 header: the standard round back (the name is the field below it).
+        val head = com.scanwhirl.app.ui.kit.SwHeader.build(
+            this,
+            title = "",
+            onBack = { if (!saving) confirmDiscard() }
+        )
+        binding.headerHost.addView(
+            head,
+            android.widget.LinearLayout.LayoutParams(
+                android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+            )
+        )
         A11yTargets.fixTitleField(binding.titleInput)
         binding.titleInput.hint = getString(R.string.review_name_hint)
         binding.titleInput.contentDescription = getString(R.string.name_hint)
 
-        binding.toolbar.inflateMenu(R.menu.menu_review)
-        A11yTargets.widenOverflow(binding.toolbar)
-        binding.toolbar.setOnMenuItemClickListener { item ->
-            when (item.itemId) {
-                R.id.action_rotate_left -> {
-                    rotateSelected(clockwise = false)
-                    true
-                }
-                R.id.action_rotate_right -> {
-                    rotateSelected(clockwise = true)
-                    true
-                }
-                R.id.action_delete_page -> {
-                    deleteSelected()
-                    true
-                }
-                R.id.action_add_pages -> {
-                    launchAddPages()
-                    true
-                }
-                R.id.action_add_gallery -> {
-                    showGalleryAddSheet()
-                    true
-                }
-                else -> false
-            }
-        }
-
         binding.btnSelClear.setOnClickListener { clearSelection() }
         binding.btnSelRotate.setOnClickListener { rotateSelected(clockwise = true) }
         binding.btnSelDelete.setOnClickListener { deleteSelected() }
+        binding.btnSelEdit.setOnClickListener { setMode(arrange = false) }
         // Same transactional save as ever; it only waits for a running rename to land.
         binding.btnSavePdf.setOnClickListener { if (!refuseWhileBusy()) saveAndFinish() }
     }
@@ -613,9 +598,9 @@ class ScanReviewActivity : BaseActivity() {
         )
     }
 
-    /** Arrange: tap selects a page; tapping the selected page again opens it in Focus. */
+    /** Arrange: a tap selects the page (the "Edit" button opens the selected page in Focus). */
     private fun onGridTap(index: Int) {
-        if (index == currentIndex) setMode(arrange = false) else showPage(index)
+        if (index in pages.indices) toggleSelect(index)
     }
 
     /** Ticks/untick a page. Called by the grid checkbox. */
@@ -633,10 +618,23 @@ class ScanReviewActivity : BaseActivity() {
     }
 
     private fun updateSelectionUi() {
-        binding.selectBar.isVisible = selected.isNotEmpty()
-        binding.arrangeTools.isVisible = selected.isEmpty()
-        binding.selCount.text =
-            resources.getQuantityString(R.plurals.selected_count, selected.size, selected.size)
+        val count = selected.size
+        // ONE fixed-height row: the hint when nothing is ticked, the count + labelled Edit /
+        // Delete when pages are. The grid never jumps between the two states.
+        if (count == 0) {
+            binding.selCount.setText(R.string.vw14_arrange_hint)
+            binding.selCount.setTextColor(ContextCompat.getColor(this, R.color.tok_text_3))
+        } else {
+            binding.selCount.text =
+                resources.getQuantityString(R.plurals.selected_count, count, count)
+            binding.selCount.setTextColor(ContextCompat.getColor(this, R.color.tok_text))
+        }
+        binding.btnSelEdit.isVisible = count > 0
+        binding.btnSelEdit.isEnabled = count == 1
+        binding.btnSelDelete.isVisible = count > 0
+        // The retired bars never show.
+        binding.selectBar.isVisible = false
+        binding.arrangeTools.isVisible = false
     }
 
     /**
@@ -855,11 +853,45 @@ class ScanReviewActivity : BaseActivity() {
             rotatePages(listOfNotNull(pages.getOrNull(currentIndex)), clockwise = true, announce = true)
         }
         binding.btnToolFilter.setOnClickListener { chooseFilterForCurrent() }
-        binding.btnToolAdd.setOnClickListener { showAddMenu(it) }
+        binding.btnToolAdd.setOnClickListener { showAddMenu(binding.focusTools) }
         binding.btnToolDelete.setOnClickListener {
             pages.getOrNull(currentIndex)?.let { deletePage(it) }
         }
         binding.btnToolRetake.setOnClickListener { showRetakeSheet() }
+
+        // 1.4.0: ONE scrolling tool strip (Crop, Rotate, Filter, Add page, Delete, Retake),
+        // each cell driving the same handler as its established button id.
+        val strip = com.scanwhirl.app.ui.kit.SwToolStrip.tools(
+            this,
+            listOf(
+                com.scanwhirl.app.ui.kit.SwToolStrip.ToolItem(
+                    R.drawable.ic_sw_crop, getString(R.string.crop_action)
+                ) { binding.btnToolCrop.performClick() },
+                com.scanwhirl.app.ui.kit.SwToolStrip.ToolItem(
+                    R.drawable.ic_sw_rotate, getString(R.string.review_tool_rotate)
+                ) { binding.btnToolRotate.performClick() },
+                com.scanwhirl.app.ui.kit.SwToolStrip.ToolItem(
+                    R.drawable.ic_sw_filter, getString(R.string.filter_action)
+                ) { binding.btnToolFilter.performClick() },
+                com.scanwhirl.app.ui.kit.SwToolStrip.ToolItem(
+                    R.drawable.ic_sw_add_page, getString(R.string.review_tool_add)
+                ) { binding.btnToolAdd.performClick() },
+                com.scanwhirl.app.ui.kit.SwToolStrip.ToolItem(
+                    R.drawable.ic_sw_delete, getString(R.string.delete)
+                ) { binding.btnToolDelete.performClick() },
+                com.scanwhirl.app.ui.kit.SwToolStrip.ToolItem(
+                    R.drawable.ic_sym_photo_camera, getString(R.string.vw14_retake)
+                ) { binding.btnToolRetake.performClick() }
+            ),
+            fadeColor = com.scanwhirl.app.ui.kit.SwStyle.color(this, R.color.rv_bg)
+        )
+        binding.focusTools.addView(
+            strip,
+            android.widget.FrameLayout.LayoutParams(
+                android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+            )
+        )
     }
 
     private fun setupArrange() {
@@ -874,6 +906,8 @@ class ScanReviewActivity : BaseActivity() {
         binding.btnArrDelete.setOnClickListener {
             pages.getOrNull(currentIndex)?.let { deletePage(it) }
         }
+        // 1.4.0: reorder starts from the handle on each tile; a tap selects/opens the page.
+        binding.pageGrid.handleReorder = true
     }
 
     /** Switches Focus <-> Arrange; the current page and the order carry across. */
@@ -1201,11 +1235,7 @@ class ScanReviewActivity : BaseActivity() {
      * taps keep working) in the review's dark ink style.
      */
     private fun styled(bar: Snackbar): Snackbar {
-        val anchor: View = when {
-            !arrangeMode -> binding.focusTools.parent as View
-            binding.selectBar.isVisible -> binding.selectBar
-            else -> binding.arrangeTools.parent as View
-        }
+        val anchor: View = if (!arrangeMode) binding.focusTools else binding.arrangeRow
         return bar.setAnchorView(anchor)
             .setBackgroundTint(ContextCompat.getColor(this, R.color.rv_surface_2))
             .setTextColor(ContextCompat.getColor(this, R.color.rv_ink))

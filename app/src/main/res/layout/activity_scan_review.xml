@@ -1,9 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Review slice 1 (Index + Focus): one review screen, two modes.
-     FOCUS   = one large page, Page N of M, numbered filmstrip, labelled tools.
-     ARRANGE = the shared PageGridView (2D drag kept), real page numbers,
-               Earlier / Later / Move to… on the selected page.
-     Save is the single ink-filled commit action in the inset dock. -->
+<!--
+  1.4.0 scan review (wave 2, area vw14).
+
+  Header: the standard round back. Below it the visible "Document name" field, the honest
+  status line, Focus | Arrange, then either Focus (big page + filmstrip + ONE tool strip) or
+  Arrange (page grid with a drag handle + ONE fixed-height row: hint or "N selected · Edit ·
+  Delete"). ONE pinned primary: "Save N pages".
+
+  The pre-1.4 tool buttons, Earlier/Later and the old select bar keep their ids in a GONE
+  container so every existing test seam and listener still resolves.
+-->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     xmlns:tools="http://schemas.android.com/tools"
@@ -14,62 +20,59 @@
     android:focusableInTouchMode="true"
     android:importantForAccessibility="no"
     android:orientation="vertical">
-    <!-- G2: root takes the initial focus so the title field does not — otherwise the
-         IME opens on entry (API 24/25) and covers Save. Tapping the title still focuses
-         it, selects all and opens the keyboard. -->
 
-    <com.google.android.material.appbar.AppBarLayout
+    <!-- SwHeader is built in code (round back; no toolbar title). -->
+    <LinearLayout
+        android:id="@+id/headerHost"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:background="@color/rv_bg"
-        app:elevation="0dp">
+        android:orientation="vertical" />
 
-        <com.google.android.material.appbar.MaterialToolbar
-            android:id="@+id/toolbar"
+    <!-- The name field sits below the header, visibly labelled. -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:paddingHorizontal="16dp">
+
+        <TextView
+            android:id="@+id/reviewNameLabel"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:minHeight="?attr/actionBarSize"
-            app:contentInsetStartWithNavigation="0dp"
-            app:contentInsetEnd="0dp"
-            app:navigationContentDescription="@string/close"
-            app:navigationIcon="@drawable/ic_close"
-            app:navigationIconTint="@color/rv_ink"
-            app:title="@string/scan"
-            app:titleTextColor="@color/rv_ink">
+            android:text="@string/vw14_document_name"
+            android:textColor="@color/tok_text_2"
+            android:textSize="14sp"
+            android:textStyle="bold" />
 
-            <EditText
-                android:id="@+id/titleInput"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_gravity="center_vertical"
-                android:layout_marginEnd="8dp"
-                android:background="@drawable/bg_title_input"
-                android:fontFamily="serif"
-                android:hint="@string/name_hint"
-                android:importantForAutofill="no"
-                android:inputType="textCapWords"
-                android:minHeight="48dp"
-                android:paddingHorizontal="12dp"
-                android:paddingVertical="10dp"
-                android:selectAllOnFocus="true"
-                android:textColor="@color/rv_ink"
-                android:textColorHint="@color/rv_ink_3"
-                android:textSize="18sp"
-                android:textStyle="bold" />
-        </com.google.android.material.appbar.MaterialToolbar>
-    </com.google.android.material.appbar.AppBarLayout>
+        <EditText
+            android:id="@+id/titleInput"
+            android:layout_width="match_parent"
+            android:layout_height="52dp"
+            android:layout_marginTop="6dp"
+            android:background="@drawable/bg_vw_chip"
+            android:fontFamily="@font/manrope"
+            android:hint="@string/name_hint"
+            android:importantForAutofill="no"
+            android:inputType="textCapWords"
+            android:maxLines="1"
+            android:paddingHorizontal="14dp"
+            android:selectAllOnFocus="true"
+            android:textColor="@color/tok_text"
+            android:textColorHint="@color/tok_text_3"
+            android:textSize="16sp"
+            android:textStyle="bold" />
+    </LinearLayout>
 
-
-
-    <!-- "5 pages · Forms · Not saved yet": what is on disk, never "Saved". -->
+    <!-- "Page 1 of 3 · Not saved yet": what is on disk, never "Saved". -->
     <TextView
         android:id="@+id/reviewStatus"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:paddingHorizontal="16dp"
-        android:textColor="@color/rv_ink_3"
-        android:textSize="13sp"
-        tools:text="5 pages · Forms · Not saved yet" />
+        android:paddingTop="6dp"
+        android:textColor="@color/tok_text_3"
+        android:textSize="12sp"
+        tools:text="Page 1 of 3 · Not saved yet" />
 
     <!-- V2C C2: a durable, named outcome instead of a Toast-only receipt. -->
     <TextView
@@ -78,31 +81,25 @@
         android:layout_height="wrap_content"
         android:accessibilityLiveRegion="polite"
         android:paddingHorizontal="16dp"
-        android:textColor="@color/rv_accent"
+        android:paddingTop="2dp"
+        android:textColor="@color/tok_accent"
         android:textSize="12sp"
         android:visibility="gone"
         tools:text="Document saved · Rent agreement" />
 
-    <!-- test26 T4.1: pick the category before saving — a single-select chip
-         rail (chips built in code) under the title, with a hint while the
-         name has not suggested anything yet. Hidden in Arrange so the grid
-         gets the room (the chosen category stays in the status line). -->
+    <!-- The category suggestion rail stays (hidden in Arrange). -->
     <LinearLayout
         android:id="@+id/categoryBlock"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:orientation="vertical"
-        android:paddingHorizontal="12dp"
-        android:paddingTop="4dp"
-        android:paddingBottom="2dp">
+        android:paddingHorizontal="16dp"
+        android:paddingTop="6dp">
 
         <HorizontalScrollView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:clipToPadding="false"
-            android:fadingEdgeLength="24dp"
-            android:paddingEnd="8dp"
-            android:requiresFadingEdge="horizontal"
             android:scrollbars="none">
 
             <com.google.android.material.chip.ChipGroup
@@ -119,69 +116,46 @@
             android:layout_height="wrap_content"
             android:paddingTop="2dp"
             android:text="@string/category_unsorted_hint"
-            android:textColor="@color/rv_ink_3"
+            android:textColor="@color/tok_text_3"
             android:textSize="12sp"
             android:visibility="gone" />
     </LinearLayout>
 
-    <!-- Mode switch + "Page N of M". -->
-    <LinearLayout
+    <!-- Focus | Arrange, one segmented row. -->
+    <com.google.android.material.button.MaterialButtonToggleGroup
+        android:id="@+id/modeToggle"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:gravity="center_vertical"
-        android:orientation="horizontal"
-        android:paddingHorizontal="12dp"
-        android:paddingVertical="4dp">
-
-        <com.google.android.material.button.MaterialButtonToggleGroup
-            android:id="@+id/modeToggle"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:contentDescription="@string/review_mode_label"
-            app:selectionRequired="true"
-            app:singleSelection="true">
-
-            <com.google.android.material.button.MaterialButton
-                android:id="@+id/btnModeFocus"
-                style="@style/Widget.ScanWhirl.Button.ModeToggle"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:insetTop="0dp"
-                android:insetBottom="0dp"
-                android:maxLines="2"
-                android:minHeight="48dp"
-                android:text="@string/review_mode_focus"
-                app:icon="@drawable/ic_sw_focus_page" />
-
-            <com.google.android.material.button.MaterialButton
-                android:id="@+id/btnModeArrange"
-                style="@style/Widget.ScanWhirl.Button.ModeToggle"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:insetTop="0dp"
-                android:insetBottom="0dp"
-                android:maxLines="2"
-                android:minHeight="48dp"
-                android:text="@string/review_mode_arrange"
-                app:icon="@drawable/ic_sw_arrange" />
-        </com.google.android.material.button.MaterialButtonToggleGroup>
-    </LinearLayout>
-
-    <!-- L2-03: one visible status line (reviewStatus) now carries the page
-         position and the unsaved state. This legacy node is hidden and empty;
-         it is kept only so older test sources still resolve the ID. -->
-    <TextView
-        android:id="@+id/pageStatus"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:accessibilityLiveRegion="polite"
-        android:gravity="end"
+        android:contentDescription="@string/review_mode_label"
         android:paddingHorizontal="16dp"
-        android:paddingBottom="2dp"
-        android:textColor="@color/rv_ink_2"
-        android:textSize="14sp"
-        android:visibility="gone"
-        tools:text="Page 4 of 5" />
+        android:paddingTop="6dp"
+        app:selectionRequired="true"
+        app:singleSelection="true">
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btnModeFocus"
+            style="@style/Widget.ScanWhirl.Button.ModeToggle"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:insetTop="0dp"
+            android:insetBottom="0dp"
+            android:minHeight="48dp"
+            android:text="@string/review_mode_focus"
+            app:icon="@drawable/ic_sw_focus_page" />
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btnModeArrange"
+            style="@style/Widget.ScanWhirl.Button.ModeToggle"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:insetTop="0dp"
+            android:insetBottom="0dp"
+            android:minHeight="48dp"
+            android:text="@string/review_mode_arrange"
+            app:icon="@drawable/ic_sw_arrange" />
+    </com.google.android.material.button.MaterialButtonToggleGroup>
 
     <FrameLayout
         android:layout_width="match_parent"
@@ -189,11 +163,6 @@
         android:layout_weight="1">
 
         <!-- ================= FOCUS ================= -->
-        <!-- F1-FIT (atlas 2026-11-20): at 200 % text on a 320 dp phone the
-             panel is taller than the space left under the fixed chrome, so the
-             toolbar, the fifth tool and the previous/next arrows fell outside
-             the screen. The panel scrolls now; fillViewport keeps today's
-             one-screen composition when everything does fit. -->
         <ScrollView
             android:id="@+id/focusPanel"
             android:layout_width="match_parent"
@@ -202,159 +171,85 @@
             android:fillViewport="true"
             android:scrollbars="none">
 
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:orientation="vertical">
-
-            <!-- L2-03: the unenforced "Order looks right" ritual is removed.
-                 The IDs stay hidden so older test sources still resolve them. -->
-            <TextView
-                android:id="@+id/orderLink"
+            <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:background="?attr/selectableItemBackground"
-                android:drawablePadding="8dp"
-                android:gravity="center_vertical"
-                android:minHeight="40dp"
-                android:paddingHorizontal="16dp"
-                android:text="@string/review_order_link"
-                android:textColor="@color/rv_warn"
-                android:textSize="13sp"
-                android:visibility="gone"
-                app:drawableEndCompat="@drawable/ic_sw_later"
-                app:drawableTint="@color/rv_warn" />
+                android:orientation="vertical"
+                android:paddingHorizontal="16dp">
 
-            <FrameLayout
-                android:id="@+id/focusStage"
-                android:layout_width="match_parent"
-                android:layout_height="0dp"
-                android:layout_weight="1">
-
-                <ImageView
-                    android:id="@+id/focusImage"
+                <FrameLayout
+                    android:id="@+id/focusStage"
                     android:layout_width="match_parent"
-                    android:layout_height="match_parent"
-                    android:layout_marginHorizontal="12dp"
-                    android:layout_marginVertical="6dp"
-                    android:background="?attr/selectableItemBackground"
-                    android:clickable="true"
-                    android:focusable="true"
-                    android:scaleType="fitCenter" />
+                    android:layout_height="0dp"
+                    android:layout_weight="1">
 
-                <ProgressBar
-                    android:id="@+id/focusLoading"
-                    style="?android:attr/progressBarStyleSmall"
-                    android:layout_width="32dp"
-                    android:layout_height="32dp"
-                    android:layout_gravity="center"
-                    android:contentDescription="@string/review_page_loading"
-                    android:indeterminateTint="@color/rv_ink_3"
-                    android:visibility="gone" />
+                    <ImageView
+                        android:id="@+id/focusImage"
+                        android:layout_width="match_parent"
+                        android:layout_height="match_parent"
+                        android:layout_marginVertical="6dp"
+                        android:background="?attr/selectableItemBackground"
+                        android:clickable="true"
+                        android:focusable="true"
+                        android:scaleType="fitCenter" />
 
-                <TextView
-                    android:id="@+id/focusError"
+                    <ProgressBar
+                        android:id="@+id/focusLoading"
+                        style="?android:attr/progressBarStyleSmall"
+                        android:layout_width="32dp"
+                        android:layout_height="32dp"
+                        android:layout_gravity="center"
+                        android:contentDescription="@string/review_page_loading"
+                        android:indeterminateTint="@color/tok_text_3"
+                        android:visibility="gone" />
+
+                    <TextView
+                        android:id="@+id/focusError"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_gravity="center"
+                        android:gravity="center"
+                        android:padding="24dp"
+                        android:text="@string/review_page_unreadable"
+                        android:textColor="@color/tok_text_2"
+                        android:textSize="14sp"
+                        android:visibility="gone" />
+
+                    <ImageButton
+                        android:id="@+id/btnPrevPage"
+                        android:layout_width="48dp"
+                        android:layout_height="48dp"
+                        android:layout_gravity="start|center_vertical"
+                        android:background="@drawable/bg_rv_round"
+                        android:contentDescription="@string/review_prev_page"
+                        android:src="@drawable/ic_sw_earlier"
+                        app:tint="@color/rv_ink" />
+
+                    <ImageButton
+                        android:id="@+id/btnNextPage"
+                        android:layout_width="48dp"
+                        android:layout_height="48dp"
+                        android:layout_gravity="end|center_vertical"
+                        android:background="@drawable/bg_rv_round"
+                        android:contentDescription="@string/review_next_page"
+                        android:src="@drawable/ic_sw_later"
+                        app:tint="@color/rv_ink" />
+                </FrameLayout>
+
+                <androidx.recyclerview.widget.RecyclerView
+                    android:id="@+id/filmstrip"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_gravity="center"
-                    android:gravity="center"
-                    android:padding="24dp"
-                    android:text="@string/review_page_unreadable"
-                    android:textColor="@color/rv_ink_2"
-                    android:textSize="14sp"
-                    android:visibility="gone" />
+                    android:clipToPadding="false"
+                    android:paddingVertical="6dp" />
 
-                <ImageButton
-                    android:id="@+id/btnPrevPage"
-                    android:layout_width="48dp"
-                    android:layout_height="48dp"
-                    android:layout_gravity="start|center_vertical"
-                    android:layout_marginStart="4dp"
-                    android:background="@drawable/bg_rv_round"
-                    android:contentDescription="@string/review_prev_page"
-                    android:src="@drawable/ic_sw_earlier"
-                    app:tint="@color/rv_ink" />
-
-                <ImageButton
-                    android:id="@+id/btnNextPage"
-                    android:layout_width="48dp"
-                    android:layout_height="48dp"
-                    android:layout_gravity="end|center_vertical"
-                    android:layout_marginEnd="4dp"
-                    android:background="@drawable/bg_rv_round"
-                    android:contentDescription="@string/review_next_page"
-                    android:src="@drawable/ic_sw_later"
-                    app:tint="@color/rv_ink" />
-            </FrameLayout>
-
-            <androidx.recyclerview.widget.RecyclerView
-                android:id="@+id/filmstrip"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:clipToPadding="false"
-                android:paddingHorizontal="10dp"
-                android:paddingVertical="4dp" />
-
-            <!-- F1-FIT (atlas 2026-11-20): at 200 % text the fifth tool was
-                 clipped to an icon with no label. A FlowRowLayout keeps equal
-                 tools at normal sizes and wraps them to two rows when the
-                 labels stop fitting, instead of cropping one. -->
-            <com.scanwhirl.app.ui.FlowRowLayout
-                android:id="@+id/focusTools"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:paddingHorizontal="6dp"
-                android:paddingBottom="2dp">
-
-                <com.google.android.material.button.MaterialButton
-                    android:id="@+id/btnToolCrop"
-                    style="@style/Widget.ScanWhirl.Button.ReviewTool"
-                    android:layout_width="wrap_content"
+                <!-- ONE tool strip: Crop, Rotate, Filter, Add page, Delete, Retake. -->
+                <FrameLayout
+                    android:id="@+id/focusTools"
+                    android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:text="@string/crop_action"
-                    app:icon="@drawable/ic_sw_crop" />
-
-                <com.google.android.material.button.MaterialButton
-                    android:id="@+id/btnToolRotate"
-                    style="@style/Widget.ScanWhirl.Button.ReviewTool"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="@string/review_tool_rotate"
-                    app:icon="@drawable/ic_sw_rotate" />
-
-                <com.google.android.material.button.MaterialButton
-                    android:id="@+id/btnToolFilter"
-                    style="@style/Widget.ScanWhirl.Button.ReviewTool"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="@string/filter_action"
-                    app:icon="@drawable/ic_sw_filter" />
-
-                <com.google.android.material.button.MaterialButton
-                    android:id="@+id/btnToolAdd"
-                    style="@style/Widget.ScanWhirl.Button.ReviewTool"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="@string/review_tool_add"
-                    app:icon="@drawable/ic_sw_add_page" />
-
-                <com.google.android.material.button.MaterialButton
-                    android:id="@+id/btnToolDelete"
-                    style="@style/Widget.ScanWhirl.Button.ReviewTool.Danger"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="@string/delete"
-                    app:icon="@drawable/ic_sw_delete" />
-
-                <com.google.android.material.button.MaterialButton
-                    android:id="@+id/btnToolRetake"
-                    style="@style/Widget.ScanWhirl.Button.ReviewTool"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="@string/v2c_retake_page"
-                    app:icon="@drawable/ic_sw_rotate" />
-            </com.scanwhirl.app.ui.FlowRowLayout>
-        </LinearLayout>
+                    android:paddingBottom="4dp" />
+            </LinearLayout>
         </ScrollView>
 
         <!-- ================= ARRANGE ================= -->
@@ -365,36 +260,45 @@
             android:orientation="vertical"
             android:visibility="gone">
 
+            <!-- ONE fixed-height row: the hint, or "N selected" + labelled Edit / Delete. -->
             <LinearLayout
-                android:id="@+id/orderCard"
+                android:id="@+id/arrangeRow"
                 android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginHorizontal="12dp"
-                android:layout_marginTop="4dp"
-                android:background="@drawable/bg_rv_order_card"
-                android:orientation="vertical"
-                android:paddingHorizontal="14dp"
-                android:paddingTop="10dp"
-                android:paddingBottom="4dp"
-                android:visibility="gone">
+                android:layout_height="48dp"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:paddingHorizontal="16dp">
 
                 <TextView
-                    android:id="@+id/orderText"
-                    android:layout_width="match_parent"
+                    android:id="@+id/selCount"
+                    android:layout_width="0dp"
                     android:layout_height="wrap_content"
-                    android:textColor="@color/rv_ink"
-                    android:textSize="13sp" />
+                    android:layout_weight="1"
+                    android:maxLines="1"
+                    android:textColor="@color/tok_text_3"
+                    android:textSize="14sp" />
 
                 <com.google.android.material.button.MaterialButton
-                    android:id="@+id/btnOrderOk"
+                    android:id="@+id/btnSelEdit"
                     style="@style/Widget.Material3.Button.TextButton"
                     android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:minHeight="48dp"
-                    android:text="@string/review_order_ok"
-                    android:textColor="@color/rv_warn"
-                    app:icon="@drawable/ic_check"
-                    app:iconTint="@color/rv_warn" />
+                    android:layout_height="48dp"
+                    android:minWidth="48dp"
+                    android:text="@string/vw14_edit"
+                    android:textColor="@color/tok_accent"
+                    android:visibility="gone" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btnSelDelete"
+                    style="@style/Widget.Material3.Button.TextButton"
+                    android:layout_width="wrap_content"
+                    android:layout_height="48dp"
+                    android:minWidth="48dp"
+                    android:text="@string/delete"
+                    android:textColor="@color/tok_danger"
+                    app:icon="@drawable/ic_sw_delete"
+                    app:iconTint="@color/tok_danger"
+                    android:visibility="gone" />
             </LinearLayout>
 
             <com.scanwhirl.app.ui.pagegrid.PageGridView
@@ -403,142 +307,185 @@
                 android:layout_height="0dp"
                 android:layout_weight="1"
                 android:clipToPadding="false"
-                android:padding="8dp" />
-
-            <TextView
-                android:id="@+id/arrangeHint"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:paddingHorizontal="16dp"
-                android:paddingTop="2dp"
-                android:text="@string/ux130_l2_arrange_hint"
-                android:textColor="@color/rv_ink_3"
-                android:textSize="12sp" />
-
-            <!-- F1-FIT: same reflow rule as the Focus tools. -->
-            <com.scanwhirl.app.ui.FlowRowLayout
-                android:id="@+id/arrangeTools"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:paddingHorizontal="6dp"
-                android:paddingBottom="2dp">
-
-                <com.google.android.material.button.MaterialButton
-                    android:id="@+id/btnArrEarlier"
-                    style="@style/Widget.ScanWhirl.Button.ReviewTool"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="@string/review_tool_earlier"
-                    app:icon="@drawable/ic_sw_earlier" />
-
-                <com.google.android.material.button.MaterialButton
-                    android:id="@+id/btnArrLater"
-                    style="@style/Widget.ScanWhirl.Button.ReviewTool"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="@string/review_tool_later"
-                    app:icon="@drawable/ic_sw_later" />
-
-                <com.google.android.material.button.MaterialButton
-                    android:id="@+id/btnArrMove"
-                    style="@style/Widget.ScanWhirl.Button.ReviewTool"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="@string/review_tool_move"
-                    app:icon="@drawable/ic_sw_move_page" />
-
-                <com.google.android.material.button.MaterialButton
-                    android:id="@+id/btnArrEdit"
-                    style="@style/Widget.ScanWhirl.Button.ReviewTool"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="@string/review_tool_edit"
-                    app:icon="@drawable/ic_sw_focus_page" />
-
-                <com.google.android.material.button.MaterialButton
-                    android:id="@+id/btnArrDelete"
-                    style="@style/Widget.ScanWhirl.Button.ReviewTool.Danger"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="@string/delete"
-                    app:icon="@drawable/ic_sw_delete" />
-            </com.scanwhirl.app.ui.FlowRowLayout>
-
-            <!-- Multi-select (ticked checkboxes): bulk Rotate / Delete, labelled. -->
-            <HorizontalScrollView
-                android:id="@+id/selectBar"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:fillViewport="true"
-                android:scrollbars="none"
-                android:visibility="gone">
-
-            <LinearLayout
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:gravity="center_vertical"
-                android:orientation="horizontal"
-                android:paddingHorizontal="12dp">
-
-                <TextView
-                    android:id="@+id/selCount"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginEnd="8dp"
-                    android:textColor="@color/rv_ink"
-                    android:textSize="14sp"
-                    android:textStyle="bold" />
-
-                <com.google.android.material.button.MaterialButton
-                    android:id="@+id/btnSelRotate"
-                    style="@style/Widget.ScanWhirl.Button.ReviewTool"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:paddingHorizontal="10dp"
-                    android:text="@string/review_tool_rotate"
-                    app:icon="@drawable/ic_sw_rotate" />
-
-                <com.google.android.material.button.MaterialButton
-                    android:id="@+id/btnSelDelete"
-                    style="@style/Widget.ScanWhirl.Button.ReviewTool.Danger"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:paddingHorizontal="10dp"
-                    android:text="@string/delete"
-                    app:icon="@drawable/ic_sw_delete" />
-
-                <com.google.android.material.button.MaterialButton
-                    android:id="@+id/btnSelClear"
-                    style="@style/Widget.ScanWhirl.Button.ReviewTool"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:paddingHorizontal="10dp"
-                    android:text="@string/clear_selection"
-                    app:icon="@drawable/ic_close" />
-            </LinearLayout>
-            </HorizontalScrollView>
+                android:padding="16dp" />
         </LinearLayout>
     </FrameLayout>
 
-    <!-- test25 Phase 5B: inset floating dock; the commit action is ink-filled. -->
+    <!-- ONE pinned primary: Save N pages. -->
     <LinearLayout
         android:id="@+id/saveDock"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginHorizontal="8dp"
-        android:background="@drawable/bg_dock_glass"
-        android:gravity="center_vertical"
-        android:orientation="horizontal"
-        android:paddingHorizontal="10dp"
-        android:paddingVertical="8dp">
+        android:orientation="vertical"
+        android:paddingHorizontal="16dp"
+        android:paddingTop="8dp"
+        android:paddingBottom="8dp">
 
         <com.google.android.material.button.MaterialButton
             android:id="@+id/btnSavePdf"
             style="@style/Widget.ScanWhirl.Button.Commit"
             android:layout_width="match_parent"
-            android:layout_height="wrap_content"
+            android:layout_height="56dp"
             android:text="@string/review_save_pdf"
             app:icon="@drawable/ic_sw_saved" />
     </LinearLayout>
 
+    <!-- Legacy ids only (GONE): every existing listener and test seam still resolves. -->
+    <LinearLayout
+        android:id="@+id/legacyReviewChrome"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:visibility="gone">
+
+        <TextView
+            android:id="@+id/pageStatus"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:visibility="gone" />
+
+        <TextView
+            android:id="@+id/orderLink"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:visibility="gone" />
+
+        <TextView
+            android:id="@+id/arrangeHint"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:visibility="gone" />
+
+        <LinearLayout
+            android:id="@+id/orderCard"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:visibility="gone">
+
+            <TextView
+                android:id="@+id/orderText"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnOrderOk"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="@string/review_order_ok" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:id="@+id/focusToolsLegacy"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal"
+            android:visibility="gone">
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnToolCrop"
+                style="@style/Widget.ScanWhirl.Button.ReviewTool"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="@string/crop_action" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnToolRotate"
+                style="@style/Widget.ScanWhirl.Button.ReviewTool"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="@string/review_tool_rotate" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnToolFilter"
+                style="@style/Widget.ScanWhirl.Button.ReviewTool"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="@string/filter_action" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnToolAdd"
+                style="@style/Widget.ScanWhirl.Button.ReviewTool"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="@string/review_tool_add" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnToolDelete"
+                style="@style/Widget.ScanWhirl.Button.ReviewTool.Danger"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="@string/delete" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnToolRetake"
+                style="@style/Widget.ScanWhirl.Button.ReviewTool"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="@string/v2c_retake_page" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:id="@+id/arrangeTools"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal"
+            android:visibility="gone">
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnArrEarlier"
+                android:layout_width="wrap_content"
+                android:layout_height="48dp"
+                android:text="@string/review_tool_earlier" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnArrLater"
+                android:layout_width="wrap_content"
+                android:layout_height="48dp"
+                android:text="@string/review_tool_later" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnArrMove"
+                android:layout_width="wrap_content"
+                android:layout_height="48dp"
+                android:text="@string/review_tool_move" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnArrEdit"
+                android:layout_width="wrap_content"
+                android:layout_height="48dp"
+                android:text="@string/review_tool_edit" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnArrDelete"
+                android:layout_width="wrap_content"
+                android:layout_height="48dp"
+                android:text="@string/delete" />
+        </LinearLayout>
+
+        <HorizontalScrollView
+            android:id="@+id/selectBar"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:visibility="gone">
+
+            <LinearLayout
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal">
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btnSelRotate"
+                    android:layout_width="wrap_content"
+                    android:layout_height="48dp"
+                    android:text="@string/review_tool_rotate" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btnSelClear"
+                    android:layout_width="wrap_content"
+                    android:layout_height="48dp"
+                    android:text="@string/clear_selection" />
+            </LinearLayout>
+        </HorizontalScrollView>
+    </LinearLayout>
 </LinearLayout>

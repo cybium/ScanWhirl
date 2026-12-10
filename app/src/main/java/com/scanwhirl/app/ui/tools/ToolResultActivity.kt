@@ -123,6 +123,10 @@ class ToolResultActivity : BaseActivity() {
     private var grownOutputFiles: List<File> = emptyList()
     private lateinit var chipView: TextView
     private lateinit var savedLine: TextView
+    /** The naming card's mutation surfaces, updated after an inline rename. */
+    private var collisionNote: TextView? = null
+    private var nameCaption: TextView? = null
+    private var nameSuffixBadge: TextView? = null
     private lateinit var bottomBar: LinearLayout
     private var alsoSaveButton: TextView? = null
     private var saveAnotherCopy: View? = null
@@ -455,59 +459,45 @@ class ToolResultActivity : BaseActivity() {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(
-                SwStyle.dp(this@ToolResultActivity, 18f), SwStyle.dp(this@ToolResultActivity, 10f),
-                SwStyle.dp(this@ToolResultActivity, 18f), SwStyle.dp(this@ToolResultActivity, 12f)
+                0, SwStyle.dp(this@ToolResultActivity, 6f),
+                0, SwStyle.dp(this@ToolResultActivity, 12f)
             )
             applySystemBarsPadding()
         }
 
-        // 1. Top bar: 1.3.0 grammar — back + tool name. The back arrow already returns to the
-        // Library for every non-ID result; there is no second top-right exit.
-        val bar = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-        }
-        bar.addView(SwStyle.iconButton(
-            this, R.drawable.ic_sym_arrow_back, hi
-        ).apply {
-            id = R.id.rsBack
-            contentDescription = getString(R.string.tools_setup_back)
-            layoutParams = LinearLayout.LayoutParams(
-                SwStyle.dp(this@ToolResultActivity, 48f), SwStyle.dp(this@ToolResultActivity, 48f)
-            )
-            setOnClickListener { handleBack() }
-        })
-        val title = SwStyle.text(
-            this, SwType.TITLE_SP, SwStyle.color(this, R.color.sw_text_primary), bold = true
-        ).apply {
-            id = R.id.rsTitle
-            text = when {
+        // 1. The standard header: round back button and the tool name. The back arrow already
+        // returns to the Library for every non-ID result; there is no second top-right exit.
+        val header = com.scanwhirl.app.ui.kit.SwHeader.build(
+            this,
+            title = when {
                 alreadyCompact -> getString(R.string.rs_not_smaller_title)
                 outcomeClass == OutcomeClass.TARGET_MISSED ->
                     getString(R.string.cp1_compress_header_missed)
                 else -> toolName
-            }
-            maxLines = Int.MAX_VALUE
-            ellipsize = null
-            setLineSpacing(0f, 1.1f)
-        }
-        bar.addView(
-            title,
-            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
-                marginStart = SwStyle.dp(this@ToolResultActivity, 8f)
-            }
+            },
+            subtitle = null,
+            onBack = { handleBack() }
         )
-        root.addView(bar)
+        header.titleView.id = R.id.rsTitle
+        header.findViewById<View>(R.id.swHeaderBack)?.id = R.id.rsBack
+        root.addView(header, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ))
 
         val scroll = ScrollView(this)
-        val column = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val column = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            val rail = SwStyle.dp(this@ToolResultActivity, com.scanwhirl.app.ui.kit.SwStyle.RAIL_DP)
+            setPadding(rail, 0, rail, 0)
+        }
         scroll.addView(column)
         root.addView(scroll, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f
         ))
 
-        column.addView(SwStyle.text(this, SwType.TITLE_SP, hi, bold = true).apply {
+        column.addView(SwStyle.text(this, SwType.RESULT_TITLE_SP, hi, bold = true).apply {
             tag = "result-headline"
+            typeface = SwType.extraBold(this@ToolResultActivity)
             text = if (outcomeClass == OutcomeClass.BELOW_MIN) {
                 val sizeText = com.scanwhirl.app.util.FormPresets.formatKb(measuredOutputBytes())
                 formMinKb?.let { getString(R.string.form1_below_min_warning, sizeText, it) }
@@ -538,29 +528,30 @@ class ToolResultActivity : BaseActivity() {
             id = R.id.toolResultSummary
         }
         heroBlock.addView(summary, LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f
         ))
-        chipView = SwStyle.text(this, 14f, SwStyle.color(this, R.color.rv_accent), bold = true).apply {
+        chipView = SwStyle.text(this, 12f, SwStyle.color(this, R.color.tok_accent), bold = true).apply {
             id = R.id.rsChip
             visibility = View.GONE
             gravity = Gravity.CENTER
             setPadding(
-                SwStyle.dp(this@ToolResultActivity, 10f), SwStyle.dp(this@ToolResultActivity, 6f),
-                SwStyle.dp(this@ToolResultActivity, 10f), SwStyle.dp(this@ToolResultActivity, 6f)
+                SwStyle.dp(this@ToolResultActivity, 10f), SwStyle.dp(this@ToolResultActivity, 4f),
+                SwStyle.dp(this@ToolResultActivity, 10f), SwStyle.dp(this@ToolResultActivity, 4f)
             )
             background = SwStyle.rounded(
-                this@ToolResultActivity, SwStyle.color(this@ToolResultActivity, R.color.glass_surface),
-                radiusDp = 12f, stroke = SwStyle.color(this@ToolResultActivity, R.color.sw_cyan_hair)
+                this@ToolResultActivity, SwStyle.color(this@ToolResultActivity, R.color.tok_accent_soft),
+                radiusDp = 999f
             )
         }
         heroBlock.addView(chipView, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
-        ).apply { topMargin = SwStyle.dp(this@ToolResultActivity, 6f) })
+        ).apply { marginStart = SwStyle.dp(this@ToolResultActivity, 8f) })
+        heroBlock.orientation = LinearLayout.HORIZONTAL
+        heroBlock.gravity = Gravity.CENTER_VERTICAL
 
-        savedLine = SwStyle.text(this, 15f, hi, bold = true).apply {
+        savedLine = SwStyle.text(this, 16f, hi, bold = true).apply {
             id = R.id.toolResultName
-            // 1.3.0 name role: 15sp bold high ink. The status is a separate 14sp secondary line;
-            // the file name is never resized inline inside a sentence.
+            // Result naming card: the status is a quiet 12sp line, the name is the 16sp bold H2.
             letterSpacing = -0.02f
             hyphenationFrequency = android.text.Layout.HYPHENATION_FREQUENCY_NONE
             breakStrategy = android.graphics.text.LineBreaker.BREAK_STRATEGY_SIMPLE
@@ -650,9 +641,93 @@ class ToolResultActivity : BaseActivity() {
         column.addView(heroBlock, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
         ).apply { topMargin = SwStyle.dp(this@ToolResultActivity, SwStyle.SPACE_3_DP) })
-        column.addView(savedLine, LinearLayout.LayoutParams(
+        // Naming flow B: a real File name card (label, big name, visible Rename, caption and the
+        // inline collision note when the save auto-numbered). The name is the same view id the
+        // older receipt used, so tests and TalkBack keep their target.
+        val nameCard = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = SwStyle.card(this@ToolResultActivity, 16f)
+            val pad = SwStyle.dp(this@ToolResultActivity, 16f)
+            setPadding(pad, pad, pad, pad)
+        }
+        val nameHead = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        val nameLabel = SwStyle.text(this, 12f, SwStyle.color(this, R.color.tok_text_3), bold = true).apply {
+            text = getString(R.string.kit_file_name).uppercase(java.util.Locale.ROOT)
+            letterSpacing = 0.06f
+        }
+        nameHead.addView(nameLabel, LinearLayout.LayoutParams(
+            0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f
+        ))
+        val suffix = ToolNaming.suffix(toolId)
+            ?: files.firstOrNull()?.extension?.takeIf { it.isNotBlank() }?.let { ".$it" }
+        if (!suffix.isNullOrBlank()) {
+            nameSuffixBadge = SwStyle.text(this, 12f, SwStyle.color(this, R.color.tok_text_2), bold = true).apply {
+                text = ToolNaming.extensionLabel(suffix)
+                setPadding(
+                    SwStyle.dp(this@ToolResultActivity, 8f), SwStyle.dp(this@ToolResultActivity, 2f),
+                    SwStyle.dp(this@ToolResultActivity, 8f), SwStyle.dp(this@ToolResultActivity, 2f)
+                )
+                background = SwStyle.rounded(
+                    this@ToolResultActivity, SwStyle.color(this@ToolResultActivity, R.color.tok_surface_2),
+                    radiusDp = 8f, stroke = SwStyle.color(this@ToolResultActivity, R.color.tok_line)
+                )
+            }
+            nameHead.addView(nameSuffixBadge, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { marginEnd = SwStyle.dp(this@ToolResultActivity, 8f) })
+        }
+        val rename = SwStyle.text(this, 14f, SwStyle.color(this, R.color.tok_accent), bold = true).apply {
+            id = R.id.toolResultRename
+            tag = "result-rename"
+            text = getString(R.string.rename)
+            gravity = Gravity.CENTER
+            minimumHeight = SwStyle.dp(this@ToolResultActivity, SwStyle.TOUCH_MIN_DP)
+            setPadding(
+                SwStyle.dp(this@ToolResultActivity, 12f), 0,
+                SwStyle.dp(this@ToolResultActivity, 12f), 0
+            )
+            background = SwStyle.rounded(
+                this@ToolResultActivity, SwStyle.color(this@ToolResultActivity, R.color.tok_surface_2),
+                radiusDp = 12f, stroke = SwStyle.color(this@ToolResultActivity, R.color.tok_hairline_functional)
+            )
+            isClickable = true
+            isFocusable = true
+            setOnClickListener { openRenameSheet() }
+        }
+        nameHead.addView(rename, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.WRAP_CONTENT, SwStyle.dp(this@ToolResultActivity, SwStyle.TOUCH_MIN_DP)
+        ))
+        nameCard.addView(nameHead, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-        ).apply { topMargin = SwStyle.dp(this@ToolResultActivity, SwStyle.SPACE_2_DP) })
+        ))
+        nameCard.addView(savedLine, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { topMargin = SwStyle.dp(this@ToolResultActivity, 6f) })
+        nameCaption = SwStyle.text(this, 12f, SwStyle.color(this, R.color.tok_text_3)).apply {
+            id = R.id.toolResultNameCaption
+            text = getString(
+                if (isExportOnlyResult()) R.string.tl14_result_caption_file
+                else R.string.tl14_result_caption
+            )
+        }
+        nameCard.addView(nameCaption, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { topMargin = SwStyle.dp(this@ToolResultActivity, 4f) })
+        collisionNote = SwStyle.text(this, 12f, SwStyle.color(this, R.color.tok_warn)).apply {
+            id = R.id.toolResultCollision
+            text = getString(R.string.tl14_collision_note)
+            visibility = View.GONE
+            setLineSpacing(0f, 1.3f)
+        }
+        nameCard.addView(collisionNote, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { topMargin = SwStyle.dp(this@ToolResultActivity, 8f) })
+        column.addView(nameCard, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { topMargin = SwStyle.dp(this@ToolResultActivity, SwStyle.SPACE_3_DP) })
 
         errorView = SwStyle.text(this, 14f, SwStyle.color(this, R.color.laser_danger), bold = true).apply {
             id = R.id.toolResultError
@@ -718,203 +793,142 @@ class ToolResultActivity : BaseActivity() {
             return root
         }
 
-        // Secondary actions live in one collapsible More panel (lane cr adds its Replace row here).
-        val morePanel = LinearLayout(this).apply {
-            id = R.id.toolResultMorePanel
-            orientation = LinearLayout.VERTICAL
-            visibility = View.GONE
-        }
-        moreLocation = SwStyle.text(this, 14f, SwStyle.color(this, R.color.sw_text_secondary)).apply {
+        // Secondary locations stay honest text lines; the actions themselves live in one strip.
+        moreLocation = SwStyle.text(this, 14f, SwStyle.color(this, R.color.tok_text_2)).apply {
             id = R.id.rsMoreLocation
             visibility = View.GONE
         }
         column.addView(moreLocation, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
         ))
-        moreNote = SwStyle.text(this, 14f, SwStyle.color(this, R.color.sw_text_secondary)).apply {
+        moreNote = SwStyle.text(this, 14f, SwStyle.color(this, R.color.tok_text_2)).apply {
             id = R.id.rsMoreNote
             visibility = View.GONE
         }
-        morePanel.addView(moreNote, LinearLayout.LayoutParams(
+        column.addView(moreNote, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
         ))
-        alsoSaveButton = button(
-            getString(R.string.tools_result_also_save), R.id.toolResultAlsoSave,
-            icon = R.drawable.ic_sym_download
-        ) { alsoSave() }
-        morePanel.addView(alsoSaveButton, LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-        ).apply { topMargin = SwStyle.dp(this@ToolResultActivity, 8f) })
+        column.addView(
+            SwStyle.text(this, 13f, mid).apply {
+                id = R.id.rsRemoveNote
+                text = getString(R.string.rs_remove_copy_note)
+                visibility = View.GONE
+            }
+        )
         saveAnotherCopy = textAction(getString(R.string.rs_save_another_copy)).apply {
             id = R.id.rsSaveAnother
             visibility = View.GONE
             setOnClickListener {
-                alsoSaveButton?.text = getString(R.string.tools_result_also_save)
-                alsoSaveButton?.isEnabled = true
+                setChipState(
+                    alsoSaveButton, getString(R.string.tl14_save_to_documents), enabled = true
+                )
                 visibility = View.GONE
                 alsoSave()
             }
         }
-        morePanel.addView(saveAnotherCopy, LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-        ))
-        morePanel.addView(
-            button(getString(R.string.tools_result_choose_location), R.id.toolResultSave) { save() },
-            LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply { topMargin = SwStyle.dp(this@ToolResultActivity, 8f) }
-        )
-        val library = button(getString(R.string.tools_result_library), R.id.toolResultLibrary) {
-            showInLibrary()
-        }
-        if (isExportOnlyResult()) library.visibility = View.GONE
-        morePanel.addView(library, LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-        ).apply { topMargin = SwStyle.dp(this@ToolResultActivity, 8f) })
-        morePanel.addView(
-            button(getString(R.string.v2t_compress_this_copy), R.id.v2t_compress_copy,
-                icon = R.drawable.ic_sym_compress) { chainCompress() },
-            LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply { topMargin = SwStyle.dp(this@ToolResultActivity, 8f) }
-        )
-        morePanel.addView(
-            button(getString(R.string.v2t_protect_this_copy), R.id.v2t_protect_copy,
-                icon = R.drawable.ic_sym_encrypted) { chainProtect() },
-            LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply { topMargin = SwStyle.dp(this@ToolResultActivity, 8f) }
-        )
-        morePanel.addView(
-            SwStyle.text(this, 13f, mid).apply {
-                id = R.id.rsRemoveNote
-                text = getString(R.string.rs_remove_copy_note)
-                // The saved row already carries this fact; keep the explanation non-visual.
-                visibility = View.GONE
-            },
-            LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply { topMargin = SwStyle.dp(this@ToolResultActivity, 8f) }
-        )
-        morePanel.addView(
-            button(getString(R.string.ux130_l3_result_remove_copy), R.id.toolResultUndo,
-                icon = R.drawable.ic_sym_delete) { undo() },
-            LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply { topMargin = SwStyle.dp(this@ToolResultActivity, 8f) }
-        )
-        // The disclosed commands are full-width rows inside this panel (added below).
+        column.addView(saveAnotherCopy)
 
-        // 4. One primary. Secondary actions live behind ONE More disclosure (design
-        // direction #6); the dock keeps a single filled action.
-        // R1: the footer is ONE surface — the kit's SwPrimaryBar (flat tok_surface + its 1dp
-        // separator). The host no longer paints a second rounded outline around it.
-        bottomBar = LinearLayout(this).apply {
-            id = R.id.rsBottomBar
-            orientation = LinearLayout.VERTICAL
-            background = null
-        }
-        val open = button(getString(R.string.tools_result_open), R.id.toolResultOpen,
-            icon = R.drawable.ic_sym_folder_open) { open() }
-        val share = button(getString(R.string.tools_result_share), R.id.toolResultShare,
-            primary = resultSpec.primary == ResultSpec.Action.SHARE,
-            icon = R.drawable.ic_sym_share) { share() }
-        // The proof sits after the receipt, compact at first paint, expandable by tapping it.
+        // The proof sits after the receipt, larger than 1.3.1's compact strip.
         column.addView(visualHost, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT,
             if (idCardFlow) ViewGroup.LayoutParams.WRAP_CONTENT
             else SwStyle.dp(this@ToolResultActivity, PREVIEW_COMPACT_DP)
-        ).apply { topMargin = SwStyle.dp(this@ToolResultActivity, 12f) })
-        val more = textAction(getString(R.string.tools_result_more_options)).apply {
-            id = R.id.toolResultMore
-            tag = "result-more"
-            setTextColor(SwStyle.color(this@ToolResultActivity, R.color.text_hologram_mid))
-            setOnClickListener {
-                val opening = morePanel.visibility != View.VISIBLE
-                morePanel.visibility = if (opening) View.VISIBLE else View.GONE
-                text = getString(
-                    if (opening) R.string.tools_result_fewer_options
-                    else R.string.tools_result_more_options
-                )
-                contentDescription = text
-                isSelected = opening
-            }
+        ).apply { topMargin = SwStyle.dp(this@ToolResultActivity, 16f) })
+
+        // 4. Pinned: ONE primary "Share" + ONE scrolling chip strip. Every 1.3.1 action is here;
+        // the "More options" disclosure is gone.
+        bottomBar = LinearLayout(this).apply {
+            id = R.id.rsBottomBar
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(SwStyle.color(this@ToolResultActivity, R.color.tok_surface))
         }
-        // The disclosed commands are full-width rows inside the panel, in one grammar.
-        val adjustRow = if (resultSpec.adjustIntent != null)
-            button(getString(R.string.rs_adjust), tag = "result-adjust") { adjust() } else null
-        adjustRow?.let {
-            morePanel.addView(it, LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply { topMargin = SwStyle.dp(this@ToolResultActivity, 8f) })
-        }
-        morePanel.addView(open, LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-        ).apply { topMargin = SwStyle.dp(this@ToolResultActivity, 8f) })
-        if (resultSpec.primary != ResultSpec.Action.SHARE) {
-            morePanel.addView(share, LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply { topMargin = SwStyle.dp(this@ToolResultActivity, 8f) })
-        }
-        // 1.3.0 disclosure: a quiet 50 dp text row in the scroll column, never a second pill
-        // and never jumping into the dock at large type or in Hindi.
-        column.addView(more, LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-        ).apply { topMargin = SwStyle.dp(this@ToolResultActivity, 8f) })
-        // The panel is the disclosed group the older tests look for by tag.
-        morePanel.tag = "result-secondary"
-        column.addView(morePanel, LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-        ).apply { topMargin = SwStyle.dp(this@ToolResultActivity, 4f) })
-        listOf(R.id.v2t_compress_copy, R.id.v2t_protect_copy).forEach { id ->
-            morePanel.findViewById<View>(id)?.isVisible =
-                docIds.size == 1 && outputIdentity != null && !outputIdentity!!.startsWith(CHEAP_IDENTITY_PREFIX)
-        }
-        val saveButton = if (resultSpec.primary == ResultSpec.Action.SHARE) null else
-            button(getString(R.string.rs_save_to_phone), tag = "result-primary", primary = true,
-                icon = R.drawable.ic_sym_download) { alsoSave() }
-        val primaryContent = saveButton ?: share
-        primaryContent.tag = "result-primary"
-        // Kit C1 (adopted): the one commit is the shared SwPrimaryBar. The host keeps the app's
-        // pinned fill/ink tokens and gives the kit's button the app's id and tag, so the suite's
-        // finders and the "exactly one filled action" pin still hold.
         val primary = com.scanwhirl.app.ui.kit.SwPrimaryBar(this).apply {
-            primaryButton.id = primaryContent.id
-            primaryButton.tag = primaryContent.tag
-            // R10: the glyph is an inline span in the same centred text run, not a compound
-            // drawable at the view's left edge. Icon and label travel together.
-            primaryButton.text = primaryLabel(primaryContent.text)
-            primaryButton.setCompoundDrawablesRelative(null, null, null, null)
-            primaryButton.setTextColor(SwStyle.color(this@ToolResultActivity, R.color.sw_disc_ink))
-            primaryButton.background = SwStyle.rounded(
-                this@ToolResultActivity,
-                SwStyle.color(this@ToolResultActivity, R.color.cyan_primary), radiusDp = 16f
-            )
-            primaryButton.foreground = SwStyle.pressRipple(this@ToolResultActivity, 16f)
-            primaryButton.setOnClickListener { primaryContent.performClick() }
+            setPrimary(getString(R.string.tools_result_share), R.drawable.ic_sym_share) { share() }
         }
-        // The host's rsBottomBar already supplies the surface: no second dock box inside it.
-        primary.setBackgroundColor(android.graphics.Color.TRANSPARENT)
-        primary.findViewById<View>(R.id.swPrimaryDivider)?.isVisible = false
-        primary.setPadding(0, 0, 0, 0)
-        // All later text/enabled edits keep hitting the real control.
-        if (saveButton != null) phonePrimary = primary.primaryButton
+        primary.primaryButton.id = R.id.toolResultShare
+        primary.primaryButton.tag = "result-primary"
         bottomBar.addView(primary, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
         ))
+        val canChain = docIds.size == 1 && outputIdentity != null &&
+            !outputIdentity!!.startsWith(CHEAP_IDENTITY_PREFIX)
+        val chipItems = mutableListOf<com.scanwhirl.app.ui.kit.SwToolStrip.ChipItem>()
+        val chipIds = mutableListOf<Int>()
+        chipItems += com.scanwhirl.app.ui.kit.SwToolStrip.ChipItem(
+            R.drawable.ic_sym_folder_open, getString(R.string.tools_result_open)
+        ) { open() }
+        chipIds += R.id.toolResultOpen
+        chipItems += com.scanwhirl.app.ui.kit.SwToolStrip.ChipItem(
+            R.drawable.ic_sym_download, getString(R.string.tl14_save_to_documents)
+        ) { alsoSave() }
+        chipIds += R.id.toolResultAlsoSave
+        chipItems += com.scanwhirl.app.ui.kit.SwToolStrip.ChipItem(
+            R.drawable.ic_sym_folder_filled, getString(R.string.tools_result_choose_location)
+        ) { save() }
+        chipIds += R.id.toolResultSave
+        if (!isExportOnlyResult()) {
+            chipItems += com.scanwhirl.app.ui.kit.SwToolStrip.ChipItem(
+                R.drawable.ic_sym_description, getString(R.string.tools_result_library)
+            ) { showInLibrary() }
+            chipIds += R.id.toolResultLibrary
+        }
+        if (toolId != "compress") {
+            chipItems += com.scanwhirl.app.ui.kit.SwToolStrip.ChipItem(
+                R.drawable.ic_sym_compress, getString(R.string.tl14_compress_this_copy),
+                enabled = canChain
+            ) { chainCompress() }
+            chipIds += R.id.v2t_compress_copy
+        }
+        chipItems += com.scanwhirl.app.ui.kit.SwToolStrip.ChipItem(
+            R.drawable.ic_sym_encrypted, getString(R.string.tl14_protect_this_copy),
+            enabled = canChain
+        ) { chainProtect() }
+        chipIds += R.id.v2t_protect_copy
+        if (resultSpec.adjustIntent != null) {
+            chipItems += com.scanwhirl.app.ui.kit.SwToolStrip.ChipItem(
+                R.drawable.ic_sym_edit, getString(R.string.rs_adjust)
+            ) { adjust() }
+            chipIds += R.id.rsAdjust
+        }
+        chipItems += com.scanwhirl.app.ui.kit.SwToolStrip.ChipItem(
+            R.drawable.ic_sym_delete, getString(R.string.tl14_remove_copy)
+        ) { undo() }
+        chipIds += R.id.toolResultUndo
+        val strip = com.scanwhirl.app.ui.kit.SwToolStrip.chips(
+            this, chipItems, SwStyle.color(this, R.color.tok_surface)
+        ).apply {
+            id = R.id.toolResultMore
+            tag = "result-secondary"
+        }
+        // Chips are one row of 48dp cells; keep every historical action id on the real cell.
+        val host0 = strip.getChildAt(0) as? ViewGroup
+        val scroller0 = host0?.getChildAt(0) as? ViewGroup
+        val content0 = scroller0?.getChildAt(0) as? ViewGroup
+        chipIds.forEachIndexed { index, id ->
+            content0?.getChildAt(index)?.id = id
+        }
+        // The last action is destructive: its word (and icon) carries tok_danger.
+        content0?.getChildAt(chipIds.indexOf(R.id.toolResultUndo))?.let { cell ->
+            com.scanwhirl.app.ui.tools.ToolNaming.chipLabel(cell)?.setTextColor(
+                SwStyle.color(this, R.color.tok_danger)
+            )
+            (cell as? ViewGroup)?.getChildAt(0)?.let { icon ->
+                (icon as? android.widget.ImageView)?.imageTintList =
+                    android.content.res.ColorStateList.valueOf(
+                        SwStyle.color(this@ToolResultActivity, R.color.tok_danger)
+                    )
+            }
+        }
+        alsoSaveButton = content0?.getChildAt(chipIds.indexOf(R.id.toolResultAlsoSave))
+            ?.let { com.scanwhirl.app.ui.tools.ToolNaming.chipLabel(it) }
+        bottomBar.addView(strip, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { topMargin = SwStyle.dp(this@ToolResultActivity, 4f) })
         root.addView(bottomBar, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-        ).apply { topMargin = SwStyle.dp(this@ToolResultActivity, 8f) })
+        ))
         return root
     }
-
-    /** L3-02: at 200% type a paired row would clip, so the actions stack in full-width rows. */
-    private fun stacksActionsAtLargeFont(): Boolean =
-        resources.configuration.fontScale > 1.15f
-
-    /** L3-02: pair Open/Share only where both labels and icons fit side by side. */
-    private fun pairPrimaryActions(): Boolean =
-        !stacksActionsAtLargeFont() && resources.configuration.screenWidthDp >= 320
 
     /** H7: a result made of exported files only (no library document behind it). */
     private fun isExportOnlyResult(): Boolean = docIds.isEmpty() && files.isNotEmpty()
@@ -928,26 +942,6 @@ class ToolResultActivity : BaseActivity() {
             isClickable = true
             isFocusable = true
         }
-
-    /** R10: one centred text run — 20 dp glyph, two spaces, label — for the footer commit. */
-    private fun primaryLabel(label: CharSequence): CharSequence {
-        val iconRes = if (resultSpec.primary == ResultSpec.Action.SHARE) {
-            R.drawable.ic_sym_share
-        } else {
-            R.drawable.ic_sym_download
-        }
-        val glyph = androidx.appcompat.content.res.AppCompatResources
-            .getDrawable(this, iconRes)?.mutate() ?: return label
-        val size = SwStyle.dp(this, 20f)
-        glyph.setBounds(0, 0, size, size)
-        glyph.setTint(SwStyle.color(this, R.color.sw_disc_ink))
-        val text = SpannableString("  $label")
-        text.setSpan(
-            android.text.style.ImageSpan(glyph, android.text.style.ImageSpan.ALIGN_CENTER),
-            0, 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
-        )
-        return text
-    }
 
     private fun button(
         text: String,
@@ -1346,7 +1340,7 @@ class ToolResultActivity : BaseActivity() {
             0, status.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
         )
         styled.setSpan(
-            android.text.style.RelativeSizeSpan(14f / 15f),
+            android.text.style.RelativeSizeSpan(12f / 16f),
             0, status.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
         )
         styled.setSpan(
@@ -1354,6 +1348,99 @@ class ToolResultActivity : BaseActivity() {
         )
         savedLine.text = styled
         savedLine.contentDescription = where
+        // The spec's collision note: only when the name itself carries the auto-number.
+        collisionNote?.visibility = if (
+            Regex("""\(\d+\)\s*$""").containsMatchIn(shownName)
+        ) View.VISIBLE else View.GONE
+    }
+
+    /**
+     * The visible Rename affordance on the result card. It edits the name the save actually used:
+     * a Library document through [ScanRepository.renameDocument], a file-only result by renaming
+     * the produced file in place. Collision handling is the shared [SwNameField].
+     */
+    private fun openRenameSheet() {
+        val doc = docIds.singleOrNull()?.let { runCatching { repo.getDocument(it) }.getOrNull() }
+        val file = if (doc == null) files.firstOrNull() else null
+        if (doc == null && file == null) {
+            fail(getString(R.string.tools_result_nothing))
+            return
+        }
+        val suffix = doc?.let { ".pdf" } ?: file?.let { f ->
+            val name = f.name
+            val dot = name.lastIndexOf('.')
+            if (dot > 0) name.substring(dot) else null
+        }
+        val current = doc?.name ?: file!!.name.removeSuffix(suffix.orEmpty())
+        val existingSet: Set<String> = if (doc != null) {
+            runCatching { repo.listDocuments(includeVaulted = true).map { it.name }.toSet() }
+                .getOrDefault(emptySet())
+        } else {
+            file?.parentFile?.listFiles()?.map { it.name }.orEmpty().toSet()
+        }
+        val existing = { existingSet }
+        val field = com.scanwhirl.app.ui.kit.SwNameField.create(
+            this,
+            initial = current,
+            suffix = suffix,
+            existingNames = existing,
+            exceptName = if (doc != null) doc.name else file?.name
+        )
+        val sheet = com.scanwhirl.app.ui.kit.SwSheet.builder(this)
+            .setTitle(R.string.rename)
+            .setContent(field)
+            .setSecondary(android.R.string.cancel)
+            .build()
+        sheet.setPrimary(R.string.rename) {
+            val newName = field.finalName().trim()
+            if (newName.isBlank()) {
+                field.showMessage(getString(R.string.co_name_required))
+                return@setPrimary
+            }
+            sheet.dismiss()
+            lifecycleScope.launch {
+                try {
+                    val refreshed = withContext(Dispatchers.IO) {
+                        if (doc != null) {
+                            repo.renameDocument(doc.id, newName)
+                            captureOutputIdentityBlocking(
+                                this@ToolResultActivity, listOf(doc.id), emptyList()
+                            )
+                        } else if (file != null) {
+                            val originals = files.toList()
+                            originals.forEachIndexed { index, source ->
+                                val targetName = if (originals.size == 1) {
+                                    newName + suffix.orEmpty()
+                                } else {
+                                    "$newName ${index + 1} of ${originals.size}${suffix.orEmpty()}"
+                                }
+                                val target = File(source.parentFile, targetName)
+                                if (target != source) {
+                                    if (target.exists()) target.delete()
+                                    if (!source.renameTo(target)) throw java.io.IOException("rename failed")
+                                    val listIndex = files.indexOf(source)
+                                    if (listIndex >= 0) files[listIndex] = target
+                                }
+                            }
+                            captureOutputIdentityBlocking(
+                                this@ToolResultActivity, emptyList(), files.toList()
+                            )
+                        } else {
+                            null
+                        }
+                    }
+                    // A rename changes meta.txt, so the destructive identity is reissued on IO;
+                    // otherwise "Remove copy" would correctly fail closed after a rename.
+                    if (refreshed != null) outputIdentity = refreshed
+                    resultSpec = resultSpec.copy(files = files.toList())
+                    render()
+                    Toast.makeText(this@ToolResultActivity, R.string.tl14_name_saved, Toast.LENGTH_SHORT).show()
+                } catch (e: Exception) {
+                    fail(getString(R.string.tools_result_save_failed, e.message ?: ""))
+                }
+            }
+        }
+        sheet.show()
     }
 
     /** Decode only actual output bytes, with library protection rechecked on IO. */
@@ -2022,25 +2109,25 @@ class ToolResultActivity : BaseActivity() {
 
     /** Lead addition: a successful Documents save is a durable button state, not a passing toast. */
     private fun markDocumentsSaved() {
-        alsoSaveButton?.text = getString(R.string.rs_saved_documents)
-        alsoSaveButton?.isEnabled = false
+        setChipState(alsoSaveButton, getString(R.string.rs_saved_documents), enabled = false)
         saveAnotherCopy?.isVisible = true
-        phonePrimary?.apply {
-            text = getString(R.string.rs_saved_documents)
-            isEnabled = false
-        }
         renderMoreLocation()
     }
 
     private fun markDocumentsNotSaved() {
-        alsoSaveButton?.text = getString(R.string.tools_result_also_save)
-        alsoSaveButton?.isEnabled = true
+        setChipState(alsoSaveButton, getString(R.string.tl14_save_to_documents), enabled = true)
         saveAnotherCopy?.isVisible = false
-        phonePrimary?.apply {
-            text = getString(R.string.rs_save_to_phone)
-            isEnabled = true
-        }
         renderMoreLocation()
+    }
+
+    /** The kit chip cell owns the tap; the label alone cannot disable it. */
+    private fun setChipState(label: TextView?, text: String, enabled: Boolean) {
+        label ?: return
+        label.text = text
+        val cell = label.parent as? View ?: return
+        cell.isEnabled = enabled
+        cell.isClickable = enabled
+        cell.alpha = if (enabled) 1f else 0.4f
     }
 
     /** The type the Documents copy is indexed with: a document's PDF, a ZIP, or the result's own. */
@@ -2331,7 +2418,7 @@ class ToolResultActivity : BaseActivity() {
         listOf(
             R.id.toolResultOpen, R.id.toolResultShare, R.id.toolResultAlsoSave,
             R.id.toolResultMore, R.id.toolResultMorePanel, R.id.toolResultUndo,
-            R.id.toolResultSave, R.id.toolResultLibrary
+            R.id.toolResultSave, R.id.toolResultLibrary, R.id.toolResultRename
         ).forEach { id -> findViewById<View>(id)?.visibility = View.GONE }
         if (::bottomBar.isInitialized) bottomBar.isVisible = false
         summary.text = getString(R.string.w3_result_undone_note)
@@ -2500,7 +2587,7 @@ class ToolResultActivity : BaseActivity() {
         private const val ID_PREVIEW_LINE = 0x33FFFFFF
         private const val ID_PREVIEW_PADDING_DP = 10f
         /** Compact proof height before the user expands it (design direction #6). */
-        private const val PREVIEW_COMPACT_DP = 150f
+        private const val PREVIEW_COMPACT_DP = 200f
 
         fun intent(
             context: Context,

@@ -78,6 +78,9 @@ class ShellActivity : com.scanwhirl.app.ui.BaseActivity(), ToolHost, HomeHost {
     private lateinit var repo: ScanRepository
     private lateinit var contentHost: FrameLayout
     private lateinit var navHost: View
+    /** 1.4.0 B: the selection dock replaces the nav bar at the bottom of the shell. */
+    private lateinit var selectionDockHost: FrameLayout
+    private var selectionActive = false
     /** The shell root carries the shipped gradient until an optional wallpaper is ready. */
     private lateinit var shellRoot: LinearLayout
     /** One decode per instance; returning from the background never re-runs it. */
@@ -265,12 +268,17 @@ class ShellActivity : com.scanwhirl.app.ui.BaseActivity(), ToolHost, HomeHost {
         }
         contentHost = FrameLayout(this).apply { id = R.id.swTabContent }
         root.addView(contentHost, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+        // 1.4.0 B: the Library's selection dock is hosted here, above the nav, and replaces it
+        // while a selection is active (prototype `selDock`). It is not part of the scrolling page.
+        selectionDockHost = FrameLayout(this).apply { isVisible = false }
+        root.addView(
+            selectionDockHost,
+            LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            )
+        )
         navHost = buildNav()
-        navHost.minimumHeight = SwStyle.dp(this, 100f)
-        // At 200 % the Scan disc is lifted above the pill; let it draw there while the pill
-        // keeps its own hit area and the four labels keep their full-width cells.
-        (navHost as? ViewGroup)?.clipChildren = false
-        root.clipChildren = false
+        navHost.minimumHeight = SwStyle.dp(this, 69f)
         root.addView(navHost, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         // Re-measure the disc gap whenever the dock or the disc settles (font scale, insets, a
         // tab switch that rebuilds the nav).
@@ -286,7 +294,9 @@ class ShellActivity : com.scanwhirl.app.ui.BaseActivity(), ToolHost, HomeHost {
         // hides the dock as its side effect. A second listener here would replace it
         // (A6 #17: the search field sat behind the keyboard).
         root.applySystemBarsPadding { insets ->
-            navHost.isVisible = insets.getInsets(WindowInsetsCompat.Type.ime()).bottom == 0
+            if (!selectionActive) {
+                navHost.isVisible = insets.getInsets(WindowInsetsCompat.Type.ime()).bottom == 0
+            }
         }
 
         library = LibraryScreen(this, this, repo, libraryCallbacks)
@@ -484,8 +494,8 @@ class ShellActivity : com.scanwhirl.app.ui.BaseActivity(), ToolHost, HomeHost {
             currentFocus?.clearFocus()
             getSystemService(android.view.inputmethod.InputMethodManager::class.java)
                 ?.hideSoftInputFromWindow(window.decorView.windowToken, 0)
-            if (::navHost.isInitialized) navHost.isVisible = true
-            findViewById<View>(R.id.swShellNav)?.isVisible = true
+            if (::navHost.isInitialized && !selectionActive) navHost.isVisible = true
+            if (!selectionActive) findViewById<View>(R.id.swShellNav)?.isVisible = true
             shellRoot.requestApplyInsets()
             contentHost.requestLayout()
             applyDiscGap()
@@ -530,43 +540,57 @@ class ShellActivity : com.scanwhirl.app.ui.BaseActivity(), ToolHost, HomeHost {
 
     // ---- navigation -------------------------------------------------------
 
+    /** 1.4.0 B: the 56x30 selected plate behind a tab's glyph (null while idle). */
+    private val navPlates = HashMap<Tab, View>()
+
+    /**
+     * 1.4.0 B — five equal slots on a flat `tok_surface` bar with a 1dp `tok_line` top line.
+     * Scan is the middle slot: a 52x30 filled cyan pill holding the scan glyph and the word
+     * "Scan" below it. The selected tab is a filled glyph over a 56x30 `tok_accent_soft` plate
+     * with an accent label. There is no floating disc, no outlined pill and no 90dp hole.
+     */
     private fun buildNav(): View {
+        val ctx = this@ShellActivity
         val container = FrameLayout(this)
-        // U5: at 200 % the four labels stay on one line each in weighted cells. The wider
-        // Library cell keeps "Library"/"कागज़ात" whole; the disc is lifted out of the pill.
-        val largeFont = resources.configuration.fontScale >= 1.6f
+
         val bar = LinearLayout(this).apply {
             id = R.id.swShellNav
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            // G6: the dock grows with wrapped labels instead of clipping them.
-            // V022: a shorter pill (still >=48dp cells) leaves the second row of tool tiles
-            // above the opaque surface at default font and on API 24.
-            minimumHeight = SwStyle.dp(this@ShellActivity, if (largeFont) 56f else 52f)
-            // N2: the outermost labels keep real clearance from the rounded stroke at
-            // 320dp/130% Hindi; the weighted cells still own their full tap width.
+            minimumHeight = SwStyle.dp(ctx, 68f)
             setPadding(
-                SwStyle.dp(this@ShellActivity, 6f), 0,
-                SwStyle.dp(this@ShellActivity, 6f), 0
+                SwStyle.dp(ctx, 2f), SwStyle.dp(ctx, 4f),
+                SwStyle.dp(ctx, 2f), SwStyle.dp(ctx, 4f)
             )
-            background = SwStyle.rounded(
-                this@ShellActivity,
-                // W5a: the nav is a themed surface, not a navy literal.
-                SwStyle.color(this@ShellActivity, R.color.void_abyss),
-                radiusDp = 24f,
-                stroke = SwStyle.color(this@ShellActivity, R.color.sw_cyan_hair)
-            )
+            background = ColorDrawable(SwStyle.color(ctx, R.color.tok_surface))
         }
         val items = LinkedHashMap<Tab, LinearLayout>()
-        fun item(tab: Tab, icon: Int, label: Int): LinearLayout {
+
+        fun labelView(label: Int, color: Int): TextView = SwStyle.text(
+            ctx, 12f, color, bold = true
+        ).apply {
+            text = ctx.getString(label)
+            gravity = Gravity.CENTER
+            tag = "label"
+            maxLines = 2
+            ellipsize = null
+            hyphenationFrequency = android.text.Layout.HYPHENATION_FREQUENCY_NONE
+            //noinspection WrongConstant
+            breakStrategy = android.text.Layout.BREAK_STRATEGY_SIMPLE
+            setLineSpacing(0f, 0.95f)
+            setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 12f)
+        }
+
+        fun item(tab: Tab, iconOn: Int, iconOff: Int, label: Int): LinearLayout {
             val destination = tab
-            val cell = LinearLayout(this).apply {
+            val cell = LinearLayout(ctx).apply {
                 orientation = LinearLayout.VERTICAL
                 gravity = Gravity.CENTER
                 isClickable = true
                 isFocusable = true
-                minimumHeight = SwStyle.dp(this@ShellActivity, 48f)
+                minimumHeight = SwStyle.dp(ctx, 56f)
                 contentDescription = getString(label)
+                setPadding(0, SwStyle.dp(ctx, 2f), 0, SwStyle.dp(ctx, 2f))
                 setOnClickListener { showTab(tab) }
             }
             // L1-03: real accessibility state, not a manually appended word. The full
@@ -574,7 +598,7 @@ class ShellActivity : com.scanwhirl.app.ui.BaseActivity(), ToolHost, HomeHost {
             cell.accessibilityDelegate = object : View.AccessibilityDelegate() {
                 override fun onInitializeAccessibilityNodeInfo(host: View, info: AccessibilityNodeInfo) {
                     super.onInitializeAccessibilityNodeInfo(host, info)
-                    info.isSelected = this@ShellActivity.tab == destination
+                    info.isSelected = this@ShellActivity.tab == destination && !proOpen
                     info.addAction(AccessibilityNodeInfo.ACTION_SELECT)
                 }
 
@@ -588,148 +612,144 @@ class ShellActivity : com.scanwhirl.app.ui.BaseActivity(), ToolHost, HomeHost {
                     return super.performAccessibilityAction(host, action, args)
                 }
             }
-            cell.addView(
-                ImageView(this@ShellActivity).apply {
-                    setImageResource(icon)
+            // The 56x30 plate is the selection surface; it is transparent while idle.
+            val plate = FrameLayout(ctx)
+            plate.addView(
+                ImageView(ctx).apply {
+                    setImageResource(iconOff)
+                    imageTintList = ColorStateList.valueOf(
+                        SwStyle.color(ctx, R.color.text_hologram_dim)
+                    )
+                    scaleType = ImageView.ScaleType.CENTER_INSIDE
                     importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
                 },
-                LinearLayout.LayoutParams(SwStyle.dp(this@ShellActivity, 24f), SwStyle.dp(this@ShellActivity, 24f))
+                FrameLayout.LayoutParams(
+                    SwStyle.dp(ctx, 24f), SwStyle.dp(ctx, 24f), Gravity.CENTER
+                )
             )
             cell.addView(
-                SwStyle.text(
-                    this@ShellActivity,
-                    12f,
-                    SwStyle.color(this@ShellActivity, R.color.text_hologram_mid),
-                    bold = true
-                ).apply {
-                    text = getString(label)
-                    gravity = Gravity.CENTER
-                    tag = "label"
-                    // LEAD DECISION (G6): no dp cap, no ellipsis. >=12sp and up to two
-                    // wrapped lines; the dock grows and clearance is measured from it.
-                    maxLines = 2
-                    ellipsize = null
-                    hyphenationFrequency = android.text.Layout.HYPHENATION_FREQUENCY_NONE
-                    //noinspection WrongConstant
-                    breakStrategy = android.text.Layout.BREAK_STRATEGY_SIMPLE
-                    // Tight but readable two-line leading keeps the grown dock from eating the
-                    // first card at 200 % on a 360x640dp phone.
-                    setLineSpacing(0f, 0.92f)
-                    setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 12f)
-                },
+                plate,
+                LinearLayout.LayoutParams(SwStyle.dp(ctx, 56f), SwStyle.dp(ctx, 30f))
+            )
+            cell.addView(
+                labelView(label, SwStyle.color(ctx, R.color.text_hologram_dim)),
                 LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-                ).apply { topMargin = SwStyle.dp(this@ShellActivity, 3f) }
+                ).apply { topMargin = SwStyle.dp(ctx, 3f) }
             )
+            navPlates[tab] = plate
             items[tab] = cell
             return cell
         }
 
-        val libraryItem = item(Tab.LIBRARY, R.drawable.ic_sym_folder_open, R.string.shell_nav_library).apply {
-            id = R.id.swNavLibrary
-        }
-        val toolsItem = item(Tab.TOOLS, R.drawable.ic_sym_apps, R.string.shell_nav_tools).apply {
-            id = R.id.swNavTools
-        }
-        val vaultItem = item(Tab.VAULT, R.drawable.ic_sym_shield_lock, R.string.shell_nav_vault).apply {
-            id = R.id.swNavVault
-        }
-        val meItem = item(Tab.ME, R.drawable.ic_sym_person, R.string.shell_nav_me).apply {
-            id = R.id.swNavMe
-        }
-        // G6: cells wrap their labels; the bar (and dock) grows with them at 200 %.
-        // U5: the disc no longer steals a mid-bar gap — it sits above the pill at 200 %.
-        // Library gets the widest cell at both scales because its single word is the longest.
-        // U5: "Library"/"कागज़ात" is the longest single word; it keeps the wider cell at 320 dp
-        // as well as at 200 %, so it never needs a mid-word break.
-        val wideLibrary = largeFont || resources.configuration.screenWidthDp <= 320
-        bar.addView(libraryItem, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT,
-            if (wideLibrary) 1.3f else 1f))
-        bar.addView(toolsItem, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT,
-            if (largeFont) 1f else 1f))
-        // Measured: the visible disc footprint is 74 dp inside the 84 dp host; the pill gap
-        // reserves the host plus a 6 dp margin so no label glyph reaches the disc.
-        val discGap = if (largeFont) 0f else 84f + 6f
-        bar.addView(View(this), LinearLayout.LayoutParams(SwStyle.dp(this, discGap), 1))
-        bar.addView(vaultItem, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT,
-            if (largeFont) 1f else 1f))
-        bar.addView(meItem, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT,
-            if (largeFont) 0.7f else 1f))
-        navItems = items
+        val libraryItem = item(
+            Tab.LIBRARY, R.drawable.ic_sym_folder_filled,
+            R.drawable.ic_sym_folder_open, R.string.shell_nav_library
+        ).apply { id = R.id.swNavLibrary }
+        val toolsItem = item(
+            Tab.TOOLS, R.drawable.ic_sym_apps_filled,
+            R.drawable.ic_sym_apps, R.string.shell_nav_tools
+        ).apply { id = R.id.swNavTools }
+        val vaultItem = item(
+            Tab.VAULT, R.drawable.ic_sym_shield_lock_filled,
+            R.drawable.ic_sym_shield_lock, R.string.shell_nav_vault
+        ).apply { id = R.id.swNavVault }
+        val meItem = item(
+            Tab.ME, R.drawable.ic_sym_person_filled,
+            R.drawable.ic_sym_person, R.string.shell_nav_me
+        ).apply { id = R.id.swNavMe }
 
-        container.addView(
-            bar,
-            FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply {
-                gravity = Gravity.BOTTOM
-                // U5: the lifted disc occupies the space above the pill, so the pill sits
-                // flush at the bottom in large type; its labels still own 48dp+ hit areas.
-                // N2: 6dp pill inset + 6dp inner label clearance keeps each weighted cell
-                // at its previous width (no sub-48dp target).
-                val side = SwStyle.dp(this@ShellActivity, if (largeFont) 4f else 6f)
-                val bottom = SwStyle.dp(this@ShellActivity, if (largeFont) 0f else 4f)
-                setMargins(side, 0, side, bottom)
-            }
-        )
-        container.addView(buildDisc(), FrameLayout.LayoutParams(
-            SwStyle.dp(this, 84f), SwStyle.dp(this, 84f)
-        ).apply {
-            gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
-            // Lift only the action, never the label row: its bottom meets the pill's top.
-            topMargin = SwStyle.dp(this@ShellActivity, if (largeFont) -40f else 2f)
-        })
-        return container
-    }
-
-    /**
-     * UI-identity (I4): 1.3.0's Scan disc, restored. The 84dp host is layout only; the
-     * visible 74dp footprint holds the 62dp branded face (upper-left #00F0FF -> lower-right
-     * #00B8D4) and its single soft contact shadow. A centred 32dp document-in-corners glyph
-     * carries the dark #0E1316 ink. No caption in either language: the localized
-     * contentDescription is the one named Scan action for TalkBack.
-     */
-    private fun buildDisc(): View {
-        val ctx = this@ShellActivity
-        val disc = FrameLayout(ctx).apply {
+        // The middle Scan slot: a filled 52x30 cyan pill. It is a destination of its own
+        // (the Create sheet), not a tab: no plate highlight, no selected state.
+        val scanItem = LinearLayout(ctx).apply {
             id = R.id.swNavScan
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
             isClickable = true
             isFocusable = true
-            // The disc is the primary action: after a sheet closes, focus must be able to
-            // return to it even on a touch-mode phone (the focus ring never shows on touch).
             isFocusableInTouchMode = true
+            minimumHeight = SwStyle.dp(ctx, 56f)
             contentDescription = getString(R.string.scan_capture_desc)
-            // A private copy: a resource state-list drawable is shared between every live
-            // instance, so one disc changing state (pressed/disabled) must never repaint another.
-            background = androidx.core.content.ContextCompat
-                .getDrawable(ctx, R.drawable.bg_scan_disc)?.mutate()
-            // Background layer-list provides the single soft contact shadow.
-            elevation = 0f
-            com.scanwhirl.app.ui.kit.SwStyle.asButton(this)
-            // UI-B1 (#2): the centre action opens the Create sheet; the camera is one choice
-            // inside it, next to ID card, Passport, QR code, photos and PDF.
+            setPadding(0, SwStyle.dp(ctx, 2f), 0, SwStyle.dp(ctx, 2f))
+            SwStyle.asButton(this)
             setOnClickListener {
                 com.scanwhirl.app.ui.kit.SwMotion.expandFrom(this) { showCreateSheet() }
             }
         }
-        disc.addView(
+        val scanPlate = FrameLayout(ctx).apply {
+            background = SwStyle.gradient(
+                ctx,
+                SwStyle.color(ctx, R.color.scan_face),
+                SwStyle.color(ctx, R.color.scan_face_end),
+                radiusDp = 15f
+            )
+        }
+        scanPlate.addView(
             ImageView(ctx).apply {
                 setImageResource(R.drawable.ic_scan_capture)
-                // Scan brand ink (#0E1316 in both themes), muted only while disabled.
-                imageTintList = androidx.core.content.ContextCompat
-                    .getColorStateList(ctx, R.color.scan_disc_foreground)
-                scaleType = ImageView.ScaleType.FIT_CENTER
-                isDuplicateParentStateEnabled = true
+                imageTintList = ColorStateList.valueOf(
+                    SwStyle.color(ctx, R.color.scan_disc_foreground)
+                )
+                scaleType = ImageView.ScaleType.CENTER_INSIDE
                 importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
             },
-            FrameLayout.LayoutParams(
-                SwStyle.dp(ctx, 32f), SwStyle.dp(ctx, 32f),
-                Gravity.CENTER
-            )
+            FrameLayout.LayoutParams(SwStyle.dp(ctx, 22f), SwStyle.dp(ctx, 22f), Gravity.CENTER)
         )
-        return disc
+        scanItem.addView(
+            scanPlate,
+            LinearLayout.LayoutParams(SwStyle.dp(ctx, 52f), SwStyle.dp(ctx, 30f))
+        )
+        scanItem.addView(
+            labelView(R.string.shell_nav_scan, SwStyle.color(ctx, R.color.text_hologram_hi)),
+            LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = SwStyle.dp(ctx, 3f) }
+        )
+
+        // Five equal slots: Library, Tools, Scan, Vault, Me.
+        bar.addView(libraryItem, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        bar.addView(toolsItem, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        bar.addView(scanItem, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        bar.addView(vaultItem, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        bar.addView(meItem, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        navItems = items
+
+        val column = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(
+                View(ctx).apply { setBackgroundColor(SwStyle.color(ctx, R.color.tok_line)) },
+                LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, SwStyle.dp(ctx, 1f))
+            )
+            addView(
+                bar,
+                LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+                )
+            )
+        }
+        container.addView(
+            column,
+            FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { gravity = Gravity.BOTTOM }
+        )
+        return container
     }
+
+    /** 1.4.0 B: leaves Library selection (nav returns, dock goes) before switching away. */
+    private fun endShellSelection() {
+        if (!selectionActive) return
+        selectionActive = false
+        if (::selectionDockHost.isInitialized) {
+            selectionDockHost.isVisible = false
+            selectionDockHost.removeAllViews()
+        }
+        if (::navHost.isInitialized) navHost.isVisible = true
+        if (::library.isInitialized) library.endSelection()
+    }
+
     fun showTab(next: Tab) {
+        endShellSelection()
         proOpen = false
         tab = next
         val view: View = when (next) {
@@ -797,15 +817,14 @@ class ShellActivity : com.scanwhirl.app.ui.BaseActivity(), ToolHost, HomeHost {
      */
     internal fun dockClearancePx(): Int {
         if (!::navHost.isInitialized || !navHost.isVisible) return 0
-        val bar = findViewById<View>(R.id.swShellNav)
         val hostH = when {
             navHost.height > 0 -> navHost.height
             (navHost.layoutParams?.height ?: 0) > 0 -> navHost.layoutParams.height
-            else -> SwStyle.dp(this, 100f)
+            else -> SwStyle.dp(this, 69f)
         }
-        val margin = (bar?.layoutParams as? ViewGroup.MarginLayoutParams)?.bottomMargin
-            ?: SwStyle.dp(this, 12f)
-        return hostH + margin + discOverlapPx()
+        // 1.4.0 B: the flat 68dp bar (plus its 1dp top line) is the whole dock; nothing
+        // floats above it and it has no outer bottom margin.
+        return hostH
     }
 
     /**
@@ -913,13 +932,21 @@ class ShellActivity : com.scanwhirl.app.ui.BaseActivity(), ToolHost, HomeHost {
     private fun paintNav() {
         val active = SwStyle.color(this, R.color.cyan_primary)
         val idle = SwStyle.color(this, R.color.text_hologram_dim)
+        val soft = SwStyle.color(this, R.color.tok_accent_soft)
         for ((key, cell) in navItems) {
             val on = key == tab && !proOpen
             cell.isSelected = on
+            val plate = navPlates[key]
+            val glyph = (plate as? android.view.ViewGroup)?.getChildAt(0) as? ImageView
             val icon = if (on) navIconOn[key] else navIconOff[key]
-            val glyph = cell.getChildAt(0) as ImageView
-            icon?.let { glyph.setImageResource(it) }
-            glyph.imageTintList = ColorStateList.valueOf(if (on) active else idle)
+            icon?.let { glyph?.setImageResource(it) }
+            glyph?.imageTintList = ColorStateList.valueOf(if (on) active else idle)
+            // 1.4.0 B: the selected tab owns a 56x30 accent-soft plate.
+            plate?.background = if (on) {
+                SwStyle.rounded(this, soft, radiusDp = 15f)
+            } else {
+                null
+            }
             (cell.findViewWithTag<TextView>("label"))?.setTextColor(if (on) active else idle)
         }
     }
@@ -941,6 +968,7 @@ class ShellActivity : com.scanwhirl.app.ui.BaseActivity(), ToolHost, HomeHost {
     // ---- Pro --------------------------------------------------------------
 
     fun showPro() {
+        endShellSelection()
         proOpen = true
         val request = ++proRequest
         val proActive = com.scanwhirl.app.util.ProGate.isPro(this)
@@ -1166,9 +1194,28 @@ class ShellActivity : com.scanwhirl.app.ui.BaseActivity(), ToolHost, HomeHost {
         override fun onMoreDoc(doc: ScanDocument) = showDocActions(doc)
         // T40-FIX-SNACK-ANCHOR: the same anchored notice the single-row path uses.
         override fun onMovedToTrash(moved: TrashActions.Moved) = showMovedNotice(moved)
-        // Design direction #8: no Scan disc over a selection.
+        // Design direction #8 + 1.4.0 B: the nav bar gives way to the flat selection dock
+        // (Move / Share / Rename / Trash / More) while Library is selecting.
         override fun onSelectionMode(active: Boolean) {
-            findViewById<View>(R.id.swNavScan)?.isVisible = !active
+            selectionActive = active
+            if (!::selectionDockHost.isInitialized || !::navHost.isInitialized) return
+            if (active) {
+                selectionDockHost.removeAllViews()
+                val dock = library.selectionDock()
+                (dock.parent as? ViewGroup)?.removeView(dock)
+                selectionDockHost.addView(
+                    dock,
+                    FrameLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+                    )
+                )
+                selectionDockHost.isVisible = true
+                navHost.isVisible = false
+            } else {
+                selectionDockHost.isVisible = false
+                selectionDockHost.removeAllViews()
+                navHost.isVisible = true
+            }
         }
     }
 

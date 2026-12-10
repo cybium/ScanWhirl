@@ -21,6 +21,8 @@ import com.scanwhirl.app.ScanWhirlApp
 import com.scanwhirl.app.databinding.ActivityPageViewerBinding
 import com.scanwhirl.app.databinding.ItemPagerPageBinding
 import com.scanwhirl.app.model.ScanDocument
+import com.scanwhirl.app.ui.kit.SwDock
+import com.scanwhirl.app.ui.kit.SwStyle
 import com.scanwhirl.app.util.ImageTools
 import com.scanwhirl.app.util.PageOrder
 import com.scanwhirl.app.util.ScanFilter
@@ -201,6 +203,15 @@ class PageViewerActivity : BaseActivity() {
         binding.btnCancelCrop.setOnClickListener { closeCrop() }
         binding.btnApplyCrop.setOnClickListener { applyCrop() }
         setupCropPresets()
+        buildDock()
+        // 1.4.0: the standard round back button (40dp visual in a 48dp target, 16dp rail).
+        binding.btnClose.background = SwStyle.rounded(
+            this, SwStyle.color(this, R.color.tok_surface), 999f,
+            stroke = SwStyle.color(this, R.color.tok_hairline_functional)
+        )
+        binding.btnClose.imageTintList = android.content.res.ColorStateList.valueOf(
+            SwStyle.color(this, R.color.tok_text)
+        )
 
         // Back cancels an open crop first; otherwise it leaves the view.
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
@@ -215,6 +226,31 @@ class PageViewerActivity : BaseActivity() {
         if (savedInstanceState == null && intent.getBooleanExtra(EXTRA_START_CROP, false)) {
             binding.pager.post { if (!isFinishing) startCrop() }
         }
+    }
+
+    /** 1.4.0: the flat dock — Rotate, Crop, Filter, Delete — over the existing handlers. */
+    private fun buildDock() {
+        val bar = SwDock.build(this, listOf(
+            SwDock.Item(R.drawable.ic_rotate, getString(R.string.action_rotate)) {
+                binding.btnRotateRight.performClick()
+            },
+            SwDock.Item(R.drawable.ic_crop, getString(R.string.crop_action)) {
+                binding.btnCrop.performClick()
+            },
+            SwDock.Item(R.drawable.ic_filter, getString(R.string.filter_action)) {
+                binding.btnFilter.performClick()
+            },
+            SwDock.Item(R.drawable.ic_delete, getString(R.string.delete)) {
+                binding.btnDelete.performClick()
+            }
+        ))
+        binding.pageDock.addView(
+            bar,
+            android.widget.FrameLayout.LayoutParams(
+                android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+            )
+        )
     }
 
     /**

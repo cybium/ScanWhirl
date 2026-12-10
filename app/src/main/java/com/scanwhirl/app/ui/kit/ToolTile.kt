@@ -436,7 +436,7 @@ class ToolTile(context: Context) : FrameLayout(context) {
         SwStyle.text(
             context,
             12f,
-            SwStyle.color(context, if (gold) R.color.gold_pro_primary else R.color.text_hologram_dim),
+            SwStyle.color(context, if (gold) R.color.tok_pro else R.color.text_hologram_dim),
             bold = true,
             letterSpacing = if (gold) 0.06f else 0f
         ).apply {
@@ -445,16 +445,26 @@ class ToolTile(context: Context) : FrameLayout(context) {
             // A badge is one line: the words are never broken across lines (B2-M1).
             maxLines = 1
             ellipsize = null
-            setPadding(
-                SwStyle.dp(context, 6f), SwStyle.dp(context, 1f),
-                SwStyle.dp(context, 6f), SwStyle.dp(context, 1f)
-            )
+            if (gold) {
+                // 1.4.0 R1: ONE Pro badge size — 18dp tall, 12sp/700, tok_pro on tok_pro_soft.
+                minimumHeight = SwStyle.dp(context, SwStyle.PRO_BADGE_HEIGHT_DP)
+                includeFontPadding = false
+                setPadding(
+                    SwStyle.dp(context, 6f), 0, SwStyle.dp(context, 6f), 0
+                )
+            } else {
+                setPadding(
+                    SwStyle.dp(context, 6f), SwStyle.dp(context, 1f),
+                    SwStyle.dp(context, 6f), SwStyle.dp(context, 1f)
+                )
+            }
             background = if (gold) {
+                val ready = SwStyle.color(context, R.color.tok_pro)
                 SwStyle.pill(
                     context,
-                    SwStyle.color(context, R.color.gold_pro_primary),
-                    SwStyle.color(context, R.color.gold_pro_glow),
-                    SwStyle.color(context, R.color.gold_tile_border)
+                    ready,
+                    SwStyle.color(context, R.color.tok_pro_soft),
+                    androidx.core.graphics.ColorUtils.setAlphaComponent(ready, 0x59)
                 )
             } else {
                 SwStyle.rounded(

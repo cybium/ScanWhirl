@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 1.4.0 R2 — Sign editor + Read text strings (prefix ed14_). -->
+<resources>
+    <!-- Sign / mark editor -->
+    <string name="ed14_sign">Sign</string>
+    <string name="ed14_hide">Hide</string>
+    <string name="ed14_drag_hint">Drag to move · drag corners to resize</string>
+    <string name="ed14_align_left">Left</string>
+    <string name="ed14_align_center">Center</string>
+    <string name="ed14_align_right">Right</string>
+    <string name="ed14_verb_signed">signed</string>
+    <string name="ed14_verb_hidden">hidden</string>
+    <string name="ed14_verb_text">text</string>
+
+    <!-- Read text -->
+    <string name="ed14_read_text">Read text</string>
+    <string name="ed14_edit">Edit</string>
+    <string name="ed14_copy">Copy</string>
+    <string name="ed14_share">Share</string>
+    <string name="ed14_to_word">To Word</string>
+    <string name="ed14_save_text_title">Save text</string>
+    <string name="ed14_one_page">This document has one page</string>
+</resources>

@@ -38,6 +38,29 @@
         <item name="android:textColorPrimary">@color/text_hologram_hi</item>
         <item name="android:textColorSecondary">@color/text_hologram_mid</item>
 
+        <!-- 1.4.0 R1: Manrope is the default face for every TextView / Button / EditText in the
+             app, including the XML screens that used to render Roboto. The textAppearance
+             overrides keep each M3 role's size and weight and only swap the family, so buttons
+             (which resolve ?attr/textAppearanceLabelLarge) follow too. Hindi still falls back to
+             the platform Devanagari face through SwType, exactly as before. -->
+        <item name="android:fontFamily">@font/manrope</item>
+        <item name="fontFamily">@font/manrope</item>
+        <item name="textAppearanceDisplayLarge">@style/TextAppearance.ScanWhirl.M3.DisplayLarge</item>
+        <item name="textAppearanceDisplayMedium">@style/TextAppearance.ScanWhirl.M3.DisplayMedium</item>
+        <item name="textAppearanceDisplaySmall">@style/TextAppearance.ScanWhirl.M3.DisplaySmall</item>
+        <item name="textAppearanceHeadlineLarge">@style/TextAppearance.ScanWhirl.M3.HeadlineLarge</item>
+        <item name="textAppearanceHeadlineMedium">@style/TextAppearance.ScanWhirl.M3.HeadlineMedium</item>
+        <item name="textAppearanceHeadlineSmall">@style/TextAppearance.ScanWhirl.M3.HeadlineSmall</item>
+        <item name="textAppearanceTitleLarge">@style/TextAppearance.ScanWhirl.M3.TitleLarge</item>
+        <item name="textAppearanceTitleMedium">@style/TextAppearance.ScanWhirl.M3.TitleMedium</item>
+        <item name="textAppearanceTitleSmall">@style/TextAppearance.ScanWhirl.M3.TitleSmall</item>
+        <item name="textAppearanceBodyLarge">@style/TextAppearance.ScanWhirl.M3.BodyLarge</item>
+        <item name="textAppearanceBodyMedium">@style/TextAppearance.ScanWhirl.M3.BodyMedium</item>
+        <item name="textAppearanceBodySmall">@style/TextAppearance.ScanWhirl.M3.BodySmall</item>
+        <item name="textAppearanceLabelLarge">@style/TextAppearance.ScanWhirl.M3.LabelLarge</item>
+        <item name="textAppearanceLabelMedium">@style/TextAppearance.ScanWhirl.M3.LabelMedium</item>
+        <item name="textAppearanceLabelSmall">@style/TextAppearance.ScanWhirl.M3.LabelSmall</item>
+
         <item name="alertDialogTheme">@style/ThemeOverlay.ScanWhirl.Dialog</item>
         <item name="materialAlertDialogTheme">@style/ThemeOverlay.ScanWhirl.Dialog</item>
         <item name="popupMenuStyle">@style/Widget.ScanWhirl.PopupMenu</item>
@@ -129,6 +152,7 @@
 
     <style name="Widget.ScanWhirl.Button.Secondary" parent="Widget.Material3.Button.OutlinedButton">
         <!-- UX L5-04: a functional outline clears 3:1 against the adjacent ink. -->
+        <item name="android:fontFamily">@font/manrope</item>
         <item name="strokeColor">@color/sw_boundary_functional</item>
         <item name="strokeWidth">1dp</item>
         <item name="android:textColor">@color/text_hologram_hi</item>
@@ -140,6 +164,7 @@
     </style>
 
     <style name="Widget.ScanWhirl.Button.Danger" parent="Widget.Material3.Button.OutlinedButton">
+        <item name="android:fontFamily">@font/manrope</item>
         <item name="strokeColor">@color/laser_danger_border</item>
         <item name="strokeWidth">1dp</item>
         <item name="android:textColor">@color/laser_danger</item>
@@ -163,6 +188,7 @@
     </style>
 
     <style name="Widget.ScanWhirl.Button.Dock" parent="Widget.Material3.Button.TextButton">
+        <item name="android:fontFamily">@font/manrope</item>
         <item name="android:textColor">@color/text_hologram_hi</item>
         <item name="iconTint">@color/tok_accent</item>
         <!-- UX L5-04: dock metadata has a 12sp floor and wraps instead of shrinking. -->
@@ -265,6 +291,7 @@
          that is unmistakable: accent-soft fill, accent 1dp stroke, a visible check and primary
          ink. A checked chip never relies on a faint fill or a cyan label alone. -->
     <style name="Widget.ScanWhirl.Chip" parent="Widget.Material3.Chip.Filter">
+        <item name="android:fontFamily">@font/manrope</item>
         <item name="chipMinHeight">@dimen/sw_touch_min</item>
         <item name="chipCornerRadius">@dimen/sw_radius_control</item>
         <item name="chipStrokeWidth">1dp</item>
@@ -325,6 +352,7 @@
 
     <!-- Focus / Arrange segmented switch: C5 selected segment. -->
     <style name="Widget.ScanWhirl.Button.ModeToggle" parent="Widget.Material3.Button.OutlinedButton">
+        <item name="android:fontFamily">@font/manrope</item>
         <item name="backgroundTint">@color/rv_toggle_bg</item>
         <item name="android:textColor">@color/rv_toggle_text</item>
         <item name="iconTint">@color/rv_toggle_text</item>
@@ -359,6 +387,7 @@
          the shared accent-soft + accent boundary grammar. Category tints may still be applied
          in code, but ON is never a faint tonal wash alone. -->
     <style name="Widget.ScanWhirl.Chip.Home" parent="Widget.ScanWhirl.Chip">
+        <item name="android:fontFamily">@font/manrope</item>
         <item name="chipMinHeight">@dimen/sw_touch_min</item>
         <item name="chipCornerRadius">@dimen/sw_radius_control</item>
         <item name="chipStrokeWidth">1dp</item>
@@ -383,6 +412,6 @@
         <item name="android:maxLines">1</item>
         <item name="android:textColor">@color/rv_ink</item>
         <item name="android:textSize">12sp</item>
-        <item name="android:fontFamily">sans-serif-medium</item>
+        <item name="android:fontFamily">@font/manrope</item>
     </style>
 </resources>

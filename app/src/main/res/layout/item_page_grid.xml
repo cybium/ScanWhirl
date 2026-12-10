@@ -72,6 +72,31 @@
                     android:src="@drawable/ic_sw_check"
                     app:tint="#FFFFFFFF" />
             </FrameLayout>
+
+            <!-- 1.4.0: the one drag handle. Reordering starts here (SwDragReorder), never
+                 from a long press elsewhere, so tapping a page still selects it. The 48 dp
+                 wrapper is the touch target; the 40 dp circle is the visible face. -->
+            <FrameLayout
+                android:id="@+id/pageDragHandle"
+                android:layout_width="48dp"
+                android:layout_height="48dp"
+                android:layout_gravity="bottom|end"
+                android:clickable="true"
+                android:contentDescription="@string/kit_drag_handle"
+                android:focusable="true"
+                android:visibility="gone">
+
+                <ImageView
+                    android:layout_width="40dp"
+                    android:layout_height="40dp"
+                    android:layout_gravity="center"
+                    android:background="@drawable/bg_vw_drag_handle"
+                    android:importantForAccessibility="no"
+                    android:padding="8dp"
+                    android:scaleType="centerInside"
+                    android:src="@drawable/ic_drag_handle"
+                    app:tint="@color/tok_text_2" />
+            </FrameLayout>
         </com.scanwhirl.app.ui.pagegrid.AspectRatioLayout>
 
         <TextView

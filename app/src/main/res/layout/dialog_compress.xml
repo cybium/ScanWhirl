@@ -90,6 +90,14 @@
             </LinearLayout>
         </LinearLayout>
 
+        <!-- 1.4.0: the editable file name, with its fixed .pdf suffix and inline collision note. -->
+        <LinearLayout
+            android:id="@+id/compressNameHost"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:orientation="vertical" />
+
         <RadioGroup
             android:id="@+id/compressModeGroup"
             android:layout_width="match_parent"
@@ -136,27 +144,24 @@
             android:orientation="vertical"
             android:visibility="gone">
 
-            <!-- COPY_DIET: the "Maximum file size" radio above is the one persistent
-                 label. The four free decimal-KB presets sit in a 2x2 grid and keep the
-                 same outlined shape and readable label in both states. -->
-            <LinearLayout
+            <!-- 1.4.0: four size chips in ONE scrolling row, never a 2x2 grid. -->
+            <HorizontalScrollView
                 android:id="@+id/v2t_quick_group"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="6dp"
-                android:orientation="vertical">
+                android:scrollbars="none">
 
                 <LinearLayout
-                    android:layout_width="match_parent"
+                    android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:orientation="horizontal">
 
                     <com.google.android.material.chip.Chip
                         android:id="@+id/v2t_quick_20"
                         style="@style/Widget.Material3.Chip.Filter"
-                        android:layout_width="0dp"
+                        android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:layout_weight="1"
                         android:checkable="true"
                         android:minHeight="48dp"
                         android:textColor="@color/sw_sh2_text_primary"
@@ -169,9 +174,9 @@
                     <com.google.android.material.chip.Chip
                         android:id="@+id/v2t_quick_50"
                         style="@style/Widget.Material3.Chip.Filter"
-                        android:layout_width="0dp"
+                        android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:layout_weight="1"
+                        android:layout_marginStart="8dp"
                         android:checkable="true"
                         android:minHeight="48dp"
                         android:textColor="@color/sw_sh2_text_primary"
@@ -180,20 +185,13 @@
                         app:chipBackgroundColor="@color/sw_chip_fill"
                         app:chipStrokeColor="@color/chip_in_text_stroke"
                         app:chipStrokeWidth="1dp" />
-                </LinearLayout>
-
-                <LinearLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="4dp"
-                    android:orientation="horizontal">
 
                     <com.google.android.material.chip.Chip
                         android:id="@+id/v2t_quick_100"
                         style="@style/Widget.Material3.Chip.Filter"
-                        android:layout_width="0dp"
+                        android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:layout_weight="1"
+                        android:layout_marginStart="8dp"
                         android:checkable="true"
                         android:minHeight="48dp"
                         android:textColor="@color/sw_sh2_text_primary"
@@ -206,9 +204,9 @@
                     <com.google.android.material.chip.Chip
                         android:id="@+id/v2t_quick_200"
                         style="@style/Widget.Material3.Chip.Filter"
-                        android:layout_width="0dp"
+                        android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:layout_weight="1"
+                        android:layout_marginStart="8dp"
                         android:checkable="true"
                         android:minHeight="48dp"
                         android:textColor="@color/sw_sh2_text_primary"
@@ -218,7 +216,7 @@
                         app:chipStrokeColor="@color/chip_in_text_stroke"
                         app:chipStrokeWidth="1dp" />
                 </LinearLayout>
-            </LinearLayout>
+            </HorizontalScrollView>
 
             <EditText
                 android:id="@+id/editCompressTarget"

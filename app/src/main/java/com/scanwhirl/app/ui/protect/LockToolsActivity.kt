@@ -71,41 +71,40 @@ class LockToolsActivity : BaseActivity(), HomeHost {
 
     private fun buildRoot(): LinearLayout = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
-        setPadding(dp(24), dp(32), dp(24), dp(32))
-        // T-FIX-INSETS-BACKUP: the chooser title was the other screen drawn under the status
-        // bar (BaseActivity turns decor fitting off). The original 24/32 padding is kept and
-        // the system bars are added on top and bottom.
-        applySystemBarsPadding()
+        // 1.4.0: standard header + round back, then one 16dp rail for the body.
         addView(
-            SwStyle.text(
+            com.scanwhirl.app.ui.kit.SwHeader.build(
                 this@LockToolsActivity,
-                22f,
-                SwStyle.color(this@LockToolsActivity, R.color.text_hologram_hi),
-                bold = true
-            ).apply {
-                text = getString(
+                title = getString(
                     if (mode == MODE_PROTECT) R.string.tool_protect else R.string.tool_unlock
-                )
-            },
-            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+                ),
+                onBack = { finish() }
+            ),
+            LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            )
         )
+        val body = LinearLayout(this@LockToolsActivity).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(12), dp(16), dp(24))
+        }
         // VQA V106: "Protect" and "Protect PDF" name the same action; "Unlock" must not reuse a
         // closed-padlock promise. This screen says what each one does before the chooser opens.
         ToolFirstScreenCopy.text(
             this@LockToolsActivity, if (mode == MODE_PROTECT) "protect" else "unlock"
         )?.let { purpose ->
-            addView(
+            body.addView(
                 SwStyle.text(
                     this@LockToolsActivity,
                     14f,
-                    SwStyle.color(this@LockToolsActivity, R.color.text_hologram_mid)
+                    SwStyle.color(this@LockToolsActivity, R.color.tok_text_2)
                 ).apply {
                     id = R.id.toolFirstPurpose
                     text = purpose
                 },
                 LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-                ).apply { topMargin = dp(6) }
+                ).apply { topMargin = dp(4) }
             )
         }
         // The chooser closes before it opens the next sheet or the Android file picker.
@@ -113,16 +112,27 @@ class LockToolsActivity : BaseActivity(), HomeHost {
         val choose = MaterialButton(this@LockToolsActivity).apply {
             setText(R.string.lock_choose_document)
             isAllCaps = false
-            minimumHeight = dp(48)
-            minHeight = dp(48)
+            minHeight = dp(56)
+            minimumHeight = dp(56)
+            cornerRadius = dp(16)
+            setTextColor(SwStyle.color(this@LockToolsActivity, R.color.tok_on_accent))
+            backgroundTintList = android.content.res.ColorStateList.valueOf(
+                SwStyle.color(this@LockToolsActivity, R.color.tok_accent)
+            )
+            textSize = 16f
             isFocusableInTouchMode = true
             setOnClickListener { showChooser() }
         }
-        addView(
+        body.addView(
             choose,
-            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(56))
                 .apply { topMargin = dp(16) }
         )
+        addView(body, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f
+        ))
+        // T-FIX-INSETS-BACKUP: keep the content clear of the status/navigation bars.
+        applySystemBarsPadding()
         choose.requestFocus()
     }
 

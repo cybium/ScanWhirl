@@ -8,6 +8,7 @@
     </style>
 
     <style name="GreetingSubtitle" parent="TextAppearance.Material3.BodySmall">
+        <item name="android:fontFamily">@font/manrope</item>
         <item name="android:textSize">12sp</item>
         <item name="android:textColor">@color/text_hologram_mid</item>
         <item name="android:letterSpacing">0.02</item>
@@ -15,6 +16,7 @@
 
     <!-- Global Typography System (System fonts only, preserves Serif/Mono user choice) -->
     <style name="TextAppearance.SW.Hud.Title" parent="TextAppearance.Material3.HeadlineMedium">
+        <item name="android:fontFamily">@font/manrope</item>
         <item name="android:textSize">20sp</item>
         <item name="android:textStyle">bold</item>
         <item name="android:letterSpacing">0.08</item>
@@ -22,6 +24,7 @@
     </style>
 
     <style name="TextAppearance.SW.Hud.Label" parent="TextAppearance.Material3.LabelSmall">
+        <item name="android:fontFamily">@font/manrope</item>
         <item name="android:textSize">12sp</item>
         <item name="android:textStyle">bold</item>
         <item name="android:letterSpacing">0.14</item>
@@ -29,6 +32,7 @@
     </style>
 
     <style name="TextAppearance.SW.Section" parent="TextAppearance.Material3.LabelSmall">
+        <item name="android:fontFamily">@font/manrope</item>
         <item name="android:textSize">12sp</item>
         <item name="android:textStyle">bold</item>
         <item name="android:letterSpacing">0.14</item>
@@ -36,6 +40,7 @@
     </style>
 
     <style name="TextAppearance.SW.Card.Title" parent="TextAppearance.Material3.TitleMedium">
+        <item name="android:fontFamily">@font/manrope</item>
         <item name="android:textSize">15sp</item>
         <item name="android:textStyle">bold</item>
         <item name="android:letterSpacing">0.01</item>
@@ -43,12 +48,14 @@
     </style>
 
     <style name="TextAppearance.SW.Body" parent="TextAppearance.Material3.BodyMedium">
+        <item name="android:fontFamily">@font/manrope</item>
         <item name="android:textSize">14sp</item>
         <item name="android:letterSpacing">0.01</item>
         <item name="android:textColor">@color/text_hologram_hi</item>
     </style>
 
     <style name="TextAppearance.SW.Meta" parent="TextAppearance.Material3.BodySmall">
+        <item name="android:fontFamily">@font/manrope</item>
         <item name="android:textSize">12sp</item>
         <item name="android:letterSpacing">0.02</item>
         <item name="android:textColor">@color/text_hologram_mid</item>
@@ -62,12 +69,14 @@
     </style>
 
     <style name="TextAppearance.SW.Action" parent="TextAppearance.Material3.LabelLarge">
+        <item name="android:fontFamily">@font/manrope</item>
         <item name="android:textSize">14sp</item>
         <item name="android:textStyle">bold</item>
         <item name="android:letterSpacing">0.04</item>
     </style>
 
     <style name="TextAppearance.SW.Dialog.Title" parent="TextAppearance.Material3.TitleLarge">
+        <item name="android:fontFamily">@font/manrope</item>
         <item name="android:textSize">20sp</item>
         <item name="android:textStyle">bold</item>
         <item name="android:letterSpacing">0.01</item>
@@ -75,6 +84,7 @@
     </style>
 
     <style name="TextAppearance.SW.Dialog.Body" parent="TextAppearance.Material3.BodyMedium">
+        <item name="android:fontFamily">@font/manrope</item>
         <item name="android:textSize">15sp</item>
         <item name="android:letterSpacing">0.01</item>
         <item name="android:textColor">@color/text_hologram_mid</item>
@@ -83,6 +93,7 @@
     <!-- UX L5-04: explicit role tokens, additive only. Body 16sp; metadata 12sp, 
          Devanagari metadata 14sp with font padding so matras keep their base letters. -->
     <style name="TextAppearance.ScanWhirl.L5.Body" parent="TextAppearance.Material3.BodyMedium">
+        <item name="android:fontFamily">@font/manrope</item>
         <item name="android:textSize">@dimen/ux_l5_text_body</item>
         <item name="android:textColor">@color/text_hologram_hi</item>
         <item name="android:includeFontPadding">true</item>
@@ -173,13 +184,94 @@
     </style>
 
     <style name="TextAppearance.ScanWhirl.L5.Meta" parent="TextAppearance.Material3.BodySmall">
+        <item name="android:fontFamily">@font/manrope</item>
         <item name="android:textSize">@dimen/ux_l5_text_meta</item>
         <item name="android:textColor">@color/text_hologram_mid</item>
     </style>
 
     <style name="TextAppearance.ScanWhirl.L5.MetaHi" parent="TextAppearance.Material3.BodySmall">
+        <item name="android:fontFamily">@font/manrope</item>
         <item name="android:textSize">@dimen/ux_l5_text_meta_hi</item>
         <item name="android:textColor">@color/text_hologram_mid</item>
         <item name="android:includeFontPadding">true</item>
+    </style>
+
+    <!-- 1.4.0 R1: Manrope everywhere. Each role inherits the exact Material 3 typescale (size,
+         weight, tracking) and only swaps the family; the app theme points every
+         textAppearance* attribute at these, so XML TextViews, Buttons and EditTexts stop
+         rendering Roboto. Hindi keeps its platform Devanagari fallback in SwType. -->
+    <style name="TextAppearance.ScanWhirl.M3.DisplayLarge" parent="TextAppearance.Material3.DisplayLarge">
+        <item name="fontFamily">@font/manrope</item>
+        <item name="android:fontFamily">@font/manrope</item>
+    </style>
+
+    <style name="TextAppearance.ScanWhirl.M3.DisplayMedium" parent="TextAppearance.Material3.DisplayMedium">
+        <item name="fontFamily">@font/manrope</item>
+        <item name="android:fontFamily">@font/manrope</item>
+    </style>
+
+    <style name="TextAppearance.ScanWhirl.M3.DisplaySmall" parent="TextAppearance.Material3.DisplaySmall">
+        <item name="fontFamily">@font/manrope</item>
+        <item name="android:fontFamily">@font/manrope</item>
+    </style>
+
+    <style name="TextAppearance.ScanWhirl.M3.HeadlineLarge" parent="TextAppearance.Material3.HeadlineLarge">
+        <item name="fontFamily">@font/manrope</item>
+        <item name="android:fontFamily">@font/manrope</item>
+    </style>
+
+    <style name="TextAppearance.ScanWhirl.M3.HeadlineMedium" parent="TextAppearance.Material3.HeadlineMedium">
+        <item name="fontFamily">@font/manrope</item>
+        <item name="android:fontFamily">@font/manrope</item>
+    </style>
+
+    <style name="TextAppearance.ScanWhirl.M3.HeadlineSmall" parent="TextAppearance.Material3.HeadlineSmall">
+        <item name="fontFamily">@font/manrope</item>
+        <item name="android:fontFamily">@font/manrope</item>
+    </style>
+
+    <style name="TextAppearance.ScanWhirl.M3.TitleLarge" parent="TextAppearance.Material3.TitleLarge">
+        <item name="fontFamily">@font/manrope</item>
+        <item name="android:fontFamily">@font/manrope</item>
+    </style>
+
+    <style name="TextAppearance.ScanWhirl.M3.TitleMedium" parent="TextAppearance.Material3.TitleMedium">
+        <item name="fontFamily">@font/manrope</item>
+        <item name="android:fontFamily">@font/manrope</item>
+    </style>
+
+    <style name="TextAppearance.ScanWhirl.M3.TitleSmall" parent="TextAppearance.Material3.TitleSmall">
+        <item name="fontFamily">@font/manrope</item>
+        <item name="android:fontFamily">@font/manrope</item>
+    </style>
+
+    <style name="TextAppearance.ScanWhirl.M3.BodyLarge" parent="TextAppearance.Material3.BodyLarge">
+        <item name="fontFamily">@font/manrope</item>
+        <item name="android:fontFamily">@font/manrope</item>
+    </style>
+
+    <style name="TextAppearance.ScanWhirl.M3.BodyMedium" parent="TextAppearance.Material3.BodyMedium">
+        <item name="fontFamily">@font/manrope</item>
+        <item name="android:fontFamily">@font/manrope</item>
+    </style>
+
+    <style name="TextAppearance.ScanWhirl.M3.BodySmall" parent="TextAppearance.Material3.BodySmall">
+        <item name="fontFamily">@font/manrope</item>
+        <item name="android:fontFamily">@font/manrope</item>
+    </style>
+
+    <style name="TextAppearance.ScanWhirl.M3.LabelLarge" parent="TextAppearance.Material3.LabelLarge">
+        <item name="fontFamily">@font/manrope</item>
+        <item name="android:fontFamily">@font/manrope</item>
+    </style>
+
+    <style name="TextAppearance.ScanWhirl.M3.LabelMedium" parent="TextAppearance.Material3.LabelMedium">
+        <item name="fontFamily">@font/manrope</item>
+        <item name="android:fontFamily">@font/manrope</item>
+    </style>
+
+    <style name="TextAppearance.ScanWhirl.M3.LabelSmall" parent="TextAppearance.Material3.LabelSmall">
+        <item name="fontFamily">@font/manrope</item>
+        <item name="android:fontFamily">@font/manrope</item>
     </style>
 </resources>

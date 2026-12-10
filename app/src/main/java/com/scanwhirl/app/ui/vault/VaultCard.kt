@@ -39,7 +39,7 @@ class VaultCard(context: Context) : LinearLayout(context) {
     init {
         orientation = HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
-        background = SwStyle.card(context, 18f)
+        background = SwStyle.card(context)
         val d = resources.displayMetrics.density
         setPadding((10 * d).toInt(), (10 * d).toInt(), (6 * d).toInt(), (10 * d).toInt())
         isClickable = true
@@ -76,7 +76,9 @@ class VaultCard(context: Context) : LinearLayout(context) {
             id = R.id.vaultEntryLock
             setImageResource(R.drawable.ic_sym_lock)
             imageTintList = ColorStateList.valueOf(SwStyle.color(context, R.color.gold_pro_primary))
-            background = SwStyle.rounded(context, 0xCC0E1316.toInt(), 999f)
+            background = SwStyle.rounded(
+                context, SwStyle.color(context, R.color.tok_scrim), 999f
+            )
             scaleType = ImageView.ScaleType.CENTER
             setPadding((2 * d).toInt(), (2 * d).toInt(), (2 * d).toInt(), (2 * d).toInt())
             importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
@@ -89,8 +91,12 @@ class VaultCard(context: Context) : LinearLayout(context) {
                 topMargin = (2 * d).toInt()
             }
         )
-        pageBadge = SwStyle.text(context, 12f, Color.WHITE, bold = true, metadata = true).apply {
-            background = SwStyle.rounded(context, 0xCC0E1316.toInt(), radiusDp = 5f)
+        pageBadge = SwStyle.text(
+            context, 12f, SwStyle.color(context, R.color.tok_on_scrim), bold = true, metadata = true
+        ).apply {
+            background = SwStyle.rounded(
+                context, SwStyle.color(context, R.color.tok_scrim), radiusDp = 5f
+            )
             setPadding((5 * d).toInt(), 0, (5 * d).toInt(), 0)
         }
         thumbFrame.addView(
@@ -105,7 +111,7 @@ class VaultCard(context: Context) : LinearLayout(context) {
         )
         addView(
             thumbFrame,
-            LayoutParams(SwStyle.dp(context, 54f), SwStyle.dp(context, 70f)).apply {
+            LayoutParams(SwStyle.dp(context, 56f), SwStyle.dp(context, 75f)).apply {
                 marginEnd = (14 * d).toInt()
             }
         )
@@ -114,7 +120,7 @@ class VaultCard(context: Context) : LinearLayout(context) {
             orientation = VERTICAL
             gravity = Gravity.CENTER_VERTICAL
         }
-        nameView = SwStyle.text(context, 15.5f, SwStyle.color(context, R.color.text_hologram_hi), bold = true).apply {
+        nameView = SwStyle.text(context, 16f, SwStyle.color(context, R.color.tok_text), bold = true).apply {
             id = R.id.vaultEntryName
             maxLines = 2
             ellipsize = android.text.TextUtils.TruncateAt.END
@@ -129,7 +135,7 @@ class VaultCard(context: Context) : LinearLayout(context) {
         }
         info.addView(nameView, LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         metaView = SwStyle.text(
-            context, 12.5f, SwStyle.color(context, R.color.text_hologram_dim), metadata = true
+            context, 13f, SwStyle.color(context, R.color.tok_text_3), metadata = true
         ).apply {
             id = R.id.vaultEntryMeta
             // One meta line at 100%; more lines are only a large-font safety valve.

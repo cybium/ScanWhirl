@@ -9,51 +9,48 @@
     android:layout_height="match_parent"
     android:orientation="vertical">
 
-    <com.google.android.material.appbar.AppBarLayout
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:background="@color/sf_appbar">
-
-        <com.google.android.material.appbar.MaterialToolbar
-            android:id="@+id/toolbar"
-            android:layout_width="match_parent"
-            android:layout_height="?attr/actionBarSize"
-            app:navigationIcon="?attr/homeAsUpIndicator"
-            app:title="@string/settings_title"
-            app:titleTextColor="?attr/colorOnSurface" />
-    </com.google.android.material.appbar.AppBarLayout>
-
     <ScrollView
         android:layout_width="match_parent"
-        android:layout_height="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
         android:fillViewport="true">
 
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:orientation="vertical"
-            android:padding="12dp">
+            android:paddingHorizontal="16dp"
+            android:paddingTop="4dp"
+            android:paddingBottom="24dp">
 
             <TextView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:paddingHorizontal="8dp"
-                android:paddingTop="8dp"
-                android:paddingBottom="4dp"
+                android:paddingHorizontal="0dp"
+                android:paddingTop="20dp"
+                android:paddingBottom="8dp"
                 android:text="@string/settings_appearance"
-                android:textAppearance="?attr/textAppearanceLabelLarge"
-                android:textColor="?attr/colorPrimary" />
+                android:textAllCaps="true"
+                android:letterSpacing="0.08"
+                android:textColor="@color/tok_text_3"
+                android:textSize="12sp"
+                android:textStyle="bold" />
 
             <!-- Appearance: theme (hidden by D1), font, greeting, globe home, wallpaper -->
             <com.google.android.material.card.MaterialCardView
                 style="@style/Widget.ScanWhirl.Card"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginVertical="4dp">
+                android:layout_marginVertical="6dp"
+                app:cardBackgroundColor="@android:color/transparent"
+                app:cardCornerRadius="16dp"
+                app:cardElevation="0dp"
+                app:strokeWidth="0dp">
 
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
+                    android:background="@drawable/bg_ot14_card"
                     android:orientation="vertical">
 
                     <LinearLayout
@@ -109,9 +106,9 @@
                     <View
                         android:layout_width="match_parent"
                         android:layout_height="1dp"
-                        android:layout_marginStart="54dp"
+                        android:layout_marginStart="16dp"
                         android:layout_marginEnd="16dp"
-                        android:background="@color/cyan_border_hair" />
+                        android:background="@color/tok_line" />
 
                     <LinearLayout
                         android:id="@+id/rowFont"
@@ -170,9 +167,9 @@
                     <View
                         android:layout_width="match_parent"
                         android:layout_height="1dp"
-                        android:layout_marginStart="54dp"
+                        android:layout_marginStart="16dp"
                         android:layout_marginEnd="16dp"
-                        android:background="@color/cyan_border_hair" />
+                        android:background="@color/tok_line" />
 
                     <LinearLayout
                         android:id="@+id/rowTextSize"
@@ -229,7 +226,7 @@
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:orientation="vertical"
-                        android:paddingStart="54dp"
+                        android:paddingStart="16dp"
                         android:paddingEnd="16dp"
                         android:paddingBottom="12dp">
 
@@ -253,9 +250,9 @@
                     <View
                         android:layout_width="match_parent"
                         android:layout_height="1dp"
-                        android:layout_marginStart="54dp"
+                        android:layout_marginStart="16dp"
                         android:layout_marginEnd="16dp"
-                        android:background="@color/cyan_border_hair"
+                        android:background="@color/tok_line"
                         android:visibility="gone" />
 
                     <LinearLayout
@@ -317,9 +314,9 @@
                     <View
                         android:layout_width="match_parent"
                         android:layout_height="1dp"
-                        android:layout_marginStart="54dp"
+                        android:layout_marginStart="16dp"
                         android:layout_marginEnd="16dp"
-                        android:background="@color/cyan_border_hair"
+                        android:background="@color/tok_line"
                         android:visibility="gone" />
 
                     <LinearLayout
@@ -379,18 +376,25 @@
             <TextView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:paddingHorizontal="8dp"
+                android:paddingHorizontal="0dp"
                 android:paddingTop="16dp"
                 android:paddingBottom="4dp"
                 android:text="@string/settings_library"
-                android:textAppearance="?attr/textAppearanceLabelLarge"
-                android:textColor="?attr/colorPrimary" />
+                android:textAllCaps="true"
+                android:letterSpacing="0.08"
+                android:textColor="@color/tok_text_3"
+                android:textSize="12sp"
+                android:textStyle="bold" />
 
             <com.google.android.material.card.MaterialCardView
                 style="@style/Widget.ScanWhirl.Card"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginVertical="4dp">
+                android:layout_marginVertical="6dp"
+                app:cardBackgroundColor="@android:color/transparent"
+                app:cardCornerRadius="16dp"
+                app:cardElevation="0dp"
+                app:strokeWidth="0dp">
 
                 <LinearLayout
                     android:id="@+id/rowTrash"
@@ -444,23 +448,31 @@
             <TextView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:paddingHorizontal="8dp"
+                android:paddingHorizontal="0dp"
                 android:paddingTop="16dp"
                 android:paddingBottom="4dp"
                 android:text="@string/settings_language_section"
-                android:textAppearance="?attr/textAppearanceLabelLarge"
-                android:textColor="?attr/colorPrimary" />
+                android:textAllCaps="true"
+                android:letterSpacing="0.08"
+                android:textColor="@color/tok_text_3"
+                android:textSize="12sp"
+                android:textStyle="bold" />
 
             <!-- Language: single row -->
             <com.google.android.material.card.MaterialCardView
                 style="@style/Widget.ScanWhirl.Card"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginVertical="4dp">
+                android:layout_marginVertical="6dp"
+                app:cardBackgroundColor="@android:color/transparent"
+                app:cardCornerRadius="16dp"
+                app:cardElevation="0dp"
+                app:strokeWidth="0dp">
 
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
+                    android:background="@drawable/bg_ot14_card"
                     android:orientation="vertical">
 
                     <LinearLayout
@@ -518,23 +530,31 @@
             <TextView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:paddingHorizontal="8dp"
+                android:paddingHorizontal="0dp"
                 android:paddingTop="16dp"
                 android:paddingBottom="4dp"
                 android:text="@string/settings_viewing"
-                android:textAppearance="?attr/textAppearanceLabelLarge"
-                android:textColor="?attr/colorPrimary" />
+                android:textAllCaps="true"
+                android:letterSpacing="0.08"
+                android:textColor="@color/tok_text_3"
+                android:textSize="12sp"
+                android:textStyle="bold" />
 
             <!-- Viewing: default viewer, auto-enhance -->
             <com.google.android.material.card.MaterialCardView
                 style="@style/Widget.ScanWhirl.Card"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginVertical="4dp">
+                android:layout_marginVertical="6dp"
+                app:cardBackgroundColor="@android:color/transparent"
+                app:cardCornerRadius="16dp"
+                app:cardElevation="0dp"
+                app:strokeWidth="0dp">
 
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
+                    android:background="@drawable/bg_ot14_card"
                     android:orientation="vertical">
 
                     <LinearLayout
@@ -594,22 +614,30 @@
             <TextView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:paddingHorizontal="8dp"
+                android:paddingHorizontal="0dp"
                 android:paddingTop="16dp"
                 android:paddingBottom="4dp"
                 android:text="@string/settings_scanning_saving"
-                android:textAppearance="?attr/textAppearanceLabelLarge"
-                android:textColor="?attr/colorPrimary" />
+                android:textAllCaps="true"
+                android:letterSpacing="0.08"
+                android:textColor="@color/tok_text_3"
+                android:textSize="12sp"
+                android:textStyle="bold" />
 
             <com.google.android.material.card.MaterialCardView
                 style="@style/Widget.ScanWhirl.Card"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginVertical="4dp">
+                android:layout_marginVertical="6dp"
+                app:cardBackgroundColor="@android:color/transparent"
+                app:cardCornerRadius="16dp"
+                app:cardElevation="0dp"
+                app:strokeWidth="0dp">
 
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
+                    android:background="@drawable/bg_ot14_card"
                     android:orientation="vertical">
 
                     <LinearLayout
@@ -655,6 +683,7 @@
                             android:id="@+id/switchAutoEnhance"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
+                            android:layout_marginEnd="16dp"
                             app:thumbTint="@color/sel_switch_thumb"
                             app:trackTint="@color/sel_switch_track" />
                     </LinearLayout>
@@ -662,9 +691,9 @@
                     <View
                         android:layout_width="match_parent"
                         android:layout_height="1dp"
-                        android:layout_marginStart="54dp"
+                        android:layout_marginStart="16dp"
                         android:layout_marginEnd="16dp"
-                        android:background="@color/cyan_border_hair" />
+                        android:background="@color/tok_line" />
 
                     <!-- test26 T5.4: auto-copy finished PDFs to Documents/ScanWhirl. -->
                     <LinearLayout
@@ -711,6 +740,7 @@
                             android:id="@+id/switchAutoCopyToDocuments"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
+                            android:layout_marginEnd="16dp"
                             app:thumbTint="@color/sel_switch_thumb"
                             app:trackTint="@color/sel_switch_track" />
                     </LinearLayout>
@@ -718,9 +748,9 @@
                     <View
                         android:layout_width="match_parent"
                         android:layout_height="1dp"
-                        android:layout_marginStart="54dp"
+                        android:layout_marginStart="16dp"
                         android:layout_marginEnd="16dp"
-                        android:background="@color/cyan_border_hair" />
+                        android:background="@color/tok_line" />
 
                     <!-- test26 T12: Make PDFs searchable switch. -->
                     <LinearLayout
@@ -767,6 +797,7 @@
                             android:id="@+id/switchSearchablePdf"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
+                            android:layout_marginEnd="16dp"
                             app:thumbTint="@color/sel_switch_thumb"
                             app:trackTint="@color/sel_switch_track" />
                     </LinearLayout>
@@ -778,34 +809,43 @@
             <TextView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:paddingHorizontal="8dp"
+                android:paddingHorizontal="0dp"
                 android:paddingTop="16dp"
                 android:paddingBottom="4dp"
                 android:text="@string/cz_storage_section"
-                android:textAppearance="?attr/textAppearanceLabelLarge"
-                android:textColor="?attr/colorPrimary" />
+                android:textAllCaps="true"
+                android:letterSpacing="0.08"
+                android:textColor="@color/tok_text_3"
+                android:textSize="12sp"
+                android:textStyle="bold" />
 
             <com.google.android.material.card.MaterialCardView
                 style="@style/Widget.ScanWhirl.Card"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginVertical="4dp">
+                android:layout_marginVertical="6dp"
+                app:cardBackgroundColor="@android:color/transparent"
+                app:cardCornerRadius="16dp"
+                app:cardElevation="0dp"
+                app:strokeWidth="0dp">
 
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
+                    android:background="@drawable/bg_ot14_card"
                     android:orientation="vertical">
 
                     <LinearLayout
                         android:id="@+id/rowLibrarySize"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:minHeight="48dp"
+                        android:minHeight="56dp"
                         android:clickable="false"
-                        android:focusable="true"
+                        android:focusable="false"
                         android:gravity="center_vertical"
                         android:orientation="horizontal"
-                        android:padding="16dp">
+                        android:paddingHorizontal="16dp"
+                        android:paddingVertical="10dp">
 
                         <ImageView
                             android:importantForAccessibility="no"
@@ -814,49 +854,43 @@
                             android:layout_marginEnd="14dp"
                             android:importantForAutofill="no"
                             android:src="@drawable/ic_sym_folder_open"
-                            app:tint="@color/cyan_primary" />
+                            app:tint="@color/tok_accent" />
 
-                        <LinearLayout
+                        <TextView
                             android:layout_width="0dp"
                             android:layout_height="wrap_content"
                             android:layout_weight="1"
-                            android:orientation="vertical">
+                            android:text="@string/cdf1_storage_library"
+                            android:textAppearance="?attr/textAppearanceTitleSmall" />
 
-                            <TextView
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:text="@string/cdf1_storage_library"
-                                android:textAppearance="?attr/textAppearanceTitleSmall" />
-
-                            <TextView
-                                android:id="@+id/subLibrarySize"
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:layout_marginTop="2dp"
-                                android:text="@string/cz_loading"
-                                android:textAppearance="?attr/textAppearanceBodySmall"
-                                android:textColor="@color/text_hologram_hi"
-                                android:textSize="14sp" />
-                        </LinearLayout>
+                        <TextView
+                            android:id="@+id/subLibrarySize"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:gravity="end"
+                            android:text="@string/cz_loading"
+                            android:textColor="@color/tok_text_3"
+                            android:textSize="14sp" />
                     </LinearLayout>
 
                     <View
                         android:layout_width="match_parent"
                         android:layout_height="1dp"
-                        android:layout_marginStart="54dp"
+                        android:layout_marginStart="16dp"
                         android:layout_marginEnd="16dp"
-                        android:background="@color/cyan_border_hair" />
+                        android:background="@color/tok_line" />
 
                     <LinearLayout
                         android:id="@+id/rowTempSize"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:minHeight="48dp"
+                        android:minHeight="56dp"
                         android:clickable="false"
-                        android:focusable="true"
+                        android:focusable="false"
                         android:gravity="center_vertical"
                         android:orientation="horizontal"
-                        android:padding="16dp">
+                        android:paddingHorizontal="16dp"
+                        android:paddingVertical="10dp">
 
                         <ImageView
                             android:importantForAccessibility="no"
@@ -865,28 +899,28 @@
                             android:layout_marginEnd="14dp"
                             android:importantForAutofill="no"
                             android:src="@drawable/ic_sym_archive"
-                            app:tint="@color/cyan_primary" />
+                            app:tint="@color/tok_accent" />
 
-                        <LinearLayout
+                        <TextView
                             android:layout_width="0dp"
                             android:layout_height="wrap_content"
                             android:layout_weight="1"
-                            android:orientation="vertical">
+                            android:text="@string/cdf1_storage_temporary"
+                            android:textAppearance="?attr/textAppearanceTitleSmall" />
 
-                            <TextView
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:text="@string/cdf1_storage_temporary"
-                                android:textAppearance="?attr/textAppearanceTitleSmall" />
+                        <LinearLayout
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:gravity="end"
+                            android:orientation="vertical">
 
                             <TextView
                                 android:id="@+id/subTempSize"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
-                                android:layout_marginTop="2dp"
+                                android:gravity="end"
                                 android:text="@string/cz_loading"
-                                android:textAppearance="?attr/textAppearanceBodySmall"
-                                android:textColor="@color/text_hologram_hi"
+                                android:textColor="@color/tok_text_3"
                                 android:textSize="14sp" />
 
                             <!-- FX1 critic: show what can actually be cleared, apart from the total. -->
@@ -895,54 +929,36 @@
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
                                 android:layout_marginTop="2dp"
+                                android:gravity="end"
                                 android:text="@string/cz_loading"
-                                android:textAppearance="?attr/textAppearanceBodySmall"
-                                android:textColor="@color/text_hologram_hi"
-                                android:textSize="14sp" />
+                                android:textColor="@color/tok_text_3"
+                                android:textSize="12sp" />
                         </LinearLayout>
                     </LinearLayout>
 
                     <View
                         android:layout_width="match_parent"
                         android:layout_height="1dp"
-                        android:layout_marginStart="54dp"
+                        android:layout_marginStart="16dp"
                         android:layout_marginEnd="16dp"
-                        android:background="@color/cyan_border_hair" />
+                        android:background="@color/tok_line" />
 
-                    <LinearLayout
+                    <com.google.android.material.button.MaterialButton
                         android:id="@+id/rowClearTemp"
+                        style="@style/Widget.ScanWhirl.Button.Secondary"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
+                        android:layout_marginHorizontal="16dp"
+                        android:layout_marginVertical="10dp"
                         android:minHeight="48dp"
-                        android:background="?attr/selectableItemBackground"
-                        android:clickable="true"
-                        android:focusable="true"
-                        android:gravity="center_vertical"
-                        android:orientation="horizontal"
-                        android:padding="16dp">
-
-                        <ImageView
-                            android:importantForAccessibility="no"
-                            android:layout_width="24dp"
-                            android:layout_height="24dp"
-                            android:layout_marginEnd="14dp"
-                            android:importantForAutofill="no"
-                            android:src="@drawable/ic_sym_delete"
-                            app:tint="@color/cyan_primary" />
-
-                        <TextView
-                            android:layout_width="0dp"
-                            android:layout_height="wrap_content"
-                            android:layout_weight="1"
-                            android:text="@string/cdf1_storage_clear"
-                            android:textAppearance="?attr/textAppearanceTitleSmall" />
-                    </LinearLayout>
+                        android:text="@string/cdf1_storage_clear"
+                        app:cornerRadius="12dp" />
 
                     <TextView
                         android:id="@+id/storageReceipt"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:paddingStart="54dp"
+                        android:paddingStart="16dp"
                         android:paddingEnd="16dp"
                         android:paddingBottom="12dp"
                         android:textAppearance="?attr/textAppearanceBodySmall"
@@ -953,9 +969,9 @@
                     <View
                         android:layout_width="match_parent"
                         android:layout_height="1dp"
-                        android:layout_marginStart="54dp"
+                        android:layout_marginStart="16dp"
                         android:layout_marginEnd="16dp"
-                        android:background="@color/cyan_border_hair" />
+                        android:background="@color/tok_line" />
 
                     <LinearLayout
                         android:id="@+id/rowUninstallNote"
@@ -989,23 +1005,31 @@
             <TextView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:paddingHorizontal="8dp"
+                android:paddingHorizontal="0dp"
                 android:paddingTop="16dp"
                 android:paddingBottom="4dp"
                 android:text="@string/settings_about_section"
-                android:textAppearance="?attr/textAppearanceLabelLarge"
-                android:textColor="?attr/colorPrimary" />
+                android:textAllCaps="true"
+                android:letterSpacing="0.08"
+                android:textColor="@color/tok_text_3"
+                android:textSize="12sp"
+                android:textStyle="bold" />
 
             <!-- About: about, privacy -->
             <com.google.android.material.card.MaterialCardView
                 style="@style/Widget.ScanWhirl.Card"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginVertical="4dp">
+                android:layout_marginVertical="6dp"
+                app:cardBackgroundColor="@android:color/transparent"
+                app:cardCornerRadius="16dp"
+                app:cardElevation="0dp"
+                app:strokeWidth="0dp">
 
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
+                    android:background="@drawable/bg_ot14_card"
                     android:orientation="vertical">
 
                     <LinearLayout
@@ -1061,9 +1085,9 @@
                     <View
                         android:layout_width="match_parent"
                         android:layout_height="1dp"
-                        android:layout_marginStart="54dp"
+                        android:layout_marginStart="16dp"
                         android:layout_marginEnd="16dp"
-                        android:background="@color/cyan_border_hair" />
+                        android:background="@color/tok_line" />
 
                     <LinearLayout
                         android:id="@+id/rowPrivacy"
@@ -1122,22 +1146,30 @@
             <TextView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:paddingHorizontal="8dp"
+                android:paddingHorizontal="0dp"
                 android:paddingTop="16dp"
                 android:paddingBottom="4dp"
                 android:text="@string/cz_support_section"
-                android:textAppearance="?attr/textAppearanceLabelLarge"
-                android:textColor="?attr/colorPrimary" />
+                android:textAllCaps="true"
+                android:letterSpacing="0.08"
+                android:textColor="@color/tok_text_3"
+                android:textSize="12sp"
+                android:textStyle="bold" />
 
             <com.google.android.material.card.MaterialCardView
                 style="@style/Widget.ScanWhirl.Card"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginVertical="4dp">
+                android:layout_marginVertical="6dp"
+                app:cardBackgroundColor="@android:color/transparent"
+                app:cardCornerRadius="16dp"
+                app:cardElevation="0dp"
+                app:strokeWidth="0dp">
 
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
+                    android:background="@drawable/bg_ot14_card"
                     android:orientation="vertical">
 
                     <LinearLayout
@@ -1181,9 +1213,9 @@
                         android:id="@+id/dividerFeedback"
                         android:layout_width="match_parent"
                         android:layout_height="1dp"
-                        android:layout_marginStart="54dp"
+                        android:layout_marginStart="16dp"
                         android:layout_marginEnd="16dp"
-                        android:background="@color/cyan_border_hair" />
+                        android:background="@color/tok_line" />
 
                     <LinearLayout
                         android:id="@+id/rowFeedback"

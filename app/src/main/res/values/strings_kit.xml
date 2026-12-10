@@ -26,4 +26,11 @@
     <string name="kit_after">After</string>
     <string name="kit_expand_preview">Expand preview</string>
     <string name="kit_collapse_preview">Collapse preview</string>
+
+    <!-- 1.4.0 R1: back button, file-name field and its inline warning. -->
+    <string name="kit_back">Back</string>
+    <string name="kit_file_name">File name</string>
+    <string name="kit_name_collision">“%1$s” is already in your Library. It will be saved as “%2$s”.</string>
+    <string name="kit_name_invalid">Names can’t contain \\ / : * ? \" &lt; &gt; |</string>
+    <string name="kit_drag_handle">Drag to reorder</string>
 </resources>

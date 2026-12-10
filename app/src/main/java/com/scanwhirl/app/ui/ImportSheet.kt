@@ -49,6 +49,8 @@ object ImportSheet {
         view.findViewById<View>(R.id.importClose).setOnClickListener { sheet.dismiss() }
 
         sheet.show()
+        // 1.4.0: one scrim for every sheet.
+        sheet.window?.setDimAmount(0.66f)
         // Open expanded (as Tools does): at large font scales the content is taller
         // than the collapsed peek; expanded + scrolling keeps every row reachable.
         sheet.behavior.state = BottomSheetBehavior.STATE_EXPANDED

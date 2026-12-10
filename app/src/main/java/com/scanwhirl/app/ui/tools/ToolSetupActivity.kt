@@ -46,7 +46,6 @@ import com.scanwhirl.app.ui.pagegrid.PageThumbLoader
 import com.scanwhirl.app.ui.protect.UnlockSheet
 import com.scanwhirl.app.util.ImageTools
 import com.scanwhirl.app.util.LongImage
-import com.scanwhirl.app.util.OutputNames
 import com.scanwhirl.app.util.PageRanges
 import com.scanwhirl.app.util.ScanFilter
 import com.scanwhirl.app.util.SizeUnits
@@ -111,9 +110,15 @@ class ToolSetupActivity : BaseActivity() {
     private lateinit var errorView: TextView
     private lateinit var runButton: TextView
     private lateinit var progressOverlay: View
+    private lateinit var headerView: com.scanwhirl.app.ui.kit.SwHeader
     /** Scrollable spacer below the last option: the pinned Continue can never cover an input. */
     private lateinit var bottomSpacer: View
     private var pinnedBarHeight = 0
+
+    /** True when the single-source chooser has been unfolded by "Change". */
+    private var sourceExpanded = false
+    /** The one editable name field; null for the separate-files Pages outcome. */
+    private var nameField: com.scanwhirl.app.ui.kit.SwNameField? = null
 
     /** The four compress rows and the size label inside each (rebuilt with the options). */
     private val levelRows = mutableListOf<LinearLayout>()
@@ -220,17 +225,10 @@ class ToolSetupActivity : BaseActivity() {
                     if (docs.any { it.id == preferred }) selected += preferred
                 }
                 if (selected.isEmpty()) docs.firstOrNull()?.let { selected += it.id }
-                // Council §5: the editable field is prefilled with the source stem only, never a
-                // verb suffix. Because the source itself occupies that stem, forNewCopy returns
-                // the collision-safe "<stem> (2)".
-                if (toolId == "duplicate" || toolId == "merge") {
-                    nameText = prefillCopyName()
-                    autoName = nameText
-                } else if (toolId == "zip") {
-                    nameText = ""
-                } else {
-                    nameText = docs.firstOrNull()?.name.orEmpty()
-                }
+                // Design B: every file-making tool is prefilled with "<stem> - <verb>"; the
+                // collision fallback " (2)" is added by the field only when the name is taken.
+                nameText = suggestedNameForSelection()
+                autoName = nameText
             } else {
                 selected.retainAll { id -> docs.any { it.id == id } }
             }
@@ -253,7 +251,24 @@ class ToolSetupActivity : BaseActivity() {
     // ---- layout -----------------------------------------------------------
 
     private fun buildRoot(): View {
-        val root = FrameLayout(this)
+        val root = FrameLayout(this).apply {
+            setBackgroundColor(SwStyle.color(this@ToolSetupActivity, R.color.tok_bg))
+        }
+        val content = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        root.addView(content, FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
+        ))
+        headerView = com.scanwhirl.app.ui.kit.SwHeader.build(
+            this,
+            title = getString(tool.title),
+            subtitle = headerSubtitle(),
+            onBack = { finish() }
+        ).apply {
+            subtitleView.id = R.id.toolSetupPurpose
+        }
+        content.addView(headerView, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ))
         // The source list can be longer than the screen: keep its scrollbar visible instead of
         // letting it fade out, so a long library is obviously scrollable (owner screenshot).
         val scroll = ScrollView(this).apply {
@@ -265,46 +280,46 @@ class ToolSetupActivity : BaseActivity() {
         }
         column = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            val pad = SwStyle.dp(this@ToolSetupActivity, 18f)
-            setPadding(pad, SwStyle.dp(this@ToolSetupActivity, 10f), pad, 0)
+            val rail = SwStyle.dp(this@ToolSetupActivity, com.scanwhirl.app.ui.kit.SwStyle.RAIL_DP)
+            setPadding(rail, 0, rail, 0)
         }
-        // Clearance is a real, scrollable child rather than bottom padding: Android does not
-        // always count a LinearLayout's bottom padding in a fillViewport ScrollView's scroll
-        // range, which is how the Split range field ended up under Continue on the phone.
         bottomSpacer = View(this).apply { tag = BOTTOM_SPACER_TAG }
         scroll.addView(column)
-        root.addView(scroll, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        content.addView(scroll, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f
+        ))
 
-        // Pinned action bar: Continue / the tool's action never scrolls away with the list.
+        // Pinned action bar: the kit's one 56dp primary, flat on tok_surface with its 1dp line.
         val bar = LinearLayout(this).apply {
             id = R.id.toolSetupBar
             orientation = LinearLayout.VERTICAL
-            val side = SwStyle.dp(this@ToolSetupActivity, 18f)
-            setPadding(side, SwStyle.dp(this@ToolSetupActivity, 10f), side, SwStyle.dp(this@ToolSetupActivity, 12f))
             setBackgroundColor(SwStyle.color(this@ToolSetupActivity, R.color.tok_surface))
-            addView(View(this@ToolSetupActivity).apply {
-                setBackgroundColor(SwStyle.color(this@ToolSetupActivity, R.color.sw_cyan_hair))
-            }, LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, SwStyle.dp(this@ToolSetupActivity, 1f)
-            ).apply { bottomMargin = SwStyle.dp(this@ToolSetupActivity, 10f) })
+            setPadding(0, 0, 0, SwStyle.dp(this@ToolSetupActivity, 8f))
         }
-        errorView = SwStyle.text(this, 13f, SwStyle.color(this, R.color.laser_danger)).apply {
+        errorView = SwStyle.text(this, 13f, SwStyle.color(this, R.color.tok_danger)).apply {
             id = R.id.toolSetupError
             isVisible = false
+            setPadding(
+                SwStyle.dp(this@ToolSetupActivity, com.scanwhirl.app.ui.kit.SwStyle.RAIL_DP),
+                0,
+                SwStyle.dp(this@ToolSetupActivity, com.scanwhirl.app.ui.kit.SwStyle.RAIL_DP),
+                SwStyle.dp(this@ToolSetupActivity, 8f)
+            )
         }
         bar.addView(errorView, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-        ).apply { bottomMargin = SwStyle.dp(this@ToolSetupActivity, 8f) })
-        runButton = actionButton(getString(R.string.tools_setup_run), primary = true).apply {
-            id = R.id.toolSetupRun
-            setOnClickListener { run() }
-        }
-        bar.addView(runButton, LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, SwStyle.dp(this@ToolSetupActivity, 56f)
         ))
-        root.addView(bar, FrameLayout.LayoutParams(
+        val primary = com.scanwhirl.app.ui.kit.SwPrimaryBar(this).apply {
+            setPrimary(getString(R.string.tools_setup_run)) { run() }
+        }
+        primary.primaryButton.id = R.id.toolSetupRun
+        runButton = primary.primaryButton
+        bar.addView(primary, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-        ).apply { gravity = Gravity.BOTTOM })
+        ))
+        content.addView(bar, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ))
         // The spacer follows the real bar height (it grows while an error line is shown), so the
         // last input can always be scrolled clear of Continue at 100% font, 360 and 411 dp.
         bar.addOnLayoutChangeListener { v, _, _, _, _, _, _, _, _ ->
@@ -316,9 +331,22 @@ class ToolSetupActivity : BaseActivity() {
         }
 
         progressOverlay = buildProgress()
-        root.addView(progressOverlay, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        root.addView(progressOverlay, FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
+        ))
         root.applySystemBarsPadding()
         return root
+    }
+
+    /** The header's one-line purpose; a Pro tool also says so without a second pill row. */
+    private fun headerSubtitle(): CharSequence? {
+        val purpose = ToolFirstScreenCopy.text(this, tool.id).orEmpty()
+        return when {
+            purpose.isBlank() && !tool.pro -> null
+            purpose.isBlank() -> getString(R.string.badge_pro)
+            tool.pro -> "$purpose · ${getString(R.string.badge_pro)}"
+            else -> purpose
+        }
     }
 
     private fun buildProgress(): View = FrameLayout(this).apply {
@@ -351,22 +379,8 @@ class ToolSetupActivity : BaseActivity() {
         column.removeAllViews()
         levelRows.clear()
         levelSizes.clear()
-        column.addView(header())
-        // VQA V114/V104/V105/V107: the first screen must say what the tool does, not just its
-        // format name. One short line; no extra choice and no promise about the output.
-        ToolFirstScreenCopy.text(this, tool.id)?.let { purpose ->
-            column.addView(
-                SwStyle.text(this, 14f, SwStyle.color(this, R.color.text_hologram_mid)).apply {
-                    id = R.id.toolSetupPurpose
-                    text = purpose
-                    hyphenationFrequency = android.text.Layout.HYPHENATION_FREQUENCY_NONE
-                    setPadding(0, SwStyle.dp(this@ToolSetupActivity, 8f), 0, 0)
-                },
-                LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-                )
-            )
-        }
+        nameField = null
+        // The standard header already carries the tool name and its one-line purpose.
         column.addView(sectionLabel(getString(R.string.tools_pick_choose_doc)))
         column.addView(documentSource())
         // R2: the merged Pages screen names its two outcomes in place of the generic
@@ -382,10 +396,7 @@ class ToolSetupActivity : BaseActivity() {
             id = R.id.toolSetupOptions
         }
         buildOptions()
-        // ET1: "Options" is a heading for real choices, never for a screen that only carries a
-        // truthful outcome fact (Long image, Clear metadata, Slides) and never for a tool with
-        // no inputs at all (ZIP). The supporting fact stays; only the empty heading goes.
-        if (!isRangeTool() && hasOptionControls()) {
+        if (!isRangeTool() && optionsHost.childCount > 0) {
             column.addView(sectionLabel(getString(R.string.tools_setup_options)))
         }
         // Spacing: 16 dp between stacked groups, 8 dp from a label to its own control. On the
@@ -394,6 +405,11 @@ class ToolSetupActivity : BaseActivity() {
         column.addView(optionsHost, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
         ).apply { if (isRangeTool()) topMargin = gapDp(GROUP_GAP_DP) })
+        if (nameFieldVisible()) {
+            column.addView(buildFileNameSection(), LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = gapDp(GROUP_GAP_DP) })
+        }
         column.addView(bottomSpacer, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, spacerHeight()
         ))
@@ -433,7 +449,7 @@ class ToolSetupActivity : BaseActivity() {
         if (tool.id == "merge" && selected.size < 2) return false
         // A name is mandatory wherever the screen offers an editable name field: an erased field
         // must never silently fall back to an auto-generated name.
-        if (hasNameField() && nameText.isBlank()) return false
+        if (nameFieldVisible() && nameText.isBlank()) return false
         if (isRangeTool()) {
             val doc = selected.firstOrNull()?.let { id -> docs.firstOrNull { it.id == id } }
                 ?: return false
@@ -447,120 +463,14 @@ class ToolSetupActivity : BaseActivity() {
     private fun isRangeTool(): Boolean =
         tool.id == "pages_by_range" || tool.id == "split" || tool.id == "extract"
 
-    private fun hasNameField(): Boolean = toolId == "duplicate" || toolId == "merge"
+    /** Every file-making tool shows the editable name field (Pages: only for one new PDF). */
+    private fun hasNameField(): Boolean = ToolNaming.createsFile(toolId)
 
-    /**
-     * ET1: a plain supporting fact ([note]) is not a control. The "Options" heading is only
-     * truthful when at least one real choice (field, chip, row) is below it.
-     */
-    private fun hasOptionControls(): Boolean =
-        (0 until optionsHost.childCount).any { optionsHost.getChildAt(it).tag != NOTE_TAG }
+    private fun nameFieldVisible(): Boolean = hasNameField() && !(isRangeTool() && rangeSeparate)
 
-    /** Inline validation under the name field; text watcher and rotation both rebuild it. */
+    /** Re-evaluates the pinned commit after the name field (or a range field) changes. */
     private fun refreshNameError() {
-        if (!hasNameField()) return
-        val error = optionsHost.findViewWithTag<TextView>(NAME_ERROR_TAG)
-        error?.isVisible = nameText.isBlank()
         applyRunEnabled()
-    }
-
-    private fun header(): View {
-        val bar = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-        }
-        bar.addView(SwStyle.iconButton(
-            this, R.drawable.ic_sym_arrow_back, SwStyle.color(this, R.color.text_hologram_hi)
-        ).apply {
-            contentDescription = getString(R.string.tools_setup_back)
-            layoutParams = LinearLayout.LayoutParams(
-                SwStyle.dp(this@ToolSetupActivity, 48f), SwStyle.dp(this@ToolSetupActivity, 48f)
-            )
-            setOnClickListener { finish() }
-        })
-        bar.addView(
-            SwStyle.text(this, 24f, SwStyle.color(this, R.color.text_hologram_hi), bold = true).apply {
-                text = getString(tool.title)
-                // A single-word title ("Pages") must never break mid-word.
-                //noinspection WrongConstant
-                breakStrategy = android.text.Layout.BREAK_STRATEGY_SIMPLE
-                hyphenationFrequency = android.text.Layout.HYPHENATION_FREQUENCY_NONE
-            },
-            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
-                marginStart = SwStyle.dp(this@ToolSetupActivity, 10f)
-            }
-        )
-        // V2T T1: the durable result can always be reopened from setup.
-        val lastResult = SwStyle.text(this, 13f, SwStyle.color(this, R.color.rv_accent), bold = true).apply {
-            text = getString(R.string.v2t_last_result)
-            contentDescription = text
-            minimumHeight = SwStyle.dp(this@ToolSetupActivity, 48f)
-            gravity = Gravity.CENTER
-            isClickable = true
-            isFocusable = true
-            setOnClickListener { startActivity(ToolResultActivity.intentLastResult(this@ToolSetupActivity)) }
-        }
-        val proView = if (tool.pro) {
-            SwStyle.text(this, 10f, SwStyle.color(this, R.color.gold_pro_primary), bold = true).apply {
-                text = getString(R.string.badge_pro)
-                setPadding(
-                    SwStyle.dp(this@ToolSetupActivity, 8f), SwStyle.dp(this@ToolSetupActivity, 3f),
-                    SwStyle.dp(this@ToolSetupActivity, 8f), SwStyle.dp(this@ToolSetupActivity, 3f)
-                )
-                background = SwStyle.pill(
-                    this@ToolSetupActivity,
-                    SwStyle.color(this@ToolSetupActivity, R.color.gold_pro_primary),
-                    SwStyle.color(this@ToolSetupActivity, R.color.gold_pro_glow),
-                    SwStyle.color(this@ToolSetupActivity, R.color.gold_tile_border)
-                )
-            }
-        } else {
-            null
-        }
-
-        // POLISH1 R2: at 2.0 the title must not be squeezed into a mid-word break by the
-        // secondary controls. They move to their own row, exactly as the design's header
-        // rule asks, leaving the title the full width.
-        if (resources.configuration.fontScale >= 1.6f) {
-            val meta = LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.END or Gravity.CENTER_VERTICAL
-                setPadding(
-                    SwStyle.dp(this@ToolSetupActivity, 16f), 0,
-                    SwStyle.dp(this@ToolSetupActivity, 16f), SwStyle.dp(this@ToolSetupActivity, 4f)
-                )
-            }
-            meta.addView(lastResult, LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
-            ))
-            proView?.let {
-                meta.addView(it, LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
-                ).apply { marginStart = SwStyle.dp(this@ToolSetupActivity, 8f) })
-            }
-            val outer = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-            outer.addView(bar, LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-            ))
-            outer.addView(meta, LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-            ))
-            return outer
-        }
-
-        bar.addView(lastResult, LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
-        ))
-        proView?.let {
-            bar.addView(it, LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply {
-                // POLISH1: at 2.0 "Last result" touched the PRO pill; 8 dp keeps the two
-                // controls visibly separate while both stay on the title row.
-                marginStart = SwStyle.dp(this@ToolSetupActivity, 8f)
-            })
-        }
-        return bar
     }
 
     /**
@@ -583,7 +493,7 @@ class ToolSetupActivity : BaseActivity() {
             id = R.id.toolSetupSource
         }
         if (docs.isEmpty()) {
-            list.addView(SwStyle.text(this, 14f, SwStyle.color(this, R.color.text_hologram_dim)).apply {
+            list.addView(SwStyle.text(this, 14f, SwStyle.color(this, R.color.tok_text_2)).apply {
                 text = getString(R.string.tools_setup_no_docs)
                 val pad = SwStyle.dp(this@ToolSetupActivity, 14f)
                 setPadding(pad, pad, pad, pad)
@@ -591,13 +501,116 @@ class ToolSetupActivity : BaseActivity() {
             })
             return list
         }
-        for (doc in docs) {
-            list.addView(documentRow(doc), LinearLayout.LayoutParams(
+        if (!isMultiSource()) {
+            val chosen = selected.firstOrNull()?.let { id -> docs.firstOrNull { it.id == id } }
+            if (chosen != null && !sourceExpanded) {
+                // Design B: one chosen document, folded; "Change" unfolds the full list.
+                list.addView(documentRow(chosen), LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+                ))
+                list.addView(
+                    SwStyle.text(this, 14f, SwStyle.color(this, R.color.tok_accent), bold = true).apply {
+                        text = getString(R.string.tl14_change)
+                        gravity = Gravity.END or Gravity.CENTER_VERTICAL
+                        minimumHeight = SwStyle.dp(this@ToolSetupActivity, 48f)
+                        isClickable = true
+                        isFocusable = true
+                        setOnClickListener {
+                            sourceExpanded = true
+                            render()
+                        }
+                    },
+                    LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+                    )
+                )
+                return list
+            }
+            for (doc in docs) {
+                list.addView(documentRow(doc), LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply { bottomMargin = SwStyle.dp(this@ToolSetupActivity, 8f) })
+            }
+            if (chosen != null) {
+                list.addView(
+                    SwStyle.text(this, 14f, SwStyle.color(this, R.color.tok_accent), bold = true).apply {
+                        text = getString(R.string.tl14_done)
+                        gravity = Gravity.CENTER
+                        minimumHeight = SwStyle.dp(this@ToolSetupActivity, 48f)
+                        isClickable = true
+                        isFocusable = true
+                        setOnClickListener {
+                            sourceExpanded = false
+                            render()
+                        }
+                    },
+                    LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+                    )
+                )
+            }
+            return list
+        }
+        list.addView(
+            SwStyle.text(this, 12f, SwStyle.color(this, R.color.tok_text_3)).apply {
+                text = getString(
+                    if (tool.id == "merge") R.string.tl14_merge_order_note
+                    else R.string.tl14_zip_select_note
+                )
+                setPadding(0, 0, 0, SwStyle.dp(this@ToolSetupActivity, 8f))
+            },
+            LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply { bottomMargin = SwStyle.dp(this@ToolSetupActivity, 8f) })
+            )
+        )
+        val picked = selected.mapNotNull { id -> docs.firstOrNull { it.id == id } }
+        if (picked.isNotEmpty() && !sourceExpanded) {
+            picked.forEach { doc ->
+                list.addView(documentRow(doc), LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply { bottomMargin = SwStyle.dp(this@ToolSetupActivity, 8f) })
+            }
+            list.addView(
+                SwStyle.text(this, 14f, SwStyle.color(this, R.color.tok_accent), bold = true).apply {
+                    text = getString(R.string.tl14_add_documents)
+                    gravity = Gravity.CENTER
+                    minimumHeight = SwStyle.dp(this@ToolSetupActivity, 48f)
+                    isClickable = true
+                    isFocusable = true
+                    setOnClickListener {
+                        sourceExpanded = true
+                        render()
+                    }
+                },
+                LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+                )
+            )
+        } else {
+            for (doc in docs) {
+                list.addView(documentRow(doc), LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply { bottomMargin = SwStyle.dp(this@ToolSetupActivity, 8f) })
+            }
+            list.addView(
+                SwStyle.text(this, 14f, SwStyle.color(this, R.color.tok_accent), bold = true).apply {
+                    text = getString(R.string.tl14_done)
+                    gravity = Gravity.CENTER
+                    minimumHeight = SwStyle.dp(this@ToolSetupActivity, 48f)
+                    isClickable = true
+                    isFocusable = true
+                    setOnClickListener {
+                        sourceExpanded = false
+                        render()
+                    }
+                },
+                LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+                )
+            )
         }
         if (tool.id == "merge") {
-            list.addView(SwStyle.text(this, 13f, SwStyle.color(this, R.color.cyan_primary), bold = true).apply {
+            list.addView(SwStyle.text(this, 14f, SwStyle.color(this, R.color.tok_accent), bold = true).apply {
                 text = getString(R.string.tools_setup_merge_device)
                 gravity = Gravity.CENTER
                 isClickable = true
@@ -606,6 +619,39 @@ class ToolSetupActivity : BaseActivity() {
             })
         }
         return list
+    }
+
+    private fun isMultiSource(): Boolean = tool.id == "merge" || tool.id == "zip"
+
+    /** The one editable file name for this tool, with its fixed extension and collision note. */
+    private fun buildFileNameSection(): View {
+        val source = selected.firstOrNull()?.let { id -> docs.firstOrNull { it.id == id } }
+        val initial = if (nameText.isNotBlank() || autoName.isNotBlank()) {
+            nameText
+        } else {
+            source?.let { ToolNaming.suggested(this, toolId, it.name, docs.map { doc -> doc.name }) }
+                .orEmpty()
+        }
+        val existing = { docs.map { it.name }.toSet() }
+        val suffix = if (toolId == "pdf_to_images") {
+            if (format == ScanRepository.ImageExportFormat.PNG) ".png" else ".jpg"
+        } else {
+            ToolNaming.suffix(toolId)
+        }
+        val field = com.scanwhirl.app.ui.kit.SwNameField.create(
+            this,
+            initial = initial,
+            suffix = suffix,
+            existingNames = existing,
+            exceptName = null
+        ) { typed ->
+            nameText = typed
+            applyRunEnabled()
+        }
+        // Every test and the app's own focus helper find the field by its editable id.
+        field.input.id = R.id.toolSetupName
+        nameField = field
+        return field
     }
 
     /**
@@ -762,7 +808,7 @@ class ToolSetupActivity : BaseActivity() {
             "pages_by_range", "split", "extract" -> buildRangesOption()
             "pdf_to_images" -> buildPdfToImagesOptions()
             "compress" -> buildCompressOptions()
-            "duplicate" -> buildNameOption()
+            "duplicate" -> Unit
             "merge" -> buildMergeOptions()
             "long_image" -> buildLongImageOption()
             "to_word" -> buildWordOption()
@@ -793,6 +839,9 @@ class ToolSetupActivity : BaseActivity() {
             ) { id ->
                 rangeSeparate = id == "separate"
                 syncRangePreview()
+                // The File name section exists only for the one-PDF outcome; rebuild the screen
+                // so the field appears/disappears with the chosen outcome.
+                render()
             }
         }
         return control
@@ -1028,36 +1077,48 @@ class ToolSetupActivity : BaseActivity() {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
             ).apply { topMargin = gapDp(LABEL_GAP_DP) }
         )
-        // V2T T2: the same free decimal-KB chips as the Compress sheet. A typed
-        // target always wins; the checked chip is the TalkBack-selected state.
+        // V2T T2: the same free decimal-KB chips as the Compress sheet, in ONE strip row.
+        // A typed target always wins; the selected chip is exposed through its selected paint.
         var suppressChip = false
-        val quickGroup = com.google.android.material.chip.ChipGroup(this).apply {
-            id = R.id.v2t_quick_group
-            isSingleSelection = true
+        val quickStrip = com.scanwhirl.app.ui.kit.SwToolStrip.chips(this, emptyList())
+        fun quickId(kb: Int): Int = when (kb) {
+            20 -> R.id.v2t_quick_20
+            50 -> R.id.v2t_quick_50
+            100 -> R.id.v2t_quick_100
+            else -> R.id.v2t_quick_200
         }
-        CompressionPresentation.quickTargetKb.forEach { kb ->
-            val label = getString(CompressionPresentation.quickTargetLabel(kb))
-            val chip = com.google.android.material.chip.Chip(this).apply {
-                id = when (kb) {
-                    20 -> R.id.v2t_quick_20
-                    50 -> R.id.v2t_quick_50
-                    100 -> R.id.v2t_quick_100
-                    else -> R.id.v2t_quick_200
+        fun paintQuick(selectedKb: Int?) {
+            quickStrip.updateChips(
+                CompressionPresentation.quickTargetKb.map { kb ->
+                    val label = getString(CompressionPresentation.quickTargetLabel(kb))
+                    com.scanwhirl.app.ui.kit.SwToolStrip.ChipItem(
+                        icon = null,
+                        label = label,
+                        selected = kb == selectedKb
+                    ) {
+                        suppressChip = true
+                        targetText = label
+                        optionsHost.findViewById<EditText>(R.id.toolSetupTarget)?.setText(label)
+                        paintQuick(kb)
+                        suppressChip = false
+                    }
                 }
-                text = label
-                isCheckable = true
-                isCheckedIconVisible = false
-                setOnClickListener {
-                    suppressChip = true
-                    targetText = label
-                    optionsHost.findViewById<EditText>(R.id.toolSetupTarget)?.setText(label)
-                    suppressChip = false
-                }
+            )
+            // Keep the four historical chip ids on the real cells (tests and TalkBack find them).
+            val host = quickStrip.getChildAt(0) as? ViewGroup ?: return
+            val scroller = host.getChildAt(0) as? ViewGroup ?: return
+            val content = scroller.getChildAt(0) as? ViewGroup ?: return
+            CompressionPresentation.quickTargetKb.forEachIndexed { index, kb ->
+                content.getChildAt(index)?.id = quickId(kb)
             }
-            quickGroup.addView(chip)
         }
-        optionsHost.addView(quickGroup, LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        val quickHost = LinearLayout(this).apply {
+            id = R.id.v2t_quick_group
+            orientation = LinearLayout.VERTICAL
+            addView(quickStrip)
+        }
+        optionsHost.addView(quickHost, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
         ).apply { topMargin = gapDp(LABEL_GAP_DP) })
         // The sheet ends with "Custom size"; the setup page does the same.
         optionsHost.addView(field(
@@ -1065,10 +1126,20 @@ class ToolSetupActivity : BaseActivity() {
             inputType = InputType.TYPE_CLASS_TEXT
         ) { text ->
             targetText = text
-            if (!suppressChip) quickGroup.clearCheck()
+            if (!suppressChip) {
+                val match = CompressionPresentation.quickTargetKb.firstOrNull { kb ->
+                    text.equals(getString(CompressionPresentation.quickTargetLabel(kb)), true)
+                }
+                paintQuick(match)
+            }
         }, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
         ).apply { topMargin = gapDp(LABEL_GAP_DP) })
+        paintQuick(
+            CompressionPresentation.quickTargetKb.firstOrNull { kb ->
+                targetText.equals(getString(CompressionPresentation.quickTargetLabel(kb)), true)
+            }
+        )
         paintLevels()
         startEstimate()
         // A re-render (selection change, onResume) rebuilds the size labels: show the estimates
@@ -1179,70 +1250,8 @@ class ToolSetupActivity : BaseActivity() {
     private fun compressLevels(): List<Pair<Int, Int?>> =
         listOf(80 to null, 65 to 2000, 50 to 1600, 38 to 1200)
 
-    private fun buildNameOption(topGapDp: Float = 0f) {
-        optionsHost.addView(
-            SwStyle.text(this, 16f, SwStyle.color(this, R.color.text_hologram_hi), bold = true).apply {
-                text = getString(R.string.co_save_as_new_copy)
-                maxLines = Int.MAX_VALUE
-            },
-            LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply {
-                topMargin = gapDp(topGapDp)
-                bottomMargin = gapDp(LABEL_GAP_DP)
-            }
-        )
-        // The extension is read-only: the editable field holds the stem only.
-        val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        row.addView(
-            field(R.string.co_name_hint, R.id.toolSetupName, nameText) { nameText = it },
-            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
-        )
-        row.addView(
-            SwStyle.text(this, 16f, SwStyle.color(this, R.color.text_hologram_hi)).apply {
-                text = getString(R.string.co_name_extension)
-                gravity = Gravity.CENTER_VERTICAL
-                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
-                setPadding(SwStyle.dp(this@ToolSetupActivity, 6f), 0, 0, 0)
-            },
-            LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, SwStyle.dp(this, 52f)
-            )
-        )
-        optionsHost.addView(row)
-        optionsHost.addView(
-            SwStyle.text(this, 13f, SwStyle.color(this, R.color.laser_danger)).apply {
-                tag = NAME_ERROR_TAG
-                text = getString(R.string.co_name_required)
-                contentDescription = text
-                isVisible = nameText.isBlank()
-                setLineSpacing(0f, 1.2f)
-                maxLines = Int.MAX_VALUE
-            },
-            LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply { topMargin = SwStyle.dp(this@ToolSetupActivity, 6f) }
-        )
-        optionsHost.addView(
-            SwStyle.text(this, 14f, SwStyle.color(this, R.color.text_hologram_mid)).apply {
-                tag = RECEIPT_TAG
-                // S2 merge receipt: before any run this states what WILL be true, never the
-                // past-tense completion receipt (`co_new_copy_receipt` is for a finished copy).
-                text = getString(R.string.co_new_copy_prospective)
-                contentDescription = text
-                setLineSpacing(0f, 1.25f)
-                maxLines = Int.MAX_VALUE
-            },
-            LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply { topMargin = gapDp(LABEL_GAP_DP) }
-        )
-    }
-
     private fun buildMergeOptions() {
         addNote(getString(R.string.cdf1_setup_merge_note), topGapDp = 0f)
-        // The helper and the "Save as new copy" label are two groups: 16 dp between them.
-        buildNameOption(topGapDp = GROUP_GAP_DP)
     }
 
     private fun buildLongImageOption() {
@@ -1470,29 +1479,7 @@ class ToolSetupActivity : BaseActivity() {
         else SwStyle.color(this, R.color.sw_field_border)
     )
 
-    private fun actionButton(text: String, primary: Boolean): TextView =
-        SwStyle.text(this, 16f, SwStyle.color(
-            this, if (primary) R.color.sw_disc_ink else R.color.text_hologram_hi
-        ), bold = true).apply {
-            this.text = text
-            gravity = Gravity.CENTER
-            background = if (primary) {
-                SwStyle.rounded(this@ToolSetupActivity, SwStyle.color(this@ToolSetupActivity, R.color.cyan_primary), radiusDp = 16f)
-            } else {
-                SwStyle.rounded(
-                    this@ToolSetupActivity,
-                    SwStyle.color(this@ToolSetupActivity, R.color.glass_surface),
-                    radiusDp = 16f,
-                    stroke = SwStyle.color(this@ToolSetupActivity, R.color.sw_cyan_hair)
-                )
-            }
-            isClickable = true
-            isFocusable = true
-            minimumHeight = SwStyle.dp(this@ToolSetupActivity, 48f)
-        }
-
     // ---- selection --------------------------------------------------------
-
     private fun choose(docId: String) {
         if (tool.id == "merge" || tool.id == "zip") {
             if (docId in selected) selected.remove(docId) else selected += docId
@@ -1502,23 +1489,26 @@ class ToolSetupActivity : BaseActivity() {
         }
         // A new source gets a new prefill, but only while the field still shows our own default;
         // a name the person typed is never silently replaced.
-        if ((toolId == "duplicate" || toolId == "merge") && nameText == autoName) {
-            nameText = prefillCopyName()
+        if (hasNameField() && (nameText.isBlank() || nameText == autoName)) {
+            nameText = suggestedNameForSelection()
             autoName = nameText
         }
+        sourceExpanded = false
         render()
     }
 
-    /** The stem of the selected source, sanitised and collision-safe. */
-    private fun prefillCopyName(): String {
+    /** `<stem> - <localised verb>` for the first selected source, collision-safe. */
+    private fun suggestedNameForSelection(): String {
         val source = selected.firstOrNull()?.let { id -> docs.firstOrNull { it.id == id } }
-        return if (source == null) "" else OutputNames.forNewCopy(source.name, docs.map { it.name })
+            ?: return ""
+        return ToolNaming.suggested(this, toolId, source.name, docs.map { it.name })
     }
 
-    /** Sanitises what the person typed before it becomes the new copy's name. */
-    private fun typedCopyName(): String? =
-        if (nameText.isBlank()) null
-        else OutputNames.newCopyFromField(nameText, docs.map { it.name })
+    /** The final typed name (collision handled by the field), or null when no field is shown. */
+    private fun finalCopyName(): String? {
+        val field = nameField ?: return null
+        return field.finalName().trim().takeIf { it.isNotBlank() }
+    }
 
     /**
      * A locked source is not a dead end: L3's Unlock sheet takes the password, then the user
@@ -1621,7 +1611,7 @@ class ToolSetupActivity : BaseActivity() {
     }
 
     /** Pages by range: every selected page in one new PDF (the old Extract outcome). */
-    private fun runOneNewPdf(docId: String?) {
+    private fun runOneNewPdf(docId: String?, copyName: String?) {
         val doc = docId?.let { id -> docs.firstOrNull { it.id == id } }
             ?: return fail(getString(R.string.tools_setup_pick_one))
         val spans = try {
@@ -1635,22 +1625,36 @@ class ToolSetupActivity : BaseActivity() {
         }
         val indices = spans.flatMap { it.indices().toList() }.distinct().sorted()
         execute({
-            val ids = listOf(repo.extractPages(doc.id, indices).id)
+            val created = repo.extractPages(doc.id, indices)
+            // extractPages has no name parameter: apply the typed name right after creation.
+            copyName?.let { repo.renameDocument(created.id, it) }
+            val ids = listOf(created.id)
             ids to captureDocs(ids)
         }) { (ids, identity) -> openDocs(ids, outputIdentity = identity) }
     }
 
     private fun runTool() {
+        if (nameFieldVisible() && nameText.isBlank()) {
+            fail(getString(R.string.co_name_required))
+            return
+        }
         val docId = selected.firstOrNull()
+        // The typed, collision-safe name is read once on the main thread; the IO block below
+        // never touches the field.
+        val copyName = finalCopyName()
+            ?: selected.firstOrNull()?.let { id -> docs.firstOrNull { it.id == id } }
+                ?.let { ToolNaming.suggested(this, toolId, it.name, docs.map { doc -> doc.name }) }
+                .orEmpty()
+                .takeIf { it.isNotBlank() }
         when (tool.id) {
             // R1: all three ids honour the visible choice; the door only preselects it.
             "pages_by_range", "split", "extract" ->
-                if (rangeSeparate) runSeparateFiles(docId) else runOneNewPdf(docId)
+                if (rangeSeparate) runSeparateFiles(docId) else runOneNewPdf(docId, copyName)
             "duplicate" -> {
                 val doc = docId?.let { id -> docs.firstOrNull { it.id == id } }
                     ?: return fail(getString(R.string.tools_setup_pick_one))
                 execute({
-                    val ids = listOf(repo.duplicateDocument(doc.id, typedCopyName()).id)
+                    val ids = listOf(repo.duplicateDocument(doc.id, copyName).id)
                     ids to captureDocs(ids)
                 }) { (ids, identity) -> openDocs(ids, outputIdentity = identity) }
             }
@@ -1658,7 +1662,7 @@ class ToolSetupActivity : BaseActivity() {
                 val ids = selected.toList()
                 if (ids.size < 2) return fail(getString(R.string.tools_setup_need_two))
                 execute({
-                    val out = listOf(repo.mergeDocuments(ids, typedCopyName()).id)
+                    val out = listOf(repo.mergeDocuments(ids, copyName).id)
                     out to captureDocs(out)
                 }) { (out, identity) -> openDocs(out, outputIdentity = identity) }
             }
@@ -1684,6 +1688,9 @@ class ToolSetupActivity : BaseActivity() {
                         repo.compressScanForResult(doc.id, quality, maxDim)?.id
                     }
                     val ids = listOfNotNull(out)
+                    // compressScan* has no name parameter (ScanRepository is not ours to change),
+                    // so apply the typed name right after the producer created the copy.
+                    ids.firstOrNull()?.let { id -> copyName?.let { repo.renameDocument(id, it) } }
                     // L3-02 P1: this block runs on Dispatchers.IO, so hashing here
                     // never blocks the main thread.
                     val identity = ToolResultActivity.captureOutputIdentityBlocking(
@@ -1707,7 +1714,8 @@ class ToolSetupActivity : BaseActivity() {
                     val dir = outputDir()
                     val single = doc.pageCount == 1
                     val extension = if (format == ScanRepository.ImageExportFormat.PNG) "png" else "jpg"
-                    val name = "${baseName(doc)}.$extension" + if (!single) ".zip" else ""
+                    val base = copyName ?: baseName(doc)
+                    val name = "$base.$extension" + if (!single) ".zip" else ""
                     val out = File(dir, name)
                     repo.pdfToImages(doc.id, format, zip = !single, outFile = out, quality = quality)
                     val result = ResultFiles(listOf(out), mimeFor(out))
@@ -1718,7 +1726,21 @@ class ToolSetupActivity : BaseActivity() {
                 val doc = docId?.let { id -> docs.firstOrNull { it.id == id } }
                     ?: return fail(getString(R.string.tools_setup_pick_one))
                 execute({
-                    val files = repo.exportLongImage(doc.id, outputDir(), doc.name)
+                    // exportLongImage appends " - long" itself; write first, then apply the typed
+                    // name exactly (single image, or "name 1 of N" when the stitch splits).
+                    val verb = ToolNaming.verb(this@ToolSetupActivity, "long_image")
+                    val base = copyName?.removeSuffix(" - $verb")?.trim()?.takeIf { it.isNotBlank() }
+                        ?: doc.name
+                    val written = repo.exportLongImage(doc.id, outputDir(), base)
+                    val files = if (copyName.isNullOrBlank()) written else written.mapIndexed { i, f ->
+                        val target = File(
+                            f.parentFile,
+                            if (written.size == 1) "$copyName.jpg"
+                            else "$copyName ${i + 1} of ${written.size}.jpg"
+                        )
+                        f.renameTo(target)
+                        if (target.isFile) target else f
+                    }
                     val result = ResultFiles(files, "image/jpeg")
                     result to captureFiles(result.files)
                 }) { (result, identity) -> openFiles(result.files, result.mime, outputIdentity = identity) }
@@ -1728,7 +1750,7 @@ class ToolSetupActivity : BaseActivity() {
                     ?: return fail(getString(R.string.tools_setup_pick_one))
                 var unreadPages: List<Int> = emptyList()
                 execute({
-                    val out = File(outputDir(), "${baseName(doc)}.docx")
+                    val out = File(outputDir(), "${copyName ?: baseName(doc)}.docx")
                     val file = repo.exportWord(doc.id, out, includePictures = wordPictures) {
                         unreadPages = it
                     }
@@ -1747,7 +1769,7 @@ class ToolSetupActivity : BaseActivity() {
                 val doc = docId?.let { id -> docs.firstOrNull { it.id == id } }
                     ?: return fail(getString(R.string.tools_setup_pick_one))
                 execute({
-                    val out = File(outputDir(), "${baseName(doc)}.pptx")
+                    val out = File(outputDir(), "${copyName ?: baseName(doc)}.pptx")
                     repo.exportPowerPoint(doc.id, out)
                     val result = ResultFiles(listOf(out), PPTX_MIME)
                     result to captureFiles(result.files)
@@ -1757,7 +1779,7 @@ class ToolSetupActivity : BaseActivity() {
                 val doc = docId?.let { id -> docs.firstOrNull { it.id == id } }
                     ?: return fail(getString(R.string.tools_setup_pick_one))
                 execute({
-                    val out = File(outputDir(), "${baseName(doc)}.xlsx")
+                    val out = File(outputDir(), "${copyName ?: baseName(doc)}.xlsx")
                     val report = repo.exportExcel(
                         doc.id, out,
                         tablesOnly = excelTablesOnly,
@@ -1795,7 +1817,10 @@ class ToolSetupActivity : BaseActivity() {
                 if (ids.isEmpty()) return fail(getString(R.string.tools_setup_pick_one))
                 execute({
                     val chosen = ids.mapNotNull { id -> docs.firstOrNull { it.id == id } }
-                    val out = File(outputDir(), "${getString(R.string.tools_setup_zip_name)}.zip")
+                    val out = File(
+                        outputDir(),
+                        "${copyName ?: getString(R.string.tools_setup_zip_name)}.zip"
+                    )
                     ZipExporter.export(chosen, out)
                     val result = ResultFiles(listOf(out), "application/zip")
                     result to captureFiles(result.files)
@@ -1805,7 +1830,10 @@ class ToolSetupActivity : BaseActivity() {
                 val doc = docId?.let { id -> docs.firstOrNull { it.id == id } }
                     ?: return fail(getString(R.string.tools_setup_pick_one))
                 execute({
-                    val out = listOf(repo.removeMetadata(doc.id).id)
+                    val created = repo.removeMetadata(doc.id)
+                    // removeMetadata has no name parameter: apply the typed name after creation.
+                    copyName?.let { repo.renameDocument(created.id, it) }
+                    val out = listOf(created.id)
                     out to captureDocs(out)
                 }) { (out, identity) -> openDocs(out, outputIdentity = identity) }
             }

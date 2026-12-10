@@ -384,25 +384,21 @@ class BackupActivity : BaseActivity() {
             applySystemBarsPadding()
         }
         shell.addView(
-            backControl(),
+            com.scanwhirl.app.ui.kit.SwHeader.build(
+                this,
+                title = getString(R.string.backup_title),
+                onBack = { finish() }
+            ),
             LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply {
-                marginStart = dp(8f)
-                topMargin = dp(4f)
-            }
+            )
         )
 
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(20f), dp(18f), dp(20f), dp(24f))
+            setPadding(dp(16f), dp(16f), dp(16f), dp(24f))
         }
-        root.addView(
-            SwStyle.text(this, 24f, SwStyle.color(this, R.color.text_hologram_hi), bold = true).apply {
-                text = getString(R.string.backup_title)
-            }
-        )
         root.addView(
             SwStyle.text(
                 this, 16f, SwStyle.color(this, R.color.text_hologram_hi), metadata = true
@@ -436,11 +432,17 @@ class BackupActivity : BaseActivity() {
         )
         root.addView(
             primary(getString(R.string.ux130_l5_backup_create), R.id.backupNow) { startBackup() },
-            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(52f)).apply { topMargin = dp(16f) }
+            LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                dp(SwStyle.PRIMARY_HEIGHT_DP)
+            ).apply { topMargin = dp(16f) }
         )
         root.addView(
             outline(getString(R.string.ux130_l5_backup_restore), R.id.backupRestore) { pickBackup.launch(arrayOf("*/*")) },
-            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(52f)).apply { topMargin = dp(10f) }
+            LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                dp(SwStyle.TOUCH_MIN_DP)
+            ).apply { topMargin = dp(10f) }
         )
         reminder = CheckBox(this).apply {
             id = R.id.backupReminder
@@ -471,51 +473,37 @@ class BackupActivity : BaseActivity() {
         return shell
     }
 
-    /**
-     * A 48dp up control named Back, first in the reading order of the screen. POLISH1: the
-     * arrow icon matches Settings, About and every tool setup screen; the bare "Back" word
-     * here was the only text-only up control left (S3 chrome inconsistency).
-     */
-    private fun backControl(): View =
-        SwStyle.iconButton(
-            this, R.drawable.ic_sym_arrow_back, SwStyle.color(this, R.color.text_hologram_hi)
-        ).apply {
-            id = R.id.backupBack
-            contentDescription = getString(R.string.backup_back)
-            minimumWidth = dp(48f)
-            minimumHeight = dp(48f)
-            setOnClickListener { finish() }
-        }
-
     private fun primary(text: String, id: Int, onClick: () -> Unit): TextView =
-        SwStyle.text(this, 15f, SwStyle.color(this, R.color.sw_disc_ink), bold = true).apply {
-            this.id = id
-            this.text = text
-            contentDescription = text
-            gravity = Gravity.CENTER
-            background = SwStyle.rounded(
-                this@BackupActivity, SwStyle.color(this@BackupActivity, R.color.sw_scan), radiusDp = 16f
-            )
-            isClickable = true
-            minimumHeight = dp(48f)
-            SwStyle.asButton(this)
-            setOnClickListener { onClick() }
-        }
-
-    private fun outline(text: String, id: Int, onClick: () -> Unit): TextView =
-        SwStyle.text(this, 15f, SwStyle.color(this, R.color.text_hologram_hi), bold = true).apply {
+        SwStyle.text(this, 16f, SwStyle.color(this, R.color.tok_on_accent), bold = true).apply {
             this.id = id
             this.text = text
             contentDescription = text
             gravity = Gravity.CENTER
             background = SwStyle.rounded(
                 this@BackupActivity,
-                SwStyle.color(this@BackupActivity, R.color.sw_cyan_soft),
-                radiusDp = 16f,
+                SwStyle.color(this@BackupActivity, R.color.tok_accent),
+                radiusDp = SwStyle.PRIMARY_RADIUS_DP
+            )
+            isClickable = true
+            minimumHeight = dp(SwStyle.PRIMARY_HEIGHT_DP)
+            SwStyle.asButton(this)
+            setOnClickListener { onClick() }
+        }
+
+    private fun outline(text: String, id: Int, onClick: () -> Unit): TextView =
+        SwStyle.text(this, 15f, SwStyle.color(this, R.color.tok_text), bold = true).apply {
+            this.id = id
+            this.text = text
+            contentDescription = text
+            gravity = Gravity.CENTER
+            background = SwStyle.rounded(
+                this@BackupActivity,
+                SwStyle.color(this@BackupActivity, R.color.tok_surface_2),
+                radiusDp = SwStyle.RADIUS_CONTROL_DP,
                 stroke = SwStyle.color(this@BackupActivity, R.color.sw_boundary_functional)
             )
             isClickable = true
-            minimumHeight = dp(48f)
+            minimumHeight = dp(SwStyle.TOUCH_MIN_DP)
             SwStyle.asButton(this)
             setOnClickListener { onClick() }
         }

@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 1.4.0 viewer family (wave 2, area vw14). Ids owned by this area's layouts. -->
+<resources>
+    <item name="pageDragHandle" type="id" />
+</resources>

@@ -27,6 +27,7 @@ import com.scanwhirl.app.tools.LockFlow
 import com.scanwhirl.app.tools.OcrFlow
 import com.scanwhirl.app.ui.home.DocThumbBinder
 import com.scanwhirl.app.ui.kit.ProOffer
+import com.scanwhirl.app.ui.kit.SwNameField
 import com.scanwhirl.app.ui.kit.SwProgress
 import com.scanwhirl.app.ui.kit.SwSheet
 import com.scanwhirl.app.ui.kit.SwStyle
@@ -100,7 +101,7 @@ object DocumentActionsSheet {
     // sheet does not offer them.
     enum class Action {
         EXPORT, COMPRESS, SIGN, RENAME, MOVE, DUPLICATE, PROTECT, UNLOCK, VAULT, TRASH,
-        READ_TEXT, SHARE
+        READ_TEXT, SHARE, OPEN
     }
 
     /**
@@ -185,7 +186,7 @@ object DocumentActionsSheet {
             run()
         }
 
-        // --- 1. the document-linked work ------------------------------------
+        // 1.4.0 group order (prototype shell.js docActions): Organize, Use, Privacy, Remove.
         val protected = doc.isLocked || doc.isVaulted
         val reason = when {
             doc.isLocked -> activity.getString(R.string.locked_source_refused, doc.name)
@@ -193,18 +194,89 @@ object DocumentActionsSheet {
             else -> null
         }
 
-        // V3: "Save copy to Documents" moved here from the dock. The host that shows the
-        // document passes its own guarded save handler; a Library row has none, so the row
-        // is not offered there. OCR and Share stay in the dock and are NOT repeated here.
-        if (onExport != null) {
+        // --- Organize: Rename FIRST, then Duplicate, then Move to folder ----------
+        rows.addView(groupHeader(activity, R.string.v3_organize, R.id.hdrOrganize, "organize"))
+        rows.addView(row(
+            activity = activity,
+            icon = R.drawable.ic_sym_edit,
+            label = activity.getString(R.string.rename),
+            key = "rename",
+            id = R.id.rowMoreRename,
+            onRun = { dismissThen(Action.RENAME) { rename(activity, repo, doc, onChange) } }
+        ))
+        rows.addView(row(
+            activity = activity,
+            icon = R.drawable.ic_sym_content_copy,
+            label = activity.getString(R.string.duplicate),
+            key = "duplicate",
+            id = R.id.rowMoreDuplicate,
+            onRun = { dismissThen(Action.DUPLICATE) { duplicate(activity, repo, doc, host) } }
+        ))
+        rows.addView(row(
+            activity = activity,
+            icon = R.drawable.ic_sym_folder_open,
+            label = activity.getString(R.string.folder_move_title),
+            key = "move",
+            onRun = {
+                dismissThen(Action.MOVE) {
+                    moveToFolder(activity, repo, doc, host, onChange)
+                }
+            }
+        ))
+
+        // --- Use: Open, Read text, Share, Compress, Sign PRO, Save copy ----------
+        rows.addView(groupHeader(activity, R.string.vw14_group_use, R.id.hdrTools, "tools"))
+        if (includeDockActions) {
             rows.addView(row(
                 activity = activity,
-                icon = R.drawable.ic_sym_download,
-                label = activity.getString(R.string.v3_save_copy),
-                key = "export",
-                onRun = { dismissThen(Action.EXPORT) { onExport() } }
+                icon = R.drawable.ic_sym_description,
+                label = activity.getString(R.string.open),
+                key = "open",
+                onRun = {
+                    dismissThen(Action.OPEN) {
+                        activity.startActivity(DocumentViewerActivity.intent(activity, doc.id))
+                    }
+                }
             ))
         }
+        val ocrRow = row(
+            activity = activity,
+            icon = R.drawable.ic_sym_ocr,
+            label = activity.getString(R.string.vw14_read_text),
+            key = "read_text",
+            enabled = !protected,
+            reason = reason,
+            onRun = {
+                dismissThen(Action.READ_TEXT) {
+                    OcrFlow(activity = activity, repo = repo, host = host).runOcrForScan(doc)
+                }
+            }
+        )
+        ocrRow.contentDescription = activity.getString(R.string.v3_ocr_a11y) +
+            if (reason != null) ". $reason" else ""
+        rows.addView(ocrRow)
+        rows.addView(row(
+            activity = activity,
+            icon = R.drawable.ic_sym_share,
+            label = activity.getString(R.string.share_pdf),
+            key = "share",
+            onRun = {
+                dismissThen(Action.SHARE) {
+                    ProtectionDialogs.guardExport(
+                        activity, repo, doc, onResolved = onChange
+                    ) {
+                        DocumentActionDispatcher.dispatch(
+                            activity = activity,
+                            repo = repo,
+                            docId = doc.id,
+                            action = DocumentActionDispatcher.Action.SHARE,
+                            onUsed = { _ -> onUsed() },
+                            onFinishEditing = { _ -> finishEditing() }
+                        ) { bound -> ShareUtils.share(activity, bound) }
+                    }
+                }
+            }
+        ))
         rows.addView(row(
             activity = activity,
             icon = R.drawable.ic_sym_compress,
@@ -242,11 +314,11 @@ object DocumentActionsSheet {
             key = "sign",
             enabled = !protected,
             reason = reason,
-            pro = true,
+            pro = !com.scanwhirl.app.util.ProGate.isPro(activity),
             onRun = {
                 dismissThen(Action.SIGN) {
-                    // The reader's own route (PdfViewerActivity dock Sign): the Pro gate first,
-                    // then the editor armed with Sign for THIS document. Free never gets here.
+                    // The reader's own route: the Pro gate first, then the editor armed with
+                    // Sign for THIS document. Free never gets here.
                     DocumentActionDispatcher.dispatch(
                         activity = activity,
                         repo = repo,
@@ -266,73 +338,18 @@ object DocumentActionsSheet {
                 }
             }
         ))
-        // V3: the viewer's dock already offers OCR and Share, so its sheet does not repeat
-        // them. A Library row has no dock, so the shared sheet keeps both entry points.
-        if (includeDockActions) {
-            val ocrRow = row(
-                activity = activity,
-                icon = R.drawable.ic_sym_ocr,
-                label = activity.getString(R.string.v3_ocr),
-                key = "read_text",
-                enabled = !protected,
-                reason = reason,
-                onRun = {
-                    dismissThen(Action.READ_TEXT) {
-                        OcrFlow(activity = activity, repo = repo, host = host).runOcrForScan(doc)
-                    }
-                }
-            )
-            // V3: the visible word is short; TalkBack names the action and its OCR meaning.
-            ocrRow.contentDescription = activity.getString(R.string.v3_ocr_a11y) +
-                if (reason != null) ". $reason" else ""
-            rows.addView(ocrRow)
+        if (onExport != null) {
             rows.addView(row(
                 activity = activity,
-                icon = R.drawable.ic_sym_share,
-                label = activity.getString(R.string.share_pdf),
-                key = "share",
-                onRun = {
-                    dismissThen(Action.SHARE) {
-                        ProtectionDialogs.guardExport(
-                            activity, repo, doc, onResolved = onChange
-                        ) {
-                            DocumentActionDispatcher.dispatch(
-                                activity = activity,
-                                repo = repo,
-                                docId = doc.id,
-                                action = DocumentActionDispatcher.Action.SHARE,
-                                onUsed = { _ -> onUsed() },
-                                onFinishEditing = { _ -> finishEditing() }
-                            ) { bound -> ShareUtils.share(activity, bound) }
-                        }
-                    }
-                }
+                icon = R.drawable.ic_sym_download,
+                label = activity.getString(R.string.v3_save_copy),
+                key = "export",
+                onRun = { dismissThen(Action.EXPORT) { onExport() } }
             ))
         }
 
-        // --- 2. file management ---------------------------------------------
-        rows.addView(groupHeader(activity, R.string.v3_organize, R.id.hdrOrganize, "organize"))
-        rows.addView(row(
-            activity = activity,
-            icon = R.drawable.ic_sym_edit,
-            label = activity.getString(R.string.rename),
-            key = "rename",
-            id = R.id.rowMoreRename,
-            onRun = { dismissThen(Action.RENAME) { rename(activity, repo, doc, onChange) } }
-        ))
-        // V111 (lead decision): folders are the one visible organisation system. The old
-        // "Set category" row is gone — categories are legacy data, shown read-only in the
-        // Library's folder chooser only when a document actually carries one.
-        rows.addView(row(
-            activity = activity,
-            icon = R.drawable.ic_sym_content_copy,
-            label = activity.getString(R.string.duplicate),
-            key = "duplicate",
-            id = R.id.rowMoreDuplicate,
-            onRun = { dismissThen(Action.DUPLICATE) { duplicate(activity, repo, doc, host) } }
-        ))
-
-        rows.addView(groupHeader(activity, R.string.bar_tools, R.id.hdrTools, "tools"))
+        // --- Privacy -------------------------------------------------------------
+        rows.addView(groupHeader(activity, R.string.vw14_group_privacy, null, "privacy"))
         rows.addView(row(
             activity = activity,
             icon = if (doc.isLocked) R.drawable.ic_sym_lock_open else R.drawable.ic_sym_lock,
@@ -348,7 +365,6 @@ object DocumentActionsSheet {
                     if (doc.isLocked) {
                         unlock(activity, repo, doc, host, onChange)
                     } else {
-                        // v2 UI: 05_protect_pdf â€” the same Protect sheet as Tools â†’ Protect PDF.
                         LockFlow(activity, repo, host, { listOf(doc) }, { _ -> }).protectDocument(doc)
                     }
                 }
@@ -364,7 +380,6 @@ object DocumentActionsSheet {
             key = "vault",
             id = R.id.rowMoreVault,
             pillId = R.id.pillVault,
-            visible = doc.isVaulted,
             onRun = {
                 dismissThen(Action.VAULT) {
                     if (doc.isVaulted) {
@@ -382,8 +397,8 @@ object DocumentActionsSheet {
             }
         ))
 
-        // --- 3. destructive, last -------------------------------------------
-        rows.addView(groupHeader(activity, R.string.group_danger, R.id.hdrDanger, "danger"))
+        // --- Remove --------------------------------------------------------------
+        rows.addView(groupHeader(activity, R.string.vw14_group_remove, R.id.hdrDanger, "danger"))
         rows.addView(row(
             activity = activity,
             icon = R.drawable.ic_sym_delete,
@@ -431,7 +446,7 @@ object DocumentActionsSheet {
         val header = LinearLayout(activity).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(10f), dp(6f), dp(10f), dp(12f))
+            setPadding(dp(16f), dp(6f), dp(16f), dp(12f))
         }
         val thumbSize = dp(48f)
         val stack = FrameLayout(activity).apply {
@@ -534,10 +549,10 @@ object DocumentActionsSheet {
         setTextColor(
             SwStyle.color(
                 activity,
-                if (key == "danger") R.color.laser_danger else R.color.v3_text_primary
+                if (key == "danger") R.color.tok_danger else R.color.tok_text
             )
         )
-        setPadding(SwStyle.dp(activity, 10f), SwStyle.dp(activity, if (after) 12f else 4f), 0, 0)
+        setPadding(SwStyle.dp(activity, 16f), SwStyle.dp(activity, if (after) 12f else 4f), 0, 0)
         tag = TAG_PREFIX + "hdr:" + key
     }
 
@@ -571,7 +586,7 @@ object DocumentActionsSheet {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             minimumHeight = dp(56f)
-            setPadding(dp(10f), dp(6f), dp(10f), dp(6f))
+            setPadding(dp(12f), dp(6f), dp(12f), dp(6f))
             setBackgroundResource(ripple.resourceId)
             tag = TAG_PREFIX + key
             isClickable = enabled
@@ -585,7 +600,7 @@ object DocumentActionsSheet {
             setImageResource(icon)
             imageTintList = android.content.res.ColorStateList.valueOf(
                 SwStyle.color(
-                    activity, if (destructive) R.color.laser_danger else R.color.cyan_primary
+                    activity, if (destructive) R.color.tok_danger else R.color.tok_accent
                 )
             )
             importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
@@ -597,10 +612,10 @@ object DocumentActionsSheet {
         texts.addView(TextView(activity).apply {
             if (labelViewId != null) this.id = labelViewId
             text = label
-            textSize = 15f
+            textSize = 16f
             setTextColor(
                 SwStyle.color(
-                    activity, if (destructive) R.color.laser_danger else R.color.text_hologram_hi
+                    activity, if (destructive) R.color.tok_danger else R.color.tok_text
                 )
             )
             includeFontPadding = false
@@ -611,7 +626,7 @@ object DocumentActionsSheet {
             texts.addView(TextView(activity).apply {
                 text = reason
                 textSize = 14f
-                setTextColor(SwStyle.color(activity, R.color.v3_text_secondary))
+                setTextColor(SwStyle.color(activity, R.color.tok_text_2))
                 includeFontPadding = false
                 setPadding(0, dp(2f), 0, 0)
             })
@@ -619,19 +634,16 @@ object DocumentActionsSheet {
         row.addView(texts, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
 
         if (pro) {
-            row.addView(TextView(activity).apply {
-                tag = TAG_PREFIX + key + "_pro"
-                text = activity.getString(R.string.badge_pro)
-                textSize = 12f
-                typeface = android.graphics.Typeface.DEFAULT_BOLD
-                setTextColor(SwStyle.color(activity, R.color.pro_gold))
-                setBackgroundResource(R.drawable.bg_lock_badge)
-                setPadding(dp(6f), dp(2f), dp(6f), dp(2f))
-                includeFontPadding = false
-                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
-            }, LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply { marginStart = dp(8f) })
+            row.addView(
+                SwStyle.proBadge(activity).apply {
+                    tag = TAG_PREFIX + key + "_pro"
+                    importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+                },
+                LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                    SwStyle.dp(activity, SwStyle.PRO_BADGE_HEIGHT_DP)
+                ).apply { marginStart = dp(8f) }
+            )
         }
         if (pillId != null) {
             // The Protect and Vault rows are Free (WP-22-5): the pill exists for layout
@@ -655,43 +667,142 @@ object DocumentActionsSheet {
 
     // ------------------------------------------------------------------ handlers
 
+    /**
+     * 1.4.0: the one rename sheet. A visible "File name" label, a fixed `.pdf` suffix and an
+     * inline collision note naming the exact fallback the rename will use. The primary button
+     * is the word "Rename".
+     */
     private fun rename(
         activity: AppCompatActivity,
         repo: ScanRepository,
         doc: ScanDocument,
         onChange: () -> Unit
     ) {
+        // Folder names never collide with documents; only the library's document names do.
+        val existingNames: () -> Set<String> = {
+            repo.listDocuments(includeVaulted = true).map { it.name }.toSet()
+        }
+        val field = SwNameField.create(
+            activity,
+            initial = doc.name,
+            suffix = activity.getString(R.string.vw14_pdf_suffix),
+            existingNames = existingNames,
+            exceptName = doc.name
+        )
         val sheet = SwSheet.builder(activity)
-            .setTitle(R.string.rename_title)
-            .setInput(initial = doc.name, hint = activity.getString(R.string.rename_title))
+            .setTitle(R.string.rename)
+            .setContent(field)
             .setSecondary(android.R.string.cancel)
             .build()
-        sheet.setPrimary(R.string.save) {
-            val newName = sheet.inputView?.text?.toString()
-            if (!newName.isNullOrBlank()) {
-                repo.renameDocument(doc.id, newName.trim())
-                onChange()
+        sheet.keepOpenOnPrimary()
+        sheet.setPrimary(R.string.rename)
+        sheet.primaryButton.setOnClickListener {
+            if (field.getName().isBlank()) {
+                field.showMessage(activity.getString(R.string.j5_name_required))
+                return@setOnClickListener
             }
+            val finalName = field.finalName()
+            sheet.dismiss()
+            repo.renameDocument(doc.id, finalName)
+            onChange()
         }
         sheet.show()
+        field.input.requestFocus()
+        field.input.setSelection(field.input.text?.length ?: 0)
     }
 
+    /** The viewer's H1 pencil entry point (public so the workspace does not duplicate it). */
+    fun showRename(activity: AppCompatActivity, docId: String, onChange: () -> Unit = {}) {
+        val repo = ScanWhirlApp.from(activity).repository
+        val doc = repo.getDocument(docId) ?: return
+        rename(activity, repo, doc, onChange)
+    }
+
+    /** Duplicate asks for the new file's name first (default "<stem> copy"), then copies. */
     private fun duplicate(
         activity: AppCompatActivity,
         repo: ScanRepository,
         doc: ScanDocument,
         host: HomeHost
     ) {
-        activity.lifecycleScope.launch {
-            try {
-                withContext(Dispatchers.IO) {
-                    repo.duplicateDocument(doc.id, "${doc.name} Copy")
+        val existingNames: () -> Set<String> = {
+            repo.listDocuments(includeVaulted = true).map { it.name }.toSet()
+        }
+        val field = SwNameField.create(
+            activity,
+            initial = activity.getString(R.string.vw14_duplicate_name, doc.name),
+            suffix = activity.getString(R.string.vw14_pdf_suffix),
+            existingNames = existingNames
+        )
+        val sheet = SwSheet.builder(activity)
+            .setTitle(R.string.duplicate)
+            .setContent(field)
+            .setSecondary(android.R.string.cancel)
+            .build()
+        sheet.keepOpenOnPrimary()
+        sheet.setPrimary(R.string.duplicate)
+        sheet.primaryButton.setOnClickListener {
+            if (field.getName().isBlank()) {
+                field.showMessage(activity.getString(R.string.j5_name_required))
+                return@setOnClickListener
+            }
+            val name = field.finalName()
+            sheet.dismiss()
+            activity.lifecycleScope.launch {
+                try {
+                    withContext(Dispatchers.IO) { repo.duplicateDocument(doc.id, name) }
+                    host.toast(R.string.saved_as_new, Toast.LENGTH_LONG)
+                } catch (e: Exception) {
+                    host.toast(
+                        activity.getString(
+                            R.string.page_op_failed, V2vFailureCopy.message(activity, e)
+                        ),
+                        Toast.LENGTH_LONG
+                    )
                 }
-                host.toast(R.string.saved_as_new, Toast.LENGTH_LONG)
-            } catch (e: Exception) {
-                host.toast(activity.getString(R.string.page_op_failed, V2vFailureCopy.message(activity, e)), Toast.LENGTH_LONG)
             }
         }
+        sheet.show()
+        field.input.requestFocus()
+    }
+
+    /** Move to folder: the existing folder list, one tap and it moves (All = no folder). */
+    private fun moveToFolder(
+        activity: AppCompatActivity,
+        repo: ScanRepository,
+        doc: ScanDocument,
+        host: HomeHost,
+        onChange: () -> Unit
+    ) {
+        val folders = runCatching { repo.listFolders() }.getOrDefault(emptyList())
+        val labels = listOf(activity.getString(R.string.folder_all_documents)) + folders
+        val checked = if (doc.folder == null) 0
+        else folders.indexOfFirst { it.equals(doc.folder, ignoreCase = true) } + 1
+        SwSheet.builder(activity)
+            .setTitle(R.string.folder_move_title)
+            .setOptions(labels, checked.coerceAtLeast(0)) { which, _ ->
+                val target = if (which == 0) null else folders.getOrNull(which - 1)
+                activity.lifecycleScope.launch {
+                    try {
+                        withContext(Dispatchers.IO) { repo.setFolder(listOf(doc.id), target) }
+                        host.toast(
+                            if (target == null) R.string.vw14_no_folder else R.string.folder_move_title,
+                            Toast.LENGTH_SHORT
+                        )
+                        onChange()
+                    } catch (e: Exception) {
+                        host.toast(
+                            activity.getString(
+                                R.string.page_op_failed, V2vFailureCopy.message(activity, e)
+                            ),
+                            Toast.LENGTH_LONG
+                        )
+                    }
+                }
+            }
+            .setSecondary(R.string.sheet_cancel)
+            .build()
+            .show()
     }
 
     /** Unlock keeps the viewer's PM-3.1b behaviour: the current password is asked first. */

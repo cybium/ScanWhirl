@@ -46,6 +46,7 @@ import com.scanwhirl.app.ui.BaseActivity
 import com.scanwhirl.app.ui.PdfViewerActivity
 import com.scanwhirl.app.ui.applySystemBarsPadding
 import com.scanwhirl.app.ui.kit.PasswordField
+import com.scanwhirl.app.ui.kit.SwHeader
 import com.scanwhirl.app.ui.kit.SwSheet
 import com.scanwhirl.app.ui.kit.SwStyle
 import com.scanwhirl.app.ui.kit.bindCredentialSubmit
@@ -169,7 +170,7 @@ class VaultActivity : BaseActivity() {
     private lateinit var lockedPlaceholder: LinearLayout
     private lateinit var setupButton: TextView
     private lateinit var unlockButton: TextView
-    private lateinit var lockButton: android.widget.ImageButton
+    private lateinit var lockButton: View
     private lateinit var recoveryButton: TextView
     private lateinit var backupButton: TextView
 
@@ -370,18 +371,22 @@ class VaultActivity : BaseActivity() {
     private fun buildScreen(): View {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            background = SwStyle.gradient(
-                this@VaultActivity,
-                0x1200F0FF,
-                SwStyle.color(this@VaultActivity, R.color.rv_bg),
-                radiusDp = 0f
+            background = android.graphics.drawable.ColorDrawable(
+                SwStyle.color(this@VaultActivity, R.color.tok_bg)
             )
         }
+        root.addView(
+            appBar(),
+            LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            )
+        )
         val scroll = ScrollView(this).apply { isFillViewport = true }
         val content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            val h = SwStyle.dp(this@VaultActivity, 18f)
-            setPadding(h, 0, h, SwStyle.dp(this@VaultActivity, 40f))
+            val h = SwStyle.dp(this@VaultActivity, 16f)
+            setPadding(h, 0, h, SwStyle.dp(this@VaultActivity, 32f))
         }
         scroll.addView(
             content,
@@ -389,7 +394,6 @@ class VaultActivity : BaseActivity() {
         )
         root.addView(scroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
 
-        content.addView(appBar())
         content.addView(emblem())
         content.addView(statsCard())
         content.addView(actionRow())
@@ -408,53 +412,39 @@ class VaultActivity : BaseActivity() {
     }
 
     private fun appBar(): View {
-        val bar = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(0, SwStyle.dp(this@VaultActivity, 14f), 0, SwStyle.dp(this@VaultActivity, 4f))
-        }
-        bar.addView(
-            SwStyle.text(this, 24f, SwStyle.color(this, R.color.text_hologram_hi), bold = true).apply {
-                text = getString(R.string.vault_screen_title)
-            },
-            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
-        )
-        lockButton = SwStyle.iconButton(
-            this, R.drawable.ic_sym_lock, SwStyle.color(this, R.color.text_hologram_mid)
-        ).apply {
-            id = R.id.vaultLock
-            // 48dp touch target (the kit glyph is 40dp); a11y audit, S2.
-            layoutParams = LinearLayout.LayoutParams(
-                SwStyle.dp(this@VaultActivity, 48f), SwStyle.dp(this@VaultActivity, 48f)
-            )
-            contentDescription = getString(R.string.vault_locked_desc)
-            setOnClickListener {
-                if (store.isUnlocked()) {
-                    store.lock()
-                    com.scanwhirl.app.ui.kit.SwHaptics.tick(findViewById(android.R.id.content))
-                    com.scanwhirl.app.ui.kit.SwMotion.relockRing(lockButton, 0)
-                    promptShown = false
-                    render()
-                    maybePromptOnOpen()
-                } else {
-                    maybePromptOnOpen()
+        val header = SwHeader.build(
+            this,
+            title = getString(R.string.vault_screen_title),
+            onBack = { finish() },
+            actions = listOf(
+                SwHeader.Action(R.drawable.ic_sym_lock, getString(R.string.vault_lock_now)) {
+                    if (store.isUnlocked()) {
+                        store.lock()
+                        com.scanwhirl.app.ui.kit.SwHaptics.tick(findViewById(android.R.id.content))
+                        com.scanwhirl.app.ui.kit.SwMotion.relockRing(lockButton, 0)
+                        promptShown = false
+                        render()
+                        maybePromptOnOpen()
+                    } else {
+                        maybePromptOnOpen()
+                    }
+                },
+                SwHeader.Action(R.drawable.ic_sym_more_vert, getString(R.string.more)) {
+                    showMore()
                 }
-            }
-        }
-        bar.addView(lockButton)
-        bar.addView(
-            SwStyle.iconButton(
-                this, R.drawable.ic_sym_more_vert, SwStyle.color(this, R.color.text_hologram_mid)
-            ).apply {
-                id = R.id.vaultMore
-                layoutParams = LinearLayout.LayoutParams(
-                    SwStyle.dp(this@VaultActivity, 48f), SwStyle.dp(this@VaultActivity, 48f)
-                )
-                contentDescription = getString(R.string.vault_more_desc)
-                setOnClickListener { showMore() }
-            }
+            )
         )
-        return bar
+        // Keep the historical ids so every existing flow and test still finds the controls.
+        val actions = header.findViewById<ViewGroup>(R.id.swHeaderActions)
+        lockButton = actions.getChildAt(0).apply {
+            id = R.id.vaultLock
+            contentDescription = getString(R.string.vault_locked_desc)
+        }
+        actions.getChildAt(1).apply {
+            id = R.id.vaultMore
+            contentDescription = getString(R.string.vault_more_desc)
+        }
+        return header
     }
 
     private fun emblem(): View {
@@ -488,17 +478,12 @@ class VaultActivity : BaseActivity() {
         orbit(260f, 0x14)
 
         val shield = FrameLayout(this).apply {
-            background = GradientDrawable(
-                GradientDrawable.Orientation.TL_BR,
-                intArrayOf(0x4000F0FF, 0x0A00F0FF)
-            ).apply {
-                shape = GradientDrawable.RECTANGLE
-                cornerRadius = SwStyle.dp(this@VaultActivity, 24f).toFloat()
-                setStroke(
-                    SwStyle.dp(this@VaultActivity, 1f).coerceAtLeast(1),
-                    SwStyle.color(this@VaultActivity, R.color.sw_cyan_hair_strong)
-                )
-            }
+            background = SwStyle.rounded(
+                this@VaultActivity,
+                SwStyle.color(this@VaultActivity, R.color.tok_accent_soft),
+                radiusDp = 16f,
+                stroke = SwStyle.color(this@VaultActivity, R.color.tok_accent_line)
+            )
         }
         shield.addView(
             ImageView(this).apply {
@@ -522,7 +507,7 @@ class VaultActivity : BaseActivity() {
     private fun statsCard(): View {
         val card = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            background = SwStyle.card(this@VaultActivity, 26f)
+            background = SwStyle.card(this@VaultActivity)
             val pad = SwStyle.dp(this@VaultActivity, 16f)
             setPadding(pad, pad, pad, pad)
         }
@@ -530,7 +515,7 @@ class VaultActivity : BaseActivity() {
             id = R.id.vaultStatsTitle
         }
         card.addView(statsTitle)
-        statsBody = SwStyle.text(this, 12.5f, SwStyle.color(this, R.color.text_hologram_mid), bold = true).apply {
+        statsBody = SwStyle.text(this, 13f, SwStyle.color(this, R.color.text_hologram_mid), bold = true).apply {
             id = R.id.vaultStatsBody
             setLineSpacing(0f, 1.3f)
         }
@@ -633,10 +618,18 @@ class VaultActivity : BaseActivity() {
             id = R.id.vaultUnlockButton
             setOnClickListener { showUnlock() }
         }
-        row.addView(setupButton, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, SwStyle.dp(this, 54f)))
+        row.addView(
+            setupButton,
+            LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, SwStyle.dp(this, SwStyle.PRIMARY_HEIGHT_DP)
+            )
+        )
         row.addView(
             unlockButton,
-            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, SwStyle.dp(this@VaultActivity, 54f))
+            LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                SwStyle.dp(this@VaultActivity, SwStyle.PRIMARY_HEIGHT_DP)
+            )
         )
         return row
     }
@@ -676,7 +669,7 @@ class VaultActivity : BaseActivity() {
             id = R.id.vaultEmpty
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
-            background = SwStyle.card(this@VaultActivity, 18f)
+            background = SwStyle.card(this@VaultActivity)
             val pad = SwStyle.dp(this@VaultActivity, 22f)
             setPadding(pad, pad, pad, pad)
             layoutParams = LinearLayout.LayoutParams(
@@ -786,11 +779,11 @@ class VaultActivity : BaseActivity() {
         }
 
     private fun primaryButton(textRes: Int): TextView =
-        SwStyle.text(this, 15f, SwStyle.color(this, R.color.sw_disc_ink), bold = true).apply {
+        SwStyle.text(this, 16f, SwStyle.color(this, R.color.tok_on_accent), bold = true).apply {
             text = getString(textRes)
             gravity = Gravity.CENTER
             background = SwStyle.rounded(
-                this@VaultActivity, SwStyle.color(this@VaultActivity, R.color.cyan_primary), radiusDp = 16f
+                this@VaultActivity, SwStyle.color(this@VaultActivity, R.color.tok_accent), radiusDp = 16f
             )
             isClickable = true
             isFocusable = true

@@ -59,7 +59,7 @@ object ProtectSheet {
         val dialog = BottomSheetDialog(activity)
         val root = LayoutInflater.from(activity).inflate(R.layout.sheet_protect, null)
         dialog.setContentView(root)
-        dialog.window?.setDimAmount(0.85f)
+        dialog.window?.setDimAmount(0.66f)
         com.scanwhirl.app.util.SecureView.apply(dialog.window)
         // H4: the app is edge-to-edge, so the window itself must resize for the keyboard as
         // well; the sheet then consumes any IME inset BELOW that resize as padding on the
@@ -161,7 +161,7 @@ object ProtectSheet {
             applyVisibility(password, revealed)
             applyVisibility(confirm, revealed)
             showButton.setImageResource(
-                if (revealed) R.drawable.ic_protect_visibility_off else R.drawable.ic_visibility
+                if (revealed) R.drawable.ic_sym_visibility_off else R.drawable.ic_sym_visibility
             )
             showButton.contentDescription = activity.getString(
                 if (revealed) R.string.protect_hide_password else R.string.protect_show_password

@@ -32,6 +32,9 @@ object SwType {
     const val SMALL_SP = 14f
     const val CAPTION_SP = 12f
 
+    /** 1.4.0 R1: the absolute floor. No kit role may ever render below 12sp. */
+    const val CAPTION_MIN_SP = CAPTION_SP
+
     const val REGULAR = 400
     const val MEDIUM = 500
     const val SEMIBOLD = 600

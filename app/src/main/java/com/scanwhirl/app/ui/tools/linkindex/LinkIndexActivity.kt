@@ -33,6 +33,7 @@ import com.scanwhirl.app.ui.DocumentViewerActivity
 import com.scanwhirl.app.ui.applySystemBarsPadding
 import com.scanwhirl.app.ui.kit.DocumentPicker
 import com.scanwhirl.app.ui.kit.ProOffer
+import com.scanwhirl.app.ui.kit.SwHeader
 import com.scanwhirl.app.ui.pagegrid.PageThumbLoader
 import com.scanwhirl.app.util.BoundedReads
 import com.scanwhirl.app.util.LinkIndexDetector
@@ -136,6 +137,7 @@ class LinkIndexActivity : BaseActivity() {
     private var busy = false
     private var createdCount = 0
     private var trialDialog: androidx.appcompat.app.AlertDialog? = null
+    private lateinit var header: SwHeader
 
     /** R07 NEW-1: bind and decode only the page cards the strip actually shows. */
     private val pageAdapter = PageStripAdapter()
@@ -159,6 +161,43 @@ class LinkIndexActivity : BaseActivity() {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_link_index)
         v<View>(R.id.lxRoot).applySystemBarsPadding()
+        // 1.4.0: one Pro badge size everywhere (18dp, 12sp/700, tok_pro on tok_pro_soft).
+        v<TextView>(R.id.lxProBadge).let { badge ->
+            val accent = com.scanwhirl.app.ui.kit.SwStyle.color(this, R.color.tok_pro)
+            badge.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 12f)
+            badge.typeface = com.scanwhirl.app.ui.kit.SwType.of(
+                this, com.scanwhirl.app.ui.kit.SwType.BOLD
+            )
+            badge.setTextColor(accent)
+            badge.minimumHeight = com.scanwhirl.app.ui.kit.SwStyle.dp(this, 18f)
+            badge.setPadding(
+                com.scanwhirl.app.ui.kit.SwStyle.dp(this, 8f), 0,
+                com.scanwhirl.app.ui.kit.SwStyle.dp(this, 8f), 0
+            )
+            badge.background = com.scanwhirl.app.ui.kit.SwStyle.pill(
+                this,
+                accent,
+                com.scanwhirl.app.ui.kit.SwStyle.color(this, R.color.tok_pro_soft),
+                accent
+            )
+        }
+        // 1.4.0: the standard header (round back) replaces the top-right X. Back steps
+        // from the proposal/result screen to the picker, and closes the tool from the picker.
+        header = SwHeader.build(
+            this,
+            title = getString(R.string.lx_tool_title),
+            onBack = { if (step > STEP_PICK) applyStep(STEP_PICK) else finish() }
+        )
+        v<android.widget.LinearLayout>(R.id.lxColumn).addView(
+            header,
+            0,
+            android.widget.LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            )
+        )
+        // Keep the historical id: the standard back is the one close control.
+        header.findViewById<View>(R.id.swHeaderBack)?.let { it.id = R.id.lxClose }
         v<RecyclerView>(R.id.lxPageStrip).apply {
             layoutManager = LinearLayoutManager(
                 this@LinkIndexActivity, LinearLayoutManager.HORIZONTAL, false
@@ -209,7 +248,6 @@ class LinkIndexActivity : BaseActivity() {
     private fun <T : View> v(id: Int): T = findViewById(id) as T
 
     private fun wireButtons() {
-        v<View>(R.id.lxClose).setOnClickListener { finish() }
         v<View>(R.id.lxPickLibrary).setOnClickListener { showDocumentPicker() }
         v<View>(R.id.lxPickFile).setOnClickListener { pickPdf.launch(arrayOf("application/pdf")) }
         v<View>(R.id.lxOffsetMinus).setOnClickListener { changeOffset(-1) }
@@ -272,6 +310,9 @@ class LinkIndexActivity : BaseActivity() {
 
     private fun applyStep(next: Int) {
         step = next
+        if (::header.isInitialized) {
+            header.updateSubtitle(if (next == STEP_PICK) null else source?.name)
+        }
         v<View>(R.id.lxStepPick).isVisible = next == STEP_PICK
         v<View>(R.id.lxStepSet).isVisible = next == STEP_SET
         v<View>(R.id.lxStepResult).isVisible = next == STEP_RESULT

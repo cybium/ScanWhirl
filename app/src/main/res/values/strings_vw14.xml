@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 1.4.0 viewer family (wave 2, area vw14). New words only; shared strings files are untouched. -->
+<resources>
+    <!-- Dock and header vocabulary -->
+    <string name="vw14_read_text">Read text</string>
+    <string name="vw14_no_folder">No folder</string>
+    <string name="vw14_find">Find</string>
+
+    <!-- Rename / duplicate sheet -->
+    <string name="vw14_duplicate_name">%1$s copy</string>
+    <string name="vw14_pdf_suffix" translatable="false">.pdf</string>
+
+    <!-- Actions sheet groups -->
+    <string name="vw14_group_use">Use</string>
+    <string name="vw14_group_privacy">Privacy</string>
+    <string name="vw14_group_remove">Remove</string>
+
+    <!-- Page grid / organize -->
+    <string name="vw14_reorder_hint">Drag the handle on a page to reorder. Tap a page to select it.</string>
+    <string name="vw14_drag_page">Drag to reorder page %1$d</string>
+    <string name="vw14_page_selected">Page %1$d selected</string>
+
+    <!-- Scan review -->
+    <string name="vw14_arrange_hint">Drag the handle to reorder. Tap a page to select it.</string>
+    <string name="vw14_document_name">Document name</string>
+    <string name="vw14_edit">Edit</string>
+    <string name="vw14_retake">Retake</string>
+</resources>

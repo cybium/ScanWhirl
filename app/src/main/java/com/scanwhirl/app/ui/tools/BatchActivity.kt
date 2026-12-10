@@ -150,30 +150,29 @@ class BatchActivity : BaseActivity() {
     private fun buildRoot(): View {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            val pad = SwStyle.dp(this@BatchActivity, 18f)
-            setPadding(pad, SwStyle.dp(this@BatchActivity, 10f), pad, SwStyle.dp(this@BatchActivity, 18f))
+            setBackgroundColor(SwStyle.color(this@BatchActivity, R.color.tok_bg))
             applySystemBarsPadding()
         }
-        val bar = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-        }
-        bar.addView(SwStyle.iconButton(
-            this, R.drawable.ic_sym_arrow_back, SwStyle.color(this, R.color.text_hologram_hi)
-        ).apply {
-            contentDescription = getString(R.string.tools_setup_back)
-            setOnClickListener { finish() }
-        })
-        bar.addView(
-            SwStyle.text(this, 24f, SwStyle.color(this, R.color.text_hologram_hi), bold = true).apply {
-                text = getString(R.string.tools_batch_title)
-            },
-            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
-                marginStart = SwStyle.dp(this@BatchActivity, 10f)
-            }
+        root.addView(
+            com.scanwhirl.app.ui.kit.SwHeader.build(
+                this,
+                title = getString(R.string.tools_batch_title),
+                subtitle = com.scanwhirl.app.ui.tools.ToolFirstScreenCopy.text(this, "batch_tools"),
+                onBack = { finish() }
+            ),
+            LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            )
         )
-        root.addView(bar)
-        root.addView(SwStyle.text(this, 13f, SwStyle.color(this, R.color.text_hologram_mid)).apply {
+        val body = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            val rail = SwStyle.dp(this@BatchActivity, com.scanwhirl.app.ui.kit.SwStyle.RAIL_DP)
+            setPadding(rail, 0, rail, SwStyle.dp(this@BatchActivity, 8f))
+        }
+        root.addView(body, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f
+        ))
+        body.addView(SwStyle.text(this, 14f, SwStyle.color(this, R.color.tok_text_2)).apply {
             text = getString(R.string.tools_batch_hint)
             setLineSpacing(0f, 1.25f)
             setPadding(0, SwStyle.dp(this@BatchActivity, 8f), 0, SwStyle.dp(this@BatchActivity, 6f))
@@ -183,22 +182,21 @@ class BatchActivity : BaseActivity() {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
-        countLabel = SwStyle.text(this, 13f, SwStyle.color(this, R.color.cyan_dim), bold = true).apply {
+        countLabel = SwStyle.text(this, 14f, SwStyle.color(this, R.color.tok_text_2), bold = true).apply {
             id = R.id.batchCount
         }
         toolsRow.addView(countLabel, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        val selectAll = SwStyle.text(this, 13f, SwStyle.color(this, R.color.cyan_primary), bold = true).apply {
+        val selectAll = SwStyle.text(this, 14f, SwStyle.color(this, R.color.tok_accent), bold = true).apply {
             id = R.id.batchSelectAll
             text = getString(R.string.tools_batch_select_all)
-            setPadding(
-                SwStyle.dp(this@BatchActivity, 10f), SwStyle.dp(this@BatchActivity, 6f),
-                SwStyle.dp(this@BatchActivity, 10f), SwStyle.dp(this@BatchActivity, 6f)
-            )
+            minimumHeight = SwStyle.dp(this@BatchActivity, SwStyle.TOUCH_MIN_DP)
+            gravity = Gravity.CENTER_VERTICAL
             isClickable = true
+            isFocusable = true
             setOnClickListener { toggleAll() }
         }
         toolsRow.addView(selectAll)
-        root.addView(toolsRow)
+        body.addView(toolsRow)
 
         listHost = LinearLayout(this).apply {
             id = R.id.batchList
@@ -207,31 +205,20 @@ class BatchActivity : BaseActivity() {
         }
         val scroll = ScrollView(this).apply { isFillViewport = true }
         scroll.addView(listHost)
-        root.addView(scroll, LinearLayout.LayoutParams(
+        body.addView(scroll, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f
         ))
         // T1: docs have not loaded yet at this point; addSearchIfNeeded() is called again after load.
         addSearchIfNeeded()
 
-        errorView = SwStyle.text(this, 13f, SwStyle.color(this, R.color.laser_danger)).apply {
+        errorView = SwStyle.text(this, 14f, SwStyle.color(this, R.color.tok_danger)).apply {
             id = R.id.batchError
             isVisible = false
         }
-        root.addView(errorView)
+        body.addView(errorView)
 
-        continueButton = SwStyle.text(this, 16f, SwStyle.color(this, R.color.sw_disc_ink), bold = true).apply {
-            id = R.id.batchContinue
-            // The primary action must never render as a blank cyan pill: its label travels to
-            // TalkBack through contentDescription as well.
-            text = getString(R.string.tools_batch_continue)
-            contentDescription = getString(R.string.tools_batch_continue)
-            gravity = Gravity.CENTER
-            background = SwStyle.rounded(
-                this@BatchActivity, SwStyle.color(this@BatchActivity, R.color.cyan_primary), radiusDp = 16f
-            )
-            isClickable = true
-            isFocusable = true
-            setOnClickListener {
+        val primary = com.scanwhirl.app.ui.kit.SwPrimaryBar(this).apply {
+            setPrimary(getString(R.string.tools_batch_continue)) {
                 if (selected.isEmpty()) {
                     errorView.text = getString(R.string.tools_batch_none)
                     errorView.isVisible = true
@@ -241,9 +228,11 @@ class BatchActivity : BaseActivity() {
                 }
             }
         }
-        root.addView(continueButton, LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, SwStyle.dp(this@BatchActivity, 54f)
-        ).apply { topMargin = SwStyle.dp(this@BatchActivity, 10f) })
+        continueButton = primary.primaryButton
+        continueButton.id = R.id.batchContinue
+        root.addView(primary, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ))
         updateCount()
         return root
     }

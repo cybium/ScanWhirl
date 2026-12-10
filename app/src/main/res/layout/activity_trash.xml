@@ -8,29 +8,13 @@
     android:layout_height="match_parent"
     android:orientation="vertical">
 
-    <com.google.android.material.appbar.AppBarLayout
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:background="@color/sf_appbar">
-
-        <com.google.android.material.appbar.MaterialToolbar
-            android:id="@+id/toolbar"
-            android:layout_width="match_parent"
-            android:layout_height="?attr/actionBarSize"
-            android:theme="@style/ThemeOverlay.ScanWhirl.Overflow48"
-            app:navigationContentDescription="@string/trash_navigate_up"
-            app:navigationIcon="?attr/homeAsUpIndicator"
-            app:title="@string/trash_title"
-            app:titleTextColor="?attr/colorOnSurface" />
-    </com.google.android.material.appbar.AppBarLayout>
-
     <TextView
         android:id="@+id/trashCount"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:paddingHorizontal="20dp"
+        android:paddingHorizontal="16dp"
         android:paddingTop="4dp"
-        android:textColor="@color/rv_ink_2"
+        android:textColor="@color/tok_text_2"
         android:textSize="14sp"
         android:visibility="gone" />
 
@@ -38,12 +22,12 @@
         android:id="@+id/trashHeaderNote"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:paddingHorizontal="20dp"
+        android:paddingHorizontal="16dp"
         android:paddingTop="12dp"
         android:paddingBottom="4dp"
         android:text="@string/trash_header_note"
-        android:textColor="@color/rv_ink_2"
-        android:textSize="13sp" />
+        android:textColor="@color/tok_text_3"
+        android:textSize="14sp" />
 
     <FrameLayout
         android:layout_width="match_parent"
@@ -55,7 +39,8 @@
             android:layout_width="match_parent"
             android:layout_height="match_parent"
             android:clipToPadding="false"
-            android:paddingBottom="16dp" />
+            android:paddingHorizontal="16dp"
+            android:paddingBottom="24dp" />
 
         <androidx.core.widget.NestedScrollView
             android:id="@+id/trashEmpty"

@@ -1,11 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- T4.7: Snackbar content with Open + Undo (Material allows only one action
-     button, so both live here as a custom view inside the snackbar).
-     M06 (found on device): Material 3 draws snackbars on colorSurfaceInverse, so
-     text and actions use the inverse colours like the stock snackbar does. -->
+<!-- 1.4.0 (ot14): ONE snackbar look — the kit ink surface with a 16dp radius and
+     cyan action ink (same paint as SwSnackbar). Open + Undo remain 48dp targets. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
+    android:background="@drawable/bg_ot14_card"
     android:gravity="center_vertical"
     android:minHeight="48dp"
     android:orientation="horizontal"
@@ -21,7 +20,7 @@
         android:layout_weight="1"
         android:ellipsize="end"
         android:maxLines="3"
-        android:textColor="?attr/colorOnSurfaceInverse"
+        android:textColor="@color/tok_text"
         android:textSize="14sp" />
 
     <com.google.android.material.button.MaterialButton
@@ -31,7 +30,7 @@
         android:layout_height="wrap_content"
         android:minHeight="48dp"
         android:text="@string/open"
-        android:textColor="?attr/colorPrimaryInverse" />
+        android:textColor="@color/tok_accent" />
 
     <com.google.android.material.button.MaterialButton
         android:id="@+id/snackUndo"
@@ -40,5 +39,5 @@
         android:layout_height="wrap_content"
         android:minHeight="48dp"
         android:text="@string/undo"
-        android:textColor="?attr/colorPrimaryInverse" />
+        android:textColor="@color/tok_accent" />
 </LinearLayout>

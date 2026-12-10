@@ -30,6 +30,8 @@ import com.scanwhirl.app.store.ExportAuthorization
 import com.scanwhirl.app.store.vault.VaultSession
 import com.scanwhirl.app.databinding.ActivityPdfViewerBinding
 import com.scanwhirl.app.databinding.ItemPdfPageBinding
+import com.scanwhirl.app.ui.kit.SwDock
+import com.scanwhirl.app.ui.kit.SwHeader
 import com.scanwhirl.app.ui.kit.SwStyle
 import com.scanwhirl.app.ui.kit.SwMotion
 import com.scanwhirl.app.util.ShareUtils
@@ -69,6 +71,11 @@ class PdfViewerActivity : BaseActivity() {
     private val renderLock = Any()
     private var pageCount = 0
     private var title = ""
+
+    /** 1.4.0: the standard kit header and the flat reader dock. */
+    private var header: SwHeader? = null
+    private var dock: SwDock? = null
+    private val stripThumbs = mutableListOf<ImageView>()
 
     /** v2 reader dock: the saved scan (when opened from the library) and its PDF. */
     private var dockDoc: com.scanwhirl.app.model.ScanDocument? = null
@@ -110,7 +117,26 @@ class PdfViewerActivity : BaseActivity() {
             binding.pdfPager.setBackgroundColor(android.graphics.Color.TRANSPARENT)
         }
 
-        binding.toolbar.setNavigationOnClickListener { handleBack() }
+        // 1.4.0: the standard kit header — round back, document title, "N pages" and the
+        // labelled Find action (never an icon-only menu item).
+        val head = SwHeader.build(
+            this,
+            title = "",
+            onBack = { handleBack() },
+            actions = listOf(
+                SwHeader.Action(R.drawable.ic_sym_search, getString(R.string.vw14_find)) {
+                    toggleFind()
+                }
+            )
+        )
+        binding.headerHost.addView(
+            head,
+            android.widget.LinearLayout.LayoutParams(
+                android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+            )
+        )
+        header = head
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() = handleBack()
         })
@@ -252,7 +278,10 @@ class PdfViewerActivity : BaseActivity() {
         // an ordinary PDF follows the user's "Block screenshots of documents".
         com.scanwhirl.app.util.SecureView.applyForDocument(this, window, privateDoc)
 
-        binding.toolbar.title = title
+        header?.updateTitle(title)
+        header?.updateSubtitle(
+            resources.getQuantityString(R.plurals.pages, pageCount, pageCount)
+        )
         pagerAdapter.submit(pageCount)
 
         val docId = intent.getStringExtra(EXTRA_DOC_ID)
@@ -273,15 +302,6 @@ class PdfViewerActivity : BaseActivity() {
         find = reader
         reader.bind()
         bindDock()
-        binding.toolbar.inflateMenu(R.menu.menu_pdf_viewer)
-        binding.toolbar.setOnMenuItemClickListener { item ->
-            if (item.itemId == R.id.action_find) {
-                if (reader.isOpen) reader.close() else reader.open(focus = true)
-                true
-            } else {
-                false
-            }
-        }
 
         if (savedInstanceState == null) {
             // A page link from Home: jump only when the page is still that page.
@@ -365,6 +385,7 @@ class PdfViewerActivity : BaseActivity() {
         val lm = binding.pdfPager.layoutManager as? LinearLayoutManager ?: return
         lm.scrollToPositionWithOffset(index, 0)
         binding.pdfPageIndicator.text = getString(R.string.page_indicator, index + 1, pageCount)
+        if (stripBuilt) markStrip(index)
     }
 
     override fun onDestroy() {
@@ -429,7 +450,8 @@ class PdfViewerActivity : BaseActivity() {
             binding.pdfPager.adapter = null
             binding.pdfPager.recycledViewPool.clear()
             findViewById<ViewGroup>(R.id.readerStripPages).removeAllViews()
-            binding.toolbar.title = ""
+            stripThumbs.clear()
+            header?.updateTitle("")
         }
         previewJob?.cancel()
         find?.shutdown()
@@ -590,6 +612,20 @@ class PdfViewerActivity : BaseActivity() {
         val shown = visiblePage() ?: return
         binding.pdfPageIndicator.text =
             getString(R.string.page_indicator, shown + 1, pageCount)
+        if (stripBuilt) markStrip(shown)
+    }
+
+    /** The current page's strip cell wears the accent boundary; the rest stay quiet. */
+    private fun markStrip(index: Int) {
+        if (stripThumbs.isEmpty()) return
+        val canvas = ContextCompat.getColor(this, R.color.sw_cc_canvas)
+        val rest = SwStyle.rounded(
+            this, canvas, 4f, stroke = ContextCompat.getColor(this, R.color.sw_cc_page_edge)
+        )
+        val on = SwStyle.rounded(
+            this, canvas, 4f, stroke = SwStyle.color(this, R.color.tok_accent)
+        )
+        stripThumbs.forEachIndexed { i, thumb -> thumb.background = if (i == index) on else rest }
     }
 
     /**
@@ -605,58 +641,107 @@ class PdfViewerActivity : BaseActivity() {
 
         val doc = dockDoc
         if (doc != null && (doc.isLocked || doc.isVaulted)) {
-            binding.toolbar.setLogo(R.drawable.ic_sym_lock)
-            binding.toolbar.logo?.let {
-                DrawableCompat.setTint(
-                    it, ContextCompat.getColor(this, R.color.gold_pro_primary)
-                )
-            }
-            binding.toolbar.logoDescription = getString(R.string.home_protected)
+            header?.updateSubtitle(
+                resources.getQuantityString(R.plurals.pages, pageCount, pageCount) +
+                    " · " + getString(R.string.home_protected)
+            )
         }
         // V2V: say plainly that protection is for the shared PDF, not for these
         // library pages (which are readable on purpose).
         findViewById<View>(R.id.v2v_protected_banner).visibility =
             if (doc != null && doc.isLocked) View.VISIBLE else View.GONE
 
-        // The dock lives in layout/view_reader_dock.xml (an <include>), so it has
-        // no ViewBinding fields: find it by id, which is also how tests reach it.
-        val share = findViewById<View>(R.id.readerDockShare)
+        // The flat one dock: Share · Pages · Read text · Sign (PRO) · More. The slot ids the
+        // reader's tests and the Vault guard use are carried by the kit slots themselves.
+        val bar = SwDock.build(this, listOf(
+            SwDock.Item(R.drawable.ic_sym_share, getString(R.string.share_pdf)) {
+                shareCurrent()
+            },
+            SwDock.Item(R.drawable.ic_sym_view_module, getString(R.string.reader_dock_pages)) {
+                toggleStrip()
+            },
+            SwDock.Item(R.drawable.ic_sym_ocr, getString(R.string.vw14_read_text)) {
+                openTextScreen()
+            },
+            SwDock.Item(
+                R.drawable.ic_sym_signature,
+                getString(R.string.tool_sign),
+                pro = !com.scanwhirl.app.util.ProGate.isPro(this)
+            ) {
+                signFromDock()
+            },
+            SwDock.Item(R.drawable.ic_sym_more_horiz, getString(R.string.more)) {
+                showReaderMore()
+            }
+        ))
+        findViewById<android.view.ViewGroup>(R.id.readerDock).addView(
+            bar,
+            android.widget.FrameLayout.LayoutParams(
+                android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+            )
+        )
+        dock = bar
+        tagDockSlots(
+            bar,
+            listOf(
+                R.id.readerDockShare, R.id.readerDockPages, R.id.readerDockText,
+                R.id.readerDockSign, R.id.readerDockMore
+            )
+        )
         if (vaultMode) {
             // A Vault document has no share/export path: its PDF is a decrypted cache copy and
-            // FileProvider does not expose vault_open. Hiding and disabling Share is the only
-            // way to keep a Vault share from crashing or leaking plaintext.
+            // FileProvider does not expose vault_open. Hiding Share is the only way to keep a
+            // Vault share from crashing or leaking plaintext.
+            val share = findViewById<View>(R.id.readerDockShare)
             share.visibility = View.GONE
             share.isEnabled = false
             share.isClickable = false
             share.setOnClickListener(null)
-        } else {
-            share.setOnClickListener { shareCurrent() }
         }
-        findViewById<View>(R.id.readerDockPages).setOnClickListener { toggleStrip() }
-        findViewById<View>(R.id.readerDockText).setOnClickListener { openTextScreen() }
-        findViewById<View>(R.id.readerDockSign).setOnClickListener {
-            val doc = dockDoc
-            if (doc != null) {
-                // L5: a saved scan opens the stamp editor armed with Sign — a Pro entry point
-                // outside the shell, so Free gets the Pro screen (the same offer as the hub),
-                // never the editor itself.
-                if (com.scanwhirl.app.ui.kit.ProOffer.require(this)) {
-                    startActivity(
-                        com.scanwhirl.app.ui.stamp.StampEditorActivity.intent(
-                            this,
-                            doc.id,
-                            com.scanwhirl.app.ui.stamp.StampEditorActivity.TOOL_SIGN
-                        )
-                    )
-                }
-            } else {
-                // An external PDF is not a library document: save/import it first.
-                com.scanwhirl.app.ui.kit.ToolRegistry.byId("sign")?.let {
-                    com.scanwhirl.app.ui.kit.SwSheet.comingSoon(this, it).show()
-                }
+    }
+
+    /** Gives the kit dock's slot frames the established reader ids (and their click surfaces). */
+    private fun tagDockSlots(bar: SwDock, ids: List<Int>) {
+        val slots = mutableListOf<View>()
+        fun walk(view: View) {
+            if (view.id == R.id.swDockItem) {
+                slots += (view.parent as? View) ?: view
+                return
+            }
+            if (view is android.view.ViewGroup) {
+                for (i in 0 until view.childCount) walk(view.getChildAt(i))
             }
         }
-        findViewById<View>(R.id.readerDockMore).setOnClickListener { showReaderMore() }
+        walk(bar)
+        ids.forEachIndexed { index, id -> slots.getOrNull(index)?.id = id }
+    }
+
+    /** Sign from the reader dock: the Pro gate first, then the Sign-armed editor. */
+    private fun signFromDock() {
+        val doc = dockDoc
+        if (doc != null) {
+            if (com.scanwhirl.app.ui.kit.ProOffer.require(this)) {
+                startActivity(
+                    com.scanwhirl.app.ui.stamp.StampEditorActivity.intent(
+                        this,
+                        doc.id,
+                        com.scanwhirl.app.ui.stamp.StampEditorActivity.TOOL_SIGN
+                    )
+                )
+            }
+        } else {
+            // An external PDF is not a library document: save/import it first.
+            com.scanwhirl.app.ui.kit.ToolRegistry.byId("sign")?.let {
+                com.scanwhirl.app.ui.kit.SwSheet.comingSoon(this, it).show()
+            }
+        }
+    }
+
+    /** Find from the standard header: the same panel the old menu item opened. */
+    private fun toggleFind() {
+        val f = find ?: return
+        if (f.isOpen) f.close() else f.open(focus = true)
     }
 
     private fun shareCurrent() {
@@ -777,7 +862,7 @@ class PdfViewerActivity : BaseActivity() {
                 ContextCompat.getColor(this, R.color.sw_cc_canvas), 4f,
                 stroke = ContextCompat.getColor(this, R.color.sw_cc_page_edge)
             )
-            val shown = minOf(pageCount, 40)
+            val shown = pageCount
             for (index in 0 until shown) {
                 val thumb = ImageView(this).apply {
                     tag = index
@@ -788,7 +873,10 @@ class PdfViewerActivity : BaseActivity() {
                         SwStyle.dp(this@PdfViewerActivity, 3f), SwStyle.dp(this@PdfViewerActivity, 3f),
                         SwStyle.dp(this@PdfViewerActivity, 3f), SwStyle.dp(this@PdfViewerActivity, 3f)
                     )
+                    // 1.4.0: every thumbnail jumps to its page (the strip used to be decorative).
+                    setOnClickListener { goToPage(index) }
                 }
+                stripThumbs += thumb
                 findViewById<android.view.ViewGroup>(R.id.readerStripPages).addView(
                     thumb,
                     LinearLayout.LayoutParams(thumbW, thumbH).apply { marginEnd = margin }

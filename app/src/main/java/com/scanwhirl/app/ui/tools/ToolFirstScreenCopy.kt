@@ -13,6 +13,10 @@ object ToolFirstScreenCopy {
 
     @StringRes
     fun forTool(toolId: String): Int? = when (toolId) {
+        "compress" -> R.string.tl14_purpose_compress
+        "merge" -> R.string.tl14_purpose_merge
+        "duplicate" -> R.string.tl14_purpose_duplicate
+        "pdf_to_images" -> R.string.tl14_purpose_pdf_to_images
         "split" -> R.string.w5e_purpose_pages_by_range
         "extract" -> R.string.w5e_purpose_pages_by_range
         "pages_by_range" -> R.string.w5e_purpose_pages_by_range

@@ -27,6 +27,7 @@ import androidx.core.view.isVisible
 import com.scanwhirl.app.R
 import com.scanwhirl.app.ui.BaseActivity
 import com.scanwhirl.app.ui.applySystemBarsPadding
+import com.scanwhirl.app.ui.kit.SwHeader
 import com.scanwhirl.app.ui.kit.SwSheet
 import com.scanwhirl.app.ui.kit.SwStyle
 import com.scanwhirl.app.ui.tools.ToolFirstScreenCopy
@@ -88,9 +89,24 @@ class QrActivity : BaseActivity() {
 
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            background = SwStyle.gradient(this@QrActivity, 0x1200F0FF, SwStyle.color(this@QrActivity, R.color.rv_bg), radiusDp = 0f)
+            background = android.graphics.drawable.ColorDrawable(
+                SwStyle.color(this@QrActivity, R.color.tok_bg)
+            )
         }
-        root.addView(appBar())
+        // 1.4.0: standard header + round back (no top-right X).
+        val topBar = SwHeader.build(
+            this,
+            title = getString(R.string.qr_title),
+            onBack = { finish() }
+        )
+        topBar.findViewById<View>(R.id.swHeaderBack)?.let { it.id = R.id.qrClose }
+        root.addView(
+            topBar,
+            LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            )
+        )
         // VQA V103: "QR code scan" can mean create or read; the first screen says it reads a code.
         ToolFirstScreenCopy.text(this, "qr_code")?.let { purpose ->
             root.addView(
@@ -98,8 +114,8 @@ class QrActivity : BaseActivity() {
                     id = R.id.toolFirstPurpose
                     text = purpose
                     setPadding(
-                        SwStyle.dp(this@QrActivity, 18f), 0,
-                        SwStyle.dp(this@QrActivity, 18f), SwStyle.dp(this@QrActivity, 8f)
+                        SwStyle.dp(this@QrActivity, 16f), 0,
+                        SwStyle.dp(this@QrActivity, 16f), SwStyle.dp(this@QrActivity, 8f)
                     )
                 }
             )
@@ -108,8 +124,8 @@ class QrActivity : BaseActivity() {
         val scroll = ScrollView(this).apply { isFillViewport = true }
         contentHost = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            val pad = SwStyle.dp(this@QrActivity, 18f)
-            setPadding(pad, 0, pad, SwStyle.dp(this@QrActivity, 32f))
+            val pad = SwStyle.dp(this@QrActivity, 16f)
+            setPadding(pad, 0, pad, SwStyle.dp(this@QrActivity, 24f))
         }
         scroll.addView(
             contentHost,
@@ -138,36 +154,12 @@ class QrActivity : BaseActivity() {
     // Chrome
     // ------------------------------------------------------------------
 
-    private fun appBar(): View = LinearLayout(this).apply {
-        orientation = LinearLayout.HORIZONTAL
-        gravity = Gravity.CENTER_VERTICAL
-        setPadding(
-            SwStyle.dp(this@QrActivity, 18f), SwStyle.dp(this@QrActivity, 12f),
-            SwStyle.dp(this@QrActivity, 10f), SwStyle.dp(this@QrActivity, 4f)
-        )
-        addView(
-            SwStyle.text(this@QrActivity, 24f, SwStyle.color(this@QrActivity, R.color.text_hologram_hi), bold = true).apply {
-                text = getString(R.string.qr_title)
-            },
-            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
-        )
-        addView(
-            SwStyle.iconButton(
-                this@QrActivity, R.drawable.ic_sym_close, SwStyle.color(this@QrActivity, R.color.text_hologram_dim)
-            ).apply {
-                id = R.id.qrClose
-                contentDescription = getString(R.string.qr_close)
-                setOnClickListener { finish() }
-            }
-        )
-    }
-
     private fun header(): TextView {
         titleBar = SwStyle.text(this, 13f, SwStyle.color(this, R.color.text_hologram_dim), bold = true).apply {
             id = R.id.qrStatus
             setPadding(
-                SwStyle.dp(this@QrActivity, 18f), 0,
-                SwStyle.dp(this@QrActivity, 18f), SwStyle.dp(this@QrActivity, 8f)
+                SwStyle.dp(this@QrActivity, 16f), 0,
+                SwStyle.dp(this@QrActivity, 16f), SwStyle.dp(this@QrActivity, 8f)
             )
         }
         return titleBar
@@ -274,8 +266,8 @@ class QrActivity : BaseActivity() {
         val card = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
-            background = SwStyle.card(this@QrActivity, 26f)
-            val pad = SwStyle.dp(this@QrActivity, 22f)
+            background = SwStyle.card(this@QrActivity)
+            val pad = SwStyle.dp(this@QrActivity, 16f)
             setPadding(pad, pad, pad, pad)
             id = R.id.qrEmpty
         }
@@ -304,7 +296,7 @@ class QrActivity : BaseActivity() {
                 id = R.id.qrScan
                 setOnClickListener { scanNow() }
             },
-            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, SwStyle.dp(this, 54f))
+            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, SwStyle.dp(this, 56f))
                 .apply { topMargin = SwStyle.dp(this@QrActivity, 18f) }
         )
         return card
@@ -313,8 +305,8 @@ class QrActivity : BaseActivity() {
     private fun resultCard(content: QrContent): View {
         val card = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            background = SwStyle.card(this@QrActivity, 26f)
-            val pad = SwStyle.dp(this@QrActivity, 18f)
+            background = SwStyle.card(this@QrActivity)
+            val pad = SwStyle.dp(this@QrActivity, 16f)
             setPadding(pad, pad, pad, pad)
         }
 
@@ -662,10 +654,10 @@ class QrActivity : BaseActivity() {
     }
 
     private fun primaryButton(textRes: Int): TextView =
-        SwStyle.text(this, 15f, SwStyle.color(this, R.color.sw_disc_ink), bold = true).apply {
+        SwStyle.text(this, 16f, SwStyle.color(this, R.color.tok_on_accent), bold = true).apply {
             text = getString(textRes)
             gravity = Gravity.CENTER
-            background = SwStyle.rounded(this@QrActivity, SwStyle.color(this@QrActivity, R.color.cyan_primary), radiusDp = 16f)
+            background = SwStyle.rounded(this@QrActivity, SwStyle.color(this@QrActivity, R.color.tok_accent), radiusDp = 16f)
             isClickable = true
             isFocusable = true
             asButton(this)

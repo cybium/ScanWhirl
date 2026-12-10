@@ -5,8 +5,6 @@ import android.content.Intent
 import android.os.Bundle
 import android.text.format.DateUtils
 import android.view.LayoutInflater
-import android.view.Menu
-import android.view.MenuItem
 import android.view.View
 import android.view.ViewGroup
 import android.widget.LinearLayout
@@ -19,12 +17,13 @@ import androidx.recyclerview.widget.DiffUtil
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.ListAdapter
 import androidx.recyclerview.widget.RecyclerView
-import com.google.android.material.snackbar.Snackbar
 import com.scanwhirl.app.R
 import com.scanwhirl.app.databinding.ActivityTrashBinding
 import com.scanwhirl.app.databinding.ItemTrashBinding
 import com.scanwhirl.app.store.ScanRepository
 import com.scanwhirl.app.ui.home.DocThumbBinder
+import com.scanwhirl.app.ui.kit.SwHeader
+import com.scanwhirl.app.ui.kit.SwSnackbar
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
@@ -56,8 +55,26 @@ class TrashActivity : BaseActivity() {
         binding = ActivityTrashBinding.inflate(layoutInflater)
         setContentView(binding.root)
         binding.root.applySystemBarsPadding()
-        setSupportActionBar(binding.toolbar)
-        binding.toolbar.setNavigationOnClickListener { finish() }
+        // 1.4.0: standard header; Empty Trash is a labelled header action, never a
+        // hidden overflow item. It only appears when Trash has entries.
+        binding.root.addView(
+            SwHeader.build(
+                this,
+                title = getString(R.string.trash_title),
+                onBack = { finish() },
+                actions = listOf(
+                    SwHeader.Action(
+                        R.drawable.ic_sym_delete,
+                        getString(R.string.trash_empty_action)
+                    ) { confirmEmptyTrash() }
+                )
+            ),
+            0,
+            LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            )
+        )
         binding.trashList.layoutManager = LinearLayoutManager(this)
         binding.trashList.adapter = adapter
         binding.trashList.itemAnimator = com.scanwhirl.app.ui.kit.SwItemAnimator(this)
@@ -76,26 +93,6 @@ class TrashActivity : BaseActivity() {
         }
     }
 
-    override fun onCreateOptionsMenu(menu: Menu): Boolean {
-        menuInflater.inflate(R.menu.menu_trash, menu)
-        return true
-    }
-
-    override fun onPrepareOptionsMenu(menu: Menu): Boolean {
-        val item = menu.findItem(R.id.action_empty_trash)
-        item?.isEnabled = items.isNotEmpty()
-        item?.isVisible = items.isNotEmpty()
-        return super.onPrepareOptionsMenu(menu)
-    }
-
-    override fun onOptionsItemSelected(item: MenuItem): Boolean = when (item.itemId) {
-        R.id.action_empty_trash -> {
-            confirmEmptyTrash()
-            true
-        }
-        else -> super.onOptionsItemSelected(item)
-    }
-
     internal fun reload() {
         lifecycleScope.launch {
             val result = withContext(Dispatchers.IO) { runCatching { repo.listTrash() } }
@@ -108,12 +105,13 @@ class TrashActivity : BaseActivity() {
                 adapter.submitList(emptyList())
                 showState(error = true)
             }
-            invalidateOptionsMenu()
         }
     }
 
     private fun showState(error: Boolean) {
         val empty = items.isEmpty()
+        // The header action exists only while there is something to empty.
+        findViewById<View>(R.id.swHeaderAction)?.isVisible = !empty
         binding.trashList.isVisible = !empty
         binding.trashEmpty.isVisible = empty
         // S3: the empty body already states the 30-day rule; showing the header note on the
@@ -139,10 +137,15 @@ class TrashActivity : BaseActivity() {
             }
             result.onSuccess { doc ->
                 TrashActions.queueIndexing(this@TrashActivity, repo, listOf(doc.id))
-                Snackbar.make(binding.root, getString(R.string.trash_restored_one, doc.name), Snackbar.LENGTH_LONG)
-                    .show()
+                SwSnackbar.show(
+                    this@TrashActivity,
+                    binding.root,
+                    getString(R.string.trash_restored_one, doc.name)
+                )
             }.onFailure {
-                Snackbar.make(binding.root, R.string.trash_restore_failed, Snackbar.LENGTH_LONG).show()
+                SwSnackbar.show(
+                    this@TrashActivity, binding.root, getString(R.string.trash_restore_failed)
+                )
             }
             reload()
         }
@@ -215,7 +218,7 @@ class TrashActivity : BaseActivity() {
                 DeleteOutcome(removed, kept, failedKeys, listed)
             }
             val msg = deleteMessage(targets, outcome)
-            Snackbar.make(binding.root, msg, Snackbar.LENGTH_LONG).show()
+            SwSnackbar.show(this@TrashActivity, binding.root, msg)
             reload()
         }
     }
@@ -346,7 +349,7 @@ class TrashActivity : BaseActivity() {
             parent: RecyclerView,
             state: RecyclerView.State
         ) {
-            outRect.top = (6 * view.resources.displayMetrics.density).toInt()
+            outRect.top = (2 * view.resources.displayMetrics.density).toInt()
         }
     }
 

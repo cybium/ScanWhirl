@@ -12,7 +12,6 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.core.view.isVisible
-import androidx.core.widget.TextViewCompat
 import com.scanwhirl.app.R
 import com.scanwhirl.app.model.ScanDocument
 import com.scanwhirl.app.ui.home.PageHitViews
@@ -37,7 +36,7 @@ data class DocSearchHit(
  * Council §3 / UI_100 §C — one document row, three calm parts:
  *  - a real first-page thumbnail on the shared dark canvas, with the lock/vault
  *    state as a 16dp scrim circle OVER the thumb (never a badge on the name);
- *  - the name in its own two-line, whole-word block (autosize 15.5→12sp);
+ *  - the name in its own two-line, whole-word block (16sp/700, up to 2 lines);
  *  - ONE meta line "N pages · size · date" (app locale, decimal size), nothing else.
  *
  * One named ⋯ lives at every width; Share moved into its sheet, so a name can
@@ -81,7 +80,7 @@ class DocCard(context: Context) : LinearLayout(context) {
         orientation = HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
         val d = resources.displayMetrics.density
-        background = SwStyle.card(context, 18f)
+        background = SwStyle.card(context)
         // The band redesign freed the 640dp clearance; no category line now, so
         // 10dp vertical padding keeps at least two cards above the dock at 360x640.
         setPadding((12 * d).toInt(), (10 * d).toInt(), (6 * d).toInt(), (10 * d).toInt())
@@ -187,8 +186,8 @@ class DocCard(context: Context) : LinearLayout(context) {
         pageBadge = SwStyle.text(context, 12f, Color.WHITE, bold = true).apply {
             background = SwStyle.rounded(context, 0xCC0E1316.toInt(), radiusDp = 5f)
             setPadding((6 * d).toInt(), 0, (6 * d).toInt(), 0)
-            // S3: the badge can never grow past the 64dp page plus its 4dp inset (56dp cap).
-            maxWidth = (56 * d).toInt()
+            // S3: the badge can never grow past the 56dp page plus its 4dp inset (48dp cap).
+            maxWidth = (48 * d).toInt()
             maxLines = 1
             includeFontPadding = false
         }
@@ -224,7 +223,7 @@ class DocCard(context: Context) : LinearLayout(context) {
         )
         addView(
             thumbFrame,
-            LayoutParams(SwStyle.dp(context, 64f), SwStyle.dp(context, 90f)).apply {
+            LayoutParams(SwStyle.dp(context, 56f), SwStyle.dp(context, 75f)).apply {
                 marginEnd = (12 * d).toInt()
             }
         )
@@ -236,27 +235,15 @@ class DocCard(context: Context) : LinearLayout(context) {
         // Council §3: the name owns the whole text column. No lock badge, no
         // category dot, no second competitor for width — so "annot_test" and a
         // 53-character name break at whole words, never mid-identifier.
-        nameView = SwStyle.text(context, 15.5f, SwStyle.color(context, R.color.text_hologram_hi), bold = true).apply {
+        nameView = SwStyle.text(context, 16f, SwStyle.color(context, R.color.text_hologram_hi), bold = true).apply {
             id = R.id.swDocName
             typeface = SwType.bold(context)
             maxLines = 2
             ellipsize = android.text.TextUtils.TruncateAt.END
             hyphenationFrequency = android.text.Layout.HYPHENATION_FREQUENCY_NONE
             //noinspection WrongConstant
-            breakStrategy = android.text.Layout.BREAK_STRATEGY_HIGH_QUALITY
-            val density = resources.displayMetrics.density
-            val scaled = resources.displayMetrics.scaledDensity
-            setTextSize(
-                android.util.TypedValue.COMPLEX_UNIT_PX,
-                minOf(15.5f * scaled, 17f * density)
-            )
-            TextViewCompat.setAutoSizeTextTypeUniformWithConfiguration(
-                this,
-                (12f * density).toInt(),
-                (15.5f * density).toInt(),
-                1,
-                android.util.TypedValue.COMPLEX_UNIT_PX
-            )
+            breakStrategy = android.text.Layout.BREAK_STRATEGY_SIMPLE
+            includeFontPadding = com.scanwhirl.app.util.AppLanguage.showingHindi(context)
         }
         info.addView(nameView, LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
 
@@ -264,7 +251,7 @@ class DocCard(context: Context) : LinearLayout(context) {
         // so the 200% no-clip tests keep passing (UI_100 explicitly leaves them alone).
         metaView = SwStyle.text(
             context,
-            if (com.scanwhirl.app.util.AppLanguage.showingHindi(context)) 14f else 12.5f,
+            if (com.scanwhirl.app.util.AppLanguage.showingHindi(context)) 14f else 13f,
             SwStyle.color(context, R.color.text_hologram_dim)
         ).apply {
             id = R.id.swDocMeta
@@ -350,7 +337,8 @@ class DocCard(context: Context) : LinearLayout(context) {
             layoutParams = LayoutParams(SwStyle.dp(context, 48f), SwStyle.dp(context, 48f))
             setPadding(SwStyle.dp(context, 12f), SwStyle.dp(context, 12f), SwStyle.dp(context, 12f), SwStyle.dp(context, 12f))
         }
-        actions.addView(shareButton)
+        // 1.4.0 R1: ONE 48dp ⋮ on the row. Share moved into that sheet; shareButton stays a
+        // public, functional view for hosts/tests that still drive it, but it is not laid out.
         actions.addView(moreButton)
         addView(actions)
     }
@@ -467,7 +455,7 @@ class DocCard(context: Context) : LinearLayout(context) {
         val d = resources.displayMetrics.density
         setPadding((8 * d).toInt(), (8 * d).toInt(), (8 * d).toInt(), (8 * d).toInt())
         minimumHeight = (64 * d).toInt()
-        thumbFrame.layoutParams = LayoutParams((40 * d).toInt(), (52 * d).toInt())
+        thumbFrame.layoutParams = LayoutParams((40 * d).toInt(), (54 * d).toInt())
             .apply { marginEnd = (12 * d).toInt() }
         thumbLetter.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 14f)
         thumbPlaceholder.layoutParams = LinearLayout.LayoutParams((12 * d).toInt(), (12 * d).toInt())
@@ -489,21 +477,21 @@ class DocCard(context: Context) : LinearLayout(context) {
         shareButton.isVisible = false
         moreButton.isVisible = !active
         background = if (checked) {
-            SwStyle.card(context, 18f).apply {
+            SwStyle.card(context).apply {
                 setStroke(
                     SwStyle.dp(context, 1f).coerceAtLeast(1),
                     SwStyle.color(context, R.color.cyan_primary)
                 )
             }
         } else {
-            SwStyle.card(context, 18f)
+            SwStyle.card(context)
         }
     }
 
     companion object {
         /**
-         * Longest side the row thumbnail is decoded to. The tile is 64×90dp, so even
-         * at 3x it needs 270px; sampling to 320 keeps the shared 24 MB LRU honest.
+         * Longest side the row thumbnail is decoded to. The tile is 56×75dp, so even
+         * at 3x it needs 225px; sampling to 320 keeps the shared 24 MB LRU honest.
          */
         const val THUMB_TARGET_PX = 320
     }

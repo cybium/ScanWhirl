@@ -20,4 +20,11 @@
     <string name="kit_after">बाद में</string>
     <string name="kit_expand_preview">पूर्वावलोकन बड़ा करें</string>
     <string name="kit_collapse_preview">पूर्वावलोकन छोटा करें</string>
+
+    <!-- 1.4.0 R1: back button, file-name field and its inline warning. -->
+    <string name="kit_back">वापस</string>
+    <string name="kit_file_name">फ़ाइल नाम</string>
+    <string name="kit_name_collision">“%1$s” आपके कागज़ात में पहले से मौजूद है। इसे “%2$s” नाम से सहेजा जाएगा।</string>
+    <string name="kit_name_invalid">नाम में ये चिह्न नहीं हो सकते: \\ / : * ? \" &lt; &gt; |</string>
+    <string name="kit_drag_handle">क्रम बदलने के लिए खींचें</string>
 </resources>

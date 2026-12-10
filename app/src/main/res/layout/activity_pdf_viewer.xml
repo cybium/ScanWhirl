@@ -6,22 +6,12 @@
     android:background="@color/pdf_bg"
     android:orientation="vertical">
 
-    <!-- test25 Phase 5D: cyan hairline over the pdf_toolbar bar (foreground
-         keeps the current background). -->
-    <com.google.android.material.appbar.AppBarLayout
+    <!-- 1.4.0: the standard kit header (round back, title, "N pages", labelled Find). -->
+    <LinearLayout
+        android:id="@+id/headerHost"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:background="@color/pdf_toolbar"
-        android:foreground="@drawable/bg_appbar_hairline">
-
-        <com.google.android.material.appbar.MaterialToolbar
-            android:id="@+id/toolbar"
-            android:layout_width="match_parent"
-            android:layout_height="?attr/actionBarSize"
-            app:navigationIcon="?attr/homeAsUpIndicator"
-            app:navigationIconTint="@color/text_hologram_hi"
-            app:titleTextColor="@color/text_hologram_hi" />
-    </com.google.android.material.appbar.AppBarLayout>
+        android:orientation="vertical" />
 
     <!-- V2V: a protected library copy is readable here on purpose; protection
          applies to the PDF when it is shared or exported. Say so calmly. -->
@@ -53,33 +43,32 @@
             android:scrollbars="none" />
 
         <!-- UX-L4-03: the page indicator is a named 48dp control that opens
-             "Go to page", so any page is reachable, not just the first 40 thumbs. -->
+             "Go to page". Tokens only: no fixed black scrim. -->
         <com.scanwhirl.app.ui.kit.UxgActionTextView
             android:id="@+id/pdfPageIndicator"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_gravity="top|end"
-            android:layout_margin="12dp"
-            android:background="#CC000000"
+            android:layout_margin="16dp"
+            android:background="@drawable/bg_vw_chip"
             android:clickable="true"
             android:contentDescription="@string/ux130_l4_go_to_page"
             android:focusable="true"
+            android:gravity="center"
             android:minHeight="48dp"
-            android:minWidth="48dp"
-            android:paddingHorizontal="10dp"
-            android:textColor="#FFFFFFFF"
-            android:textSize="14sp" />
+            android:minWidth="64dp"
+            android:paddingHorizontal="14dp"
+            android:textColor="@color/tok_text"
+            android:textSize="14sp"
+            android:textStyle="bold" />
 
-        <!-- v2 UI: 07_reader_dock — the dock floats over the page, so it never
-             takes height from the PDF (the Find panel below keeps its room). -->
+        <!-- 1.4.0: the flat kit dock is added in code (Share, Pages, Read text, Sign, More).
+             The strip sits directly above it. -->
         <include
             layout="@layout/view_reader_dock"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_gravity="bottom"
-            android:layout_marginStart="12dp"
-            android:layout_marginEnd="12dp"
-            android:layout_marginBottom="12dp" />
+            android:layout_gravity="bottom" />
     </FrameLayout>
 
     <!-- Retrieval slice 5: Find in the recognised text. Docked under the pages (never

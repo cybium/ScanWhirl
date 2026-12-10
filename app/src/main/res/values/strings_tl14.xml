@@ -1,0 +1,59 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 1.4.0 tools slice (tl14): output verbs, setup labels and result naming copy. -->
+<resources>
+    <!-- Default output-name verbs: "<stem> - <verb>". -->
+    <string name="tl14_verb_compressed">compressed</string>
+    <string name="tl14_verb_pages">pages</string>
+    <string name="tl14_verb_merged">merged</string>
+    <string name="tl14_verb_clean">clean</string>
+    <string name="tl14_verb_signed">signed</string>
+    <string name="tl14_verb_text">text</string>
+    <string name="tl14_verb_searchable">searchable</string>
+    <string name="tl14_verb_archive">archive</string>
+    <string name="tl14_verb_protected">protected</string>
+    <string name="tl14_verb_edited">edited</string>
+    <string name="tl14_verb_organized">organized</string>
+    <string name="tl14_verb_long">long</string>
+    <string name="tl14_verb_images">images</string>
+    <string name="tl14_verb_word">Word</string>
+    <string name="tl14_verb_slides">Slides</string>
+    <string name="tl14_verb_excel">Excel</string>
+    <string name="tl14_verb_zip">ZIP</string>
+    <string name="tl14_verb_copy">copy</string>
+
+    <!-- One-line purposes used as the setup header subtitle. -->
+    <string name="tl14_purpose_compress">Makes the PDF smaller to share.</string>
+    <string name="tl14_purpose_merge">Joins documents into one PDF.</string>
+    <string name="tl14_purpose_duplicate">Saves a second copy you can rename.</string>
+    <string name="tl14_purpose_pdf_to_images">Saves each page as a picture.</string>
+
+    <!-- Setup sections and source picker. -->
+    <string name="tl14_change">Change</string>
+    <string name="tl14_merge_order_note">Select 2+ documents in merge order.</string>
+    <string name="tl14_zip_select_note">Select the documents to bundle.</string>
+    <string name="tl14_add_documents">Add documents</string>
+    <string name="tl14_done">Done</string>
+    <string name="tl14_nothing_selected">Nothing selected yet.</string>
+
+    <!-- Result screen naming card. -->
+    <string name="tl14_result_caption">Saved in your Library · original kept</string>
+    <string name="tl14_result_caption_file">Saved on this phone · original kept</string>
+    <string name="tl14_collision_note">A file with this name already existed, so we kept both.</string>
+    <string name="tl14_edit_name">Edit name</string>
+    <string name="tl14_rename_file">Rename</string>
+    <string name="tl14_save_to_documents">Save to Documents</string>
+    <string name="tl14_compress_this_copy">Compress this copy</string>
+    <string name="tl14_protect_this_copy">Protect this copy</string>
+    <string name="tl14_remove_copy">Remove copy</string>
+    <string name="tl14_name_saved">Name updated</string>
+
+    <!-- ID card, form photo and batch chrome. -->
+    <string name="tl14_id_front_hint_add">Tap to scan</string>
+    <string name="tl14_id_back_hint_add">Tap to add</string>
+    <string name="tl14_id_hint_replace">Tap to replace</string>
+    <string name="tl14_id_need_front">Add the front of the card first.</string>
+    <string name="tl14_create_pdf">Create PDF</string>
+    <string name="tl14_pick_photo">Choose a photo</string>
+    <string name="tl14_about_requirements">About form requirements</string>
+    <string name="tl14_form_preset">Form preset</string>
+</resources>

@@ -20,6 +20,7 @@ import androidx.recyclerview.widget.ItemTouchHelper
 import androidx.recyclerview.widget.RecyclerView
 import com.scanwhirl.app.R
 import com.scanwhirl.app.databinding.ItemPageGridBinding
+import com.scanwhirl.app.ui.kit.SwDragReorder
 import com.scanwhirl.app.ui.kit.SwMotion
 import com.scanwhirl.app.ui.kit.SwStyle
 import com.scanwhirl.app.ui.kit.SwType
@@ -82,6 +83,43 @@ class PageGridView @JvmOverloads constructor(
 
     /** Set false to disable long-press reordering. */
     var dragEnabled: Boolean = true
+        set(value) {
+            field = value
+            handleReorderController?.isEnabled = value
+        }
+
+    /**
+     * 1.4.0: when true every tile shows a drag handle and reordering starts ONLY from that
+     * handle ([SwDragReorder]); tapping a tile still selects/opens it. The long-press drag is
+     * detached in this mode so the two ItemTouchHelpers can never fight over one gesture.
+     */
+    var handleReorder: Boolean = false
+        set(value) {
+            if (field == value) return
+            field = value
+            if (value) {
+                dragHelper.attachToRecyclerView(null)
+                handleReorderController = SwDragReorder.attach(
+                    recyclerView = this,
+                    handleViewId = R.id.pageDragHandle,
+                    onMoved = { from, to ->
+                        if (handleFrom == NO_POSITION) handleFrom = from
+                        handleTo = to
+                        gridAdapter.move(from, to)
+                    },
+                    onDropped = { settleHandleDrop() }
+                ).also { it.isEnabled = dragEnabled }
+            } else {
+                handleReorderController?.detach()
+                handleReorderController = null
+                if (isAttachedToWindow) dragHelper.attachToRecyclerView(this)
+            }
+            gridAdapter.notifyDataSetChanged()
+        }
+
+    private var handleReorderController: SwDragReorder.Controller? = null
+    private var handleFrom = NO_POSITION
+    private var handleTo = NO_POSITION
 
     /** Whether cells show their round selection check (selection mode). */
     var checkboxesVisible: Boolean = true
@@ -298,9 +336,23 @@ class PageGridView @JvmOverloads constructor(
         dragBefore = emptyList()
         dragAnchor = null
         onDragActive?.invoke(false)
-        dragHelper.attachToRecyclerView(null)
-        if (isAttachedToWindow) dragHelper.attachToRecyclerView(this)
+        if (!handleReorder) {
+            dragHelper.attachToRecyclerView(null)
+            if (isAttachedToWindow) dragHelper.attachToRecyclerView(this)
+        }
         return true
+    }
+
+    /** One handle drag finished: report the same (from, to) the long-press drag reported. */
+    private fun settleHandleDrop() {
+        val from = handleFrom
+        val to = handleTo
+        handleFrom = NO_POSITION
+        handleTo = NO_POSITION
+        if (from == NO_POSITION || to == NO_POSITION || from == to) return
+        pulse(if (Build.VERSION.SDK_INT >= 30) HapticFeedbackConstants.CONFIRM
+            else HapticFeedbackConstants.VIRTUAL_KEY)
+        onDropped?.invoke(from, to)
     }
 
     /** Replaces the displayed pages. The list is copied; callers may pass a temp. */
@@ -580,6 +632,9 @@ class PageGridView @JvmOverloads constructor(
             binding.checkSelectTouch.isVisible = checkboxesVisible
             binding.checkSelect.isVisible = checkboxesVisible
             binding.checkSelect.imageAlpha = if (selected) 255 else 0
+            binding.pageDragHandle.isVisible = handleReorder
+            binding.pageDragHandle.contentDescription =
+                context.getString(R.string.vw14_drag_page, index + 1)
         }
 
         fun bind(file: File, index: Int) {

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 1.4.0: ids that used to be declared by layouts which the redesign replaced with kit components; code and tests still address them. -->
+<resources>
+    <item name="btnMerge" type="id" />
+    <item name="lxClose" type="id" />
+</resources>

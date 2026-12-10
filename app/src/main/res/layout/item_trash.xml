@@ -1,18 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- M07: one document in Trash. Same paper thumbnail rules as Home (DocThumbBinder:
-     no picture for locked documents), the name, "N pages · Moved to Trash <date>",
-     and two labelled actions. At large text the actions stack (TrashActivity). -->
+<!-- 1.4.0 (ot14): one Trash entry in the one card grammar. Thumb 56x75, name 16sp/700,
+     meta 13sp, and two full 48dp labelled actions that fit 360dp:
+     [Restore] [Delete permanently]. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:id="@+id/trashRow"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:layout_marginHorizontal="6dp"
-    android:background="@drawable/bg_home_row"
+    android:layout_marginBottom="10dp"
+    android:background="@drawable/bg_ot14_card"
     android:focusable="true"
     android:orientation="vertical"
-    android:paddingHorizontal="12dp"
-    android:paddingVertical="10dp">
+    android:padding="12dp">
 
     <LinearLayout
         android:layout_width="match_parent"
@@ -22,16 +21,16 @@
         android:orientation="horizontal">
 
         <FrameLayout
-            android:layout_width="48dp"
-            android:layout_height="64dp"
+            android:layout_width="56dp"
+            android:layout_height="75dp"
             android:background="@color/sw_cc_canvas"
             android:foreground="@drawable/bg_canvas_page_edge"
             android:importantForAccessibility="noHideDescendants">
 
             <com.google.android.material.imageview.ShapeableImageView
                 android:id="@+id/trashThumb"
-                android:layout_width="48dp"
-                android:layout_height="64dp"
+                android:layout_width="56dp"
+                android:layout_height="75dp"
                 android:alpha="0.72"
                 android:contentDescription="@null"
                 android:scaleType="centerCrop"
@@ -45,7 +44,7 @@
                 android:layout_gravity="center"
                 android:contentDescription="@null"
                 android:visibility="gone"
-                app:tint="@color/rv_ink_2" />
+                app:tint="@color/tok_text_3" />
         </FrameLayout>
 
         <LinearLayout
@@ -60,16 +59,17 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:ellipsize="end"
-                android:maxLines="4"
-                android:textColor="@color/rv_ink"
-                android:textSize="16sp" />
+                android:maxLines="3"
+                android:textColor="@color/tok_text"
+                android:textSize="16sp"
+                android:textStyle="bold" />
 
             <TextView
                 android:id="@+id/trashMeta"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="2dp"
-                android:textColor="@color/rv_ink_2"
+                android:layout_marginTop="4dp"
+                android:textColor="@color/tok_text_3"
                 android:textSize="13sp" />
         </LinearLayout>
     </LinearLayout>
@@ -78,27 +78,33 @@
         android:id="@+id/trashActions"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="6dp"
-        android:gravity="end|center_vertical"
+        android:layout_marginTop="12dp"
+        android:gravity="center_vertical"
         android:orientation="horizontal">
-
-        <com.google.android.material.button.MaterialButton
-            android:id="@+id/btnTrashDelete"
-            style="@style/Widget.Material3.Button.TextButton"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:minHeight="48dp"
-            android:text="@string/trash_delete_forever"
-            android:textColor="@color/rv_danger" />
 
         <com.google.android.material.button.MaterialButton
             android:id="@+id/btnTrashRestore"
             style="@style/Widget.ScanWhirl.Button.Secondary"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginStart="8dp"
             android:minHeight="48dp"
             android:text="@string/trash_restore"
-            app:icon="@drawable/ic_undo" />
+            app:cornerRadius="12dp"
+            app:icon="@drawable/ic_undo"
+            app:iconGravity="textStart" />
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btnTrashDelete"
+            style="@style/Widget.Material3.Button.TextButton"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="8dp"
+            android:layout_weight="1"
+            android:backgroundTint="@color/tok_danger_soft"
+            android:minHeight="48dp"
+            android:maxLines="2"
+            android:text="@string/trash_delete_forever"
+            android:textColor="@color/tok_danger"
+            app:cornerRadius="12dp" />
     </LinearLayout>
 </LinearLayout>

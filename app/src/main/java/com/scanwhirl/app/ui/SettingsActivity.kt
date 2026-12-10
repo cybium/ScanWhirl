@@ -15,6 +15,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import com.scanwhirl.app.R
 import com.scanwhirl.app.databinding.ActivitySettingsBinding
+import com.scanwhirl.app.ui.kit.SwHeader
 import com.scanwhirl.app.util.Prefs
 import com.scanwhirl.app.util.PrivacySweep
 import com.scanwhirl.app.util.SizeUnits
@@ -48,8 +49,20 @@ class SettingsActivity : BaseActivity() {
         binding = ActivitySettingsBinding.inflate(layoutInflater)
         setContentView(binding.root)
         binding.root.applySystemBarsPadding()
-        binding.toolbar.setNavigationOnClickListener { finish() }
-        binding.toolbar.navigationContentDescription = getString(R.string.a11y_back)
+        // 1.4.0: the standard header (round back + 22sp/800 title) replaces the old
+        // transparent MaterialToolbar. The toolbar is no longer part of the layout.
+        binding.root.addView(
+            SwHeader.build(
+                this,
+                title = getString(R.string.settings_title),
+                onBack = { finish() }
+            ),
+            0,
+            android.widget.LinearLayout.LayoutParams(
+                android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+            )
+        )
         // The switches are the row's control: give each the row's own words so
         // TalkBack never announces an unnamed toggle.
         binding.switchAutoEnhance.contentDescription = getString(R.string.settings_auto_enhance)
@@ -191,11 +204,11 @@ class SettingsActivity : BaseActivity() {
                 layoutParams = android.widget.LinearLayout.LayoutParams(
                     android.view.ViewGroup.LayoutParams.MATCH_PARENT, (1 * density).toInt()
                 ).apply {
-                    marginStart = (54 * density).toInt()
+                    marginStart = (16 * density).toInt()
                     marginEnd = (16 * density).toInt()
                 }
                 setBackgroundColor(
-                    com.scanwhirl.app.ui.kit.SwStyle.color(this@SettingsActivity, R.color.cyan_border_hair)
+                    com.scanwhirl.app.ui.kit.SwStyle.color(this@SettingsActivity, R.color.tok_line)
                 )
             },
             if (langIndex >= 0) langIndex + 1 else parent.childCount
@@ -217,7 +230,7 @@ class SettingsActivity : BaseActivity() {
                 setImageResource(R.drawable.ic_sw_ocr_language)
                 importantForAccessibility = android.view.View.IMPORTANT_FOR_ACCESSIBILITY_NO
                 imageTintList = android.content.res.ColorStateList.valueOf(
-                    com.scanwhirl.app.ui.kit.SwStyle.color(this@SettingsActivity, R.color.cyan_primary)
+                    com.scanwhirl.app.ui.kit.SwStyle.color(this@SettingsActivity, R.color.tok_accent)
                 )
             },
             // W5d V060/U10: the same 24dp icon and 14dp gap as the XML rows, so the
@@ -233,15 +246,15 @@ class SettingsActivity : BaseActivity() {
                 setText(R.string.cdf1_ocr_language)
                 applyThemedTextAppearance(this, com.google.android.material.R.attr.textAppearanceTitleSmall)
                 setTextColor(
-                    com.scanwhirl.app.ui.kit.SwStyle.color(this@SettingsActivity, R.color.text_hologram_hi)
+                    com.scanwhirl.app.ui.kit.SwStyle.color(this@SettingsActivity, R.color.tok_text)
                 )
             }
         )
         subOcrLanguage = android.widget.TextView(this).apply {
             id = R.id.subOcrLanguage
-            applyThemedTextAppearance(this, com.google.android.material.R.attr.textAppearanceBodySmall)
+            setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 12f)
             setTextColor(
-                com.scanwhirl.app.ui.kit.SwStyle.color(this@SettingsActivity, R.color.text_hologram_mid)
+                com.scanwhirl.app.ui.kit.SwStyle.color(this@SettingsActivity, R.color.tok_text_3)
             )
             setPadding(0, (2 * density).toInt(), 0, 0)
         }
@@ -249,13 +262,14 @@ class SettingsActivity : BaseActivity() {
         row.addView(
             texts,
             android.widget.LinearLayout.LayoutParams(0, android.view.ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+                .apply { marginEnd = (16 * density).toInt() }
         )
         row.addView(
             android.widget.ImageView(this).apply {
                 setImageResource(R.drawable.ic_chevron_right)
                 importantForAccessibility = android.view.View.IMPORTANT_FOR_ACCESSIBILITY_NO
                 imageTintList = android.content.res.ColorStateList.valueOf(
-                    com.scanwhirl.app.ui.kit.SwStyle.color(this@SettingsActivity, R.color.sf_outline)
+                    com.scanwhirl.app.ui.kit.SwStyle.color(this@SettingsActivity, R.color.tok_chevron)
                 )
             },
             android.widget.LinearLayout.LayoutParams((20 * density).toInt(), (20 * density).toInt())
@@ -283,10 +297,10 @@ class SettingsActivity : BaseActivity() {
         texts.addView(
             android.widget.TextView(this).apply {
                 setText(R.string.settings_block_screenshots)
-                textSize = 15f
+                textSize = 16f
                 setTextColor(
                     com.scanwhirl.app.ui.kit.SwStyle.color(
-                        this@SettingsActivity, R.color.text_hologram_hi
+                        this@SettingsActivity, R.color.tok_text
                     )
                 )
             }
@@ -294,11 +308,11 @@ class SettingsActivity : BaseActivity() {
         texts.addView(
             android.widget.TextView(this).apply {
                 setText(R.string.cdf1_block_screenshots_note)
-                textSize = 12.5f
+                textSize = 12f
                 setPadding(0, (2 * d).toInt(), 0, 0)
                 setTextColor(
                     com.scanwhirl.app.ui.kit.SwStyle.color(
-                        this@SettingsActivity, R.color.text_hologram_mid
+                        this@SettingsActivity, R.color.tok_text_3
                     )
                 )
             }
@@ -307,7 +321,7 @@ class SettingsActivity : BaseActivity() {
             texts,
             android.widget.LinearLayout.LayoutParams(
                 0, android.view.ViewGroup.LayoutParams.WRAP_CONTENT, 1f
-            ).apply { marginEnd = (12 * d).toInt() }
+            ).apply { marginEnd = (16 * d).toInt() }
         )
         val toggle = androidx.appcompat.widget.SwitchCompat(this).apply {
             id = R.id.switchBlockScreenshots
@@ -326,12 +340,12 @@ class SettingsActivity : BaseActivity() {
             layoutParams = android.widget.LinearLayout.LayoutParams(
                 android.view.ViewGroup.LayoutParams.MATCH_PARENT, (1 * d).toInt()
             ).apply {
-                marginStart = (54 * d).toInt()
+                marginStart = (16 * d).toInt()
                 marginEnd = (16 * d).toInt()
             }
             setBackgroundColor(
                 com.scanwhirl.app.ui.kit.SwStyle.color(
-                    this@SettingsActivity, R.color.cyan_border_hair
+                    this@SettingsActivity, R.color.tok_line
                 )
             )
         }
@@ -346,7 +360,7 @@ class SettingsActivity : BaseActivity() {
             setImageResource(iconRes)
             imageTintList = android.content.res.ColorStateList.valueOf(
                 com.scanwhirl.app.ui.kit.SwStyle.color(
-                    this@SettingsActivity, R.color.cyan_primary
+                    this@SettingsActivity, R.color.tok_accent
                 )
             )
             importantForAccessibility = android.view.View.IMPORTANT_FOR_ACCESSIBILITY_NO
@@ -399,7 +413,7 @@ class SettingsActivity : BaseActivity() {
             texts,
             android.widget.LinearLayout.LayoutParams(
                 0, android.view.ViewGroup.LayoutParams.WRAP_CONTENT, 1f
-            ).apply { marginEnd = (12 * d).toInt() }
+            ).apply { marginEnd = (16 * d).toInt() }
         )
         val toggle = androidx.appcompat.widget.SwitchCompat(this).apply {
             id = R.id.switchTestFree
@@ -421,7 +435,7 @@ class SettingsActivity : BaseActivity() {
                 marginEnd = (16 * d).toInt()
             }
             setBackgroundColor(
-                com.scanwhirl.app.ui.kit.SwStyle.color(this@SettingsActivity, R.color.cyan_border_hair)
+                com.scanwhirl.app.ui.kit.SwStyle.color(this@SettingsActivity, R.color.tok_line)
             )
         }
         addLeadingIcon(row, R.drawable.ic_sym_tune)

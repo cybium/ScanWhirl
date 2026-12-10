@@ -3,23 +3,15 @@
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
+    android:background="@color/tok_bg"
     android:orientation="vertical">
 
-    <!-- test25 Phase 5D: cyan hairline over the existing bar (foreground keeps
-         the current background). -->
-    <com.google.android.material.appbar.AppBarLayout
+    <!-- 1.4.0: the standard round-back header is added here in code. -->
+    <LinearLayout
+        android:id="@+id/toolbarHost"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:foreground="@drawable/bg_appbar_hairline">
-
-        <com.google.android.material.appbar.MaterialToolbar
-            android:id="@+id/toolbar"
-            android:layout_width="match_parent"
-            android:layout_height="?attr/actionBarSize"
-            app:navigationIcon="?attr/homeAsUpIndicator"
-            app:title="@string/merge_builder_title"
-            app:titleTextColor="?attr/colorOnSurface" />
-    </com.google.android.material.appbar.AppBarLayout>
+        android:orientation="vertical" />
 
     <TextView
         android:id="@+id/mergeHint"
@@ -29,7 +21,7 @@
         android:paddingVertical="10dp"
         android:text="@string/merge_hint"
         android:textAppearance="?attr/textAppearanceBodyMedium"
-        android:textColor="?android:attr/textColorSecondary" />
+        android:textColor="@color/tok_text_2" />
 
     <androidx.recyclerview.widget.RecyclerView
         android:id="@+id/mergeList"
@@ -39,38 +31,31 @@
         android:clipToPadding="false"
         android:padding="8dp" />
 
-    <!-- test25 Phase 5D: inset floating glass dock.
-         F1-FIT (atlas 2026-11-20): at 200 % text "Merge" broke into "Mer / ge".
-         The row is a FlowRowLayout now: side by side while both labels fit,
-         otherwise one full-width action per row. -->
-    <com.scanwhirl.app.ui.FlowRowLayout
+    <!-- 1.4.0: floating glass dock is gone; the file surface carries a secondary Add and the
+         one 56dp primary. -->
+    <LinearLayout
         android:id="@+id/mergeDock"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginHorizontal="8dp"
-        android:background="@drawable/bg_dock_glass"
-        android:padding="12dp">
+        android:background="@color/tok_surface"
+        android:orientation="vertical"
+        android:paddingHorizontal="16dp"
+        android:paddingTop="8dp"
+        android:paddingBottom="8dp">
 
         <com.google.android.material.button.MaterialButton
             android:id="@+id/btnAddPdf"
             style="@style/Widget.ScanWhirl.Button.Secondary"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:minHeight="48dp"
-            android:layout_marginHorizontal="4dp"
-            android:layout_marginVertical="2dp"
+            android:layout_width="match_parent"
+            android:layout_height="48dp"
             android:text="@string/add_pdf"
             app:icon="@drawable/ic_document" />
 
-        <com.google.android.material.button.MaterialButton
-            android:id="@+id/btnMerge"
-            android:layout_width="wrap_content"
+        <LinearLayout
+            android:id="@+id/mergePrimaryHost"
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:minHeight="48dp"
-            android:layout_marginHorizontal="4dp"
-            android:layout_marginVertical="2dp"
-            android:enabled="false"
-            android:text="@string/merge_action"
-            app:icon="@drawable/ic_merge" />
-    </com.scanwhirl.app.ui.FlowRowLayout>
+            android:layout_marginTop="8dp"
+            android:orientation="vertical" />
+    </LinearLayout>
 </LinearLayout>

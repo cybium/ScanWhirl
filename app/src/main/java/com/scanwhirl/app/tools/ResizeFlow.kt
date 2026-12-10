@@ -102,6 +102,30 @@ class ResizeFlow(
         b.editWidth.setText(FlowUtil.intText(origW))
         b.editHeight.setText(FlowUtil.intText(origH))
 
+        // 1.4.0 naming flow B: one editable output name with a fixed .jpg suffix.
+        val existingSet = runCatching {
+            repo.listDocuments(includeVaulted = true).map { it.name }.toSet()
+        }.getOrDefault(emptySet())
+        val existingNames = { existingSet }
+        val nameField = com.scanwhirl.app.ui.kit.SwNameField.create(
+            activity,
+            initial = com.scanwhirl.app.ui.tools.ToolNaming.suggestedWithVerb(
+                name,
+                activity.getString(R.string.tl14_verb_edited),
+                existingNames()
+            ),
+            suffix = ".jpg",
+            existingNames = existingNames,
+            exceptName = null
+        )
+        b.resizeNameHost.addView(
+            nameField,
+            android.widget.LinearLayout.LayoutParams(
+                android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+            )
+        )
+
         // A bounded, EXIF-normalised display copy: CropView works in these pixels
         // and its rect is scaled back to the full source when the work starts.
         val preview = withContext(Dispatchers.IO) {
@@ -137,39 +161,51 @@ class ResizeFlow(
             refreshFrame()
         }
 
-        // V2T T2: one free decimal-KB table across Resize and Compress.
+        // V2T T2: one free decimal-KB table across Resize and Compress, in ONE strip row.
         val presetValues = CompressionPresentation.quickTargetKb.associateWith { kb ->
             activity.getString(CompressionPresentation.quickTargetLabel(kb))
-        }.map { (kb, label) ->
-            val id = when (kb) {
-                20 -> R.id.v2t_quick_20
-                50 -> R.id.v2t_quick_50
-                100 -> R.id.v2t_quick_100
-                else -> R.id.v2t_quick_200
-            }
-            id to label
-        }.toMap()
-
+        }
+        val presetStrip = com.scanwhirl.app.ui.kit.SwToolStrip.chips(activity, emptyList())
+        b.presetGroup.addView(presetStrip)
         var suppressPreset = false
-        b.presetGroup.setOnCheckedChangeListener { _, checkedId ->
-            val value = presetValues[checkedId] ?: return@setOnCheckedChangeListener
-            suppressPreset = true
-            b.editMaxSize.setText(value)
-            suppressPreset = false
+        fun presetId(kb: Int): Int = when (kb) {
+            20 -> R.id.v2t_quick_20
+            50 -> R.id.v2t_quick_50
+            100 -> R.id.v2t_quick_100
+            else -> R.id.v2t_quick_200
+        }
+        fun paintPresets(selected: Int?) {
+            presetStrip.updateChips(
+                CompressionPresentation.quickTargetKb.map { kb ->
+                    com.scanwhirl.app.ui.kit.SwToolStrip.ChipItem(
+                        icon = null,
+                        label = presetValues.getValue(kb),
+                        selected = kb == selected
+                    ) {
+                        suppressPreset = true
+                        b.editMaxSize.setText(presetValues.getValue(kb))
+                        suppressPreset = false
+                        paintPresets(kb)
+                    }
+                }
+            )
+            val host = presetStrip.getChildAt(0) as? android.view.ViewGroup ?: return
+            val scroller = host.getChildAt(0) as? android.view.ViewGroup ?: return
+            val content = scroller.getChildAt(0) as? android.view.ViewGroup ?: return
+            CompressionPresentation.quickTargetKb.forEachIndexed { index, kb ->
+                content.getChildAt(index)?.id = presetId(kb)
+            }
         }
         b.editMaxSize.addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
             override fun afterTextChanged(s: Editable?) {
                 if (suppressPreset) return
-                val checkedId = b.presetGroup.checkedChipId
                 val text = s?.toString()?.trim().orEmpty()
-                if (checkedId != -1 && presetValues[checkedId]?.equals(text, true) != true) {
-                    b.presetGroup.clearCheck()
-                }
+                paintPresets(presetValues.entries.firstOrNull { it.value.equals(text, true) }?.key)
             }
         })
-
+        paintPresets(null)
         var suppress = false
         val watcher = object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
@@ -203,7 +239,7 @@ class ResizeFlow(
             b.editHeight.setText(FlowUtil.intText(origH))
             suppress = false
             b.editMaxSize.text?.clear()
-            b.presetGroup.clearCheck()
+            paintPresets(null)
             b.cropPreview.clearImage()
             b.cropPreview.setImage(preview)
             b.resizeModeCrop.isChecked = true
@@ -248,7 +284,8 @@ class ResizeFlow(
                     else ExactResize.Mode.BORDERS,
                     maxBytes = target,
                     cropRect = cropRect
-                )
+                ),
+                outputBase = nameField.finalName().trim().takeIf { it.isNotBlank() }
             )
         }
         sheet.show()
@@ -331,7 +368,12 @@ class ResizeFlow(
         ) { staged -> staged.writeBytes(result.bytes) }
     }
 
-    internal fun doResize(bytes: ByteArray, name: String, opts: ExactResize.Options): Job {
+    internal fun doResize(
+        bytes: ByteArray,
+        name: String,
+        opts: ExactResize.Options,
+        outputBase: String? = null
+    ): Job {
         val progress = host.showProgress()
         return activity.lifecycleScope.launch {
             try {
@@ -341,8 +383,10 @@ class ResizeFlow(
                 // (or stays equal) relative to the source. Byte growth is not a
                 // rejection and never suppresses the output file.
                 val dir = withContext(Dispatchers.IO) { resizeOutputDir(activity.cacheDir) }
-                val base = FlowUtil.sanitizeFileName(name).substringBeforeLast('.').ifBlank { "image" }
-                val fileName = "${base}_${result.width}x${result.height}.jpg"
+                val base = FlowUtil.sanitizeFileName(outputBase ?: name).substringBeforeLast('.').ifBlank { "image" }
+                // A typed name is the final file name; the old path keeps its canvas suffix so
+                // the three-argument callers (contract tests) are unchanged.
+                val fileName = if (outputBase != null) "$base.jpg" else "${base}_${result.width}x${result.height}.jpg"
                 val file = File(dir, fileName)
                 // Stage, verify the real JPEG dimensions, fsync and then rename. A cancelled
                 // worker or a truncated encoder never leaves a visible resize output.

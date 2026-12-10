@@ -1,0 +1,453 @@
+package com.scanwhirl.app.ui.kit
+
+import android.content.Context
+import android.content.res.ColorStateList
+import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.InsetDrawable
+import android.view.Gravity
+import android.view.View
+import android.view.ViewGroup
+import android.widget.FrameLayout
+import android.widget.HorizontalScrollView
+import android.widget.ImageView
+import android.widget.LinearLayout
+import androidx.core.view.isVisible
+import com.scanwhirl.app.R
+
+/**
+ * 1.4.0 R1 — THE one horizontally scrolling strip for tools and actions.
+ *
+ * Two variants share this component:
+ *  - [tools]: 72dp cells, a 48x28dp icon plate (selected = `tok_accent_soft` plate with an
+ *    accent icon and label), a 12sp/600 label, and the one 18dp Pro badge when needed.
+ *  - [chips]: 44dp visual chips (12dp radius, hairline, 20dp icon + 14sp/700 word; `primary`
+ *    is a filled accent chip, `selected` is accent-soft with an accent boundary).
+ *
+ * Both show a 2dp scroll indicator (track `tok_line`, thumb `tok_hairline_functional`, thumb
+ * width = viewport/content) and a 32dp right-edge fade that is drawn only while more content is
+ * off-screen. There is no native scrollbar.
+ *
+ * The strip is full-bleed to its own width: place it inside the screen's 16dp rail (it has no
+ * horizontal padding of its own, so the first cell lines up with the screen header).
+ *
+ * Usage:
+ * ```
+ * val strip = SwToolStrip.tools(this, listOf(
+ *     SwToolStrip.ToolItem(R.drawable.ic_sym_rotate_right, getString(R.string.rotate_right), selected = true) { rotate() },
+ *     SwToolStrip.ToolItem(R.drawable.ic_sym_aspect_ratio, getString(R.string.edit)) { crop() }
+ * ))
+ * root.addView(strip, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+ * strip.updateTools(newItems)                       // after a selection change
+ *
+ * val actions = SwToolStrip.chips(this, listOf(
+ *     SwToolStrip.ChipItem(R.drawable.ic_sym_share, getString(R.string.share_pdf)) { share() }
+ * ))
+ * ```
+ */
+class SwToolStrip private constructor(
+    context: Context,
+    private val kind: Kind,
+    private val fadeColor: Int
+) : LinearLayout(context) {
+
+    private enum class Kind { TOOLS, CHIPS }
+
+    /** One tool cell. [selected] paints the tinted plate and the accent label. */
+    data class ToolItem(
+        val icon: Int,
+        val label: CharSequence,
+        val selected: Boolean = false,
+        val enabled: Boolean = true,
+        val pro: Boolean = false,
+        val onClick: () -> Unit = {}
+    )
+
+    /** One action chip. [primary] is the one filled call to action. */
+    data class ChipItem(
+        val icon: Int?,
+        val label: CharSequence,
+        val selected: Boolean = false,
+        val primary: Boolean = false,
+        val enabled: Boolean = true,
+        val pro: Boolean = false,
+        val onClick: () -> Unit = {}
+    )
+
+    private val scroller: HorizontalScrollView
+    private val content: LinearLayout
+    private val fade: View
+    private val track: FrameLayout
+    private val thumb: View
+
+    init {
+        id = R.id.swToolStrip
+        orientation = VERTICAL
+
+        content = LinearLayout(context).apply {
+            id = R.id.swStripContent
+            orientation = HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            if (kind == Kind.CHIPS) setPadding(0, 0, SwStyle.dp(context, 8f), 0)
+        }
+        scroller = HorizontalScrollView(context).apply {
+            id = R.id.swStripScroll
+            isHorizontalScrollBarEnabled = false
+            overScrollMode = OVER_SCROLL_NEVER
+            isFillViewport = false
+            addView(
+                content,
+                FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
+                )
+            )
+        }
+
+        val host = FrameLayout(context)
+        host.addView(
+            scroller,
+            FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            )
+        )
+        fade = View(context).apply {
+            id = R.id.swStripFade
+            background = GradientDrawable(
+                GradientDrawable.Orientation.LEFT_RIGHT,
+                intArrayOf(Color.TRANSPARENT, fadeColor)
+            )
+            isVisible = false
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        }
+        host.addView(
+            fade,
+            FrameLayout.LayoutParams(
+                SwStyle.dp(context, SwStyle.STRIP_FADE_DP),
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                Gravity.END or Gravity.TOP
+            )
+        )
+        addView(host, LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
+
+        track = FrameLayout(context).apply {
+            id = R.id.swStripTrack
+            background = SwStyle.rounded(
+                context, SwStyle.color(context, R.color.tok_line), radiusDp = 1f
+            )
+            visibility = INVISIBLE
+        }
+        thumb = View(context).apply {
+            id = R.id.swStripThumb
+            background = SwStyle.rounded(
+                context, SwStyle.color(context, R.color.tok_hairline_functional), radiusDp = 1f
+            )
+        }
+        track.addView(
+            thumb,
+            FrameLayout.LayoutParams(SwStyle.dp(context, 12f), ViewGroup.LayoutParams.MATCH_PARENT)
+        )
+        addView(
+            track,
+            LayoutParams(LayoutParams.MATCH_PARENT, SwStyle.dp(context, SwStyle.STRIP_INDICATOR_DP))
+                .apply {
+                    topMargin = SwStyle.dp(context, 4f)
+                    if (kind == Kind.CHIPS) {
+                        marginStart = SwStyle.dp(context, SwStyle.RAIL_DP)
+                        marginEnd = SwStyle.dp(context, SwStyle.RAIL_DP)
+                    }
+                }
+        )
+
+        scroller.setOnScrollChangeListener { _, _, _, _, _ -> refresh() }
+        scroller.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> refresh() }
+        post { refresh() }
+    }
+
+    /**
+     * Rebinds whichever variant this strip is (tool items or chip items). The typed helpers
+     * [updateTools] / [updateChips] remain available; this overload exists so a host that keeps
+     * a `List<*>` can rebind without an unchecked cast at the call site.
+     */
+    fun update(items: List<*>): SwToolStrip = apply {
+        when (kind) {
+            Kind.TOOLS -> updateTools(items.filterIsInstance<ToolItem>())
+            Kind.CHIPS -> updateChips(items.filterIsInstance<ChipItem>())
+        }
+    }
+
+    /** Rebinds the strip with a fresh list of tool cells, keeping the scroll position. */
+    fun updateTools(items: List<ToolItem>): SwToolStrip = apply {
+        if (kind != Kind.TOOLS) return@apply
+        content.removeAllViews()
+        items.forEach { item ->
+            content.addView(
+                toolCell(item),
+                LayoutParams(SwStyle.dp(context, SwStyle.STRIP_CELL_DP), LayoutParams.WRAP_CONTENT)
+            )
+        }
+        requestLayout()
+        post { refresh() }
+    }
+
+    /** Rebinds the strip with a fresh list of action chips. */
+    fun updateChips(items: List<ChipItem>): SwToolStrip = apply {
+        if (kind != Kind.CHIPS) return@apply
+        content.removeAllViews()
+        items.forEachIndexed { index, item ->
+            content.addView(
+                chipCell(item),
+                LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT).apply {
+                    if (index != items.lastIndex) marginEnd = SwStyle.dp(context, 8f)
+                }
+            )
+        }
+        requestLayout()
+        post { refresh() }
+    }
+
+    /** Recomputes the edge fade and the scroll indicator (also called on every scroll). */
+    fun refresh(): SwToolStrip = apply {
+        val child = scroller.getChildAt(0) ?: return@apply
+        val viewport = scroller.width - scroller.paddingLeft - scroller.paddingRight
+        val contentWidth = child.width
+        if (viewport <= 0 || contentWidth <= 0) return@apply
+        val more = contentWidth > viewport + 2
+        val scroll = kotlin.math.abs(scroller.scrollX)
+        val atEnd = scroll + viewport >= contentWidth - 2
+        fade.isVisible = more && !atEnd
+        track.visibility = if (more) VISIBLE else INVISIBLE
+        val trackWidth = track.width
+        if (trackWidth > 0) {
+            val thumbWidth = maxOf(
+                SwStyle.dp(context, 12f),
+                (viewport.toFloat() / contentWidth * trackWidth).toInt()
+            ).coerceAtMost(trackWidth)
+            val maxLeft = (trackWidth - thumbWidth).coerceAtLeast(0)
+            val progress = if (contentWidth > viewport) {
+                scroll.toFloat() / (contentWidth - viewport)
+            } else {
+                0f
+            }
+            val params = thumb.layoutParams as FrameLayout.LayoutParams
+            params.width = thumbWidth
+            params.leftMargin = (maxLeft * progress).toInt()
+            thumb.layoutParams = params
+        }
+    }
+
+    private fun toolCell(item: ToolItem): View {
+        val accent = SwStyle.color(context, R.color.tok_accent)
+        val labelInk = if (item.selected) accent else SwStyle.color(context, R.color.tok_text_2)
+
+        val column = LinearLayout(context).apply {
+            orientation = VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+            minimumHeight = SwStyle.dp(context, 68f)
+            setPadding(0, SwStyle.dp(context, 6f), 0, SwStyle.dp(context, 4f))
+            isClickable = item.enabled
+            isFocusable = true
+            contentDescription = item.label
+            setOnClickListener { if (item.enabled) item.onClick() }
+        }
+        SwStyle.asButton(column)
+
+        val plate = FrameLayout(context).apply {
+            id = R.id.swStripPlate
+            if (item.selected) {
+                background = SwStyle.rounded(context, SwStyle.color(context, R.color.tok_accent_soft), 14f)
+            }
+        }
+        plate.addView(
+            ImageView(context).apply {
+                id = R.id.swStripIcon
+                setImageResource(item.icon)
+                imageTintList = ColorStateList.valueOf(accent)
+                scaleType = ImageView.ScaleType.CENTER_INSIDE
+                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+            },
+            FrameLayout.LayoutParams(
+                SwStyle.dp(context, 24f), SwStyle.dp(context, 24f), Gravity.CENTER
+            )
+        )
+        column.addView(
+            plate,
+            LayoutParams(
+                SwStyle.dp(context, SwStyle.STRIP_PLATE_WIDTH_DP),
+                SwStyle.dp(context, SwStyle.STRIP_PLATE_HEIGHT_DP)
+            )
+        )
+
+        val label = SwStyle.text(context, SwType.CAPTION_SP, labelInk, bold = true).apply {
+            id = R.id.swStripLabel
+            typeface = SwType.semibold(context)
+            text = item.label
+            gravity = Gravity.CENTER
+            maxLines = 2
+            ellipsize = null
+            hyphenationFrequency = android.text.Layout.HYPHENATION_FREQUENCY_NONE
+            //noinspection WrongConstant
+            breakStrategy = android.graphics.text.LineBreaker.BREAK_STRATEGY_SIMPLE
+            setLineSpacing(0f, 1.05f)
+            includeFontPadding = com.scanwhirl.app.util.AppLanguage.showingHindi(context)
+        }
+        column.addView(
+            label,
+            LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
+                topMargin = SwStyle.dp(context, 4f)
+            }
+        )
+
+        val frame = FrameLayout(context).apply {
+            id = R.id.swStripCell
+            isClickable = item.enabled
+            isFocusable = true
+            alpha = if (item.enabled) 1f else 0.4f
+            setOnClickListener { if (item.enabled) item.onClick() }
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
+            contentDescription = if (item.pro) {
+                "${item.label}, ${context.getString(R.string.badge_pro)}"
+            } else {
+                item.label
+            }
+        }
+        SwStyle.asButton(frame)
+        frame.addView(
+            column,
+            FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
+            )
+        )
+        if (item.pro) {
+            frame.addView(
+                SwStyle.proBadge(context).apply {
+                    id = R.id.swStripPro
+                    importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+                },
+                FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                    SwStyle.dp(context, SwStyle.PRO_BADGE_HEIGHT_DP),
+                    Gravity.TOP or Gravity.END
+                ).apply {
+                    topMargin = SwStyle.dp(context, 2f)
+                    rightMargin = SwStyle.dp(context, 8f)
+                }
+            )
+        }
+        column.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+        return frame
+    }
+
+    private fun chipCell(item: ChipItem): View {
+        val ink = SwStyle.color(
+            context,
+            when {
+                item.primary -> R.color.tok_on_accent
+                item.selected -> R.color.tok_accent
+                else -> R.color.tok_text
+            }
+        )
+        val chip = LinearLayout(context).apply {
+            id = R.id.swStripCell
+            orientation = HORIZONTAL
+            gravity = Gravity.CENTER
+            isClickable = item.enabled
+            isFocusable = true
+            minimumHeight = SwStyle.dp(context, SwStyle.TOUCH_MIN_DP)
+            setPadding(
+                SwStyle.dp(context, 14f), 0, SwStyle.dp(context, 14f), 0
+            )
+            contentDescription = if (item.pro) {
+                "${item.label}, ${context.getString(R.string.badge_pro)}"
+            } else {
+                item.label
+            }
+            setOnClickListener { if (item.enabled) item.onClick() }
+            alpha = if (item.enabled) 1f else 0.4f
+        }
+        SwStyle.asButton(chip)
+        val vertical = SwStyle.dp(context, 2f)
+        chip.background = InsetDrawable(chipFace(item), 0, vertical, 0, vertical)
+        chip.foreground = SwStyle.pressRipple(context, 12f)
+        // The 44dp visual chip keeps its full 48dp tap box.
+
+        item.icon?.let { iconRes ->
+            chip.addView(
+                ImageView(context).apply {
+                    setImageResource(iconRes)
+                    imageTintList = ColorStateList.valueOf(
+                        if (item.primary) {
+                            SwStyle.color(context, R.color.tok_on_accent)
+                        } else {
+                            SwStyle.color(context, R.color.tok_accent)
+                        }
+                    )
+                    scaleType = ImageView.ScaleType.CENTER_INSIDE
+                    importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+                },
+                LayoutParams(SwStyle.dp(context, 20f), SwStyle.dp(context, 20f)).apply {
+                    marginEnd = SwStyle.dp(context, 8f)
+                }
+            )
+        }
+        val label = SwStyle.text(context, SwType.LABEL_SP, ink, bold = true).apply {
+            id = R.id.swStripLabel
+            typeface = SwType.bold(context)
+            text = item.label
+            maxLines = 1
+            ellipsize = null
+            includeFontPadding = com.scanwhirl.app.util.AppLanguage.showingHindi(context)
+        }
+        chip.addView(label, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT))
+        if (item.pro) {
+            chip.addView(
+                SwStyle.proBadge(context).apply {
+                    id = R.id.swStripPro
+                    importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+                },
+                LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                    SwStyle.dp(context, SwStyle.PRO_BADGE_HEIGHT_DP)
+                ).apply { marginStart = SwStyle.dp(context, 6f) }
+            )
+        }
+        return chip
+    }
+
+    private fun chipFace(item: ChipItem): android.graphics.drawable.Drawable {
+        val face = when {
+            item.primary -> SwStyle.rounded(
+                context, SwStyle.color(context, R.color.tok_accent), SwStyle.RADIUS_CONTROL_DP
+            )
+            item.selected -> SwStyle.rounded(
+                context,
+                SwStyle.color(context, R.color.tok_accent_soft),
+                SwStyle.RADIUS_CONTROL_DP,
+                stroke = SwStyle.color(context, R.color.tok_accent)
+            )
+            else -> SwStyle.gradient(
+                context,
+                SwStyle.color(context, R.color.tok_surface_2),
+                SwStyle.color(context, R.color.tok_surface),
+                SwStyle.RADIUS_CONTROL_DP,
+                stroke = SwStyle.color(context, R.color.tok_hairline_functional)
+            )
+        }
+        return face
+    }
+
+    companion object {
+        /** The tool variant: 72dp cells with a 48x28dp plate and a 12sp/600 label. */
+        fun tools(
+            context: Context,
+            items: List<ToolItem>,
+            fadeColor: Int = SwStyle.color(context, R.color.tok_surface)
+        ): SwToolStrip = SwToolStrip(context, Kind.TOOLS, fadeColor).apply { updateTools(items) }
+
+        /** The action variant: 44dp chips with an icon and a 14sp/700 word. */
+        fun chips(
+            context: Context,
+            items: List<ChipItem>,
+            fadeColor: Int = SwStyle.color(context, R.color.tok_surface)
+        ): SwToolStrip = SwToolStrip(context, Kind.CHIPS, fadeColor).apply { updateChips(items) }
+    }
+}

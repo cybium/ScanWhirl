@@ -11,6 +11,7 @@ import com.google.android.material.snackbar.Snackbar
 import com.scanwhirl.app.R
 import com.scanwhirl.app.ScanWhirlApp
 import com.scanwhirl.app.store.ScanRepository
+import com.scanwhirl.app.ui.kit.SwStyle
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -134,6 +135,15 @@ object TrashActions {
         }
         val bar = Snackbar.make(root, text, Snackbar.LENGTH_LONG)
             .setDuration(undoDurationMs(recommendedTimeout(activity)))
+        // 1.4.0: the same ink-surface snackbar look as SwSnackbar (this bar keeps its
+        // longer Undo window, which the kit's fixed 6 s would shorten).
+        bar.view.background = SwStyle.rounded(
+            activity,
+            SwStyle.color(activity, R.color.tok_surface_2),
+            radiusDp = SwStyle.RADIUS_CARD_DP,
+            stroke = SwStyle.color(activity, R.color.sw_cyan_hair_strong)
+        )
+        bar.setTextColor(SwStyle.color(activity, R.color.tok_text))
         if (anchor != null && anchor.isShown) bar.setAnchorView(anchor)
         if (moved.keys.isNotEmpty()) {
             bar.setAction(R.string.undo) {
@@ -148,11 +158,20 @@ object TrashActions {
                     } else {
                         activity.getString(R.string.trash_restore_failed)
                     }
-                    Snackbar.make(root, msg, Snackbar.LENGTH_SHORT).also { s ->
+                    val next = Snackbar.make(root, msg, Snackbar.LENGTH_SHORT).also { s ->
+                        s.view.background = SwStyle.rounded(
+                            activity,
+                            SwStyle.color(activity, R.color.tok_surface_2),
+                            radiusDp = SwStyle.RADIUS_CARD_DP,
+                            stroke = SwStyle.color(activity, R.color.sw_cyan_hair_strong)
+                        )
+                        s.setTextColor(SwStyle.color(activity, R.color.tok_text))
                         if (anchor != null && anchor.isShown) s.setAnchorView(anchor)
-                    }.show()
+                    }
+                    next.show()
                 }
             }
+            bar.setActionTextColor(SwStyle.color(activity, R.color.tok_accent))
         }
         bar.show()
         root.announceForAccessibility(text)

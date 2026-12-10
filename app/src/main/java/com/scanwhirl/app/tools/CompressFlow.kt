@@ -131,8 +131,8 @@ class CompressFlow(
         devicePages = null
         openSheet(
             identity = CompressIdentity.of(doc),
-            onChosen = { level -> runCompressScan(doc, level) },
-            onTarget = { target -> runCompressScanToTarget(doc, target) },
+            onChosen = { level, name -> runCompressScan(doc, level, name) },
+            onTarget = { target, name -> runCompressScanToTarget(doc, target, name) },
             startEstimate = { session, onLevel, onFailed ->
                 startScanEstimate(doc, session, onLevel, onFailed)
             }
@@ -149,12 +149,36 @@ class CompressFlow(
      */
     private fun openSheet(
         identity: CompressIdentity,
-        onChosen: (Level) -> Unit,
-        onTarget: (Long) -> Unit,
+        onChosen: (Level, String?) -> Unit,
+        onTarget: (Long, String?) -> Unit,
         startEstimate: (Long, (Int, Long?) -> Unit, () -> Unit) -> Unit
     ) {
         val dialogBinding = DialogCompressBinding.inflate(activity.layoutInflater)
         bindIdentity(dialogBinding, identity)
+        // 1.4.0 naming flow B: the same File name field as the setup/result screens.
+        val existingSet = runCatching {
+            repo.listDocuments(includeVaulted = true).map { it.name }.toSet()
+        }.getOrDefault(emptySet())
+        val existingNames = { existingSet }
+        val suggested = com.scanwhirl.app.ui.tools.ToolNaming.suggestedWithVerb(
+            identity.name,
+            activity.getString(R.string.tl14_verb_compressed),
+            existingNames()
+        )
+        val nameField = com.scanwhirl.app.ui.kit.SwNameField.create(
+            activity,
+            initial = suggested,
+            suffix = ".pdf",
+            existingNames = existingNames,
+            exceptName = null
+        )
+        dialogBinding.compressNameHost.addView(
+            nameField,
+            android.widget.LinearLayout.LayoutParams(
+                android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+            )
+        )
         // A new sheet replaces any earlier one in this flow: its estimates are no longer wanted.
         estimateJob?.cancel()
         estimateJob = null
@@ -274,6 +298,7 @@ class CompressFlow(
 
         fun submit() {
             if (submitted) return
+            val chosenName = nameField.finalName().trim().takeIf { it.isNotBlank() }
             if (!targetMode()) {
                 submitted = true
                 val checked = dialogBinding.levelGroup.checkedRadioButtonId
@@ -281,7 +306,7 @@ class CompressFlow(
                     dialogBinding.levelGroup.findViewById(checked)
                 )
                 sheet.dismiss()
-                onChosen(levels.getOrElse(if (index >= 0) index else 1) { levels[1] })
+                onChosen(levels.getOrElse(if (index >= 0) index else 1) { levels[1] }, chosenName)
                 return
             }
             when (
@@ -296,7 +321,7 @@ class CompressFlow(
                 is CompressTarget.Result.Bytes -> {
                     submitted = true
                     sheet.dismiss()
-                    onTarget(parsed.value)
+                    onTarget(parsed.value, chosenName)
                 }
             }
         }
@@ -541,7 +566,7 @@ class CompressFlow(
         }
     }
 
-    private fun runCompressScan(doc: ScanDocument, level: Level) {
+    private fun runCompressScan(doc: ScanDocument, level: Level, chosenName: String?) {
         val progress = host.showProgress()
         activity.lifecycleScope.launch {
             try {
@@ -551,6 +576,10 @@ class CompressFlow(
                     activity.startActivity(ToolResultActivity.intent(activity, com.scanwhirl.app.ui.result.ResultSpec("compress",
                         beforeBytes = before, receiptSourceId = doc.id, outcomeClass = "NOT_SMALLER")))
                     return@launch
+                }
+                // compressScanForResult has no name parameter: apply the typed name after creation.
+                withContext(Dispatchers.IO) {
+                    chosenName?.let { repo.renameDocument(out.id, it) }
                 }
                 val after = if (out.pdfFile.exists()) out.pdfFile.length() else 0L
                 host.refreshList()
@@ -576,7 +605,7 @@ class CompressFlow(
      * The repository writes each page into private staging and only publishes after every page
      * succeeds, so Cancel (or an OOM) leaves no partial document and never touches the source.
      */
-    private fun runCompressScanToTarget(doc: ScanDocument, target: Long) {
+    private fun runCompressScanToTarget(doc: ScanDocument, target: Long, chosenName: String?) {
         var job: Job? = null
         val progress = com.scanwhirl.app.ui.kit.SwProgress.show(
             activity, activity.getString(R.string.progress_title), total = doc.pageCount
@@ -593,6 +622,9 @@ class CompressFlow(
                         targetBytes = target, beforeBytes = before, receiptSourceId = doc.id,
                         outcomeClass = "NOT_SMALLER")))
                     return@launch
+                }
+                withContext(Dispatchers.IO) {
+                    chosenName?.let { repo.renameDocument(out.id, it) }
                 }
                 host.refreshList()
                 showCompressResult(out, before, out.pdfFile.length(), target, sourceKept = true,
@@ -703,8 +735,8 @@ class CompressFlow(
                 }
                 openSheet(
                     identity = CompressIdentity.ofPdf(name, pages.size, size),
-                    onChosen = { level -> runCompressFile(uri, level) },
-                    onTarget = { target -> runCompressFileToTarget(uri, target) },
+                    onChosen = { level, typed -> runCompressFile(uri, level, typed) },
+                    onTarget = { target, typed -> runCompressFileToTarget(uri, target, typed) },
                     startEstimate = { session, onLevel, onFailed ->
                         startPdfEstimate(
                             uri, pages.firstOrNull() ?: 0, pages.size,
@@ -738,7 +770,7 @@ class CompressFlow(
         )
     }
 
-    private fun runCompressFile(uri: Uri, level: Level) {
+    private fun runCompressFile(uri: Uri, level: Level, chosenName: String?) {
         var job: kotlinx.coroutines.Job? = null
         var sheet: com.scanwhirl.app.ui.kit.SwSheet? = null
         job = activity.lifecycleScope.launch {
@@ -758,7 +790,7 @@ class CompressFlow(
                     ).show()
                     return@launch
                 }
-                val name = FlowUtil.devicePdfName(repo, uri)
+                val name = chosenName?.takeIf { it.isNotBlank() } ?: FlowUtil.devicePdfName(repo, uri)
                 sheet = withContext(Dispatchers.Main) {
                     com.scanwhirl.app.ui.tools.DevicePdfGate.progress(activity) { job?.cancel() }
                         .also { it.show() }
@@ -805,7 +837,7 @@ class CompressFlow(
     }
 
     /** Renders an external PDF and re-fits its pages so the new scan hits the exact target. */
-    private fun runCompressFileToTarget(uri: Uri, target: Long) {
+    private fun runCompressFileToTarget(uri: Uri, target: Long, chosenName: String?) {
         var job: kotlinx.coroutines.Job? = null
         var sheet: com.scanwhirl.app.ui.kit.SwSheet? = null
         job = activity.lifecycleScope.launch {
@@ -823,7 +855,8 @@ class CompressFlow(
                     ).show()
                     return@launch
                 }
-                val baseName = FlowUtil.devicePdfName(repo, uri)
+                val baseName = chosenName?.takeIf { it.isNotBlank() }
+                    ?: FlowUtil.devicePdfName(repo, uri)
                 sheet = withContext(Dispatchers.Main) {
                     com.scanwhirl.app.ui.tools.DevicePdfGate.progress(activity) { job?.cancel() }
                         .also { it.show() }

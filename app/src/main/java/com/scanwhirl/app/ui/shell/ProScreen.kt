@@ -2,6 +2,7 @@ package com.scanwhirl.app.ui.shell
 
 import android.content.Context
 import android.content.res.ColorStateList
+import android.graphics.Color
 import android.graphics.Typeface
 import android.os.Parcel
 import android.os.Parcelable
@@ -113,21 +114,18 @@ class ProScreen(
             radiusDp = 0f
         )
 
-        val top = LinearLayout(context).apply {
-            orientation = HORIZONTAL
-            gravity = Gravity.START
-            setPadding(SwStyle.dp(context, 12f), SwStyle.dp(context, 6f), 0, 0)
-        }
-        top.addView(
-            SwStyle.iconButton(context, R.drawable.ic_sym_close, SwStyle.color(context, R.color.text_hologram_mid)).apply {
-                id = R.id.swProClose
-                contentDescription = context.getString(R.string.sheet_close)
-                layoutParams = LayoutParams(SwStyle.dp(context, 48f), SwStyle.dp(context, 48f))
-                setPadding(SwStyle.dp(context, 12f), SwStyle.dp(context, 12f), SwStyle.dp(context, 12f), SwStyle.dp(context, 12f))
-                setOnClickListener { callbacks.onClose() }
-            }
+        // 1.4.0: the standard header with a real back button. Pro is a pushed screen/overlay,
+        // so it owns the same 60dp header as every other pushed screen. The old id stays on the
+        // back button so existing finders keep working.
+        val header = com.scanwhirl.app.ui.kit.SwHeader.build(
+            context,
+            title = context.getString(R.string.pro_title_prefix).trim() + " " +
+                context.getString(R.string.pro_title_pro),
+            onBack = { callbacks.onClose() }
         )
-        content.addView(top, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
+        header.findViewById<View>(R.id.swHeaderBack)?.id = R.id.swProClose
+        // A pushed screen keeps its header fixed; only the offer page scrolls under it.
+        addView(header, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
 
         // UX5-1: a missing price is an honest status, not a claim that payment is off. It and
         // the two free/restore actions live in the scrollable page, immediately visible at the
@@ -152,8 +150,11 @@ class ProScreen(
             val ring = SwStyle.dp(context, (size * heroScale).coerceAtLeast(1f))
             val ringView = View(context).apply {
                 background = SwStyle.rounded(
-                    context, 0x00FFB800, radiusDp = 999f,
-                    stroke = 0x29FFB800, strokeDp = 1f
+                    context, Color.TRANSPARENT, radiusDp = 999f,
+                    stroke = androidx.core.graphics.ColorUtils.setAlphaComponent(
+                        SwStyle.color(context, R.color.tok_pro), 0x29
+                    ),
+                    strokeDp = 1f
                 )
             }
             rings += ringView
@@ -221,7 +222,7 @@ class ProScreen(
         val trustRow = SwFlowLayout(context).apply {
             id = R.id.swProTrust
             // PR1: pills keep their natural width and wrap inside the content inset.
-            val inset = SwStyle.dp(context, 18f)
+            val inset = SwStyle.dp(context, SwStyle.RAIL_DP)
             setPadding(inset, 0, inset, 0)
         }
         val pills = listOf(
@@ -245,8 +246,8 @@ class ProScreen(
             priceStatus,
             LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT)
                 .apply {
-                    leftMargin = SwStyle.dp(context, 18f)
-                    rightMargin = SwStyle.dp(context, 18f)
+                    leftMargin = SwStyle.dp(context, SwStyle.RAIL_DP)
+                    rightMargin = SwStyle.dp(context, SwStyle.RAIL_DP)
                     topMargin = SwStyle.dp(context, 4f)
                 }
         )
@@ -270,15 +271,15 @@ class ProScreen(
         content.addView(
             retryButton,
             LayoutParams(LayoutParams.MATCH_PARENT, SwStyle.dp(context, 48f)).apply {
-                val m = SwStyle.dp(context, 18f)
+                val m = SwStyle.dp(context, SwStyle.RAIL_DP)
                 setMargins(m, SwStyle.dp(context, 2f), m, 0)
             }
         )
 
         val feat = LinearLayout(context).apply {
             orientation = VERTICAL
-            setPadding(SwStyle.dp(context, 18f), SwStyle.dp(context, if (largeFont) 8f else 16f),
-                SwStyle.dp(context, 18f), 0)
+            setPadding(SwStyle.dp(context, SwStyle.RAIL_DP), SwStyle.dp(context, if (largeFont) 8f else 16f),
+                SwStyle.dp(context, SwStyle.RAIL_DP), 0)
         }
         val features = listOf(
             R.drawable.ic_sym_signature to R.string.pro_feat_sign,
@@ -365,7 +366,7 @@ class ProScreen(
             setOnClickListener { setExpanded(!expanded) }
         }
         val moreParams = LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
-            val m = SwStyle.dp(context, 18f)
+            val m = SwStyle.dp(context, SwStyle.RAIL_DP)
             setMargins(
                 m, SwStyle.dp(context, 8f), m,
                 if (largeFont) SwStyle.dp(context, 8f) else 0
@@ -411,7 +412,7 @@ class ProScreen(
         content.addView(
             expandedTools,
             LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
-                val m = SwStyle.dp(context, 18f)
+                val m = SwStyle.dp(context, SwStyle.RAIL_DP)
                 setMargins(m, SwStyle.dp(context, 10f), m, 0)
             }
         )
@@ -421,7 +422,11 @@ class ProScreen(
             orientation = HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             background = SwStyle.gradient(
-                context, 0x1FFFB800, 0x05FFB800, radiusDp = 20f, stroke = SwStyle.color(context, R.color.gold_pro_primary)
+                context,
+                SwStyle.color(context, R.color.gold_pro_glow),
+                SwStyle.color(context, R.color.tok_surface),
+                radiusDp = SwStyle.RADIUS_CARD_DP,
+                stroke = SwStyle.color(context, R.color.gold_pro_primary)
             )
             setPadding(
                 SwStyle.dp(context, 16f), SwStyle.dp(context, 14f),
@@ -535,11 +540,11 @@ class ProScreen(
                 LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = SwStyle.dp(context, 4f) }
             )
             content.addView(
-                actions, 6,
+                actions,
                 LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT)
                     .apply {
-                        leftMargin = SwStyle.dp(context, 18f)
-                        rightMargin = SwStyle.dp(context, 18f)
+                        leftMargin = SwStyle.dp(context, SwStyle.RAIL_DP)
+                        rightMargin = SwStyle.dp(context, SwStyle.RAIL_DP)
                         topMargin = SwStyle.dp(context, 10f)
                     }
             )
@@ -714,7 +719,7 @@ class ProScreen(
                     content.addView(
                         priceWrap, index,
                         LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
-                            val m = SwStyle.dp(context, 18f)
+                            val m = SwStyle.dp(context, SwStyle.RAIL_DP)
                             setMargins(m, SwStyle.dp(context, 12f), m, 0)
                         }
                     )
@@ -922,8 +927,8 @@ class ProScreen(
         val row = LinearLayout(context).apply {
             orientation = VERTICAL
             setPadding(
-                SwStyle.dp(context, 18f), SwStyle.dp(context, 8f),
-                SwStyle.dp(context, 18f), SwStyle.dp(context, 8f)
+                SwStyle.dp(context, SwStyle.RAIL_DP), SwStyle.dp(context, 8f),
+                SwStyle.dp(context, SwStyle.RAIL_DP), SwStyle.dp(context, 8f)
             )
         }
         offerRow = row
@@ -977,7 +982,14 @@ class ProScreen(
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             background = SwStyle.rounded(
-                context, 0x2AFFB800, radiusDp = 16f, stroke = 0x2EFFB800
+                context,
+                androidx.core.graphics.ColorUtils.setAlphaComponent(
+                    SwStyle.color(context, R.color.tok_pro), 0x2A
+                ),
+                radiusDp = SwStyle.RADIUS_CARD_DP,
+                stroke = androidx.core.graphics.ColorUtils.setAlphaComponent(
+                    SwStyle.color(context, R.color.tok_pro), 0x2E
+                )
             )
             setPadding(
                 SwStyle.dp(context, 14f), SwStyle.dp(context, 12f),
@@ -1018,9 +1030,13 @@ class ProScreen(
             gravity = Gravity.CENTER
             background = SwStyle.rounded(
                 context,
-                0x2AFFB800,
-                radiusDp = 16f,
-                stroke = 0x2EFFB800
+                androidx.core.graphics.ColorUtils.setAlphaComponent(
+                    SwStyle.color(context, R.color.tok_pro), 0x2A
+                ),
+                radiusDp = SwStyle.RADIUS_CARD_DP,
+                stroke = androidx.core.graphics.ColorUtils.setAlphaComponent(
+                    SwStyle.color(context, R.color.tok_pro), 0x2E
+                )
             )
             val pad = SwStyle.dp(context, if (stacked) 10f else 12f)
             setPadding(pad, SwStyle.dp(context, if (stacked) 12f else 6f),

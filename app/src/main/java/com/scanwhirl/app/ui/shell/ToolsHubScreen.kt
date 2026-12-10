@@ -59,13 +59,15 @@ class ToolsHubScreen(
         val bar = LinearLayout(context).apply {
             orientation = HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            val pad = SwStyle.dp(context, 18f)
+            val pad = SwStyle.dp(context, SwStyle.RAIL_DP)
             setPadding(pad, SwStyle.dp(context, 6f), pad, SwStyle.dp(context, 2f))
+            minimumHeight = SwStyle.dp(context, SwStyle.HEADER_HEIGHT_DP)
         }
         bar.addView(
-            SwStyle.text(context, 24f, SwStyle.color(context, R.color.tok_text), bold = true).apply {
+            SwStyle.text(context, SwType.TITLE_SP, SwStyle.color(context, R.color.tok_text), bold = true).apply {
                 text = context.getString(R.string.tools_title)
                 typeface = SwType.extraBold(context)
+                maxLines = 2
             },
             LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f)
         )
@@ -78,12 +80,12 @@ class ToolsHubScreen(
             background = SwStyle.rounded(
                 context,
                 SwStyle.color(context, R.color.tok_surface_2),
-                radiusDp = 18f,
+                radiusDp = SwStyle.RADIUS_CONTROL_DP,
                 stroke = SwStyle.color(context, R.color.tok_line)
             )
             setPadding(SwStyle.dp(context, 16f), 0, SwStyle.dp(context, 16f), 0)
-            // 50dp is the minimum, not a cap: at large text the query must not be clipped.
-            minimumHeight = SwStyle.dp(context, 50f)
+            // 48dp is the minimum, not a cap: at large text the query must not be clipped.
+            minimumHeight = SwStyle.dp(context, 48f)
         }
         searchBox = box
         box.addView(
@@ -138,7 +140,7 @@ class ToolsHubScreen(
         addView(
             box,
             LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
-                val m = SwStyle.dp(context, 18f)
+                val m = SwStyle.dp(context, SwStyle.RAIL_DP)
                 setMargins(m, SwStyle.dp(context, 4f), m, SwStyle.dp(context, 8f))
             }
         )
@@ -285,7 +287,7 @@ class ToolsHubScreen(
         card.addView(
             grid,
             LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
-                val inset = SwStyle.dp(context, 8f)
+                val inset = SwStyle.dp(context, 12f)
                 setMargins(inset, SwStyle.dp(context, 4f), inset, SwStyle.dp(context, 12f))
             }
         )
@@ -444,14 +446,9 @@ class ToolsHubScreen(
      */
     private fun card(): LinearLayout = LinearLayout(context).apply {
         orientation = VERTICAL
-        background = SwStyle.rounded(
-            context,
-            SwStyle.color(context, R.color.tok_surface),
-            radiusDp = 18f,
-            stroke = SwStyle.color(context, R.color.tok_line)
-        )
+        background = SwStyle.card(context)
         setPadding(0, 0, 0, 0)
-        val gutter = SwStyle.dp(context, 8f)
+        val gutter = SwStyle.dp(context, SwStyle.RAIL_DP)
         layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
             setMargins(gutter, 0, gutter, SwStyle.dp(context, 12f))
         }
@@ -519,7 +516,7 @@ class ToolsHubScreen(
         fun columnsFor(gridWidthDp: Float, fontScale: Float): Int = when {
             fontScale >= 1.25f ->
                 if (gridWidthDp >= GRID_FOUR_COLUMN_MIN_DP) 3 else 2
-            gridWidthDp >= GRID_FIVE_COLUMN_MIN_DP -> GRID_COLUMNS
+            // 1.4.0: four equal columns on a phone (360dp), three on the legacy 320dp leg.
             gridWidthDp >= GRID_FOUR_COLUMN_MIN_DP -> 4
             else -> 3
         }

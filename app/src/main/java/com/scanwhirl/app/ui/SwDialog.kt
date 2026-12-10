@@ -132,7 +132,8 @@ fun MaterialAlertDialogBuilder.showSw(isSheet: Boolean = false): AlertDialog {
             window.setGravity(Gravity.CENTER)
             window.setWindowAnimations(R.style.Animation_ScanWhirl_Card)
         }
-        window.setDimAmount(0.85f)
+        // 1.4.0: one scrim for every sheet/dialog (spec §Sheets).
+        window.setDimAmount(0.66f)
     }
     dialog.show()
     return dialog

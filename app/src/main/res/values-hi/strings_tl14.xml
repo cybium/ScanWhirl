@@ -1,0 +1,59 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 1.4.0 tools slice (tl14) — Hindi. -->
+<resources>
+    <!-- Default output-name verbs: "<stem> - <verb>". -->
+    <string name="tl14_verb_compressed">संपीड़ित</string>
+    <string name="tl14_verb_pages">पेज</string>
+    <string name="tl14_verb_merged">मिलाया</string>
+    <string name="tl14_verb_clean">साफ़</string>
+    <string name="tl14_verb_signed">हस्ताक्षरित</string>
+    <string name="tl14_verb_text">टेक्स्ट</string>
+    <string name="tl14_verb_searchable">खोजने योग्य</string>
+    <string name="tl14_verb_archive">संग्रह</string>
+    <string name="tl14_verb_protected">सुरक्षित</string>
+    <string name="tl14_verb_edited">संपादित</string>
+    <string name="tl14_verb_organized">व्यवस्थित</string>
+    <string name="tl14_verb_long">लंबा</string>
+    <string name="tl14_verb_images">चित्र</string>
+    <string name="tl14_verb_word">शब्द</string>
+    <string name="tl14_verb_slides">स्लाइड</string>
+    <string name="tl14_verb_excel">एक्सेल</string>
+    <string name="tl14_verb_zip">ज़िप</string>
+    <string name="tl14_verb_copy">प्रतिलिपि</string>
+
+    <!-- One-line purposes used as the setup header subtitle. -->
+    <string name="tl14_purpose_compress">PDF को भेजने लायक छोटा बनाता है।</string>
+    <string name="tl14_purpose_merge">दस्तावेज़ों को एक PDF में जोड़ता है।</string>
+    <string name="tl14_purpose_duplicate">दूसरी प्रति सहेजता है जिसका नाम बदल सकते हैं।</string>
+    <string name="tl14_purpose_pdf_to_images">हर पेज को तस्वीर के रूप में सहेजता है।</string>
+
+    <!-- Setup sections and source picker. -->
+    <string name="tl14_change">बदलें</string>
+    <string name="tl14_merge_order_note">2 या ज़्यादा दस्तावेज़ क्रम में चुनें।</string>
+    <string name="tl14_zip_select_note">बंडल करने के लिए दस्तावेज़ चुनें।</string>
+    <string name="tl14_add_documents">दस्तावेज़ जोड़ें</string>
+    <string name="tl14_done">हो गया</string>
+    <string name="tl14_nothing_selected">अभी कुछ नहीं चुना।</string>
+
+    <!-- Result screen naming card. -->
+    <string name="tl14_result_caption">आपकी लाइब्रेरी में सहेजा गया · मूल सुरक्षित</string>
+    <string name="tl14_result_caption_file">इस फ़ोन पर सहेजा गया · मूल सुरक्षित</string>
+    <string name="tl14_collision_note">इस नाम की फ़ाइल पहले से थी, इसलिए हमने दोनों रखीं।</string>
+    <string name="tl14_edit_name">नाम बदलें</string>
+    <string name="tl14_rename_file">नाम बदलें</string>
+    <string name="tl14_save_to_documents">डाक्यूमेंट्स में सहेजें</string>
+    <string name="tl14_compress_this_copy">इस प्रति को छोटा करें</string>
+    <string name="tl14_protect_this_copy">इस प्रति को सुरक्षित करें</string>
+    <string name="tl14_remove_copy">प्रति हटाएँ</string>
+    <string name="tl14_name_saved">नाम बदल गया</string>
+
+    <!-- ID card, form photo and batch chrome. -->
+    <string name="tl14_id_front_hint_add">स्कैन करने के लिए टैप करें</string>
+    <string name="tl14_id_back_hint_add">जोड़ने के लिए टैप करें</string>
+    <string name="tl14_id_hint_replace">बदलने के लिए टैप करें</string>
+    <string name="tl14_id_need_front">पहले कार्ड का सामने वाला भाग जोड़ें।</string>
+    <string name="tl14_create_pdf">PDF बनाएँ</string>
+    <string name="tl14_pick_photo">फ़ोटो चुनें</string>
+    <string name="tl14_about_requirements">फ़ॉर्म की शर्तें देखें</string>
+    <string name="tl14_form_preset">फ़ॉर्म प्रीसेट</string>
+</resources>

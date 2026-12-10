@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 1.4.0 shell family (tag: sh14). New strings only; shared files are never edited. -->
+<resources>
+    <string name="sh14_select_all">Select all</string>
+    <string name="sh14_deselect_all">Deselect all</string>
+    <string name="sh14_trash">Trash</string>
+    <string name="sh14_me_trash_count">%1$d</string>
+</resources>

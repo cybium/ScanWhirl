@@ -57,4 +57,19 @@
     <dimen name="sw_preview_single_h">160dp</dimen>
     <dimen name="sw_preview_pair_h">120dp</dimen>
     <dimen name="sw_receipt_pad">12dp</dimen>
+
+    <!-- 1.4.0 R1: one 16dp rail, standard header, dock, back button and strip geometry.
+         Kotlin mirrors these in SwStyle (RAIL_DP, HEADER_HEIGHT_DP, ...). -->
+    <dimen name="sw_rail">16dp</dimen>
+    <dimen name="sw_header_height">60dp</dimen>
+    <dimen name="sw_dock_height">64dp</dimen>
+    <dimen name="sw_back_button">40dp</dimen>
+    <dimen name="sw_strip_cell_w">72dp</dimen>
+    <dimen name="sw_strip_plate_w">48dp</dimen>
+    <dimen name="sw_strip_plate_h">28dp</dimen>
+    <dimen name="sw_strip_fade">32dp</dimen>
+    <dimen name="sw_strip_indicator">2dp</dimen>
+    <dimen name="sw_pro_badge_h">18dp</dimen>
+    <!-- The readable floor: no role text may ever be smaller than this. -->
+    <dimen name="sw_text_caption_min">12sp</dimen>
 </resources>

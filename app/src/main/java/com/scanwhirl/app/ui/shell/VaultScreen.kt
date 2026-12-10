@@ -97,17 +97,22 @@ class VaultScreen(
 
     init {
         orientation = VERTICAL
-        setPadding(SwStyle.dp(context, 18f), 0, SwStyle.dp(context, 18f), 0)
+        setPadding(
+            SwStyle.dp(context, SwStyle.RAIL_DP), 0,
+            SwStyle.dp(context, SwStyle.RAIL_DP), 0
+        )
 
         val bar = LinearLayout(context).apply {
             orientation = HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(0, SwStyle.dp(context, 10f), 0, SwStyle.dp(context, 6f))
+            setPadding(0, SwStyle.dp(context, 8f), 0, SwStyle.dp(context, 6f))
+            minimumHeight = SwStyle.dp(context, SwStyle.HEADER_HEIGHT_DP)
         }
         bar.addView(
-            SwStyle.text(context, 24f, SwStyle.color(context, R.color.text_hologram_hi), bold = true).apply {
+            SwStyle.text(context, SwType.TITLE_SP, SwStyle.color(context, R.color.text_hologram_hi), bold = true).apply {
                 text = context.getString(R.string.vault_tab_title)
                 typeface = SwType.extraBold(context)
+                maxLines = 2
             },
             LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f)
         )
@@ -118,7 +123,7 @@ class VaultScreen(
         val emblem = LinearLayout(context).apply {
             orientation = VERTICAL
             gravity = Gravity.CENTER
-            background = SwStyle.card(context, 26f)
+            background = SwStyle.card(context)
             setPadding(
                 SwStyle.dp(context, 22f), SwStyle.dp(context, 26f),
                 SwStyle.dp(context, 22f), SwStyle.dp(context, 26f)
@@ -188,7 +193,7 @@ class VaultScreen(
 
         val facts = LinearLayout(context).apply {
             orientation = VERTICAL
-            background = SwStyle.card(context, 18f)
+            background = SwStyle.card(context)
             val pad = SwStyle.dp(context, 16f)
             setPadding(pad, pad, pad, pad)
         }
@@ -216,7 +221,8 @@ class VaultScreen(
             text = context.getString(R.string.vault_tab_setup)
             gravity = Gravity.CENTER
             background = SwStyle.rounded(
-                context, SwStyle.color(context, R.color.cyan_primary), radiusDp = 16f
+                context, SwStyle.color(context, R.color.cyan_primary),
+                radiusDp = SwStyle.PRIMARY_RADIUS_DP
             )
             isClickable = true
             isFocusable = true
@@ -224,8 +230,9 @@ class VaultScreen(
         }
         addView(
             action,
-            LayoutParams(LayoutParams.MATCH_PARENT, SwStyle.dp(context, 54f))
-                .apply { topMargin = SwStyle.dp(context, 18f) }
+            LayoutParams(
+                LayoutParams.MATCH_PARENT, SwStyle.dp(context, SwStyle.PRIMARY_HEIGHT_DP)
+            ).apply { topMargin = SwStyle.dp(context, 18f) }
         )
     }
 }
