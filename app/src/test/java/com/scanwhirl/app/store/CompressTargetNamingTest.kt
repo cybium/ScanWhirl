@@ -53,7 +53,7 @@ class CompressTargetNamingTest {
 
         assertNotEquals(first.name, second.name)
         // Council §5: the copy keeps the source stem; only the collision number differs.
-        assertEquals("Rent receipt", first.name)
-        assertEquals("Rent receipt (2)", second.name)
+        assertEquals("Rent receipt - compressed", first.name)
+        assertEquals("Rent receipt - compressed (2)", second.name)
     }
 }

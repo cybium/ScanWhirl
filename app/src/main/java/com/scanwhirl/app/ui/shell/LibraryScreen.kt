@@ -1247,8 +1247,11 @@ class LibraryScreen(
                 revealSelectionIfPending()
             }
         }
+        // 1.4.0 B: the contextual header stacks from the 130 % cap (not only at 200 %) so
+        // "1 selected" never breaks inside the word "selected" beside two labelled actions.
+        val headerStacked = bandStacked() || resources.configuration.screenWidthDp < 360
         val top = LinearLayout(context).apply {
-            orientation = if (largeFont()) VERTICAL else HORIZONTAL
+            orientation = if (headerStacked) VERTICAL else HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
         selectionCount = SwStyle.text(
@@ -1257,7 +1260,6 @@ class LibraryScreen(
             id = R.id.swSelCount
             maxLines = 2
         }
-        val headerStacked = largeFont()
         top.addView(
             selectionCount,
             if (headerStacked) LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT)
@@ -1620,6 +1622,10 @@ class LibraryScreen(
         selectionMode = false
         selectionRevealPending = false
         selected.clear()
+        // 1.4.0 B: end the shell's selection chrome synchronously so a follow-up notice (the
+        // "Moved to Trash" snackbar) anchors above the re-shown nav bar, never under the
+        // selection dock that would otherwise stay on screen until the next render pass.
+        callbacks.onSelectionMode(false)
         renderDocs()
     }
 
@@ -2199,6 +2205,7 @@ class LibraryScreen(
     /** The "All tools" tile at the end of the quick grid (a plate + a label, like a tool tile). */
     private fun allToolsTile(): View {
         val tile = LinearLayout(context).apply {
+            id = R.id.swQuickAll
             orientation = VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
             isClickable = true
@@ -2227,13 +2234,14 @@ class LibraryScreen(
         val label = SwStyle.text(
             context, 13f, SwStyle.color(context, R.color.text_hologram_hi), bold = false
         ).apply {
-            id = R.id.swQuickAll
             text = context.getString(R.string.home_all_tools).substringBefore('›').trim()
             gravity = Gravity.CENTER
             maxLines = 2
             ellipsize = null
             setPadding(0, SwStyle.dp(context, 6f), 0, 0)
-            setOnClickListener { callbacks.onAllTools() }
+            // The tile is the one 48dp target and focus stop; the label is not a second
+            // (undersized) tap target and must not double-announce with the tile's name.
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
         }
         tile.addView(label, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
         return tile
@@ -2310,10 +2318,16 @@ class LibraryScreen(
             FrameLayout.LayoutParams.MATCH_PARENT,
             FrameLayout.LayoutParams.WRAP_CONTENT
         )
-        // Four tools + "All tools" are five equal cells at 100 %, like the prototype. At 200 %
-        // a single word like "Compress" cannot fit a fifth of the width, so the same cells use
-        // two columns and every label stays whole.
-        val columns = if (largeFont()) 2 else 5
+        // Four tools + "All tools" are five equal cells at 100 %, like the prototype. At the
+        // 130 % cap a single word like "Compress" cannot fit a fifth of the width, so the cells
+        // drop to four columns (the "All tools" tile wraps onto its own row) and every label
+        // stays whole. At 200 % they use two columns.
+        val columns = when {
+            largeFont() -> 2
+            bandStacked() && resources.configuration.screenWidthDp < 360 -> 3
+            bandStacked() || resources.configuration.screenWidthDp < 360 -> 4
+            else -> 5
+        }
         val cells = tools.map { quickTile(it) } + allToolsTile()
         for (chunk in cells.chunked(columns)) {
             val row = LinearLayout(context).apply { orientation = HORIZONTAL }

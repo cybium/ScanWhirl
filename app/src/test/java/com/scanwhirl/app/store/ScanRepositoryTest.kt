@@ -168,7 +168,7 @@ class ScanRepositoryTest {
         val a = saveDoc(repo, "A")
         val b = saveDoc(repo, "B")
         val merged = repo.mergeDocuments(listOf(a.id, b.id), null)
-        assertEquals("A (2)", merged.name)
+        assertEquals("A - merged", merged.name)
     }
 
     @Test
@@ -292,7 +292,7 @@ class ScanRepositoryTest {
 
         val compressed = repo.compressScan(doc.id, quality = 20, maxDim = 400)
 
-        assertEquals("${doc.name} (2)", compressed.name)
+        assertEquals("${doc.name} - compressed", compressed.name)
         assertEquals(3, compressed.pageCount)
         assertTrue(compressed.pdfFile.exists())
         assertTrue("/Count 3" in compressed.pdfFile.readText(Charsets.ISO_8859_1))

@@ -168,20 +168,18 @@ class PdfViewerFindTest {
      * `performIdentifierAction(action_find)` was a silent no-op when the menu did not exist yet
      * (gate 46196731313: "no match, partial text and pending text are said plainly" typed before
      * the text watcher existed, so nothing was searched and its whole 8 s poll ran on "").
-     * The menu item exists only once `afterOpen` has run, so it is the screen's loaded signal.
+     * The header Find action is enabled only once `afterOpen` binds the panel.
      */
     private fun loaded(a: PdfViewerActivity): Boolean =
-        a.findViewById<androidx.appcompat.widget.Toolbar>(R.id.toolbar)
-            .menu.findItem(R.id.action_find) != null
+        a.findViewById<View>(R.id.swHeaderAction)?.isEnabled == true
 
     private fun waitLoaded(a: PdfViewerActivity) =
         assertTrue("the reader finishes loading the document", pollUntil { loaded(a) })
 
-    /** The menu's Find action once the reader is loaded, plus the panel that must open. */
+    /** The header Find action once the reader is loaded, plus the panel that must open. */
     private fun openFind(a: PdfViewerActivity) {
         waitLoaded(a)
-        a.findViewById<androidx.appcompat.widget.Toolbar>(R.id.toolbar).menu
-            .performIdentifierAction(R.id.action_find, 0)
+        assertTrue("the Find action handles the tap", a.findViewById<View>(R.id.swHeaderAction).performClick())
         assertTrue("the Find panel opens", pollUntil { a.findViewById<View>(R.id.findPanel).isVisible })
     }
 

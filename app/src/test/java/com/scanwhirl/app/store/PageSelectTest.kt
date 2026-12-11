@@ -70,8 +70,8 @@ class PageSelectTest {
         assertNotEquals("a new document, not a move", src.id, out.id)
         assertEquals("the selection only", 2, out.pageCount)
         assertEquals(
-            "a new copy under the source stem, not a verb suffix",
-            "Contract (2)",
+            "the new copy retains the source stem and names the Pages operation",
+            "Contract - pages",
             out.name
         )
         // Category inherited, like duplicateDocument.
@@ -96,24 +96,24 @@ class PageSelectTest {
     }
 
     @Test
-    fun `extract a single page is named page N`() = runBlocking {
+    fun `extracting a single page uses the Pages suffix`() = runBlocking {
         val repo = ScanRepository(context)
         val src = seedDoc(repo, "Receipt", pages = 3)
 
         val out = repo.extractPages(src.id, listOf(1))
 
         assertEquals(1, out.pageCount)
-        assertEquals("Receipt (2)", out.name)
+        assertEquals("Receipt - pages", out.name)
         assertEquals(3, repo.getDocument(src.id)!!.pageCount)
     }
 
     @Test
-    fun `extract keeps a unique copy name without a forced page suffix`() = runBlocking {
+    fun `extract keeps a Pages copy name for a noncontiguous selection`() = runBlocking {
         val repo = ScanRepository(context)
         val src = seedDoc(repo, "Far apart", pages = 10)
 
         val sparse = repo.extractPages(src.id, listOf(0, 9))
-        assertEquals("Far apart (2)", sparse.name)
+        assertEquals("Far apart - pages", sparse.name)
         assertEquals("only the two picked pages", 2, sparse.pageCount)
 
         val contiguous = seedDoc(repo, "Nearby", pages = 3)
@@ -127,7 +127,7 @@ class PageSelectTest {
 
         // Unsorted input still yields pages 0 then 2 in disk order.
         val out = repo.extractPages(src.id, listOf(2, 0))
-        assertEquals("Sorted (2)", out.name)
+        assertEquals("Sorted - pages", out.name)
 
         runCatching { repo.extractPages(src.id, emptyList()) }
             .exceptionOrNull()

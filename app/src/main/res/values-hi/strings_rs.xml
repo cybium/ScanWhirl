@@ -18,7 +18,7 @@
     <string name="rs_chip_ratio"> %1$d गुना छोटी</string>
 
     <string name="rs_saved_prefix">“</string>
-    <string name="rs_saved_suffix_kept">” सहेजी गई · मूल फ़ाइल रखी गई</string>
+    <string name="rs_saved_suffix_kept">” · मूल सुरक्षित</string>
     <string name="rs_saved_suffix_no_source">” सहेजी गई</string>
     <string name="rs_saved_suffix_missing">” सहेजी गई · मूल फ़ाइल नहीं मिली</string>
     <string name="rs_saved_line_a11y">%1$s के रूप में सहेजी गई। खोलने के लिए दबाएँ।</string>

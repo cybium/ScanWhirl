@@ -25,7 +25,7 @@ import org.robolectric.shadows.ShadowDialog
 
 /**
  * v2 UI: 07_reader_dock — Share · Pages · Text · Sign · More, a page strip and
- * the lock badge in the title. PdfRenderer does not run under Robolectric, so
+ * the protection status in the header. PdfRenderer does not run under Robolectric, so
  * the fake pages seam (F22) carries the screen.
  */
 @RunWith(RobolectricTestRunner::class)
@@ -78,11 +78,10 @@ class ReaderDockTest {
                 var ref: PdfViewerActivity? = null
                 scenario.onActivity { ref = it }
                 // A protected document builds its preview on Dispatchers.IO and only then runs
-                // afterOpen(), which sets the title, binds the dock and the lock badge. Idling the
-                // main looper once races that background work, so wait for the title to be set.
+                // afterOpen(), which binds the dock and sets the protection status. Wait
+                // for the loaded dock before inspecting the header or pressing a cell.
                 pollUntil {
-                    !ref?.findViewById<com.google.android.material.appbar.MaterialToolbar>(R.id.toolbar)
-                        ?.title.isNullOrBlank()
+                    ref?.findViewById<View>(R.id.readerDockPages)?.isShown == true
                 }
                 scenario.onActivity { activity -> block(activity) }
             }
@@ -143,7 +142,7 @@ class ReaderDockTest {
     }
 
     @Test
-    fun `a protected document shows the lock badge in the title`() {
+    fun `a protected document shows the protection status in the header`() {
         val id = DocFixtures.locked(repo, app, password = "1234", pages = 1)
         open(id, "Rent agreement") { activity ->
             assertBadge(activity)
@@ -152,7 +151,7 @@ class ReaderDockTest {
 
     /**
      * C1 item 1: the badge assertion once raced the off-main preview build (NPE on
-     * `getLogoDescription()`). Ten consecutive cold opens prove the synchronisation is
+     * reading the toolbar). Ten consecutive cold opens prove the synchronisation is
      * deterministic, not a lucky idle. Same assertion, never skipped or weakened.
      */
     @Test
@@ -169,11 +168,13 @@ class ReaderDockTest {
     }
 
     private fun assertBadge(activity: PdfViewerActivity, label: String = "") {
+        val subtitle = activity.findViewById<TextView>(R.id.swHeaderSubtitle)
+        assertEquals("$label protection status is visible", View.VISIBLE, subtitle.visibility)
         assertEquals(
-            "$label protected badge",
-            activity.getString(R.string.home_protected),
-            activity.findViewById<com.google.android.material.appbar.MaterialToolbar>(R.id.toolbar)
-                .logoDescription.toString()
+            "$label protected status",
+            activity.resources.getQuantityString(R.plurals.pages, 3, 3) +
+                " · " + activity.getString(R.string.home_protected),
+            subtitle.text.toString()
         )
     }
 }

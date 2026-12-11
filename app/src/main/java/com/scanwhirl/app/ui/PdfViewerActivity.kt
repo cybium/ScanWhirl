@@ -124,7 +124,7 @@ class PdfViewerActivity : BaseActivity() {
             title = "",
             onBack = { handleBack() },
             actions = listOf(
-                SwHeader.Action(R.drawable.ic_sym_search, getString(R.string.vw14_find)) {
+                SwHeader.Action(R.drawable.ic_sym_search, getString(R.string.vw14_find), enabled = false) {
                     toggleFind()
                 }
             )
@@ -302,6 +302,7 @@ class PdfViewerActivity : BaseActivity() {
         find = reader
         reader.bind()
         bindDock()
+        header?.setActionEnabled(0, true)
 
         if (savedInstanceState == null) {
             // A page link from Home: jump only when the page is still that page.

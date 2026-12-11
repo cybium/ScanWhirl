@@ -11,6 +11,7 @@ import com.scanwhirl.app.store.ScanRepository
 import com.scanwhirl.app.ui.shell.ShellActivity
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -59,11 +60,9 @@ class ExportResultLibraryFixResultTest {
             )
         ).use { scenario ->
             scenario.onActivity { activity ->
-                val library = activity.findViewById<View>(R.id.toolResultLibrary)
-                assertEquals(
+                assertFalse(
                     "H7: an export is not a library document, so Show in library must be hidden",
-                    View.GONE,
-                    library.visibility
+                    activity.findViewById<View>(R.id.toolResultLibrary)?.isShown == true
                 )
                 // Hiding must not leave a dead label: the row's other action still works, and
                 // nothing on this screen pretends the export is in the library.

@@ -247,7 +247,7 @@ class G1PrivacyFixTest {
                 ShadowDialog.getLatestDialog().findViewById<View>(R.id.swSheetPrimary).performClick()
             }
             assertTrue("two copies published", waitUntil {
-                repo.listDocuments().count { it.name.endsWith(" (2)") } == 2
+                repo.listDocuments().count { it.name.endsWith(" - compressed") } == 2
             })
             assertTrue("summary opens", waitUntil {
                 ShadowDialog.getLatestDialog()?.findViewById<View>(R.id.batchSummary) != null

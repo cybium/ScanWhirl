@@ -94,7 +94,7 @@ class FormF2ActivityTest {
     }
 
     @Test(timeout = 30_000)
-    fun `council preset names sit in a two column grid with no mid word break at 100 percent`() {
+    fun `form presets sit in one scrolling strip with whole labels at 100 percent`() {
         for (lang in listOf("en", "hi")) {
             for (widthDp in listOf(360, 411)) {
                 RuntimeEnvironment.setQualifiers("$lang-w${widthDp}dp-h800dp-xhdpi")
@@ -103,16 +103,16 @@ class FormF2ActivityTest {
                 try {
                     val a = c.get()
                     idle()
-                    assertEquals(2, a.findViewById<ViewGroup>(R.id.formReadyPresetRow1).childCount)
-                    assertEquals(2, a.findViewById<ViewGroup>(R.id.formReadyPresetRow2).childCount)
-                    assertEquals(2, a.findViewById<ViewGroup>(R.id.formReadyPresetRow3).childCount)
-
-                    val chips = listOf(
+                    val presetIds = listOf(
                         R.id.formReadyPresetPhoto, R.id.formReadyPresetSignature,
                         R.id.formReadyPresetThumb, R.id.formReadyPresetDeclaration,
                         R.id.formReadyPresetPassport, R.id.formReadyPresetCustom
-                    ).map { a.findViewById<TextView>(it) }
-                    // Six presets: Passport is merged into Form photo, so the row is 2/2/2.
+                    )
+                    val scroller = a.findViewById<android.widget.HorizontalScrollView>(R.id.swStripScroll)
+                    val row = scroller.findViewById<ViewGroup>(R.id.swStripContent)
+                    assertEquals(presetIds, (0 until row.childCount).map { row.getChildAt(it).id })
+                    val cells = presetIds.map { row.findViewById<View>(it) }
+                    val chips = cells.map { it.findViewById<TextView>(R.id.swStripLabel) }
                     val expected = listOf(
                         R.string.form1_preset_photo, R.string.form1_preset_signature,
                         R.string.form1_preset_thumb, R.string.form1_preset_declaration,
@@ -127,6 +127,9 @@ class FormF2ActivityTest {
                         View.MeasureSpec.makeMeasureSpec((800 * density).toInt(), View.MeasureSpec.EXACTLY)
                     )
                     root.layout(0, 0, root.measuredWidth, root.measuredHeight)
+                    assertTrue("all presets continue beyond the viewport", scroller.canScrollHorizontally(1))
+                    assertTrue("every preset has a 48dp tap target",
+                        cells.all { it.width >= 48 * density && it.height >= 48 * density })
                     for (chip in chips) {
                         val needed = chip.paint.measureText(chip.text.toString())
                         val available = (chip.width - chip.paddingLeft - chip.paddingRight).toFloat()
@@ -461,7 +464,7 @@ class FormF2ActivityTest {
                 R.id.formReadyUnitPx, R.id.formReadyUnitCm, R.id.formReadyUnitMm, R.id.formReadyUnitInch,
                 R.id.formReadyDpi100, R.id.formReadyDpi200, R.id.formReadyDpi300
             )) {
-                val chip = a.findViewById<TextView>(id)
+                val chip = a.findViewById<View>(id)
                 val info = nodeOf(chip)
                 try {
                     assertEquals("radio role for $id", android.widget.RadioButton::class.java.name, info.className?.toString())

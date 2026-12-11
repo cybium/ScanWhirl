@@ -146,7 +146,7 @@ class ScanReviewFocusArrangeTest {
                 a.findViewById<View>(R.id.btnModeArrange).performClick()
                 val grid = a.findViewById<PageGridView>(R.id.pageGrid)
                 assertEquals(30, grid.pageCount())
-                assertEquals("3 columns on a 360dp phone", 3, grid.spanCount)
+                assertEquals("two large page tiles across", 2, grid.spanCount)
                 layoutRoot(a)
                 assertTrue("grid recycles cells (${grid.childCount} bound of 30)", grid.childCount in 1 until 30)
                 val save = a.findViewById<View>(R.id.btnSavePdf)
@@ -155,17 +155,11 @@ class ScanReviewFocusArrangeTest {
                 a.showPage(29)
                 assertTrue("one visible status names the page: " + a.text(R.id.reviewStatus),
                     a.text(R.id.reviewStatus).contains("Page 30 of 30"))
-                assertFalse(a.findViewById<View>(R.id.btnArrLater).isEnabled)
-                assertTrue(a.findViewById<View>(R.id.btnArrEarlier).isEnabled)
-                a.findViewById<View>(R.id.btnArrMove).performClick()
-                val dialog = ShadowDialog.getLatestDialog()
-                // v2 UI: 08_text_ocr — Move to… is a SwSheet list (rows in swSheetItems).
-                assertEquals(
-                    "Move to… lists every position",
-                    30,
-                    dialog.findViewById<ViewGroup>(R.id.swSheetItems).childCount
-                )
-                dialog.dismiss()
+                grid.scrollToPage(29)
+                layoutRoot(a)
+                val last = requireNotNull(grid.findViewHolderForAdapterPosition(29)).itemView
+                assertTrue("the final page has a drag handle", last.findViewById<View>(R.id.pageDragHandle).isShown)
+                assertFalse("the legacy move strip is hidden", a.findViewById<View>(R.id.arrangeTools).isShown)
             }
         }
     }
@@ -193,15 +187,16 @@ class ScanReviewFocusArrangeTest {
                 assertFalse(other.isActivated)
                 assertEquals(View.GONE, other.findViewById<View>(R.id.currentRing).visibility)
 
-                // Tap selects; tapping the selected page again opens it in Focus.
+                // Tap selects without changing Focus; the contextual Edit opens that page.
                 grid.findViewHolderForAdapterPosition(4)!!.itemView.performClick()
+                assertEquals(2, a.currentIndex)
+                val edit = a.findViewById<View>(R.id.btnSelEdit)
+                assertTrue(edit.isShown && edit.isEnabled)
+                assertTrue(edit.performClick())
+                assertFalse(a.arrangeMode)
                 assertEquals(4, a.currentIndex)
                 assertTrue("one visible status names the page: " + a.text(R.id.reviewStatus),
                     a.text(R.id.reviewStatus).contains("Page 5 of 5"))
-                layout(grid, 1080, 2000)
-                grid.findViewHolderForAdapterPosition(4)!!.itemView.performClick()
-                assertFalse(a.arrangeMode)
-                assertEquals(4, a.currentIndex)
 
                 a.findViewById<View>(R.id.btnModeArrange).performClick()
                 a.showPage(1)
@@ -218,7 +213,7 @@ class ScanReviewFocusArrangeTest {
     // ------------------------------------------------------------- reorder durability
 
     @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
-    @Test(timeout = 30_000) fun `Later Earlier and Move to rename the staged files and the selection follows the page`() {
+    @Test(timeout = 30_000) fun `dragging forward back and to the last slot persists the order`() {
         // TEST3: queue the activity's Main dispatcher for the busy window. reorderStaging sets
         // pageOpBusy synchronously BEFORE launching its IO coroutine, so with the worker queued
         // the busy state (and therefore Save's refusal) is deterministic on any runner speed.
@@ -245,7 +240,7 @@ class ScanReviewFocusArrangeTest {
                 // pageOpBusy synchronously BEFORE launching the coroutine, so with the worker
                 // queued the busy state is deterministic. After the Save-refusal is proven we
                 // drain the queued work and the existing width assertions check the rename.
-                a.findViewById<View>(R.id.btnArrLater).performClick()
+                drag(a, from = 1, to = 2)
                 assertTrue(a.pageOpBusy)
                 // While the rename pass runs, Save waits instead of reading half-renamed pages.
                 a.findViewById<View>(R.id.btnSavePdf).performClick()
@@ -258,15 +253,12 @@ class ScanReviewFocusArrangeTest {
             scenario.onActivity { a ->
                 assertEquals("selection follows the moved page", 2, a.currentIndex)
                 assertEquals("Page moved to position 3", snackbarText(a))
-                a.findViewById<View>(R.id.btnArrEarlier).performClick()
+                drag(a, from = 2, to = 1)
             }
             awaitRenamed { widths(dir) == listOf(120, 121, 122, 123, 124) && !scenario.get { it.pageOpBusy } }
             scenario.onActivity { a ->
                 assertEquals(1, a.currentIndex)
-                a.findViewById<View>(R.id.btnArrMove).performClick()
-                // v2 UI: 08_text_ocr — pick position 5 from the sheet list.
-                ShadowDialog.getLatestDialog()
-                    .findViewById<ViewGroup>(R.id.swSheetItems).getChildAt(4).performClick()
+                drag(a, from = 1, to = 4)
             }
             awaitRenamed { widths(dir) == listOf(120, 122, 123, 124, 121) && !scenario.get { it.pageOpBusy } }
             scenario.onActivity { a -> assertEquals(4, a.currentIndex) }
@@ -301,7 +293,7 @@ class ScanReviewFocusArrangeTest {
         launch(dir).use { scenario ->
             var request: Intent? = null
             scenario.onActivity { a ->
-                a.findViewById<View>(R.id.btnToolCrop).performClick()
+                assertTrue(focusTool(a, R.string.crop_action).performClick())
                 val crop = shadowOf(a).nextStartedActivity
                 assertEquals(PageViewerActivity::class.java.name, crop.component?.className)
                 assertTrue("Crop opens the viewer's crop overlay", crop.getBooleanExtra("start_crop", false))
@@ -339,7 +331,7 @@ class ScanReviewFocusArrangeTest {
         val dir = stage(2)
         val page = PendingScans.pages(dir)[0]
         launch(dir).use { scenario ->
-            scenario.onActivity { a -> a.findViewById<View>(R.id.btnToolRotate).performClick() }
+            scenario.onActivity { a -> assertTrue(focusTool(a, R.string.review_tool_rotate).performClick()) }
             await { ImageTools.imageSize(page.readBytes()) == (80 to 120) && !scenario.get { it.pageOpBusy } }
             scenario.onActivity { a ->
                 assertEquals("Page 1 rotated", snackbarText(a))
@@ -356,7 +348,7 @@ class ScanReviewFocusArrangeTest {
             // Delete is refused while a page operation (the Focus decode) is in flight.
             await { !scenario.get { it.pageOpBusy } }
             scenario.onActivity { a ->
-                a.findViewById<View>(R.id.btnToolDelete).performClick()
+                assertTrue(focusTool(a, R.string.delete).performClick())
                 // Delete is synchronous: it renames the page to `.del` and calls
                 // reloadFromDisk() -> renderPages() -> renderStatus() on this very
                 // call. A wall-clock await here only added a 20s flake window on a
@@ -394,7 +386,7 @@ class ScanReviewFocusArrangeTest {
         launch(dir).use { scenario ->
             scenario.onActivity { a ->
                 a.showPage(1)
-                a.findViewById<View>(R.id.btnToolFilter).performClick()
+                assertTrue(focusTool(a, R.string.filter_action).performClick())
                 // v2 UI: 08_text_ocr — the filter list is a SwSheet list.
                 ShadowDialog.getLatestDialog()
                     .findViewById<ViewGroup>(R.id.swSheetItems)
@@ -427,7 +419,7 @@ class ScanReviewFocusArrangeTest {
         launch(dir).use { scenario ->
             scenario.onActivity { a ->
                 a.findViewById<View>(R.id.btnModeArrange).performClick()
-                a.findViewById<View>(R.id.btnArrLater).performClick()
+                drag(a, from = 0, to = 1)
             }
             await { widths(dir) == listOf(121, 120, 122) && !scenario.get { it.pageOpBusy } }
             scenario.onActivity { a ->
@@ -485,15 +477,21 @@ class ScanReviewFocusArrangeTest {
             scenario.onActivity { a ->
                 val root = layoutRoot(a)
                 val dp = a.resources.displayMetrics.density
-                fun check(ids: List<Int>) = ids.forEach { id ->
-                    val b = a.findViewById<MaterialButton>(id)
-                    assertTrue("${b.text} is shown", b.isShown)
-                    assertTrue("${b.text} is >= 48dp tall (${b.height}px)", b.height >= 48 * dp)
-                    assertTrue("${b.text} is >= 48dp wide", b.width >= 48 * dp)
-                    assertEquals("${b.text} label on one line", 1, b.layout.lineCount)
-                    assertEquals("${b.text} label not cut", 0, b.layout.getEllipsisCount(0))
+                fun check(target: View, label: TextView) {
+                    assertTrue("${label.text} is shown", target.isShown)
+                    assertTrue("${label.text} is >= 48dp tall (${target.height}px)", target.height >= 48 * dp)
+                    assertTrue("${label.text} is >= 48dp wide", target.width >= 48 * dp)
+                    for (line in 0 until label.layout.lineCount) {
+                        assertEquals("${label.text} label not cut", 0, label.layout.getEllipsisCount(line))
+                    }
                 }
-                check(listOf(R.id.btnToolCrop, R.id.btnToolRotate, R.id.btnToolFilter, R.id.btnToolAdd, R.id.btnToolDelete))
+                for (name in listOf(
+                    R.string.crop_action, R.string.review_tool_rotate, R.string.filter_action,
+                    R.string.review_tool_add, R.string.delete, R.string.vw14_retake
+                )) {
+                    val cell = focusTool(a, name)
+                    check(cell, cell.findViewById(R.id.swStripLabel))
+                }
                 val save = a.findViewById<View>(R.id.btnSavePdf)
                 assertTrue(save.isShown)
                 assertTrue("Save fully on screen", absBottom(save, root) <= root.height)
@@ -501,8 +499,13 @@ class ScanReviewFocusArrangeTest {
                     a.findViewById<View>(R.id.focusStage).height >= 120 * dp)
 
                 a.findViewById<View>(R.id.btnModeArrange).performClick()
+                a.toggleSelect(0)
                 layoutRoot(a)
-                check(listOf(R.id.btnArrEarlier, R.id.btnArrLater, R.id.btnArrMove, R.id.btnArrEdit, R.id.btnArrDelete))
+                assertFalse("the Focus tool strip leaves Arrange", a.findViewById<View>(R.id.focusTools).isShown)
+                for (id in listOf(R.id.btnSelEdit, R.id.btnSelDelete)) {
+                    val action = a.findViewById<TextView>(id)
+                    check(action, action)
+                }
                 assertTrue(absBottom(save, root) <= root.height)
                 assertTrue("grid keeps at least one row (${a.findViewById<View>(R.id.pageGrid).height / dp}dp)",
                     a.findViewById<View>(R.id.pageGrid).height >= 100 * dp)
@@ -531,6 +534,23 @@ class ScanReviewFocusArrangeTest {
     }
 
     // ------------------------------------------------------------- helpers
+
+    private fun drag(activity: ScanReviewActivity, from: Int, to: Int) {
+        val grid = activity.findViewById<PageGridView>(R.id.pageGrid)
+        grid.scrollToPage(from)
+        layoutRoot(activity)
+        val cell = requireNotNull(grid.findViewHolderForAdapterPosition(from)).itemView
+        assertTrue("the page offers a visible drag handle", cell.findViewById<View>(R.id.pageDragHandle).isShown)
+        assertTrue("the page can be dragged from $from to $to", grid.simulateDrag(from, to))
+    }
+
+    private fun focusTool(activity: ScanReviewActivity, label: Int): View {
+        val tools = activity.findViewById<View>(R.id.focusTools)
+            .findViewById<ViewGroup>(R.id.swStripContent)
+        return (0 until tools.childCount).map(tools::getChildAt).single {
+            it.contentDescription == activity.getString(label)
+        }
+    }
 
     private fun stage(count: Int) = PendingScans.create(app).also { dir ->
         dirs.add(dir)

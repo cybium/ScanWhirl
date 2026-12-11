@@ -7,6 +7,7 @@ import android.app.Application
 import android.content.Intent
 import android.os.Environment
 import android.os.Looper
+import android.view.View
 import android.view.ViewGroup
 import android.widget.EditText
 import android.widget.TextView
@@ -105,7 +106,8 @@ class OcrTextFileSaveFixTextTest {
                 assertTrue("the edit is marked", wordCount(activity).contains("edited", ignoreCase = true))
                 ShadowToast.reset()
 
-                activity.findViewById<android.view.View>(R.id.btnSave).performClick()
+                activity.findViewById<View>(R.id.btnSave).performClick()
+                ShadowDialog.getLatestDialog().findViewById<View>(R.id.swSheetPrimary).performClick()
                 val toast = awaitToast()
 
                 val file = File(dir, "Invoice 0231 - text.txt")
@@ -140,7 +142,8 @@ class OcrTextFileSaveFixTextTest {
                 }
                 ShadowToast.reset()
 
-                activity.findViewById<android.view.View>(R.id.btnSave).performClick()
+                activity.findViewById<View>(R.id.btnSave).performClick()
+                ShadowDialog.getLatestDialog().findViewById<View>(R.id.swSheetPrimary).performClick()
                 val toast = awaitToast()
 
                 assertTrue("the failure is reported: $toast", toast.startsWith("Could not save text"))
@@ -175,6 +178,7 @@ class OcrTextFileSaveFixTextTest {
                     (rows.getChildAt(0) as ViewGroup).contentDescription?.toString()
                 )
                 rows.getChildAt(0).performClick()
+                ShadowDialog.getLatestDialog().findViewById<View>(R.id.swSheetPrimary).performClick()
                 awaitToast()
 
                 val file = File(dir, "Notes - text.txt")

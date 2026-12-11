@@ -55,6 +55,7 @@ class OcrEditorSaveFailureTest {
             Durable.beforeFileSync = { if (it.name == "ocr.txt.tmp") throw IOException("injected write failure") }
             ShadowToast.reset()
             activity.findViewById<android.view.View>(R.id.btnSave).performClick()
+            ShadowDialog.getLatestDialog().findViewById<android.view.View>(R.id.swSheetPrimary).performClick()
             awaitToast()
             assertNotEquals(activity.getString(R.string.ocr_saved), ShadowToast.getTextOfLatestToast())
             assertEquals("original", repo.ocrDoc(id)["page_000.jpg"])
@@ -91,6 +92,7 @@ class OcrEditorSaveFailureTest {
             dir.deleteRecursively()
             ShadowToast.reset()
             activity.findViewById<android.view.View>(R.id.btnSave).performClick()
+            ShadowDialog.getLatestDialog().findViewById<android.view.View>(R.id.swSheetPrimary).performClick()
             awaitToast()
             assertNotEquals(activity.getString(R.string.ocr_saved), ShadowToast.getTextOfLatestToast())
             assertFalse(dir.exists())

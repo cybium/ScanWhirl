@@ -92,25 +92,25 @@ class ResultAlsoSaveTest {
     // ---- 1. the action is offered, in the agreed words ---------------------
 
     @Test(timeout = 60_000)
-    fun `a document result offers Also save in Documents`() {
+    fun `a document result offers Save to Documents`() {
         val id = DocFixtures.saved(repo, app, pages = 1, name = "Rent receipt")
         ActivityScenario.launch<ToolResultActivity>(
             ToolResultActivity.intent(app, "split", docIds = listOf(id))
         ).use { scenario ->
             scenario.onActivity { activity ->
-                activity.findViewById<View>(R.id.toolResultMore).performClick()
                 idle()
-                val button = activity.findViewById<TextView>(R.id.toolResultAlsoSave)
+                val button = activity.findViewById<View>(R.id.toolResultAlsoSave)
+                val label = button.findViewById<TextView>(R.id.swStripLabel)
                 assertNotNull("a document result must offer Also save", button)
                 assertEquals(
                     "the agreed English wording",
-                    "Also save in Documents",
-                    button.text.toString()
+                    "Save to Documents",
+                    label.text.toString()
                 )
                 assertEquals(
                     "the wording comes from the string resource",
-                    activity.getString(R.string.tools_result_also_save),
-                    button.text.toString()
+                    activity.getString(R.string.tl14_save_to_documents),
+                    label.text.toString()
                 )
                 assertTrue("it is a real, enabled action", button.isEnabled && button.isShown)
             }
@@ -118,17 +118,17 @@ class ResultAlsoSaveTest {
     }
 
     @Test(timeout = 60_000)
-    fun `a file result offers Also save in Documents too`() {
+    fun `a file result offers Save to Documents too`() {
         val docx = docxResult()
         ActivityScenario.launch<ToolResultActivity>(
             ToolResultActivity.intent(app, "to_word", files = listOf(docx), mime = DOCX_MIME)
         ).use { scenario ->
             scenario.onActivity { activity ->
-                val button = activity.findViewById<TextView>(R.id.toolResultAlsoSave)
+                val button = activity.findViewById<View>(R.id.toolResultAlsoSave)
                 assertNotNull("an exported file must offer Also save", button)
                 assertEquals(
-                    "Also save in Documents",
-                    button.text.toString()
+                    "Save to Documents",
+                    button.findViewById<TextView>(R.id.swStripLabel).text.toString()
                 )
             }
         }
@@ -408,7 +408,8 @@ class ResultAlsoSaveTest {
                 pollUntil {
                     var label = ""
                     scenario.onActivity {
-                        label = it.findViewById<TextView>(R.id.toolResultAlsoSave).text.toString()
+                        label = it.findViewById<View>(R.id.toolResultAlsoSave)
+                            .findViewById<TextView>(R.id.swStripLabel).text.toString()
                     }
                     label == app.getString(R.string.rs_saved_documents)
                 }

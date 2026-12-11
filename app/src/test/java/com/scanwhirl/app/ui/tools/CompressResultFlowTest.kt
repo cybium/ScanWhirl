@@ -103,9 +103,10 @@ class CompressResultFlowTest {
         ActivityScenario.launch<ToolResultActivity>(started).use { scenario ->
             scenario.onActivity { activity ->
                 idle()
-                val also = activity.findViewById<TextView>(R.id.toolResultAlsoSave)
-                assertNotNull("B2-M2: the result must offer Also save in Documents", also)
-                assertEquals("Also save in Documents", also.text.toString())
+                val also = activity.findViewById<View>(R.id.toolResultAlsoSave)
+                assertNotNull("the result offers Save to Documents", also)
+                assertEquals(activity.getString(R.string.tl14_save_to_documents),
+                    also.findViewById<TextView>(R.id.swStripLabel).text.toString())
                 assertNotNull(
                     "B2-M2: the result must offer Save as… (system picker)",
                     activity.findViewById<View>(R.id.toolResultSave)

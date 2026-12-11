@@ -365,18 +365,16 @@ class ProScreen(
             // person to the Tools tab and never starts a purchase.
             setOnClickListener { setExpanded(!expanded) }
         }
+        val pinMoreRow = active && (largeFont || resources.configuration.screenWidthDp < 360)
         val moreParams = LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
             val m = SwStyle.dp(context, SwStyle.RAIL_DP)
             setMargins(
                 m, SwStyle.dp(context, 8f), m,
-                if (largeFont) SwStyle.dp(context, 8f) else 0
+                if (pinMoreRow) SwStyle.dp(context, 8f) else 0
             )
         }
-        // S2/D6: at 200 % the lifted Scan disc sits over the bottom of this page and the CTA was
-        // the last row in the scroll, permanently under it. At large text the CTA is pinned
-        // above the dock instead (the page itself is inset by the disc height), so it is fully
-        // clear at first paint and never has to be scrolled for. At 100 % it stays in the page.
-        val pinMoreRow = active && largeFont
+        // On narrow screens and at large text, keep the active account's catalogue
+        // control visible above the nav while the expanded tools scroll.
         if (!pinMoreRow) content.addView(moreRow, moreParams)
         // P1: one counted control, and it expands the complete Pro catalogue right here in the
         // same two-column tile style as the summary grid above. The set is read from the

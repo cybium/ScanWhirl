@@ -30,7 +30,8 @@ object OutputNames {
         "zip", "resized",
         "संपीड़ित", "साफ़", "हस्ताक्षरित", "वॉटरमार्क", "प्रतिलिपि", "क्रमांकित", "छिपाया गया",
         "पृष्ठ", "पेज", "लंबा", "चित्र", "शब्द", "स्लाइड", "एक्सेल", "संग्रह", "सुरक्षित",
-        "संपादित", "व्यवस्थित", "आकार बदला"
+        "संपादित", "व्यवस्थित", "आकार बदला", "पन्ने", "मिलाया", "लिखाई",
+        "खोजने योग्य", "तस्वीरें", "प्रस्तुति", "छिपाया हुआ"
     )
 
     /** The default verbs named by the 1.4.0 spec, in English. */
@@ -88,8 +89,8 @@ object OutputNames {
     fun forTool(baseName: String, verb: String, existingNames: Collection<String>): String {
         val stem = ExportNames.sanitizeBase(cleanBase(baseName))
         val cleanVerb = canonicalVerb(verb)
-        val candidate = if (cleanVerb.isBlank()) stem else "$stem - $cleanVerb"
-        return unique(candidate, existingNames)
+        val suffix = if (cleanVerb.isBlank()) "" else " - $cleanVerb"
+        return unique(stem, existingNames, suffix)
     }
 
     /**
@@ -158,17 +159,24 @@ object OutputNames {
     }
 
     /** Appends " (2)", " (3)", ... until the name is free (case-insensitive), within 60 points. */
-    private fun unique(candidate: String, existingNames: Collection<String>): String {
+    private fun unique(
+        candidate: String,
+        existingNames: Collection<String>,
+        suffix: String = ""
+    ): String {
         val taken = existingNames.map { it.trim().lowercase(Locale.ROOT) }.toSet()
-        val base = ExportNames.truncate(candidate, ExportNames.MAX_BASE_CODE_POINTS)
-            .trim().ifBlank { "Scan" }
+        fun fit(counter: String): String {
+            val capacity = ExportNames.MAX_BASE_CODE_POINTS - counter.length
+            val keptSuffix = ExportNames.truncate(suffix, capacity - "Scan".length).trimEnd()
+            val room = capacity - keptSuffix.codePointCount(0, keptSuffix.length)
+            val stem = ExportNames.truncate(candidate, room).trim().ifBlank { "Scan" }
+            return "$stem$keptSuffix$counter"
+        }
+        val base = fit("")
         if (base.lowercase(Locale.ROOT) !in taken) return base
         var n = 2
         while (true) {
-            val suffix = " ($n)"
-            val room = ExportNames.MAX_BASE_CODE_POINTS - suffix.length
-            val stem = ExportNames.truncate(base, room).trimEnd().ifBlank { "Scan" }
-            val proposal = "$stem$suffix"
+            val proposal = fit(" ($n)")
             if (proposal.lowercase(Locale.ROOT) !in taken) return proposal
             n++
         }

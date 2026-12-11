@@ -134,7 +134,7 @@ class OcrReadFirstTest {
             val indicator = activity.findViewById<TextView>(R.id.ocrPageIndicator)
             assertEquals("Page 1 of 2", indicator.text.toString())
 
-            assertEquals("Copy page", chipLabel(activity, R.id.btnCopy))
+            assertEquals("Copy", chipLabel(activity, R.id.btnCopy))
             assertTrue(activity.findViewById<View>(R.id.btnCopyAll).isVisible)
             assertTrue(activity.findViewById<View>(R.id.btnEditText).isVisible)
             assertFalse("Save edits belongs to edit mode", activity.findViewById<View>(R.id.btnSaveEdits).isVisible)
@@ -166,7 +166,7 @@ class OcrReadFirstTest {
             shadowOf(Looper.getMainLooper()).idle()
             assertNull("Done returns to read-only text", edit.keyListener)
             assertFalse(saveEdits.isVisible)
-            assertEquals(activity.getString(R.string.ocr_w5_edit_text), toggle.text.toString())
+            assertEquals(activity.getString(R.string.ed14_edit), toggle.text.toString())
         }
     }
 
@@ -219,12 +219,15 @@ class OcrReadFirstTest {
             }
             ShadowToast.reset()
             activity.findViewById<View>(R.id.btnSave).performClick()
+            val nameSheet = ShadowDialog.getLatestDialog()
+            nameSheet.findViewById<EditText>(R.id.swNameInput).setText("Corrected receipt")
+            nameSheet.findViewById<View>(R.id.swSheetPrimary).performClick()
 
             assertTrue("the failure is reported", idleUntil {
                 ShadowToast.getTextOfLatestToast()?.startsWith("Could not save text") == true
             })
             assertFalse("a failed .txt write never closes the screen", activity.isFinishing)
-            assertFalse(File(dir, "Retry file - text.txt").exists())
+            assertFalse(File(dir, "Corrected receipt.txt").exists())
 
             val banner = activity.findViewById<View>(R.id.ocrTxtFailure)
             assertTrue("the failure stays on screen", banner.isVisible)
@@ -240,11 +243,11 @@ class OcrReadFirstTest {
             DownloadSaver.resetForTests()
             activity.findViewById<View>(R.id.btnTxtRetry).performClick()
             assertTrue("Retry writes the .txt", idleUntil {
-                File(dir, "Retry file - text.txt").isFile
+                File(dir, "Corrected receipt.txt").isFile
             })
             assertEquals(
                 "old text corrected",
-                File(dir, "Retry file - text.txt").readText(StandardCharsets.UTF_8)
+                File(dir, "Corrected receipt.txt").readText(StandardCharsets.UTF_8)
             )
             assertFalse("the banner clears after a successful Retry", banner.isVisible)
         }

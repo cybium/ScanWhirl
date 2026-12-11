@@ -44,6 +44,7 @@
     <item name="swNavLibrary" type="id" />
     <item name="swNavTools" type="id" />
     <item name="swNavScan" type="id" />
+    <item name="swNavScanPlate" type="id" />
     <item name="swNavVault" type="id" />
     <item name="swBrandMark" type="id" />
     <item name="swLanguageChip" type="id" />

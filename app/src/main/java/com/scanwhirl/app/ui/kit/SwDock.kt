@@ -66,10 +66,13 @@ class SwDock(context: Context) : LinearLayout(context) {
         row = LinearLayout(context).apply {
             orientation = HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
+            val configuration = resources.configuration
+            val rail = if (configuration.screenWidthDp < 360 && configuration.fontScale >= 1.3f) 8f
+                else SwStyle.RAIL_DP
             setPadding(
-                SwStyle.dp(context, SwStyle.RAIL_DP),
+                SwStyle.dp(context, rail),
                 SwStyle.dp(context, 8f),
-                SwStyle.dp(context, SwStyle.RAIL_DP),
+                SwStyle.dp(context, rail),
                 SwStyle.dp(context, 8f)
             )
         }
@@ -154,7 +157,7 @@ class SwDock(context: Context) : LinearLayout(context) {
         )
 
         val frame = FrameLayout(context).apply {
-            isClickable = item.enabled
+            isEnabled = item.enabled
             isFocusable = true
             alpha = if (item.enabled) 1f else 0.4f
             contentDescription = if (item.pro) {
@@ -162,7 +165,8 @@ class SwDock(context: Context) : LinearLayout(context) {
             } else {
                 item.label
             }
-            setOnClickListener { if (item.enabled) item.onClick() }
+            setOnClickListener { if (isEnabled) item.onClick() }
+            isClickable = item.enabled
         }
         SwStyle.asButton(frame)
         frame.addView(
@@ -179,7 +183,7 @@ class SwDock(context: Context) : LinearLayout(context) {
                 },
                 FrameLayout.LayoutParams(
                     ViewGroup.LayoutParams.WRAP_CONTENT,
-                    SwStyle.dp(context, SwStyle.PRO_BADGE_HEIGHT_DP),
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
                     Gravity.TOP or Gravity.END
                 )
             )

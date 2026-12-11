@@ -109,8 +109,9 @@ class J1PassportPresetTest {
         assertEquals(300, a.currentDpiForTest())
         assertEquals(20, a.currentMinKbForTest())
         assertEquals(50, a.currentMaxKbForTest())
-        val chip = a.findViewById<TextView>(R.id.formReadyPresetPassport)
-        assertEquals(app.getString(R.string.form1_preset_passport), chip.text.toString())
+        val chip = a.findViewById<View>(R.id.formReadyPresetPassport)
+        assertEquals(app.getString(R.string.form1_preset_passport),
+            chip.findViewById<TextView>(R.id.swStripLabel).text.toString())
         assertTrue("the passport preset must be shown as chosen", chip.isSelected)
         assertEquals(FormPresets.PASSPORT, FormPresets.byId(FormReadyActivity.PRESET_PASSPORT))
     }

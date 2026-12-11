@@ -171,7 +171,7 @@ class ExportNamesWiringTest {
                 ShadowDialog.getLatestDialog().findViewById<View>(R.id.swSheetPrimary).performClick()
             }
             assertTrue("two copies are published", waitUntil {
-                repo.listDocuments().count { it.name.endsWith(" (2)") } == 2
+                repo.listDocuments().count { it.name.endsWith(" - compressed") } == 2
             })
             assertTrue("the summary opens", waitUntil {
                 ShadowDialog.getLatestDialog()?.findViewById<View>(R.id.batchSummary) != null
@@ -183,7 +183,7 @@ class ExportNamesWiringTest {
                 val chooser = chooserAfterCopy(activity)
                 assertNotNull("Share all opens the sharesheet", chooser)
                 assertEquals(
-                    listOf("Gas bill (2).pdf", "Water bill (2).pdf"),
+                    listOf("Gas bill - compressed.pdf", "Water bill - compressed.pdf"),
                     sharedNames(chooser!!).sorted()
                 )
             }

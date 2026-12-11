@@ -126,7 +126,6 @@ class ToolResultActivity : BaseActivity() {
     /** The naming card's mutation surfaces, updated after an inline rename. */
     private var collisionNote: TextView? = null
     private var nameCaption: TextView? = null
-    private var nameSuffixBadge: TextView? = null
     private lateinit var bottomBar: LinearLayout
     private var alsoSaveButton: TextView? = null
     private var saveAnotherCopy: View? = null
@@ -469,12 +468,9 @@ class ToolResultActivity : BaseActivity() {
         // returns to the Library for every non-ID result; there is no second top-right exit.
         val header = com.scanwhirl.app.ui.kit.SwHeader.build(
             this,
-            title = when {
-                alreadyCompact -> getString(R.string.rs_not_smaller_title)
-                outcomeClass == OutcomeClass.TARGET_MISSED ->
-                    getString(R.string.cp1_compress_header_missed)
-                else -> toolName
-            },
+            // The header always names the tool. A target miss is stated in the body headline,
+            // so the top bar never turns into a sentence.
+            title = if (alreadyCompact) getString(R.string.rs_not_smaller_title) else toolName,
             subtitle = null,
             onBack = { handleBack() }
         )
@@ -515,7 +511,8 @@ class ToolResultActivity : BaseActivity() {
             if (outcomeClass == OutcomeClass.BELOW_MIN) {
                 setTextColor(SwStyle.color(this@ToolResultActivity, R.color.f2_danger))
             }
-            isVisible = !alreadyCompact && outcomeClass != OutcomeClass.TARGET_MISSED
+            // A target miss is still an outcome: it keeps a headline, just not the tool header.
+            isVisible = !alreadyCompact
             androidx.core.view.ViewCompat.setAccessibilityHeading(this, true)
             setPadding(0, SwStyle.dp(context, SwStyle.SPACE_4_DP), 0, 0)
         })
@@ -549,9 +546,9 @@ class ToolResultActivity : BaseActivity() {
         heroBlock.orientation = LinearLayout.HORIZONTAL
         heroBlock.gravity = Gravity.CENTER_VERTICAL
 
-        savedLine = SwStyle.text(this, 16f, hi, bold = true).apply {
+        savedLine = SwStyle.text(this, 15f, hi, bold = true).apply {
             id = R.id.toolResultName
-            // Result naming card: the status is a quiet 12sp line, the name is the 16sp bold H2.
+            // Result naming card: the status is a quiet 12sp line, the name is the 15sp bold H2.
             letterSpacing = -0.02f
             hyphenationFrequency = android.text.Layout.HYPHENATION_FREQUENCY_NONE
             breakStrategy = android.graphics.text.LineBreaker.BREAK_STRATEGY_SIMPLE
@@ -664,7 +661,7 @@ class ToolResultActivity : BaseActivity() {
         val suffix = ToolNaming.suffix(toolId)
             ?: files.firstOrNull()?.extension?.takeIf { it.isNotBlank() }?.let { ".$it" }
         if (!suffix.isNullOrBlank()) {
-            nameSuffixBadge = SwStyle.text(this, 12f, SwStyle.color(this, R.color.tok_text_2), bold = true).apply {
+            val suffixBadge = SwStyle.text(this, 12f, SwStyle.color(this, R.color.tok_text_2), bold = true).apply {
                 text = ToolNaming.extensionLabel(suffix)
                 setPadding(
                     SwStyle.dp(this@ToolResultActivity, 8f), SwStyle.dp(this@ToolResultActivity, 2f),
@@ -675,7 +672,7 @@ class ToolResultActivity : BaseActivity() {
                     radiusDp = 8f, stroke = SwStyle.color(this@ToolResultActivity, R.color.tok_line)
                 )
             }
-            nameHead.addView(nameSuffixBadge, LinearLayout.LayoutParams(
+            nameHead.addView(suffixBadge, LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
             ).apply { marginEnd = SwStyle.dp(this@ToolResultActivity, 8f) })
         }
@@ -900,15 +897,14 @@ class ToolResultActivity : BaseActivity() {
             id = R.id.toolResultMore
             tag = "result-secondary"
         }
-        // Chips are one row of 48dp cells; keep every historical action id on the real cell.
-        val host0 = strip.getChildAt(0) as? ViewGroup
-        val scroller0 = host0?.getChildAt(0) as? ViewGroup
-        val content0 = scroller0?.getChildAt(0) as? ViewGroup
+        val content0 = strip.findViewById<ViewGroup>(R.id.swStripContent)
         chipIds.forEachIndexed { index, id ->
-            content0?.getChildAt(index)?.id = id
+            val cell = content0.getChildAt(index)
+            cell.id = id
+            if (id == R.id.rsAdjust) cell.tag = "result-adjust"
         }
         // The last action is destructive: its word (and icon) carries tok_danger.
-        content0?.getChildAt(chipIds.indexOf(R.id.toolResultUndo))?.let { cell ->
+        content0.getChildAt(chipIds.indexOf(R.id.toolResultUndo))?.let { cell ->
             com.scanwhirl.app.ui.tools.ToolNaming.chipLabel(cell)?.setTextColor(
                 SwStyle.color(this, R.color.tok_danger)
             )
@@ -919,7 +915,7 @@ class ToolResultActivity : BaseActivity() {
                     )
             }
         }
-        alsoSaveButton = content0?.getChildAt(chipIds.indexOf(R.id.toolResultAlsoSave))
+        alsoSaveButton = content0.getChildAt(chipIds.indexOf(R.id.toolResultAlsoSave))
             ?.let { com.scanwhirl.app.ui.tools.ToolNaming.chipLabel(it) }
         bottomBar.addView(strip, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
@@ -1332,20 +1328,22 @@ class ToolResultActivity : BaseActivity() {
             documentsExistingName != null -> documentsExistingName.orEmpty()
             else -> name
         }
-        val where = status + "\n" + shownName
-        // 1.3.0 hierarchy: status 14sp secondary, name 15sp bold primary. No inline size jump.
+        val where = if (status.isBlank()) shownName else status + "\n" + shownName
+        // 1.3.0 hierarchy: status 12sp secondary, name 15sp bold primary. No inline size jump.
         val styled = SpannableString(where)
-        styled.setSpan(
-            android.text.style.ForegroundColorSpan(SwStyle.color(this, R.color.sw_text_secondary)),
-            0, status.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
-        )
-        styled.setSpan(
-            android.text.style.RelativeSizeSpan(12f / 16f),
-            0, status.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
-        )
-        styled.setSpan(
-            StyleSpan(Typeface.NORMAL), 0, status.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
-        )
+        if (status.isNotBlank()) {
+            styled.setSpan(
+                android.text.style.ForegroundColorSpan(SwStyle.color(this, R.color.sw_text_secondary)),
+                0, status.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
+            )
+            styled.setSpan(
+                android.text.style.RelativeSizeSpan(12f / 15f),
+                0, status.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
+            )
+            styled.setSpan(
+                StyleSpan(Typeface.NORMAL), 0, status.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
+            )
+        }
         savedLine.text = styled
         savedLine.contentDescription = where
         // The spec's collision note: only when the name itself carries the auto-number.

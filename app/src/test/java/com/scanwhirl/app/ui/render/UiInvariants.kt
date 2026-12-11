@@ -57,7 +57,7 @@ object UiInvariants {
         val occluders: List<View> = emptyList(),
         /** Nav labels to prove whole and clear of the disc; null = every label in the real dock. */
         val navLabels: List<View>? = null,
-        /** The Scan disc; null = the shell's own swNavScan. */
+        /** The Scan graphic that labels must clear; null = the shell's own Scan plate. */
         val disc: View? = null,
         val chrome: List<View> = emptyList(),
         val chromeHost: View? = null,
@@ -97,7 +97,12 @@ object UiInvariants {
 
         // (g) contrast from the rendered pixels, before any reveal scroll changes the frame.
         if (options.checkContrast) {
-            for (view in (texts + options.primary).distinct()) {
+            val primaryInkViews = options.primary.flatMap { primary ->
+                val labels = mutableListOf<View>()
+                forEachText(primary) { if (it.isShown && !it.text.isNullOrBlank()) labels += it }
+                labels.ifEmpty { listOf(primary) }
+            }
+            for (view in (texts + primaryInkViews).distinct()) {
                 if (!view.isEnabled || liquidAlpha(view) < 0.99f) {
                     skips += "${idOf(view)}: disabled or muted control (WCAG exempt)"
                     continue
@@ -222,7 +227,7 @@ object UiInvariants {
             found
         } ?: emptyList()
         val discView = options.disc
-            ?: root.findViewById<View>(com.scanwhirl.app.R.id.swNavScan)
+            ?: root.findViewById<View>(com.scanwhirl.app.R.id.swNavScanPlate)
         for (label in navLabels) {
             if (!label.isShown) continue
             val whole = rectIn(root, label)

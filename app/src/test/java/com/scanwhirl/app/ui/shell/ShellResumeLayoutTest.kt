@@ -42,9 +42,8 @@ class ShellResumeLayoutTest {
     private fun assertFullShell(activity: ShellActivity, where: String) {
         layout(activity)
         val content = activity.findViewById<View>(R.id.swTabContent)
-        val navHost = (activity.findViewById<ViewGroup>(android.R.id.content).getChildAt(0) as ViewGroup)
-            .getChildAt(1)
         val nav = activity.findViewById<View>(R.id.swShellNav)
+        val navHost = (nav.parent as View).parent as View
         assertEquals("$where: the nav host is visible", View.VISIBLE, navHost.visibility)
         assertEquals("$where: the nav is visible", View.VISIBLE, nav.visibility)
         assertTrue("$where: the nav has height", nav.height > 0)

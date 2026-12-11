@@ -105,9 +105,14 @@ class ShellScreenTest {
 
             activity.findViewById<View>(R.id.swNavMe).performClick()
             idle()
-            // W5d V097: Theme moved back to Settings; Me keeps Pro, the one save
-            // preference, Settings, Backup, Trash and About (6 rows).
-            assertEquals(6, (activity.findViewById<View>(R.id.swMeList) as android.view.ViewGroup).childCount)
+            val me = activity.findViewById<android.view.ViewGroup>(R.id.swMeList)
+            assertEquals("Me displays two grouped cards", 2, me.childCount)
+            for (row in listOf(
+                R.id.swMePro, R.id.swMeAlsoSave, R.id.swMeSettings,
+                R.id.swMeBackup, R.id.swMeTrash, R.id.swMeAbout
+            )) {
+                assertTrue("Me row $row is available", me.findViewById<View>(row).isShown)
+            }
 
             activity.findViewById<View>(R.id.swNavVault).performClick()
             idle()

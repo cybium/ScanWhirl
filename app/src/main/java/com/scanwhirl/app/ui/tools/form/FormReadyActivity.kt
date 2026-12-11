@@ -291,9 +291,18 @@ class FormReadyActivity : BaseActivity() {
             com.scanwhirl.app.ui.kit.SwHeader.build(
                 this,
                 title = getString(R.string.form1_title),
-                subtitle = com.scanwhirl.app.ui.tools.ToolFirstScreenCopy.text(this, "form_ready"),
+                // The visible notice already says what the screen does; a second purpose line
+                // pushed the measured screen over its 40-word budget at 100% font.
+                subtitle = null,
                 onBack = { finish() }
-            ).apply { findViewById<View>(R.id.swHeaderTitle)?.id = R.id.formReadyTitle },
+            ).apply {
+                findViewById<TextView>(R.id.swHeaderTitle)?.let { title ->
+                    title.id = R.id.formReadyTitle
+                    // This title is fixed product copy, not a document name: wrap instead of
+                    // showing an ellipsis at 200% type.
+                    title.ellipsize = null
+                }
+            },
             LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
             )
@@ -356,11 +365,12 @@ class FormReadyActivity : BaseActivity() {
                     ) { selectPreset(preset) }
                 }
             )
-            val host0 = presetStrip.getChildAt(0) as? ViewGroup ?: return
-            val scroller = host0.getChildAt(0) as? ViewGroup ?: return
-            val content = scroller.getChildAt(0) as? ViewGroup ?: return
-            presets.forEachIndexed { index, (id, _, _) ->
-                content.getChildAt(index)?.id = id
+            val content = presetStrip.findViewById<ViewGroup>(R.id.swStripContent)
+            presets.forEachIndexed { index, (id, preset, _) ->
+                val cell = content.getChildAt(index)
+                cell.id = id
+                cell.tag = preset.id == spec.id
+                chipA11y(cell)
             }
         }
         presetStripPaint = { paintPresetStrip() }
@@ -1098,7 +1108,7 @@ class FormReadyActivity : BaseActivity() {
      * TalkBack announces which preset/unit/DPI chip is active. [refresh] writes the current state
      * into the chip tag; the delegate reads it so it stays correct after every edit and rotation.
      */
-    private fun chipA11y(chip: TextView) {
+    private fun chipA11y(chip: View) {
         ViewCompat.setAccessibilityDelegate(chip, object : AccessibilityDelegateCompat() {
             override fun onInitializeAccessibilityNodeInfo(host: View, info: AccessibilityNodeInfoCompat) {
                 super.onInitializeAccessibilityNodeInfo(host, info)

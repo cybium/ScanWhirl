@@ -287,7 +287,7 @@ class ToolsHubScreen(
         card.addView(
             grid,
             LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
-                val inset = SwStyle.dp(context, 12f)
+                val inset = SwStyle.dp(context, 8f)
                 setMargins(inset, SwStyle.dp(context, 4f), inset, SwStyle.dp(context, 12f))
             }
         )

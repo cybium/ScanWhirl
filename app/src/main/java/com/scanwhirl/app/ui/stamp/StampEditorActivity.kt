@@ -94,7 +94,7 @@ class StampEditorActivity : BaseActivity() {
         const val TOOL_REDACT = "redact"
         const val TOOL_MASK_AADHAAR = "mask_aadhaar"
 
-        private const val DISABLED_ALPHA = 0.4f
+        private const val DISABLED_ALPHA = 0.38f
 
         /**
          * E4: the four paper-ink swatches of the Text format bar, in spec order. A mark whose
@@ -211,11 +211,13 @@ class StampEditorActivity : BaseActivity() {
         val color: Int
     )
 
-    /** The stable ids of the eleven tool cells, in strip order. */
-    private val toolCellIds = listOf(
-        R.id.toolSignature, R.id.toolText, R.id.toolDraw, R.id.toolHighlight, R.id.toolStamp,
-        R.id.toolWatermark, R.id.toolPageNumbers, R.id.toolRedact, R.id.toolDate,
-        R.id.toolSuggest, R.id.toolMore
+    /** One strip tool: its stable cell id, glyph and label are declared together. */
+    private data class ToolSpec(
+        val id: Int,
+        val icon: Int,
+        val label: Int,
+        val selected: Boolean,
+        val action: () -> Unit
     )
 
     /** Page identity (name -> sha256) captured when the review opened. */
@@ -497,60 +499,65 @@ class StampEditorActivity : BaseActivity() {
     }
 
     /** The eleven tools of the ONE scrolling strip; [selected] is the armed tool. */
-    private fun toolItems(enabled: Boolean = true): List<SwToolStrip.ToolItem> {
+    private fun toolSpecs(): List<ToolSpec> {
         val placed = binding.canvas.placement != null
         val canvasTool = binding.canvas.tool
-        fun item(icon: Int, label: Int, selected: Boolean, action: () -> Unit) =
-            SwToolStrip.ToolItem(
-                icon = icon,
-                label = getString(label),
-                selected = selected,
-                enabled = enabled,
-                onClick = action
-            )
+        fun item(id: Int, icon: Int, label: Int, selected: Boolean, action: () -> Unit) =
+            ToolSpec(id, icon, label, selected, action)
         // The Hide journey keeps its purpose-built strip: Hide (armed), Find sensitive info, Select.
         if (hideJourney) {
             return listOf(
-                item(hideGlyph, R.string.ed14_hide, canvasTool == StampCanvasView.Tool.REDACT) {
+                item(R.id.toolRedact, hideGlyph, R.string.ed14_hide,
+                    canvasTool == StampCanvasView.Tool.REDACT) {
                     arm(StampCanvasView.Tool.REDACT, R.string.stamp_hint_redact)
                 },
-                item(R.drawable.ic_sym_search, R.string.j34_find, false) { openFindSheet() },
-                item(R.drawable.ic_sym_gesture, R.string.j34_select,
+                item(R.id.toolFind, R.drawable.ic_sym_search, R.string.j34_find, false) { openFindSheet() },
+                item(R.id.toolSelect, R.drawable.ic_sym_gesture, R.string.j34_select,
                     canvasTool != StampCanvasView.Tool.REDACT) { disarm(); refresh() },
-                item(R.drawable.ic_sw_more, R.string.j34_more, false) { openMore() }
+                item(R.id.toolMore, R.drawable.ic_sw_more, R.string.j34_more, false) { openMore() }
             )
         }
         return listOf(
-            item(R.drawable.ic_sym_signature, R.string.ed14_sign, placed) { pickSignature() },
-            item(R.drawable.ic_sym_text_fields, R.string.stamp_tool_text, false) { promptText() },
-            item(R.drawable.ic_sym_draw, R.string.stamp_tool_draw,
+            item(R.id.toolSignature, R.drawable.ic_sym_signature, R.string.ed14_sign, placed) { pickSignature() },
+            item(R.id.toolText, R.drawable.ic_sym_text_fields, R.string.stamp_tool_text, false) { promptText() },
+            item(R.id.toolDraw, R.drawable.ic_sym_draw, R.string.stamp_tool_draw,
                 canvasTool == StampCanvasView.Tool.DRAW) {
                 arm(StampCanvasView.Tool.DRAW, R.string.stamp_hint_draw)
             },
-            item(R.drawable.ic_sym_ink_highlighter, R.string.stamp_tool_highlight,
+            item(R.id.toolHighlight, R.drawable.ic_sym_ink_highlighter, R.string.stamp_tool_highlight,
                 canvasTool == StampCanvasView.Tool.HIGHLIGHT) {
                 arm(StampCanvasView.Tool.HIGHLIGHT, R.string.stamp_hint_highlight)
             },
-            item(R.drawable.ic_sym_approval, R.string.stamp_tool_stamp, false) { promptBadges() },
-            item(R.drawable.ic_sym_watermark, R.string.stamp_tool_watermark, false) {
+            item(R.id.toolStamp, R.drawable.ic_sym_approval, R.string.stamp_tool_stamp, false) { promptBadges() },
+            item(R.id.toolWatermark, R.drawable.ic_sym_watermark, R.string.stamp_tool_watermark, false) {
                 promptWatermark()
             },
-            item(R.drawable.ic_sym_format_list_numbered, R.string.stamp_tool_page_numbers, false) {
+            item(R.id.toolPageNumbers, R.drawable.ic_sym_format_list_numbered, R.string.stamp_tool_page_numbers, false) {
                 addMarkToAll(PageStamp.Mark.PageNumber())
             },
-            item(hideGlyph, R.string.ed14_hide,
+            item(R.id.toolRedact, hideGlyph, R.string.ed14_hide,
                 canvasTool == StampCanvasView.Tool.REDACT) {
                 arm(StampCanvasView.Tool.REDACT, R.string.stamp_hint_redact)
             },
-            item(R.drawable.ic_sym_calendar, R.string.j34_date, false) { promptDate() },
-            item(R.drawable.ic_sym_auto_fix_high, R.string.stamp_suggest, false) { openFindSheet() },
-            item(R.drawable.ic_sw_more, R.string.j34_more, false) { openMore() }
+            item(R.id.toolDate, R.drawable.ic_sym_calendar, R.string.j34_date, false) { promptDate() },
+            item(R.id.toolSuggest, R.drawable.ic_sym_auto_fix_high, R.string.stamp_suggest, false) { openFindSheet() },
+            item(R.id.toolMore, R.drawable.ic_sw_more, R.string.j34_more, false) { openMore() }
         )
     }
 
+    private fun toToolItem(spec: ToolSpec, enabled: Boolean): SwToolStrip.ToolItem =
+        SwToolStrip.ToolItem(
+            icon = spec.icon,
+            label = getString(spec.label),
+            selected = spec.selected,
+            enabled = enabled,
+            onClick = spec.action
+        )
+
     /** R1: one scrolling SwToolStrip.tools on the 16dp rail (the host owns the rail). */
     private fun buildToolStrip() {
-        val strip = SwToolStrip.tools(this, toolItems())
+        val specs = toolSpecs()
+        val strip = SwToolStrip.tools(this, specs.map { toToolItem(it, enabled = true) })
         binding.stampToolRow.removeAllViews()
         binding.stampToolRow.addView(
             strip,
@@ -559,14 +566,13 @@ class StampEditorActivity : BaseActivity() {
             )
         )
         toolStrip = strip
-        applyToolIds()
+        applyToolIds(specs)
     }
 
     /** Every tool cell keeps the 1.3.1 id the screen tests find. */
-    private fun applyToolIds() {
+    private fun applyToolIds(specs: List<ToolSpec>) {
         val content = toolStrip?.findViewById<LinearLayout>(R.id.swStripContent) ?: return
-        val ids = if (hideJourney) listOf(R.id.toolRedact, R.id.toolFind, R.id.toolSelect, R.id.toolMore) else toolCellIds
-        ids.forEachIndexed { index, id -> content.getChildAt(index)?.id = id }
+        specs.forEachIndexed { index, spec -> content.getChildAt(index)?.id = spec.id }
     }
 
     /** The armed tool's plate is repainted on every state change (selection, undo, save). */
@@ -574,8 +580,9 @@ class StampEditorActivity : BaseActivity() {
         val state = "${binding.canvas.placement != null}|${binding.canvas.tool}|$saving"
         if (state == toolStripState) return
         toolStripState = state
-        toolStrip?.updateTools(toolItems(enabled = !saving))
-        applyToolIds()
+        val specs = toolSpecs()
+        toolStrip?.updateTools(specs.map { toToolItem(it, enabled = !saving) })
+        applyToolIds(specs)
     }
 
     /** R1: the Text format bar's listeners. The bar is painted by [updateFormatBar]. */
@@ -986,7 +993,8 @@ class StampEditorActivity : BaseActivity() {
         binding.canvas.cancelActiveGesture()
         binding.canvas.placement = null
         binding.canvas.tool = tool
-        editor.select(null)
+        // Arming a tool hides the Select-mode chrome without dropping the mark that is still
+        // selected: returning to Select restores its handles and controls unchanged.
         binding.hint.setText(hintRes)
         binding.hint.visibility = android.view.View.VISIBLE
         refreshSelection()
@@ -1443,8 +1451,9 @@ class StampEditorActivity : BaseActivity() {
         val editing = tool == StampCanvasView.Tool.SELECT && binding.canvas.placement == null
         val selected = editor.selected?.let { editor.marks().getOrNull(it) }
         val text = if (editing) selected as? PageStamp.Mark.Text else null
-        binding.selectionArea.visibility = if (selected == null) View.GONE else View.VISIBLE
-        binding.deleteMark.visibility = if (selected == null) View.GONE else View.VISIBLE
+        val chrome = editing && selected != null
+        binding.selectionArea.visibility = if (chrome) View.VISIBLE else View.GONE
+        binding.deleteMark.visibility = if (chrome) View.VISIBLE else View.GONE
         binding.deleteMark.isEnabled = selected != null
         binding.selectionHint.setText(R.string.ed14_drag_hint)
         updateFormatBar(text)

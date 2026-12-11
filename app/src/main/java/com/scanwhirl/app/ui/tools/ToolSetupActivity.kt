@@ -94,6 +94,8 @@ class ToolSetupActivity : BaseActivity() {
     private var nameText = ""
     /** The last name we prefilled ourselves; if the user has edited it we never overwrite it. */
     private var autoName = ""
+    /** True once the name came from saved instance state: an erased name must stay erased. */
+    private var nameFromState = false
     private var targetText = ""
     private var wordPictures = false
     private var excelTablesOnly = true
@@ -117,8 +119,14 @@ class ToolSetupActivity : BaseActivity() {
 
     /** True when the single-source chooser has been unfolded by "Change". */
     private var sourceExpanded = false
+
+    /** Fold the list to the chosen document only when the user (or the caller) actually chose one: a silent default must never hide the list. */
+    private var foldSources = false
     /** The one editable name field; null for the separate-files Pages outcome. */
     private var nameField: com.scanwhirl.app.ui.kit.SwNameField? = null
+
+    /** The inline "Enter a name" error under the field; visible only while the field is blank. */
+    private var nameErrorView: TextView? = null
 
     /** The four compress rows and the size label inside each (rebuilt with the options). */
     private val levelRows = mutableListOf<LinearLayout>()
@@ -132,6 +140,7 @@ class ToolSetupActivity : BaseActivity() {
         repo = ScanWhirlApp.from(this).repository
         val id = intent.getStringExtra(EXTRA_TOOL_ID).orEmpty()
         preselectedDocId = intent.getStringExtra(EXTRA_SELECTED_DOC_ID)
+        foldSources = preselectedDocId != null
         val found = ToolRegistry.byId(id)
         if (found == null) {
             finish()
@@ -195,6 +204,7 @@ class ToolSetupActivity : BaseActivity() {
         level = saved.getInt(KEY_LEVEL, level)
         rangesText = saved.getString(KEY_RANGES).orEmpty()
         nameText = saved.getString(KEY_NAME).orEmpty()
+        nameFromState = saved.containsKey(KEY_NAME)
         targetText = saved.getString(KEY_TARGET).orEmpty()
         wordPictures = saved.getBoolean(KEY_WORD_PICTURES, false)
         excelTablesOnly = saved.getBoolean(KEY_EXCEL_TABLES, true)
@@ -380,6 +390,7 @@ class ToolSetupActivity : BaseActivity() {
         levelRows.clear()
         levelSizes.clear()
         nameField = null
+        nameErrorView = null
         // The standard header already carries the tool name and its one-line purpose.
         column.addView(sectionLabel(getString(R.string.tools_pick_choose_doc)))
         column.addView(documentSource())
@@ -396,7 +407,8 @@ class ToolSetupActivity : BaseActivity() {
             id = R.id.toolSetupOptions
         }
         buildOptions()
-        if (!isRangeTool() && optionsHost.childCount > 0) {
+        // ET1: an outcome fact is not a choice. Only a real control earns the Options heading.
+        if (!isRangeTool() && hasRealOption()) {
             column.addView(sectionLabel(getString(R.string.tools_setup_options)))
         }
         // Spacing: 16 dp between stacked groups, 8 dp from a label to its own control. On the
@@ -413,7 +425,7 @@ class ToolSetupActivity : BaseActivity() {
         column.addView(bottomSpacer, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, spacerHeight()
         ))
-        applyRunEnabled()
+        refreshNameError()
     }
 
     /** At least one bar's worth of scrollable empty space below the last option. */
@@ -468,8 +480,13 @@ class ToolSetupActivity : BaseActivity() {
 
     private fun nameFieldVisible(): Boolean = hasNameField() && !(isRangeTool() && rangeSeparate)
 
-    /** Re-evaluates the pinned commit after the name field (or a range field) changes. */
+    /**
+     * Re-evaluates the pinned commit and the inline required-name error after the field (or a
+     * range field) changes. A blank name is shown at the field itself, never only after a tap.
+     */
     private fun refreshNameError() {
+        val blank = nameFieldVisible() && nameText.isBlank() && (docsLoaded || docs.isNotEmpty())
+        nameErrorView?.isVisible = blank
         applyRunEnabled()
     }
 
@@ -503,7 +520,7 @@ class ToolSetupActivity : BaseActivity() {
         }
         if (!isMultiSource()) {
             val chosen = selected.firstOrNull()?.let { id -> docs.firstOrNull { it.id == id } }
-            if (chosen != null && !sourceExpanded) {
+            if (chosen != null && foldSources && !sourceExpanded) {
                 // Design B: one chosen document, folded; "Change" unfolds the full list.
                 list.addView(documentRow(chosen), LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
@@ -540,7 +557,7 @@ class ToolSetupActivity : BaseActivity() {
                         isClickable = true
                         isFocusable = true
                         setOnClickListener {
-                            sourceExpanded = false
+                            sourceExpanded = false; foldSources = true
                             render()
                         }
                     },
@@ -564,7 +581,7 @@ class ToolSetupActivity : BaseActivity() {
             )
         )
         val picked = selected.mapNotNull { id -> docs.firstOrNull { it.id == id } }
-        if (picked.isNotEmpty() && !sourceExpanded) {
+        if (picked.isNotEmpty() && foldSources && !sourceExpanded) {
             picked.forEach { doc ->
                 list.addView(documentRow(doc), LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
@@ -600,7 +617,7 @@ class ToolSetupActivity : BaseActivity() {
                     isClickable = true
                     isFocusable = true
                     setOnClickListener {
-                        sourceExpanded = false
+                        sourceExpanded = false; foldSources = true
                         render()
                     }
                 },
@@ -626,7 +643,7 @@ class ToolSetupActivity : BaseActivity() {
     /** The one editable file name for this tool, with its fixed extension and collision note. */
     private fun buildFileNameSection(): View {
         val source = selected.firstOrNull()?.let { id -> docs.firstOrNull { it.id == id } }
-        val initial = if (nameText.isNotBlank() || autoName.isNotBlank()) {
+        val initial = if (nameFromState || nameText.isNotBlank() || autoName.isNotBlank()) {
             nameText
         } else {
             source?.let { ToolNaming.suggested(this, toolId, it.name, docs.map { doc -> doc.name }) }
@@ -646,12 +663,39 @@ class ToolSetupActivity : BaseActivity() {
             exceptName = null
         ) { typed ->
             nameText = typed
-            applyRunEnabled()
+            refreshNameError()
         }
         // Every test and the app's own focus helper find the field by its editable id.
         field.input.id = R.id.toolSetupName
         nameField = field
-        return field
+
+        // The prospective note is part of the name card: a save creates a copy, the original
+        // stays. It is tagged so the setup/result copy contracts can find it without an id.
+        val note = SwStyle.text(this, 12f, SwStyle.color(this, R.color.tok_text_3)).apply {
+            tag = RECEIPT_TAG
+            text = getString(R.string.co_new_copy_prospective)
+            maxLines = Int.MAX_VALUE
+            setLineSpacing(0f, 1.25f)
+        }
+        val inlineError = SwStyle.text(this, 12f, SwStyle.color(this, R.color.tok_danger)).apply {
+            tag = NAME_ERROR_TAG
+            text = getString(R.string.co_name_required)
+            maxLines = Int.MAX_VALUE
+            isVisible = false
+        }
+        nameErrorView = inlineError
+        return LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(field, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ))
+            addView(inlineError, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = gapDp(4f) })
+            addView(note, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = gapDp(6f) })
+        }
     }
 
     /**
@@ -1366,6 +1410,12 @@ class ToolSetupActivity : BaseActivity() {
         addNote(getString(R.string.cdf1_setup_metadata_note), topGapDp = GROUP_GAP_DP)
     }
 
+    /** True when the options host holds a control, not only supporting facts (ET1). */
+    private fun hasRealOption(): Boolean =
+        (0 until optionsHost.childCount).any { index ->
+            optionsHost.getChildAt(index).tag != NOTE_TAG
+        }
+
     /** A supporting fact added with the screen's one vertical rhythm. */
     private fun addNote(text: String, topGapDp: Float = LABEL_GAP_DP): TextView {
         val view = note(text)
@@ -1493,7 +1543,10 @@ class ToolSetupActivity : BaseActivity() {
             nameText = suggestedNameForSelection()
             autoName = nameText
         }
+        // A single-source tool folds to the chosen document. Merge/ZIP must keep the list open
+        // while the person is still adding sources; their "Done"/"Add documents" control folds.
         sourceExpanded = false
+        if (!isMultiSource()) foldSources = true
         render()
     }
 

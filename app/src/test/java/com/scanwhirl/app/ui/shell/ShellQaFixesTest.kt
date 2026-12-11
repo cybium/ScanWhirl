@@ -160,21 +160,20 @@ class ShellQaFixesTest {
     fun `the nav bar and disc hide while the keyboard is up`() {
         launch { activity ->
             val navBar = activity.findViewById<View>(R.id.swShellNav)
-            val navHost = navBar.parent as View
-            assertTrue("nav is visible at rest", navHost.isVisible)
+            assertTrue("nav is visible at rest", navBar.isShown)
             val root = activity.findViewById<ViewGroup>(android.R.id.content).getChildAt(0)
 
             val imeShown = WindowInsetsCompat.Builder()
                 .setInsets(WindowInsetsCompat.Type.ime(), Insets.of(0, 0, 0, 600))
                 .build()
             ViewCompat.dispatchApplyWindowInsets(root, imeShown)
-            assertFalse("the nav bar hides for the keyboard", navHost.isVisible)
+            assertFalse("the nav bar hides for the keyboard", navBar.isShown)
 
             val imeHidden = WindowInsetsCompat.Builder()
                 .setInsets(WindowInsetsCompat.Type.ime(), Insets.NONE)
                 .build()
             ViewCompat.dispatchApplyWindowInsets(root, imeHidden)
-            assertTrue("the nav bar returns", navHost.isVisible)
+            assertTrue("the nav bar returns", navBar.isShown)
         }
     }
 

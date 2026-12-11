@@ -327,10 +327,10 @@ class FormReadyActivityTest {
     fun `selected chips expose their state to TalkBack`() {
         val a = makeActivity()
         idle()
-        val chosen = a.findViewById<TextView>(R.id.formReadyPresetSignature)
-        val other = a.findViewById<TextView>(R.id.formReadyPresetPhoto)
-        chosen.performClick()
+        assertTrue(a.findViewById<View>(R.id.formReadyPresetSignature).performClick())
         idle()
+        val chosen = a.findViewById<View>(R.id.formReadyPresetSignature)
+        val other = a.findViewById<View>(R.id.formReadyPresetPhoto)
         assertTrue("selected chip must carry isSelected", chosen.isSelected)
         assertFalse("unselected chip must not carry isSelected", other.isSelected)
         for ((chip, expected) in listOf(chosen to true, other to false)) {

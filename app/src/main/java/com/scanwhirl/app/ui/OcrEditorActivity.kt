@@ -113,6 +113,11 @@ class OcrEditorActivity : BaseActivity() {
     /** Test seam: temp-text writes started on this instance (a count, never user text). */
     internal var textWriteStartsForTest: Int = 0
         private set
+    /**
+     * The file name of the last confirmed Save .txt. A failed write leaves the Retry banner on
+     * screen; Retry must retry that same file, not open the name sheet again.
+     */
+    private var retryTextExport: (() -> Unit)? = null
     /** v2 UI: 08_text_ocr — Text is the default pane; Page shows the scan. */
     private var pageMode = false
     /**
@@ -922,9 +927,15 @@ class OcrEditorActivity : BaseActivity() {
             )
         )
         // Keep the 1.3.1 ids on the restyled chip cells (screen tests find them by id).
+        // The OCR strip is not consumed by ToolNaming, so its labels can keep the old
+        // swChipLabel id the shipped screen tests look up.
         val cells = strip.findViewById<LinearLayout>(R.id.swStripContent)
         listOf(R.id.btnCopy, R.id.btnShare, R.id.btnTidyText, R.id.btnToWord)
-            .forEachIndexed { index, id -> cells?.getChildAt(index)?.id = id }
+            .forEachIndexed { index, id ->
+                val cell = cells?.getChildAt(index) ?: return@forEachIndexed
+                cell.id = id
+                cell.findViewById<TextView>(R.id.swStripLabel)?.id = R.id.swChipLabel
+            }
 
         setupModeSwitch()
         setupReadRow()
@@ -946,16 +957,18 @@ class OcrEditorActivity : BaseActivity() {
         fun set(id: Int, on: Boolean) {
             findViewById<View>(id)?.let { view ->
                 view.isEnabled = on && !locked
-                view.alpha = if (view.isEnabled) 1f else 0.4f
+                view.alpha = if (view.isEnabled) 1f else 0.38f
             }
         }
         set(R.id.btnTidyText, current)
         set(R.id.btnCopy, current)
         set(R.id.btnShare, current)
-        set(R.id.btnSave, current)
+        // Save .txt exports every page (renderAllPages), so one readable page is enough even
+        // when the page currently open is blank/not read.
+        set(R.id.btnSave, any)
         set(R.id.btnToWord, current)
         binding.btnCopyAll.isEnabled = any && !editing && !locked
-        binding.btnCopyAll.alpha = if (binding.btnCopyAll.isEnabled) 1f else 0.4f
+        binding.btnCopyAll.alpha = if (binding.btnCopyAll.isEnabled) 1f else 0.38f
         binding.ocrActions.isVisible = any || editing
         updateStatusPrimary()
     }
@@ -964,7 +977,7 @@ class OcrEditorActivity : BaseActivity() {
     private fun updateStatusPrimary() {
         val retry = binding.btnOcrRetry
         retry.isEnabled = !retrying
-        retry.alpha = if (retry.isEnabled) 1f else 0.4f
+        retry.alpha = if (retry.isEnabled) 1f else 0.38f
     }
 
     /** W5: page indicator, Copy all pages, Edit text / Done and Save edits. */
@@ -976,7 +989,7 @@ class OcrEditorActivity : BaseActivity() {
         binding.btnSaveEdits.setOnClickListener { saveEdits() }
         binding.btnTxtRetry.setOnClickListener {
             hideTxtFailure()
-            saveCurrent()
+            retryTextExport?.invoke() ?: saveCurrent()
         }
         // R1: one quiet outlined style at one height; Save .txt is the only filled primary.
         for (button in listOf(binding.btnCopyAll, binding.btnSaveEdits, binding.btnEditText)) {
@@ -1379,9 +1392,9 @@ class OcrEditorActivity : BaseActivity() {
         val canU = !rereading && history?.canUndo == true
         val canR = !rereading && history?.canRedo == true
         btnUndo.isEnabled = canU
-        btnUndo.alpha = if (canU) 1f else 0.4f
+        btnUndo.alpha = if (canU) 1f else 0.38f
         btnRedo.isEnabled = canR
-        btnRedo.alpha = if (canR) 1f else 0.4f
+        btnRedo.alpha = if (canR) 1f else 0.38f
     }
 
     // ------------------------------------------------------------------
@@ -1566,11 +1579,12 @@ class OcrEditorActivity : BaseActivity() {
             val fileName = "${ExportNames.stripKnownExtension(field.finalName())}.txt"
             sheet.dismiss()
             val id = docId
-            if (id != null) {
-                saveDocumentTxt(id, finishAfterSave, fileName)
-            } else {
-                saveTempTxt(fileName, finishAfterSave)
+            val write = {
+                if (id != null) saveDocumentTxt(id, finishAfterSave, fileName)
+                else saveTempTxt(fileName, finishAfterSave)
             }
+            retryTextExport = write
+            write()
         }
         sheet.show()
     }
@@ -1864,7 +1878,9 @@ class OcrEditorActivity : BaseActivity() {
         if (!ocrExportAllowed(ExportAuthorization.Route.OCR_TEXT)) return
         val title = docTitle ?: "Document"
         val fileName = "${sanitizeTitle(title)}.txt"
-        exportText(renderAllPages(), fileName, ACTION_TEMP_TXT_ALL)
+        val write = { exportText(renderAllPages(), fileName, ACTION_TEMP_TXT_ALL) }
+        retryTextExport = write
+        write()
     }
 
     /** Test seam: the overflow "Save all as .txt" action without opening the menu. */

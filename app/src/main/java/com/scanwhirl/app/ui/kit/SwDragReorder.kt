@@ -44,6 +44,13 @@ import java.util.WeakHashMap
  */
 object SwDragReorder {
 
+    /** Routes a handle press to a grid's existing drag controller. */
+    internal fun bindHandle(handle: View, start: () -> Boolean) {
+        handle.setOnTouchListener { _, event ->
+            event.actionMasked == MotionEvent.ACTION_DOWN && start()
+        }
+    }
+
     /** The handle installed on a RecyclerView; one per grid. */
     interface Controller {
         /** When false, touches on the handle do not start a drag. */
@@ -163,18 +170,11 @@ object SwDragReorder {
         private fun installHandle(itemView: View) {
             val handle = itemView.findViewById<View>(handleViewId) ?: return
             if (!installed.add(handle)) return
-            handle.setOnTouchListener { _, event ->
-                if (event.actionMasked != MotionEvent.ACTION_DOWN || !isEnabled) {
-                    return@setOnTouchListener false
-                }
-                val holder = recyclerView.findContainingViewHolder(handle)
-                if (holder == null || holder.bindingAdapterPosition == RecyclerView.NO_POSITION) {
-                    return@setOnTouchListener false
-                }
-                helper.startDrag(holder)
-                // Consume the DOWN so the item's own tap does not also fire; RecyclerView's
-                // ItemTouchHelper still receives the following MOVE events at its level.
-                true
+            bindHandle(handle) {
+                if (!isEnabled) return@bindHandle false
+                val holder = recyclerView.findContainingViewHolder(handle) ?: return@bindHandle false
+                val index = holder.bindingAdapterPosition
+                index != RecyclerView.NO_POSITION && startDragAt(index)
             }
         }
     }

@@ -318,13 +318,13 @@ abstract class CompressResultHonestyBase {
         ).use { scenario ->
             scenario.onActivity { activity ->
                 idle()
-                val undo = activity.findViewById<TextView>(R.id.toolResultUndo)
+                val undo = activity.findViewById<View>(R.id.toolResultUndo)
                 assertEquals(
-                    "L3-02: the Undo action names the new copy it removes",
-                    app.getString(R.string.ux130_l3_result_remove_copy),
-                    undo.text.toString()
+                    "the destructive action names the copy it removes",
+                    app.getString(R.string.tl14_remove_copy),
+                    undo.findViewById<TextView>(R.id.swStripLabel).text.toString()
                 )
-                undo.performClick()
+                assertTrue(undo.performClick())
             }
             assertTrue("the copy is removed", pollUntil { repo.getDocument(id) == null })
             assertTrue(
@@ -340,23 +340,24 @@ abstract class CompressResultHonestyBase {
     // ---- #12: destinations ------------------------------------------------
 
     @Test
-    fun `a usable miss still offers Also save in Documents`() {
+    fun `a usable miss still offers Save to Documents`() {
         val id = doc()
         ActivityScenario.launch<ToolResultActivity>(
             ToolResultActivity.intent(app, "compress", docIds = listOf(id), targetBytes = 1024)
         ).use { scenario ->
             scenario.onActivity { activity ->
                 idle()
-                activity.findViewById<View>(R.id.toolResultMore).performClick()
-                idle()
-                val also = activity.findViewById<TextView>(R.id.toolResultAlsoSave)
+                val strip = activity.findViewById<View>(R.id.toolResultMore)
+                val also = strip.findViewById<View>(R.id.toolResultAlsoSave)
                 assertNotNull("B3: the miss keeps the save offer", also)
-                assertTrue("and it is visible in the More panel", also.isShown)
-                val open = activity.findViewById<TextView>(R.id.toolResultOpen)
+                assertTrue("it remains enabled in the secondary strip", also.isShown && also.isEnabled)
+                assertEquals(app.getString(R.string.tl14_save_to_documents),
+                    also.findViewById<TextView>(R.id.swStripLabel).text.toString())
+                val open = strip.findViewById<View>(R.id.toolResultOpen)
                 assertEquals(
                     "Open is secondary to Share",
-                    SwStyle.color(activity, R.color.text_hologram_hi),
-                    open.currentTextColor
+                    SwStyle.color(activity, R.color.tok_text),
+                    open.findViewById<TextView>(R.id.swStripLabel).currentTextColor
                 )
                 val share = activity.findViewById<TextView>(R.id.toolResultShare)
                 assertEquals(
@@ -369,34 +370,26 @@ abstract class CompressResultHonestyBase {
     }
 
     @Test
-    fun `the system save action is Choose another location under More options`() {
+    fun `the secondary action strip opens the system location picker`() {
         val id = doc()
         ActivityScenario.launch<ToolResultActivity>(
             ToolResultActivity.intent(app, "compress", docIds = listOf(id))
         ).use { scenario ->
             scenario.onActivity { activity ->
                 idle()
-                val panel = requireNotNull(activity.findViewById<View>(R.id.toolResultMorePanel)) {
-                    "the extra destinations live in one More options area"
-                }
-                assertEquals("collapsed until asked for", View.GONE, panel.visibility)
-                val choose = activity.findViewById<TextView>(R.id.toolResultSave)
+                val strip = requireNotNull(activity.findViewById<View>(R.id.toolResultMore))
+                val scroll = strip.findViewById<android.widget.HorizontalScrollView>(R.id.swStripScroll)
+                val choose = scroll.findViewById<View>(R.id.toolResultSave)
                 assertEquals(
                     "B3: the picker action is named for what it does",
                     app.getString(R.string.tools_result_choose_location),
-                    choose.text.toString()
+                    choose.findViewById<TextView>(R.id.swStripLabel).text.toString()
                 )
-                val more = requireNotNull(activity.findViewById<View>(R.id.toolResultMore)) {
-                    "a More options control is offered"
-                }
-                assertEquals(View.VISIBLE, more.visibility)
-                more.performClick()
+                assertTrue("a secondary action needs no disclosure", choose.isShown)
+                assertTrue(choose.performClick())
                 idle()
-                assertEquals(View.VISIBLE, panel.visibility)
-                assertEquals(View.VISIBLE, choose.visibility)
-                more.performClick()
-                idle()
-                assertEquals(View.GONE, panel.visibility)
+                assertEquals(android.content.Intent.ACTION_CREATE_DOCUMENT,
+                    shadowOf(activity).nextStartedActivityForResult.intent.action)
             }
         }
     }
@@ -408,8 +401,6 @@ abstract class CompressResultHonestyBase {
         ActivityScenario.launch<ToolResultActivity>(PdfAFlow.resultIntent(app, pdfa)).use { scenario ->
             scenario.onActivity { activity ->
                 idle()
-                activity.findViewById<View>(R.id.toolResultMore).performClick()
-                idle()
                 val shown = visibleTexts(activity.window!!.decorView)
                 val offenders = shown.filter { it.contains("library", ignoreCase = true) }
                 assertTrue(
@@ -420,10 +411,9 @@ abstract class CompressResultHonestyBase {
                     "the export keeps Also save in Documents",
                     activity.findViewById<View>(R.id.toolResultAlsoSave)
                 )
-                assertEquals(
+                assertFalse(
                     "an export has no library entry to show",
-                    View.GONE,
-                    activity.findViewById<View>(R.id.toolResultLibrary).visibility
+                    activity.findViewById<View>(R.id.toolResultLibrary)?.isShown == true
                 )
             }
         }
@@ -437,10 +427,7 @@ abstract class CompressResultHonestyBase {
         ).use { scenario ->
             scenario.onActivity { activity ->
                 idle()
-                val more = activity.findViewById<View>(R.id.toolResultMore)
-                more.performClick()
-                idle()
-                activity.findViewById<View>(R.id.toolResultSave).performClick()
+                assertTrue(activity.findViewById<View>(R.id.toolResultSave).performClick())
                 idle()
                 // The person backs out of the system picker: nothing may be claimed.
                 val forResult = shadowOf(activity).nextStartedActivityForResult
@@ -464,7 +451,7 @@ abstract class CompressResultHonestyBase {
 
     private fun idleFor(ms: Long) = shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(ms))
 
-    /** Texts the person can actually see (the More options panel is collapsed by default). */
+    /** Texts exposed by the current result, including scrollable actions. */
     private fun visibleTexts(root: View): List<String> {
         val out = mutableListOf<String>()
         fun walk(v: View) {

@@ -75,7 +75,7 @@ class ShellKeyboardInsetFixImeTest {
         activity.findViewById<ViewGroup>(android.R.id.content).getChildAt(0)
 
     private fun dockOf(activity: ShellActivity): View =
-        activity.findViewById<View>(R.id.swShellNav).parent as View
+        activity.findViewById<View>(R.id.swShellNav)
 
     /** systemBars (top 64 / bottom 48), a 90 px display cutout at the top and an IME. */
     private fun insets(imeBottom: Int): WindowInsetsCompat = WindowInsetsCompat.Builder()
@@ -103,7 +103,7 @@ class ShellKeyboardInsetFixImeTest {
                 800,
                 root.paddingBottom
             )
-            assertFalse("the dock hides while the keyboard is up", dock.isVisible)
+            assertFalse("the dock hides while the keyboard is up", dock.isShown)
             assertEquals(
                 "the insets stay available to the children",
                 800,
@@ -122,7 +122,7 @@ class ShellKeyboardInsetFixImeTest {
             idle()
 
             assertEquals("the nav bar gives the bottom padding", 48, root.paddingBottom)
-            assertTrue("the dock is back without the keyboard", dock.isVisible)
+            assertTrue("the dock is back without the keyboard", dock.isShown)
             assertTrue(
                 "the 90 px cutout wins over the 64 px status bar",
                 root.paddingTop >= 90

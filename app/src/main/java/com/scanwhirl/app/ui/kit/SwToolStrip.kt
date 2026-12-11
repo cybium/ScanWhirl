@@ -110,7 +110,16 @@ class SwToolStrip private constructor(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
             )
         )
-        fade = View(context).apply {
+        fade = object : View(context) {
+            override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+                // Let the scrolling content set the host height, then fill that height
+                // when the overlay is measured against the host's exact bounds.
+                setMeasuredDimension(
+                    resolveSize(suggestedMinimumWidth, widthMeasureSpec),
+                    resolveSize(suggestedMinimumHeight, heightMeasureSpec)
+                )
+            }
+        }.apply {
             id = R.id.swStripFade
             background = GradientDrawable(
                 GradientDrawable.Orientation.LEFT_RIGHT,
@@ -299,10 +308,12 @@ class SwToolStrip private constructor(
 
         val frame = FrameLayout(context).apply {
             id = R.id.swStripCell
-            isClickable = item.enabled
+            isEnabled = item.enabled
+            isSelected = item.selected
             isFocusable = true
             alpha = if (item.enabled) 1f else 0.4f
-            setOnClickListener { if (item.enabled) item.onClick() }
+            setOnClickListener { if (isEnabled) item.onClick() }
+            isClickable = item.enabled
             importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
             contentDescription = if (item.pro) {
                 "${item.label}, ${context.getString(R.string.badge_pro)}"
@@ -325,7 +336,7 @@ class SwToolStrip private constructor(
                 },
                 FrameLayout.LayoutParams(
                     ViewGroup.LayoutParams.WRAP_CONTENT,
-                    SwStyle.dp(context, SwStyle.PRO_BADGE_HEIGHT_DP),
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
                     Gravity.TOP or Gravity.END
                 ).apply {
                     topMargin = SwStyle.dp(context, 2f)
@@ -350,9 +361,11 @@ class SwToolStrip private constructor(
             id = R.id.swStripCell
             orientation = HORIZONTAL
             gravity = Gravity.CENTER
-            isClickable = item.enabled
+            isEnabled = item.enabled
+            isSelected = item.selected
             isFocusable = true
             minimumHeight = SwStyle.dp(context, SwStyle.TOUCH_MIN_DP)
+            minimumWidth = SwStyle.dp(context, SwStyle.TOUCH_MIN_DP)
             setPadding(
                 SwStyle.dp(context, 14f), 0, SwStyle.dp(context, 14f), 0
             )
@@ -361,7 +374,8 @@ class SwToolStrip private constructor(
             } else {
                 item.label
             }
-            setOnClickListener { if (item.enabled) item.onClick() }
+            setOnClickListener { if (isEnabled) item.onClick() }
+            isClickable = item.enabled
             alpha = if (item.enabled) 1f else 0.4f
         }
         SwStyle.asButton(chip)
@@ -373,6 +387,7 @@ class SwToolStrip private constructor(
         item.icon?.let { iconRes ->
             chip.addView(
                 ImageView(context).apply {
+                    id = R.id.swChipIcon
                     setImageResource(iconRes)
                     imageTintList = ColorStateList.valueOf(
                         if (item.primary) {
@@ -406,7 +421,7 @@ class SwToolStrip private constructor(
                 },
                 LayoutParams(
                     ViewGroup.LayoutParams.WRAP_CONTENT,
-                    SwStyle.dp(context, SwStyle.PRO_BADGE_HEIGHT_DP)
+                    ViewGroup.LayoutParams.WRAP_CONTENT
                 ).apply { marginStart = SwStyle.dp(context, 6f) }
             )
         }

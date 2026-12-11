@@ -326,7 +326,12 @@ class B2RotationPendingResultTest {
     @Config(sdk = [28])
     fun `ocr save as txt survives rotation and writes exactly once`() {
         ActivityScenario.launch<OcrEditorActivity>(ocrIntent("B2 save txt")).use { scenario ->
-            scenario.onActivity { it.findViewById<View>(R.id.btnSave).performClick() }
+            scenario.onActivity {
+                it.findViewById<View>(R.id.btnSave).performClick()
+                val sheet = requireNotNull(ShadowDialog.getLatestDialog())
+                sheet.findViewById<android.widget.EditText>(R.id.swNameInput).setText("Named before rotation")
+                sheet.findViewById<View>(R.id.swSheetPrimary).performClick()
+            }
             idle()
             val requestCode = ocrRequestCode(scenario)
             assertTrue("nothing is written before the answer", publishCount == 0)
@@ -335,7 +340,7 @@ class B2RotationPendingResultTest {
             idle()
             grantOcr(scenario, requestCode)
 
-            assertOcrSaved(scenario, "B2 save txt.txt")
+            assertOcrSaved(scenario, "Named before rotation.txt")
         }
     }
 
@@ -359,12 +364,15 @@ class B2RotationPendingResultTest {
     @Config(sdk = [28])
     fun `ocr save as txt works without rotation`() {
         ActivityScenario.launch<OcrEditorActivity>(ocrIntent("B2 no rotation")).use { scenario ->
-            scenario.onActivity { it.findViewById<View>(R.id.btnSave).performClick() }
+            scenario.onActivity {
+                it.findViewById<View>(R.id.btnSave).performClick()
+                requireNotNull(ShadowDialog.getLatestDialog()).findViewById<View>(R.id.swSheetPrimary).performClick()
+            }
             idle()
             val requestCode = ocrRequestCode(scenario)
             grantOcr(scenario, requestCode)
 
-            assertOcrSaved(scenario, "B2 no rotation.txt")
+            assertOcrSaved(scenario, "B2 no rotation - text.txt")
         }
     }
 }

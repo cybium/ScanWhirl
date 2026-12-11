@@ -366,7 +366,14 @@ class ScanReviewActivity : BaseActivity() {
         binding.btnSelClear.setOnClickListener { clearSelection() }
         binding.btnSelRotate.setOnClickListener { rotateSelected(clockwise = true) }
         binding.btnSelDelete.setOnClickListener { deleteSelected() }
-        binding.btnSelEdit.setOnClickListener { setMode(arrange = false) }
+        binding.btnSelEdit.setOnClickListener {
+            val path = selected.singleOrNull() ?: return@setOnClickListener
+            val index = pages.indexOfFirst { it.path == path }
+            if (index >= 0) {
+                showPage(index)
+                setMode(arrange = false)
+            }
+        }
         // Same transactional save as ever; it only waits for a running rename to land.
         binding.btnSavePdf.setOnClickListener { if (!refuseWhileBusy()) saveAndFinish() }
     }
@@ -598,7 +605,7 @@ class ScanReviewActivity : BaseActivity() {
         )
     }
 
-    /** Arrange: a tap selects the page (the "Edit" button opens the selected page in Focus). */
+    /** Arrange: tap to toggle selection; Edit opens the selected page in Focus. */
     private fun onGridTap(index: Int) {
         if (index in pages.indices) toggleSelect(index)
     }
@@ -906,7 +913,7 @@ class ScanReviewActivity : BaseActivity() {
         binding.btnArrDelete.setOnClickListener {
             pages.getOrNull(currentIndex)?.let { deletePage(it) }
         }
-        // 1.4.0: reorder starts from the handle on each tile; a tap selects/opens the page.
+        // Reorder starts from the handle on each tile; a tap toggles selection.
         binding.pageGrid.handleReorder = true
     }
 

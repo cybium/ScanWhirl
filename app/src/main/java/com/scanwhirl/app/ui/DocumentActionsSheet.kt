@@ -239,44 +239,48 @@ object DocumentActionsSheet {
                 }
             ))
         }
-        val ocrRow = row(
-            activity = activity,
-            icon = R.drawable.ic_sym_ocr,
-            label = activity.getString(R.string.vw14_read_text),
-            key = "read_text",
-            enabled = !protected,
-            reason = reason,
-            onRun = {
-                dismissThen(Action.READ_TEXT) {
-                    OcrFlow(activity = activity, repo = repo, host = host).runOcrForScan(doc)
-                }
-            }
-        )
-        ocrRow.contentDescription = activity.getString(R.string.v3_ocr_a11y) +
-            if (reason != null) ". $reason" else ""
-        rows.addView(ocrRow)
-        rows.addView(row(
-            activity = activity,
-            icon = R.drawable.ic_sym_share,
-            label = activity.getString(R.string.share_pdf),
-            key = "share",
-            onRun = {
-                dismissThen(Action.SHARE) {
-                    ProtectionDialogs.guardExport(
-                        activity, repo, doc, onResolved = onChange
-                    ) {
-                        DocumentActionDispatcher.dispatch(
-                            activity = activity,
-                            repo = repo,
-                            docId = doc.id,
-                            action = DocumentActionDispatcher.Action.SHARE,
-                            onUsed = { _ -> onUsed() },
-                            onFinishEditing = { _ -> finishEditing() }
-                        ) { bound -> ShareUtils.share(activity, bound) }
+        // V3: the viewer already offers OCR and Share in its dock (includeDockActions == false),
+        // so it never repeats them here. A Library row has no dock, so it keeps both rows.
+        if (includeDockActions) {
+            val ocrRow = row(
+                activity = activity,
+                icon = R.drawable.ic_sym_ocr,
+                label = activity.getString(R.string.vw14_read_text),
+                key = "read_text",
+                enabled = !protected,
+                reason = reason,
+                onRun = {
+                    dismissThen(Action.READ_TEXT) {
+                        OcrFlow(activity = activity, repo = repo, host = host).runOcrForScan(doc)
                     }
                 }
-            }
-        ))
+            )
+            ocrRow.contentDescription = activity.getString(R.string.v3_ocr_a11y) +
+                if (reason != null) ". $reason" else ""
+            rows.addView(ocrRow)
+            rows.addView(row(
+                activity = activity,
+                icon = R.drawable.ic_sym_share,
+                label = activity.getString(R.string.share_pdf),
+                key = "share",
+                onRun = {
+                    dismissThen(Action.SHARE) {
+                        ProtectionDialogs.guardExport(
+                            activity, repo, doc, onResolved = onChange
+                        ) {
+                            DocumentActionDispatcher.dispatch(
+                                activity = activity,
+                                repo = repo,
+                                docId = doc.id,
+                                action = DocumentActionDispatcher.Action.SHARE,
+                                onUsed = { _ -> onUsed() },
+                                onFinishEditing = { _ -> finishEditing() }
+                            ) { bound -> ShareUtils.share(activity, bound) }
+                        }
+                    }
+                }
+            ))
+        }
         rows.addView(row(
             activity = activity,
             icon = R.drawable.ic_sym_compress,

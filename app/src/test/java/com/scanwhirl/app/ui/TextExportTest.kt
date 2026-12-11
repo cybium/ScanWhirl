@@ -77,7 +77,7 @@ class TextExportTest {
             activity.findViewById<EditText>(R.id.editText).setText("total 42 corrected")
             DownloadSaver.faultAt = { if (it == DownloadSaver.Stage.CLOSING) throw IOException("disk full") }
             ShadowToast.reset()
-            activity.findViewById<android.view.View>(R.id.btnSave).performClick()
+            saveText(activity, "Receipt")
             val toast = awaitToast()
             assertTrue("failure is reported: $toast", toast.startsWith("Could not save text"))
             assertFalse(activity.isFinishing)
@@ -87,7 +87,7 @@ class TextExportTest {
 
             DownloadSaver.resetForTests()
             ShadowToast.reset()
-            activity.findViewById<android.view.View>(R.id.btnSave).performClick()
+            saveText(activity, "Receipt")
             val ok = awaitToast()
             assertTrue("a new copy, earlier kept: $ok", ok.contains("earlier file was kept"))
             assertEquals("earlier export", File(dir, "Receipt.txt").readText())
@@ -107,15 +107,22 @@ class TextExportTest {
                 val activity = c.get()
                 activity.findViewById<EditText>(R.id.editText).setText("hello world")
                 ShadowToast.reset()
-                activity.findViewById<android.view.View>(R.id.btnSave).performClick()
-                assertEquals("Text saved to Documents/ScanWhirl: Receipt.txt", awaitToast())
+                saveText(activity)
+                assertEquals("Text saved to Documents/ScanWhirl: Receipt - text.txt", awaitToast())
                 ShadowToast.reset()
-                activity.findViewById<android.view.View>(R.id.btnSave).performClick()
+                saveText(activity)
                 assertTrue(awaitToast().startsWith("Already saved"))
                 assertEquals(1, media.scanwhirlPdfs().size)
             }
         } finally {
             media.close()
         }
+    }
+
+    private fun saveText(activity: OcrEditorActivity, name: String? = null) {
+        activity.findViewById<android.view.View>(R.id.btnSave).performClick()
+        val sheet = requireNotNull(org.robolectric.shadows.ShadowDialog.getLatestDialog())
+        if (name != null) sheet.findViewById<EditText>(R.id.swNameInput).setText(name)
+        sheet.findViewById<android.view.View>(R.id.swSheetPrimary).performClick()
     }
 }

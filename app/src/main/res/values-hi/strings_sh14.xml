@@ -3,6 +3,6 @@
 <resources>
     <string name="sh14_select_all">सभी चुनें</string>
     <string name="sh14_deselect_all">चयन हटाएँ</string>
-    <string name="sh14_trash">कचरा</string>
+    <string name="sh14_trash">हटाई गई फ़ाइलें</string>
     <string name="sh14_me_trash_count">%1$d</string>
 </resources>

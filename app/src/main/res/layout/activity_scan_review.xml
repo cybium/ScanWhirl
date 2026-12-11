@@ -325,7 +325,8 @@
             android:id="@+id/btnSavePdf"
             style="@style/Widget.ScanWhirl.Button.Commit"
             android:layout_width="match_parent"
-            android:layout_height="56dp"
+            android:layout_height="wrap_content"
+            android:minHeight="56dp"
             android:text="@string/review_save_pdf"
             app:icon="@drawable/ic_sw_saved" />
     </LinearLayout>

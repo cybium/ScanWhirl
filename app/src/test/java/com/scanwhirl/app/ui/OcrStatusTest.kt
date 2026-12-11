@@ -187,6 +187,8 @@ class OcrStatusTest {
                 chips.getChildAt(1).performClick()
                 a.findViewById<EditText>(R.id.editText).setText("typed by hand")
                 a.findViewById<View>(R.id.btnSave).performClick()
+                org.robolectric.shadows.ShadowDialog.getLatestDialog()
+                    .findViewById<View>(R.id.swSheetPrimary).performClick()
                 assertTrue(idleUntil { repo.ocrDoc(id)["page_001.jpg"] == "typed by hand" })
                 assertTrue(idleUntil { status(a) == null })
                 assertEquals("first", repo.ocrDoc(id)["page_000.jpg"])
@@ -202,6 +204,8 @@ class OcrStatusTest {
                 val a = c.get()
                 a.findViewById<EditText>(R.id.editText).setText("first edited")
                 a.findViewById<View>(R.id.btnSave).performClick()
+                org.robolectric.shadows.ShadowDialog.getLatestDialog()
+                    .findViewById<View>(R.id.swSheetPrimary).performClick()
                 assertTrue(idleUntil { repo.ocrDoc(id)["page_000.jpg"] == "first edited" })
                 assertFalse("page 2 stays 'not read'", "page_001.jpg" in repo.ocrDoc(id))
             }

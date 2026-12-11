@@ -5,6 +5,7 @@ import org.junit.Rule
 import android.app.Application
 import android.content.pm.ProviderInfo
 import android.graphics.Color
+import android.graphics.drawable.ColorDrawable
 import android.os.Looper
 import android.view.View
 import android.view.ViewGroup
@@ -71,11 +72,6 @@ abstract class DocumentWorkspaceBase {
     private val actionIds = listOf(
         R.id.btnEdit, R.id.btnText, R.id.btnShare, R.id.btnCompress,
         R.id.btnSign, R.id.btnSavePdf, R.id.btnMore
-    )
-
-    /** V3: only these four are in the visible one-row dock. */
-    private val visibleDockIds = listOf(
-        R.id.btnEdit, R.id.btnText, R.id.btnShare, R.id.btnMore
     )
 
     @Before
@@ -182,6 +178,19 @@ abstract class DocumentWorkspaceBase {
 
     private fun buttonOf(activity: DocumentViewerActivity, id: Int) = button(activity, id)
 
+    private fun dockCells(activity: DocumentViewerActivity): List<View> {
+        val dock = activity.findViewById<ViewGroup>(R.id.bottomDock)
+            .findViewById<ViewGroup>(R.id.swDock)
+        val row = dock.getChildAt(1) as ViewGroup
+        return (0 until row.childCount).map(row::getChildAt)
+    }
+
+    private fun dockLabel(cell: View): TextView = cell.findViewById(R.id.swDockLabel)
+
+    private fun dockLabels(activity: DocumentViewerActivity): List<String> = listOf(
+        R.string.doc_action_edit_crop, R.string.vw14_read_text, R.string.share_pdf, R.string.more
+    ).map(activity::getString)
+
     /** Bottom edge of [v] in screen coordinates. */
     private fun absBottom(v: View): Int {
         var b = v.bottom
@@ -286,17 +295,6 @@ abstract class DocumentWorkspaceBase {
         return (maxOf(a, b) + 0.05) / (minOf(a, b) + 0.05)
     }
 
-    /** The panel's spoken/visible description of edit: what the user sees. */
-    private fun expectedLabel(activity: DocumentViewerActivity, id: Int): String = when (id) {
-        R.id.btnEdit -> activity.getString(R.string.doc_action_edit_crop)
-        R.id.btnText -> activity.getString(R.string.v3_ocr)
-        R.id.btnShare -> activity.getString(R.string.share_pdf)
-        R.id.btnCompress -> activity.getString(R.string.tool_compress)
-        R.id.btnSign -> activity.getString(R.string.tool_sign)
-        R.id.btnSavePdf -> activity.getString(R.string.v3_save_copy)
-        else -> activity.getString(R.string.doc_actions)
-    }
-
     /** What TalkBack reads on each action (this rig is Pro, so Sign carries no Pro suffix). */
     private fun expectedDescription(activity: DocumentViewerActivity, id: Int): String = when (id) {
         R.id.btnEdit -> activity.getString(R.string.doc_action_edit_crop)
@@ -324,29 +322,30 @@ abstract class DocumentWorkspaceBase {
                 val screenH = px(activity.resources.configuration.screenHeightDp.toFloat())
                 val navBar = px(48f)
                 val scrolls = inScrollChain(panel)
-                for (actionId in visibleDockIds) {
-                    val b = buttonOf(activity, actionId)
-                    val label = expectedLabel(activity, actionId)
+                val cells = dockCells(activity)
+                assertEquals(4, cells.size)
+                for ((target, label) in cells.zip(dockLabels(activity))) {
+                    val b = dockLabel(target)
                     assertTrue(
-                        "action ${activity.resources.getResourceEntryName(actionId)} keeps its " +
+                        "action keeps its " +
                             "label at ${scale}x (was '${b.text}')",
                         b.text.toString() == label || b.text.toString().startsWith("$label ")
                     )
                     assertTrue(
                         "action $label is visible at ${scale}x",
-                        b.isShown && b.visibility == View.VISIBLE
+                        target.isShown && b.isShown
                     )
                     assertTrue(
                         "action $label is enabled at ${scale}x",
-                        b.isEnabled
+                        target.isEnabled
                     )
                     assertTrue(
-                        "action $label is at least 48 dp tall at ${scale}x (was ${b.height}px)",
-                        b.height >= px(48f)
+                        "action $label is at least 48 dp tall at ${scale}x (was ${target.height}px)",
+                        target.height >= px(48f)
                     )
                     assertTrue(
-                        "action $label is at least 48 dp wide at ${scale}x (was ${b.width}px)",
-                        b.width >= px(48f)
+                        "action $label is at least 48 dp wide at ${scale}x (was ${target.width}px)",
+                        target.width >= px(48f)
                     )
                     val textLayout = requireNotNull(b.layout) {
                         "action $label is laid out at ${scale}x"
@@ -380,18 +379,18 @@ abstract class DocumentWorkspaceBase {
                     )
                     assertTrue(
                         "action $label stays inside the screen width at ${scale}x",
-                        absRight(b) <= px(screenWidthDp.toFloat()) + 1
+                        absRight(target) <= px(screenWidthDp.toFloat()) + 1
                     )
                     if (!scrolls) {
                         assertTrue(
                             "action $label sits above the navigation bar at ${scale}x " +
-                                "(bottom ${absBottom(b)}px, screen ${screenH}px)",
-                            absBottom(b) <= screenH - navBar
+                                "(bottom ${absBottom(target)}px, screen ${screenH}px)",
+                            absBottom(target) <= screenH - navBar
                         )
                     }
                     // Accessibility: every action carries a spoken description of its own.
-                    val desc = b.contentDescription?.toString().orEmpty()
-                    val expectedDesc = expectedDescription(activity, actionId)
+                    val desc = target.contentDescription?.toString().orEmpty()
+                    val expectedDesc = label
                     assertTrue(
                         "action $label has the spoken description '$expectedDesc' at ${scale}x " +
                             "(was '$desc')",
@@ -411,32 +410,27 @@ abstract class DocumentWorkspaceBase {
     }
 
     @Test
-    fun `edit is the only filled cyan action and the others are raised`() {
+    fun `edit is the only filled cyan action in the flat dock`() {
         val id = DocFixtures.saved(repo, app, pages = 2, name = "Rent receipt")
         open(id) { activity, _ ->
-            val cyan = activity.getColor(R.color.cyan_primary)
-            val raised = activity.getColor(R.color.glass_surface_raised)
-            for (actionId in visibleDockIds) {
-                val b = buttonOf(activity, actionId)
-                val tint = b.backgroundTintList?.defaultColor
-                if (actionId == R.id.btnEdit) {
-                    assertEquals("Edit is the one filled cyan button", cyan, tint)
+            val cyan = activity.getColor(R.color.tok_accent)
+            val surface = activity.getColor(R.color.tok_surface)
+            val dock = activity.findViewById<View>(R.id.bottomDock).findViewById<View>(R.id.swDock)
+            assertEquals(surface, (dock.background as ColorDrawable).color)
+            for ((index, target) in dockCells(activity).withIndex()) {
+                val plate = target.findViewById<View>(R.id.swDockItem)
+                val fill = if (index == 0) {
+                    val background = plate.background as android.graphics.drawable.GradientDrawable
+                    assertEquals("Edit has the accent fill", cyan, background.color!!.defaultColor)
+                    cyan
                 } else {
-                    assertEquals(
-                        "action ${activity.resources.getResourceEntryName(actionId)} is raised, " +
-                            "not filled cyan",
-                        raised,
-                        tint
-                    )
+                    assertNull("secondary cells share the flat surface", plate.background)
+                    surface
                 }
-            }
-            // Contrast of the label ink against its own fill (WCAG 4.5:1 for small text).
-            for (actionId in visibleDockIds) {
-                val b = buttonOf(activity, actionId)
-                val fill = b.backgroundTintList?.defaultColor ?: Color.TRANSPARENT
-                val ratio = contrast(b.currentTextColor, fill)
+                val label = dockLabel(target)
+                val ratio = contrast(label.currentTextColor, fill)
                 assertTrue(
-                    "action ${activity.resources.getResourceEntryName(actionId)} label contrast " +
+                    "action ${label.text} label contrast " +
                         "is ${"%.2f".format(ratio)}:1, needs 4.5:1",
                     ratio >= 4.5
                 )
@@ -458,23 +452,10 @@ abstract class DocumentWorkspaceBase {
     fun `at 100 percent the actions are one compact row of four`() {
         val id = DocFixtures.saved(repo, app, pages = 2, name = "Rent receipt")
         open(id) { activity, _ ->
-            val grid = activity.findViewById<ViewGroup>(R.id.actionGrid)
-            val rows = (0 until grid.childCount).map { grid.getChildAt(it) as ViewGroup }
-            assertEquals(
-                "the dock is one row at ${screenWidthDp}dp",
-                listOf(4),
-                rows.map { it.childCount }
-            )
-            assertEquals(
-                "four actions fill the row",
-                visibleDockIds.size,
-                rows.sumOf { it.childCount }
-            )
-            assertEquals(
-                "the reading order is Edit & crop, OCR, Share, Actions",
-                visibleDockIds,
-                rows.flatMap { row -> (0 until row.childCount).map { row.getChildAt(it).id } }
-            )
+            val cells = dockCells(activity)
+            assertEquals("four actions fill the row", 4, cells.size)
+            assertEquals("one row at ${screenWidthDp}dp", 1, cells.map { it.top }.distinct().size)
+            assertEquals(dockLabels(activity), cells.map { dockLabel(it).text.toString() })
         }
     }
 
@@ -495,24 +476,21 @@ abstract class DocumentWorkspaceBase {
                 activity.findViewById<View>(R.id.bottomDock).isShown
             )
 
-            val grid = activity.findViewById<ViewGroup>(R.id.actionGrid)
-            val rows = (0 until grid.childCount).map { grid.getChildAt(it) as ViewGroup }
-            assertEquals("one compact row of four at 130 %", listOf(4), rows.map { it.childCount })
-            for (row in rows) {
-                for (i in 0 until row.childCount) {
-                    val b = row.getChildAt(i) as MaterialButton
-                    assertTrue(
-                        "a capped cell keeps a 48 dp target, was ${b.height}px",
-                        b.height >= px(48f)
+            val cells = dockCells(activity)
+            assertEquals("four actions at 130 %", 4, cells.size)
+            for (cell in cells) {
+                val b = dockLabel(cell)
+                assertTrue(
+                    "a capped cell keeps a 48 dp target, was ${cell.height}px",
+                    cell.height >= px(48f)
+                )
+                val l = requireNotNull(b.layout) { "the capped label is laid out" }
+                for (line in 0 until l.lineCount) {
+                    assertEquals(
+                        "'${b.text}' is never ellipsized at 130 %",
+                        0,
+                        l.getEllipsisCount(line)
                     )
-                    val l = requireNotNull(b.layout) { "the capped label is laid out" }
-                    for (line in 0 until l.lineCount) {
-                        assertEquals(
-                            "'${b.text}' is never ellipsized at 130 %",
-                            0,
-                            l.getEllipsisCount(line)
-                        )
-                    }
                 }
             }
         }
@@ -760,18 +738,21 @@ abstract class DocumentWorkspaceBase {
         val shown = DocFixtures.saved(repo, app, pages = 2, name = "Receipt A")
         DocFixtures.saved(repo, app, pages = 1, name = "Receipt B")
         open(shown) { activity, _ ->
-            val toolbar = activity.findViewById<androidx.appcompat.widget.Toolbar>(R.id.toolbar)
-            assertEquals(
-                "the toolbar keeps no icon-only duplicate save",
-                0,
-                toolbar.menu.size()
+            val header = activity.findViewById<View>(R.id.swHeader)
+            assertFalse(
+                "the header has no duplicate save",
+                header.findViewById<View>(R.id.swHeaderAction)?.isShown == true
             )
             assertEquals(
                 "the named export lives in the sheet, not a visible dock button",
                 View.GONE,
                 activity.findViewById<View>(R.id.hiddenDockActions).visibility
             )
-            activity.findViewById<View>(R.id.btnSavePdf).performClick()
+            assertTrue(dockCells(activity).last().performClick())
+            val sheet = requireNotNull(ShadowDialog.getLatestDialog())
+            val export = sheet.window!!.decorView.findViewWithTag<View>("docActions:export")
+            assertTrue("the named export row is available", export.isShown)
+            assertTrue(export.performClick())
             assertTrue(
                 "one copy is written",
                 pollUntil { media.scanwhirlPdfs().size == 1 && media.totalWrites() == 1 }
@@ -794,7 +775,7 @@ abstract class DocumentWorkspaceBase {
         val shown = DocFixtures.saved(repo, app, pages = 2, name = "Audit actions A")
         DocFixtures.saved(repo, app, pages = 1, name = "Audit actions B")
         open(shown) { activity, _ ->
-            activity.findViewById<View>(R.id.btnMore).performClick()
+            assertTrue(dockCells(activity).last().performClick())
             idle()
             val sheet = requireNotNull(ShadowDialog.getLatestDialog()) {
                 "More opens the Actions sheet"

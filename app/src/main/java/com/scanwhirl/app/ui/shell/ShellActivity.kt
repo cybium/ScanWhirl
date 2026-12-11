@@ -78,6 +78,7 @@ class ShellActivity : com.scanwhirl.app.ui.BaseActivity(), ToolHost, HomeHost {
     private lateinit var repo: ScanRepository
     private lateinit var contentHost: FrameLayout
     private lateinit var navHost: View
+    private var keyboardVisible = false
     /** 1.4.0 B: the selection dock replaces the nav bar at the bottom of the shell. */
     private lateinit var selectionDockHost: FrameLayout
     private var selectionActive = false
@@ -294,9 +295,8 @@ class ShellActivity : com.scanwhirl.app.ui.BaseActivity(), ToolHost, HomeHost {
         // hides the dock as its side effect. A second listener here would replace it
         // (A6 #17: the search field sat behind the keyboard).
         root.applySystemBarsPadding { insets ->
-            if (!selectionActive) {
-                navHost.isVisible = insets.getInsets(WindowInsetsCompat.Type.ime()).bottom == 0
-            }
+            keyboardVisible = insets.getInsets(WindowInsetsCompat.Type.ime()).bottom > 0
+            updateBottomChrome()
         }
 
         library = LibraryScreen(this, this, repo, libraryCallbacks)
@@ -494,7 +494,8 @@ class ShellActivity : com.scanwhirl.app.ui.BaseActivity(), ToolHost, HomeHost {
             currentFocus?.clearFocus()
             getSystemService(android.view.inputmethod.InputMethodManager::class.java)
                 ?.hideSoftInputFromWindow(window.decorView.windowToken, 0)
-            if (::navHost.isInitialized && !selectionActive) navHost.isVisible = true
+            keyboardVisible = false
+            updateBottomChrome()
             if (!selectionActive) findViewById<View>(R.id.swShellNav)?.isVisible = true
             shellRoot.requestApplyInsets()
             contentHost.requestLayout()
@@ -542,6 +543,13 @@ class ShellActivity : com.scanwhirl.app.ui.BaseActivity(), ToolHost, HomeHost {
 
     /** 1.4.0 B: the 56x30 selected plate behind a tab's glyph (null while idle). */
     private val navPlates = HashMap<Tab, View>()
+
+    private fun updateBottomChrome() {
+        if (::navHost.isInitialized) navHost.isVisible = !keyboardVisible && !selectionActive
+        if (::selectionDockHost.isInitialized) {
+            selectionDockHost.isVisible = !keyboardVisible && selectionActive
+        }
+    }
 
     /**
      * 1.4.0 B — five equal slots on a flat `tok_surface` bar with a 1dp `tok_line` top line.
@@ -677,6 +685,7 @@ class ShellActivity : com.scanwhirl.app.ui.BaseActivity(), ToolHost, HomeHost {
             }
         }
         val scanPlate = FrameLayout(ctx).apply {
+            id = R.id.swNavScanPlate
             background = SwStyle.gradient(
                 ctx,
                 SwStyle.color(ctx, R.color.scan_face),
@@ -744,7 +753,7 @@ class ShellActivity : com.scanwhirl.app.ui.BaseActivity(), ToolHost, HomeHost {
             selectionDockHost.isVisible = false
             selectionDockHost.removeAllViews()
         }
-        if (::navHost.isInitialized) navHost.isVisible = true
+        updateBottomChrome()
         if (::library.isInitialized) library.endSelection()
     }
 
@@ -1209,13 +1218,10 @@ class ShellActivity : com.scanwhirl.app.ui.BaseActivity(), ToolHost, HomeHost {
                         ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
                     )
                 )
-                selectionDockHost.isVisible = true
-                navHost.isVisible = false
             } else {
-                selectionDockHost.isVisible = false
                 selectionDockHost.removeAllViews()
-                navHost.isVisible = true
             }
+            updateBottomChrome()
         }
     }
 

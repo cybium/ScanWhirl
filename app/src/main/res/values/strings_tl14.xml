@@ -36,8 +36,8 @@
     <string name="tl14_nothing_selected">Nothing selected yet.</string>
 
     <!-- Result screen naming card. -->
-    <string name="tl14_result_caption">Saved in your Library · original kept</string>
-    <string name="tl14_result_caption_file">Saved on this phone · original kept</string>
+    <string name="tl14_result_caption">Saved in Library · original kept</string>
+    <string name="tl14_result_caption_file">Saved on phone · original kept</string>
     <string name="tl14_collision_note">A file with this name already existed, so we kept both.</string>
     <string name="tl14_edit_name">Edit name</string>
     <string name="tl14_rename_file">Rename</string>

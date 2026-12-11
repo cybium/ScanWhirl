@@ -104,7 +104,7 @@ class FormF2UiCritiqueTest {
         try {
             val a = c.get()
             idle()
-            val column = a.findViewById<View>(R.id.formReadyPresetRow3).parent as ViewGroup
+            val column = a.findViewById<View>(R.id.swToolStrip).parent as ViewGroup
             val pick = a.findViewById<View>(R.id.formReadyPick)
             val dock = a.findViewById<View>(R.id.formReadyApplyBar)
             // F1: 1.3.0 pattern — the setup primary is one in-flow Choose photo; the dock is
@@ -205,10 +205,11 @@ class FormF2UiCritiqueTest {
                 View.MeasureSpec.makeMeasureSpec((800f * density).toInt(), View.MeasureSpec.EXACTLY)
             )
             root.layout(0, 0, root.measuredWidth, root.measuredHeight)
-            for (id in listOf(R.id.formReadyPresetRow1, R.id.formReadyPresetRow2)) {
-                val row = a.findViewById<ViewGroup>(id)
-                val gap = row.getChildAt(1).left - row.getChildAt(0).right
-                assertTrue("row $id gap $gap px, expected ${8f * density}", abs(gap - 8f * density) <= 1f)
+            val row = a.findViewById<ViewGroup>(R.id.swStripContent)
+            assertEquals(6, row.childCount)
+            for (index in 1 until row.childCount) {
+                val gap = row.getChildAt(index).left - row.getChildAt(index - 1).right
+                assertTrue("preset $index gap $gap px, expected ${8f * density}", abs(gap - 8f * density) <= 1f)
             }
         } finally {
             c.pause().stop().destroy()

@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 1.4.0 R2 — साइन एडिटर और टेक्स्ट पढ़ें स्क्रीन के स्ट्रिंग (ed14_). -->
+<!-- 1.4.0 R2 — हस्ताक्षर एडिटर और लिखा हुआ पढ़ें स्क्रीन के स्ट्रिंग (ed14_). -->
 <resources>
     <!-- Sign / mark editor -->
-    <string name="ed14_sign">साइन</string>
+    <string name="ed14_sign">हस्ताक्षर करें</string>
     <string name="ed14_hide">छिपाएँ</string>
     <string name="ed14_drag_hint">खिसकाने के लिए खींचें · आकार बदलने के लिए कोने खींचें</string>
     <string name="ed14_align_left">बाएँ</string>
@@ -10,14 +10,14 @@
     <string name="ed14_align_right">दाएँ</string>
     <string name="ed14_verb_signed">हस्ताक्षरित</string>
     <string name="ed14_verb_hidden">छिपाया हुआ</string>
-    <string name="ed14_verb_text">टेक्स्ट</string>
+    <string name="ed14_verb_text">लिखाई</string>
 
     <!-- Read text -->
-    <string name="ed14_read_text">टेक्स्ट पढ़ें</string>
+    <string name="ed14_read_text">लिखा हुआ पढ़ें</string>
     <string name="ed14_edit">संपादित करें</string>
-    <string name="ed14_copy">कॉपी</string>
-    <string name="ed14_share">शेयर</string>
+    <string name="ed14_copy">नकल करें</string>
+    <string name="ed14_share">भेजें</string>
     <string name="ed14_to_word">Word में</string>
-    <string name="ed14_save_text_title">टेक्स्ट सहेजें</string>
-    <string name="ed14_one_page">इस दस्तावेज़ में एक ही पेज है</string>
+    <string name="ed14_save_text_title">लिखाई सहेजें</string>
+    <string name="ed14_one_page">इस दस्तावेज़ में एक ही पन्ना है।</string>
 </resources>

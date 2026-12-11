@@ -2,7 +2,7 @@
 <!-- 1.4.0 viewer family (wave 2, area vw14) — Hindi. -->
 <resources>
     <!-- Dock and header vocabulary -->
-    <string name="vw14_read_text">टेक्स्ट पढ़ें</string>
+    <string name="vw14_read_text">लिखा हुआ पढ़ें</string>
     <string name="vw14_no_folder">कोई फ़ोल्डर नहीं</string>
     <string name="vw14_find">खोजें</string>
 
@@ -15,12 +15,12 @@
     <string name="vw14_group_remove">हटाएँ</string>
 
     <!-- Page grid / organize -->
-    <string name="vw14_reorder_hint">क्रम बदलने के लिए पेज पर हैंडल खींचें। चुनने के लिए पेज पर टैप करें।</string>
-    <string name="vw14_drag_page">पेज %1$d का क्रम बदलने के लिए खींचें</string>
-    <string name="vw14_page_selected">पेज %1$d चुना गया</string>
+    <string name="vw14_reorder_hint">क्रम बदलने के लिए पकड़कर खींचें। चुनने के लिए पन्ने पर दबाएँ।</string>
+    <string name="vw14_drag_page">पन्ना %1$d का क्रम बदलने के लिए खींचें</string>
+    <string name="vw14_page_selected">पन्ना %1$d चुना गया</string>
 
     <!-- Scan review -->
-    <string name="vw14_arrange_hint">क्रम बदलने के लिए हैंडल खींचें। चुनने के लिए पेज पर टैप करें।</string>
+    <string name="vw14_arrange_hint">क्रम बदलने के लिए पकड़कर खींचें। चुनने के लिए पन्ने पर दबाएँ।</string>
     <string name="vw14_document_name">दस्तावेज़ का नाम</string>
     <string name="vw14_edit">संपादित करें</string>
     <string name="vw14_retake">फिर से लें</string>

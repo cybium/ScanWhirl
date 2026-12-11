@@ -1,14 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="kit_more">और</string>
-    <string name="kit_more_tools">और उपकरण</string>
+    <string name="kit_more_tools">और काम</string>
 
     <string name="kit_page_counter">%1$d / %2$d</string>
-    <string name="kit_page_of">कुल %2$d में से पृष्ठ %1$d</string>
+    <string name="kit_page_of">कुल %2$d में से पन्ना %1$d</string>
     <string name="kit_page_of_to_check">जाँचने के लिए %1$d / %2$d</string>
-    <string name="kit_page_jump">पृष्ठ पर जाएँ</string>
-    <string name="kit_previous_page">पिछला पृष्ठ</string>
-    <string name="kit_next_page">अगला पृष्ठ</string>
+    <string name="kit_page_jump">पन्ने पर जाएँ</string>
+    <string name="kit_previous_page">पिछला पन्ना</string>
+    <string name="kit_next_page">अगला पन्ना</string>
 
     <string name="kit_a11y_armed">%1$s, सक्रिय</string>
     <string name="kit_a11y_checked">%1$s, चयनित</string>

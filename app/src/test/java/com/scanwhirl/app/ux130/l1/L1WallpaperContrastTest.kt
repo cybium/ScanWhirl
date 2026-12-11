@@ -103,7 +103,7 @@ class L1WallpaperContrastTest {
                 activity.findViewById<View>(R.id.swDocCount).parent as View,
                 activity.findViewById<View>(R.id.swNoMatches),
                 activity.findViewById<View>(R.id.swActiveFilter),
-                activity.findViewById<View>(R.id.swQuickAll).parent as View,
+                activity.findViewById<View>(R.id.swQuickAll),
                 activity.findViewById<View>(R.id.swSort).parent as View,
                 activity.findViewById<View>(R.id.swHomeSearch).parent.parent as View, // search wrap
                 // Council §7: the helper line became the field's placeholder, and the

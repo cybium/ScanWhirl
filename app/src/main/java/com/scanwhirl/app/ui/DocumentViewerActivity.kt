@@ -120,9 +120,6 @@ class DocumentViewerActivity : BaseActivity(), HomeHost {
     private var dock: SwDock? = null
     private var selDock: SwDock? = null
 
-    /** 1.4.0: Organize opens with its first page selected (the prototype's organize state). */
-    private var organizeSeeded = false
-
     /** Pages shown in the grid (document pages minus any pending Undo deletes). */
     private var visiblePages: List<java.io.File> = emptyList()
 
@@ -348,7 +345,12 @@ class DocumentViewerActivity : BaseActivity(), HomeHost {
         )
         header = head
         head.setActionEnabled(0, false)
-        head.findViewById<View>(R.id.swHeaderAction)?.visibility = View.GONE
+        head.findViewById<View>(R.id.swHeaderAction)?.apply {
+            // The labelled Undo is the one action whose enabled state mirrors the draft
+            // history; keep the established screen tag so state can be observed and restored.
+            tag = "j5-undo"
+            visibility = View.GONE
+        }
         binding.docName.typeface = SwType.extraBold(this)
 
         docId = intent.getStringExtra(EXTRA_DOC_ID)
@@ -573,10 +575,6 @@ class DocumentViewerActivity : BaseActivity(), HomeHost {
             }
             if (!reloadDocument()) return@launch
             firstLoad = true
-            if (organize && !organizeSeeded && !selectMode && visiblePages.isNotEmpty()) {
-                organizeSeeded = true
-                selectOnly(0)
-            }
             showPendingDeleteUndo()
             if (savedInstanceState == null && intent.getBooleanExtra(EXTRA_INSERT_PAGES, false)) {
                 startInsertPages()
@@ -1322,8 +1320,14 @@ class DocumentViewerActivity : BaseActivity(), HomeHost {
         binding.actionPanelReason.isVisible = blocked
         binding.actionPanelReason.text = reason
         // The visible kit dock mirrors the same availability (word still readable at 0.4).
+        // Share stays available for a password-locked document: the protection guard owns
+        // whether it can really leave, exactly like the legacy Share button. A Vault copy has
+        // no export path at all, so its Share cell stays disabled.
         dock?.setEnabled(1, !blocked)
-        dock?.setEnabled(2, !blocked && (doc.pdfFile.exists() || doc.pageFiles.isNotEmpty()))
+        dock?.setEnabled(
+            2,
+            !doc.isVaulted && (doc.pdfFile.exists() || doc.pageFiles.isNotEmpty())
+        )
     }
 
     /** 1.4.0 keeps ONE pinned dock at every font scale; the 160 % relocation is retired. */

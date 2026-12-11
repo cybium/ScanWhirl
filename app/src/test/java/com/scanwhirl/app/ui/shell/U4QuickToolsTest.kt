@@ -141,19 +141,18 @@ abstract class U4QuickToolsBase {
     )
 
     @Test(timeout = 60_000)
-    fun `defaults visible with title all tools link and Customize button`() {
+    fun `defaults visible with title All tools tile and Edit button`() {
         ActivityScenario.launch(ShellActivity::class.java).use { scenario ->
             scenario.onActivity { activity ->
                 idle()
                 val header = activity.findViewById<View>(R.id.swQuickEdit).parent as ViewGroup
                 val title = header.getChildAt(0) as TextView
                 assertEquals(if (hi) "झटपट काम" else "Quick tools", title.text.toString())
-                val all = activity.findViewById<TextView>(R.id.swQuickAll)
-                assertEquals(if (hi) "सभी काम ›" else "All tools ›", all.text.toString())
-                // OLD: a bare pencil with contentDescription "Edit quick tools".
-                // NEW: a labelled "Customize" text button.
+                val all = activity.findViewById<ViewGroup>(R.id.swQuickAll)
+                val allLabel = all.getChildAt(1) as TextView
+                assertEquals(if (hi) "सभी काम" else "All tools", allLabel.text.toString())
                 val customize = activity.findViewById<TextView>(R.id.swQuickEdit)
-                assertEquals(if (hi) "बदलें" else "Customize", customize.text.toString())
+                assertEquals(activity.getString(R.string.edit), customize.text.toString())
                 assertEquals(
                     if (hi) "झटपट काम बदलें" else "Customize quick tools",
                     customize.contentDescription.toString()
@@ -161,7 +160,7 @@ abstract class U4QuickToolsBase {
                 assertNotNull("the first row is on Home", activity.findViewById<View>(R.id.swQuickRow))
                 assertNull("at most one row", activity.findViewById<View>(R.id.swQuickRow2))
                 assertEquals(
-                    "the five council defaults are visible",
+                    "the defaults are visible",
                     Prefs.DEFAULT_QUICK_TOOLS,
                     quickTiles(activity).map { it.tool!!.id }
                 )
@@ -172,6 +171,9 @@ abstract class U4QuickToolsBase {
                     Prefs.DEFAULT_QUICK_TOOLS.map { labelFor(activity, it) },
                     quickTiles(activity).map { it.labelView.text.toString() }
                 )
+                assertTrue("the All tools tile opens Tools", all.performClick())
+                idle()
+                assertTrue(activity.findViewById<View>(R.id.swToolsBody).isShown)
             }
         }
     }

@@ -153,7 +153,8 @@ class ShellLookTest {
     fun `the nav uses filled glyphs for the open tab and outlines for the rest`() {
         launch { activity ->
             fun navIcon(id: Int) =
-                (activity.findViewById<ViewGroup>(id).getChildAt(0) as ImageView)
+                (activity.findViewById<ViewGroup>(id).getChildAt(0) as ViewGroup)
+                    .getChildAt(0) as ImageView
             assertEquals(R.drawable.ic_sym_folder_filled, drawableId(navIcon(R.id.swNavLibrary)))
             assertEquals(R.drawable.ic_sym_apps, drawableId(navIcon(R.id.swNavTools)))
             assertEquals(R.drawable.ic_sym_shield_lock, drawableId(navIcon(R.id.swNavVault)))
@@ -167,16 +168,23 @@ class ShellLookTest {
     }
 
     @Test
-    fun `every tab scrolls clear of the nav bar and scan disc`() {
+    fun `every tab scrolls above the flat nav`() {
         launch { activity ->
             val host = activity.findViewById<ViewGroup>(R.id.swTabContent)
-            val scroll = host.getChildAt(0) as ScrollView
-            val need = 100 * activity.resources.displayMetrics.density
-            assertTrue(
-                "content bottom padding ${scroll.paddingBottom}px clears the nav (${need.toInt()}px)",
-                scroll.paddingBottom >= need
-            )
-            assertFalse("content may draw under the nav", scroll.clipToPadding)
+            val nav = activity.findViewById<ViewGroup>(R.id.swShellNav)
+            val navHost = (nav.parent as View).parent as View
+            assertEquals("five equal slots including Scan", 5, nav.childCount)
+            assertEquals(R.id.swNavScan, nav.getChildAt(2).id)
+            for (tab in ShellActivity.Tab.entries) {
+                activity.showTab(tab)
+                idle()
+                layoutRoot(activity)
+                val scroll = host.getChildAt(0) as ScrollView
+                assertTrue("$tab has a visible nav", nav.isShown && nav.height > 0)
+                assertEquals("$tab content ends at the nav", navHost.top, host.bottom)
+                assertEquals("$tab scroll stays in the content viewport", host.height, scroll.bottom)
+                assertFalse("$tab content may draw into its own padding", scroll.clipToPadding)
+            }
         }
     }
 }
