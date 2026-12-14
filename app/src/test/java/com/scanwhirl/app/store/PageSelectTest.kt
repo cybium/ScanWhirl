@@ -117,7 +117,7 @@ class PageSelectTest {
         assertEquals("only the two picked pages", 2, sparse.pageCount)
 
         val contiguous = seedDoc(repo, "Nearby", pages = 3)
-        assertEquals("Nearby (2)", repo.extractPages(contiguous.id, listOf(0, 1, 2)).name)
+        assertEquals("Nearby - pages", repo.extractPages(contiguous.id, listOf(0, 1, 2)).name)
     }
 
     @Test

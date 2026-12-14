@@ -67,7 +67,7 @@ class V2t_T2_ChainIdentityTest {
             ToolResultActivity.captureOutputIdentityBlocking(app, listOf(output), emptyList())
         )
         ActivityScenario.launch<ToolResultActivity>(
-            ToolResultActivity.intent(app, "compress", docIds = listOf(output),
+            ToolResultActivity.intent(app, "duplicate", docIds = listOf(output),
                 receiptSourceId = source, outputIdentity = identity)
         ).use { scenario -> scenario.onActivity { it.finish() } }
         idle()
@@ -104,9 +104,7 @@ class V2t_T2_ChainIdentityTest {
             .use { scenario ->
                 drainStarted()
                 scenario.onActivity {
-                    it.findViewById<View>(R.id.toolResultMore).performClick()
-                    idle()
-                    it.findViewById<View>(R.id.v2t_compress_copy).performClick()
+                    assertTrue(it.findViewById<View>(R.id.v2t_compress_copy).performClick())
                 }
                 waitUntil { refusalVisible(scenario) }
                 assertTrue("the honest refusal is visible", refusalVisible(scenario))
@@ -126,9 +124,7 @@ class V2t_T2_ChainIdentityTest {
             .use { scenario ->
                 drainStarted()
                 scenario.onActivity {
-                    it.findViewById<View>(R.id.toolResultMore).performClick()
-                    idle()
-                    it.findViewById<View>(R.id.v2t_protect_copy).performClick()
+                    assertTrue(it.findViewById<View>(R.id.v2t_protect_copy).performClick())
                 }
                 waitUntil { refusalVisible(scenario) }
                 assertTrue("the honest refusal is visible", refusalVisible(scenario))
@@ -146,9 +142,7 @@ class V2t_T2_ChainIdentityTest {
             .use { scenario ->
                 drainStarted()
                 scenario.onActivity {
-                    it.findViewById<View>(R.id.toolResultMore).performClick()
-                    idle()
-                    it.findViewById<View>(R.id.v2t_compress_copy).performClick()
+                    assertTrue(it.findViewById<View>(R.id.v2t_compress_copy).performClick())
                 }
                 var started: android.content.Intent? = null
                 waitUntil {

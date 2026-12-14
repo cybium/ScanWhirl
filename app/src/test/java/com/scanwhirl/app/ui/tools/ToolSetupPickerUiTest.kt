@@ -476,7 +476,7 @@ class ToolSetupPickerUiTest {
             app.getString(R.string.tools_setup_compress_note).contains("A target size fits every page")
         )
         assertEquals(
-            "Custom size (optional), e.g. 500 KB",
+            "Custom size, e.g. 500 KB",
             app.getString(R.string.tools_pick_custom_size)
         )
     }

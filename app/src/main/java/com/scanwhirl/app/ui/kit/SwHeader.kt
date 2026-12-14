@@ -182,10 +182,8 @@ class SwHeader(context: Context) : LinearLayout(context) {
             isClickable = action.enabled
             isFocusable = true
             minimumHeight = SwStyle.dp(context, SwStyle.TOUCH_MIN_DP)
-            setPadding(
-                SwStyle.dp(context, 10f), 0, SwStyle.dp(context, 12f), 0
-            )
             background = pillFace()
+            setPadding(SwStyle.dp(context, 10f), 0, SwStyle.dp(context, 12f), 0)
             foreground = pillRipple()
             contentDescription = action.label
         }

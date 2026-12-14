@@ -155,29 +155,38 @@ abstract class U4CopyIconsBase {
         ).use { scenario -> scenario.onActivity { activity ->
             val root = activity.findViewById<ViewGroup>(android.R.id.content)
             val density = activity.resources.displayMetrics.density
-            activity.findViewById<View>(R.id.toolResultMore).performClick()
             root.measure(View.MeasureSpec.makeMeasureSpec((320 * density).toInt(), View.MeasureSpec.EXACTLY),
                 View.MeasureSpec.makeMeasureSpec((640 * density).toInt(), View.MeasureSpec.EXACTLY))
             root.layout(0, 0, root.measuredWidth, root.measuredHeight)
             val buttons = listOf(R.id.toolResultOpen, R.id.toolResultShare, R.id.toolResultAlsoSave, R.id.toolResultUndo)
-                .map { activity.findViewById<TextView>(it) }
+                .map { activity.findViewById<View>(it) }
+            val rail = activity.findViewById<android.widget.HorizontalScrollView>(R.id.swStripScroll)
             for (button in buttons) {
-                val inline = (button.text as? android.text.Spanned)?.getSpans(
-                    0, button.text.length.coerceAtLeast(1), android.text.style.ImageSpan::class.java
-                )?.isNotEmpty() == true
-                assertTrue(
-                    "leading decorative glyph: ${button.text}",
-                    button.compoundDrawablesRelative[0] != null || inline
-                )
-                assertNull("no redundant spoken glyph", button.contentDescription)
-                assertEquals("button accessibility role", "android.widget.Button", button.createAccessibilityNodeInfo().className)
+                val label = if (button is TextView) {
+                    assertNotNull(button.compoundDrawablesRelative[0])
+                    assertNull("the primary speaks its text once", button.contentDescription)
+                    button
+                } else {
+                    rail.scrollTo(button.left, 0)
+                    assertTrue("the full action is reachable",
+                        button.left >= rail.scrollX && button.right <= rail.scrollX + rail.width)
+                    val icon = button.findViewById<android.widget.ImageView>(R.id.swChipIcon)
+                    assertNotNull(icon.drawable)
+                    assertEquals(View.IMPORTANT_FOR_ACCESSIBILITY_NO, icon.importantForAccessibility)
+                    button.findViewById<TextView>(R.id.swStripLabel).also {
+                        assertEquals("the chip speaks its text once", it.text, button.contentDescription)
+                    }
+                }
+                assertEquals("android.widget.Button", button.createAccessibilityNodeInfo().className)
                 assertTrue("48dp minimum", button.height >= 48 * density)
-                val layout = requireNotNull(button.layout)
-                assertEquals("full text is laid out", button.text.length, layout.getLineEnd(layout.lineCount - 1))
+                val layout = requireNotNull(label.layout)
+                assertEquals("full text is laid out", label.text.length, layout.getLineEnd(layout.lineCount - 1))
                 for (line in 0 until layout.lineCount) assertEquals("no ellipsis", 0, layout.getEllipsisCount(line))
-                assertTrue("no vertical clipping", layout.height <= button.height - button.compoundPaddingTop - button.compoundPaddingBottom)
+                assertTrue("no vertical clipping",
+                    layout.height <= label.height - label.compoundPaddingTop - label.compoundPaddingBottom)
             }
-            assertNotEquals("Open alone is primary", buttons[0].currentTextColor, buttons[1].currentTextColor)
+            assertEquals("Share is the only primary",
+                listOf(R.id.toolResultShare), buttons.filter { it.tag == "result-primary" }.map { it.id })
         } }
     }
 }

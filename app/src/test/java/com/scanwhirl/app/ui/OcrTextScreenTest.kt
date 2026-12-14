@@ -134,18 +134,16 @@ class OcrTextScreenTest {
     }
 
     @Test
-    fun `all four action chips are on screen, To Word included`() {
+    fun `all four secondary actions remain reachable through one scroll strip`() {
         launch { activity ->
-            for (id in listOf(R.id.btnCopy, R.id.btnShare, R.id.btnSave, R.id.btnToWord)) {
-                val chip = activity.findViewById<View>(id)
+            val scroll = activity.findViewById<android.widget.HorizontalScrollView>(R.id.swStripScroll)
+            for (id in listOf(R.id.btnCopy, R.id.btnShare, R.id.btnTidyText, R.id.btnToWord)) {
+                val chip = scroll.findViewById<View>(id)
                 assertNotNull("chip $id exists", chip)
                 assertEquals("chip $id is visible", View.VISIBLE, chip.visibility)
             }
-            assertEquals(
-                "To Word is not hidden in a scroller",
-                activity.findViewById<View>(R.id.ocrActions),
-                activity.findViewById<View>(R.id.btnToWord).parent.parent
-            )
+            assertEquals(null, scroll.findViewById<View>(R.id.btnSave))
+            assertTrue("Save .txt stays visible outside the strip", activity.findViewById<View>(R.id.btnSave).isShown)
         }
     }
 
@@ -153,10 +151,10 @@ class OcrTextScreenTest {
     fun `the four action chips carry their icons and labels`() {
         launch { activity ->
             val expected = mapOf(
-                R.id.btnCopy to R.string.ocr_w5_copy_page,
-                R.id.btnShare to R.string.ocr_share_btn,
-                R.id.btnSave to R.string.ocr_save_btn,
-                R.id.btnToWord to R.string.ocr_to_word_pro
+                R.id.btnCopy to R.string.ed14_copy,
+                R.id.btnShare to R.string.ed14_share,
+                R.id.btnTidyText to R.string.ocr_tidy_text,
+                R.id.btnToWord to R.string.ed14_to_word
             )
             for ((chipId, labelRes) in expected) {
                 val chip = activity.findViewById<View>(chipId)

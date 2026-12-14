@@ -369,7 +369,7 @@ class ProScreen(
         val moreParams = LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
             val m = SwStyle.dp(context, SwStyle.RAIL_DP)
             setMargins(
-                m, SwStyle.dp(context, 8f), m,
+                m, SwStyle.dp(context, if (active) 8f else 4f), m,
                 if (pinMoreRow) SwStyle.dp(context, 8f) else 0
             )
         }

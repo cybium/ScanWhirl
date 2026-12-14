@@ -280,16 +280,20 @@ class J1RenderMatrixTest {
             idle()
             layout(a)
 
-            // FP1: consecutive preset rows carry the same 8dp gap the chips in a row get.
-            val row1 = a.findViewById<View>(R.id.formReadyPresetRow1)
-            val row2 = a.findViewById<View>(R.id.formReadyPresetRow2)
-            assertNotNull("${variant.name}: preset row 1 is missing", row1)
-            assertNotNull("${variant.name}: preset row 2 is missing", row2)
-            val rowGap = rectIn(a.window.decorView, row2).top - rectIn(a.window.decorView, row1).bottom
-            assertTrue(
-                "${variant.name}: consecutive preset rows need the 8dp gap, got ${rowGap}px",
-                rowGap >= dp(8f) - 1
-            )
+            val rail = a.findViewById<android.widget.HorizontalScrollView>(R.id.swStripScroll)
+            val row = rail.getChildAt(0) as ViewGroup
+            val presets = (0 until row.childCount).map(row::getChildAt)
+            assertEquals("${variant.name}: all six presets occupy one strip", 6, presets.size)
+            presets.zipWithNext().forEach { (first, second) ->
+                assertTrue("${variant.name}: 8dp gap between adjacent presets",
+                    second.left - first.right >= dp(8f) - 1)
+            }
+            presets.forEach { preset ->
+                rail.scrollTo(preset.left, 0)
+                assertTrue("${variant.name}: each preset scrolls fully into view",
+                    preset.left >= rail.scrollX && preset.right <= rail.scrollX + rail.width)
+            }
+            rail.scrollTo(0, 0)
 
             val bar = a.findViewById<View>(R.id.formReadyApplyBar)
             val foundScroll = findScroll(a.window.decorView)

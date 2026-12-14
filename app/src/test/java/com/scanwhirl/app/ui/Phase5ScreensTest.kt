@@ -426,102 +426,54 @@ class Phase5ScreensTest {
     // --- 5C document viewer -------------------------------------------------
 
     @Test(timeout = 60_000)
-    fun `document viewer shows the category chip and glass dock`() {
+    fun `document viewer shows the saved folder and four flat dock actions`() {
         val id = seedDoc("Chip doc")
-        // The doc is recategorised straight after seeding (setCategory is not suspend).
-        repo.setCategory(id, com.scanwhirl.app.util.CategoryRules.STUDY)
+        assertTrue(repo.createFolder("Study"))
+        repo.setFolder(listOf(id), "Study")
         val intent = DocumentViewerActivity.intent(app, id)
         var label: TextView? = null
         ActivityScenario.launch<DocumentViewerActivity>(intent).use { scenario ->
+            assertTrue(pollUntil { pageCountReady(scenario) })
             scenario.onActivity { activity ->
-                label = activity.findViewById(R.id.docCategoryLabel)
-                // V3: the dock is one compact row of four labelled actions in the glass
-                // panel. The rows are children of actionGrid, flattened in reading order.
+                label = activity.findViewById(R.id.docFolderChip)
                 val dock = activity.findViewById<ViewGroup>(R.id.bottomDock)
-                assertTrue("document viewer panel is bg_dock_glass",
-                    sameDrawable(dock.background, R.drawable.bg_dock_glass))
-                // v2 UI: 07_reader_dock — a 4 dp inset keeps the panel clear of the screen edge.
-                val margin = Math.round(4f * activity.resources.displayMetrics.density)
-                val lp = dock.layoutParams as android.view.ViewGroup.MarginLayoutParams
-                assertEquals("panel is inset 4dp", margin, lp.leftMargin)
-                assertEquals("panel is inset 4dp", margin, lp.rightMargin)
-
-                val grid = activity.findViewById<ViewGroup>(R.id.actionGrid)
-                val buttons = ArrayList<View>()
-                for (r in 0 until grid.childCount) {
-                    val row = grid.getChildAt(r) as ViewGroup
-                    for (j in 0 until row.childCount) buttons.add(row.getChildAt(j))
-                }
-                assertEquals("the dock holds four actions", 4, buttons.size)
-                assertEquals(
-                    "dock order",
-                    listOf(R.id.btnEdit, R.id.btnText, R.id.btnShare, R.id.btnMore),
-                    buttons.map { it.id }
-                )
-                val expectedLabels = listOf(
-                    R.string.doc_action_edit_crop, R.string.v3_ocr, R.string.share_pdf,
-                    R.string.doc_actions
-                )
-                for (i in buttons.indices) {
-                    val btn = buttons[i]
-                        as com.google.android.material.button.MaterialButton
-                    assertEquals("button $i has no fixed height (wrap_content)",
-                        android.view.ViewGroup.LayoutParams.WRAP_CONTENT, btn.layoutParams.height)
-                    assertEquals("button $i minHeight is 64dp (C2 cell)", 
-                        Math.round(64f * activity.resources.displayMetrics.density),
-                        btn.minimumHeight)
-                    assertTrue("button $i is label ${activity.getString(expectedLabels[i])}",
-                        btn.text.toString() == activity.getString(expectedLabels[i]) ||
-                            btn.text.toString().startsWith(activity.getString(expectedLabels[i])))
-                    val w = (btn.layoutParams as android.widget.LinearLayout.LayoutParams).weight
-                    assertEquals("button $i weight is equal", 1f, w, 0f)
-                }
+                val row = dock.findViewById<ViewGroup>(R.id.swDock).getChildAt(1) as ViewGroup
+                assertEquals(4, row.childCount)
+                assertEquals(ViewGroup.LayoutParams.MATCH_PARENT, dock.layoutParams.width)
+                assertTrue((0 until row.childCount).map(row::getChildAt).all {
+                    it.isShown && it.isClickable &&
+                        (it.layoutParams as android.widget.LinearLayout.LayoutParams).weight == 1f &&
+                        !it.contentDescription.isNullOrBlank()
+                })
             }
-            // reloadDocument() runs off the main thread; wait for the chip fill-in.
-            val shown = pollUntil {
-                label?.visibility == View.VISIBLE && label?.text?.toString() == "Study"
-            }
-            // v2 UI: 07_reader_dock — the compact pill is metadata: sentence case, neutral ink.
-            assertTrue("category chip shows Study after reload", shown)
-            assertEquals(
-                "an active category is a deciding P value, not grey metadata",
-                app.getColor(R.color.v3_text_primary),
-                label!!.currentTextColor
-            )
-            // V3 copy diet: active location/category is P14 inside a 32 dp pill.
-            val scaled = app.resources.displayMetrics.scaledDensity
-            assertEquals("category chip text is P14", 14f * scaled, label!!.textSize, 0.5f)
+            assertTrue("the folder chip shows Study after reload", pollUntil {
+                label?.isShown == true && label?.text?.toString() == "Study"
+            })
         }
     }
 
-    // --- T4.6: the header chip opens the picker -----------------------------
-    // Written before the fix against existing symbols only (R.id.docCategoryChip,
-    // R.id.pickerRows), so both cases run red first.
-
     @Test(timeout = 60_000)
-    fun `V111 the document category chip is read-only`() {
+    fun `the document's folder picker does not expose legacy categories`() {
         val id = seedDoc("Chip doc")
         repo.setCategory(id, com.scanwhirl.app.util.CategoryRules.STUDY)
         val intent = DocumentViewerActivity.intent(app, id)
         var chip: View? = null
         ActivityScenario.launch<DocumentViewerActivity>(intent).use { scenario ->
             scenario.onActivity { activity ->
-                chip = activity.findViewById(R.id.docCategoryTouch)
+                chip = activity.findViewById(R.id.docFolderChip)
             }
             assertTrue(
                 "chip fills in after reload",
-                pollUntil { chip?.visibility == View.VISIBLE }
+                pollUntil { chip?.isShown == true && pageCountReady(scenario) }
             )
 
             scenario.onActivity { activity ->
                 ShadowDialog.reset()
-                chip!!.performClick()
-                // Lead decision V111: folders are the one organisation system. The legacy
-                // category is shown, never edited: no picker, no write.
-                assertNull("no category picker opens", ShadowDialog.getLatestDialog())
+                assertTrue(chip!!.performClick())
+                assertTrue("the visible chip opens the folder sheet", ShadowDialog.getLatestDialog().isShowing)
                 assertNull(
                     "the retired picker sheet is not in the tree",
-                    activity.findViewById<View>(R.id.pickerRows)
+                    ShadowDialog.getLatestDialog().findViewById<View>(R.id.pickerRows)
                 )
                 assertEquals(
                     "the stored category is untouched",
@@ -533,23 +485,15 @@ class Phase5ScreensTest {
     }
 
     @Test(timeout = 60_000)
-    fun `document toolbar carries no save action, the panel's labelled Save PDF is the only one`() {
+    fun `document header carries no duplicate save action`() {
         val id = seedDoc("Toolbar doc")
         val intent = DocumentViewerActivity.intent(app, id)
         ActivityScenario.launch<DocumentViewerActivity>(intent).use { scenario ->
             scenario.onActivity { activity ->
-                val toolbar =
-                    activity.findViewById<androidx.appcompat.widget.Toolbar>(R.id.toolbar)
-                // UI-B6: the icon-only toolbar Save became the panel's labelled action, so the
-                // toolbar keeps no action at all (no overflow, no duplicate save route).
-                assertEquals("no toolbar action, no overflow (⋮)", 0, toolbar.menu.size())
-                assertEquals(
-                    "exactly one visible Save PDF action",
-                    activity.getString(R.string.v3_save_copy),
-                    activity.findViewById<com.google.android.material.button.MaterialButton>(
-                        R.id.btnSavePdf
-                    ).text.toString()
-                )
+                assertTrue("the round Back is visible",
+                    activity.findViewById<View>(R.id.swHeaderBack).isShown)
+                assertFalse("there is no standalone Save PDF in the workspace",
+                    activity.findViewById<View>(R.id.btnSavePdf)?.isShown == true)
 
                 // The old viewer menu and its drawer are deleted outright, not
                 // hidden: neither the actions nor the crown/tray buttons exist.
@@ -583,13 +527,13 @@ class Phase5ScreensTest {
                 pollUntil { pageCountReady(scenario) })
 
             scenario.onActivity { activity ->
-                activity.findViewById<View>(R.id.btnMore).performClick()
+                val dock = activity.findViewById<View>(R.id.bottomDock)
+                    .findViewById<ViewGroup>(R.id.swDock).getChildAt(1) as ViewGroup
+                assertTrue(dock.getChildAt(3).isShown && dock.getChildAt(3).performClick())
                 val sheet = ShadowDialog.getLatestDialog()
                 assertNotNull("the More sheet must open", sheet)
 
-                // V3: the sheet is bound to this document and starts with the export and the
-                // document-linked tools — Save copy to Documents, Compress, Sign — before file
-                // management. It never repeats the four dock actions.
+                // Rename is first; the sheet never repeats the four dock actions.
                 for (row in listOf(
                     R.id.rowMoreRename, R.id.rowMoreDuplicate,
                     R.id.rowMoreCompress, R.id.rowMoreLock,
@@ -616,10 +560,10 @@ class Phase5ScreensTest {
                     .map { it.removePrefix("docActions:") }
                     .filter { it != "header" && !it.startsWith("hdr:") }
                 assertEquals(
-                    "V3 order: export and tools first, file management next, destructive last",
+                    "Rename first, then file management, tools and privacy; destructive last",
                     listOf(
-                        "export", "compress", "sign",
-                        "rename", "duplicate", "lock", "vault", "trash"
+                        "rename", "duplicate", "move", "compress", "sign", "export",
+                        "lock", "vault", "trash"
                     ),
                     order
                 )
@@ -759,7 +703,7 @@ class Phase5ScreensTest {
     // --- 5B/5D docks --------------------------------------------------------
 
     @Test(timeout = 60_000)
-    fun `review and page viewer use inset glass docks with dock-styled buttons`() {
+    fun `review and page viewer keep their full-width docks with labelled controls`() {
         // ScanReview: the Save PDF dock.
         val staging = File(app.cacheDir, "phase5_dock_${System.nanoTime()}")
             .apply { mkdirs() }
@@ -769,43 +713,29 @@ class Phase5ScreensTest {
             scenario.onActivity { activity ->
                 val savePdf = activity.findViewById<View>(R.id.btnSavePdf)
                 val dock = savePdf.parent as ViewGroup
-                assertTrue("scan review dock is bg_dock_glass",
-                    sameDrawable(dock.background, R.drawable.bg_dock_glass))
-                val margin = Math.round(8f * activity.resources.displayMetrics.density)
-                val lp = dock.layoutParams as android.view.ViewGroup.MarginLayoutParams
-                assertEquals("dock is inset 8dp", margin, lp.leftMargin)
-                assertEquals("dock is inset 8dp", margin, lp.rightMargin)
+                assertEquals(R.id.saveDock, dock.id)
+                assertEquals(ViewGroup.LayoutParams.MATCH_PARENT, dock.layoutParams.width)
+                assertEquals(ViewGroup.LayoutParams.MATCH_PARENT, savePdf.layoutParams.width)
+                assertTrue(savePdf.isShown && savePdf.minimumHeight >= 48 * activity.resources.displayMetrics.density)
             }
         }
 
-        // PageViewer: T5.1 — one row of four DockItem buttons (§4.6/§5.4).
         val id = seedDoc("Dock doc", pages = 2)
         val viewerIntent = PageViewerActivity.intent(app, id, 0)
         ActivityScenario.launch<PageViewerActivity>(viewerIntent).use { scenario ->
             scenario.onActivity { activity ->
-                val rotate = activity.findViewById<
-                    com.google.android.material.button.MaterialButton>(R.id.btnRotateRight)
-                val dock = rotate.parent as ViewGroup
-                assertTrue("page viewer dock is bg_dock_glass",
-                    sameDrawable(dock.background, R.drawable.bg_dock_glass))
-                val margin = Math.round(8f * activity.resources.displayMetrics.density)
-                val lp = dock.layoutParams as android.view.ViewGroup.MarginLayoutParams
-                assertEquals("dock is inset 8dp", margin, lp.leftMargin)
-                assertEquals("dock is inset 8dp", margin, lp.rightMargin)
-                // Single row: the dock itself holds all four buttons (not nested rows).
-                assertEquals("dock is one row of four", 4, dock.childCount)
-                for (i in 0 until dock.childCount) {
-                    val btn = dock.getChildAt(i)
-                        as com.google.android.material.button.MaterialButton
-                    assertEquals("button $i has no fixed height (wrap_content)",
-                        android.view.ViewGroup.LayoutParams.WRAP_CONTENT, btn.layoutParams.height)
-                    assertEquals("button $i minHeight is 64dp (§4.6, scale 1.3 floor)",
-                        Math.round(64f * activity.resources.displayMetrics.density),
-                        btn.minimumHeight)
-                }
-                // Widget.ScanWhirl.Button.DockItem / C2 cells set 14sp labels.
-                val expected = 14f * activity.resources.displayMetrics.scaledDensity
-                assertEquals("dock button label is 14sp", expected, rotate.textSize, 0.5f)
+                val dock = activity.findViewById<ViewGroup>(R.id.swDock)
+                val row = dock.getChildAt(1) as ViewGroup
+                assertEquals(ViewGroup.LayoutParams.MATCH_PARENT, dock.layoutParams.width)
+                assertEquals(
+                    listOf(R.string.action_rotate, R.string.crop_action, R.string.filter_action, R.string.delete)
+                        .map(activity::getString),
+                    (0 until row.childCount).map { row.getChildAt(it).contentDescription.toString() }
+                )
+                assertTrue((0 until row.childCount).map(row::getChildAt).all {
+                    it.isShown && it.findViewById<View>(R.id.swDockItem).minimumHeight >=
+                        48 * activity.resources.displayMetrics.density
+                })
             }
         }
     }

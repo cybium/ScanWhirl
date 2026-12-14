@@ -5,6 +5,7 @@ import android.app.Application
 import android.content.Intent
 import android.content.pm.ProviderInfo
 import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.StateListDrawable
 import android.os.Looper
 import android.view.View
 import android.view.ViewGroup
@@ -85,12 +86,12 @@ class ResultLocationSafetyTest {
         val controller = Robolectric.buildActivity(ToolResultActivity::class.java, intent).setup()
         try {
             val activity = controller.get()
-            val primary = activity.window.decorView.findViewWithTag<TextView>("result-primary")
+            val save = activity.findViewById<View>(R.id.toolResultAlsoSave)
             val location = activity.findViewById<TextView>(R.id.toolResultName)
             val before = location.text.toString()
-            primary.performClick()
+            assertTrue(save.performClick())
             assertTrue("failure is visible", await {
-                activity.findViewById<View>(R.id.toolResultError).visibility == View.VISIBLE && primary.isEnabled
+                activity.findViewById<View>(R.id.toolResultError).visibility == View.VISIBLE && save.isEnabled
             })
             assertEquals(before, location.text.toString())
             assertArrayEquals(original, input.readBytes())
@@ -98,7 +99,7 @@ class ResultLocationSafetyTest {
             media.failOpenWrite = false
             activity.window.decorView.findViewWithTag<View>("result-retry").performClick()
             assertTrue("verified save updates the persistent location", await {
-                location.text.contains(app.getString(R.string.rs_where_documents)) && !primary.isEnabled
+                location.text.contains(app.getString(R.string.rs_where_documents)) && !save.isEnabled
             })
             assertEquals(1, media.scanwhirlPdfs().size)
             assertArrayEquals(original, media.scanwhirlPdfs().single().bytes())
@@ -148,10 +149,13 @@ class ResultLocationSafetyTest {
                 .startsWith(app.getString(R.string.rs_not_saved_yet)))
             val primary = activity.window.decorView.findViewWithTag<TextView>("result-primary")
             assertEquals(
-                app.getString(R.string.rs_save_to_phone),
+                app.getString(R.string.tools_result_share),
                 primary.text.toString().trim()
             )
             assertTrue(primary.isEnabled)
+            val save = activity.findViewById<View>(R.id.toolResultAlsoSave)
+            assertEquals(app.getString(R.string.tl14_save_to_documents), save.contentDescription)
+            assertTrue(save.isEnabled)
             assertFalse(activity.findViewById<TextView>(R.id.toolResultName).isClickable)
         } finally { controller.destroy() }
     }
@@ -168,8 +172,9 @@ class ResultLocationSafetyTest {
             val filled = mutableListOf<View>()
             fun walk(v: View) {
                 if (v.visibility != View.VISIBLE) return
-                if (v.isClickable && (v.background as? GradientDrawable)?.color?.defaultColor ==
-                    SwStyle.color(activity, R.color.cyan_primary)) filled += v
+                val fill = (v.background as? StateListDrawable)?.current ?: v.background
+                if (v.isClickable && (fill as? GradientDrawable)?.color?.defaultColor ==
+                    SwStyle.color(activity, R.color.tok_accent)) filled += v
                 if (v is ViewGroup) for (i in 0 until v.childCount) walk(v.getChildAt(i))
             }
             walk(activity.window.decorView)

@@ -265,18 +265,18 @@ class L4ViewerEditorTest {
                 .putExtra(OcrEditorActivity.EXTRA_DOC_ID, two)
         ).setup().use { controller ->
             val activity = controller.get()
-            val submenu = requireNotNull(toolbarMenu(activity).findItem(R.id.ux130_l4_all_pages)) {
-                "the OCR menu has no 'All pages' submenu"
+            val menu = com.scanwhirl.app.ui.openOcrMore(activity)
+            val all = (0 until menu.childCount).map(menu::getChildAt).single {
+                it.contentDescription == activity.getString(R.string.ux130_l4_all_pages)
             }
-            assertTrue("All pages is visible for a multi-page document", submenu.isVisible)
-            val children = requireNotNull(submenu.subMenu) { "All pages is a submenu" }
-            assertEquals("Copy all, Share all and Save as .txt live under All pages", 3, children.size())
-            val copyAll = (0 until children.size()).count { children.getItem(it).itemId == R.id.ocr_copy_all }
-            assertEquals("exactly one Copy-all route", 1, copyAll)
-            val titles = (0 until children.size()).map { children.getItem(it).title.toString() }
-            assertTrue(
-                "the submenu offers a Save as .txt route",
-                activity.getString(R.string.ux130_l4_save_as_txt) in titles
+            assertTrue("All pages opens for a multi-page document", all.performClick())
+            val children = requireNotNull(ShadowDialog.getLatestDialog())
+                .findViewById<ViewGroup>(R.id.swSheetItems)
+            assertEquals(
+                "Copy all, Share all, and Save as .txt each have one row",
+                listOf(R.string.ocr_copy_all, R.string.ocr_share_all, R.string.ux130_l4_save_as_txt)
+                    .map(activity::getString),
+                (0 until children.childCount).map { children.getChildAt(it).contentDescription.toString() }
             )
         }
 
@@ -289,10 +289,10 @@ class L4ViewerEditorTest {
                 .putExtra(OcrEditorActivity.EXTRA_DOC_ID, one)
         ).setup().use { controller ->
             val activity = controller.get()
-            val submenu = requireNotNull(toolbarMenu(activity).findItem(R.id.ux130_l4_all_pages)) {
-                "the All pages item must still exist in the menu resource"
-            }
-            assertFalse("All pages is hidden on a one-page document", submenu.isVisible)
+            val menu = com.scanwhirl.app.ui.openOcrMore(activity)
+            assertTrue("All pages is absent on a one-page document", (0 until menu.childCount).none {
+                menu.getChildAt(it).contentDescription == activity.getString(R.string.ux130_l4_all_pages)
+            })
         }
     }
 
@@ -307,7 +307,7 @@ class L4ViewerEditorTest {
         ).setup().use { controller ->
             val activity = controller.get()
             val toggle = activity.findViewById<TextView>(R.id.btnEditText)
-            assertEquals(activity.getString(R.string.ocr_w5_edit_text), toggle.text.toString())
+            assertEquals(activity.getString(R.string.ed14_edit), toggle.text.toString())
 
             toggle.performClick()
             idle()
@@ -320,7 +320,7 @@ class L4ViewerEditorTest {
 
             toggle.performClick()
             idle()
-            assertEquals(activity.getString(R.string.ocr_w5_edit_text), toggle.text.toString())
+            assertEquals(activity.getString(R.string.ed14_edit), toggle.text.toString())
 
             activity.findViewById<EditText>(R.id.editText).setText("old and new")
             activity.onBackPressedDispatcher.onBackPressed()
@@ -398,10 +398,4 @@ class L4ViewerEditorTest {
         }
     }
 
-    /** The toolbar owns the menu; inflate only when the framework has not done it yet. */
-    private fun toolbarMenu(activity: OcrEditorActivity): Menu {
-        val menu = activity.findViewById<MaterialToolbar>(R.id.toolbar).menu
-        if (menu.findItem(R.id.ux130_l4_all_pages) == null) activity.onCreateOptionsMenu(menu)
-        return menu
-    }
 }

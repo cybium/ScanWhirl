@@ -309,7 +309,10 @@ class TextFitTest {
         val top = maxOf(v.totalPaddingTop, v.compoundPaddingTop)
         val bottom = maxOf(v.totalPaddingBottom, v.compoundPaddingBottom)
         val needed = layout.height + top + bottom
-        if (needed > v.height + 0.5f) {
+        // OCR text is a document viewport; long content can scroll within the editor.
+        val scrollsText = v.id == R.id.editText && v is EditText &&
+            v.isVerticalScrollBarEnabled && (v.canScrollVertically(1) || v.canScrollVertically(-1))
+        if (needed > v.height + 0.5f && !scrollsText) {
             report(
                 "$label: ${describe(v)} needs ${needed}px (layout ${layout.height}px + pads " +
                 "$top/$bottom) but the view is ${v.height}px tall"

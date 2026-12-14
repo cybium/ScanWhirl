@@ -41,6 +41,7 @@
     <string name="tl14_collision_note">A file with this name already existed, so we kept both.</string>
     <string name="tl14_edit_name">Edit name</string>
     <string name="tl14_rename_file">Rename</string>
+    <string name="tl14_name_save_failed">Could not rename this copy. Try a different name.</string>
     <string name="tl14_save_to_documents">Save to Documents</string>
     <string name="tl14_compress_this_copy">Compress this copy</string>
     <string name="tl14_protect_this_copy">Protect this copy</string>

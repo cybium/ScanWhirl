@@ -561,10 +561,10 @@ class OcrEditorActivity : BaseActivity() {
         SwSheet.builder(this)
             .setTitle(R.string.more)
             .setOptions(
-                listOf(
-                    getString(R.string.w5e_ocr_about_title),
-                    getString(R.string.ux130_l4_all_pages)
-                )
+                buildList {
+                    add(getString(R.string.w5e_ocr_about_title))
+                    if (pageTexts.size > 1) add(getString(R.string.ux130_l4_all_pages))
+                }
             ) { which, _ ->
                 if (which == 0) showAboutReading() else showAllPagesSheet()
             }
@@ -590,7 +590,7 @@ class OcrEditorActivity : BaseActivity() {
                 when (which) {
                     0 -> copyAllPages()
                     1 -> shareAllPages()
-                    else -> saveAllAsTxt()
+                    else -> saveCurrent()
                 }
             }
             .setSecondary(android.R.string.cancel)
@@ -967,8 +967,6 @@ class OcrEditorActivity : BaseActivity() {
         // when the page currently open is blank/not read.
         set(R.id.btnSave, any)
         set(R.id.btnToWord, current)
-        binding.btnCopyAll.isEnabled = any && !editing && !locked
-        binding.btnCopyAll.alpha = if (binding.btnCopyAll.isEnabled) 1f else 0.38f
         binding.ocrActions.isVisible = any || editing
         updateStatusPrimary()
     }
@@ -980,9 +978,8 @@ class OcrEditorActivity : BaseActivity() {
         retry.alpha = if (retry.isEnabled) 1f else 0.38f
     }
 
-    /** W5: page indicator, Copy all pages, Edit text / Done and Save edits. */
+    /** Page indicator, Edit / Finish editing, and Save edits. */
     private fun setupReadRow() {
-        binding.btnCopyAll.setOnClickListener { copyAllPages() }
         binding.btnEditText.setOnClickListener {
             if (!rereading) setEditing(!editing)
         }
@@ -992,7 +989,7 @@ class OcrEditorActivity : BaseActivity() {
             retryTextExport?.invoke() ?: saveCurrent()
         }
         // R1: one quiet outlined style at one height; Save .txt is the only filled primary.
-        for (button in listOf(binding.btnCopyAll, binding.btnSaveEdits, binding.btnEditText)) {
+        for (button in listOf(binding.btnSaveEdits, binding.btnEditText)) {
             button.minHeight = SwStyle.dp(this, SwStyle.TOUCH_MIN_DP)
             button.minimumWidth = SwStyle.dp(this, 48f)
             button.textSize = 13f
@@ -1058,9 +1055,6 @@ class OcrEditorActivity : BaseActivity() {
         binding.btnEditText.setText(editLabel)
         binding.btnEditText.contentDescription = getString(editLabel)
         binding.btnSaveEdits.isVisible = edit
-        // UX-L4-02: an "all pages" copy has no meaning on a one-page document.
-        binding.btnCopyAll.isVisible = !edit && pageTexts.size > 1 &&
-            pageTexts.values.any { it.isNotBlank() }
         // Read-first keeps one 48dp action line: the edit bar (Undo/Redo/word count)
         // replaces the read line only while the person is editing.
         binding.ocrEditBar.isVisible = edit

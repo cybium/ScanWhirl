@@ -72,7 +72,7 @@ class OcrEditorPageOrderTest {
     fun `copy all exports text in numeric page order`() {
         val id = seedDoc()
         launch(id) { activity ->
-            activity.findViewById<View>(R.id.btnCopyAll).performClick()
+            copyAllOcrPages(activity)
             val cb = app.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
             val text = cb.primaryClip?.getItemAt(0)?.text?.toString() ?: ""
             val positions = indices.map { text.indexOf(marker(it)) }

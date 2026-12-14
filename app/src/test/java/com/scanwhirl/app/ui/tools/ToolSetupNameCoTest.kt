@@ -51,7 +51,7 @@ class ToolSetupNameCoTest {
     }
 
     @Test(timeout = 30_000)
-    fun `name field is prefilled with the stem, unique and suffix free`() {
+    fun `name field is prefilled with a meaningful name and warns about collisions`() {
         val repo = ScanRepository(app)
         DocFixtures.saved(repo, app, pages = 1, name = "Rent receipt")
         val controller = Robolectric.buildActivity(
@@ -60,21 +60,20 @@ class ToolSetupNameCoTest {
         try {
             idle()
             val activity = controller.get()
-            val field = activity.findViewById<EditText>(R.id.toolSetupName)
-            assertNotNull("the editable name field exists", field)
             assertTrue(
                 "the field is prefilled from the source stem",
-                waitForText(field!!, "Rent receipt (2)")
+                waitForText(activity, "Rent receipt - merged")
             )
-            assertEquals("Rent receipt (2)", field.text.toString())
-            assertFalse("no forced verb suffix: ${field.text}", field.text.toString().contains(" - "))
-            val setupSource = java.io.File(
-                "src/main/java/com/scanwhirl/app/ui/tools/ToolSetupActivity.kt"
-            ).readText()
+            val field = activity.findViewById<EditText>(R.id.toolSetupName)
+            assertEquals("Rent receipt - merged", field.text.toString())
             assertTrue(
                 "the shared field helper keeps a 52 dp (>=48 dp) touch target",
-                setupSource.contains("minimumHeight = SwStyle.dp(this@ToolSetupActivity, 52f)")
+                (field.parent as View).minimumHeight >= 48 * activity.resources.displayMetrics.density
             )
+            field.setText("Rent receipt")
+            val warning = activity.findViewById<TextView>(R.id.swNameHint)
+            assertTrue("the collision warning names the distinct copy", warning.isShown &&
+                warning.text.contains("Rent receipt (2)"))
             val scroll = activity.findViewById<View>(R.id.toolSetupScroll)
             assertNotNull("the field scrolls above the keyboard", scroll)
             assertTrue("field is inside the viewport", isInside(field, scroll!!))
@@ -96,7 +95,7 @@ class ToolSetupNameCoTest {
     }
 
     @Test(timeout = 30_000)
-    fun `merge name field carries the same suffix free default and receipt`() {
+    fun `merge name field includes its operation suffix and fixed PDF extension`() {
         val repo = ScanRepository(app)
         DocFixtures.saved(repo, app, pages = 1, name = "Agreement")
         val controller = Robolectric.buildActivity(
@@ -105,14 +104,12 @@ class ToolSetupNameCoTest {
         try {
             idle()
             val activity = controller.get()
-            val field = activity.findViewById<EditText>(R.id.toolSetupName)
-            assertNotNull(field)
             assertTrue(
                 "the merge field is prefilled from the source stem",
-                waitForText(field!!, "Agreement (2)")
+                waitForText(activity, "Agreement - merged")
             )
-            assertEquals("Agreement (2)", field.text.toString())
-            assertFalse(field.text.toString().contains("Merged"))
+            assertEquals("Agreement - merged", activity.findViewById<EditText>(R.id.toolSetupName).text.toString())
+            assertEquals(".pdf", activity.findViewById<TextView>(R.id.swNameSuffix).text.toString())
         } finally {
             controller.pause().stop().destroy()
         }
@@ -168,7 +165,7 @@ class ToolSetupNameCoTest {
         val source = java.io.File(
             "src/main/java/com/scanwhirl/app/ui/MergePdfActivity.kt"
         ).readText()
-        assertTrue("prefill uses the shared naming rule", source.contains("OutputNames.forNewCopy"))
+        assertTrue("prefill uses the shared naming rule", source.contains("ToolNaming.suggestedWithVerb"))
         assertTrue(
             "pre-commit copy is prospective",
             source.contains("R.string.co_new_copy_prospective")
@@ -177,7 +174,7 @@ class ToolSetupNameCoTest {
             "no completion receipt before any merge",
             source.contains("R.string.co_new_copy_receipt")
         )
-        assertFalse("no forced merge suffix", source.contains("\" - Merged\""))
+        assertTrue("the default suffix uses the localized operation", source.contains("R.string.tl14_verb_merged"))
     }
 
     private fun isInside(child: View, root: View): Boolean = when {
@@ -188,15 +185,15 @@ class ToolSetupNameCoTest {
     }
 
     /** The prefill arrives after the off-main library listing; wait on the real field value. */
-    private fun waitForText(field: EditText, expected: String, timeoutMs: Long = 8_000): Boolean {
+    private fun waitForText(activity: ToolSetupActivity, expected: String, timeoutMs: Long = 8_000): Boolean {
         val deadline = System.currentTimeMillis() + timeoutMs
         while (System.currentTimeMillis() < deadline) {
             idle()
-            if (field.text.toString() == expected) return true
+            if (activity.findViewById<EditText>(R.id.toolSetupName)?.text?.toString() == expected) return true
             Thread.sleep(20)
         }
         idle()
-        return field.text.toString() == expected
+        return activity.findViewById<EditText>(R.id.toolSetupName)?.text?.toString() == expected
     }
 
     private companion object {

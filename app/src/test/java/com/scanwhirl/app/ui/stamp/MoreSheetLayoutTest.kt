@@ -46,7 +46,10 @@ class MoreSheetLayoutTest {
             StampEditorActivity::class.java,
             StampEditorActivity.intent(app, id, StampEditorActivity.TOOL_REDACT)
         ).setup().get()
-        activity.findViewById<View>(R.id.toolMore).performClick()
+        activity.editor.add(PageStamp.Mark.Redact(PageStamp.Box(.1f, .1f, .4f, .2f)))
+        activity.refresh()
+        val more = activity.findViewById<View>(R.id.toolMore)
+        assertTrue(more.isShown && more.performClick())
         val dialog = ShadowDialog.getLatestDialog()!!
         val root = dialog.window!!.decorView
         val width = res.displayMetrics.widthPixels
@@ -66,9 +69,13 @@ class MoreSheetLayoutTest {
         // swSheetContent; the viewport's direct child is the sheet body column.
         val content = (viewport.findViewById<ViewGroup>(R.id.swSheetContent)).getChildAt(0) as ViewGroup
         val rows = (0 until content.childCount).map { content.getChildAt(it) }
-            .filter { it is android.widget.LinearLayout }
+            .filterIsInstance<android.widget.LinearLayout>()
         val density = app.resources.displayMetrics.density
-        assertTrue("the sheet offers every action (${rows.size})", rows.size >= 8)
+        val hideActions = listOf(R.string.j34_marks, R.string.v2v_apply_signature_short, R.string.j34_position,
+            R.string.j34_add_box, R.string.stamp_delete, R.string.j34_zoom_in, R.string.j34_zoom_out,
+            R.string.j34_page_jump, R.string.j34_help).map(app::getString)
+        assertEquals("the Hide journey offers every applicable action", hideActions,
+            rows.map { (it.getChildAt(1) as TextView).text.toString() })
         rows.forEach { row ->
             val params = row.layoutParams as ViewGroup.MarginLayoutParams
             assertEquals("every row spans the sheet", ViewGroup.LayoutParams.MATCH_PARENT, params.width)

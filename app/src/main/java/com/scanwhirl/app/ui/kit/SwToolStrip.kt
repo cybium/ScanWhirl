@@ -253,12 +253,7 @@ class SwToolStrip private constructor(
             gravity = Gravity.CENTER_HORIZONTAL
             minimumHeight = SwStyle.dp(context, 68f)
             setPadding(0, SwStyle.dp(context, 6f), 0, SwStyle.dp(context, 4f))
-            isClickable = item.enabled
-            isFocusable = true
-            contentDescription = item.label
-            setOnClickListener { if (item.enabled) item.onClick() }
         }
-        SwStyle.asButton(column)
 
         val plate = FrameLayout(context).apply {
             id = R.id.swStripPlate
@@ -311,6 +306,7 @@ class SwToolStrip private constructor(
             isEnabled = item.enabled
             isSelected = item.selected
             isFocusable = true
+            minimumHeight = SwStyle.dp(context, SwStyle.TOUCH_MIN_DP)
             alpha = if (item.enabled) 1f else 0.4f
             setOnClickListener { if (isEnabled) item.onClick() }
             isClickable = item.enabled
@@ -366,9 +362,6 @@ class SwToolStrip private constructor(
             isFocusable = true
             minimumHeight = SwStyle.dp(context, SwStyle.TOUCH_MIN_DP)
             minimumWidth = SwStyle.dp(context, SwStyle.TOUCH_MIN_DP)
-            setPadding(
-                SwStyle.dp(context, 14f), 0, SwStyle.dp(context, 14f), 0
-            )
             contentDescription = if (item.pro) {
                 "${item.label}, ${context.getString(R.string.badge_pro)}"
             } else {
@@ -381,6 +374,7 @@ class SwToolStrip private constructor(
         SwStyle.asButton(chip)
         val vertical = SwStyle.dp(context, 2f)
         chip.background = InsetDrawable(chipFace(item), 0, vertical, 0, vertical)
+        chip.setPadding(SwStyle.dp(context, 14f), 0, SwStyle.dp(context, 14f), 0)
         chip.foreground = SwStyle.pressRipple(context, 12f)
         // The 44dp visual chip keeps its full 48dp tap box.
 

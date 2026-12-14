@@ -239,8 +239,7 @@ class StampEditorActivityTest {
             "the tool row spans the editor",
             android.view.ViewGroup.LayoutParams.MATCH_PARENT, row.layoutParams.width
         )
-        val scroll = row.getChildAt(0)
-        assertTrue("the tool row scrolls sideways", scroll is android.widget.HorizontalScrollView)
+        val scroll = requireNotNull(row.findViewById<android.widget.HorizontalScrollView>(R.id.swStripScroll))
         val tools = listOf(
             R.id.toolSignature, R.id.toolText, R.id.toolDate, R.id.toolDraw,
             R.id.toolHighlight, R.id.toolStamp, R.id.toolWatermark, R.id.toolPageNumbers,
@@ -254,16 +253,16 @@ class StampEditorActivityTest {
             val cell = requireNotNull(screen.findViewById<android.view.View>(toolId)) {
                 "tool $toolId must be in the row"
             }
-            assertTrue("tool $toolId must be inside the scroll strip", isInside(cell, scroll!!))
+            assertTrue("tool $toolId must be inside the scroll strip", isInside(cell, scroll))
             assertEquals("tool $toolId must be visible", android.view.View.VISIBLE, cell.visibility)
-            assertEquals("every tool keeps the same 64 dp cell",
-                (64 * density).toInt(), cell.layoutParams.width)
+            assertEquals("every tool keeps the same 72 dp cell",
+                (72 * density).toInt(), cell.layoutParams.width)
             assertTrue("tool $toolId keeps a 48 dp target", cell.minimumHeight >= minTouch - 1)
         }
         // More still exists, but only for non-tool actions.
         assertNotNull("More is available for non-tool actions",
             screen.findViewById<android.view.View>(R.id.toolMore))
-        val child = requireNotNull(scroll as android.view.ViewGroup).getChildAt(0) as android.view.ViewGroup
+        val child = scroll.findViewById<android.view.ViewGroup>(R.id.swStripContent)
         assertEquals("all tools and More live in one strip", tools.size + 1, child.childCount)
     }
 

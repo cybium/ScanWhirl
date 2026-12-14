@@ -59,45 +59,26 @@ class OcrChipSpacingFixUiTest {
     fun `action chips keep their gaps and touch height`() {
         launch { activity ->
             val actions = activity.findViewById<ViewGroup>(R.id.ocrActions)
-            assertEquals("two chip rows", 2, actions.childCount)
-            val row1 = actions.getChildAt(0) as ViewGroup
-            val row2 = actions.getChildAt(1) as ViewGroup
-
-            assertEquals(
-                "12dp between the two chip rows",
-                dp(activity, 12),
-                (row2.layoutParams as ViewGroup.MarginLayoutParams).topMargin
-            )
-
-            for (row in listOf(row1, row2)) {
-                assertTrue("every row has chips", row.childCount >= 2)
-                for (i in 0 until row.childCount) {
-                    val chip = row.getChildAt(i)
-                    assertTrue(
-                        "chip $i in a row must be at least 48dp tall to tap",
-                        chip.minimumHeight >= dp(activity, 48)
-                    )
-                    val end = (chip.layoutParams as ViewGroup.MarginLayoutParams).marginEnd
-                    if (i < row.childCount - 1) {
-                        assertEquals("8dp gap between chips", dp(activity, 8), end)
-                    } else {
-                        assertEquals("no trailing gap after the last chip", 0, end)
-                    }
-                }
+            val row = actions.findViewById<ViewGroup>(R.id.swStripContent)
+            assertEquals("one strip with four actions", 4, row.childCount)
+            for (i in 0 until row.childCount) {
+                val chip = row.getChildAt(i)
+                assertTrue("chip $i has a 48dp target", chip.minimumHeight >= dp(activity, 48))
+                val end = (chip.layoutParams as ViewGroup.MarginLayoutParams).marginEnd
+                assertEquals("8dp between adjacent chips", if (i == row.childCount - 1) 0 else dp(activity, 8), end)
             }
         }
     }
 
     @Test
-    fun `the action chips stay in the same two rows`() {
+    fun `the action chips share one scroll row in reading order`() {
         launch { activity ->
             val actions = activity.findViewById<ViewGroup>(R.id.ocrActions)
-            val row1 = actions.getChildAt(0) as ViewGroup
-            val row2 = actions.getChildAt(1) as ViewGroup
-            assertEquals(3, row1.childCount)
-            assertEquals(2, row2.childCount)
-            assertEquals(row1, activity.findViewById<View>(R.id.btnCopy).parent)
-            assertEquals(row2, activity.findViewById<View>(R.id.btnToWord).parent)
+            assertEquals("the actions host has just the strip", 1, actions.childCount)
+            val scroll = actions.findViewById<android.widget.HorizontalScrollView>(R.id.swStripScroll)
+            val row = scroll.findViewById<ViewGroup>(R.id.swStripContent)
+            assertEquals(listOf(R.id.btnCopy, R.id.btnShare, R.id.btnTidyText, R.id.btnToWord),
+                (0 until row.childCount).map { row.getChildAt(it).id })
         }
     }
 }

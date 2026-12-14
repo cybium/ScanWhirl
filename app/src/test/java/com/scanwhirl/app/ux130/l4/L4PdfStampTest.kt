@@ -309,21 +309,19 @@ class L4PdfStampTest {
     @Test(timeout = 60_000)
     fun `L4-04 reader dock metadata is at least 12sp`() {
         openReader("Reader dock doc") { activity ->
-            val dock = requireNotNull(activity.findViewById<View>(R.id.readerDock)) {
+            val dock = requireNotNull(activity.findViewById<View>(R.id.readerDockRoot)
+                .findViewById<ViewGroup>(R.id.swDock)) {
                 "the reader dock is missing"
             }
-            assertTrue("the dock must keep its wrapping FlowRowLayout", dock is FlowRowLayout)
+            val row = dock.getChildAt(1) as ViewGroup
+            assertEquals(5, row.childCount)
             val minPx = 12f * activity.resources.displayMetrics.scaledDensity
-            for (cellId in listOf(
-                R.id.readerDockShare, R.id.readerDockPages, R.id.readerDockText,
-                R.id.readerDockSign, R.id.readerDockMore
-            )) {
-                val cell = requireNotNull(activity.findViewById<ViewGroup>(cellId)) { "dock cell $cellId missing" }
-                val label = cell.getChildAt(cell.childCount - 1) as? TextView
-                    ?: throw AssertionError("dock cell $cellId has no label")
+            for (index in 0 until row.childCount) {
+                val cell = row.getChildAt(index)
+                val label = cell.findViewById<TextView>(R.id.swDockLabel)
                 assertTrue(
-                    "$cellId metadata must be at least 12sp (${label.textSize}px, min $minPx)",
-                    label.textSize >= minPx - 0.5f
+                    "${label.text} is visible and at least 12sp (${label.textSize}px, min $minPx)",
+                    label.isShown && label.textSize >= minPx - 0.5f
                 )
             }
         }

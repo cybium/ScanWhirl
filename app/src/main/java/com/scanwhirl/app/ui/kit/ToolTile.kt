@@ -274,12 +274,9 @@ class ToolTile(context: Context) : FrameLayout(context) {
         // At 200 % a two-word Hindi label needs a third line in a narrow column; a taller
         // tile is honest, a dropped word is not. Normal sizes keep two.
         if (resources.configuration.fontScale >= 1.6f) labelView.maxLines = 3
-        // A 2dp inset each side: next to five equally tight neighbours a label that fills
-        // its column must not touch the one beside it.
-        // At 130 % the equal 71dp cell at 320dp leaves "Compress" just 2dp short with the
-        // 1.3.0 label inset; drop the inset above 100 % so the word stays whole.
-        val inset = if (resources.configuration.fontScale >= 1.25f) 0 else SwStyle.dp(context, 2f)
-        labelView.setPadding(inset, 0, inset, 0)
+        // The grid column already bounds the label. Extra inset breaks "Compress"
+        // even at 100% on the 360dp five-slot row.
+        labelView.setPadding(0, 0, 0, 0)
         // At 130 % the 72dp cell is ~2px short of "Compress". A hair of negative tracking
         // keeps the word whole without changing its 12sp size.
         if (resources.configuration.fontScale >= 1.25f &&

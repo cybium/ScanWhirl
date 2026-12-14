@@ -85,10 +85,9 @@ class PdfAUndoKeepsSourceTest {
 
         ActivityScenario.launch<ToolResultActivity>(resultIntent(pdfa)).use { scenario ->
             scenario.onActivity { activity ->
-                assertEquals(
+                org.junit.Assert.assertNull(
                     "an export-only result has no library document to show",
-                    View.GONE,
-                    activity.findViewById<View>(R.id.toolResultLibrary).visibility
+                    activity.findViewById<View>(R.id.toolResultLibrary)
                 )
                 activity.findViewById<View>(R.id.toolResultUndo).performClick()
             }

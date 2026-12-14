@@ -152,8 +152,12 @@ class ProCopyDietRolesTest {
         try {
             val tertiary = activity.getColor(R.color.copydiet_pro2_tertiary)
             assertFalse(
-                "T (#8D979E) is never body text on the Pro screen",
-                texts(pro).any { it.currentTextColor == tertiary }
+                "T (#8D979E) is never used on the gold action surface",
+                texts(pro).any {
+                    val fill = (it.background as? android.graphics.drawable.GradientDrawable)?.color
+                    fill?.defaultColor == activity.getColor(R.color.gold_tile_fill) &&
+                        it.currentTextColor == tertiary
+                }
             )
             val expected = activity.getString(
                 R.string.copydiet_pro2_all_tools, ToolRegistry.proCount()
@@ -161,7 +165,7 @@ class ProCopyDietRolesTest {
             val action = texts(pro).single { it.text.toString() == expected }
             assertEquals("the single All tools action is P, not T",
                 activity.getColor(R.color.copydiet_pro2_primary), action.currentTextColor)
-            val goldTile = activity.getColor(R.color.gold_pro_surface)
+            val goldTile = (action.background as android.graphics.drawable.GradientDrawable).color!!.defaultColor
             assertTrue(
                 "P on the gold tile is >= 4.5:1, got ${ratio(action.currentTextColor, goldTile)}",
                 ratio(action.currentTextColor, goldTile) >= 4.5

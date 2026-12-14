@@ -853,7 +853,6 @@ class ToolSetupActivity : BaseActivity() {
             "pdf_to_images" -> buildPdfToImagesOptions()
             "compress" -> buildCompressOptions()
             "duplicate" -> Unit
-            "merge" -> buildMergeOptions()
             "long_image" -> buildLongImageOption()
             "to_word" -> buildWordOption()
             "to_powerpoint" -> buildPptxOption()
@@ -1293,10 +1292,6 @@ class ToolSetupActivity : BaseActivity() {
     /** The four levels of the document compress sheet: (JPEG quality, longest page side). */
     private fun compressLevels(): List<Pair<Int, Int?>> =
         listOf(80 to null, 65 to 2000, 50 to 1600, 38 to 1200)
-
-    private fun buildMergeOptions() {
-        addNote(getString(R.string.cdf1_setup_merge_note), topGapDp = 0f)
-    }
 
     private fun buildLongImageOption() {
         val info = addNote(getString(R.string.tools_setup_long_calculating), topGapDp = GROUP_GAP_DP)

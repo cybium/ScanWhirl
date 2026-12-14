@@ -189,6 +189,14 @@ class MergePdfActivity : BaseActivity() {
         nameDraft = prefill
         sheetWasOpen = true
         val content = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val required = com.scanwhirl.app.ui.kit.SwStyle.text(
+            this, 12f, com.scanwhirl.app.ui.kit.SwStyle.color(this, R.color.tok_danger)
+        ).apply {
+            tag = NAME_ERROR_TAG
+            setText(R.string.co_name_required)
+        }
+        var confirm: View? = null
+        fun validName(value: String) = value.isNotBlank() && value.none { it in "/\\:*?\"<>|" }
         val nameField = com.scanwhirl.app.ui.kit.SwNameField.create(
             this,
             initial = prefill,
@@ -197,10 +205,11 @@ class MergePdfActivity : BaseActivity() {
             exceptName = null
         ) { typed ->
             nameDraft = typed
-            val bar = binding.mergePrimaryHost.getChildAt(0) as? com.scanwhirl.app.ui.kit.SwPrimaryBar
-            bar?.setActionEnabled(typed.isNotBlank())
+            required.visibility = if (typed.isBlank()) View.VISIBLE else View.GONE
+            confirm?.isEnabled = validName(typed)
         }
         content.addView(nameField)
+        content.addView(required)
         content.addView(
             TextView(this).apply {
                 // S2 misleading merge receipt: this sheet is before any write, so it states
@@ -222,8 +231,9 @@ class MergePdfActivity : BaseActivity() {
             .build()
         sheet.setOnDismissListener { sheetWasOpen = false }
         sheet.setPrimary(R.string.merge_action) {
-            if (nameField.getName().isNotBlank()) confirmMerge(nameField.finalName())
+            if (validName(nameField.getName())) confirmMerge(nameField.finalName())
         }
+        confirm = sheet.primaryButton.apply { isEnabled = validName(prefill) }
         sheet.show()
     }
 

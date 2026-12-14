@@ -544,14 +544,6 @@ class ScanReviewFocusArrangeTest {
         assertTrue("the page can be dragged from $from to $to", grid.simulateDrag(from, to))
     }
 
-    private fun focusTool(activity: ScanReviewActivity, label: Int): View {
-        val tools = activity.findViewById<View>(R.id.focusTools)
-            .findViewById<ViewGroup>(R.id.swStripContent)
-        return (0 until tools.childCount).map(tools::getChildAt).single {
-            it.contentDescription == activity.getString(label)
-        }
-    }
-
     private fun stage(count: Int) = PendingScans.create(app).also { dir ->
         dirs.add(dir)
         repeat(count) { File(dir, "page_%03d.jpg".format(it)).writeBytes(ImportFixtures.image(width = 120 + it)) }
@@ -627,5 +619,13 @@ class ScanReviewFocusArrangeTest {
             Thread.sleep(5)
         }
         fail("Timed out")
+    }
+}
+
+internal fun focusTool(activity: ScanReviewActivity, label: Int): View {
+    val tools = activity.findViewById<View>(R.id.focusTools)
+        .findViewById<ViewGroup>(R.id.swStripContent)
+    return (0 until tools.childCount).map(tools::getChildAt).single {
+        it.contentDescription == activity.getString(label) && it.isShown
     }
 }

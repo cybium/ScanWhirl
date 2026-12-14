@@ -484,7 +484,7 @@ class ToolsEngineTest {
         assertEquals("isz14 - merged", merged.name)
 
         val again = runBlocking { repo.mergeDocuments(listOf(first, second), null) }
-        assertEquals("isz14 (3)", again.name)
+        assertEquals("isz14 - merged (2)", again.name)
     }
 
     // ---------------------------------------------------------------- Excel

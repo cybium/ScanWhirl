@@ -63,29 +63,13 @@ class GalleryCropStepTest {
 
     private fun openGallerySheet(scenario: ActivityScenario<ScanReviewActivity>) {
         scenario.onActivity { activity ->
-            val toolbar = activity.findViewById<MaterialToolbar>(R.id.toolbar)
-            val item = toolbar.menu.findItem(R.id.action_add_gallery)
-            assertNotNull("Add from gallery must exist", item)
-            // AppCompat Toolbar keeps its item click listener in a private field; invoke
-            // the same listener a real menu tap invokes, without depending on overflow layout.
-            var type: Class<*>? = toolbar.javaClass
-            var clicked = false
-            while (type != null && !clicked) {
-                val current = type
-                try {
-                    val field = current.getDeclaredField("mOnMenuItemClickListener")
-                    field.isAccessible = true
-                    val listener = field.get(toolbar) as? androidx.appcompat.widget.Toolbar.OnMenuItemClickListener
-                    if (listener != null) {
-                        listener.onMenuItemClick(item)
-                        clicked = true
-                    }
-                } catch (_: NoSuchFieldException) {
-                    // keep walking the class hierarchy
-                }
-                type = current.superclass
+            assertTrue(com.scanwhirl.app.ui.focusTool(activity, R.string.review_tool_add).performClick())
+            val sheet = requireNotNull(ShadowDialog.getLatestDialog())
+            val rows = sheet.findViewById<android.view.ViewGroup>(R.id.swSheetItems)
+            val gallery = (0 until rows.childCount).map(rows::getChildAt).single {
+                it.contentDescription == activity.getString(R.string.add_from_gallery)
             }
-            assertTrue("toolbar menu listener must be reachable", clicked)
+            assertTrue("the visible Add from gallery action opens its sheet", gallery.performClick())
         }
         await { sheetButton(R.id.swSheetPrimary) == app.getString(R.string.ux130_l2_add_gallery_adjust) }
     }

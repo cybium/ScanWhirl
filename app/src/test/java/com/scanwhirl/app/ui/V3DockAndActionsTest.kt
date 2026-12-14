@@ -105,33 +105,31 @@ class V3DockAndActionsTest {
     }
 
     private fun sheet(activity: DocumentViewerActivity): android.app.Dialog {
-        activity.findViewById<View>(R.id.btnMore).performClick()
+        assertTrue(workspaceRow(activity).getChildAt(3).performClick())
         idle()
         return requireNotNull(ShadowDialog.getLatestDialog()) { "the Actions sheet must open" }
     }
+
+    private fun workspaceRow(activity: DocumentViewerActivity): ViewGroup =
+        activity.findViewById<View>(R.id.bottomDock).findViewById<ViewGroup>(R.id.swDock)
+            .getChildAt(1) as ViewGroup
 
     // --- dock ---------------------------------------------------------------
 
     @Test(timeout = 30_000)
     fun `dock is one compact row of four named actions`() {
         viewer { activity ->
-            val grid = activity.findViewById<ViewGroup>(R.id.actionGrid)
-            assertEquals("the dock is a single row", 1, grid.childCount)
-            val row = grid.getChildAt(0) as ViewGroup
+            val row = workspaceRow(activity)
+            assertEquals("the dock is a single row of four", 4, row.childCount)
             assertEquals(
-                "Edit & crop · OCR · Share · Actions",
-                listOf(R.id.btnEdit, R.id.btnText, R.id.btnShare, R.id.btnMore),
-                (0 until row.childCount).map { row.getChildAt(it).id }
-            )
-            assertEquals(
-                "the four dock labels",
+                "the four visible dock actions",
                 listOf(
                     activity.getString(R.string.doc_action_edit_crop),
-                    activity.getString(R.string.v3_ocr),
+                    activity.getString(R.string.vw14_read_text),
                     activity.getString(R.string.share_pdf),
-                    activity.getString(R.string.doc_actions)
+                    activity.getString(R.string.more)
                 ),
-                (0 until row.childCount).map { (row.getChildAt(it) as MaterialButton).text.toString() }
+                (0 until row.childCount).map { row.getChildAt(it).contentDescription.toString() }
             )
         }
     }
@@ -168,16 +166,16 @@ class V3DockAndActionsTest {
         viewer { activity ->
             val name = activity.findViewById<TextView>(R.id.docName)
             assertEquals(
-                "the document name is 18 sp, not 20 sp",
-                18f * activity.resources.displayMetrics.scaledDensity,
+                "the document name uses the 22sp title role",
+                22f * activity.resources.displayMetrics.scaledDensity,
                 name.textSize,
                 0.5f
             )
             val header = activity.findViewById<ViewGroup>(R.id.docHeader)
             val d = activity.resources.displayMetrics.density
             assertTrue(
-                "the header fits in 136 dp, was ${header.height / d}dp",
-                header.height <= (136f * d).toInt()
+                "the title, folder and Select pages fit in the 156dp workspace header",
+                header.height <= (156f * d).toInt()
             )
         }
     }
@@ -304,38 +302,37 @@ class V3DockAndActionsTest {
                 "no category row in the document actions sheet",
                 dialog.findViewById<View>(R.id.rowMoreMove)
             )
-            assertNull(
-                "no category label anywhere in the sheet",
-                deco.findViewWithTag<View>("docActions:move")
-            )
+            assertNotNull("the move action is for folders",
+                deco.findViewWithTag<View>("docActions:move"))
             assertNotNull("the rows are still bound", deco.findViewWithTag<View>("docActions:compress"))
+            val read = workspaceRow(activity).getChildAt(1).createAccessibilityNodeInfo()
+            assertEquals(activity.getString(R.string.vw14_read_text), read.contentDescription)
+            assertEquals("android.widget.Button", read.className)
         }
-        // The sheet's OCR row carries the "Extract text, OCR" TalkBack gloss; the dock's
-        // cell keeps a short accessible name (it sits beside a visible "OCR" label).
-        assertNotNull(app.getString(R.string.v3_ocr))
     }
 
     @Test(timeout = 30_000)
-    fun `copy diet deciding values and action labels use P14 roles`() {
+    fun `workspace metadata and dock actions use their readable type roles`() {
         viewer { activity ->
             val dm = activity.resources.displayMetrics
-            for (id in listOf(R.id.btnEdit, R.id.btnText, R.id.btnShare, R.id.btnMore)) {
+            val row = workspaceRow(activity)
+            for (index in 0 until row.childCount) {
                 assertEquals(
-                    "dock action $id is 14sp",
-                    14f * dm.scaledDensity,
-                    activity.findViewById<MaterialButton>(id).textSize,
+                    "dock action $index uses the 12sp caption role",
+                    12f * dm.scaledDensity,
+                    row.getChildAt(index).findViewById<TextView>(R.id.swDockLabel).textSize,
                     0.5f
                 )
             }
             assertEquals(
-                "the page count and size are a deciding P14 value",
+                "the page count and size are 14sp metadata",
                 14f * dm.scaledDensity,
                 activity.findViewById<TextView>(R.id.pageCount).textSize,
                 0.5f
             )
             assertEquals(
-                "P is pure white",
-                activity.getColor(R.color.v3_text_primary),
+                "the metadata uses secondary text ink",
+                activity.getColor(R.color.tok_text_2),
                 activity.findViewById<TextView>(R.id.pageCount).currentTextColor
             )
             assertEquals(

@@ -85,7 +85,7 @@ abstract class Sh2SheetPolicyBase {
     }
 
     @Test(timeout = 30_000)
-    fun `compress sheet has X only plain title label placeholder helper and a 2x2 chip grid`() {
+    fun `compress sheet has X only plain title label placeholder helper and one preset rail`() {
         val repo = ScanRepository(app)
         val id = DocFixtures.saved(repo, app, pages = 1, name = "SH2 compress doc")
         val controller: ActivityController<DocumentViewerActivity> = Robolectric.buildActivity(
@@ -136,13 +136,11 @@ abstract class Sh2SheetPolicyBase {
             val c100 = decor.findViewById<Chip>(R.id.v2t_quick_100)
             val c200 = decor.findViewById<Chip>(R.id.v2t_quick_200)
             listOf(c20, c50, c100, c200).forEach { assertNotNull("all four KB chips exist", it) }
-            val row1 = c20.parent
-            val row2 = c100.parent
-            assertTrue("first row is a horizontal row of two", row1 is ViewGroup && row1.childCount == 2)
-            assertTrue("second row is a horizontal row of two", row2 is ViewGroup && row2.childCount == 2)
-            assertTrue("20 and 50 KB share the first row", c50.parent === row1)
-            assertTrue("100 and 200 KB share the second row", c200.parent === row2)
-            assertFalse("the chips form 2 rows, not one", row1 === row2)
+            val row = c20.parent as android.widget.LinearLayout
+            assertEquals(android.widget.LinearLayout.HORIZONTAL, row.orientation)
+            assertEquals("one row of four presets ordered by size",
+                listOf(c20, c50, c100, c200), (0 until row.childCount).map(row::getChildAt))
+            assertTrue("the preset rail can scroll on narrow screens", row.parent is android.widget.HorizontalScrollView)
             val density = app.resources.displayMetrics.density
             listOf(c20, c50, c100, c200).forEach {
                 assertTrue("chip is a >=48dp target", it.minimumHeight >= 48 * density - 1)

@@ -120,8 +120,7 @@ class SwDock(context: Context) : LinearLayout(context) {
             isFocusable = false
             minimumHeight = SwStyle.dp(context, SwStyle.DOCK_HEIGHT_DP)
             setPadding(
-                SwStyle.dp(context, 2f), SwStyle.dp(context, 6f),
-                SwStyle.dp(context, 2f), SwStyle.dp(context, 6f)
+                0, SwStyle.dp(context, 6f), 0, SwStyle.dp(context, 6f)
             )
             if (item.primary) background = SwStyle.rounded(context, accent, SwStyle.RADIUS_CONTROL_DP)
         }

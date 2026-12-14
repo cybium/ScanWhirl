@@ -47,7 +47,8 @@
             android:id="@+id/btnAddPdf"
             style="@style/Widget.ScanWhirl.Button.Secondary"
             android:layout_width="match_parent"
-            android:layout_height="48dp"
+            android:layout_height="wrap_content"
+            android:minHeight="48dp"
             android:text="@string/add_pdf"
             app:icon="@drawable/ic_document" />
 

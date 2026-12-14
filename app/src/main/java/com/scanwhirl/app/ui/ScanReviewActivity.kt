@@ -24,7 +24,6 @@ import android.view.LayoutInflater
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
-import android.widget.PopupMenu
 import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.IntentSenderRequest
@@ -346,17 +345,14 @@ class ScanReviewActivity : BaseActivity() {
             if (checked && !applyingMode) setMode(arrange = id == R.id.btnModeArrange)
         }
         applyMode(animate = false)
-        // 1.4.0 header: the standard round back (the name is the field below it).
-        val head = com.scanwhirl.app.ui.kit.SwHeader.build(
-            this,
-            title = "",
-            onBack = { if (!saving) confirmDiscard() }
-        )
+        val back = com.scanwhirl.app.ui.kit.SwBackButton.create(this) {
+            if (!saving) confirmDiscard()
+        }.apply { id = R.id.swHeaderBack }
         binding.headerHost.addView(
-            head,
+            back,
             android.widget.LinearLayout.LayoutParams(
                 android.view.ViewGroup.LayoutParams.MATCH_PARENT,
-                android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+                com.scanwhirl.app.ui.kit.SwStyle.dp(this, 48f)
             )
         )
         A11yTargets.fixTitleField(binding.titleInput)
@@ -860,7 +856,7 @@ class ScanReviewActivity : BaseActivity() {
             rotatePages(listOfNotNull(pages.getOrNull(currentIndex)), clockwise = true, announce = true)
         }
         binding.btnToolFilter.setOnClickListener { chooseFilterForCurrent() }
-        binding.btnToolAdd.setOnClickListener { showAddMenu(binding.focusTools) }
+        binding.btnToolAdd.setOnClickListener { showAddMenu() }
         binding.btnToolDelete.setOnClickListener {
             pages.getOrNull(currentIndex)?.let { deletePage(it) }
         }
@@ -1137,18 +1133,14 @@ class ScanReviewActivity : BaseActivity() {
         file.writeText(merged.entries.joinToString("\n") { "${it.key}=${it.value}" })
     }
 
-    private fun showAddMenu(anchor: View) {
-        PopupMenu(this, anchor).apply {
-            menu.add(0, R.id.action_add_pages, 0, R.string.add_pages)
-            menu.add(0, R.id.action_add_gallery, 1, R.string.add_from_gallery)
-            setOnMenuItemClickListener { item ->
-                when (item.itemId) {
-                    R.id.action_add_pages -> launchAddPages()
-                    R.id.action_add_gallery -> showGalleryAddSheet()
-                }
-                true
+    private fun showAddMenu() {
+        com.scanwhirl.app.ui.kit.SwSheet.builder(this)
+            .setTitle(R.string.review_tool_add)
+            .setOptions(listOf(getString(R.string.add_pages), getString(R.string.add_from_gallery))) { which, _ ->
+                if (which == 0) launchAddPages() else showGalleryAddSheet()
             }
-        }.show()
+            .build()
+            .show()
     }
 
     /**

@@ -125,7 +125,6 @@ class ToolResultActivity : BaseActivity() {
     private lateinit var savedLine: TextView
     /** The naming card's mutation surfaces, updated after an inline rename. */
     private var collisionNote: TextView? = null
-    private var nameCaption: TextView? = null
     private lateinit var bottomBar: LinearLayout
     private var alsoSaveButton: TextView? = null
     private var saveAnotherCopy: View? = null
@@ -650,6 +649,7 @@ class ToolResultActivity : BaseActivity() {
         val nameHead = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
+            isVisible = docIds.isNotEmpty() || files.isNotEmpty()
         }
         val nameLabel = SwStyle.text(this, 12f, SwStyle.color(this, R.color.tok_text_3), bold = true).apply {
             text = getString(R.string.kit_file_name).uppercase(java.util.Locale.ROOT)
@@ -703,16 +703,6 @@ class ToolResultActivity : BaseActivity() {
         nameCard.addView(savedLine, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
         ).apply { topMargin = SwStyle.dp(this@ToolResultActivity, 6f) })
-        nameCaption = SwStyle.text(this, 12f, SwStyle.color(this, R.color.tok_text_3)).apply {
-            id = R.id.toolResultNameCaption
-            text = getString(
-                if (isExportOnlyResult()) R.string.tl14_result_caption_file
-                else R.string.tl14_result_caption
-            )
-        }
-        nameCard.addView(nameCaption, LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-        ).apply { topMargin = SwStyle.dp(this@ToolResultActivity, 4f) })
         collisionNote = SwStyle.text(this, 12f, SwStyle.color(this, R.color.tok_warn)).apply {
             id = R.id.toolResultCollision
             text = getString(R.string.tl14_collision_note)
@@ -869,18 +859,20 @@ class ToolResultActivity : BaseActivity() {
             ) { showInLibrary() }
             chipIds += R.id.toolResultLibrary
         }
-        if (toolId != "compress") {
+        if (docIds.size == 1 && toolId != "compress") {
             chipItems += com.scanwhirl.app.ui.kit.SwToolStrip.ChipItem(
                 R.drawable.ic_sym_compress, getString(R.string.tl14_compress_this_copy),
                 enabled = canChain
             ) { chainCompress() }
             chipIds += R.id.v2t_compress_copy
         }
-        chipItems += com.scanwhirl.app.ui.kit.SwToolStrip.ChipItem(
-            R.drawable.ic_sym_encrypted, getString(R.string.tl14_protect_this_copy),
-            enabled = canChain
-        ) { chainProtect() }
-        chipIds += R.id.v2t_protect_copy
+        if (docIds.size == 1) {
+            chipItems += com.scanwhirl.app.ui.kit.SwToolStrip.ChipItem(
+                R.drawable.ic_sym_encrypted, getString(R.string.tl14_protect_this_copy),
+                enabled = canChain
+            ) { chainProtect() }
+            chipIds += R.id.v2t_protect_copy
+        }
         if (resultSpec.adjustIntent != null) {
             chipItems += com.scanwhirl.app.ui.kit.SwToolStrip.ChipItem(
                 R.drawable.ic_sym_edit, getString(R.string.rs_adjust)
@@ -1183,7 +1175,7 @@ class ToolResultActivity : BaseActivity() {
                 view.gravity = Gravity.CENTER_VERTICAL
                 SwStyle.asButton(view)
                 view.setOnClickListener {
-                    SwSheet.note(this, getString(R.string.rs_details_title), keepUnits(full))
+                    SwSheet.note(this, getString(R.string.rs_details_title), keepUnits(full)).show()
                 }
             }
         }
@@ -1247,17 +1239,15 @@ class ToolResultActivity : BaseActivity() {
             ?: files.firstOrNull()?.name.orEmpty()
         renderSavedLine(name)
         moreLocation?.let { view ->
-            val text = chosenLocationName?.let { name ->
-                getString(R.string.rs_where_chosen) + "\u00A0· " + name
-            } ?: documentsExistingName?.let { name ->
-                getString(R.string.rs_where_documents_existing) + "\u00A0· " + name
-            } ?: savedCopy?.let { copy ->
-                getString(R.string.rs_where_documents) + "\u00A0· " + copy.name
-            } ?: when {
-                // The saved row plus Show in library already establish this copy's location.
-                docIds.isNotEmpty() -> null
-                files.isNotEmpty() -> null
-                else -> null
+            // File-only results already show their saved location on the name card.
+            val text = if (docIds.any { repo.getDocument(it) != null }) {
+                chosenLocationName?.let { getString(R.string.rs_where_chosen) + "\u00A0· " + it }
+                    ?: documentsExistingName?.let {
+                        getString(R.string.rs_where_documents_existing) + "\u00A0· " + it
+                    }
+                    ?: savedCopy?.let { getString(R.string.rs_where_documents) + "\u00A0· " + it.name }
+            } else {
+                null
             }
             view.isVisible = text != null
             view.text = text.orEmpty()
@@ -1374,7 +1364,7 @@ class ToolResultActivity : BaseActivity() {
             runCatching { repo.listDocuments(includeVaulted = true).map { it.name }.toSet() }
                 .getOrDefault(emptySet())
         } else {
-            file?.parentFile?.listFiles()?.map { it.name }.orEmpty().toSet()
+            file?.parentFile?.listFiles()?.map { it.nameWithoutExtension }.orEmpty().toSet()
         }
         val existing = { existingSet }
         val field = com.scanwhirl.app.ui.kit.SwNameField.create(
@@ -1382,7 +1372,7 @@ class ToolResultActivity : BaseActivity() {
             initial = current,
             suffix = suffix,
             existingNames = existing,
-            exceptName = if (doc != null) doc.name else file?.name
+            exceptName = current
         )
         val sheet = com.scanwhirl.app.ui.kit.SwSheet.builder(this)
             .setTitle(R.string.rename)
@@ -1390,11 +1380,12 @@ class ToolResultActivity : BaseActivity() {
             .setSecondary(android.R.string.cancel)
             .build()
         sheet.setPrimary(R.string.rename) {
-            val newName = field.finalName().trim()
-            if (newName.isBlank()) {
+            if (field.getName().isBlank()) {
                 field.showMessage(getString(R.string.co_name_required))
                 return@setPrimary
             }
+            if (field.getName().any { it in "/\\:*?\"<>|" }) return@setPrimary
+            val newName = field.finalName()
             sheet.dismiss()
             lifecycleScope.launch {
                 try {
@@ -1414,8 +1405,9 @@ class ToolResultActivity : BaseActivity() {
                                 }
                                 val target = File(source.parentFile, targetName)
                                 if (target != source) {
-                                    if (target.exists()) target.delete()
-                                    if (!source.renameTo(target)) throw java.io.IOException("rename failed")
+                                    if (target.exists() || !source.renameTo(target)) {
+                                        throw java.io.IOException()
+                                    }
                                     val listIndex = files.indexOf(source)
                                     if (listIndex >= 0) files[listIndex] = target
                                 }
@@ -1431,10 +1423,13 @@ class ToolResultActivity : BaseActivity() {
                     // otherwise "Remove copy" would correctly fail closed after a rename.
                     if (refreshed != null) outputIdentity = refreshed
                     resultSpec = resultSpec.copy(files = files.toList())
+                    persistReceipt()
                     render()
                     Toast.makeText(this@ToolResultActivity, R.string.tl14_name_saved, Toast.LENGTH_SHORT).show()
-                } catch (e: Exception) {
-                    fail(getString(R.string.tools_result_save_failed, e.message ?: ""))
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    fail(getString(R.string.tl14_name_save_failed))
                 }
             }
         }
@@ -2123,6 +2118,7 @@ class ToolResultActivity : BaseActivity() {
         label ?: return
         label.text = text
         val cell = label.parent as? View ?: return
+        cell.contentDescription = text
         cell.isEnabled = enabled
         cell.isClickable = enabled
         cell.alpha = if (enabled) 1f else 0.4f

@@ -705,6 +705,8 @@ class AccessibilityAuditTest {
         is StateListDrawable -> drawableColor(d.current)
         is com.google.android.material.shape.MaterialShapeDrawable -> d.fillColor?.defaultColor
         is LayerDrawable -> (0 until d.numberOfLayers)
+            // Small decorations such as a sheet grabber do not paint the text surface.
+            .filter { d.getDrawable(it).bounds.contains(d.bounds.centerX(), d.bounds.centerY()) }
             .mapNotNull { drawableColor(d.getDrawable(it)) }
             .lastOrNull()
         is InsetDrawable -> drawableColor(d.drawable)

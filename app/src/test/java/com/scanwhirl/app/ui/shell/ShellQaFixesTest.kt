@@ -554,10 +554,11 @@ class ShellQaFixesTest {
         DocFixtures.saved(repo, app, pages = 1, name = "Bottom padding")
         launch { activity ->
             val list = activity.findViewById<ViewGroup>(R.id.swDocList)
-            val need = 90 * activity.resources.displayMetrics.density
+            val nav = activity.findViewById<View>(R.id.swShellNav)
+            val gap = 12 * activity.resources.displayMetrics.density
             assertTrue(
-                "the list's last card clears the nav/disc (${list.paddingBottom}px)",
-                list.paddingBottom >= need
+                "the list's last card clears the flat navigation by a gutter",
+                list.paddingBottom >= nav.height + gap
             )
         }
     }

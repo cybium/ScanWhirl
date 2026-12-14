@@ -7,6 +7,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.HorizontalScrollView
 import android.widget.TextView
+import com.scanwhirl.app.R
 
 /**
  * F1-FIT: the reading rules every dock/tool/chip row must satisfy, shared by
@@ -123,7 +124,8 @@ object TextFitRules {
                 if (content != null && content.measuredWidth > v.width + 0.5f &&
                     content.measuredWidth > 0
                 ) {
-                    if (!v.isHorizontalFadingEdgeEnabled) {
+                    val kitFade = (v.parent as? View)?.findViewById<View>(R.id.swStripFade)
+                    if (!v.isHorizontalFadingEdgeEnabled && kitFade?.isShown != true) {
                         out += "$label: horizontal rail ${describe(v)} hides " +
                             "${content.measuredWidth - v.width}px of content with no fading edge — " +
                             "the next label looks cut (a sliver of a word)"

@@ -83,6 +83,11 @@ class J5RenderTest {
     @Test
     fun `J5 organizer and OCR render at 320 and 360 in both fonts themes and Hindi`() {
         outDir.mkdirs()
+        val reference = legs.single { it.name == "w360-f1-dark" }
+        RuntimeEnvironment.setQualifiers(reference.qualifiers)
+        RuntimeEnvironment.setFontScale(reference.font)
+        renderScanArrange(reference)
+        renderWorkspaceAndSign(reference)
         for (leg in legs) {
             RuntimeEnvironment.setQualifiers(leg.qualifiers)
             RuntimeEnvironment.setFontScale(leg.font)
@@ -96,9 +101,30 @@ class J5RenderTest {
         assertTrue("at least one render per leg", checks >= legs.size * 4)
     }
 
+    private fun renderWorkspaceAndSign(leg: Leg) {
+        val id = DocFixtures.saved(repo, app, pages = 2, name = "Admission form")
+        Robolectric.buildActivity(DocumentViewerActivity::class.java,
+            DocumentViewerActivity.intent(app, id)).setup().use { controller ->
+            val activity = controller.get()
+            waitForLayout(activity) {
+                activity.findViewById<PageGridView>(R.id.pageList).pageCount() == 2
+            }
+            layout(activity)
+            capture(leg, "workspace", activity)
+        }
+        val editor = com.scanwhirl.app.ui.stamp.StampEditorActivity::class.java
+        Robolectric.buildActivity(editor, com.scanwhirl.app.ui.stamp.StampEditorActivity
+            .intent(app, id, com.scanwhirl.app.ui.stamp.StampEditorActivity.TOOL_SIGN))
+            .setup().use { controller ->
+                val activity = controller.get()
+                layout(activity)
+                capture(leg, "sign", activity)
+            }
+    }
+
     // ---------------------------------------------------------------- organizer
     private fun renderOrganizer(leg: Leg) {
-        val id = DocFixtures.saved(repo, app, pages = 3, name = "Admission form")
+        val id = DocFixtures.saved(repo, app, pages = 3, name = "Admission form ${leg.name}")
         Robolectric.buildActivity(DocumentViewerActivity::class.java,
             DocumentViewerActivity.organizeIntent(app, id)).setup().use { controller ->
             shadowOf(Looper.getMainLooper()).idle()
@@ -106,6 +132,7 @@ class J5RenderTest {
             waitFor { a.findViewById<TextView>(R.id.pageCount).text.isNotEmpty() }
             layout(a)
             val grid = a.findViewById<PageGridView>(R.id.pageList)
+            grid.itemAnimator?.endAnimations()
             val third = grid.pageAt(2) ?: return
             assertTrue("the drag starts on a laid-out cell", grid.simulateDrag(2, 0))
             waitForLayout(a) { grid.provenanceFor(third, 0) == 3 }
@@ -120,6 +147,7 @@ class J5RenderTest {
                 a.findViewById<View>(com.google.android.material.R.id.snackbar_text)?.isShown != true
             }
             layout(a)
+            grid.itemAnimator?.endAnimations()
             val card = grid.findViewHolderForAdapterPosition(0)?.itemView
             val provenance = card?.findViewWithTag<TextView>("j5-provenance")
             if (card == null || provenance == null || provenance.text.isBlank()) {
@@ -153,18 +181,13 @@ class J5RenderTest {
         val bar = a.findViewById<LinearLayout>(R.id.selectionActionBar)
         check(bar.isShown, "${leg.name}: selection bar visible")
         checkFullyVisible(bar, a, leg, "selection bar")
-        val visible = listOf(R.id.btnSelRotate, R.id.btnSelShare, R.id.btnSelExtract,
-            R.id.btnSelDelete, R.id.btnSelMore)
-            .mapNotNull { a.findViewById<View>(it) }
-            .filter { it.isShown }
-        check(visible.size >= 2, "${leg.name}: at least two actions")
+        val visible = com.scanwhirl.app.ui.pagegrid.organizeDockCells(a)
+        check(visible.size == 3 && visible.all { it.isShown }, "${leg.name}: three visible actions")
         for (view in visible) {
-            check(target(view, a), "${leg.name}: ${name(a, view.id)} 48dp target")
-            val label = (view as? com.scanwhirl.app.ui.kit.SwToolCell)?.labelView
-                ?: (view as? TextView)
-            if (label != null) checkLabel(label, leg, name(a, view.id))
+            val label = view.findViewById<TextView>(R.id.swDockLabel)
+            check(target(view, a), "${leg.name}: ${label.text} 48dp target")
+            checkLabel(label, leg, label.text.toString())
         }
-        val gap = dp(a, 8)
         val rects = visible.map { boundsIn(a, it) }
         for (i in rects.indices) {
             for (j in i + 1 until rects.size) {
@@ -175,18 +198,8 @@ class J5RenderTest {
                         "${name(a, visible[j].id)} do not overlap")
             }
         }
-        val rows = if (bar.childCount > 0 && bar.getChildAt(0) is ViewGroup) {
-            (0 until bar.childCount).map { bar.getChildAt(it) as ViewGroup }
-        } else listOf(bar)
-        for (row in rows) {
-            val children = (0 until row.childCount).map { row.getChildAt(it) }
-                .filter { it.visibility == View.VISIBLE && it.width > 1 }
-            val childRects = children.map { boundsIn(a, it) }
-            for (k in 1 until childRects.size) {
-                val spread = childRects[k][0] - childRects[k - 1][2]
-                check(spread >= gap - 1, "${leg.name}: action gap ${spread}px needs ${gap}px")
-            }
-        }
+        check(visible.maxOf { it.width } - visible.minOf { it.width } <= 1,
+            "${leg.name}: the flat dock has equal-width slots")
         // One filled primary: the Save copy dock, never the selection actions.
         for (view in visible) {
             check(view.background !is android.graphics.drawable.ColorDrawable,
@@ -194,10 +207,40 @@ class J5RenderTest {
         }
     }
 
+    private fun renderScanArrange(leg: Leg) {
+        val stage = com.scanwhirl.app.store.PendingScans.create(app)
+        try {
+            repeat(3) { index ->
+                File(stage, "page_00$index.jpg").writeBytes(com.scanwhirl.app.util.ImportFixtures.image())
+            }
+            val intent = com.scanwhirl.app.ui.ScanReviewActivity.intent(app, stage.path, null, "Admission form")
+            Robolectric.buildActivity(com.scanwhirl.app.ui.ScanReviewActivity::class.java, intent)
+                .setup().use { controller ->
+                    val review = controller.get()
+                    review.findViewById<View>(R.id.btnModeArrange).performClick()
+                    layout(review)
+                    val grid = review.findViewById<PageGridView>(R.id.pageGrid)
+                    check(grid.spanCount == 2 && grid.pageCount() == 3, "${leg.name}: three pages in two large columns")
+                    check(!review.findViewById<View>(R.id.focusTools).isShown, "${leg.name}: no Focus strip in Arrange")
+                    val first = grid.findViewHolderForAdapterPosition(0)?.itemView
+                    check(first?.findViewById<View>(R.id.pageDragHandle)?.isShown == true,
+                        "${leg.name}: the page has a visible drag handle")
+                    checkFullyVisible(review.findViewById(R.id.btnSavePdf), review, leg, "Save pages")
+                    capture(leg, "scan-arrange", review)
+                }
+        } finally {
+            stage.deleteRecursively()
+        }
+    }
+
     // ---------------------------------------------------------------------- OCR
     private fun renderOcr(leg: Leg, read: Boolean) {
-        val id = DocFixtures.saved(repo, app, pages = 2, name = "Invoice 0231")
-        if (read) DocFixtures.withOcr(repo, id)
+        val id = DocFixtures.saved(repo, app, pages = 2, name = "Invoice 0231 ${leg.name} $read")
+        if (read) {
+            val pages = requireNotNull(repo.getDocument(id)).pageFiles
+            requireNotNull(repo.updateOcrPages(id, pages.associate { it.name to
+                "Invoice 0231\nPaper and office supplies\nPayment received. Thank you." }))
+        }
         val intent = Intent(app, OcrEditorActivity::class.java)
             .putExtra(OcrEditorActivity.EXTRA_DOC_ID, id)
             .putExtra(OcrEditorActivity.EXTRA_TITLE, "Invoice 0231")
@@ -220,18 +263,11 @@ class J5RenderTest {
                     check(button.isShown && button.isEnabled,
                         "${leg.name}: ${name(a, rid)} enabled")
                 }
-                // S2 (round 4): the read-row actions share one outlined style and one height.
-                val copyAll = a.findViewById<View>(R.id.btnCopyAll)
-                val editText = a.findViewById<View>(R.id.btnEditText)
-                check(copyAll.isShown && editText.isShown,
-                    "${leg.name}: both read-row actions are visible")
-                check(kotlin.math.abs(copyAll.height - editText.height) <= 1,
-                    "${leg.name}: read-row actions share a height " +
-                        "(${copyAll.height} vs ${editText.height})")
-                check(target(copyAll, a) && target(editText, a),
-                    "${leg.name}: read-row actions keep 48dp targets")
-                check(copyAll.background != null && editText.background != null,
-                    "${leg.name}: read-row actions are both outlined actions")
+                val edit = a.findViewById<TextView>(R.id.btnEditText)
+                check(target(edit, a) && edit.isShown && edit.background != null,
+                    "${leg.name}: the header Edit action has a 48dp outlined target")
+                checkFullyVisible(edit, a, leg, "Edit")
+                checkLabel(edit, leg, "Edit")
                 // S2 (acceptance): the language chip's border stays inside the content inset,
                 // and a wrapped action label's last line clears the button's bottom padding.
                 val segment = a.findViewById<View>(R.id.ocrSegmentRow)
@@ -243,21 +279,18 @@ class J5RenderTest {
                         "${leg.name}: language chip + stroke stays inside the end inset " +
                             "(${chipB[2] + dp(a, 1)} vs ${rowB[2] - dp(a, 12)})")
                 }
-                val copyText = copyAll as TextView
-                val copyLayout = copyText.layout
-                if (copyLayout != null && copyLayout.lineCount > 0) {
-                    val visible = android.graphics.Rect()
-                    val whole = copyText.getGlobalVisibleRect(visible)
-                    val band = copyLayout.height + copyText.totalPaddingTop +
-                        copyText.totalPaddingBottom
-                    check(whole && visible.height() >= band,
-                        "${leg.name}: the whole Copy all pages label is on screen " +
-                            "(${visible.height()} of ${band}px)")
-                    val lineHeight = copyLayout.getLineBottom(0) - copyLayout.getLineTop(0)
-                    check(copyLayout.lineCount * lineHeight <= visible.height(),
-                        "${leg.name}: every Copy all pages line is visible " +
-                            "(${copyLayout.lineCount * lineHeight} of ${visible.height()}px)")
+                val actions = a.findViewById<View>(R.id.ocrActions)
+                val scroll = actions.findViewById<android.widget.HorizontalScrollView>(R.id.swStripScroll)
+                val row = scroll.findViewById<ViewGroup>(R.id.swStripContent)
+                for (index in 0 until row.childCount) {
+                    val cell = row.getChildAt(index)
+                    scroll.scrollTo(cell.left, 0)
+                    val bounds = android.graphics.Rect()
+                    check(cell.getGlobalVisibleRect(bounds) && bounds.width() >= cell.width - 1 &&
+                        bounds.height() >= cell.height - 1,
+                        "${leg.name}: ${cell.contentDescription} scrolls fully into view")
                 }
+                scroll.scrollTo(0, 0)
                 walkLabels(a, leg, "ocr-read")
                 capture(leg, "ocr-read", a)
             } else {
@@ -334,16 +367,17 @@ class J5RenderTest {
 
     private fun walkLabels(a: android.app.Activity, leg: Leg, screen: String) {
         val root = a.findViewById<ViewGroup>(android.R.id.content)
-        fun walk(view: View) {
+        fun walk(view: View, inStrip: Boolean = false) {
             if (view.visibility != View.VISIBLE) return
+            val scrolling = inStrip || view.id == R.id.swStripScroll
             if (view is TextView && view !is EditText && view.text.isNotBlank()) {
                 checkLabel(view, leg, "$screen/${name(a, view.id)}")
                 val rect = boundsIn(a, view)
-                check(rect[0] >= -1 && rect[1] >= -1 &&
-                    rect[2] <= root.width + 1 && rect[3] <= root.height + 1,
+                check((scrolling || (rect[0] >= -1 && rect[2] <= root.width + 1)) &&
+                    rect[1] >= -1 && rect[3] <= root.height + 1,
                     "${leg.name}: $screen/${name(a, view.id)} stays on screen (${rect[2]},${rect[3]})")
             }
-            if (view is ViewGroup) for (i in 0 until view.childCount) walk(view.getChildAt(i))
+            if (view is ViewGroup) for (i in 0 until view.childCount) walk(view.getChildAt(i), scrolling)
         }
         walk(root)
     }

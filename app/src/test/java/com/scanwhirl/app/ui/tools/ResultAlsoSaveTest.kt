@@ -638,7 +638,7 @@ class ResultAlsoSaveTest {
                 assertEquals(
                     "RS: the target miss is the title",
                     app.getString(R.string.cp1_compress_header_missed),
-                    activity.findViewById<TextView>(R.id.rsTitle).text.toString()
+                    activity.window.decorView.findViewWithTag<TextView>("result-headline").text.toString()
                 )
             }
         }

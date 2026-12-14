@@ -73,8 +73,7 @@ class OcrEmptyStateTest {
             val hint = a.findViewById<EditText>(R.id.editText).hint.toString()
             assertTrue("the pane hint does not repeat the banner",
                 !hint.contains("Try again") && !hint.contains("फिर कोशिश"))
-            assertTrue("the empty hint names the Edit text control",
-                hint.contains("Edit text"))
+            assertTrue("the empty hint names the Edit control", hint.contains("Tap Edit,"))
         }
     }
 
@@ -91,7 +90,7 @@ class OcrEmptyStateTest {
             }
             assertFalse("Try again disappears once every page is read",
                 a.findViewById<View>(R.id.btnOcrRetry).isShown)
-            assertEquals("Edit text keeps its explicit mode label", "Edit text",
+            assertEquals("Edit keeps its explicit mode label", "Edit",
                 a.findViewById<TextView>(R.id.btnEditText).text.toString())
         }
     }

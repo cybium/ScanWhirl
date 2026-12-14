@@ -466,19 +466,30 @@ class J5OrganizeIntegrityTest {
         assertEquals("corrected words", geometry.lines.first().text)
     }
 
-    @Test fun `long press selects the page and lifts it above the grid`() {
+    @Test fun `the handle lifts its page without changing selection`() {
         val id = DocFixtures.saved(repo, app, pages = 3)
         open(id) { activity, grid ->
-            assertTrue(grid.startDragAt(1))
+            val page = requireNotNull(grid.findViewHolderForAdapterPosition(1)).itemView
+            val handle = page.findViewById<View>(R.id.pageDragHandle)
+            assertTrue(handle.isShown)
+            val down = android.view.MotionEvent.obtain(0, 0, android.view.MotionEvent.ACTION_DOWN, 1f, 1f, 0)
+            try {
+                assertTrue("the visible handle consumes the press", handle.dispatchTouchEvent(down))
+            } finally {
+                down.recycle()
+            }
             val lift = requireNotNull(grid.liftForTest()) { "the page lifts" }
             assertTrue("the lifted page has elevation", lift.elevation > 0f)
-            assertTrue("long-press selects the pressed page", grid.checkedAt(1))
-            assertTrue(
-                "selection opens from the lift",
-                activity.findViewById<View>(R.id.selectionActionBar).isShown
-            )
+            assertFalse("a handle press is not a selection tap", grid.checkedAt(1))
+            assertFalse("selection actions do not cover the drag",
+                activity.findViewById<View>(R.id.selectionActionBar).isShown)
             // Robolectric runs with motion off by default, so the lift must not scale.
             assertEquals("reduce motion keeps the page at 1x", 1f, lift.scaleX, 0.001f)
+            assertTrue(grid.cancelDrag())
+            layoutGrid(grid)
+            val restored = requireNotNull(grid.findViewHolderForAdapterPosition(1)).itemView
+            assertTrue(restored.performClick())
+            assertTrue("tapping the page still selects it", grid.checkedAt(1))
         }
     }
 

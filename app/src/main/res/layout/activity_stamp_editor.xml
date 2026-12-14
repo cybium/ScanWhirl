@@ -18,14 +18,12 @@
         android:layout_height="wrap_content" />
 
     <!-- Edit row: [Undo] [Redo] ....... < 1 / 2 > -->
-    <LinearLayout
+    <com.scanwhirl.app.ui.FlowRowLayout
         android:id="@+id/editRow"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:background="@color/tok_surface"
-        android:gravity="center_vertical"
         android:minHeight="52dp"
-        android:orientation="horizontal"
         android:paddingStart="@dimen/sw_rail"
         android:paddingEnd="@dimen/sw_rail"
         android:paddingVertical="4dp">
@@ -41,9 +39,10 @@
             android:drawableTint="@color/tok_accent"
             android:gravity="center"
             android:maxLines="1"
+            android:minHeight="48dp"
             android:minWidth="48dp"
-            android:paddingStart="12dp"
-            android:paddingEnd="12dp"
+            android:paddingStart="6dp"
+            android:paddingEnd="6dp"
             android:text="@string/stamp_undo"
             android:textColor="@color/tok_text"
             android:textSize="14sp"
@@ -61,25 +60,22 @@
             android:drawableTint="@color/tok_accent"
             android:gravity="center"
             android:maxLines="1"
+            android:minHeight="48dp"
             android:minWidth="48dp"
-            android:paddingStart="12dp"
-            android:paddingEnd="12dp"
+            android:paddingStart="6dp"
+            android:paddingEnd="6dp"
             android:text="@string/stamp_redo"
             android:textColor="@color/tok_text"
             android:textSize="14sp"
             android:textStyle="bold" />
 
-        <Space
-            android:layout_width="0dp"
-            android:layout_height="1dp"
-            android:layout_weight="1" />
-
         <!-- The kit SwPagePager is added here in code (48dp targets). -->
         <FrameLayout
             android:id="@+id/pageNav"
             android:layout_width="wrap_content"
-            android:layout_height="wrap_content" />
-    </LinearLayout>
+            android:layout_height="wrap_content"
+            android:layout_marginStart="8dp" />
+    </com.scanwhirl.app.ui.FlowRowLayout>
 
     <View
         android:layout_width="match_parent"
@@ -471,7 +467,7 @@
             <TextView
                 android:id="@+id/deleteMark"
                 android:layout_width="wrap_content"
-                android:layout_height="44dp"
+                android:layout_height="wrap_content"
                 android:contentDescription="@string/stamp_delete"
                 android:drawableStart="@drawable/ic_sym_delete"
                 android:drawablePadding="6dp"

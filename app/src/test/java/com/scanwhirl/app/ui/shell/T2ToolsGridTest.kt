@@ -388,5 +388,5 @@ class ToolsHubColumns360Test : ToolsHubColumnsBase() {
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [35], qualifiers = "w412dp-h915dp-xhdpi")
 class ToolsHubColumns412Test : ToolsHubColumnsBase() {
-    override val expectedColumns: Int = 5
+    override val expectedColumns: Int = 4
 }

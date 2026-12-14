@@ -10,6 +10,7 @@ import android.content.Intent
 import android.os.Environment
 import android.os.Looper
 import android.view.View
+import android.view.ViewGroup
 import android.widget.EditText
 import android.widget.TextView
 import androidx.core.view.isVisible
@@ -135,7 +136,7 @@ class OcrReadFirstTest {
             assertEquals("Page 1 of 2", indicator.text.toString())
 
             assertEquals("Copy", chipLabel(activity, R.id.btnCopy))
-            assertTrue(activity.findViewById<View>(R.id.btnCopyAll).isVisible)
+            assertFalse("the text card does not duplicate Copy all pages", activity.findViewById<View>(R.id.btnCopyAll).isVisible)
             assertTrue(activity.findViewById<View>(R.id.btnEditText).isVisible)
             assertFalse("Save edits belongs to edit mode", activity.findViewById<View>(R.id.btnSaveEdits).isVisible)
 
@@ -180,7 +181,7 @@ class OcrReadFirstTest {
             shadowOf(Looper.getMainLooper()).idle()
             assertEquals("Copy page copies the current page only", hindiPageOne, clipboardText())
 
-            activity.findViewById<View>(R.id.btnCopyAll).performClick()
+            copyAllOcrPages(activity)
             shadowOf(Looper.getMainLooper()).idle()
             assertEquals(
                 "Copy all pages keeps both pages, the headings and the Devanagari text",
@@ -335,4 +336,20 @@ class OcrReadFirstTest {
             assertFalse(File(dir, "Back save - text.txt").exists())
         }
     }
+}
+
+internal fun copyAllOcrPages(activity: OcrEditorActivity) {
+    val rows = openOcrMore(activity)
+    assertTrue(rows.getChildAt(1).performClick())
+    val allPages = requireNotNull(ShadowDialog.getLatestDialog())
+    assertEquals(activity.getString(R.string.ux130_l4_all_pages),
+        allPages.findViewById<TextView>(R.id.swSheetTitle).text.toString())
+    assertTrue(allPages.findViewById<ViewGroup>(R.id.swSheetItems).getChildAt(0).performClick())
+}
+
+internal fun openOcrMore(activity: OcrEditorActivity): ViewGroup {
+    val more = activity.findViewById<View>(R.id.swHeaderAction)
+    assertTrue(more.isShown && more.performClick())
+    val menu = requireNotNull(ShadowDialog.getLatestDialog())
+    return menu.findViewById(R.id.swSheetItems)
 }

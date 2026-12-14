@@ -74,7 +74,8 @@ class UxgSourceTest {
         check(indicator.contains("com.scanwhirl.app.ui.kit.UxgActionTextView"),
             "PDF page indicator is still a plain TextView with no Button role")
         check(indicator.contains("android:minHeight=\"48dp\"") &&
-            indicator.contains("android:minWidth=\"48dp\""),
+            Regex("""android:minWidth="(\d+)dp"""").find(indicator)
+                ?.groupValues?.get(1)?.toInt()?.let { it >= 48 } == true,
             "PDF page indicator must keep its 48dp target")
         check(indicator.contains("android:clickable=\"true\""),
             "PDF page indicator must stay tappable")
@@ -91,14 +92,16 @@ class UxgSourceTest {
     @Test
     fun `G5 stamp tool tiles are exposed as buttons`() {
         val code = text("src/main/java/com/scanwhirl/app/ui/stamp/StampEditorActivity.kt")
-        val tile = between(code, "private fun tile(", "private fun promptApplySignature")
-        check(tile.contains("info.className = Button::class.java.name"),
-            "tool tiles are not exposed as buttons")
-        check(tile.contains("isClickable") || tile.contains("setOnClickListener"),
+        check(code.contains("SwToolStrip.tools("), "Sign uses the kit tool strip")
+        val strip = text("src/main/java/com/scanwhirl/app/ui/kit/SwToolStrip.kt")
+        val tile = between(strip, "private fun toolCell(", "private fun chipCell(")
+        check(tile.contains("SwStyle.asButton(frame)"), "tool cells are exposed as buttons")
+        check(tile.contains("setOnClickListener"),
             "tool tiles are not clickable")
-        check(tile.contains("isFocusable") || tile.contains("minimumWidth"),
+        check(tile.contains("isFocusable = true"),
             "tool tiles are not focusable")
-        check(tile.contains("onInitializeAccessibilityNodeInfo") && tile.contains("Button::class.java.name"),
+        val style = text("src/main/java/com/scanwhirl/app/ui/kit/SwStyle.kt")
+        check(style.contains("onInitializeAccessibilityNodeInfo") && style.contains("Button::class.java.name"),
             "tool tiles do not carry the Button role on their node")
     }
 

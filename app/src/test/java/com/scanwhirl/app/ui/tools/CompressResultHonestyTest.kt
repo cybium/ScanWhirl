@@ -229,9 +229,9 @@ abstract class CompressResultHonestyBase {
                 val first = summaryLines(activity).first()
                 assertEquals("RS: the measured size is the one hero line", fmt(bytes), first)
                 assertEquals(
-                    "RS: a target miss is a persisted title, not a sentence",
+                    "the result headline reports the target miss",
                     app.getString(R.string.cp1_compress_header_missed),
-                    activity.findViewById<TextView>(R.id.rsTitle).text.toString()
+                    activity.window.decorView.findViewWithTag<TextView>("result-headline").text.toString()
                 )
             }
         }

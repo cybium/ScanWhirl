@@ -73,9 +73,13 @@ class ProHeadlineFitTest {
         val margin = (12 * density).toInt()
         val scale = RuntimeEnvironment.getFontScale()
         val label = "$name @ ${scale}x"
+        val screen = activity.findViewById<View>(android.R.id.content)
+        val left = IntArray(2).also(tv::getLocationInWindow)[0] -
+            IntArray(2).also(screen::getLocationInWindow)[0]
+        val right = screen.width - left - tv.width
         assertTrue(
-            "$label must keep a side margin (left ${tv.paddingLeft}px, right ${tv.paddingRight}px)",
-            tv.paddingLeft >= margin && tv.paddingRight >= margin
+            "$label keeps its side margins ($left px left, $right px right)",
+            left + tv.paddingLeft >= margin && right + tv.paddingRight >= margin
         )
         val layout = tv.layout
         assertNotNull("$label was laid out", layout)

@@ -58,6 +58,8 @@ class SwPagePager @JvmOverloads constructor(
     /** Single-page documents need no interactive pager; hosts can keep it for review counts. */
     var hideOnSinglePage: Boolean = true
 
+    private var horizontalGutterDp: Float = 32f
+
     private var stackedMode = false
     private var customCounter = false
 
@@ -160,6 +162,14 @@ class SwPagePager @JvmOverloads constructor(
         requestLayout()
     }
 
+    /** An inline pager can share the edit row's gutter without shrinking the buttons. */
+    fun useInlineTrack() {
+        horizontalGutterDp = 0f
+        for (track in listOf(singleRow, stacked)) {
+            track.setPadding(0, track.paddingTop, 0, track.paddingBottom)
+        }
+    }
+
     /**
      * Review's affected-item count is not a page identity: pass "1 of 2 to check" as the visible
      * and spoken counter. The pager keeps its own bounded arrow buttons.
@@ -222,7 +232,7 @@ class SwPagePager @JvmOverloads constructor(
         val parentWidth = MeasureSpec.getSize(widthSpec)
         val cap = minOf(
             SwStyle.dp(context, 244f),
-            if (parentWidth > 0) parentWidth - SwStyle.dp(context, 32f) else Int.MAX_VALUE
+            if (parentWidth > 0) parentWidth - SwStyle.dp(context, horizontalGutterDp) else Int.MAX_VALUE
         ).coerceAtLeast(SwStyle.dp(context, 120f))
         val unlimited = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
         counterView.measure(unlimited, unlimited)

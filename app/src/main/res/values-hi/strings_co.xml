@@ -6,6 +6,6 @@
     <string name="co_name_extension">.pdf</string>
     <string name="co_new_copy_receipt">नई प्रति सहेजी गई। मूल जैसा है।</string>
     <!-- review -->
-    <string name="co_new_copy_prospective">नई प्रति सहेजी जाएगी। आपकी मूल फ़ाइल वैसी ही रहेगी।</string>
+    <string name="co_new_copy_prospective">प्रति सहेजी जाएगी। मूल फ़ाइल सुरक्षित रहेगी।</string>
     <string name="co_name_required">पहले नाम लिखें।</string>
 </resources>

@@ -143,10 +143,11 @@ class IconVectorContractTest {
             }
         )
 
-        val dock = File(appRoot, "src/main/res/layout/view_reader_dock.xml").readText()
+        val reader = File(appRoot, "src/main/java/com/scanwhirl/app/ui/PdfViewerActivity.kt").readText()
         assertTrue(
             "Reader dock Text must use the OCR glyph, not Add text",
-            dock.contains("@drawable/ic_sym_ocr") && !dock.contains("@drawable/ic_sym_text_fields")
+            reader.contains("SwDock.Item(R.drawable.ic_sym_ocr, getString(R.string.vw14_read_text))") &&
+                !reader.contains("SwDock.Item(R.drawable.ic_sym_text_fields")
         )
 
         val legacyMenuIcons = File(appRoot, "src/main/res/menu")

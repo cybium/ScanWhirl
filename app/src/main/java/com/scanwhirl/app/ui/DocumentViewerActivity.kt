@@ -736,7 +736,10 @@ class DocumentViewerActivity : BaseActivity(), HomeHost {
     private fun styleSelectionHeader() {
         binding.selectionTopBar.setPadding(dp(SwStyle.RAIL_DP), 0, dp(SwStyle.RAIL_DP), 0)
         binding.selectionTopBar.minimumHeight = dp(SwStyle.HEADER_HEIGHT_DP)
-        binding.selCount.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, SwType.TITLE_SP)
+        val narrowLargeText = resources.configuration.screenWidthDp <= 320 &&
+            resources.configuration.fontScale > 1f
+        val countSize = if (narrowLargeText) SwType.BODY_SP else SwType.TITLE_SP
+        binding.selCount.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, countSize)
         binding.selCount.typeface = SwType.extraBold(this)
         binding.selCount.setTextColor(SwStyle.color(this, R.color.tok_text))
         binding.btnSelAll.typeface = SwType.bold(this)
@@ -2584,6 +2587,11 @@ class DocumentViewerActivity : BaseActivity(), HomeHost {
     private fun styleDraftBar() {
         val density = resources.displayMetrics.density
         fun dp(value: Float) = (value * density).toInt()
+        if (organize) {
+            val column = binding.draftBar.parent as LinearLayout
+            column.removeView(binding.draftBar)
+            column.addView(binding.draftBar, column.indexOfChild(binding.selectionActionBar) + 1)
+        }
         binding.draftBar.background = SwStyle.card(this, 18f)
         binding.draftHeader.setTextColor(SwStyle.color(this, R.color.text_hologram_hi))
         binding.draftHeader.typeface = Typeface.create("sans-serif", Typeface.BOLD)

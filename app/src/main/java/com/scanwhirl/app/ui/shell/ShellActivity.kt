@@ -679,6 +679,7 @@ class ShellActivity : com.scanwhirl.app.ui.BaseActivity(), ToolHost, HomeHost {
             minimumHeight = SwStyle.dp(ctx, 56f)
             contentDescription = getString(R.string.scan_capture_desc)
             setPadding(0, SwStyle.dp(ctx, 2f), 0, SwStyle.dp(ctx, 2f))
+            foreground = SwStyle.pressRipple(ctx, 12f)
             SwStyle.asButton(this)
             setOnClickListener {
                 com.scanwhirl.app.ui.kit.SwMotion.expandFrom(this) { showCreateSheet() }
@@ -709,7 +710,9 @@ class ShellActivity : com.scanwhirl.app.ui.BaseActivity(), ToolHost, HomeHost {
             LinearLayout.LayoutParams(SwStyle.dp(ctx, 52f), SwStyle.dp(ctx, 30f))
         )
         scanItem.addView(
-            labelView(R.string.shell_nav_scan, SwStyle.color(ctx, R.color.text_hologram_hi)),
+            labelView(R.string.shell_nav_scan, SwStyle.color(ctx, R.color.text_hologram_hi)).apply {
+                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+            },
             LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
             ).apply { topMargin = SwStyle.dp(ctx, 3f) }

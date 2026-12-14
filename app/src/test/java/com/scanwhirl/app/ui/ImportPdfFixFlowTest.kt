@@ -195,7 +195,7 @@ class ImportPdfFixFlowTest {
     }
 
     @Test(timeout = 60_000)
-    fun `the import Discard action stays above the Create FAB area in English and Hindi`() {
+    fun `the import Discard action stays clear of the Scan slot in English and Hindi`() {
         val imported = DocFixtures.saved(repo, app, pages = 1, name = "Fresh import")
         val problems = mutableListOf<String>()
         try {
@@ -213,8 +213,9 @@ class ImportPdfFixFlowTest {
                             scenario.onActivity { shell ->
                                 layoutWindow(shell.window.decorView, w, h)
                                 fab = screenBounds(shell.findViewById(R.id.swNavScan))
-                                assertEquals("$case Create FAB width", (84 * density).toInt(), fab.width())
-                                assertTrue("$case Create FAB must be in its bottom zone: $fab",
+                                assertTrue("$case Scan occupies one of five slots",
+                                    kotlin.math.abs(w / 5 - fab.width()) <= (2 * density).toInt())
+                                assertTrue("$case Scan must be in its bottom zone: $fab",
                                     fab.top >= h - (140 * density).toInt() && fab.bottom <= h)
                             }
                         }
@@ -232,7 +233,7 @@ class ImportPdfFixFlowTest {
                                     inset(-(24 * density).toInt(), -(24 * density).toInt())
                                 }
                                 if (Rect.intersects(bounds, exclusion)) {
-                                    problems += "$case: Discard must clear Create by 24dp: action=$bounds FAB=$fab"
+                                    problems += "$case: Discard must clear Scan by 24dp: action=$bounds Scan=$fab"
                                 }
                                 if (bounds.top < 0 || bounds.left < 0 || bounds.right > w ||
                                     bounds.width() < minimum || bounds.height() < minimum ||

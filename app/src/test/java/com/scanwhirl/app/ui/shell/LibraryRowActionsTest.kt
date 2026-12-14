@@ -218,7 +218,7 @@ class LibraryRowActionsTest {
 
                 val rename = latestDialog("the Rename sheet")
                 val input = requireNotNull(
-                    rename.window?.decorView?.findViewById<android.widget.EditText>(R.id.swSheetInput)
+                    rename.window?.decorView?.findViewById<android.widget.EditText>(R.id.swNameInput)
                 ) { "the Rename sheet has an input" }
                 input.setText("New name")
                 rename.findViewById<View>(R.id.swSheetPrimary).performClick()

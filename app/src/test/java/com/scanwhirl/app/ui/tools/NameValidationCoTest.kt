@@ -74,14 +74,22 @@ class NameValidationCoTest {
         val controller = Robolectric.buildActivity(
             ToolSetupActivity::class.java, ToolSetupActivity.intent(app, "merge")
         ).setup()
+        val activity = controller.get()
+        val deadline = System.nanoTime() + 5_000_000_000L
+        fun sourceRows(): List<View> {
+            val source = activity.findViewById<ViewGroup>(R.id.toolSetupSource)
+            return (0 until source.childCount).map(source::getChildAt).filter { it.id == R.id.toolSetupDocRow }
+        }
+        while (sourceRows().size < 2 && System.nanoTime() < deadline) {
+            idle()
+            Thread.sleep(10)
+        }
+        val rows = sourceRows()
+        assertEquals("both sources are loaded", 2, rows.size)
+        assertTrue("the first source is already selected; select the second", rows[1].performClick())
         idle()
-        // Select both sources so Continue's readiness depends only on the name field.
-        val source = controller.get().findViewById<ViewGroup>(R.id.toolSetupSource)!!
-        source.getChildAt(0).performClick(); idle()
-        controller.get().findViewById<ViewGroup>(R.id.toolSetupSource)!!
-            .getChildAt(0).performClick(); idle()
-        controller.get().findViewById<ViewGroup>(R.id.toolSetupSource)!!
-            .getChildAt(1).performClick(); idle()
+        assertTrue("with two sources and the suggested name Merge is ready",
+            activity.findViewById<View>(R.id.toolSetupRun).isEnabled)
         return controller
     }
 
@@ -167,7 +175,7 @@ class NameValidationCoTest {
             idle()
 
             val dialog = requireNotNull(ShadowDialog.getLatestDialog())
-            val field = dialog.findViewById<EditText>(R.id.swSheetInput)!!
+            val field = dialog.findViewById<EditText>(R.id.swNameInput)!!
             val primary = dialog.findViewById<View>(R.id.swSheetPrimary)!!
             val error = findByTag(dialog.window!!.decorView, MergePdfActivity.NAME_ERROR_TAG) as TextView
             assertTrue("prefilled, so enabled", primary.isEnabled)

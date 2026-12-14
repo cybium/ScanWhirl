@@ -176,9 +176,10 @@
                 android:minWidth="48dp"
                 android:paddingStart="6dp"
                 android:paddingEnd="6dp"
-                android:text="@string/ocr_w5_copy_all_pages"
-                android:textColor="@color/tok_accent"
-                android:textSize="13sp" />
+                 android:text="@string/ocr_w5_copy_all_pages"
+                 android:textColor="@color/tok_accent"
+                 android:textSize="13sp"
+                 android:visibility="gone" />
 
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/btnSaveEdits"
@@ -266,7 +267,8 @@
                 android:inputType="textMultiLine|textNoSuggestions"
                 android:minLines="3"
                 android:overScrollMode="always"
-                android:paddingTop="4dp"
+                 android:paddingTop="4dp"
+                 android:scrollbars="vertical"
                 android:scrollbarStyle="outsideInset"
                 android:textColor="@color/tok_text"
                 android:textColorHint="@color/tok_text_3"

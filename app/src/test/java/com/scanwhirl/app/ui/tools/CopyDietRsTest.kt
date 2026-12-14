@@ -149,7 +149,7 @@ class CopyDietRsHiTest : CopyDietRsBase() {
     fun `exact HI Results copy`() {
         // COPY_DIET's proposed "साइज़" is a rejected glossary loanword; use the accepted
         // "आकार" for size so the binding Hindi glossary invariant stays green.
-        assertEquals("आकार की सीमा तक नहीं पहुँचे", app.getString(R.string.cp1_compress_header_missed))
+        assertEquals("तय सीमा से अधिक", app.getString(R.string.cp1_compress_header_missed))
         assertEquals("फ़ाइल छोटी नहीं कर सके", app.getString(R.string.cp1_compress_header_grew))
         assertEquals("छोटी प्रति नहीं बनी। मूल फ़ाइल वैसी ही है।", app.getString(R.string.compress_grew_warning))
         assertEquals("मूल फ़ाइल वैसी ही है", app.getString(R.string.v2t_new_copy_original_kept))

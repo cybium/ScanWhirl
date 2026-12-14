@@ -113,46 +113,28 @@ class DocumentViewerReaderUiTest {
     private fun panel(activity: DocumentViewerActivity): ViewGroup =
         activity.findViewById(R.id.bottomDock)
 
-    /** The seven action buttons in reading order, flattened out of their rows. */
-    private fun actionButtons(activity: DocumentViewerActivity): List<TextView> {
-        val grid = activity.findViewById<ViewGroup>(R.id.actionGrid)
-        return (0 until grid.childCount).flatMap { index ->
-            val row = grid.getChildAt(index) as ViewGroup
-            (0 until row.childCount).map { row.getChildAt(it) as TextView }
-        }
+    private fun dockCells(activity: DocumentViewerActivity): List<View> {
+        val dock = panel(activity).findViewById<ViewGroup>(R.id.swDock)
+        val row = dock.getChildAt(1) as ViewGroup
+        return (0 until row.childCount).map(row::getChildAt)
     }
 
-    // V3: the dock is one compact row of four. Compress, Sign and Save moved into the
-    // Actions sheet; their ids remain in a GONE container for behaviour tests only.
-    private val actionIds = listOf(
-        R.id.btnEdit, R.id.btnText, R.id.btnShare, R.id.btnMore
-    )
+    private fun actionLabel(cell: View): TextView = cell.findViewById(R.id.swDockLabel)
 
     // --- 1. the panel's order and shape -------------------------------------
 
     @Test
     fun `the workspace reads four named actions in one order`() {
         open { activity ->
-            val buttons = actionButtons(activity)
-            assertEquals("the dock keeps its four actions", 4, buttons.size)
-            assertEquals(
-                "Edit & crop · OCR · Share · Actions",
-                actionIds,
-                buttons.map { it.id }
-            )
+            val buttons = dockCells(activity)
             val labels = listOf(
                 R.string.doc_action_edit_crop,
-                R.string.v3_ocr,
+                R.string.vw14_read_text,
                 R.string.share_pdf,
-                R.string.doc_actions
-            )
-            buttons.forEachIndexed { index, label ->
-                assertTrue(
-                    "action $index keeps its label",
-                    label.text.toString() == activity.getString(labels[index]) ||
-                        label.text.toString().startsWith(activity.getString(labels[index]))
-                )
-            }
+                R.string.more
+            ).map(activity::getString)
+            assertEquals("the four actions read in order", labels, buttons.map { actionLabel(it).text.toString() })
+            assertEquals("TalkBack reads the same order", labels, buttons.map { it.contentDescription.toString() })
             assertEquals(
                 "the dock no longer prints a heading",
                 View.GONE,
@@ -169,14 +151,14 @@ class DocumentViewerReaderUiTest {
     @Test
     fun `at 100 percent the actions read one compact row of four`() {
         open { activity ->
-            val grid = activity.findViewById<ViewGroup>(R.id.actionGrid)
-            val rows = (0 until grid.childCount).map { grid.getChildAt(it) as ViewGroup }
-            assertEquals("one row of four", listOf(4), rows.map { it.childCount })
+            val cells = dockCells(activity)
+            assertEquals(4, cells.size)
+            assertEquals("one horizontal row", 1, cells.map { it.top }.distinct().size)
         }
     }
 
     @Test
-    fun `at the 130 percent cap the panel stays one compact row above the pages`() {
+    fun `at the 130 percent cap the dock stays one compact row below the pages`() {
         RuntimeEnvironment.setFontScale(2.0f)
         try {
             open { activity ->
@@ -190,27 +172,23 @@ class DocumentViewerReaderUiTest {
                 assertFalse("the capped type keeps the pinned dock, not the scroller", scroll.isShown)
                 assertTrue("the pinned dock is shown", panel(activity).isShown)
 
-                val grid = activity.findViewById<ViewGroup>(R.id.actionGrid)
-                val rows = (0 until grid.childCount).map { grid.getChildAt(it) as ViewGroup }
-                assertEquals("one compact row of four at 130 %", listOf(4), rows.map { it.childCount })
-                for (row in rows) {
-                    for (i in 0 until row.childCount) {
-                        val item = row.getChildAt(i) as TextView
-                        assertNotNull("a capped cell is laid out", item.layout)
+                val cells = dockCells(activity)
+                assertEquals(4, cells.size)
+                assertEquals("one compact row at 130 %", 1, cells.map { it.top }.distinct().size)
+                for (cell in cells) {
+                    val item = actionLabel(cell)
+                    val layout = requireNotNull(item.layout)
+                    for (line in 0 until layout.lineCount) {
                         assertEquals(
                             "grid label '${item.text}' is not truncated",
                             0,
-                            item.layout!!.getEllipsisCount(0)
-                        )
-                        assertTrue(
-                            "a capped cell stays a 48 dp target, was ${item.height}px",
-                            item.height >= dp(48f)
+                            layout.getEllipsisCount(line)
                         )
                     }
+                    assertTrue("a capped cell stays a 48 dp target", cell.height >= dp(48f))
                 }
 
-                // The sheet is the same named destination from the grid too.
-                activity.findViewById<View>(R.id.btnMore).performClick()
+                assertTrue(cells.last().performClick())
                 idle()
                 assertNotNull("Actions opens the document sheet", ShadowDialog.getLatestDialog())
             }
@@ -220,30 +198,16 @@ class DocumentViewerReaderUiTest {
     }
 
     @Test
-    fun `each row's actions are equal width and at least 56 dp tall`() {
+    fun `the flat dock actions are equal width and at least 64 dp tall`() {
         open { activity ->
-            val grid = activity.findViewById<ViewGroup>(R.id.actionGrid)
-            val rows = (0 until grid.childCount).map { grid.getChildAt(it) as ViewGroup }
-            for ((rowIndex, row) in rows.withIndex()) {
-                val widths = (0 until row.childCount).map { row.getChildAt(it).width }
-                assertTrue("row $rowIndex is laid out", widths.all { it > 0 })
-                assertTrue(
-                    "every action in row $rowIndex has the same width, was $widths",
-                    widths.max() - widths.min() <= dp(1f)
-                )
-                for (index in 0 until row.childCount) {
-                    val item = row.getChildAt(index)
-                    assertEquals("item $rowIndex/$index is weighted equally", 1f, weight(item), 0f)
-                    assertEquals(
-                        "item $rowIndex/$index keeps the 64 dp C2 cell minimum",
-                        dp(64f),
-                        (item as TextView).minimumHeight
-                    )
-                    assertTrue(
-                        "item $rowIndex/$index is at least 64 dp tall, was ${item.height}px",
-                        item.height >= dp(64f)
-                    )
-                }
+            val cells = dockCells(activity)
+            val widths = cells.map { it.width }
+            assertTrue("all actions are laid out", widths.all { it > 0 })
+            assertTrue("actions are equally wide: $widths", widths.max() - widths.min() <= dp(1f))
+            for (cell in cells) {
+                assertEquals("every slot is weighted equally", 1f, weight(cell), 0f)
+                assertEquals(dp(64f), cell.findViewById<View>(R.id.swDockItem).minimumHeight)
+                assertTrue("the target is at least 64 dp tall", cell.height >= dp(64f))
             }
         }
     }
@@ -270,25 +234,18 @@ class DocumentViewerReaderUiTest {
                 "भेजें",
                 activity.getString(R.string.share_pdf)
             )
-            assertEquals(
-                "the dock cell is the decided OCR name in Hindi (OCR stays Latin per glossary)",
-                "OCR",
-                activity.getString(R.string.v3_ocr)
-            )
-            assertEquals(
-                "the fourth dock cell is the decided Actions name in Hindi",
-                "कार्रवाई",
-                activity.getString(R.string.doc_actions)
-            )
+            val labels = dockCells(activity).map { actionLabel(it).text.toString() }
+            assertEquals(activity.getString(R.string.vw14_read_text), labels[1])
+            assertEquals(activity.getString(R.string.more), labels[3])
             assertActionLabelsFit(activity)
         }
     }
 
     private fun assertActionLabelsFit(activity: DocumentViewerActivity) {
-        actionButtons(activity).forEachIndexed { index, label ->
+        dockCells(activity).map(::actionLabel).forEachIndexed { index, label ->
             assertEquals(
-                "action label $index may wrap to three lines at most",
-                3,
+                "action label $index may wrap to two lines at most",
+                2,
                 label.maxLines
             )
             val layout = label.layout
@@ -306,46 +263,27 @@ class DocumentViewerReaderUiTest {
                 )
             }
             assertEquals(
-                "action label $index is the P14 action role (never shrunk)",
-                14f,
+                "action label $index uses the dock's 12sp role",
+                12f,
                 label.textSize / activity.resources.displayMetrics.scaledDensity,
                 0.5f
             )
         }
     }
 
-    // --- 3. the category pill is calm metadata -----------------------------
+    // --- 3. the folder chip beside document metadata ----------------------
 
     @Test
-    fun `category chip is a compact pill inside a 48 dp touch target`() {
+    fun `folder chip is a 48 dp action on the metadata row`() {
         open(category = CategoryRules.STUDY) { activity ->
-            val chip = activity.findViewById<View>(R.id.docCategoryChip)
-            val touch = activity.findViewById<View>(R.id.docCategoryTouch)
-            val label = activity.findViewById<TextView>(R.id.docCategoryLabel)
-            val dot = activity.findViewById<View>(R.id.docCategoryDot)
+            val chip = activity.findViewById<TextView>(R.id.docFolderChip)
             val meta = activity.findViewById<TextView>(R.id.pageCount)
-
-            assertEquals(View.VISIBLE, chip.visibility)
-            assertTrue(
-                "the visible chip is compact (<= 36 dp tall), was ${chip.height}px",
-                chip.height <= dp(36f)
-            )
-            assertTrue(
-                "the visible chip is still a pill (>= 30 dp tall), was ${chip.height}px",
-                chip.height >= dp(30f)
-            )
-            assertTrue(
-                "the tap area is 48 dp tall, was ${touch.height}px",
-                touch.height >= dp(48f)
-            )
-            // V111 (lead decision): folders are the one organisation system. A stored legacy
-            // category is shown as read-only metadata, never as a control that opens a picker.
-            assertFalse("the legacy category is not a control", touch.isClickable)
-            assertFalse("no click listener on the read-only chip", touch.hasOnClickListeners())
-            assertNotNull(
-                "the tap area carries the spoken label",
-                touch.contentDescription
-            )
+            assertTrue(chip.isShown && chip.isClickable)
+            assertTrue("the folder target is 48 dp high and wide", chip.height >= dp(48f) && chip.width >= dp(48f))
+            assertFalse("a saved category does not create another control",
+                activity.findViewById<View>(R.id.docCategoryTouch).isShown)
+            assertEquals(activity.getString(R.string.vw14_no_folder), chip.text.toString())
+            assertTrue(chip.contentDescription.startsWith(activity.getString(R.string.folder_move_title)))
             // Same row as the meta line: the two centres line up.
             val chipY = IntArray(2).also { chip.getLocationOnScreen(it) }[1] + chip.height / 2
             val metaY = IntArray(2).also { meta.getLocationOnScreen(it) }[1] + meta.height / 2
@@ -354,41 +292,25 @@ class DocumentViewerReaderUiTest {
                 kotlin.math.abs(chipY - metaY) <= dp(4f)
             )
 
-            assertEquals(
-                "the label is sentence case, not ALL CAPS",
-                "Study",
-                label.text.toString()
-            )
-            assertFalse("the label must not be all-caps", label.isAllCaps)
-            assertEquals(
-                "an active category is a deciding P14 value",
-                14f * activity.resources.displayMetrics.scaledDensity,
-                label.textSize,
-                0.5f
-            )
-            assertEquals(
-                "an active category is a deciding P value, not grey metadata",
-                activity.getColor(R.color.v3_text_primary),
-                label.currentTextColor
-            )
-            assertEquals("the dot is 8 dp wide", dp(8f), dot.width)
-            assertEquals("the dot is 8 dp tall", dp(8f), dot.height)
+            assertTrue(chip.performClick())
+            val sheet = requireNotNull(ShadowDialog.getLatestDialog())
+            assertEquals(activity.getString(R.string.folder_move_title),
+                sheet.findViewById<TextView>(R.id.swSheetTitle).text.toString())
         }
     }
 
     @Test
     @Config(sdk = [35], qualifiers = "hi-w360dp-h640dp-xhdpi")
-    fun `Hindi category pill is sentence case too`() {
+    fun `Hindi folder chip uses localized wording`() {
         open(category = CategoryRules.UNSORTED) { activity ->
-            val label = activity.findViewById<TextView>(R.id.docCategoryLabel)
-            assertEquals(View.VISIBLE, label.visibility)
+            val label = activity.findViewById<TextView>(R.id.docFolderChip)
+            assertTrue(label.isShown)
             assertEquals(
-                "the Hindi pill is the values-hi label, not uppercase",
-                com.scanwhirl.app.util.CategoryLabels.display(
-                    activity, CategoryRules.UNSORTED
-                ),
+                "the Hindi chip uses the localized no-folder label",
+                activity.getString(R.string.vw14_no_folder),
                 label.text.toString()
             )
+            assertTrue("visible wording is Hindi", label.text.any { it in '\u0900'..'\u097f' })
             assertFalse("the pill must not be all-caps", label.isAllCaps)
         }
     }
@@ -410,20 +332,10 @@ class DocumentViewerReaderUiTest {
                     layout.getEllipsisCount(line)
                 )
             }
-            // The toolbar keeps back + the brand mark; the name is not a toolbar title.
-            val toolbar =
-                activity.findViewById<com.google.android.material.appbar.MaterialToolbar>(R.id.toolbar)
-            val toolbarTexts = (0 until toolbar.childCount)
-                .map { toolbar.getChildAt(it) }
-                .filterIsInstance<TextView>()
-            assertTrue(
-                "the document name is not painted into the toolbar",
-                toolbarTexts.none { it.text?.toString() == long }
-            )
-            assertNotNull(
-                "the brand mark keeps its leading place",
-                activity.findViewById<View>(R.id.docBrandMark)
-            )
+            val header = activity.findViewById<View>(R.id.swHeader)
+            assertTrue("the standard Back action is visible", header.findViewById<View>(R.id.swHeaderBack).isShown)
+            assertTrue("the header does not duplicate the document name",
+                header.findViewById<TextView>(R.id.swHeaderTitle).text.toString() != long)
         }
     }
 

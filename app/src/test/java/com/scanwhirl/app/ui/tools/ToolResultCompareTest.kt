@@ -141,23 +141,23 @@ abstract class ToolResultCompareBase {
     }
 
     @Test
-    fun `compress this copy and protect this copy survive on the more panel`() {
+    fun `compress and protect a verified copy are available in the action strip`() {
         val id = DocFixtures.saved(repo, app, pages = 1, name = "Quick")
+        val identity = ToolResultActivity.captureOutputIdentityBlocking(app, listOf(id), emptyList())
         ActivityScenario.launch<ToolResultActivity>(
-            ToolResultActivity.intent(app, "compress", docIds = listOf(id))
+            ToolResultActivity.intent(app, "duplicate", docIds = listOf(id), outputIdentity = identity)
         ).use { scenario ->
             scenario.onActivity { activity ->
                 idle()
-                activity.findViewById<View>(R.id.toolResultMore).performClick()
-                idle()
-                assertEquals(
-                    app.getString(R.string.v2t_compress_this_copy),
-                    activity.findViewById<TextView>(R.id.v2t_compress_copy).text.toString()
-                )
-                assertEquals(
-                    app.getString(R.string.v2t_protect_this_copy),
-                    activity.findViewById<TextView>(R.id.v2t_protect_copy).text.toString()
-                )
+                val strip = activity.findViewById<View>(R.id.toolResultMore)
+                listOf(
+                    R.id.v2t_compress_copy to R.string.tl14_compress_this_copy,
+                    R.id.v2t_protect_copy to R.string.tl14_protect_this_copy
+                ).forEach { (id, label) ->
+                    val cell = strip.findViewById<View>(id)
+                    assertEquals(app.getString(label), cell.contentDescription)
+                    assertTrue(cell.isShown && cell.isEnabled && cell.isClickable)
+                }
             }
         }
     }

@@ -90,17 +90,23 @@ class V2t_T2_QuickTargetsTest {
                     waitUntil { activity.findViewById<View>(R.id.toolSetupRun)?.isShown == true }
                     val field = activity.findViewById<EditText>(R.id.toolSetupTarget)
                     assertNotNull("target field", field)
-                    val chip = activity.findViewById<Chip>(R.id.v2t_quick_20)
-                    assertNotNull("20 KB quick chip", chip)
-                    chip.performClick()
+                    val chipIds = listOf(R.id.v2t_quick_20, R.id.v2t_quick_50,
+                        R.id.v2t_quick_100, R.id.v2t_quick_200)
+                    val chips = chipIds.map { activity.findViewById<View>(it) }
+                    assertEquals(listOf("20 KB", "50 KB", "100 KB", "200 KB"),
+                        chips.map { it.contentDescription.toString() })
+                    assertTrue(chips.all { it.isShown && it.isClickable })
+                    assertTrue(chips.first().performClick())
                     idle()
                     assertEquals("20 KB", field.text.toString())
-                    assertTrue("chip is checked for TalkBack", chip.isChecked)
+                    assertTrue("chip announces its selected state",
+                        activity.findViewById<View>(R.id.v2t_quick_20).createAccessibilityNodeInfo().isSelected)
                     // Typing a custom target must not be overwritten and clears the chip.
                     field.setText("37 KB")
                     idle()
                     assertEquals("37 KB", field.text.toString())
-                    assertFalse("custom target clears the quick chip", chip.isChecked)
+                    assertTrue("custom target clears all quick chips",
+                        chipIds.none { activity.findViewById<View>(it).isSelected })
                 }
             }
     }
@@ -109,23 +115,21 @@ class V2t_T2_QuickTargetsTest {
     fun `result keeps Share primary and offers verified-copy secondary actions`() {
         val output = DocFixtures.saved(repo, app, pages = 1, name = "verified output")
         ActivityScenario.launch<ToolResultActivity>(
-            ToolResultActivity.intent(app, "compress", docIds = listOf(output))
+            ToolResultActivity.intent(app, "duplicate", docIds = listOf(output),
+                outputIdentity = ToolResultActivity.captureOutputIdentityBlocking(app, listOf(output), emptyList()))
         ).use { scenario ->
             scenario.onActivity { activity ->
                 val share = activity.findViewById<android.widget.TextView>(R.id.toolResultShare)
                 assertEquals("Share is the PDF primary",
                     com.scanwhirl.app.ui.kit.SwStyle.color(activity, R.color.sw_disc_ink),
                     share.currentTextColor)
-                activity.findViewById<View>(R.id.toolResultMore).performClick()
-                idle()
                 val compress = activity.findViewById<View>(R.id.v2t_compress_copy)
                 val protect = activity.findViewById<View>(R.id.v2t_protect_copy)
                 assertNotNull("Compress this copy", compress)
                 assertNotNull("Protect this copy", protect)
-                assertEquals(app.getString(R.string.v2t_compress_this_copy),
-                    (compress as android.widget.TextView).text.toString())
-                assertEquals(app.getString(R.string.v2t_protect_this_copy),
-                    (protect as android.widget.TextView).text.toString())
+                assertEquals(app.getString(R.string.tl14_compress_this_copy), compress.contentDescription)
+                assertEquals(app.getString(R.string.tl14_protect_this_copy), protect.contentDescription)
+                assertTrue(compress.isEnabled && protect.isEnabled)
             }
         }
     }

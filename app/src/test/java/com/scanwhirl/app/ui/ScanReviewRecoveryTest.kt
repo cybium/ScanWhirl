@@ -233,9 +233,7 @@ class ScanReviewRecoveryTest {
             awaitDebounced { PendingScans.readReviewState(dir)?.title == "Keep rotation नाम" }
             assertTrue(PendingScans.readReviewState(dir)!!.categoryPickedByHand)
             scenario.onActivity {
-                it.toggleSelect(0)
-                it.findViewById<androidx.appcompat.widget.Toolbar>(R.id.toolbar).menu
-                    .performIdentifierAction(R.id.action_rotate_right, 0)
+                assertTrue(focusTool(it, R.string.review_tool_rotate).performClick())
             }
             await { ImageTools.imageSize(files[0].readBytes())?.second == 120 }
             val rotated = Sha256.of(files[0])

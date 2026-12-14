@@ -483,6 +483,7 @@ class StampEditorActivity : BaseActivity() {
                 stroke = SwStyle.color(this, R.color.tok_line)
             )
             view.isFocusable = true
+            SwStyle.asButton(view)
             view.setOnClickListener {
                 if (saving) return@setOnClickListener
                 if (view.id == R.id.undo) {
@@ -2196,6 +2197,7 @@ class StampEditorActivity : BaseActivity() {
         SwStyle.asButton(binding.deleteMark)
         // R1: the pager shares the edit row with Undo/Redo; single pages keep it hidden.
         val kitPager = SwPagePager(this).apply {
+            useInlineTrack()
             id = R.id.swPagePager
             hideOnSinglePage = true
             previousButton.id = R.id.prevPage

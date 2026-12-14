@@ -154,15 +154,21 @@ class V2ReceiptAndSignatureTest {
         assertTrue("EN must say all pages",
             en.contains("<string name=\"cdf1_apply_signature\">Sign all pages</string>"))
         assertFalse("EN must not claim selected pages", en.contains("selected pages"))
+        com.scanwhirl.app.store.SignatureStore(app).save("Fictional signature",
+            listOf(PageStamp.Stroke(listOf(PageStamp.Point(.1f, .1f), PageStamp.Point(.8f, .7f)))))
         val id = DocFixtures.saved(repo, app, pages = 2)
         val controller = controller(id)
         try {
             val screen = controller.setup().get()
-            val tile = screen.findViewById<View>(
-                screen.resources.getIdentifier("v2vApplySignature", "id", screen.packageName))
-            assertNotNull("the all-pages signature tile must exist", tile)
-            assertEquals("the tile's spoken name must say all pages",
-                app.getString(R.string.cdf1_apply_signature), tile!!.contentDescription?.toString())
+            val more = screen.findViewById<View>(R.id.toolMore)
+            assertTrue(more.isShown && more.performClick())
+            val root = requireNotNull(ShadowDialog.getLatestDialog()).window!!.decorView
+            val label = app.getString(R.string.cdf1_apply_signature)
+            assertEquals("the More sheet offers Sign all pages once", 1, root.texts().count { it == label })
+            clickLabelled(root, label)
+            val next = requireNotNull(ShadowDialog.getLatestDialog())
+            assertTrue("the action opens an all-pages sheet",
+                next.window!!.decorView.texts().any { it == label })
         } finally {
             controller.destroy()
         }

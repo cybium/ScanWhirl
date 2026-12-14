@@ -237,11 +237,11 @@ class W5eHonestyTest {
                 .putExtra(OcrEditorActivity.EXTRA_DOC_ID, docId)
         ).setup().use { controller ->
             val activity = controller.get()
-            val menu: Menu = activity.findViewById<MaterialToolbar>(R.id.toolbar).menu
-            if (menu.findItem(R.id.ocrAboutReading) == null) activity.onCreateOptionsMenu(menu)
-            val item = menu.findItem(R.id.ocrAboutReading)
-            assertNotNull("the OCR overflow has About reading text", item)
-            assertTrue("About reading text was handled", activity.onOptionsItemSelected(item))
+            val menu = com.scanwhirl.app.ui.openOcrMore(activity)
+            val about = (0 until menu.childCount).map(menu::getChildAt).single {
+                it.contentDescription == activity.getString(R.string.w5e_ocr_about_title)
+            }
+            assertTrue("About reading text opens from More", about.performClick())
             shadowOf(android.os.Looper.getMainLooper()).idle()
             val sheet = ShadowDialog.getLatestDialog()!!
             val text = screenText(sheet.window!!.decorView)

@@ -116,7 +116,7 @@ abstract class ResultRedesignRsBase {
     }
 
     @Test(timeout = 30_000)
-    fun `at most three text lines sit above the visual`() {
+    fun `the result leads with a short outcome and named receipt before the proof`() {
         var controller: ActivityController<ToolResultActivity>? = null
         try {
             controller = Robolectric.buildActivity(ToolResultActivity::class.java, compressIntent())
@@ -124,25 +124,19 @@ abstract class ResultRedesignRsBase {
             idle()
             val activity = controller.get()
             layoutScreen(activity)
-            val view = activity.findViewById<View>(R.id.ccCompare)
-            assertNotNull("the result has one visual", view)
-            val visualTop = IntArray(2).also { view.getLocationOnScreen(it) }[1]
-            var count = 0
-            fun walk(v: View) {
-                if (v.visibility != View.VISIBLE) return
-                if (v.id == R.id.rsTitle || v.id == R.id.rsRemoveNote) return
-                if (v is TextView && !v.text.isNullOrBlank()) {
-                    val bottom = IntArray(2).also { v.getLocationOnScreen(it) }[1] + v.height
-                    if (bottom <= visualTop) count++
-                }
-                if (v is ViewGroup) for (i in 0 until v.childCount) walk(v.getChildAt(i))
-            }
-            walk(activity.findViewById<View>(android.R.id.content))
-            // Design direction #6 (round 4): outcome, measured facts and the where-line come
-            // BEFORE the proof, so five text lines above the visual are the intended hierarchy.
-            // The old pin capped the hero at three; it now asserts that only text (no action
-            // button) competes with the outcome above the proof.
-            assertTrue("above the visual there are at most five lines, got $count", count <= 5)
+            val proof = activity.findViewById<View>(R.id.rsVisualHost)
+            val headline = activity.window.decorView.findViewWithTag<TextView>("result-headline")
+            val facts = activity.findViewById<View>(R.id.rsHeroBlock)
+            val summary = activity.findViewById<TextView>(R.id.toolResultSummary)
+            val receipt = activity.findViewById<TextView>(R.id.toolResultName)
+            val rename = activity.findViewById<View>(R.id.toolResultRename)
+            assertTrue("the outcome and measured sizes are concise", headline.lineCount + summary.lineCount <= 3)
+            assertTrue("the outcome comes first", headline.bottom <= facts.top)
+            val nameCard = receipt.parent as ViewGroup
+            assertTrue("the saved name and its Rename action are before the visual",
+                facts.bottom <= nameCard.top && nameCard.bottom <= proof.top &&
+                    rename.isShown && rename.isClickable)
+            assertTrue("the proof is visible", proof.isShown)
         } finally {
             controller?.destroy()
         }
@@ -267,12 +261,10 @@ abstract class ResultRedesignRsBase {
             controller.setup()
             idle()
             val activity = controller.get()
-            activity.findViewById<View>(R.id.toolResultMore).performClick()
-            idle()
-            val remove = activity.findViewById<TextView>(R.id.toolResultUndo)
-            assertNotNull("remove control exists", remove)
-            assertNotNull("a remove icon, not an undo icon", remove.compoundDrawablesRelative[0])
-            val note = activity.findViewById<TextView>(R.id.rsRemoveNote).text.toString()
+            val remove = activity.findViewById<View>(R.id.toolResultUndo)
+            assertEquals(app.getString(R.string.tl14_remove_copy), remove.contentDescription)
+            assertNotNull("remove has a decorative icon", remove.findViewById<ImageView>(R.id.swChipIcon).drawable)
+            val note = activity.findViewById<TextView>(R.id.toolResultName).text.toString()
             assertTrue("the original is explicitly kept: $note",
                 note.contains("original", ignoreCase = true) || note.contains("मूल"))
         } finally {
@@ -340,7 +332,7 @@ class ResultRedesignRsHiTest : ResultRedesignRsBase() {
             )
             assertTrue(
                 "Hindi saved receipt: $texts",
-                texts.any { it.contains("सहेजी गई") }
+                texts.any { it.contains("आपके दस्तावेज़ों में") && it.contains("मूल सुरक्षित") }
             )
         } finally {
             controller?.destroy()

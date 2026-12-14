@@ -305,7 +305,8 @@ class ToolResultSaveAsTest {
         var text = ""
         scenario.onActivity { activity ->
             val location = activity.findViewById<TextView>(R.id.rsMoreLocation)
-            text = location?.text?.toString().orEmpty()
+            val nameCard = activity.findViewById<TextView>(R.id.toolResultName)
+            text = listOfNotNull(location, nameCard).filter { it.isShown }.joinToString("\n") { it.text }
         }
         return text
     }

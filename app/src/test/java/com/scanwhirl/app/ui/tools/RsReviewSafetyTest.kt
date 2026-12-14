@@ -4,6 +4,7 @@ import android.app.Application
 import android.os.Looper
 import android.view.View
 import android.view.ViewGroup
+import android.widget.HorizontalScrollView
 import android.widget.TextView
 import androidx.test.core.app.ApplicationProvider
 import androidx.lifecycle.lifecycleScope
@@ -191,33 +192,52 @@ open class RsReviewSafetyTest {
                         compressTargetMissed = state == "missed", receiptSourceId = id))
                 try {
                     c.setup()
-                    for (expanded in listOf(false, true)) {
-                        if (expanded) c.get().findViewById<View>(R.id.toolResultMore)?.performClick()
-                        val words = mutableListOf<String>()
-                        fun walk(v: View) {
-                            if (v.visibility != View.VISIBLE) return
-                            if (v is TextView) words += v.text.toString().split(Regex("\\s+"))
-                                .filter { it.any(Char::isLetter) && !it.contains("UserDocument") }
-                            if (v is ViewGroup) for (i in 0 until v.childCount) walk(v.getChildAt(i))
-                        }
-                        walk(c.get().findViewById(android.R.id.content))
-                        assertTrue("$tool/$state/$expanded: $words", words.size <= 40)
-                    }
-                } finally { c.destroy() }
+                    assertResultWordBudget(c.get(), "$tool/$state")
+                } finally {
+                    c.destroy()
+                    V2tResultReceiptStore(app).clear()
+                }
             }
         }
     }
 
-    private fun visibleWords(root: View): List<String> {
+    private fun visibleWords(root: View, exclude: View? = null): List<String> {
         val words = mutableListOf<String>()
         fun walk(v: View) {
-            if (v.visibility != View.VISIBLE) return
+            if (v.visibility != View.VISIBLE || v === exclude) return
             if (v is TextView) words += v.text.toString().split(Regex("\\s+"))
                 .filter { it.any(Char::isLetter) && !it.contains("UserDocument") }
             if (v is ViewGroup) for (i in 0 until v.childCount) walk(v.getChildAt(i))
         }
         walk(root)
         return words
+    }
+
+    private fun assertResultWordBudget(activity: ToolResultActivity, state: String) {
+        val root = activity.findViewById<View>(android.R.id.content)
+        val density = activity.resources.displayMetrics.density
+        val width = (360 * density).toInt()
+        val height = (800 * density).toInt()
+        root.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY))
+        root.layout(0, 0, width, height)
+        val strip = activity.findViewById<HorizontalScrollView>(R.id.swStripScroll)
+        val body = visibleWords(root, exclude = strip)
+        assertTrue("$state: $body", body.size <= 40)
+        if (strip == null || !strip.isShown) return
+        val row = strip.getChildAt(0) as ViewGroup
+        val chips = (0 until row.childCount).map(row::getChildAt).filter { it.isShown }
+        val viewport = strip.width - strip.paddingLeft - strip.paddingRight
+        assertTrue("the strip has a measured viewport", viewport > 0)
+        // Keep the entire body in the count. At every possible chip entry point, add all
+        // intersecting chip labels, including ones that are only partially on screen.
+        val maxOffset = (row.width - viewport).coerceAtLeast(0)
+        val offsets = listOf(0, maxOffset) + chips.map { (it.left - viewport + 1).coerceIn(0, maxOffset) }
+        for (offset in offsets) {
+            val words = body + chips.filter { it.left < offset + viewport && it.right > offset }
+                .flatMap { visibleWords(it) }
+            assertTrue("$state at strip offset $offset: $words", words.size <= 40)
+        }
     }
 
     @Test(timeout = 30_000)
@@ -241,19 +261,22 @@ open class RsReviewSafetyTest {
                 try {
                     c.setup()
                     settle(c.get())
-                    for (expanded in listOf(false, true)) {
-                        if (expanded) c.get().findViewById<View>(R.id.toolResultMore)?.performClick()
-                        val words = visibleWords(c.get().findViewById(android.R.id.content))
-                        assertTrue("note/$withFile/$expanded: ${words.size} $words", words.size <= 40)
-                    }
+                    assertResultWordBudget(c.get(), "note/$withFile")
                     val view = c.get().findViewById<TextView>(R.id.rsMoreNote)
                     if (view.visibility == View.VISIBLE) {
                         assertTrue(view.text.toString(), view.text.split(Regex("\\s+")).size <=
                             ToolResultActivity.MORE_NOTE_WORDS + 1)
                         assertEquals(2, view.maxLines)
                         assertTrue(view.hasOnClickListeners())
+                        assertTrue(view.performClick())
+                        val details = requireNotNull(org.robolectric.shadows.ShadowDialog.getLatestDialog())
+                        assertTrue("the details open in their own sheet", details.isShowing)
+                        details.dismiss()
                     }
-                } finally { c.destroy() }
+                } finally {
+                    c.destroy()
+                    V2tResultReceiptStore(app).clear()
+                }
             }
         }
     }

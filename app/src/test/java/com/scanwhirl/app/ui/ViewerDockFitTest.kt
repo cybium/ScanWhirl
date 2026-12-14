@@ -337,16 +337,13 @@ class ViewerDockFitTest {
                     activity.resources.configuration.fontScale,
                     0.001f
                 )
-                val dock = activity.findViewById<ViewGroup>(R.id.pageDock)
-                assertTrue(
-                    "the dock must be a reflowing FlowRowLayout, was ${dock.javaClass.simpleName}",
-                    dock is FlowRowLayout
-                )
-                assertTrue(
-                    "at the 130 % cap on 320 dp the four actions stay one row, was " +
-                        "${(dock as FlowRowLayout).rowCount}",
-                    dock.rowCount == 1
-                )
+                val dock = activity.findViewById<View>(R.id.pageDock)
+                    .findViewById<ViewGroup>(R.id.swDock)
+                val row = dock.getChildAt(1) as ViewGroup
+                val cells = (0 until row.childCount).map(row::getChildAt)
+                assertEquals("the flat dock holds all four actions in one row", 4, cells.size)
+                assertTrue(cells.all { it.top == cells.first().top && it.width >= 48 * density })
+                assertTrue(cells.zipWithNext().all { (left, right) -> left.right <= right.left })
             }
         }
     }

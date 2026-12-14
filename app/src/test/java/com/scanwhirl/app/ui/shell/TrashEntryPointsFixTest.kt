@@ -345,16 +345,15 @@ class TrashEntryPointsFixTest {
         try {
             ActivityScenario.launch(TrashActivity::class.java).use { scenario ->
                 assertTrue("both rows are listed", poll { repo.listTrash().size == 2 })
-                var opened = false
-                poll {
+                val opened = poll {
                     var clicked = false
                     scenario.onActivity { activity ->
-                        clicked = shadowOf(activity).clickMenuItem(R.id.action_empty_trash)
+                        val action = activity.findViewById<View>(R.id.swHeaderAction)
+                        clicked = action.isShown && action.isEnabled && action.performClick()
                     }
-                    opened = opened || clicked
-                    opened
+                    clicked
                 }
-                assertTrue("Empty Trash is in the toolbar menu", opened)
+                assertTrue("Empty Trash opens from the labelled header action", opened)
                 val confirm = latestDialog("the Empty Trash confirmation")
                 confirm.findViewById<View>(R.id.swSheetPrimary).performClick()
 

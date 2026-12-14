@@ -100,8 +100,7 @@ class StampEditorFormatBarTest {
     fun `every tool lives in the horizontal rail and no tool hides behind More`() {
         val screen = screen()
         val row = screen.findViewById<ViewGroup>(R.id.stampToolRow)
-        val scroll = row.getChildAt(0)
-        assertTrue("the tool row scrolls horizontally", scroll is HorizontalScrollView)
+        val scroll = requireNotNull(row.findViewById<HorizontalScrollView>(R.id.swStripScroll))
 
         val tools = listOf(
             R.id.toolSignature, R.id.toolText, R.id.toolDraw,
@@ -145,23 +144,20 @@ class StampEditorFormatBarTest {
     // ------------------------------------------------------------------ E1
 
     @Test
-    fun `undo and redo are adjacent toolbar icons whose state follows the editor`() {
+    fun `undo and redo are adjacent labelled buttons whose state follows the editor`() {
         val screen = screen()
-        val toolbar = screen.findViewById<ViewGroup>(R.id.toolbar)
-        val undo = requireNotNull(screen.findViewById<View>(R.id.undo)) { "undo is in the top bar" }
-        val redo = requireNotNull(screen.findViewById<View>(R.id.redo)) { "redo is in the top bar" }
-        var parent = undo.parent as? View
-        while (parent != null && parent !== toolbar) parent = parent.parent as? View
-        assertTrue("undo lives in the MaterialToolbar", parent === toolbar)
-        parent = redo.parent as? View
-        while (parent != null && parent !== toolbar) parent = parent.parent as? View
-        assertTrue("redo lives in the MaterialToolbar", parent === toolbar)
+        val row = screen.findViewById<ViewGroup>(R.id.editRow)
+        val undo = row.findViewById<TextView>(R.id.undo)
+        val redo = row.findViewById<TextView>(R.id.redo)
+        assertEquals("Undo", undo.text.toString())
+        assertEquals("Redo", redo.text.toString())
+        assertEquals(row.indexOfChild(undo) + 1, row.indexOfChild(redo))
 
         val minTouch = (48 * app.resources.displayMetrics.density).toInt()
         assertEquals("Undo", undo.contentDescription?.toString())
         assertEquals("Redo", redo.contentDescription?.toString())
         listOf(undo, redo).forEach {
-            assertTrue("the icon keeps a 48 dp target", it.minimumWidth >= minTouch - 1 &&
+            assertTrue("the action keeps a 48 dp target", it.minimumWidth >= minTouch - 1 &&
                 it.minimumHeight >= minTouch - 1)
         }
         assertFalse("undo starts disabled", undo.isEnabled)
@@ -214,19 +210,18 @@ class StampEditorFormatBarTest {
         val bar = screen.findViewById<View>(R.id.textFormatBar)
         val controls = screen.findViewById<View>(R.id.textFormatControls)
         val row = screen.findViewById<View>(R.id.stampToolRow)
-        val pager = screen.findViewById<View>(R.id.pageNav)
+        val editRow = screen.findViewById<View>(R.id.editRow)
         assertEquals("no floating bar over the paper", View.GONE, bar.visibility)
 
         addText(screen)
         assertEquals("a selected Text mark shows the bar", View.VISIBLE, bar.visibility)
-        val root = bar.parent as ViewGroup
-        val barAt = root.indexOfChild(bar)
-        assertTrue("the bar is below the page/pager", barAt > root.indexOfChild(pager))
-        assertTrue("the bar is above the tool rail", barAt < root.indexOfChild(row))
-        assertEquals("344 dp wide", (344 * app.resources.displayMetrics.density).toInt(),
+        val selection = screen.findViewById<View>(R.id.selectionArea)
+        val root = selection.parent as ViewGroup
+        val barAt = root.indexOfChild(selection)
+        assertTrue("the bar is below the edit row and tool strip",
+            barAt > root.indexOfChild(editRow) && barAt > root.indexOfChild(row.parent as View))
+        assertEquals("the controls fit the rail width", ViewGroup.LayoutParams.MATCH_PARENT,
             controls.layoutParams.width)
-        assertEquals("48 dp tall", (48 * app.resources.displayMetrics.density).toInt(),
-            controls.layoutParams.height)
 
         // A selected non-text mark never shows a text toolbar.
         val redact = screen.editor.add(PageStamp.Mark.Redact(PageStamp.Box(0.2f, 0.3f, 0.5f, 0.4f)))

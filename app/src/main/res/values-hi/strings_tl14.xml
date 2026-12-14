@@ -41,6 +41,7 @@
     <string name="tl14_collision_note">इस नाम की फ़ाइल पहले से थी, इसलिए हमने दोनों रखीं।</string>
     <string name="tl14_edit_name">नाम बदलें</string>
     <string name="tl14_rename_file">नाम बदलें</string>
+    <string name="tl14_name_save_failed">इस प्रति का नाम नहीं बदल सका। कोई दूसरा नाम आज़माएँ।</string>
     <string name="tl14_save_to_documents">Documents में सहेजें</string>
     <string name="tl14_compress_this_copy">इस प्रति को छोटा करें</string>
     <string name="tl14_protect_this_copy">इस प्रति को सुरक्षित करें</string>
