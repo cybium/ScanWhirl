@@ -109,7 +109,7 @@ class LibraryListCraftTest {
 
             assertEquals("the prototype's 56dp paper width", dp(56f), frame.layoutParams.width)
             val ratio = frame.layoutParams.height.toFloat() / frame.layoutParams.width
-            assertEquals("the tile keeps the page aspect (1:1.414)", 1.414f, ratio, 0.06f)
+            assertEquals("the approved thumbnail uses the 3:4 portrait aspect", 4f / 3f, ratio, 0.02f)
 
             val drawable = card.thumbView.drawable
             assertNotNull("a real page scan must show its decoded first page, not a blank tile", drawable)
