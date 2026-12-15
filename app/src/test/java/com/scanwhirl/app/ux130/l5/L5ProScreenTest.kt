@@ -162,7 +162,7 @@ class L5ProScreenTest {
         measure(activity, pro, 360, 640)
         val kids = (0 until pro.childCount).map { pro.getChildAt(it) }
         val scroller = kids.filterIsInstance<ScrollView>().firstOrNull()
-        val bar = kids.firstOrNull { it !== scroller && it.isShown }
+        val bar = pro.findViewById<View>(R.id.swProOffer)
         assertNotNull("copy scrolls above the offer", scroller)
         // PR1: no price means no pinned offer at all; the page owns the whole height.
         assertFalse("no offer is pinned without a Play price", bar != null && bar.isShown)

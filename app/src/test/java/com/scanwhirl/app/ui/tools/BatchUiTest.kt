@@ -89,10 +89,12 @@ class BatchUiTest {
                     activity.getString(R.string.tools_batch_continue),
                     go.text.toString()
                 )
+                val node = go.createAccessibilityNodeInfo()
+                assertEquals("the primary is a Button", "android.widget.Button", node.className)
                 assertEquals(
                     "TalkBack must hear the same label",
                     activity.getString(R.string.tools_batch_continue),
-                    go.contentDescription?.toString()
+                    (node.contentDescription ?: node.text)?.toString()
                 )
             }
         }

@@ -10,6 +10,7 @@ import com.scanwhirl.app.R
 import com.scanwhirl.app.ui.shell.LibraryScreen
 import com.scanwhirl.app.ui.shell.ShellActivity
 import com.scanwhirl.app.util.Prefs
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -97,34 +98,32 @@ class L1WallpaperContrastTest {
             shadowOf(android.os.Looper.getMainLooper()).idle()
             val host = activity.findViewById<ViewGroup>(R.id.swTabContent).getChildAt(0) as ViewGroup
             val lib = host.getChildAt(0) as LibraryScreen
-            // Count row, no-match row, active-folder sentence, quick-tools header and
-            // the Recent/sort header are the rows that previously sat straight on the wallpaper.
             val rows = listOf<View>(
-                activity.findViewById<View>(R.id.swDocCount).parent as View,
+                activity.findViewById(R.id.swDocCount),
                 activity.findViewById<View>(R.id.swNoMatches),
                 activity.findViewById<View>(R.id.swActiveFilter),
                 activity.findViewById<View>(R.id.swQuickAll),
-                activity.findViewById<View>(R.id.swSort).parent as View,
-                activity.findViewById<View>(R.id.swHomeSearch).parent.parent as View, // search wrap
-                // Council §7: the helper line became the field's placeholder, and the
-                // sort-dependent heading is now its own exposed text row.
-                activity.findViewById<View>(R.id.cbDocHeading),
+                activity.findViewById(R.id.swSort),
+                activity.findViewById(R.id.swHomeSearch),
                 activity.findViewById<View>(R.id.uxL1SearchStatus)
             )
-            for ((index, row) in rows.withIndex()) {
-                assertNotNull("row $index has a surface", row.background)
+            for (row in rows) {
+                // A shared group face (such as Quick tools) counts just like paint on the row.
+                val surfaceColors = generateSequence(row) { it.parent as? View }
+                    .takeWhile { it !== lib }
+                    .mapNotNull { it.background as? android.graphics.drawable.GradientDrawable }
+                    .mapNotNull { it.colors ?: it.color?.let { fill -> intArrayOf(fill.defaultColor) } }
+                    .firstOrNull()
+                assertNotNull("row ${activity.resources.getResourceEntryName(row.id)} has a painted surface", surfaceColors)
+                val text = row as? TextView ?: (row as ViewGroup).getChildAt(1) as TextView
+                val ink = if (text is android.widget.EditText) text.currentHintTextColor else text.currentTextColor
+                for (color in requireNotNull(surfaceColors)) {
+                    val c = contrast(ink, surfaceOverWhite(color))
+                    assertTrue("${text.text} is %.2f:1, needs 4.5:1".format(c), c >= 4.5)
+                }
             }
-            val surface = surfaceOverWhite(app.getColor(R.color.glass_surface))
-            for ((id, color) in listOf(
-                R.id.cbDocHeading to app.getColor(R.color.text_hologram_hi),
-                R.id.uxL1SearchStatus to app.getColor(R.color.text_hologram_hi)
-            )) {
-                val c = contrast(color, surface)
-                assertTrue("search line $id is %.2f:1, needs 4.5:1".format(c), c >= 4.5)
-            }
-            val src = java.io.File("src/main/java/com/scanwhirl/app/ui/shell/LibraryScreen.kt").readText()
-            assertTrue("the band uses the near-opaque glass surface", src.contains("R.color.glass_surface"))
-            assertTrue("the band is applied to the exposed rows", src.contains("background = readableBand()"))
+            assertFalse("the retired duplicate heading is not exposed",
+                activity.findViewById<View>(R.id.cbDocHeading).isShown)
         } finally {
             controller.pause().stop().destroy()
         }

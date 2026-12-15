@@ -155,9 +155,9 @@ class CzSettingsLifecycleTest {
                 assertNotNull("row $id exists", row)
                 assertTrue("row $id minHeight", row!!.minimumHeight >= target)
                 assertFalse("row $id has a TalkBack name", row.contentDescription.isNullOrBlank())
-                val icon = findIcon(row)
-                assertNotNull("row $id has a leading icon", icon)
-                assertNotNull("row $id icon draws", icon!!.drawable)
+                val icon = if (row is com.google.android.material.button.MaterialButton) row.icon
+                    else findIcon(row)?.drawable
+                assertNotNull("row $id has a rendered leading icon", icon)
             }
         } finally {
             a.pause().stop().destroy()

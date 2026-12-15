@@ -303,6 +303,7 @@ class FormReadyActivity : BaseActivity() {
                     title.ellipsize = null
                 }
             },
+            0,
             LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
             )

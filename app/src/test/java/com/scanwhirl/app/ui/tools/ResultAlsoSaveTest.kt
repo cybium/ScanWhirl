@@ -589,7 +589,12 @@ class ResultAlsoSaveTest {
                 open!!.performClick()
                 idleFor(1_500)
                 drainStarted(activity)
-                activity.findViewById<View>(R.id.toolResultAlsoSave).performClick()
+                val saved = activity.findViewById<View>(R.id.toolResultAlsoSave)
+                assertFalse("the completed chip is a receipt rather than a second save", saved.isClickable)
+                assertEquals(app.getString(R.string.rs_saved_documents), saved.contentDescription)
+                val saveAgain = activity.findViewById<View>(R.id.rsSaveAnother)
+                assertTrue("the separate save action rechecks the existing copy",
+                    saveAgain.isShown && saveAgain.performClick())
             }
             assertTrue(
                 "the second save must say it was already saved: ${snackMessageOf(scenario)}",

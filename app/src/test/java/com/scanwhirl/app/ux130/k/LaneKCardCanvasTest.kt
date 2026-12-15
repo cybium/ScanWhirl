@@ -73,11 +73,12 @@ class LaneKCardCanvasTest {
                     assertNull("no folder/category line ($tag)", card.findViewById<View>(R.id.swDocFolder))
                     assertTrue("lock is a thumb overlay ($tag)", card.lockIcon.isVisible)
                     assertEquals(2, card.nameView.maxLines)
-                    assertEquals(
-                        "whole-word name breaks ($tag)",
-                        android.text.Layout.BREAK_STRATEGY_HIGH_QUALITY,
-                        card.nameView.breakStrategy
-                    )
+                    card.measure(View.MeasureSpec.makeMeasureSpec(dp(324f), View.MeasureSpec.EXACTLY),
+                        View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+                    card.layout(0, 0, card.measuredWidth, card.measuredHeight)
+                    val nameLayout = requireNotNull(card.nameView.layout)
+                    assertEquals("the locked row leaves room for the complete name ($tag)", 1, nameLayout.lineCount)
+                    assertEquals("the name is not ellipsized ($tag)", 0, nameLayout.getEllipsisCount(0))
                     assertEquals(
                         "no hyphenation ($tag)",
                         android.text.Layout.HYPHENATION_FREQUENCY_NONE,

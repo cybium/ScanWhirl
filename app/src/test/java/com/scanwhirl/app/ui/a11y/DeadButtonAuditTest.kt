@@ -160,7 +160,7 @@ class DeadButtonAuditTest {
         auditBothProStates(
             Screen("Document") { document(pages) },
             Screen("Organize selection") { organizeSelection(pages) },
-            Screen("Page editor") { pageEditor(pages) },
+            Screen("Page editor", freshEachClick = true) { pageEditor(pages) },
             Screen("Stamp editor", proOnly = true) { stampEditor(stamp) },
             Screen("Text screen") { textScreen() }
         )
@@ -395,8 +395,14 @@ class DeadButtonAuditTest {
 
     // ------------------------------------------------------------------ snapshots
 
-    private fun contentHash(activity: Activity): Int =
-        stateHash(activity.findViewById<ViewGroup>(android.R.id.content) ?: contentRoot(activity))
+    private fun contentHash(activity: Activity): Int {
+        val views = stateHash(activity.findViewById<ViewGroup>(android.R.id.content) ?: contentRoot(activity))
+        if (activity !is PageViewerActivity) return views
+        val docId = activity.intent.getStringExtra("doc_id") ?: return views
+        // Rotate can replace the visible page without changing any of the labels or views.
+        val draft = runBlocking { repo.draftOf(docId) }
+        return views * 31 + (draft?.changes ?: 0)
+    }
 
     private fun before(activity: Activity, root: View): Snapshot = Snapshot(
         dialogs = ShadowDialog.getLatestDialog()?.takeIf { it.isShowing }?.let { dialogTag(it) }.orEmpty(),
@@ -661,6 +667,9 @@ class DeadButtonAuditTest {
             runCatching { v.resources.getResourceEntryName(v.id) }.getOrNull()
         } else null
         if (id != null) return id
+        if (v is android.widget.FrameLayout && v.getChildAt(0)?.id == R.id.swDockItem) {
+            v.contentDescription?.toString()?.takeIf { it.isNotBlank() }?.let { return it }
+        }
         val text = (v as? TextView)?.text?.toString().orEmpty()
         val ascii = text.replace(Regex("[^\\x20-\\x7E]"), " ")
             .replace(Regex("\\s+"), " ").trim()

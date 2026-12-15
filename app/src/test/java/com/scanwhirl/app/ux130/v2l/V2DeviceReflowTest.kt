@@ -98,15 +98,15 @@ class V2DeviceReflowTest {
             idle()
             layout(activity)
             val where = "$lang ${width}dp @2.0"
-            // Council §7: OLD checked the three captioned lines of the band. NEW checks
-            // the one row's controls plus the sort-dependent heading; the reflow intent
-            // (whole words, one-line sort value, no ellipsis at 2.0) is unchanged.
             for (id in intArrayOf(
-                R.id.swAllFolders, R.id.swSort, R.id.swDocCount, R.id.cbDocHeading
+                R.id.swAllFolders, R.id.swSort, R.id.swDocCount
             )) {
-                val tv = activity.findViewById<View>(id) as? TextView ?: continue
-                assertWholeText(tv, "$where control $id")
+                val tv = activity.findViewById<TextView>(id)
+                assertTrue("$where ${tv.text} is visible", tv.isShown)
+                assertWholeText(tv, "$where ${tv.text}")
             }
+            assertTrue("the sort appears only in the control band",
+                !activity.findViewById<View>(R.id.cbDocHeading).isShown)
             // The single sort value must stay one whole line, never New/est/▼.
             assertEquals("$where sort value stays one line", 1,
                 activity.findViewById<TextView>(R.id.swSort).layout.lineCount)

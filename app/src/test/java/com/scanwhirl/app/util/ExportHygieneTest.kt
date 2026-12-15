@@ -148,18 +148,16 @@ class ExportHygieneTest {
                 android.view.View.GONE,
                 again!!.findViewById<android.view.View>(R.id.snackUndo).visibility
             )
-            // M06 device finding: the message was light-on-light (colorOnSurface on
-            // Material 3's inverse-surface snackbar). It must use the inverse text colour.
             scenario.onActivity { activity ->
-                val tv = TypedValue()
-                activity.theme.resolveAttribute(
-                    com.google.android.material.R.attr.colorOnSurfaceInverse, tv, true
-                )
-                assertEquals(
-                    "snackbar message uses colorOnSurfaceInverse",
-                    tv.data,
-                    again!!.findViewById<android.widget.TextView>(R.id.snackMessage).currentTextColor
-                )
+                val message = again!!.findViewById<android.widget.TextView>(R.id.snackMessage)
+                val face = (message.parent as android.view.View).background as android.graphics.drawable.GradientDrawable
+                val base = activity.getColor(R.color.tok_bg)
+                for (color in requireNotNull(face.colors)) {
+                    val surface = androidx.core.graphics.ColorUtils.compositeColors(color, base)
+                    val ink = androidx.core.graphics.ColorUtils.compositeColors(message.currentTextColor, surface)
+                    assertTrue("saved snackbar text clears 4.5:1 across its surface",
+                        androidx.core.graphics.ColorUtils.calculateContrast(ink, surface) >= 4.5)
+                }
             }
         }
 

@@ -101,17 +101,13 @@ class LibraryListCraftTest {
     // ---- 1. real paper thumbnails ----------------------------------------
 
     @Test
-    fun `every row carries a real first-page thumbnail at least 64dp wide and 88dp tall`() {
+    fun `every row carries a real first-page thumbnail at the approved 56dp width`() {
         DocFixtures.saved(repo, app, pages = 2, name = "Studio lease")
         launch { activity ->
             val card = cards(activity).single()
             val frame = card.thumbView.parent as View
 
-            assertTrue(
-                "the paper thumbnail must be at least 64dp wide, was ${frame.layoutParams.width}px " +
-                    "(64dp = ${dp(64f)}px)",
-                frame.layoutParams.width >= dp(64f)
-            )
+            assertEquals("the prototype's 56dp paper width", dp(56f), frame.layoutParams.width)
             val ratio = frame.layoutParams.height.toFloat() / frame.layoutParams.width
             assertEquals("the tile keeps the page aspect (1:1.414)", 1.414f, ratio, 0.06f)
 

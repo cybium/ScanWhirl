@@ -952,6 +952,7 @@
                         android:layout_marginVertical="10dp"
                         android:minHeight="48dp"
                         android:text="@string/cdf1_storage_clear"
+                        app:icon="@drawable/ic_sym_delete"
                         app:cornerRadius="12dp" />
 
                     <TextView

@@ -20,7 +20,6 @@ import com.scanwhirl.app.R
 import com.scanwhirl.app.store.DocFixtures
 import com.scanwhirl.app.store.ScanRepository
 import com.scanwhirl.app.ui.SettingsActivity
-import com.scanwhirl.app.ui.kit.ToolTile
 import com.scanwhirl.app.ui.shell.ShellActivity
 import com.scanwhirl.app.ui.stamp.StampEditorActivity
 import com.scanwhirl.app.ui.tools.ToolSetupActivity
@@ -274,19 +273,24 @@ class Fx1Run5DefectsTest {
         )
         try {
             val a = controller.setup().get()
-            val tile = a.findViewById<View>(R.id.v2vApplySignature) as ToolTile
-            assertEquals(
-                "the action names the real page count",
-                app.getString(R.string.v2v_apply_to_all_count, 3),
-                tile.labelView.text.toString()
-            )
-            val bmp = Bitmap.createBitmap(40, 20, Bitmap.Config.ARGB_8888)
-            bmp.eraseColor(Color.BLUE)
-            val file = File(app.cacheDir, "fx1_receipt_${System.nanoTime()}.png")
-            file.outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
-            bmp.recycle()
+            com.scanwhirl.app.store.SignatureStore(app).save("Fictional signature",
+                listOf(com.scanwhirl.app.util.PageStamp.Stroke(listOf(
+                    com.scanwhirl.app.util.PageStamp.Point(.1f, .1f),
+                    com.scanwhirl.app.util.PageStamp.Point(.8f, .7f)
+                ))))
             assertNullBefore(a)
-            a.applySignatureToAllForTest(file)
+            val more = a.findViewById<View>(R.id.toolMore)
+            assertTrue(more.isShown && more.performClick())
+            val options = requireNotNull(ShadowDialog.getLatestDialog())
+            val signLabel = com.scanwhirl.app.ui.stamp.J34TestFlow.all(options.window!!.decorView)
+                .filterIsInstance<TextView>().single {
+                    it.text.toString() == app.getString(R.string.v2v_apply_signature_short)
+                }
+            assertTrue((signLabel.parent as View).performClick())
+            val confirmation = requireNotNull(ShadowDialog.getLatestDialog())
+            assertEquals(app.getString(R.string.cdf1_apply_signature),
+                confirmation.findViewById<TextView>(R.id.swSheetTitle).text.toString())
+            assertTrue(confirmation.findViewById<View>(R.id.swSheetPrimary).performClick())
             idle()
             val receipt = a.signatureReceipt()
             assertNotNull("all three pages are marked", receipt)
@@ -306,7 +310,7 @@ class Fx1Run5DefectsTest {
     }
 
     @Test(timeout = 30_000)
-    fun `page navigation pill sits below the canvas instead of covering a page`() {
+    fun `page navigation pill sits in the edit row above the canvas`() {
         val id = DocFixtures.saved(repo, app, pages = 2, name = "FX1 nav")
         val controller = Robolectric.buildActivity(
             StampEditorActivity::class.java,
@@ -330,8 +334,8 @@ class Fx1Run5DefectsTest {
                 return y
             }
             assertTrue(
-                "page pill must start at or below the canvas bottom, not on the paper",
-                topIn(nav, root) >= topIn(canvas, root) + canvas.height
+                "page pill ends before the canvas starts",
+                nav.isShown && topIn(nav, root) + nav.height <= topIn(canvas, root)
             )
         } finally {
             controller.pause().stop().destroy()
@@ -366,17 +370,18 @@ class Fx1Run5DefectsTest {
             assertFalse("redundant setup note is gone: $removed", setup.contains(removed))
         }
 
-        val editorXml = File("src/main/res/layout/activity_stamp_editor.xml")
-            .readText(Charsets.UTF_8)
         // C3: the kit pager owns the counter typography; the editor must use it, not a local pill.
         val editorSrc = File("src/main/java/com/scanwhirl/app/ui/stamp/StampEditorActivity.kt")
             .readText(Charsets.UTF_8)
         assertTrue("the editor uses the shared pager", editorSrc.contains("SwPagePager"))
         val settingsXml = File("src/main/res/layout/activity_settings.xml")
             .readText(Charsets.UTF_8)
-        assertTrue("storage bytes are P14 white",
-            settingsXml.contains("android:textColor=\"@color/text_hologram_hi\"") &&
-                settingsXml.contains("android:textSize=\"14sp\""))
+        for (id in listOf("subLibrarySize", "subTempSize")) {
+            val value = Regex("""<TextView\b[^>]*@[\w+]+/$id"[^>]*/>""").find(settingsXml)?.value.orEmpty()
+            assertTrue("storage bytes use 14sp metadata ink ($id)",
+                value.contains("android:textColor=\"@color/tok_text_3\"") &&
+                    value.contains("android:textSize=\"14sp\""))
+        }
     }
 
     // ---- 4. Library A/अ chip ----------------------------------------------
