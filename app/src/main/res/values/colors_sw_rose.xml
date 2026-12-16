@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Muse-P1 curated palette 7/10: Rose Desk (PHASE1 §2).
-     Character: dusty rose, blush light, plum-brown night.
+     Character: dusty rose, blush light, true plum/aubergine night (R7 §4).
      Seed #9E677E (h≈352 c≈26 t≈50). One seed per def, then the MCU
      SchemeTonalSpot role ladder applied BY HAND (tone = L*, the HCT tone
      axis; hue/chroma are hand-tuned per def), then tuned to the ScanWhirl
@@ -43,7 +43,7 @@
        cat_ids              cat/ids       36 /  74
        cat_forms            cat/forms     35 /  74
        cat_other            neutral       38 /  72
-     Hand-tuning: dusty-rose accent; surfaces are blush in light and plum-brown in night.
+     Hand-tuning: dusty-rose accent; surfaces are blush in light and plum/aubergine in night (hue ~300, so they no longer collide with Gold Leaf's warm black).
      Both modes live in values/ ON PURPOSE (qualifier-invariant, R3 §4b).
      Pinned tokens (tok_on_paper, tok_on_scrim, tok_preview_backdrop) are
      intentionally absent: they are never themed. Hex literals live only
@@ -87,39 +87,39 @@
     <color name="rose_theme_light_tok_cat_other">#65555D</color>
 
     <!-- Theme.ScanWhirl.Rose.Night (night) -->
-    <color name="rose_theme_night_tok_bg">#1D0F16</color>
-    <color name="rose_theme_night_tok_surface">#21191D</color>
-    <color name="rose_theme_night_tok_surface_2">#2C2026</color>
-    <color name="rose_theme_night_tok_surface_3">#3B2C34</color>
-    <color name="rose_theme_night_tok_line">#503D46</color>
-    <color name="rose_theme_night_tok_text">#F6DBE9</color>
-    <color name="rose_theme_night_tok_text_2">#D0BBC6</color>
-    <color name="rose_theme_night_tok_text_3">#BDACB4</color>
-    <color name="rose_theme_night_tok_boundary">#A6909B</color>
-    <color name="rose_theme_night_tok_chevron">#D0BBC6</color>
-    <color name="rose_theme_night_tok_hairline_functional">#997C87</color>
-    <color name="rose_theme_night_tok_drag_handle">#B9A6AF</color>
+    <color name="rose_theme_night_tok_bg">#1A0E1E</color>
+    <color name="rose_theme_night_tok_surface">#221526</color>
+    <color name="rose_theme_night_tok_surface_2">#2B1B31</color>
+    <color name="rose_theme_night_tok_surface_3">#382440</color>
+    <color name="rose_theme_night_tok_line">#4E3759</color>
+    <color name="rose_theme_night_tok_text">#F4DDF0</color>
+    <color name="rose_theme_night_tok_text_2">#D2BCD0</color>
+    <color name="rose_theme_night_tok_text_3">#BFABC0</color>
+    <color name="rose_theme_night_tok_boundary">#A791A8</color>
+    <color name="rose_theme_night_tok_chevron">#D2BCD0</color>
+    <color name="rose_theme_night_tok_hairline_functional">#9B7C9F</color>
+    <color name="rose_theme_night_tok_drag_handle">#BAA6BC</color>
     <color name="rose_theme_night_tok_accent">#EDB0C8</color>
     <color name="rose_theme_night_tok_on_accent">#372E31</color>
-    <color name="rose_theme_night_tok_accent_soft">#544249</color>
+    <color name="rose_theme_night_tok_accent_soft">#4E3550</color>
     <color name="rose_theme_night_tok_accent_line">#66EDB0C8</color>
-    <color name="rose_theme_night_tok_ok">#88D290</color>
-    <color name="rose_theme_night_tok_ok_soft">#2C3D2D</color>
-    <color name="rose_theme_night_tok_warn">#FABB56</color>
-    <color name="rose_theme_night_tok_warn_soft">#47361F</color>
-    <color name="rose_theme_night_tok_danger">#FFACA3</color>
-    <color name="rose_theme_night_tok_danger_soft">#4C3330</color>
-    <color name="rose_theme_night_tok_scrim">#8C000000</color>
-    <color name="rose_theme_night_tok_badge_fill">#3B2C34</color>
-    <color name="rose_theme_night_tok_canvas">#17050F</color>
+    <color name="rose_theme_night_tok_ok">#93CF98</color>
+    <color name="rose_theme_night_tok_ok_soft">#2C3A2D</color>
+    <color name="rose_theme_night_tok_warn">#F5B95C</color>
+    <color name="rose_theme_night_tok_warn_soft">#45331D</color>
+    <color name="rose_theme_night_tok_danger">#FFA69C</color>
+    <color name="rose_theme_night_tok_danger_soft">#46262A</color>
+    <color name="rose_theme_night_tok_scrim">#8C0E0512</color>
+    <color name="rose_theme_night_tok_badge_fill">#382440</color>
+    <color name="rose_theme_night_tok_canvas">#130518</color>
     <color name="rose_theme_night_tok_pro">#E6C357</color>
-    <color name="rose_theme_night_tok_pro_soft">#42381F</color>
-    <color name="rose_theme_night_tok_nav_bar_dark">#1D0F16</color>
+    <color name="rose_theme_night_tok_pro_soft">#41371F</color>
+    <color name="rose_theme_night_tok_nav_bar_dark">#1A0E1E</color>
     <color name="rose_theme_night_tok_switch_track_off">#816C77</color>
     <color name="rose_theme_night_tok_switch_thumb_off">#F0E5EB</color>
     <color name="rose_theme_night_tok_cat_study">#97C09A</color>
     <color name="rose_theme_night_tok_cat_receipts">#E3A98A</color>
     <color name="rose_theme_night_tok_cat_ids">#84BDE2</color>
     <color name="rose_theme_night_tok_cat_forms">#BAAFE6</color>
-    <color name="rose_theme_night_tok_cat_other">#BDACB4</color>
+    <color name="rose_theme_night_tok_cat_other">#BFABC0</color>
 </resources>

@@ -1,12 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Muse-P1 curated palette 6/10: Amber Sunset (PHASE1 §2).
-     Character: amber accent, plum-charcoal night.
-     Seed #A26A3E (h≈62 c≈38 t≈50). One seed per def, then the MCU
-     SchemeTonalSpot role ladder applied BY HAND (tone = L*, the HCT tone
-     axis; hue/chroma are hand-tuned per def), then tuned to the ScanWhirl
-     pins: paper/scan brand untouched, body ink over the foregrounds,
-     surfaces follow the def character, category hues keep their
-     semantic order (study/receipts/ids/forms/other).
+<!-- Muse-P1 curated palette 6/10: Gold Leaf (PHASE1 §2; renamed from Amber Sunset).
+     Character: gilded paper light, warm-black ink-and-gold night (R7 §gold).
+     Seed #A26A3E kept as the persisted def's origin; the palette is hand-tuned
+     around one gold identity: a bronze ink in light (bright gold fails on
+     paper - 2.10:1 on white), metallic gold in night, gold fill only with dark
+     ink labels. One seed per def, then the MCU SchemeTonalSpot role ladder
+     applied BY HAND (tone = L*, the HCT tone axis; hue/chroma are hand-tuned
+     per def), then tuned to the ScanWhirl pins: paper/scan brand untouched,
+     body ink over the foregrounds, surfaces follow the def character,
+     category hues keep their semantic order (study/receipts/ids/forms/other).
      Tonal ladder (target tones, light / night):
        bg                   neutral       97 /   6
        surface              neutral       99 /  10
@@ -43,83 +45,86 @@
        cat_ids              cat/ids       36 /  74
        cat_forms            cat/forms     35 /  74
        cat_other            neutral       38 /  72
-     Hand-tuning: the neutral is warm amber in light but flips to plum-charcoal at night while the accent stays amber.
+     Hand-tuning: warm paper neutrals in light, warm black at night; the
+     accent is bronze ink by day and metallic gold at night. Pro is deep teal
+     INSIDE THIS DEF ONLY so the gold accent, warn and Pro stay separable
+     (gold vs amber Pro is 0.2 degrees of hue); the crown shape is unchanged.
      Both modes live in values/ ON PURPOSE (qualifier-invariant, R3 §4b).
      Pinned tokens (tok_on_paper, tok_on_scrim, tok_preview_backdrop) are
      intentionally absent: they are never themed. Hex literals live only
      in colors_sw_* files (T2). Gated by SwThemeContrastTest (T1). -->
 <resources>
-    <!-- Theme.ScanWhirl.Amber (light) -->
-    <color name="amber_theme_light_tok_bg">#FFF5EE</color>
-    <color name="amber_theme_light_tok_surface">#FFFCFA</color>
-    <color name="amber_theme_light_tok_surface_2">#FCEBDE</color>
-    <color name="amber_theme_light_tok_surface_3">#F3DFD0</color>
-    <color name="amber_theme_light_tok_line">#DFC8B6</color>
-    <color name="amber_theme_light_tok_text">#291804</color>
-    <color name="amber_theme_light_tok_text_2">#544336</color>
-    <color name="amber_theme_light_tok_text_3">#66574B</color>
-    <color name="amber_theme_light_tok_boundary">#887363</color>
-    <color name="amber_theme_light_tok_chevron">#544336</color>
-    <color name="amber_theme_light_tok_hairline_functional">#957660</color>
-    <color name="amber_theme_light_tok_drag_handle">#79675A</color>
-    <color name="amber_theme_light_tok_accent">#865227</color>
-    <color name="amber_theme_light_tok_on_accent">#FFFCF9</color>
-    <color name="amber_theme_light_tok_accent_soft">#F8DECC</color>
-    <color name="amber_theme_light_tok_accent_line">#73865227</color>
-    <color name="amber_theme_light_tok_ok">#355B3A</color>
-    <color name="amber_theme_light_tok_ok_soft">#E5F1E5</color>
-    <color name="amber_theme_light_tok_warn">#755316</color>
-    <color name="amber_theme_light_tok_warn_soft">#FFEEDB</color>
-    <color name="amber_theme_light_tok_danger">#914944</color>
-    <color name="amber_theme_light_tok_danger_soft">#FEE9E7</color>
-    <color name="amber_theme_light_tok_scrim">#B3170C00</color>
-    <color name="amber_theme_light_tok_badge_fill">#F3DFD0</color>
-    <color name="amber_theme_light_tok_canvas">#F8E5D7</color>
-    <color name="amber_theme_light_tok_pro">#625110</color>
-    <color name="amber_theme_light_tok_pro_soft">#F7EDD8</color>
-    <color name="amber_theme_light_tok_nav_bar_dark">#211507</color>
-    <color name="amber_theme_light_tok_switch_track_off">#836E5E</color>
-    <color name="amber_theme_light_tok_switch_thumb_off">#FEF8F4</color>
-    <color name="amber_theme_light_tok_cat_study">#375D3C</color>
-    <color name="amber_theme_light_tok_cat_receipts">#814520</color>
-    <color name="amber_theme_light_tok_cat_ids">#135B7B</color>
-    <color name="amber_theme_light_tok_cat_forms">#534B81</color>
-    <color name="amber_theme_light_tok_cat_other">#66574B</color>
+    <!-- Theme.ScanWhirl.Amber (light) - Gold Leaf -->
+    <color name="amber_theme_light_tok_bg">#FFFBF0</color>
+    <color name="amber_theme_light_tok_surface">#FFFDF8</color>
+    <color name="amber_theme_light_tok_surface_2">#F8EFDC</color>
+    <color name="amber_theme_light_tok_surface_3">#EFE3C8</color>
+    <color name="amber_theme_light_tok_line">#DDCBA6</color>
+    <color name="amber_theme_light_tok_text">#2A1E08</color>
+    <color name="amber_theme_light_tok_text_2">#55452A</color>
+    <color name="amber_theme_light_tok_text_3">#68563A</color>
+    <color name="amber_theme_light_tok_boundary">#8C7A52</color>
+    <color name="amber_theme_light_tok_chevron">#55452A</color>
+    <color name="amber_theme_light_tok_hairline_functional">#9A8355</color>
+    <color name="amber_theme_light_tok_drag_handle">#7D6C48</color>
+    <color name="amber_theme_light_tok_accent">#8A6A1F</color>
+    <color name="amber_theme_light_tok_on_accent">#FFFCF2</color>
+    <color name="amber_theme_light_tok_accent_soft">#F4E6C2</color>
+    <color name="amber_theme_light_tok_accent_line">#738A6A1F</color>
+    <color name="amber_theme_light_tok_ok">#4A6330</color>
+    <color name="amber_theme_light_tok_ok_soft">#E9EFDD</color>
+    <color name="amber_theme_light_tok_warn">#8F3E1E</color>
+    <color name="amber_theme_light_tok_warn_soft">#FBEBDA</color>
+    <color name="amber_theme_light_tok_danger">#8F3A2E</color>
+    <color name="amber_theme_light_tok_danger_soft">#FAE7E3</color>
+    <color name="amber_theme_light_tok_scrim">#B3251703</color>
+    <color name="amber_theme_light_tok_badge_fill">#EFE3C8</color>
+    <color name="amber_theme_light_tok_canvas">#F6EBD4</color>
+    <color name="amber_theme_light_tok_pro">#0F6055</color>
+    <color name="amber_theme_light_tok_pro_soft">#DDEDE9</color>
+    <color name="amber_theme_light_tok_nav_bar_dark">#1F1503</color>
+    <color name="amber_theme_light_tok_switch_track_off">#7A6A4A</color>
+    <color name="amber_theme_light_tok_switch_thumb_off">#FFF8E8</color>
+    <color name="amber_theme_light_tok_cat_study">#3E5B32</color>
+    <color name="amber_theme_light_tok_cat_receipts">#7C4A1E</color>
+    <color name="amber_theme_light_tok_cat_ids">#1B4F70</color>
+    <color name="amber_theme_light_tok_cat_forms">#564A7E</color>
+    <color name="amber_theme_light_tok_cat_other">#68563A</color>
 
-    <!-- Theme.ScanWhirl.Amber.Night (night) -->
-    <color name="amber_theme_night_tok_bg">#1B0F1B</color>
-    <color name="amber_theme_night_tok_surface">#201920</color>
-    <color name="amber_theme_night_tok_surface_2">#2B202B</color>
-    <color name="amber_theme_night_tok_surface_3">#392C3A</color>
-    <color name="amber_theme_night_tok_line">#4D3D4E</color>
-    <color name="amber_theme_night_tok_text">#F3DBF3</color>
-    <color name="amber_theme_night_tok_text_2">#CEBBCE</color>
-    <color name="amber_theme_night_tok_text_3">#BBACBB</color>
-    <color name="amber_theme_night_tok_boundary">#A390A3</color>
-    <color name="amber_theme_night_tok_chevron">#CEBBCE</color>
-    <color name="amber_theme_night_tok_hairline_functional">#BF702D</color>
-    <color name="amber_theme_night_tok_drag_handle">#B7A6B7</color>
-    <color name="amber_theme_night_tok_accent">#F9A25D</color>
-    <color name="amber_theme_night_tok_on_accent">#4D2600</color>
-    <color name="amber_theme_night_tok_accent_soft">#703800</color>
-    <color name="amber_theme_night_tok_accent_line">#66F9A25D</color>
-    <color name="amber_theme_night_tok_ok">#88D290</color>
-    <color name="amber_theme_night_tok_ok_soft">#2C3D2D</color>
-    <color name="amber_theme_night_tok_warn">#FFBA41</color>
-    <color name="amber_theme_night_tok_warn_soft">#4A3615</color>
-    <color name="amber_theme_night_tok_danger">#FFACA3</color>
-    <color name="amber_theme_night_tok_danger_soft">#4E322F</color>
-    <color name="amber_theme_night_tok_scrim">#8C010001</color>
-    <color name="amber_theme_night_tok_badge_fill">#392C3A</color>
-    <color name="amber_theme_night_tok_canvas">#160515</color>
-    <color name="amber_theme_night_tok_pro">#E7C350</color>
-    <color name="amber_theme_night_tok_pro_soft">#42381D</color>
-    <color name="amber_theme_night_tok_nav_bar_dark">#1B0F1B</color>
-    <color name="amber_theme_night_tok_switch_track_off">#7F6C7F</color>
-    <color name="amber_theme_night_tok_switch_thumb_off">#EFE5EF</color>
-    <color name="amber_theme_night_tok_cat_study">#97C09A</color>
-    <color name="amber_theme_night_tok_cat_receipts">#EFA57B</color>
-    <color name="amber_theme_night_tok_cat_ids">#84BDE2</color>
-    <color name="amber_theme_night_tok_cat_forms">#BAAEEC</color>
-    <color name="amber_theme_night_tok_cat_other">#BBACBB</color>
+    <!-- Theme.ScanWhirl.Amber.Night (night) - Gold Leaf -->
+    <color name="amber_theme_night_tok_bg">#141008</color>
+    <color name="amber_theme_night_tok_surface">#1C1710</color>
+    <color name="amber_theme_night_tok_surface_2">#251F14</color>
+    <color name="amber_theme_night_tok_surface_3">#332B1A</color>
+    <color name="amber_theme_night_tok_line">#4A3E26</color>
+    <color name="amber_theme_night_tok_text">#F5EBD2</color>
+    <color name="amber_theme_night_tok_text_2">#D9C9A4</color>
+    <color name="amber_theme_night_tok_text_3">#C6B58D</color>
+    <color name="amber_theme_night_tok_boundary">#A69066</color>
+    <color name="amber_theme_night_tok_chevron">#D9C9A4</color>
+    <color name="amber_theme_night_tok_hairline_functional">#A58533</color>
+    <color name="amber_theme_night_tok_drag_handle">#B8A77D</color>
+    <color name="amber_theme_night_tok_accent">#D4AF37</color>
+    <color name="amber_theme_night_tok_on_accent">#291804</color>
+    <color name="amber_theme_night_tok_accent_soft">#3A2E12</color>
+    <color name="amber_theme_night_tok_accent_line">#66D4AF37</color>
+    <color name="amber_theme_night_tok_ok">#A8CE8C</color>
+    <color name="amber_theme_night_tok_ok_soft">#253018</color>
+    <color name="amber_theme_night_tok_warn">#E8853F</color>
+    <color name="amber_theme_night_tok_warn_soft">#3D2413</color>
+    <color name="amber_theme_night_tok_danger">#FF9C8C</color>
+    <color name="amber_theme_night_tok_danger_soft">#3C1E19</color>
+    <color name="amber_theme_night_tok_scrim">#8C160C02</color>
+    <color name="amber_theme_night_tok_badge_fill">#332B1A</color>
+    <color name="amber_theme_night_tok_canvas">#0C0803</color>
+    <color name="amber_theme_night_tok_pro">#35B7A5</color>
+    <color name="amber_theme_night_tok_pro_soft">#12362F</color>
+    <color name="amber_theme_night_tok_nav_bar_dark">#141008</color>
+    <color name="amber_theme_night_tok_switch_track_off">#7E6C4C</color>
+    <color name="amber_theme_night_tok_switch_thumb_off">#F2E8D2</color>
+    <color name="amber_theme_night_tok_cat_study">#9CCB8E</color>
+    <color name="amber_theme_night_tok_cat_receipts">#F0A868</color>
+    <color name="amber_theme_night_tok_cat_ids">#86B8DE</color>
+    <color name="amber_theme_night_tok_cat_forms">#BCAEEA</color>
+    <color name="amber_theme_night_tok_cat_other">#C6B58D</color>
 </resources>

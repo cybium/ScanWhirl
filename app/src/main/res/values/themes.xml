@@ -38,6 +38,52 @@
         <item name="android:textColorPrimary">@color/text_hologram_hi</item>
         <item name="android:textColorSecondary">@color/text_hologram_mid</item>
 
+        <!-- Muse-P1 G2 fix: the swTok* contract defaults to the static token palette
+             (the same values Signature resolves, with values-night supplying the night
+             member). Every def overlay still sets all 35 themed attrs; these base
+             defaults only keep a layout inflated under the plain theme - a dialog,
+             a sheet, an activity before SwThemeApplier - from failing to resolve
+             ?attr/swTok* (InflateException in UnlockSheet). The three pinned attrs
+             are identical in every theme and are never overridden by an overlay. -->
+        <item name="swTokBg">@color/tok_bg</item>
+        <item name="swTokSurface">@color/tok_surface</item>
+        <item name="swTokSurface2">@color/tok_surface_2</item>
+        <item name="swTokSurface3">@color/tok_surface_3</item>
+        <item name="swTokLine">@color/tok_line</item>
+        <item name="swTokText">@color/tok_text</item>
+        <item name="swTokText2">@color/tok_text_2</item>
+        <item name="swTokText3">@color/tok_text_3</item>
+        <item name="swTokBoundary">@color/tok_boundary</item>
+        <item name="swTokChevron">@color/tok_chevron</item>
+        <item name="swTokHairlineFunctional">@color/tok_hairline_functional</item>
+        <item name="swTokDragHandle">@color/tok_drag_handle</item>
+        <item name="swTokAccent">@color/tok_accent</item>
+        <item name="swTokOnAccent">@color/tok_on_accent</item>
+        <item name="swTokAccentSoft">@color/tok_accent_soft</item>
+        <item name="swTokAccentLine">@color/tok_accent_line</item>
+        <item name="swTokOk">@color/tok_ok</item>
+        <item name="swTokOkSoft">@color/tok_ok_soft</item>
+        <item name="swTokWarn">@color/tok_warn</item>
+        <item name="swTokWarnSoft">@color/tok_warn_soft</item>
+        <item name="swTokDanger">@color/tok_danger</item>
+        <item name="swTokDangerSoft">@color/tok_danger_soft</item>
+        <item name="swTokScrim">@color/tok_scrim</item>
+        <item name="swTokBadgeFill">@color/tok_badge_fill</item>
+        <item name="swTokCanvas">@color/tok_canvas</item>
+        <item name="swTokPro">@color/tok_pro</item>
+        <item name="swTokProSoft">@color/tok_pro_soft</item>
+        <item name="swTokNavBarDark">@color/tok_nav_bar_dark</item>
+        <item name="swTokSwitchTrackOff">@color/tok_switch_track_off</item>
+        <item name="swTokSwitchThumbOff">@color/tok_switch_thumb_off</item>
+        <item name="swTokCatStudy">@color/tok_cat_study</item>
+        <item name="swTokCatReceipts">@color/tok_cat_receipts</item>
+        <item name="swTokCatIds">@color/tok_cat_ids</item>
+        <item name="swTokCatForms">@color/tok_cat_forms</item>
+        <item name="swTokCatOther">@color/tok_cat_other</item>
+        <item name="swTokOnPaper">@color/tok_on_paper</item>
+        <item name="swTokOnScrim">@color/tok_on_scrim</item>
+        <item name="swTokPreviewBackdrop">@color/tok_preview_backdrop</item>
+
         <!-- 1.4.0 R1: Manrope is the default face for every TextView / Button / EditText in the
              app, including the XML screens that used to render Roboto. The textAppearance
              overrides keep each M3 role's size and weight and only swap the family, so buttons

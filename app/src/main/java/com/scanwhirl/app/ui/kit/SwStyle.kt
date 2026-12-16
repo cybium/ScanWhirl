@@ -275,10 +275,11 @@ object SwStyle {
      * one): a runtime overlay such as Theme.ScanWhirl.Signature sets ?attr/swTok*
      * and every existing call site follows without edits. Under a theme that sets
      * nothing (the default Theme.ScanWhirl) this falls back to ContextCompat, so
-     * today's rendering is unchanged. The inert gold remap stays first.
+     * today's rendering is unchanged. The inert gold-accent remap stays first;
+     * the Gold Leaf palette resolves through its own overlay like any other def.
      */
     fun color(context: Context, res: Int): Int {
-        if (SwTheme.isGold(context)) return SwTheme.accent(context, res)
+        if (SwTheme.isGoldAccent(context)) return SwTheme.accent(context, res)
         val attr = attrFor(res)
         val theme = context.theme
         if (attr != 0 && theme != null) {

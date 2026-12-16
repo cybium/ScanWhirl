@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Muse-P1 curated theme overlay: Amber Sunset (PHASE1 §2).
+<!-- Muse-P1 curated theme overlay: Gold Leaf (PHASE1 §2, renamed from Amber Sunset; resource names keep the persisted "amber" id).
      Parent is the Theme.ScanWhirl shell, not Base.Theme.ScanWhirl: these
      styles are applied to activities at runtime (SwThemeApplier.setTheme)
      and the shell carries the API-qualified window items (values-v27).

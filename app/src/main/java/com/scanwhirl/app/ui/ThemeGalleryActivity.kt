@@ -8,11 +8,14 @@ import android.view.Gravity
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import android.widget.FrameLayout
+import android.widget.ImageView
 import android.widget.LinearLayout
 import androidx.core.view.isVisible
 import com.scanwhirl.app.R
 import com.scanwhirl.app.databinding.ActivityThemeGalleryBinding
 import com.scanwhirl.app.databinding.ItemThemeGalleryCardBinding
+import com.scanwhirl.app.ui.kit.ProOffer
 import com.scanwhirl.app.ui.kit.SwBrightness
 import com.scanwhirl.app.ui.kit.SwContrast
 import com.scanwhirl.app.ui.kit.SwHaptics
@@ -124,7 +127,12 @@ class ThemeGalleryActivity : BaseActivity() {
         card.tag = def.id
         card.isClickable = true
         card.isFocusable = true
-        card.setOnClickListener { chooseTheme(def) }
+        // Gold Leaf is a Pro palette: Free users get a locked card that opens the
+        // Pro offer instead of applying it (the applier refuses it as well).
+        val locked = !def.allowedFor(this)
+        card.setOnClickListener {
+            if (locked) ProOffer.require(this) else chooseTheme(def)
+        }
         SwMotion.press(card)
 
         // Bilingual name, per the existing convention: the localized name first,
@@ -145,6 +153,31 @@ class ThemeGalleryActivity : BaseActivity() {
             getString(checkNotNull(SwContrast.badge(this, def)).labelRes)
         }
         cardBinding.themeCardBadge.text = badgeText
+
+        // Locked (Pro-only palette): a lock glyph over the preview and the standard
+        // Pro pill, so the card reads as premium without changing the AA fact.
+        if (locked) {
+            val pro = SwStyle.proBadge(themed)
+            cardBinding.themeCardPreview.addView(
+                pro,
+                FrameLayout.LayoutParams(
+                    FrameLayout.LayoutParams.WRAP_CONTENT,
+                    FrameLayout.LayoutParams.WRAP_CONTENT
+                ).apply { gravity = Gravity.BOTTOM or Gravity.END }
+            )
+            val lock = ImageView(themed).apply {
+                setImageResource(R.drawable.ic_sym_lock_filled)
+                imageTintList = ColorStateList.valueOf(
+                    SwStyle.color(themed, R.color.tok_pro)
+                )
+                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+            }
+            val lockSize = SwStyle.dp(this, 20f)
+            cardBinding.themeCardPreview.addView(
+                lock,
+                FrameLayout.LayoutParams(lockSize, lockSize).apply { gravity = Gravity.CENTER }
+            )
+        }
 
         // The switch is a preview of the OFF state: real thumb/track tokens, and
         // never a focusable dead control (the card is the one target).
@@ -172,6 +205,7 @@ class ThemeGalleryActivity : BaseActivity() {
             add(primaryName)
             if (hindiName != primaryName) add(hindiName)
             add(badgeText)
+            if (locked) add(getString(R.string.badge_pro))
             if (selected) add(getString(R.string.theme_gallery_current))
         }
         card.contentDescription = spoken.joinToString(", ")
@@ -181,6 +215,12 @@ class ThemeGalleryActivity : BaseActivity() {
     // ---- one theme choice ---------------------------------------------------
 
     private fun chooseTheme(def: SwThemeDef) {
+        // The card is the gate, but never trust only the view state: a Pro-only
+        // palette is refused here too (the applier refuses it as a third guard).
+        if (!def.allowedFor(this)) {
+            ProOffer.require(this)
+            return
+        }
         val current = SwThemeDef.current(this)
         if (def == current) return
         pendingUndoThemeId = current.id

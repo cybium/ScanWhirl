@@ -101,6 +101,36 @@ class SwThemeApplierTest {
     }
 
     @Test
+    fun proOnlyThemeFallsBackToSignatureForFree() {
+        Prefs.setThemeId(app, SwThemeDef.AMBER.id)
+        // The test build is Pro by default; force Free for this check.
+        com.scanwhirl.app.util.ProGate.setTestOverride(app, false)
+        try {
+            assertEquals(
+                "a Pro-only palette is refused for a Free user",
+                SwThemeDef.SIGNATURE, SwThemeApplier.currentDef(app)
+            )
+            assertEquals(
+                "and the applier resolves Signature's style",
+                R.style.Theme_ScanWhirl_Signature,
+                SwThemeApplier.styleFor(SwThemeApplier.currentDef(app), night = false)
+            )
+            assertEquals(
+                "the stored id is left untouched so a purchase re-applies it",
+                SwThemeDef.AMBER.id, Prefs.themeId(app)
+            )
+        } finally {
+            com.scanwhirl.app.util.ProGate.setTestOverride(app, null)
+        }
+        // Pro in both configurations: the test-build default, or a recorded purchase.
+        com.scanwhirl.app.util.ProGate.setPro(app, true)
+        assertEquals(
+            "a Pro user gets the stored Gold Leaf def",
+            SwThemeDef.AMBER, SwThemeApplier.currentDef(app)
+        )
+    }
+
+    @Test
     fun nightDefResolvesNightStyle() {
         // Signature (real palette) and Auto (contractually Signature-based).
         for (def in listOf(SwThemeDef.SIGNATURE, SwThemeDef.AUTO)) {

@@ -31,9 +31,10 @@ import java.io.File
  *  - signatureOverlayResolves: the Signature / Signature.Night overlays resolve
  *    their own palette entries (Night stays night under the notnight qualifier,
  *    because the overlay colours are qualifier-invariant).
- *  - fallbackWithoutOverlay: under plain Base.Theme.ScanWhirl (no swTok* set)
- *    SwStyle.color equals ContextCompat.getColor for a token and an alias, so
- *    the default theme stays pixel-identical.
+ *  - fallbackWithoutOverlay: under plain Base.Theme.ScanWhirl the swTok*
+ *    contract resolves to the static token palette, and SwStyle.color still
+ *    equals ContextCompat.getColor for a token and an alias, so the default
+ *    theme stays pixel-identical.
  *
  * Existing exact-hex pins (W5aFoundationsTest) remain the Signature
  * pixel-identity proof and are not touched by this class.
@@ -170,13 +171,18 @@ class SwThemeResolverTest {
     fun fallbackWithoutOverlay() {
         val plain = ContextThemeWrapper(app, R.style.Base_Theme_ScanWhirl)
         val value = TypedValue()
+        // G2 fix: the base theme now carries the static token defaults (Signature's
+        // values) so a layout inflated without a def overlay still resolves ?attr/swTok*.
         assertTrue(
-            "Base.Theme.ScanWhirl leaves swTok* unset",
-            !plain.theme.resolveAttribute(R.attr.swTokSurface, value, true)
+            "Base.Theme.ScanWhirl resolves swTok* to the static token palette",
+            plain.theme.resolveAttribute(R.attr.swTokSurface, value, true)
+        )
+        assertEquals(
+            ContextCompat.getColor(app, R.color.tok_surface), value.data
         )
         for (res in listOf(R.color.tok_surface, R.color.glass_surface)) {
             assertEquals(
-                "${plain.resources.getResourceEntryName(res)} falls back to the raw colour",
+                "${plain.resources.getResourceEntryName(res)} keeps the raw colour",
                 ContextCompat.getColor(plain, res), SwStyle.color(plain, res)
             )
         }
