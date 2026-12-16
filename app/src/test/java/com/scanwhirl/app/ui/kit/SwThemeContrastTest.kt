@@ -94,6 +94,46 @@ class SwThemeContrastTest {
         )
     }
 
+    /**
+     * Gold Leaf separation (R7 §gold, SLOT-G2): the gold accent must not be
+     * mistakable for the warn signal or the Pro badge. A pair is separable when
+     * it differs in HUE or in luminance CONTRAST; the old amber def failed both
+     * legs for every pair (accent #F9A25D vs warn #FFBA41: 11.7 deg / 1.19:1;
+     * accent vs pro #E7C350: 19.2 deg / 1.19:1; warn vs pro: 7.5 deg / 1.00:1).
+     * Keeping Pro amber inside Gold Leaf fails today (Pro #E7C350 vs gold
+     * #D4AF37: 0.2 deg / 1.23:1), so Pro is deep teal in this def only - the
+     * crown shape still carries "Pro" where an icon exists.
+     */
+    @Test
+    fun goldAccentWarnAndProStaySeparable() {
+        val failures = mutableListOf<String>()
+        for ((mode, style) in modes(SwThemeDef.AMBER)) {
+            val context = ContextThemeWrapper(app, style)
+            val signals = listOf(
+                "accent" to R.color.tok_accent,
+                "warn" to R.color.tok_warn,
+                "pro" to R.color.tok_pro
+            )
+            for (i in signals.indices) {
+                for (j in i + 1 until signals.size) {
+                    val (aName, aRes) = signals[i]
+                    val (bName, bRes) = signals[j]
+                    val a = SwStyle.color(context, aRes)
+                    val b = SwStyle.color(context, bRes)
+                    val hue = hueDistance(a, b)
+                    val contrast = ratio(a, b)
+                    if (hue < MIN_SIGNAL_HUE && contrast < MIN_SIGNAL_CONTRAST) {
+                        failures += "${SwThemeDef.AMBER.id} $mode $aName vs $bName: " +
+                            "hue ${fmt(hue)} deg, contrast ${fmt(contrast)}:1 " +
+                            "(need >= ${fmt(MIN_SIGNAL_HUE)} deg or " +
+                            "${fmt(MIN_SIGNAL_CONTRAST)}:1)"
+                    }
+                }
+            }
+        }
+        assertTrue(failures.joinToString("\n"), failures.isEmpty())
+    }
+
     // ---- measurement ------------------------------------------------------
 
     /** Every def with a static palette; Auto's dynamic overlay is not gated. */
@@ -169,6 +209,19 @@ class SwThemeContrastTest {
         return (max(x, y) + 0.05) / (min(x, y) + 0.05)
     }
 
+    /** HSV hue of [c] in degrees (0..360). */
+    private fun hue(c: Int): Double {
+        val hsv = FloatArray(3)
+        android.graphics.Color.colorToHSV(c, hsv)
+        return hsv[0].toDouble()
+    }
+
+    /** Shortest circular distance between two hues, in degrees (0..180). */
+    private fun hueDistance(a: Int, b: Int): Double {
+        val d = kotlin.math.abs(hue(a) - hue(b))
+        return min(d, 360.0 - d)
+    }
+
     // ---- the audited pairs ------------------------------------------------
 
     private data class ContrastPair(val name: String, val ink: Int, val fill: Int, val required: Double)
@@ -176,6 +229,10 @@ class SwThemeContrastTest {
     private companion object {
         const val AA_BODY = 4.5
         const val AA_NON_TEXT = 3.0
+
+        /** Gold Leaf signal separation: differ by hue OR by luminance contrast. */
+        const val MIN_SIGNAL_HUE = 20.0
+        const val MIN_SIGNAL_CONTRAST = 1.25
 
         /** text / text2 / text3 over surface / surface2 / surface3. */
         val TEXT_SURFACE_PAIRS: List<ContrastPair> = run {

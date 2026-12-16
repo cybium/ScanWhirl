@@ -90,13 +90,14 @@ class ScanWhirlApp : Application() {
             AppCompatDelegate.setApplicationLocales(LocaleListCompat.forLanguageTags(tag))
         }
         repository = ScanRepository(this)
-        // The gold accent/icon is not phone-verified yet: the launcher always
-        // resolves to the cyan alias regardless of an older saved preference.
+        // The gold identity (Gold Leaf palette, or the legacy gold accent) owns the
+        // gold launcher alias; every other theme resolves to the cyan alias. Only
+        // touch the launcher when the enabled alias differs from the wanted one.
         runCatching {
-            // Only touch the launcher when the gold alias is actually on (no work on normal starts).
+            val gold = com.scanwhirl.app.ui.kit.SwTheme.isGold(this)
             val alias = com.scanwhirl.app.ui.kit.SwTheme.enabledLauncherAlias(this)
-            if (alias != null && alias.endsWith("Cyan").not()) {
-                com.scanwhirl.app.ui.kit.SwTheme.applyLauncherIcon(this, false)
+            if (alias != null && alias.endsWith("Gold") != gold) {
+                com.scanwhirl.app.ui.kit.SwTheme.applyLauncherIcon(this, gold)
             }
         }
         // S2 item 2: the privacy sweep is disk I/O. It used to run here, on the main thread and

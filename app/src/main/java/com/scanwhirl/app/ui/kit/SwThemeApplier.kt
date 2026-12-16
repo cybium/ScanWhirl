@@ -7,7 +7,6 @@ import android.os.Build
 import android.view.ContextThemeWrapper
 import androidx.annotation.StyleRes
 import com.google.android.material.color.DynamicColors
-import com.scanwhirl.app.util.Prefs
 
 /**
  * Muse-P1: applies the persisted [SwThemeDef] to an activity before content inflation
@@ -30,8 +29,11 @@ object SwThemeApplier {
         (context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
             Configuration.UI_MODE_NIGHT_YES
 
-    /** The stored def for this context (Signature when unset/unknown). */
-    internal fun currentDef(context: Context): SwThemeDef = SwThemeDef.byId(Prefs.themeId(context))
+    /**
+     * The def in effect for this context: the stored one, or Signature when it is
+     * unset/unknown or a Pro-only palette (Gold Leaf) the user does not own.
+     */
+    internal fun currentDef(context: Context): SwThemeDef = SwThemeDef.current(context)
 
     /** The def's light or night style member - the one brightness switch. */
     @StyleRes

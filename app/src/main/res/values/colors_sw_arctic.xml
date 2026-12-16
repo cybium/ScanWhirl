@@ -1,12 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Muse-P1 curated palette 8/10: Arctic (PHASE1 §2).
-     Character: icy near-white light, steel-blue night.
-     Seed #557D8C (h≈232 c≈16 t≈50). One seed per def, then the MCU
-     SchemeTonalSpot role ladder applied BY HAND (tone = L*, the HCT tone
-     axis; hue/chroma are hand-tuned per def), then tuned to the ScanWhirl
-     pins: paper/scan brand untouched, body ink over the foregrounds,
-     surfaces follow the def character, category hues keep their
-     semantic order (study/receipts/ids/forms/other).
+     Character: high-key ice - the lightest light theme and a mid-value
+     blue-slate night (R7 §8: identity by VALUE, not another teal).
+     Seed #557D8C kept as the def's origin but de-tealed: Signature owns the
+     saturated cyan, Midnight owns indigo/navy, Arctic is the pale ice blue.
+     One seed per def, then the MCU SchemeTonalSpot role ladder applied BY
+     HAND (tone = L*, the HCT tone axis; hue/chroma are hand-tuned per def),
+     then tuned to the ScanWhirl pins: paper/scan brand untouched, body ink
+     over the foregrounds, surfaces follow the def character, category hues
+     keep their semantic order (study/receipts/ids/forms/other).
      Tonal ladder (target tones, light / night):
        bg                   neutral       97 /   6
        surface              neutral       99 /  10
@@ -43,83 +45,85 @@
        cat_ids              cat/ids       36 /  74
        cat_forms            cat/forms     35 /  74
        cat_other            neutral       38 /  72
-     Hand-tuning: ice-blue neutral, low chroma; steel-blue accent.
+     Hand-tuning: the light member is near-white with ice-blue surfaces (the
+     highest-value light theme on the slate); the night member is a
+     mid-contrast blue slate, deliberately lighter than Midnight's navy.
      Both modes live in values/ ON PURPOSE (qualifier-invariant, R3 §4b).
      Pinned tokens (tok_on_paper, tok_on_scrim, tok_preview_backdrop) are
      intentionally absent: they are never themed. Hex literals live only
      in colors_sw_* files (T2). Gated by SwThemeContrastTest (T1). -->
 <resources>
     <!-- Theme.ScanWhirl.Arctic (light) -->
-    <color name="arctic_theme_light_tok_bg">#ECF9FD</color>
-    <color name="arctic_theme_light_tok_surface">#F8FDFF</color>
-    <color name="arctic_theme_light_tok_surface_2">#E4F0F4</color>
-    <color name="arctic_theme_light_tok_surface_3">#D7E5EA</color>
-    <color name="arctic_theme_light_tok_line">#BECFD5</color>
-    <color name="arctic_theme_light_tok_text">#0E1E23</color>
-    <color name="arctic_theme_light_tok_text_2">#3C494D</color>
-    <color name="arctic_theme_light_tok_text_3">#505B5F</color>
-    <color name="arctic_theme_light_tok_boundary">#6A7A7F</color>
-    <color name="arctic_theme_light_tok_chevron">#3C494D</color>
-    <color name="arctic_theme_light_tok_hairline_functional">#6D7F87</color>
-    <color name="arctic_theme_light_tok_drag_handle">#606D71</color>
-    <color name="arctic_theme_light_tok_accent">#3C6472</color>
-    <color name="arctic_theme_light_tok_on_accent">#F9FDFF</color>
-    <color name="arctic_theme_light_tok_accent_soft">#D7E5EB</color>
-    <color name="arctic_theme_light_tok_accent_line">#733C6472</color>
-    <color name="arctic_theme_light_tok_ok">#3A5A3E</color>
-    <color name="arctic_theme_light_tok_ok_soft">#E6F1E6</color>
-    <color name="arctic_theme_light_tok_warn">#715529</color>
-    <color name="arctic_theme_light_tok_warn_soft">#FCEFE0</color>
-    <color name="arctic_theme_light_tok_danger">#8C4D47</color>
-    <color name="arctic_theme_light_tok_danger_soft">#FFE9E6</color>
-    <color name="arctic_theme_light_tok_scrim">#B3021014</color>
-    <color name="arctic_theme_light_tok_badge_fill">#D7E5EA</color>
-    <color name="arctic_theme_light_tok_canvas">#DEEAEF</color>
-    <color name="arctic_theme_light_tok_pro">#615119</color>
-    <color name="arctic_theme_light_tok_pro_soft">#F6EDDA</color>
-    <color name="arctic_theme_light_tok_nav_bar_dark">#0F191C</color>
-    <color name="arctic_theme_light_tok_switch_track_off">#65747A</color>
-    <color name="arctic_theme_light_tok_switch_thumb_off">#F3FBFD</color>
-    <color name="arctic_theme_light_tok_cat_study">#3D5C40</color>
-    <color name="arctic_theme_light_tok_cat_receipts">#78492E</color>
-    <color name="arctic_theme_light_tok_cat_ids">#285A75</color>
-    <color name="arctic_theme_light_tok_cat_forms">#544C7C</color>
-    <color name="arctic_theme_light_tok_cat_other">#505B5F</color>
+    <color name="arctic_theme_light_tok_bg">#F5FAFD</color>
+    <color name="arctic_theme_light_tok_surface">#FFFFFF</color>
+    <color name="arctic_theme_light_tok_surface_2">#EAF3F8</color>
+    <color name="arctic_theme_light_tok_surface_3">#DCEAF2</color>
+    <color name="arctic_theme_light_tok_line">#C2D6E0</color>
+    <color name="arctic_theme_light_tok_text">#0F1F2A</color>
+    <color name="arctic_theme_light_tok_text_2">#354A57</color>
+    <color name="arctic_theme_light_tok_text_3">#4A5F6B</color>
+    <color name="arctic_theme_light_tok_boundary">#697F8B</color>
+    <color name="arctic_theme_light_tok_chevron">#354A57</color>
+    <color name="arctic_theme_light_tok_hairline_functional">#6B8490</color>
+    <color name="arctic_theme_light_tok_drag_handle">#5D7480</color>
+    <color name="arctic_theme_light_tok_accent">#46688A</color>
+    <color name="arctic_theme_light_tok_on_accent">#F8FCFF</color>
+    <color name="arctic_theme_light_tok_accent_soft">#DCE9F3</color>
+    <color name="arctic_theme_light_tok_accent_line">#7346688A</color>
+    <color name="arctic_theme_light_tok_ok">#3F5A44</color>
+    <color name="arctic_theme_light_tok_ok_soft">#E7F0E7</color>
+    <color name="arctic_theme_light_tok_warn">#75531A</color>
+    <color name="arctic_theme_light_tok_warn_soft">#FCF0DE</color>
+    <color name="arctic_theme_light_tok_danger">#8C4646</color>
+    <color name="arctic_theme_light_tok_danger_soft">#FDE9E7</color>
+    <color name="arctic_theme_light_tok_scrim">#B30A1A22</color>
+    <color name="arctic_theme_light_tok_badge_fill">#DCEAF2</color>
+    <color name="arctic_theme_light_tok_canvas">#E4EFF5</color>
+    <color name="arctic_theme_light_tok_pro">#61511E</color>
+    <color name="arctic_theme_light_tok_pro_soft">#F6EEDA</color>
+    <color name="arctic_theme_light_tok_nav_bar_dark">#0D1A21</color>
+    <color name="arctic_theme_light_tok_switch_track_off">#65747E</color>
+    <color name="arctic_theme_light_tok_switch_thumb_off">#F4FAFD</color>
+    <color name="arctic_theme_light_tok_cat_study">#3F5C42</color>
+    <color name="arctic_theme_light_tok_cat_receipts">#794A2C</color>
+    <color name="arctic_theme_light_tok_cat_ids">#2A5675</color>
+    <color name="arctic_theme_light_tok_cat_forms">#554C7E</color>
+    <color name="arctic_theme_light_tok_cat_other">#4A5F6B</color>
 
     <!-- Theme.ScanWhirl.Arctic.Night (night) -->
-    <color name="arctic_theme_night_tok_bg">#091518</color>
-    <color name="arctic_theme_night_tok_surface">#171C1E</color>
-    <color name="arctic_theme_night_tok_surface_2">#1C2528</color>
-    <color name="arctic_theme_night_tok_surface_3">#273236</color>
-    <color name="arctic_theme_night_tok_line">#364449</color>
-    <color name="arctic_theme_night_tok_text">#D2E6ED</color>
-    <color name="arctic_theme_night_tok_text_2">#B5C3C9</color>
-    <color name="arctic_theme_night_tok_text_3">#A6B3B7</color>
-    <color name="arctic_theme_night_tok_boundary">#89999E</color>
-    <color name="arctic_theme_night_tok_chevron">#B5C3C9</color>
-    <color name="arctic_theme_night_tok_hairline_functional">#74878E</color>
-    <color name="arctic_theme_night_tok_drag_handle">#A0ADB2</color>
-    <color name="arctic_theme_night_tok_accent">#A4CDDD</color>
-    <color name="arctic_theme_night_tok_on_accent">#2B3134</color>
-    <color name="arctic_theme_night_tok_accent_soft">#3D494D</color>
-    <color name="arctic_theme_night_tok_accent_line">#66A4CDDD</color>
-    <color name="arctic_theme_night_tok_ok">#92CF98</color>
-    <color name="arctic_theme_night_tok_ok_soft">#2E3D2F</color>
-    <color name="arctic_theme_night_tok_warn">#FABB56</color>
-    <color name="arctic_theme_night_tok_warn_soft">#47361F</color>
-    <color name="arctic_theme_night_tok_danger">#FFACA3</color>
-    <color name="arctic_theme_night_tok_danger_soft">#4C3330</color>
+    <color name="arctic_theme_night_tok_bg">#1D262E</color>
+    <color name="arctic_theme_night_tok_surface">#27313A</color>
+    <color name="arctic_theme_night_tok_surface_2">#2E3841</color>
+    <color name="arctic_theme_night_tok_surface_3">#39444D</color>
+    <color name="arctic_theme_night_tok_line">#4C5862</color>
+    <color name="arctic_theme_night_tok_text">#E3EBF1</color>
+    <color name="arctic_theme_night_tok_text_2">#C2CCD4</color>
+    <color name="arctic_theme_night_tok_text_3">#AFBAC2</color>
+    <color name="arctic_theme_night_tok_boundary">#909CA6</color>
+    <color name="arctic_theme_night_tok_chevron">#C2CCD4</color>
+    <color name="arctic_theme_night_tok_hairline_functional">#7D8B95</color>
+    <color name="arctic_theme_night_tok_drag_handle">#A5B1BA</color>
+    <color name="arctic_theme_night_tok_accent">#A8CBE8</color>
+    <color name="arctic_theme_night_tok_on_accent">#24303A</color>
+    <color name="arctic_theme_night_tok_accent_soft">#3A4A58</color>
+    <color name="arctic_theme_night_tok_accent_line">#66A8CBE8</color>
+    <color name="arctic_theme_night_tok_ok">#9BCFA4</color>
+    <color name="arctic_theme_night_tok_ok_soft">#2B372D</color>
+    <color name="arctic_theme_night_tok_warn">#F2BE6C</color>
+    <color name="arctic_theme_night_tok_warn_soft">#42341E</color>
+    <color name="arctic_theme_night_tok_danger">#FFA9A0</color>
+    <color name="arctic_theme_night_tok_danger_soft">#452A29</color>
     <color name="arctic_theme_night_tok_scrim">#8C000000</color>
-    <color name="arctic_theme_night_tok_badge_fill">#273236</color>
-    <color name="arctic_theme_night_tok_canvas">#010D11</color>
-    <color name="arctic_theme_night_tok_pro">#E5C45E</color>
-    <color name="arctic_theme_night_tok_pro_soft">#413820</color>
-    <color name="arctic_theme_night_tok_nav_bar_dark">#091518</color>
-    <color name="arctic_theme_night_tok_switch_track_off">#65747A</color>
-    <color name="arctic_theme_night_tok_switch_thumb_off">#E2E9EC</color>
+    <color name="arctic_theme_night_tok_badge_fill">#39444D</color>
+    <color name="arctic_theme_night_tok_canvas">#121A20</color>
+    <color name="arctic_theme_night_tok_pro">#E6C86E</color>
+    <color name="arctic_theme_night_tok_pro_soft">#3C3620</color>
+    <color name="arctic_theme_night_tok_nav_bar_dark">#1A2229</color>
+    <color name="arctic_theme_night_tok_switch_track_off">#6F7D87</color>
+    <color name="arctic_theme_night_tok_switch_thumb_off">#E7EDF1</color>
     <color name="arctic_theme_night_tok_cat_study">#9CBF9E</color>
     <color name="arctic_theme_night_tok_cat_receipts">#E3A98A</color>
     <color name="arctic_theme_night_tok_cat_ids">#8EBCDB</color>
     <color name="arctic_theme_night_tok_cat_forms">#BAAFE6</color>
-    <color name="arctic_theme_night_tok_cat_other">#A6B3B7</color>
+    <color name="arctic_theme_night_tok_cat_other">#AFBAC2</color>
 </resources>

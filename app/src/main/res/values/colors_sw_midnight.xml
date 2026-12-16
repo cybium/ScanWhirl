@@ -1,12 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Muse-P1 curated palette 2/10: Midnight Ink (PHASE1 §2).
-     Character: blue-black night, pale slate light.
-     Seed #347EA7 (h≈252 c≈30 t≈50). One seed per def, then the MCU
-     SchemeTonalSpot role ladder applied BY HAND (tone = L*, the HCT tone
-     axis; hue/chroma are hand-tuned per def), then tuned to the ScanWhirl
-     pins: paper/scan brand untouched, body ink over the foregrounds,
-     surfaces follow the def character, category hues keep their
-     semantic order (study/receipts/ids/forms/other).
+     Character: indigo ink on navy-black night, cool paper light.
+     Seed #347EA7 re-hued to the indigo family (R7 §2): Signature owns the
+     saturated cyan, so Midnight must never be another cyan-blue. One seed per
+     def, then the MCU SchemeTonalSpot role ladder applied BY HAND (tone = L*,
+     the HCT tone axis; hue/chroma are hand-tuned per def), then tuned to the
+     ScanWhirl pins: paper/scan brand untouched, body ink over the foregrounds,
+     surfaces follow the def character, category hues keep their semantic
+     order (study/receipts/ids/forms/other).
      Tonal ladder (target tones, light / night):
        bg                   neutral       97 /   6
        surface              neutral       99 /  10
@@ -43,83 +44,85 @@
        cat_ids              cat/ids       36 /  74
        cat_forms            cat/forms     35 /  74
        cat_other            neutral       38 /  72
-     Hand-tuning: night neutral leans blue; the accent is a deep slate blue in light, a pale sky blue in night.
+     Hand-tuning: the neutral is an indigo-tinted paper in light and a deep
+     navy at night; the accent is indigo ink by day and pale periwinkle at
+     night. The tritan-ish cyan of the old def is gone.
      Both modes live in values/ ON PURPOSE (qualifier-invariant, R3 §4b).
      Pinned tokens (tok_on_paper, tok_on_scrim, tok_preview_backdrop) are
      intentionally absent: they are never themed. Hex literals live only
      in colors_sw_* files (T2). Gated by SwThemeContrastTest (T1). -->
 <resources>
     <!-- Theme.ScanWhirl.Midnight (light) -->
-    <color name="midnight_theme_light_tok_bg">#EEF8FF</color>
-    <color name="midnight_theme_light_tok_surface">#FAFDFF</color>
-    <color name="midnight_theme_light_tok_surface_2">#DFF0FC</color>
-    <color name="midnight_theme_light_tok_surface_3">#D1E6F3</color>
-    <color name="midnight_theme_light_tok_line">#B7D0DF</color>
-    <color name="midnight_theme_light_tok_text">#011E2B</color>
-    <color name="midnight_theme_light_tok_text_2">#354956</color>
-    <color name="midnight_theme_light_tok_text_3">#4B5C66</color>
-    <color name="midnight_theme_light_tok_boundary">#637A89</color>
-    <color name="midnight_theme_light_tok_chevron">#354956</color>
-    <color name="midnight_theme_light_tok_hairline_functional">#647F94</color>
-    <color name="midnight_theme_light_tok_drag_handle">#5A6D79</color>
-    <color name="midnight_theme_light_tok_accent">#08658C</color>
-    <color name="midnight_theme_light_tok_on_accent">#FAFCFF</color>
-    <color name="midnight_theme_light_tok_accent_soft">#D2E5F5</color>
-    <color name="midnight_theme_light_tok_accent_line">#7308658C</color>
-    <color name="midnight_theme_light_tok_ok">#2F5C36</color>
-    <color name="midnight_theme_light_tok_ok_soft">#E3F2E4</color>
-    <color name="midnight_theme_light_tok_warn">#765311</color>
-    <color name="midnight_theme_light_tok_warn_soft">#FFEEDB</color>
-    <color name="midnight_theme_light_tok_danger">#964641</color>
-    <color name="midnight_theme_light_tok_danger_soft">#FFE9E6</color>
-    <color name="midnight_theme_light_tok_scrim">#B3011017</color>
-    <color name="midnight_theme_light_tok_badge_fill">#D1E6F3</color>
-    <color name="midnight_theme_light_tok_canvas">#D8EBF7</color>
-    <color name="midnight_theme_light_tok_pro">#635104</color>
-    <color name="midnight_theme_light_tok_pro_soft">#F8EDD6</color>
-    <color name="midnight_theme_light_tok_nav_bar_dark">#081A22</color>
-    <color name="midnight_theme_light_tok_switch_track_off">#5E7583</color>
-    <color name="midnight_theme_light_tok_switch_thumb_off">#F4FAFE</color>
-    <color name="midnight_theme_light_tok_cat_study">#325E38</color>
-    <color name="midnight_theme_light_tok_cat_receipts">#83441D</color>
-    <color name="midnight_theme_light_tok_cat_ids">#035B7E</color>
-    <color name="midnight_theme_light_tok_cat_forms">#524A87</color>
-    <color name="midnight_theme_light_tok_cat_other">#4B5C66</color>
+    <color name="midnight_theme_light_tok_bg">#F2F3FC</color>
+    <color name="midnight_theme_light_tok_surface">#FCFCFF</color>
+    <color name="midnight_theme_light_tok_surface_2">#E7E9F8</color>
+    <color name="midnight_theme_light_tok_surface_3">#D9DDEF</color>
+    <color name="midnight_theme_light_tok_line">#C0C5DE</color>
+    <color name="midnight_theme_light_tok_text">#14162E</color>
+    <color name="midnight_theme_light_tok_text_2">#3B4160</color>
+    <color name="midnight_theme_light_tok_text_3">#4F5572</color>
+    <color name="midnight_theme_light_tok_boundary">#6D7391</color>
+    <color name="midnight_theme_light_tok_chevron">#3B4160</color>
+    <color name="midnight_theme_light_tok_hairline_functional">#6F7698</color>
+    <color name="midnight_theme_light_tok_drag_handle">#5E6485</color>
+    <color name="midnight_theme_light_tok_accent">#3E4C94</color>
+    <color name="midnight_theme_light_tok_on_accent">#FAFAFF</color>
+    <color name="midnight_theme_light_tok_accent_soft">#DDE1F5</color>
+    <color name="midnight_theme_light_tok_accent_line">#733E4C94</color>
+    <color name="midnight_theme_light_tok_ok">#3B5B3E</color>
+    <color name="midnight_theme_light_tok_ok_soft">#E4F0E4</color>
+    <color name="midnight_theme_light_tok_warn">#7A5214</color>
+    <color name="midnight_theme_light_tok_warn_soft">#FBEEDB</color>
+    <color name="midnight_theme_light_tok_danger">#8E4444</color>
+    <color name="midnight_theme_light_tok_danger_soft">#FBE8E7</color>
+    <color name="midnight_theme_light_tok_scrim">#B312142B</color>
+    <color name="midnight_theme_light_tok_badge_fill">#D9DDEF</color>
+    <color name="midnight_theme_light_tok_canvas">#E3E6F4</color>
+    <color name="midnight_theme_light_tok_pro">#6A4E00</color>
+    <color name="midnight_theme_light_tok_pro_soft">#F5EDD8</color>
+    <color name="midnight_theme_light_tok_nav_bar_dark">#12142B</color>
+    <color name="midnight_theme_light_tok_switch_track_off">#646A88</color>
+    <color name="midnight_theme_light_tok_switch_thumb_off">#F5F6FE</color>
+    <color name="midnight_theme_light_tok_cat_study">#3A5C3E</color>
+    <color name="midnight_theme_light_tok_cat_receipts">#7C4A24</color>
+    <color name="midnight_theme_light_tok_cat_ids">#2C5176</color>
+    <color name="midnight_theme_light_tok_cat_forms">#5A4A8A</color>
+    <color name="midnight_theme_light_tok_cat_other">#4F5572</color>
 
     <!-- Theme.ScanWhirl.Midnight.Night (night) -->
-    <color name="midnight_theme_night_tok_bg">#02161E</color>
-    <color name="midnight_theme_night_tok_surface">#141D22</color>
-    <color name="midnight_theme_night_tok_surface_2">#17252E</color>
-    <color name="midnight_theme_night_tok_surface_3">#20333D</color>
-    <color name="midnight_theme_night_tok_line">#2E4552</color>
-    <color name="midnight_theme_night_tok_text">#C9E7F9</color>
-    <color name="midnight_theme_night_tok_text_2">#AEC4D3</color>
-    <color name="midnight_theme_night_tok_text_3">#A1B3BF</color>
-    <color name="midnight_theme_night_tok_boundary">#8199A8</color>
-    <color name="midnight_theme_night_tok_chevron">#AEC4D3</color>
-    <color name="midnight_theme_night_tok_hairline_functional">#6C879C</color>
-    <color name="midnight_theme_night_tok_drag_handle">#9AAEBB</color>
-    <color name="midnight_theme_night_tok_accent">#8CCEFB</color>
-    <color name="midnight_theme_night_tok_on_accent">#293138</color>
-    <color name="midnight_theme_night_tok_accent_soft">#374956</color>
-    <color name="midnight_theme_night_tok_accent_line">#668CCEFB</color>
-    <color name="midnight_theme_night_tok_ok">#7DD489</color>
-    <color name="midnight_theme_night_tok_ok_soft">#2A3E2C</color>
-    <color name="midnight_theme_night_tok_warn">#FFBA41</color>
-    <color name="midnight_theme_night_tok_warn_soft">#4A3513</color>
-    <color name="midnight_theme_night_tok_danger">#FEACA3</color>
-    <color name="midnight_theme_night_tok_danger_soft">#50312E</color>
-    <color name="midnight_theme_night_tok_scrim">#8C000000</color>
-    <color name="midnight_theme_night_tok_badge_fill">#20333D</color>
-    <color name="midnight_theme_night_tok_canvas">#000D13</color>
-    <color name="midnight_theme_night_tok_pro">#E8C340</color>
-    <color name="midnight_theme_night_tok_pro_soft">#43381A</color>
-    <color name="midnight_theme_night_tok_nav_bar_dark">#02161E</color>
-    <color name="midnight_theme_night_tok_switch_track_off">#5E7583</color>
-    <color name="midnight_theme_night_tok_switch_thumb_off">#DFEAF1</color>
+    <color name="midnight_theme_night_tok_bg">#0A1024</color>
+    <color name="midnight_theme_night_tok_surface">#121A30</color>
+    <color name="midnight_theme_night_tok_surface_2">#18203A</color>
+    <color name="midnight_theme_night_tok_surface_3">#222C49</color>
+    <color name="midnight_theme_night_tok_line">#343F60</color>
+    <color name="midnight_theme_night_tok_text">#DDE3F8</color>
+    <color name="midnight_theme_night_tok_text_2">#B9C2DE</color>
+    <color name="midnight_theme_night_tok_text_3">#A6B0CE</color>
+    <color name="midnight_theme_night_tok_boundary">#8892B2</color>
+    <color name="midnight_theme_night_tok_chevron">#B9C2DE</color>
+    <color name="midnight_theme_night_tok_hairline_functional">#6A7699</color>
+    <color name="midnight_theme_night_tok_drag_handle">#9AA5C4</color>
+    <color name="midnight_theme_night_tok_accent">#A8B4F5</color>
+    <color name="midnight_theme_night_tok_on_accent">#1A1E3A</color>
+    <color name="midnight_theme_night_tok_accent_soft">#2C3560</color>
+    <color name="midnight_theme_night_tok_accent_line">#66A8B4F5</color>
+    <color name="midnight_theme_night_tok_ok">#90CE9A</color>
+    <color name="midnight_theme_night_tok_ok_soft">#25362A</color>
+    <color name="midnight_theme_night_tok_warn">#F5B95C</color>
+    <color name="midnight_theme_night_tok_warn_soft">#40301A</color>
+    <color name="midnight_theme_night_tok_danger">#FFA69C</color>
+    <color name="midnight_theme_night_tok_danger_soft">#452624</color>
+    <color name="midnight_theme_night_tok_scrim">#8C04081A</color>
+    <color name="midnight_theme_night_tok_badge_fill">#222C49</color>
+    <color name="midnight_theme_night_tok_canvas">#050A18</color>
+    <color name="midnight_theme_night_tok_pro">#E8C766</color>
+    <color name="midnight_theme_night_tok_pro_soft">#3D331C</color>
+    <color name="midnight_theme_night_tok_nav_bar_dark">#0A1024</color>
+    <color name="midnight_theme_night_tok_switch_track_off">#5E6C8C</color>
+    <color name="midnight_theme_night_tok_switch_thumb_off">#E2E7F5</color>
     <color name="midnight_theme_night_tok_cat_study">#92C296</color>
     <color name="midnight_theme_night_tok_cat_receipts">#F2A478</color>
     <color name="midnight_theme_night_tok_cat_ids">#79BEE9</color>
     <color name="midnight_theme_night_tok_cat_forms">#BAADF2</color>
-    <color name="midnight_theme_night_tok_cat_other">#A1B3BF</color>
+    <color name="midnight_theme_night_tok_cat_other">#A6B0CE</color>
 </resources>

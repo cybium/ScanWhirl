@@ -10,11 +10,12 @@ import com.scanwhirl.app.util.Prefs
 import com.scanwhirl.app.util.ProGate
 
 /**
- * v2 UI: Pro accent theme — Cyan (default) or Gold.
+ * v2 UI: Pro accent theme — Cyan (default) or Gold, plus the Gold Leaf palette
+ * identity (Muse-P1 G2).
  *
  * Every kit colour goes through [SwStyle.color], so mapping the cyan tokens here
- * recolours the whole kit at once. Gold is Pro-only; the stored choice stays
- * harmless for a Free build (the gate falls back to Cyan).
+ * recolours the whole kit at once. The legacy gold accent is Pro-only and gated
+ * by [GOLD_ENABLED]; the Gold Leaf palette is a Pro theme of its own.
  */
 object SwTheme {
 
@@ -28,7 +29,21 @@ object SwTheme {
      */
     private const val GOLD_ENABLED = false
 
-    fun isGold(context: Context): Boolean =
+    /**
+     * The gold identity is active: the Gold Leaf palette (a Pro theme), or the
+     * legacy Pro gold accent. It drives the gold brand mark and launcher alias.
+     */
+    fun isGold(context: Context): Boolean = isGoldLeaf(context) || isGoldAccent(context)
+
+    /** Gold Leaf is the premium gold palette: its brand mark and icon are gold. */
+    fun isGoldLeaf(context: Context): Boolean =
+        ProGate.isPro(context) && SwThemeDef.current(context) == SwThemeDef.AMBER
+
+    /**
+     * The legacy gold accent preference (cyan -> gold kit remap). Still gated by
+     * [GOLD_ENABLED] until the owner verifies it on a phone.
+     */
+    fun isGoldAccent(context: Context): Boolean =
         GOLD_ENABLED && ProGate.isPro(context) && Prefs.accent(context) == Prefs.ACCENT_GOLD
 
     /** The active accent for a token, or the token itself when it is not cyan. */
