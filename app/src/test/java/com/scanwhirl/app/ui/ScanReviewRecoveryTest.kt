@@ -106,7 +106,7 @@ class ScanReviewRecoveryTest {
                     assertTrue(chip(it, CategoryRules.STUDY).isChecked)
                 }
             }
-            await { PendingScans.readReviewState(dir)?.title == title }
+            awaitDebounced { PendingScans.readReviewState(dir)?.title == title }
             // New Activity, no instance-state bundle and a different launcher default.
             ActivityScenario.launch<ScanReviewActivity>(ScanReviewActivity.intent(app, dir.path, null, "Document 99")).use { scenario ->
                 scenario.onActivity {
@@ -116,7 +116,7 @@ class ScanReviewRecoveryTest {
                     assertTrue(chip(it, CategoryRules.STUDY).isChecked)
                 }
             }
-            await { PendingScans.readReviewState(dir)?.title == "Passport" }
+            awaitDebounced { PendingScans.readReviewState(dir)?.title == "Passport" }
             assertEquals(count, PendingScans.pageCount(dir))
         }
     }
