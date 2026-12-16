@@ -346,6 +346,11 @@ def screen_area(simple, pkg):
 
 def round_label(simple, pkg, kdoc):
     """Lane token; '(inferred)' appended unless the KDoc itself states it."""
+    # An explicit `Round:` field in the KDoc header wins (charter rule 4:
+    # the class labels itself, e.g. `Kind: VISUAL-GATE | ... | Round: Muse-P1-RESOLVER`).
+    explicit = re.search(r"Round:\s*([A-Za-z0-9][A-Za-z0-9.\-]{1,29})", kdoc or "")
+    if explicit and not re.fullmatch(r"[0-9a-fA-F]{7,}", explicit.group(1)):
+        return explicit.group(1)
     pkg_token = None
     parts = pkg.split(".") if pkg else []
     if "ux130" in parts:

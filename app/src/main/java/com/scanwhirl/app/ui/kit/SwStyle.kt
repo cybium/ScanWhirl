@@ -68,9 +68,225 @@ object SwStyle {
     fun dp(context: Context, value: Float): Int =
         (value * context.resources.displayMetrics.density).toInt()
 
-    fun color(context: Context, res: Int): Int =
-        if (SwTheme.isGold(context)) SwTheme.accent(context, res)
-        else ContextCompat.getColor(context, res)
+    /**
+     * Muse-P1 token contract: every tok_* colour of colors_tokens.xml mapped to
+     * its swTok* theme attr (attrs_sw.xml), so one overlay recolours all kit
+     * call sites. Pinned brand tokens are included; they simply fall back to
+     * the raw resource because no overlay sets them. SwThemeResolverTest pins
+     * 100% coverage of the tok_ ids.
+     */
+    private val tokenAttr: Map<Int, Int> = mapOf(
+        R.color.tok_bg to R.attr.swTokBg,
+        R.color.tok_surface to R.attr.swTokSurface,
+        R.color.tok_surface_2 to R.attr.swTokSurface2,
+        R.color.tok_surface_3 to R.attr.swTokSurface3,
+        R.color.tok_line to R.attr.swTokLine,
+        R.color.tok_text to R.attr.swTokText,
+        R.color.tok_text_2 to R.attr.swTokText2,
+        R.color.tok_text_3 to R.attr.swTokText3,
+        R.color.tok_boundary to R.attr.swTokBoundary,
+        R.color.tok_chevron to R.attr.swTokChevron,
+        R.color.tok_hairline_functional to R.attr.swTokHairlineFunctional,
+        R.color.tok_drag_handle to R.attr.swTokDragHandle,
+        R.color.tok_accent to R.attr.swTokAccent,
+        R.color.tok_on_accent to R.attr.swTokOnAccent,
+        R.color.tok_accent_soft to R.attr.swTokAccentSoft,
+        R.color.tok_accent_line to R.attr.swTokAccentLine,
+        R.color.tok_ok to R.attr.swTokOk,
+        R.color.tok_ok_soft to R.attr.swTokOkSoft,
+        R.color.tok_warn to R.attr.swTokWarn,
+        R.color.tok_warn_soft to R.attr.swTokWarnSoft,
+        R.color.tok_danger to R.attr.swTokDanger,
+        R.color.tok_danger_soft to R.attr.swTokDangerSoft,
+        R.color.tok_scrim to R.attr.swTokScrim,
+        R.color.tok_badge_fill to R.attr.swTokBadgeFill,
+        R.color.tok_canvas to R.attr.swTokCanvas,
+        R.color.tok_pro to R.attr.swTokPro,
+        R.color.tok_pro_soft to R.attr.swTokProSoft,
+        R.color.tok_on_paper to R.attr.swTokOnPaper,
+        R.color.tok_on_scrim to R.attr.swTokOnScrim,
+        R.color.tok_preview_backdrop to R.attr.swTokPreviewBackdrop,
+        R.color.tok_nav_bar_dark to R.attr.swTokNavBarDark,
+        R.color.tok_switch_track_off to R.attr.swTokSwitchTrackOff,
+        R.color.tok_switch_thumb_off to R.attr.swTokSwitchThumbOff,
+        R.color.tok_cat_study to R.attr.swTokCatStudy,
+        R.color.tok_cat_receipts to R.attr.swTokCatReceipts,
+        R.color.tok_cat_ids to R.attr.swTokCatIds,
+        R.color.tok_cat_forms to R.attr.swTokCatForms,
+        R.color.tok_cat_other to R.attr.swTokCatOther
+    )
+
+    /**
+     * Legacy alias -> tok_ target (values/colors*.xml, 140 entries at Muse-P1).
+     * Aliases are resolved to their token before the attr lookup.
+     */
+    private val aliasToToken: Map<Int, Int> = mapOf(
+        R.color.void_abyss to R.color.tok_bg,
+        R.color.void_nebula to R.color.tok_surface,
+        R.color.glass_surface to R.color.tok_surface,
+        R.color.glass_surface_raised to R.color.tok_surface_2,
+        R.color.glass_surface_high to R.color.tok_surface_3,
+        R.color.cyan_primary to R.color.tok_accent,
+        R.color.cyan_dim to R.color.tok_text_3,
+        R.color.cyan_glow_soft to R.color.tok_accent_soft,
+        R.color.cyan_border_idle to R.color.tok_accent_line,
+        R.color.cyan_border_hair to R.color.tok_line,
+        R.color.cyan_border_active to R.color.tok_accent,
+        R.color.cyan_pressed_fill to R.color.tok_accent_soft,
+        R.color.text_hologram_hi to R.color.tok_text,
+        R.color.text_hologram_mid to R.color.tok_text_2,
+        R.color.text_hologram_dim to R.color.tok_text_3,
+        R.color.gold_pro_primary to R.color.tok_pro,
+        R.color.gold_pro_surface to R.color.tok_pro_soft,
+        R.color.gold_pro_glow to R.color.tok_pro_soft,
+        R.color.gold_tile_fill to R.color.tok_pro_soft,
+        R.color.gold_tile_border to R.color.tok_pro,
+        R.color.laser_danger to R.color.tok_danger,
+        R.color.laser_danger_surface to R.color.tok_danger_soft,
+        R.color.laser_danger_border to R.color.tok_danger,
+        R.color.chip_void to R.color.tok_surface_2,
+        R.color.scrim_deep to R.color.tok_scrim,
+        R.color.cat_study to R.color.tok_cat_study,
+        R.color.cat_receipts to R.color.tok_cat_receipts,
+        R.color.cat_ids to R.color.tok_cat_ids,
+        R.color.cat_forms to R.color.tok_cat_forms,
+        R.color.cat_other to R.color.tok_cat_other,
+        R.color.sf_primary to R.color.tok_accent,
+        R.color.sf_on_primary to R.color.tok_on_accent,
+        R.color.sf_primary_container to R.color.tok_surface_2,
+        R.color.sf_on_primary_container to R.color.tok_text,
+        R.color.sf_secondary to R.color.tok_accent,
+        R.color.sf_secondary_container to R.color.tok_surface,
+        R.color.sf_on_secondary_container to R.color.tok_text_2,
+        R.color.sf_tertiary to R.color.tok_pro,
+        R.color.sf_on_tertiary to R.color.tok_on_accent,
+        R.color.sf_background to R.color.tok_bg,
+        R.color.sf_surface to R.color.tok_surface,
+        R.color.sf_on_surface to R.color.tok_text,
+        R.color.sf_surface_variant to R.color.tok_surface_2,
+        R.color.sf_on_surface_variant to R.color.tok_text_2,
+        R.color.sf_outline to R.color.tok_chevron,
+        R.color.sf_outline_variant to R.color.tok_line,
+        R.color.pro_gold to R.color.tok_pro,
+        R.color.pro_badge_bg to R.color.tok_pro_soft,
+        R.color.pro_badge_stroke to R.color.tok_pro,
+        R.color.free_badge_bg to R.color.tok_accent_soft,
+        R.color.free_badge_stroke to R.color.tok_accent_line,
+        R.color.scan_disc_top to R.color.tok_accent,
+        R.color.scan_disc_bottom to R.color.tok_accent,
+        R.color.scan_disc_gold_top to R.color.tok_pro,
+        R.color.scan_disc_gold_bottom to R.color.tok_pro,
+        R.color.sf_title_field to R.color.tok_surface_2,
+        R.color.sf_tool_bg to R.color.tok_surface_2,
+        R.color.sf_pro_bg to R.color.tok_pro_soft,
+        R.color.sf_card_bg to R.color.tok_surface,
+        R.color.sf_card_stroke to R.color.tok_line,
+        R.color.sf_search_bg to R.color.tok_surface_2,
+        R.color.sf_icon_badge to R.color.tok_accent_soft,
+        R.color.pdf_bg to R.color.tok_bg,
+        R.color.pdf_toolbar to R.color.tok_surface,
+        R.color.sf_toolbar to R.color.tok_surface,
+        R.color.sf_ic_camera to R.color.tok_text,
+        R.color.rv_bg to R.color.tok_bg,
+        R.color.rv_surface to R.color.tok_surface,
+        R.color.rv_surface_2 to R.color.tok_surface_2,
+        R.color.rv_hairline to R.color.tok_line,
+        R.color.rv_ink to R.color.tok_text,
+        R.color.rv_ink_2 to R.color.tok_text_2,
+        R.color.rv_ink_3 to R.color.tok_text_3,
+        R.color.rv_accent to R.color.tok_accent,
+        R.color.rv_accent_fill to R.color.tok_accent_soft,
+        R.color.rv_commit to R.color.tok_text,
+        R.color.rv_on_commit to R.color.tok_bg,
+        R.color.rv_danger to R.color.tok_danger,
+        R.color.rv_warn to R.color.tok_warn,
+        R.color.rv_warn_fill to R.color.tok_warn_soft,
+        R.color.rv_scrim_badge to R.color.tok_badge_fill,
+        R.color.sw_scan to R.color.tok_accent,
+        R.color.sw_on_scan to R.color.tok_on_accent,
+        R.color.sw_ok to R.color.tok_ok,
+        R.color.ok_green to R.color.tok_ok,
+        R.color.ok_green_soft to R.color.tok_ok_soft,
+        R.color.ok_green_hair to R.color.tok_ok,
+        R.color.sw_boundary_functional to R.color.tok_boundary,
+        R.color.sw_divider_boundary to R.color.tok_line,
+        R.color.sw_cyan_hair to R.color.tok_hairline_functional,
+        R.color.sw_cyan_hair_strong to R.color.tok_accent_line,
+        R.color.sw_cyan_soft to R.color.tok_accent_soft,
+        R.color.sw_gold_hair to R.color.tok_pro,
+        R.color.sw_gold_soft to R.color.tok_pro_soft,
+        R.color.sw_scrim_sheet to R.color.tok_scrim,
+        R.color.sw_sheet_grab to R.color.tok_drag_handle,
+        R.color.sw_field_border to R.color.tok_line,
+        R.color.sw_chip_border to R.color.tok_line,
+        R.color.sw_thumb_locked to R.color.tok_surface_3,
+        R.color.sw_thumb_ink to R.color.tok_text_3,
+        R.color.sw_disc_ink to R.color.tok_on_accent,
+        R.color.sw_disc_light to R.color.tok_accent,
+        R.color.sw_disc_dark to R.color.tok_accent,
+        R.color.sw_on_gold to R.color.tok_on_accent,
+        R.color.sw_gold_light to R.color.tok_pro,
+        R.color.sw_cc_canvas to R.color.tok_canvas,
+        R.color.sw_cc_boundary to R.color.tok_boundary,
+        R.color.copydiet_pro2_primary to R.color.tok_text,
+        R.color.copydiet_pro2_secondary to R.color.tok_text_2,
+        R.color.copydiet_pro2_tertiary to R.color.tok_text_3,
+        R.color.copydiet_pro2_accent to R.color.tok_accent,
+        R.color.sw_sh2_text_primary to R.color.tok_text,
+        R.color.sw_sh2_text_secondary to R.color.tok_text_2,
+        R.color.sw_sh2_text_tertiary to R.color.tok_text_3,
+        R.color.sw_sh2_text_danger to R.color.tok_danger,
+        R.color.sw_sh2_text_warning to R.color.tok_warn,
+        R.color.v3_text_primary to R.color.tok_text,
+        R.color.v3_text_secondary to R.color.tok_text_2,
+        R.color.v3_action_accent to R.color.tok_accent,
+        R.color.f2_text_primary to R.color.tok_text,
+        R.color.f2_text_secondary to R.color.tok_text_2,
+        R.color.f2_text_tertiary to R.color.tok_text_3,
+        R.color.f2_action_accent to R.color.tok_accent,
+        R.color.f2_danger to R.color.tok_danger,
+        R.color.lx_primary to R.color.tok_text,
+        R.color.lx_secondary to R.color.tok_text_2,
+        R.color.lx_tertiary to R.color.tok_text_3,
+        R.color.lx_action to R.color.tok_accent,
+        R.color.lx_warning to R.color.tok_warn,
+        R.color.protect_ok to R.color.tok_ok,
+        R.color.protect_warn to R.color.tok_warn,
+        R.color.protect_info_fill to R.color.tok_accent_soft,
+        R.color.protect_hair to R.color.tok_accent_line,
+        R.color.protect_field_line to R.color.tok_line,
+        R.color.protect_meter_off to R.color.tok_surface_3,
+        R.color.protect_gold_soft to R.color.tok_pro_soft,
+        R.color.protect_gold_hair to R.color.tok_pro,
+        R.color.sw_text_primary to R.color.tok_text,
+        R.color.sw_text_secondary to R.color.tok_text_2,
+        R.color.sw_text_tertiary to R.color.tok_text_3
+    )
+
+    /**
+     * The swTok* attr backing [res], or 0 when [res] is outside the token
+     * contract (non-token colours keep the old direct lookup). Exposed
+     * internally as the coverage hook for SwThemeResolverTest.
+     */
+    internal fun attrFor(res: Int): Int = tokenAttr[aliasToToken[res] ?: res] ?: 0
+
+    /**
+     * Resolves [res] through the active theme when it is a token (or an alias of
+     * one): a runtime overlay such as Theme.ScanWhirl.Signature sets ?attr/swTok*
+     * and every existing call site follows without edits. Under a theme that sets
+     * nothing (the default Theme.ScanWhirl) this falls back to ContextCompat, so
+     * today's rendering is unchanged. The inert gold remap stays first.
+     */
+    fun color(context: Context, res: Int): Int {
+        if (SwTheme.isGold(context)) return SwTheme.accent(context, res)
+        val attr = attrFor(res)
+        val theme = context.theme
+        if (attr != 0 && theme != null) {
+            val value = TypedValue()
+            if (theme.resolveAttribute(attr, value, true)) return value.data
+        }
+        return ContextCompat.getColor(context, res)
+    }
 
     /**
      * Kit card. The two surfaces are semantic tokens (light: white/#eef3f4,

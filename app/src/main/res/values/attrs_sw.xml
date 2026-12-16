@@ -1,9 +1,57 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- SPIKE S1 (Phase 1 prototype): declares the two custom token attrs used to
-     prove runtime theme resolution via ContextThemeWrapper in this Views
-     codebase. Spike-only and inert (referenced only by SwThemeSpikeTest);
-     to be replaced by the full swTok* token contract of PHASE1 §1/§3. -->
+<!-- The swTok* colour contract (PHASE1 §1/§3, R3 §4a): one color attr per tok_*
+     entry of colors_tokens.xml so a runtime theme overlay can recolour every
+     SwStyle.color call site without touching it. Names are swTok + CamelCase of
+     the token (tok_surface_2 -> swTokSurface2); the two S1 spike names
+     swTokSurface/swTokText are kept unchanged for Theme.ScanWhirl.Spike and
+     SwThemeSpikeTest. Generated from the token inventory at Muse-P1.
+
+     PINNED brand values are declared for the contract but must NEVER be set by
+     an overlay - they are identical in every theme and resolve from the raw
+     @color resource: scan_face / scan_face_end / scan_ink / scan_halo,
+     tok_on_paper, tok_on_scrim, tok_preview_backdrop, the sw_paper* family and
+     the ScanWhirl logo artwork (owner directive: the drawing is frozen; tint
+     and placement are free). Theme.ScanWhirl.Signature deliberately leaves the
+     pinned attrs unset. -->
 <resources>
+    <attr name="swTokBg" format="color" />
     <attr name="swTokSurface" format="color" />
+    <attr name="swTokSurface2" format="color" />
+    <attr name="swTokSurface3" format="color" />
+    <attr name="swTokLine" format="color" />
     <attr name="swTokText" format="color" />
+    <attr name="swTokText2" format="color" />
+    <attr name="swTokText3" format="color" />
+    <attr name="swTokBoundary" format="color" />
+    <attr name="swTokChevron" format="color" />
+    <attr name="swTokHairlineFunctional" format="color" />
+    <attr name="swTokDragHandle" format="color" />
+    <attr name="swTokAccent" format="color" />
+    <attr name="swTokOnAccent" format="color" />
+    <attr name="swTokAccentSoft" format="color" />
+    <attr name="swTokAccentLine" format="color" />
+    <attr name="swTokOk" format="color" />
+    <attr name="swTokOkSoft" format="color" />
+    <attr name="swTokWarn" format="color" />
+    <attr name="swTokWarnSoft" format="color" />
+    <attr name="swTokDanger" format="color" />
+    <attr name="swTokDangerSoft" format="color" />
+    <attr name="swTokScrim" format="color" />
+    <attr name="swTokBadgeFill" format="color" />
+    <attr name="swTokCanvas" format="color" />
+    <attr name="swTokPro" format="color" />
+    <attr name="swTokProSoft" format="color" />
+    <attr name="swTokNavBarDark" format="color" />
+    <attr name="swTokSwitchTrackOff" format="color" />
+    <attr name="swTokSwitchThumbOff" format="color" />
+    <attr name="swTokCatStudy" format="color" />
+    <attr name="swTokCatReceipts" format="color" />
+    <attr name="swTokCatIds" format="color" />
+    <attr name="swTokCatForms" format="color" />
+    <attr name="swTokCatOther" format="color" />
+
+    <!-- Pinned: never set by a theme overlay (see header). -->
+    <attr name="swTokOnPaper" format="color" />
+    <attr name="swTokOnScrim" format="color" />
+    <attr name="swTokPreviewBackdrop" format="color" />
 </resources>
