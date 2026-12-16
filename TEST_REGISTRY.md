@@ -2,7 +2,7 @@
 
 Purpose: the single source of truth labelling every test class for ScanWhirl 1.4 Muse (charter rule 4 / IDEAS G6; scheme per R4 §6). One row per inventory class from `tools/ci/test_inventory.py`, plus rows for the zero-test support files and the out-of-floor atlas/corpus files. Coverage of behaviour must not shrink silently: MERGE/DROP-CANDIDATE verdicts below are candidates only (R4 §4), gated by phase.
 
-Regenerate (do not edit by hand): `python tools/ci/gen_test_registry.py` from the repo root (deterministic — a re-run at the same commit is byte-identical). Floor at generation commit `36dda360`: **751 classes / 4270 @Test** (the scanner expands inherited tests: own + inherited re-executions). Regeneration after test changes updates every count below from the sources.
+Regenerate (do not edit by hand): `python tools/ci/gen_test_registry.py` from the repo root (deterministic — a re-run at the same commit is byte-identical). Floor at generation commit `430ebff1`: **752 classes / 4277 @Test** (the scanner expands inherited tests: own + inherited re-executions). Regeneration after test changes updates every count below from the sources.
 
 Counts summary (inventory classes only; methods = expanded @Test):
 
@@ -10,14 +10,14 @@ Counts summary (inventory classes only; methods = expanded @Test):
 |---|---:|---:|
 | BEHAVIOR | 587 | 3566 |
 | REGRESSION | 110 | 520 |
-| VISUAL-GATE | 36 | 107 |
+| VISUAL-GATE | 37 | 114 |
 | PROBE-LEGACY | 17 | 72 |
 | PROBE | 1 | 5 |
-| **Total (floor)** | **751** | **4270** |
+| **Total (floor)** | **752** | **4277** |
 
-Rows in table: 751 inventory + 28 SUPPORT + 2 atlas/corpus = **781 rows**. Verdicts: DROP-CANDIDATE 4, KEEP 725, MERGE 52. Classification is heuristic per R4 §0/§7.1 (mixed classes carry secondary tags in Notes; Screen/Area and Round are documented heuristics — Round is `(inferred)` unless the KDoc states the token; KEEP phase: shell/settings=2, viewer=3, stamp=4, ocr=5, else 1).
+Rows in table: 752 inventory + 28 SUPPORT + 2 atlas/corpus = **782 rows**. Verdicts: DROP-CANDIDATE 4, KEEP 726, MERGE 52. Classification is heuristic per R4 §0/§7.1 (mixed classes carry secondary tags in Notes; Screen/Area and Round are documented heuristics — Round is `(inferred)` unless the KDoc states the token; KEEP phase: shell/settings=2, viewer=3, stamp=4, ocr=5, else 1).
 
-Areas (all rows): atlas 1, backup 18, corpus 1, eval 3, form 18, misc-rounds 82, pagegrid 6, pro 29, render/visual 36, security 4, settings 9, shell 76, stamp 24, store 92, tools 131, util 123, vault 43, viewer 85.
+Areas (all rows): atlas 1, backup 18, corpus 1, eval 3, form 18, misc-rounds 82, pagegrid 6, pro 29, render/visual 36, security 4, settings 9, shell 76, stamp 24, store 92, tools 131, util 123, vault 43, viewer 86.
 
 | FQCN | File | Kind | Screen/Area | Round | Variant-of | Gate | Verdict | Phase | Notes |
 |---|---|---|---|---|---|---|---|---|---|
@@ -306,6 +306,7 @@ Areas (all rows): atlas 1, backup 18, corpus 1, eval 3, form 18, misc-rounds 82,
 | com.scanwhirl.app.ui.SheetFooterEn360Test | app/src/test/java/com/scanwhirl/app/ui/DocumentActionsSheetFooterTest.kt | BEHAVIOR | viewer | V3 | com.scanwhirl.app.ui.DocumentActionsSheetFooterBase | unit | KEEP | 3 | variant: En360 |
 | com.scanwhirl.app.ui.SheetFooterHi320Test | app/src/test/java/com/scanwhirl/app/ui/DocumentActionsSheetFooterTest.kt | BEHAVIOR | viewer | V3 | com.scanwhirl.app.ui.DocumentActionsSheetFooterBase | unit | KEEP | 3 | variant: Hi320 |
 | com.scanwhirl.app.ui.SheetFooterHi360Test | app/src/test/java/com/scanwhirl/app/ui/DocumentActionsSheetFooterTest.kt | BEHAVIOR | viewer | V3 | com.scanwhirl.app.ui.DocumentActionsSheetFooterBase | unit | KEEP | 3 | variant: Hi360 |
+| com.scanwhirl.app.ui.SwThemeGalleryTest | app/src/test/java/com/scanwhirl/app/ui/SwThemeGalleryTest.kt | VISUAL-GATE | viewer | Muse-P1-GALLERY | — | unit | KEEP | 3 |  |
 | com.scanwhirl.app.ui.SystemBarsClearanceTest | app/src/test/java/com/scanwhirl/app/ui/SystemBarsClearanceTest.kt | REGRESSION | viewer | — | — | unit | KEEP | 3 |  |
 | com.scanwhirl.app.ui.TextExportTest | app/src/test/java/com/scanwhirl/app/ui/TextExportTest.kt | BEHAVIOR | viewer | M06 | — | unit | KEEP | 3 |  |
 | com.scanwhirl.app.ui.TextFitRules | app/src/test/java/com/scanwhirl/app/ui/TextFitRules.kt | SUPPORT | viewer | F1-FIT | — | unit | KEEP | 3 | zero-test support/harness file (not in 747) |

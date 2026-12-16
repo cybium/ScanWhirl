@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Hindi for the Muse-P1 B2 theme gallery (values/strings_sw_gallery.xml).
+     AA is the WCAG level name and stays Latin; it never sits glued to a
+     Devanagari letter. -->
+<resources>
+    <string name="theme_gallery_title">थीम</string>
+    <string name="theme_gallery_subtitle">पूरे ऐप के रंग</string>
+    <string name="theme_gallery_brightness">चमक</string>
+    <string name="theme_gallery_current">मौजूदा</string>
+    <string name="theme_gallery_auto_wallpaper">आपके वॉलपेपर से रंग</string>
+    <string name="theme_gallery_applied">थीम लागू हुई</string>
+
+    <string name="theme_gallery_badge_aa">AA</string>
+    <string name="theme_gallery_badge_aa_large">AA बड़ा</string>
+    <string name="theme_gallery_badge_low">कम कंट्रास्ट</string>
+
+    <string name="theme_gallery_sample_name">फ़ील्ड नोट्स</string>
+    <string name="theme_gallery_sample_meta">3 पृष्ठ · 15 KB</string>
+    <string name="theme_gallery_sample_action">खोलें</string>
+    <string name="theme_gallery_sample_danger">हटाएँ</string>
+
+    <string name="settings_brightness">चमक</string>
+</resources>

@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Muse-P1 B2 theme gallery + the brightness row (SLOT-step1d). Hindi lives in
+     values-hi/strings_sw_gallery.xml. The AA badge words are WCAG names, kept
+     short on purpose: the badge must never be hidden, only downgraded. -->
+<resources>
+    <!-- Gallery screen -->
+    <string name="theme_gallery_title">Theme</string>
+    <string name="theme_gallery_subtitle">Colors for every screen</string>
+    <string name="theme_gallery_brightness">Brightness</string>
+    <string name="theme_gallery_current">Current</string>
+    <string name="theme_gallery_auto_wallpaper">Uses your wallpaper</string>
+    <string name="theme_gallery_applied">Theme applied</string>
+
+    <!-- Contrast badges (curated defs; Auto carries theme_gallery_auto_wallpaper) -->
+    <string name="theme_gallery_badge_aa">AA</string>
+    <string name="theme_gallery_badge_aa_large">AA Large</string>
+    <string name="theme_gallery_badge_low">Low contrast</string>
+
+    <!-- The mini-mock inside each preview card -->
+    <string name="theme_gallery_sample_name">Field notes</string>
+    <string name="theme_gallery_sample_meta">3 pages · 15 KB</string>
+    <string name="theme_gallery_sample_action">Open</string>
+    <string name="theme_gallery_sample_danger">Delete</string>
+
+    <!-- Settings: the brightness row the gallery's segmented control mirrors -->
+    <string name="settings_brightness">Brightness</string>
+</resources>

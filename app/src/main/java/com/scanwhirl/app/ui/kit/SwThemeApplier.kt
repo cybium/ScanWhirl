@@ -63,8 +63,13 @@ object SwThemeApplier {
      * popups, adapters): same def, same light/night member, so the window reads the same
      * `swTok*` attrs as the screen beneath it.
      */
-    fun themed(context: Context): ContextThemeWrapper {
-        val def = currentDef(context)
-        return ContextThemeWrapper(context, styleFor(def, isNight(context)))
-    }
+    fun themed(context: Context): ContextThemeWrapper = themed(context, currentDef(context))
+
+    /**
+     * The same wrapper for an explicit [def] - used by the theme gallery to inflate
+     * each preview card under ITS OWN overlay, never the currently selected one.
+     * The brightness member still follows the device (light/night of [context]).
+     */
+    fun themed(context: Context, def: SwThemeDef): ContextThemeWrapper =
+        ContextThemeWrapper(context, styleFor(def, isNight(context)))
 }

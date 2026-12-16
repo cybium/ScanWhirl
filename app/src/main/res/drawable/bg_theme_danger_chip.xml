@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Muse-P1 B2 theme gallery: the preview's danger chip, from the card's def. -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shape="rectangle">
+    <solid android:color="?attr/swTokDangerSoft" />
+    <corners android:radius="999dp" />
+</shape>

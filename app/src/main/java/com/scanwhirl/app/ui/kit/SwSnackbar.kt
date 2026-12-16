@@ -25,6 +25,8 @@ object SwSnackbar {
         message: CharSequence,
         actionLabel: CharSequence? = null,
         anchor: View? = anchorFrom(root),
+        // Muse-P1 B2: the theme undo is a 5 s window; callers keep the 6 s default.
+        durationMs: Int = 6000,
         onAction: (() -> Unit)? = null
     ): Snackbar {
         // A snackbar must never hide under the IME: close it first.
@@ -34,7 +36,7 @@ object SwSnackbar {
         focused?.clearFocus()
 
         val snackbar = Snackbar.make(root, message, Snackbar.LENGTH_LONG)
-            .setDuration(6000)
+            .setDuration(durationMs)
         val navAnchor = anchor ?: anchorFrom(root.rootView)
         navAnchor?.let {
             snackbar.anchorView = it

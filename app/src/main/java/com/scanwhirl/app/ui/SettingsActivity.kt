@@ -8,14 +8,15 @@ import android.view.View
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
-import androidx.appcompat.app.AppCompatDelegate
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import com.scanwhirl.app.R
 import com.scanwhirl.app.databinding.ActivitySettingsBinding
+import com.scanwhirl.app.ui.kit.SwBrightness
 import com.scanwhirl.app.ui.kit.SwHeader
+import com.scanwhirl.app.ui.kit.SwThemeDef
 import com.scanwhirl.app.util.Prefs
 import com.scanwhirl.app.util.PrivacySweep
 import com.scanwhirl.app.util.SizeUnits
@@ -83,9 +84,13 @@ class SettingsActivity : BaseActivity() {
         // The row stays in the grouped Appearance card; its summary follows the pref.
         binding.rowTheme.visibility = android.view.View.VISIBLE
         // A clickable row must carry its own name: the label lives on child TextViews.
-        binding.rowTheme.contentDescription = getString(R.string.settings_theme)
+        binding.rowTheme.contentDescription = getString(R.string.settings_brightness)
 
         binding.rowTheme.setOnClickListener { chooseTheme() }
+        // Muse-P1 B2: the palette gallery is its own screen; brightness stays here.
+        binding.rowThemeGallery.setOnClickListener {
+            startActivity(ThemeGalleryActivity.intent(this))
+        }
         binding.rowFont.setOnClickListener { chooseFont() }
         // Lane Z rows: text size, storage, and permission-free support actions.
         binding.rowTextSize.setOnClickListener { chooseTextSize() }
@@ -530,6 +535,11 @@ class SettingsActivity : BaseActivity() {
                 else -> R.string.theme_dark
             }
         )
+        // Muse-P1 B2: the gallery row names the current palette def.
+        val defName = getString(SwThemeDef.current(this).nameRes)
+        binding.subThemeGallery.text = defName
+        binding.rowThemeGallery.contentDescription =
+            getString(R.string.settings_theme) + ", " + defName
         binding.subFont.setText(
             when (Prefs.fontStyle(this)) {
                 Prefs.FONT_SERIF -> R.string.font_serif
@@ -915,19 +925,13 @@ class SettingsActivity : BaseActivity() {
     }
 
     private fun chooseTheme() {
-        // One canonical order, shared with Me: System / Light / Dark.
-        val values = arrayOf(Prefs.THEME_SYSTEM, Prefs.THEME_LIGHT, Prefs.THEME_DARK)
-        val labels = arrayOf(
-            getString(R.string.theme_system),
-            getString(R.string.theme_light),
-            getString(R.string.theme_dark)
-        )
-        val checked = values.indexOf(Prefs.themeMode(this)).coerceAtLeast(0)
+        // One canonical order (System / Light / Dark) and one apply path, shared
+        // with the theme gallery: SwBrightness.
+        val labels = SwBrightness.values.map { getString(SwBrightness.labelRes(it)) }
         com.scanwhirl.app.ui.kit.SwSheet.builder(this)
-            .setTitle(R.string.settings_theme)
-            .setOptions(labels.toList(), checked) { which, _ ->
-                Prefs.setThemeMode(this, values[which])
-                AppCompatDelegate.setDefaultNightMode(Prefs.nightMode(values[which]))
+            .setTitle(R.string.settings_brightness)
+            .setOptions(labels, SwBrightness.checked(this)) { which, _ ->
+                SwBrightness.apply(this, SwBrightness.values[which])
                 updateSummaries()
             }
             .setSecondary(android.R.string.cancel)

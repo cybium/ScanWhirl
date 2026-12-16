@@ -106,6 +106,12 @@
             android:exported="false"
             android:parentActivityName=".ui.shell.ShellActivity" />
 
+        <!-- Muse-P1 B2: the theme gallery (Settings > Appearance > Theme). -->
+        <activity
+            android:name=".ui.ThemeGalleryActivity"
+            android:exported="false"
+            android:parentActivityName=".ui.shell.ShellActivity" />
+
         <activity
             android:name=".ui.TrashActivity"
             android:exported="false"
