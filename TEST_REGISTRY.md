@@ -2,7 +2,7 @@
 
 Purpose: the single source of truth labelling every test class for ScanWhirl 1.4 Muse (charter rule 4 / IDEAS G6; scheme per R4 §6). One row per inventory class from `tools/ci/test_inventory.py`, plus rows for the zero-test support files and the out-of-floor atlas/corpus files. Coverage of behaviour must not shrink silently: MERGE/DROP-CANDIDATE verdicts below are candidates only (R4 §4), gated by phase.
 
-Regenerate (do not edit by hand): `python tools/ci/gen_test_registry.py` from the repo root (deterministic — a re-run at the same commit is byte-identical). Floor at generation commit `9c08992b`: **750 classes / 4265 @Test** (the scanner expands inherited tests: own + inherited re-executions). Regeneration after test changes updates every count below from the sources.
+Regenerate (do not edit by hand): `python tools/ci/gen_test_registry.py` from the repo root (deterministic — a re-run at the same commit is byte-identical). Floor at generation commit `36dda360`: **751 classes / 4270 @Test** (the scanner expands inherited tests: own + inherited re-executions). Regeneration after test changes updates every count below from the sources.
 
 Counts summary (inventory classes only; methods = expanded @Test):
 
@@ -10,14 +10,14 @@ Counts summary (inventory classes only; methods = expanded @Test):
 |---|---:|---:|
 | BEHAVIOR | 587 | 3566 |
 | REGRESSION | 110 | 520 |
-| VISUAL-GATE | 35 | 102 |
+| VISUAL-GATE | 36 | 107 |
 | PROBE-LEGACY | 17 | 72 |
 | PROBE | 1 | 5 |
-| **Total (floor)** | **750** | **4265** |
+| **Total (floor)** | **751** | **4270** |
 
-Rows in table: 750 inventory + 28 SUPPORT + 2 atlas/corpus = **780 rows**. Verdicts: DROP-CANDIDATE 4, KEEP 724, MERGE 52. Classification is heuristic per R4 §0/§7.1 (mixed classes carry secondary tags in Notes; Screen/Area and Round are documented heuristics — Round is `(inferred)` unless the KDoc states the token; KEEP phase: shell/settings=2, viewer=3, stamp=4, ocr=5, else 1).
+Rows in table: 751 inventory + 28 SUPPORT + 2 atlas/corpus = **781 rows**. Verdicts: DROP-CANDIDATE 4, KEEP 725, MERGE 52. Classification is heuristic per R4 §0/§7.1 (mixed classes carry secondary tags in Notes; Screen/Area and Round are documented heuristics — Round is `(inferred)` unless the KDoc states the token; KEEP phase: shell/settings=2, viewer=3, stamp=4, ocr=5, else 1).
 
-Areas (all rows): atlas 1, backup 18, corpus 1, eval 3, form 18, misc-rounds 82, pagegrid 6, pro 29, render/visual 35, security 4, settings 9, shell 76, stamp 24, store 92, tools 131, util 123, vault 43, viewer 85.
+Areas (all rows): atlas 1, backup 18, corpus 1, eval 3, form 18, misc-rounds 82, pagegrid 6, pro 29, render/visual 36, security 4, settings 9, shell 76, stamp 24, store 92, tools 131, util 123, vault 43, viewer 85.
 
 | FQCN | File | Kind | Screen/Area | Round | Variant-of | Gate | Verdict | Phase | Notes |
 |---|---|---|---|---|---|---|---|---|---|
@@ -342,6 +342,7 @@ Areas (all rows): atlas 1, backup 18, corpus 1, eval 3, form 18, misc-rounds 82,
 | com.scanwhirl.app.ui.kit.SheetFooterU3Test | app/src/test/java/com/scanwhirl/app/ui/kit/SheetFooterU3Test.kt | BEHAVIOR | render/visual | — | — | unit | KEEP | 1 | mixed class — secondary geometry tags (§2.2 caution) |
 | com.scanwhirl.app.ui.kit.SwMotionTest | app/src/test/java/com/scanwhirl/app/ui/kit/SwMotionTest.kt | BEHAVIOR | render/visual | — | — | unit | KEEP | 1 |  |
 | com.scanwhirl.app.ui.kit.SwThemeApplierTest | app/src/test/java/com/scanwhirl/app/ui/kit/SwThemeApplierTest.kt | VISUAL-GATE | render/visual | Muse-P1-APPLIER | — | unit | KEEP | 1 |  |
+| com.scanwhirl.app.ui.kit.SwThemeContrastTest | app/src/test/java/com/scanwhirl/app/ui/kit/SwThemeContrastTest.kt | VISUAL-GATE | render/visual | Muse-P1-T1 | — | unit | KEEP | 1 |  |
 | com.scanwhirl.app.ui.kit.SwThemeResolverTest | app/src/test/java/com/scanwhirl/app/ui/kit/SwThemeResolverTest.kt | VISUAL-GATE | render/visual | Muse-P1-RESOLVER | — | unit | KEEP | 1 |  |
 | com.scanwhirl.app.ui.kit.SwThemeSpikeTest | app/src/test/java/com/scanwhirl/app/ui/kit/SwThemeSpikeTest.kt | PROBE | render/visual | Muse-P1-SPIKE | — | unit | KEEP | 1 |  |
 | com.scanwhirl.app.ui.kit.SwThemeTest | app/src/test/java/com/scanwhirl/app/ui/kit/SwThemeTest.kt | BEHAVIOR | render/visual | — | — | unit | KEEP | 1 |  |

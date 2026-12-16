@@ -15,16 +15,11 @@ import com.scanwhirl.app.util.Prefs
  * API 31+ with Material's dynamic-color gate open, gets a per-activity
  * `DynamicColors` overlay on top (never a global apply - see SwThemeApplier).
  *
- * Right now only Signature ships real palette entries. Every other def points at
- * the Signature style pair and reuses its preview seeds so the contract (id, names,
- * style pair, seeds) is complete and testable; the palettes land in the next slot.
- *
- * TODO(Muse-P1): NEXT SLOT - author the nine curated palettes
- * (`colors_sw_<name>.xml` + `themes_sw_<name>.xml` light/night pairs, generated
- * from one seed per def with MCU SchemeTonalSpot or Theme Builder, then hand-tuned
- * and gated by the T1 contrast gate), then repoint each def's [lightStyleRes] /
- * [nightStyleRes] / [previewSeedColors] at its own entries. Signature stays the
- * frozen regression baseline; Auto keeps the Signature pair as its base.
+ * Every curated def ships its own light/night palette pair
+ * (`colors_sw_<name>.xml` + `themes_sw_<name>.xml`) gated by the T1 token-pair
+ * contrast gate (SwThemeContrastTest). Signature stays the frozen regression
+ * baseline and Auto keeps the Signature pair as its dynamic base; Auto is never
+ * statically contrast-gated (R3 §6 T5).
  */
 enum class SwThemeDef(
     /** Stable persistence id ([Prefs.themeId]); never rename an existing one. */
@@ -36,9 +31,8 @@ enum class SwThemeDef(
     @StyleRes val lightStyleRes: Int,
     @StyleRes val nightStyleRes: Int,
     /**
-     * Three @ColorRes ids sampled from the def's Signature-style palette entries
-     * (accent, background, surface) for the B2 preview card. Today every def reuses
-     * Signature's entries until its own palette lands (TODO above).
+     * Three @ColorRes ids sampled from the def's own light palette entries
+     * (accent, background, surface) for the B2 preview card.
      */
     val previewSeedColors: List<Int>,
     /** True only for Auto: dynamic colour is applied per activity, API 31+ only. */
@@ -53,50 +47,50 @@ enum class SwThemeDef(
     MIDNIGHT(
         "midnight",
         R.string.theme_def_midnight, R.string.theme_def_midnight_hi,
-        R.style.Theme_ScanWhirl_Signature, R.style.Theme_ScanWhirl_Signature_Night,
-        SIGNATURE_PREVIEW_SEEDS
+        R.style.Theme_ScanWhirl_Midnight, R.style.Theme_ScanWhirl_Midnight_Night,
+        MIDNIGHT_PREVIEW_SEEDS
     ),
     GRAPHITE(
         "graphite",
         R.string.theme_def_graphite, R.string.theme_def_graphite_hi,
-        R.style.Theme_ScanWhirl_Signature, R.style.Theme_ScanWhirl_Signature_Night,
-        SIGNATURE_PREVIEW_SEEDS
+        R.style.Theme_ScanWhirl_Graphite, R.style.Theme_ScanWhirl_Graphite_Night,
+        GRAPHITE_PREVIEW_SEEDS
     ),
     SEPIA(
         "sepia",
         R.string.theme_def_sepia, R.string.theme_def_sepia_hi,
-        R.style.Theme_ScanWhirl_Signature, R.style.Theme_ScanWhirl_Signature_Night,
-        SIGNATURE_PREVIEW_SEEDS
+        R.style.Theme_ScanWhirl_Sepia, R.style.Theme_ScanWhirl_Sepia_Night,
+        SEPIA_PREVIEW_SEEDS
     ),
     FOREST(
         "forest",
         R.string.theme_def_forest, R.string.theme_def_forest_hi,
-        R.style.Theme_ScanWhirl_Signature, R.style.Theme_ScanWhirl_Signature_Night,
-        SIGNATURE_PREVIEW_SEEDS
+        R.style.Theme_ScanWhirl_Forest, R.style.Theme_ScanWhirl_Forest_Night,
+        FOREST_PREVIEW_SEEDS
     ),
     AMBER(
         "amber",
         R.string.theme_def_amber, R.string.theme_def_amber_hi,
-        R.style.Theme_ScanWhirl_Signature, R.style.Theme_ScanWhirl_Signature_Night,
-        SIGNATURE_PREVIEW_SEEDS
+        R.style.Theme_ScanWhirl_Amber, R.style.Theme_ScanWhirl_Amber_Night,
+        AMBER_PREVIEW_SEEDS
     ),
     ROSE(
         "rose",
         R.string.theme_def_rose, R.string.theme_def_rose_hi,
-        R.style.Theme_ScanWhirl_Signature, R.style.Theme_ScanWhirl_Signature_Night,
-        SIGNATURE_PREVIEW_SEEDS
+        R.style.Theme_ScanWhirl_Rose, R.style.Theme_ScanWhirl_Rose_Night,
+        ROSE_PREVIEW_SEEDS
     ),
     ARCTIC(
         "arctic",
         R.string.theme_def_arctic, R.string.theme_def_arctic_hi,
-        R.style.Theme_ScanWhirl_Signature, R.style.Theme_ScanWhirl_Signature_Night,
-        SIGNATURE_PREVIEW_SEEDS
+        R.style.Theme_ScanWhirl_Arctic, R.style.Theme_ScanWhirl_Arctic_Night,
+        ARCTIC_PREVIEW_SEEDS
     ),
     AMOLED(
         "amoled",
         R.string.theme_def_amoled, R.string.theme_def_amoled_hi,
-        R.style.Theme_ScanWhirl_Signature, R.style.Theme_ScanWhirl_Signature_Night,
-        SIGNATURE_PREVIEW_SEEDS
+        R.style.Theme_ScanWhirl_Amoled, R.style.Theme_ScanWhirl_Amoled_Night,
+        AMOLED_PREVIEW_SEEDS
     ),
     AUTO(
         "auto",
@@ -114,12 +108,65 @@ enum class SwThemeDef(
     }
 }
 
-/**
- * Signature's accent / background / surface (light palette). The preview seeds of
- * every def until its own palette exists (TODO on [SwThemeDef]).
- */
+/** Signature's accent / background / surface (light palette). */
 private val SIGNATURE_PREVIEW_SEEDS = listOf(
     R.color.signature_theme_light_tok_accent,
     R.color.signature_theme_light_tok_bg,
     R.color.signature_theme_light_tok_surface
+)
+
+/** Midnight Ink preview seeds (light accent / background / surface). */
+private val MIDNIGHT_PREVIEW_SEEDS = listOf(
+    R.color.midnight_theme_light_tok_accent,
+    R.color.midnight_theme_light_tok_bg,
+    R.color.midnight_theme_light_tok_surface
+)
+
+/** Graphite Mono preview seeds (light accent / background / surface). */
+private val GRAPHITE_PREVIEW_SEEDS = listOf(
+    R.color.graphite_theme_light_tok_accent,
+    R.color.graphite_theme_light_tok_bg,
+    R.color.graphite_theme_light_tok_surface
+)
+
+/** Paper Sepia preview seeds (light accent / background / surface). */
+private val SEPIA_PREVIEW_SEEDS = listOf(
+    R.color.sepia_theme_light_tok_accent,
+    R.color.sepia_theme_light_tok_bg,
+    R.color.sepia_theme_light_tok_surface
+)
+
+/** Forest preview seeds (light accent / background / surface). */
+private val FOREST_PREVIEW_SEEDS = listOf(
+    R.color.forest_theme_light_tok_accent,
+    R.color.forest_theme_light_tok_bg,
+    R.color.forest_theme_light_tok_surface
+)
+
+/** Amber Sunset preview seeds (light accent / background / surface). */
+private val AMBER_PREVIEW_SEEDS = listOf(
+    R.color.amber_theme_light_tok_accent,
+    R.color.amber_theme_light_tok_bg,
+    R.color.amber_theme_light_tok_surface
+)
+
+/** Rose Desk preview seeds (light accent / background / surface). */
+private val ROSE_PREVIEW_SEEDS = listOf(
+    R.color.rose_theme_light_tok_accent,
+    R.color.rose_theme_light_tok_bg,
+    R.color.rose_theme_light_tok_surface
+)
+
+/** Arctic preview seeds (light accent / background / surface). */
+private val ARCTIC_PREVIEW_SEEDS = listOf(
+    R.color.arctic_theme_light_tok_accent,
+    R.color.arctic_theme_light_tok_bg,
+    R.color.arctic_theme_light_tok_surface
+)
+
+/** AMOLED Black preview seeds (light accent / background / surface). */
+private val AMOLED_PREVIEW_SEEDS = listOf(
+    R.color.amoled_theme_light_tok_accent,
+    R.color.amoled_theme_light_tok_bg,
+    R.color.amoled_theme_light_tok_surface
 )

@@ -1,0 +1,125 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Muse-P1 curated palette 7/10: Rose Desk (PHASE1 §2).
+     Character: dusty rose, blush light, plum-brown night.
+     Seed #9E677E (h≈352 c≈26 t≈50). One seed per def, then the MCU
+     SchemeTonalSpot role ladder applied BY HAND (tone = L*, the HCT tone
+     axis; hue/chroma are hand-tuned per def), then tuned to the ScanWhirl
+     pins: paper/scan brand untouched, body ink over the foregrounds,
+     surfaces follow the def character, category hues keep their
+     semantic order (study/receipts/ids/forms/other).
+     Tonal ladder (target tones, light / night):
+       bg                   neutral       97 /   6
+       surface              neutral       99 /  10
+       surface_2            neutral       94 /  14
+       surface_3            neutral       90 /  20
+       line                 neutral       82 /  28
+       text                 neutral       10 /  90
+       text_2               neutral       30 /  78
+       text_3               neutral       38 /  72
+       boundary             neutral       50 /  62
+       chevron              neutral       30 /  78
+       hairline_functional  primary       52 /  55
+       drag_handle          neutral       45 /  70
+       accent               primary       40 /  78
+       on_accent            primary       99 /  20
+       accent_soft          primary       90 /  30
+       accent_line          accent a73/a66  40 /  78
+       ok                   ok            35 /  78
+       ok_soft              ok            94 /  24
+       warn                 warn          38 /  80
+       warn_soft            warn          95 /  24
+       danger               danger        40 /  78
+       danger_soft          danger        94 /  24
+       scrim                neutral        4 /   0
+       badge_fill           neutral       90 /  20
+       canvas               neutral       92 /   3
+       pro                  pro           35 /  80
+       pro_soft             pro           94 /  24
+       nav_bar_dark         neutral        8 /   6
+       switch_track_off     neutral       48 /  48
+       switch_thumb_off     neutral       98 /  92
+       cat_study            cat/study     36 /  74
+       cat_receipts         cat/receipts  36 /  74
+       cat_ids              cat/ids       36 /  74
+       cat_forms            cat/forms     35 /  74
+       cat_other            neutral       38 /  72
+     Hand-tuning: dusty-rose accent; surfaces are blush in light and plum-brown in night.
+     Both modes live in values/ ON PURPOSE (qualifier-invariant, R3 §4b).
+     Pinned tokens (tok_on_paper, tok_on_scrim, tok_preview_backdrop) are
+     intentionally absent: they are never themed. Hex literals live only
+     in colors_sw_* files (T2). Gated by SwThemeContrastTest (T1). -->
+<resources>
+    <!-- Theme.ScanWhirl.Rose (light) -->
+    <color name="rose_theme_light_tok_bg">#FFF3F9</color>
+    <color name="rose_theme_light_tok_surface">#FEFBFD</color>
+    <color name="rose_theme_light_tok_surface_2">#FAE9F2</color>
+    <color name="rose_theme_light_tok_surface_3">#F1DDE7</color>
+    <color name="rose_theme_light_tok_line">#DDC6D1</color>
+    <color name="rose_theme_light_tok_text">#291620</color>
+    <color name="rose_theme_light_tok_text_2">#53424B</color>
+    <color name="rose_theme_light_tok_text_3">#65555D</color>
+    <color name="rose_theme_light_tok_boundary">#86717C</color>
+    <color name="rose_theme_light_tok_chevron">#53424B</color>
+    <color name="rose_theme_light_tok_hairline_functional">#91757F</color>
+    <color name="rose_theme_light_tok_drag_handle">#77666E</color>
+    <color name="rose_theme_light_tok_accent">#834E65</color>
+    <color name="rose_theme_light_tok_on_accent">#FEFBFC</color>
+    <color name="rose_theme_light_tok_accent_soft">#F3DDE5</color>
+    <color name="rose_theme_light_tok_accent_line">#73834E65</color>
+    <color name="rose_theme_light_tok_ok">#355B3A</color>
+    <color name="rose_theme_light_tok_ok_soft">#E5F1E5</color>
+    <color name="rose_theme_light_tok_warn">#715529</color>
+    <color name="rose_theme_light_tok_warn_soft">#FCEFE0</color>
+    <color name="rose_theme_light_tok_danger">#8C4D47</color>
+    <color name="rose_theme_light_tok_danger_soft">#FFE9E6</color>
+    <color name="rose_theme_light_tok_scrim">#B3190912</color>
+    <color name="rose_theme_light_tok_badge_fill">#F1DDE7</color>
+    <color name="rose_theme_light_tok_canvas">#F6E3EC</color>
+    <color name="rose_theme_light_tok_pro">#625115</color>
+    <color name="rose_theme_light_tok_pro_soft">#F7EDD9</color>
+    <color name="rose_theme_light_tok_nav_bar_dark">#20141A</color>
+    <color name="rose_theme_light_tok_switch_track_off">#816C77</color>
+    <color name="rose_theme_light_tok_switch_thumb_off">#FFF7FB</color>
+    <color name="rose_theme_light_tok_cat_study">#375D3C</color>
+    <color name="rose_theme_light_tok_cat_receipts">#78492E</color>
+    <color name="rose_theme_light_tok_cat_ids">#135B7B</color>
+    <color name="rose_theme_light_tok_cat_forms">#544C7C</color>
+    <color name="rose_theme_light_tok_cat_other">#65555D</color>
+
+    <!-- Theme.ScanWhirl.Rose.Night (night) -->
+    <color name="rose_theme_night_tok_bg">#1D0F16</color>
+    <color name="rose_theme_night_tok_surface">#21191D</color>
+    <color name="rose_theme_night_tok_surface_2">#2C2026</color>
+    <color name="rose_theme_night_tok_surface_3">#3B2C34</color>
+    <color name="rose_theme_night_tok_line">#503D46</color>
+    <color name="rose_theme_night_tok_text">#F6DBE9</color>
+    <color name="rose_theme_night_tok_text_2">#D0BBC6</color>
+    <color name="rose_theme_night_tok_text_3">#BDACB4</color>
+    <color name="rose_theme_night_tok_boundary">#A6909B</color>
+    <color name="rose_theme_night_tok_chevron">#D0BBC6</color>
+    <color name="rose_theme_night_tok_hairline_functional">#997C87</color>
+    <color name="rose_theme_night_tok_drag_handle">#B9A6AF</color>
+    <color name="rose_theme_night_tok_accent">#EDB0C8</color>
+    <color name="rose_theme_night_tok_on_accent">#372E31</color>
+    <color name="rose_theme_night_tok_accent_soft">#544249</color>
+    <color name="rose_theme_night_tok_accent_line">#66EDB0C8</color>
+    <color name="rose_theme_night_tok_ok">#88D290</color>
+    <color name="rose_theme_night_tok_ok_soft">#2C3D2D</color>
+    <color name="rose_theme_night_tok_warn">#FABB56</color>
+    <color name="rose_theme_night_tok_warn_soft">#47361F</color>
+    <color name="rose_theme_night_tok_danger">#FFACA3</color>
+    <color name="rose_theme_night_tok_danger_soft">#4C3330</color>
+    <color name="rose_theme_night_tok_scrim">#8C000000</color>
+    <color name="rose_theme_night_tok_badge_fill">#3B2C34</color>
+    <color name="rose_theme_night_tok_canvas">#17050F</color>
+    <color name="rose_theme_night_tok_pro">#E6C357</color>
+    <color name="rose_theme_night_tok_pro_soft">#42381F</color>
+    <color name="rose_theme_night_tok_nav_bar_dark">#1D0F16</color>
+    <color name="rose_theme_night_tok_switch_track_off">#816C77</color>
+    <color name="rose_theme_night_tok_switch_thumb_off">#F0E5EB</color>
+    <color name="rose_theme_night_tok_cat_study">#97C09A</color>
+    <color name="rose_theme_night_tok_cat_receipts">#E3A98A</color>
+    <color name="rose_theme_night_tok_cat_ids">#84BDE2</color>
+    <color name="rose_theme_night_tok_cat_forms">#BAAFE6</color>
+    <color name="rose_theme_night_tok_cat_other">#BDACB4</color>
+</resources>

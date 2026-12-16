@@ -1,0 +1,85 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Muse-P1 curated theme overlay: Graphite Mono (PHASE1 §2).
+     Parent is the Theme.ScanWhirl shell, not Base.Theme.ScanWhirl: these
+     styles are applied to activities at runtime (SwThemeApplier.setTheme)
+     and the shell carries the API-qualified window items (values-v27).
+     Each style sets all 35 themed swTok* attrs once; the 3 pinned attrs
+     (on_paper, on_scrim, preview_backdrop) stay unset by design, exactly
+     like Signature. Hex lives only in colors_sw_graphite.xml. -->
+<resources>
+    <style name="Theme.ScanWhirl.Graphite" parent="Theme.ScanWhirl">
+        <item name="swTokBg">@color/graphite_theme_light_tok_bg</item>
+        <item name="swTokSurface">@color/graphite_theme_light_tok_surface</item>
+        <item name="swTokSurface2">@color/graphite_theme_light_tok_surface_2</item>
+        <item name="swTokSurface3">@color/graphite_theme_light_tok_surface_3</item>
+        <item name="swTokLine">@color/graphite_theme_light_tok_line</item>
+        <item name="swTokText">@color/graphite_theme_light_tok_text</item>
+        <item name="swTokText2">@color/graphite_theme_light_tok_text_2</item>
+        <item name="swTokText3">@color/graphite_theme_light_tok_text_3</item>
+        <item name="swTokBoundary">@color/graphite_theme_light_tok_boundary</item>
+        <item name="swTokChevron">@color/graphite_theme_light_tok_chevron</item>
+        <item name="swTokHairlineFunctional">@color/graphite_theme_light_tok_hairline_functional</item>
+        <item name="swTokDragHandle">@color/graphite_theme_light_tok_drag_handle</item>
+        <item name="swTokAccent">@color/graphite_theme_light_tok_accent</item>
+        <item name="swTokOnAccent">@color/graphite_theme_light_tok_on_accent</item>
+        <item name="swTokAccentSoft">@color/graphite_theme_light_tok_accent_soft</item>
+        <item name="swTokAccentLine">@color/graphite_theme_light_tok_accent_line</item>
+        <item name="swTokOk">@color/graphite_theme_light_tok_ok</item>
+        <item name="swTokOkSoft">@color/graphite_theme_light_tok_ok_soft</item>
+        <item name="swTokWarn">@color/graphite_theme_light_tok_warn</item>
+        <item name="swTokWarnSoft">@color/graphite_theme_light_tok_warn_soft</item>
+        <item name="swTokDanger">@color/graphite_theme_light_tok_danger</item>
+        <item name="swTokDangerSoft">@color/graphite_theme_light_tok_danger_soft</item>
+        <item name="swTokScrim">@color/graphite_theme_light_tok_scrim</item>
+        <item name="swTokBadgeFill">@color/graphite_theme_light_tok_badge_fill</item>
+        <item name="swTokCanvas">@color/graphite_theme_light_tok_canvas</item>
+        <item name="swTokPro">@color/graphite_theme_light_tok_pro</item>
+        <item name="swTokProSoft">@color/graphite_theme_light_tok_pro_soft</item>
+        <item name="swTokNavBarDark">@color/graphite_theme_light_tok_nav_bar_dark</item>
+        <item name="swTokSwitchTrackOff">@color/graphite_theme_light_tok_switch_track_off</item>
+        <item name="swTokSwitchThumbOff">@color/graphite_theme_light_tok_switch_thumb_off</item>
+        <item name="swTokCatStudy">@color/graphite_theme_light_tok_cat_study</item>
+        <item name="swTokCatReceipts">@color/graphite_theme_light_tok_cat_receipts</item>
+        <item name="swTokCatIds">@color/graphite_theme_light_tok_cat_ids</item>
+        <item name="swTokCatForms">@color/graphite_theme_light_tok_cat_forms</item>
+        <item name="swTokCatOther">@color/graphite_theme_light_tok_cat_other</item>
+    </style>
+
+    <style name="Theme.ScanWhirl.Graphite.Night" parent="Theme.ScanWhirl">
+        <item name="swTokBg">@color/graphite_theme_night_tok_bg</item>
+        <item name="swTokSurface">@color/graphite_theme_night_tok_surface</item>
+        <item name="swTokSurface2">@color/graphite_theme_night_tok_surface_2</item>
+        <item name="swTokSurface3">@color/graphite_theme_night_tok_surface_3</item>
+        <item name="swTokLine">@color/graphite_theme_night_tok_line</item>
+        <item name="swTokText">@color/graphite_theme_night_tok_text</item>
+        <item name="swTokText2">@color/graphite_theme_night_tok_text_2</item>
+        <item name="swTokText3">@color/graphite_theme_night_tok_text_3</item>
+        <item name="swTokBoundary">@color/graphite_theme_night_tok_boundary</item>
+        <item name="swTokChevron">@color/graphite_theme_night_tok_chevron</item>
+        <item name="swTokHairlineFunctional">@color/graphite_theme_night_tok_hairline_functional</item>
+        <item name="swTokDragHandle">@color/graphite_theme_night_tok_drag_handle</item>
+        <item name="swTokAccent">@color/graphite_theme_night_tok_accent</item>
+        <item name="swTokOnAccent">@color/graphite_theme_night_tok_on_accent</item>
+        <item name="swTokAccentSoft">@color/graphite_theme_night_tok_accent_soft</item>
+        <item name="swTokAccentLine">@color/graphite_theme_night_tok_accent_line</item>
+        <item name="swTokOk">@color/graphite_theme_night_tok_ok</item>
+        <item name="swTokOkSoft">@color/graphite_theme_night_tok_ok_soft</item>
+        <item name="swTokWarn">@color/graphite_theme_night_tok_warn</item>
+        <item name="swTokWarnSoft">@color/graphite_theme_night_tok_warn_soft</item>
+        <item name="swTokDanger">@color/graphite_theme_night_tok_danger</item>
+        <item name="swTokDangerSoft">@color/graphite_theme_night_tok_danger_soft</item>
+        <item name="swTokScrim">@color/graphite_theme_night_tok_scrim</item>
+        <item name="swTokBadgeFill">@color/graphite_theme_night_tok_badge_fill</item>
+        <item name="swTokCanvas">@color/graphite_theme_night_tok_canvas</item>
+        <item name="swTokPro">@color/graphite_theme_night_tok_pro</item>
+        <item name="swTokProSoft">@color/graphite_theme_night_tok_pro_soft</item>
+        <item name="swTokNavBarDark">@color/graphite_theme_night_tok_nav_bar_dark</item>
+        <item name="swTokSwitchTrackOff">@color/graphite_theme_night_tok_switch_track_off</item>
+        <item name="swTokSwitchThumbOff">@color/graphite_theme_night_tok_switch_thumb_off</item>
+        <item name="swTokCatStudy">@color/graphite_theme_night_tok_cat_study</item>
+        <item name="swTokCatReceipts">@color/graphite_theme_night_tok_cat_receipts</item>
+        <item name="swTokCatIds">@color/graphite_theme_night_tok_cat_ids</item>
+        <item name="swTokCatForms">@color/graphite_theme_night_tok_cat_forms</item>
+        <item name="swTokCatOther">@color/graphite_theme_night_tok_cat_other</item>
+    </style>
+</resources>

@@ -1,0 +1,125 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Muse-P1 curated palette 3/10: Graphite Mono (PHASE1 §2).
+     Character: neutral greys, accent must clear 3:1.
+     Seed #6F797B (h≈216 c≈4 t≈50). One seed per def, then the MCU
+     SchemeTonalSpot role ladder applied BY HAND (tone = L*, the HCT tone
+     axis; hue/chroma are hand-tuned per def), then tuned to the ScanWhirl
+     pins: paper/scan brand untouched, body ink over the foregrounds,
+     surfaces follow the def character, category hues keep their
+     semantic order (study/receipts/ids/forms/other).
+     Tonal ladder (target tones, light / night):
+       bg                   neutral       97 /   6
+       surface              neutral       99 /  10
+       surface_2            neutral       94 /  14
+       surface_3            neutral       90 /  20
+       line                 neutral       82 /  28
+       text                 neutral       10 /  90
+       text_2               neutral       30 /  78
+       text_3               neutral       38 /  72
+       boundary             neutral       50 /  62
+       chevron              neutral       30 /  78
+       hairline_functional  primary       52 /  55
+       drag_handle          neutral       45 /  70
+       accent               primary       40 /  80
+       on_accent            primary       99 /  20
+       accent_soft          primary       90 /  30
+       accent_line          accent a73/a66  40 /  80
+       ok                   ok            35 /  78
+       ok_soft              ok            94 /  24
+       warn                 warn          38 /  80
+       warn_soft            warn          95 /  24
+       danger               danger        40 /  78
+       danger_soft          danger        94 /  24
+       scrim                neutral        4 /   0
+       badge_fill           neutral       90 /  20
+       canvas               neutral       92 /   3
+       pro                  pro           35 /  80
+       pro_soft             pro           94 /  24
+       nav_bar_dark         neutral        8 /   6
+       switch_track_off     neutral       48 /  48
+       switch_thumb_off     neutral       98 /  92
+       cat_study            cat/study     36 /  74
+       cat_receipts         cat/receipts  36 /  74
+       cat_ids              cat/ids       36 /  74
+       cat_forms            cat/forms     35 /  74
+       cat_other            neutral       38 /  72
+     Hand-tuning: the accent is a mid grey in both modes; the semantic inks keep just enough hue to stay readable.
+     Both modes live in values/ ON PURPOSE (qualifier-invariant, R3 §4b).
+     Pinned tokens (tok_on_paper, tok_on_scrim, tok_preview_backdrop) are
+     intentionally absent: they are never themed. Hex literals live only
+     in colors_sw_* files (T2). Gated by SwThemeContrastTest (T1). -->
+<resources>
+    <!-- Theme.ScanWhirl.Graphite (light) -->
+    <color name="graphite_theme_light_tok_bg">#F2F7F9</color>
+    <color name="graphite_theme_light_tok_surface">#F9FDFE</color>
+    <color name="graphite_theme_light_tok_surface_2">#EAEFF0</color>
+    <color name="graphite_theme_light_tok_surface_3">#DEE3E5</color>
+    <color name="graphite_theme_light_tok_line">#C6CDCF</color>
+    <color name="graphite_theme_light_tok_text">#171D1E</color>
+    <color name="graphite_theme_light_tok_text_2">#424849</color>
+    <color name="graphite_theme_light_tok_text_3">#565A5B</color>
+    <color name="graphite_theme_light_tok_boundary">#72787A</color>
+    <color name="graphite_theme_light_tok_chevron">#424849</color>
+    <color name="graphite_theme_light_tok_hairline_functional">#787D7E</color>
+    <color name="graphite_theme_light_tok_drag_handle">#666B6D</color>
+    <color name="graphite_theme_light_tok_accent">#576062</color>
+    <color name="graphite_theme_light_tok_on_accent">#FAFDFD</color>
+    <color name="graphite_theme_light_tok_accent_soft">#DFE3E4</color>
+    <color name="graphite_theme_light_tok_accent_line">#73576062</color>
+    <color name="graphite_theme_light_tok_ok">#3D5940</color>
+    <color name="graphite_theme_light_tok_ok_soft">#E7F0E7</color>
+    <color name="graphite_theme_light_tok_warn">#6F552D</color>
+    <color name="graphite_theme_light_tok_warn_soft">#FBEFE1</color>
+    <color name="graphite_theme_light_tok_danger">#8C4D47</color>
+    <color name="graphite_theme_light_tok_danger_soft">#FFE9E6</color>
+    <color name="graphite_theme_light_tok_scrim">#B3090F10</color>
+    <color name="graphite_theme_light_tok_badge_fill">#DEE3E5</color>
+    <color name="graphite_theme_light_tok_canvas">#E4E9EA</color>
+    <color name="graphite_theme_light_tok_pro">#615119</color>
+    <color name="graphite_theme_light_tok_pro_soft">#F6EDDA</color>
+    <color name="graphite_theme_light_tok_nav_bar_dark">#141819</color>
+    <color name="graphite_theme_light_tok_switch_track_off">#6D7375</color>
+    <color name="graphite_theme_light_tok_switch_thumb_off">#F7FAFB</color>
+    <color name="graphite_theme_light_tok_cat_study">#3F5B42</color>
+    <color name="graphite_theme_light_tok_cat_receipts">#774A31</color>
+    <color name="graphite_theme_light_tok_cat_ids">#2E5972</color>
+    <color name="graphite_theme_light_tok_cat_forms">#544C7C</color>
+    <color name="graphite_theme_light_tok_cat_other">#565A5B</color>
+
+    <!-- Theme.ScanWhirl.Graphite.Night (night) -->
+    <color name="graphite_theme_night_tok_bg">#101415</color>
+    <color name="graphite_theme_night_tok_surface">#1A1C1C</color>
+    <color name="graphite_theme_night_tok_surface_2">#212425</color>
+    <color name="graphite_theme_night_tok_surface_3">#2D3132</color>
+    <color name="graphite_theme_night_tok_line">#3D4345</color>
+    <color name="graphite_theme_night_tok_text">#DCE4E6</color>
+    <color name="graphite_theme_night_tok_text_2">#BCC2C4</color>
+    <color name="graphite_theme_night_tok_text_3">#ACB1B3</color>
+    <color name="graphite_theme_night_tok_boundary">#919799</color>
+    <color name="graphite_theme_night_tok_chevron">#BCC2C4</color>
+    <color name="graphite_theme_night_tok_hairline_functional">#808586</color>
+    <color name="graphite_theme_night_tok_drag_handle">#A7ACAE</color>
+    <color name="graphite_theme_night_tok_accent">#BEC8CB</color>
+    <color name="graphite_theme_night_tok_on_accent">#2F3131</color>
+    <color name="graphite_theme_night_tok_accent_soft">#444748</color>
+    <color name="graphite_theme_night_tok_accent_line">#66BEC8CB</color>
+    <color name="graphite_theme_night_tok_ok">#97CE9C</color>
+    <color name="graphite_theme_night_tok_ok_soft">#2F3C30</color>
+    <color name="graphite_theme_night_tok_warn">#F7BC5E</color>
+    <color name="graphite_theme_night_tok_warn_soft">#463720</color>
+    <color name="graphite_theme_night_tok_danger">#FFACA3</color>
+    <color name="graphite_theme_night_tok_danger_soft">#4C3330</color>
+    <color name="graphite_theme_night_tok_scrim">#8C000000</color>
+    <color name="graphite_theme_night_tok_badge_fill">#2D3132</color>
+    <color name="graphite_theme_night_tok_canvas">#050C0E</color>
+    <color name="graphite_theme_night_tok_pro">#E5C45E</color>
+    <color name="graphite_theme_night_tok_pro_soft">#413820</color>
+    <color name="graphite_theme_night_tok_nav_bar_dark">#101415</color>
+    <color name="graphite_theme_night_tok_switch_track_off">#6D7375</color>
+    <color name="graphite_theme_night_tok_switch_thumb_off">#E5E9E9</color>
+    <color name="graphite_theme_night_tok_cat_study">#9FBEA0</color>
+    <color name="graphite_theme_night_tok_cat_receipts">#E1AA8D</color>
+    <color name="graphite_theme_night_tok_cat_ids">#92BBD8</color>
+    <color name="graphite_theme_night_tok_cat_forms">#BAAFE6</color>
+    <color name="graphite_theme_night_tok_cat_other">#ACB1B3</color>
+</resources>

@@ -1,0 +1,125 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Muse-P1 curated palette 9/10: AMOLED Black (PHASE1 §2).
+     Character: true-black night, white light member.
+     Seed #777777 (achromatic, t≈50). One seed per def, then the MCU
+     SchemeTonalSpot role ladder applied BY HAND (tone = L*, the HCT tone
+     axis; hue/chroma are hand-tuned per def), then tuned to the ScanWhirl
+     pins: paper/scan brand untouched, body ink over the foregrounds,
+     surfaces follow the def character, category hues keep their
+     semantic order (study/receipts/ids/forms/other).
+     Tonal ladder (target tones, light / night):
+       bg                   neutral       99 /   0
+       surface              neutral      100 /   6
+       surface_2            neutral       96 /  10
+       surface_3            neutral       92 /  16
+       line                 neutral       85 /  24
+       text                 neutral       10 /  90
+       text_2               neutral       30 /  78
+       text_3               neutral       38 /  72
+       boundary             neutral       50 /  62
+       chevron              neutral       30 /  78
+       hairline_functional  primary       52 /  55
+       drag_handle          neutral       45 /  70
+       accent               primary       32 /  90
+       on_accent            primary       99 /  15
+       accent_soft          primary       90 /  30
+       accent_line          accent a73/a66  32 /  90
+       ok                   ok            35 /  78
+       ok_soft              ok            94 /  24
+       warn                 warn          38 /  80
+       warn_soft            warn          95 /  24
+       danger               danger        40 /  78
+       danger_soft          danger        94 /  24
+       scrim                neutral        4 /   0
+       badge_fill           neutral       90 /  20
+       canvas               neutral       95 /   0
+       pro                  pro           35 /  80
+       pro_soft             pro           94 /  24
+       nav_bar_dark         neutral        8 /   6
+       switch_track_off     neutral       48 /  48
+       switch_thumb_off     neutral       98 /  92
+       cat_study            cat/study     36 /  74
+       cat_receipts         cat/receipts  36 /  74
+       cat_ids              cat/ids       36 /  74
+       cat_forms            cat/forms     35 /  74
+       cat_other            neutral       38 /  72
+     Hand-tuning: achromatic: bg is true #000000 at night, near-white by day; the accent inverts white/black.
+     Both modes live in values/ ON PURPOSE (qualifier-invariant, R3 §4b).
+     Pinned tokens (tok_on_paper, tok_on_scrim, tok_preview_backdrop) are
+     intentionally absent: they are never themed. Hex literals live only
+     in colors_sw_* files (T2). Gated by SwThemeContrastTest (T1). -->
+<resources>
+    <!-- Theme.ScanWhirl.Amoled (light) -->
+    <color name="amoled_theme_light_tok_bg">#FCFCFC</color>
+    <color name="amoled_theme_light_tok_surface">#FFFFFF</color>
+    <color name="amoled_theme_light_tok_surface_2">#F3F3F3</color>
+    <color name="amoled_theme_light_tok_surface_3">#E8E8E8</color>
+    <color name="amoled_theme_light_tok_line">#D4D4D4</color>
+    <color name="amoled_theme_light_tok_text">#1B1B1B</color>
+    <color name="amoled_theme_light_tok_text_2">#474747</color>
+    <color name="amoled_theme_light_tok_text_3">#595959</color>
+    <color name="amoled_theme_light_tok_boundary">#777777</color>
+    <color name="amoled_theme_light_tok_chevron">#474747</color>
+    <color name="amoled_theme_light_tok_hairline_functional">#7C7C7C</color>
+    <color name="amoled_theme_light_tok_drag_handle">#6A6A6A</color>
+    <color name="amoled_theme_light_tok_accent">#4B4B4B</color>
+    <color name="amoled_theme_light_tok_on_accent">#FCFCFC</color>
+    <color name="amoled_theme_light_tok_accent_soft">#E2E2E2</color>
+    <color name="amoled_theme_light_tok_accent_line">#734B4B4B</color>
+    <color name="amoled_theme_light_tok_ok">#425843</color>
+    <color name="amoled_theme_light_tok_ok_soft">#E8F0E8</color>
+    <color name="amoled_theme_light_tok_warn">#6D5633</color>
+    <color name="amoled_theme_light_tok_warn_soft">#FAEFE3</color>
+    <color name="amoled_theme_light_tok_danger">#864F4A</color>
+    <color name="amoled_theme_light_tok_danger_soft">#FEE9E7</color>
+    <color name="amoled_theme_light_tok_scrim">#B30E0E0E</color>
+    <color name="amoled_theme_light_tok_badge_fill">#E2E2E2</color>
+    <color name="amoled_theme_light_tok_canvas">#F1F1F1</color>
+    <color name="amoled_theme_light_tok_pro">#605121</color>
+    <color name="amoled_theme_light_tok_pro_soft">#F5EDDD</color>
+    <color name="amoled_theme_light_tok_nav_bar_dark">#181818</color>
+    <color name="amoled_theme_light_tok_switch_track_off">#727272</color>
+    <color name="amoled_theme_light_tok_switch_thumb_off">#F9F9F9</color>
+    <color name="amoled_theme_light_tok_cat_study">#445A46</color>
+    <color name="amoled_theme_light_tok_cat_receipts">#734C36</color>
+    <color name="amoled_theme_light_tok_cat_ids">#39586C</color>
+    <color name="amoled_theme_light_tok_cat_forms">#544D76</color>
+    <color name="amoled_theme_light_tok_cat_other">#595959</color>
+
+    <!-- Theme.ScanWhirl.Amoled.Night (night) -->
+    <color name="amoled_theme_night_tok_bg">#000000</color>
+    <color name="amoled_theme_night_tok_surface">#131313</color>
+    <color name="amoled_theme_night_tok_surface_2">#1B1B1B</color>
+    <color name="amoled_theme_night_tok_surface_3">#282828</color>
+    <color name="amoled_theme_night_tok_line">#393939</color>
+    <color name="amoled_theme_night_tok_text">#E2E2E2</color>
+    <color name="amoled_theme_night_tok_text_2">#C1C1C1</color>
+    <color name="amoled_theme_night_tok_text_3">#B0B0B0</color>
+    <color name="amoled_theme_night_tok_boundary">#969696</color>
+    <color name="amoled_theme_night_tok_chevron">#C1C1C1</color>
+    <color name="amoled_theme_night_tok_hairline_functional">#848484</color>
+    <color name="amoled_theme_night_tok_drag_handle">#ABABAB</color>
+    <color name="amoled_theme_night_tok_accent">#E2E2E2</color>
+    <color name="amoled_theme_night_tok_on_accent">#262626</color>
+    <color name="amoled_theme_night_tok_accent_soft">#474747</color>
+    <color name="amoled_theme_night_tok_accent_line">#66E2E2E2</color>
+    <color name="amoled_theme_night_tok_ok">#A0CCA3</color>
+    <color name="amoled_theme_night_tok_ok_soft">#313C32</color>
+    <color name="amoled_theme_night_tok_warn">#F2BD6E</color>
+    <color name="amoled_theme_night_tok_warn_soft">#453724</color>
+    <color name="amoled_theme_night_tok_danger">#FFACA3</color>
+    <color name="amoled_theme_night_tok_danger_soft">#4A3431</color>
+    <color name="amoled_theme_night_tok_scrim">#8C000000</color>
+    <color name="amoled_theme_night_tok_badge_fill">#303030</color>
+    <color name="amoled_theme_night_tok_canvas">#000000</color>
+    <color name="amoled_theme_night_tok_pro">#E3C46B</color>
+    <color name="amoled_theme_night_tok_pro_soft">#413823</color>
+    <color name="amoled_theme_night_tok_nav_bar_dark">#131313</color>
+    <color name="amoled_theme_night_tok_switch_track_off">#727272</color>
+    <color name="amoled_theme_night_tok_switch_thumb_off">#E8E8E8</color>
+    <color name="amoled_theme_night_tok_cat_study">#A3BCA5</color>
+    <color name="amoled_theme_night_tok_cat_receipts">#DBAC93</color>
+    <color name="amoled_theme_night_tok_cat_ids">#9BBAD1</color>
+    <color name="amoled_theme_night_tok_cat_forms">#BAB0DF</color>
+    <color name="amoled_theme_night_tok_cat_other">#B0B0B0</color>
+</resources>

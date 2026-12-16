@@ -1,0 +1,125 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Muse-P1 curated palette 2/10: Midnight Ink (PHASE1 §2).
+     Character: blue-black night, pale slate light.
+     Seed #347EA7 (h≈252 c≈30 t≈50). One seed per def, then the MCU
+     SchemeTonalSpot role ladder applied BY HAND (tone = L*, the HCT tone
+     axis; hue/chroma are hand-tuned per def), then tuned to the ScanWhirl
+     pins: paper/scan brand untouched, body ink over the foregrounds,
+     surfaces follow the def character, category hues keep their
+     semantic order (study/receipts/ids/forms/other).
+     Tonal ladder (target tones, light / night):
+       bg                   neutral       97 /   6
+       surface              neutral       99 /  10
+       surface_2            neutral       94 /  14
+       surface_3            neutral       90 /  20
+       line                 neutral       82 /  28
+       text                 neutral       10 /  90
+       text_2               neutral       30 /  78
+       text_3               neutral       38 /  72
+       boundary             neutral       50 /  62
+       chevron              neutral       30 /  78
+       hairline_functional  primary       52 /  55
+       drag_handle          neutral       45 /  70
+       accent               primary       40 /  80
+       on_accent            primary       99 /  20
+       accent_soft          primary       90 /  30
+       accent_line          accent a73/a66  40 /  80
+       ok                   ok            35 /  78
+       ok_soft              ok            94 /  24
+       warn                 warn          38 /  80
+       warn_soft            warn          95 /  24
+       danger               danger        40 /  78
+       danger_soft          danger        94 /  24
+       scrim                neutral        4 /   0
+       badge_fill           neutral       90 /  20
+       canvas               neutral       92 /   3
+       pro                  pro           35 /  80
+       pro_soft             pro           94 /  24
+       nav_bar_dark         neutral        8 /   6
+       switch_track_off     neutral       48 /  48
+       switch_thumb_off     neutral       98 /  92
+       cat_study            cat/study     36 /  74
+       cat_receipts         cat/receipts  36 /  74
+       cat_ids              cat/ids       36 /  74
+       cat_forms            cat/forms     35 /  74
+       cat_other            neutral       38 /  72
+     Hand-tuning: night neutral leans blue; the accent is a deep slate blue in light, a pale sky blue in night.
+     Both modes live in values/ ON PURPOSE (qualifier-invariant, R3 §4b).
+     Pinned tokens (tok_on_paper, tok_on_scrim, tok_preview_backdrop) are
+     intentionally absent: they are never themed. Hex literals live only
+     in colors_sw_* files (T2). Gated by SwThemeContrastTest (T1). -->
+<resources>
+    <!-- Theme.ScanWhirl.Midnight (light) -->
+    <color name="midnight_theme_light_tok_bg">#EEF8FF</color>
+    <color name="midnight_theme_light_tok_surface">#FAFDFF</color>
+    <color name="midnight_theme_light_tok_surface_2">#DFF0FC</color>
+    <color name="midnight_theme_light_tok_surface_3">#D1E6F3</color>
+    <color name="midnight_theme_light_tok_line">#B7D0DF</color>
+    <color name="midnight_theme_light_tok_text">#011E2B</color>
+    <color name="midnight_theme_light_tok_text_2">#354956</color>
+    <color name="midnight_theme_light_tok_text_3">#4B5C66</color>
+    <color name="midnight_theme_light_tok_boundary">#637A89</color>
+    <color name="midnight_theme_light_tok_chevron">#354956</color>
+    <color name="midnight_theme_light_tok_hairline_functional">#647F94</color>
+    <color name="midnight_theme_light_tok_drag_handle">#5A6D79</color>
+    <color name="midnight_theme_light_tok_accent">#08658C</color>
+    <color name="midnight_theme_light_tok_on_accent">#FAFCFF</color>
+    <color name="midnight_theme_light_tok_accent_soft">#D2E5F5</color>
+    <color name="midnight_theme_light_tok_accent_line">#7308658C</color>
+    <color name="midnight_theme_light_tok_ok">#2F5C36</color>
+    <color name="midnight_theme_light_tok_ok_soft">#E3F2E4</color>
+    <color name="midnight_theme_light_tok_warn">#765311</color>
+    <color name="midnight_theme_light_tok_warn_soft">#FFEEDB</color>
+    <color name="midnight_theme_light_tok_danger">#964641</color>
+    <color name="midnight_theme_light_tok_danger_soft">#FFE9E6</color>
+    <color name="midnight_theme_light_tok_scrim">#B3011017</color>
+    <color name="midnight_theme_light_tok_badge_fill">#D1E6F3</color>
+    <color name="midnight_theme_light_tok_canvas">#D8EBF7</color>
+    <color name="midnight_theme_light_tok_pro">#635104</color>
+    <color name="midnight_theme_light_tok_pro_soft">#F8EDD6</color>
+    <color name="midnight_theme_light_tok_nav_bar_dark">#081A22</color>
+    <color name="midnight_theme_light_tok_switch_track_off">#5E7583</color>
+    <color name="midnight_theme_light_tok_switch_thumb_off">#F4FAFE</color>
+    <color name="midnight_theme_light_tok_cat_study">#325E38</color>
+    <color name="midnight_theme_light_tok_cat_receipts">#83441D</color>
+    <color name="midnight_theme_light_tok_cat_ids">#035B7E</color>
+    <color name="midnight_theme_light_tok_cat_forms">#524A87</color>
+    <color name="midnight_theme_light_tok_cat_other">#4B5C66</color>
+
+    <!-- Theme.ScanWhirl.Midnight.Night (night) -->
+    <color name="midnight_theme_night_tok_bg">#02161E</color>
+    <color name="midnight_theme_night_tok_surface">#141D22</color>
+    <color name="midnight_theme_night_tok_surface_2">#17252E</color>
+    <color name="midnight_theme_night_tok_surface_3">#20333D</color>
+    <color name="midnight_theme_night_tok_line">#2E4552</color>
+    <color name="midnight_theme_night_tok_text">#C9E7F9</color>
+    <color name="midnight_theme_night_tok_text_2">#AEC4D3</color>
+    <color name="midnight_theme_night_tok_text_3">#A1B3BF</color>
+    <color name="midnight_theme_night_tok_boundary">#8199A8</color>
+    <color name="midnight_theme_night_tok_chevron">#AEC4D3</color>
+    <color name="midnight_theme_night_tok_hairline_functional">#6C879C</color>
+    <color name="midnight_theme_night_tok_drag_handle">#9AAEBB</color>
+    <color name="midnight_theme_night_tok_accent">#8CCEFB</color>
+    <color name="midnight_theme_night_tok_on_accent">#293138</color>
+    <color name="midnight_theme_night_tok_accent_soft">#374956</color>
+    <color name="midnight_theme_night_tok_accent_line">#668CCEFB</color>
+    <color name="midnight_theme_night_tok_ok">#7DD489</color>
+    <color name="midnight_theme_night_tok_ok_soft">#2A3E2C</color>
+    <color name="midnight_theme_night_tok_warn">#FFBA41</color>
+    <color name="midnight_theme_night_tok_warn_soft">#4A3513</color>
+    <color name="midnight_theme_night_tok_danger">#FEACA3</color>
+    <color name="midnight_theme_night_tok_danger_soft">#50312E</color>
+    <color name="midnight_theme_night_tok_scrim">#8C000000</color>
+    <color name="midnight_theme_night_tok_badge_fill">#20333D</color>
+    <color name="midnight_theme_night_tok_canvas">#000D13</color>
+    <color name="midnight_theme_night_tok_pro">#E8C340</color>
+    <color name="midnight_theme_night_tok_pro_soft">#43381A</color>
+    <color name="midnight_theme_night_tok_nav_bar_dark">#02161E</color>
+    <color name="midnight_theme_night_tok_switch_track_off">#5E7583</color>
+    <color name="midnight_theme_night_tok_switch_thumb_off">#DFEAF1</color>
+    <color name="midnight_theme_night_tok_cat_study">#92C296</color>
+    <color name="midnight_theme_night_tok_cat_receipts">#F2A478</color>
+    <color name="midnight_theme_night_tok_cat_ids">#79BEE9</color>
+    <color name="midnight_theme_night_tok_cat_forms">#BAADF2</color>
+    <color name="midnight_theme_night_tok_cat_other">#A1B3BF</color>
+</resources>

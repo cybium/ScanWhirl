@@ -1,0 +1,125 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Muse-P1 curated palette 4/10: Paper Sepia (PHASE1 §2).
+     Character: warm paper light, deep-brown night.
+     Seed #94704E (h≈68 c≈26 t≈50). One seed per def, then the MCU
+     SchemeTonalSpot role ladder applied BY HAND (tone = L*, the HCT tone
+     axis; hue/chroma are hand-tuned per def), then tuned to the ScanWhirl
+     pins: paper/scan brand untouched, body ink over the foregrounds,
+     surfaces follow the def character, category hues keep their
+     semantic order (study/receipts/ids/forms/other).
+     Tonal ladder (target tones, light / night):
+       bg                   neutral       97 /   6
+       surface              neutral       99 /  10
+       surface_2            neutral       94 /  14
+       surface_3            neutral       90 /  20
+       line                 neutral       82 /  28
+       text                 neutral       10 /  90
+       text_2               neutral       30 /  78
+       text_3               neutral       38 /  72
+       boundary             neutral       50 /  62
+       chevron              neutral       30 /  78
+       hairline_functional  primary       52 /  55
+       drag_handle          neutral       45 /  70
+       accent               primary       40 /  80
+       on_accent            primary       99 /  20
+       accent_soft          primary       90 /  30
+       accent_line          accent a73/a66  40 /  80
+       ok                   ok            35 /  78
+       ok_soft              ok            94 /  24
+       warn                 warn          38 /  80
+       warn_soft            warn          95 /  24
+       danger               danger        40 /  78
+       danger_soft          danger        94 /  24
+       scrim                neutral        4 /   0
+       badge_fill           neutral       90 /  20
+       canvas               neutral       92 /   3
+       pro                  pro           35 /  80
+       pro_soft             pro           94 /  24
+       nav_bar_dark         neutral        8 /   6
+       switch_track_off     neutral       48 /  48
+       switch_thumb_off     neutral       98 /  92
+       cat_study            cat/study     36 /  74
+       cat_receipts         cat/receipts  36 /  74
+       cat_ids              cat/ids       36 /  74
+       cat_forms            cat/forms     35 /  74
+       cat_other            neutral       38 /  72
+     Hand-tuning: warm amber-brown neutral in both modes; the highest identity fit (student paper).
+     Both modes live in values/ ON PURPOSE (qualifier-invariant, R3 §4b).
+     Pinned tokens (tok_on_paper, tok_on_scrim, tok_preview_backdrop) are
+     intentionally absent: they are never themed. Hex literals live only
+     in colors_sw_* files (T2). Gated by SwThemeContrastTest (T1). -->
+<resources>
+    <!-- Theme.ScanWhirl.Sepia (light) -->
+    <color name="sepia_theme_light_tok_bg">#FFF5EB</color>
+    <color name="sepia_theme_light_tok_surface">#FFFCF9</color>
+    <color name="sepia_theme_light_tok_surface_2">#FDEBDA</color>
+    <color name="sepia_theme_light_tok_surface_3">#F4DFCB</color>
+    <color name="sepia_theme_light_tok_line">#E0C8B0</color>
+    <color name="sepia_theme_light_tok_text">#281901</color>
+    <color name="sepia_theme_light_tok_text_2">#554432</color>
+    <color name="sepia_theme_light_tok_text_3">#665747</color>
+    <color name="sepia_theme_light_tok_boundary">#88735E</color>
+    <color name="sepia_theme_light_tok_chevron">#554432</color>
+    <color name="sepia_theme_light_tok_hairline_functional">#8C7868</color>
+    <color name="sepia_theme_light_tok_drag_handle">#796756</color>
+    <color name="sepia_theme_light_tok_accent">#795837</color>
+    <color name="sepia_theme_light_tok_on_accent">#FFFCF9</color>
+    <color name="sepia_theme_light_tok_accent_soft">#F0E0D2</color>
+    <color name="sepia_theme_light_tok_accent_line">#73795837</color>
+    <color name="sepia_theme_light_tok_ok">#385A3C</color>
+    <color name="sepia_theme_light_tok_ok_soft">#E5F1E6</color>
+    <color name="sepia_theme_light_tok_warn">#755316</color>
+    <color name="sepia_theme_light_tok_warn_soft">#FFEEDB</color>
+    <color name="sepia_theme_light_tok_danger">#934843</color>
+    <color name="sepia_theme_light_tok_danger_soft">#FEE9E7</color>
+    <color name="sepia_theme_light_tok_scrim">#B3160C01</color>
+    <color name="sepia_theme_light_tok_badge_fill">#F4DFCB</color>
+    <color name="sepia_theme_light_tok_canvas">#F8E5D2</color>
+    <color name="sepia_theme_light_tok_pro">#63510A</color>
+    <color name="sepia_theme_light_tok_pro_soft">#F8EDD7</color>
+    <color name="sepia_theme_light_tok_nav_bar_dark">#221502</color>
+    <color name="sepia_theme_light_tok_switch_track_off">#836E59</color>
+    <color name="sepia_theme_light_tok_switch_thumb_off">#FFF8F2</color>
+    <color name="sepia_theme_light_tok_cat_study">#3A5D3E</color>
+    <color name="sepia_theme_light_tok_cat_receipts">#814520</color>
+    <color name="sepia_theme_light_tok_cat_ids">#1F5A78</color>
+    <color name="sepia_theme_light_tok_cat_forms">#534B84</color>
+    <color name="sepia_theme_light_tok_cat_other">#665747</color>
+
+    <!-- Theme.ScanWhirl.Sepia.Night (night) -->
+    <color name="sepia_theme_night_tok_bg">#1D1100</color>
+    <color name="sepia_theme_night_tok_surface">#221A12</color>
+    <color name="sepia_theme_night_tok_surface_2">#2D2215</color>
+    <color name="sepia_theme_night_tok_surface_3">#3C2E1E</color>
+    <color name="sepia_theme_night_tok_line">#513F2C</color>
+    <color name="sepia_theme_night_tok_text">#FADEC2</color>
+    <color name="sepia_theme_night_tok_text_2">#D3BDA8</color>
+    <color name="sepia_theme_night_tok_text_3">#C0AD9C</color>
+    <color name="sepia_theme_night_tok_boundary">#A8927C</color>
+    <color name="sepia_theme_night_tok_chevron">#D3BDA8</color>
+    <color name="sepia_theme_night_tok_hairline_functional">#94806F</color>
+    <color name="sepia_theme_night_tok_drag_handle">#BCA895</color>
+    <color name="sepia_theme_night_tok_accent">#E8BF9A</color>
+    <color name="sepia_theme_night_tok_on_accent">#362F29</color>
+    <color name="sepia_theme_night_tok_accent_soft">#51443A</color>
+    <color name="sepia_theme_night_tok_accent_line">#66E8BF9A</color>
+    <color name="sepia_theme_night_tok_ok">#8DD194</color>
+    <color name="sepia_theme_night_tok_ok_soft">#2D3D2E</color>
+    <color name="sepia_theme_night_tok_warn">#FFBA41</color>
+    <color name="sepia_theme_night_tok_warn_soft">#4A3615</color>
+    <color name="sepia_theme_night_tok_danger">#FFACA3</color>
+    <color name="sepia_theme_night_tok_danger_soft">#4F312E</color>
+    <color name="sepia_theme_night_tok_scrim">#8C000000</color>
+    <color name="sepia_theme_night_tok_badge_fill">#3C2E1E</color>
+    <color name="sepia_theme_night_tok_canvas">#120901</color>
+    <color name="sepia_theme_night_tok_pro">#E8C348</color>
+    <color name="sepia_theme_night_tok_pro_soft">#42381C</color>
+    <color name="sepia_theme_night_tok_nav_bar_dark">#1D1100</color>
+    <color name="sepia_theme_night_tok_switch_track_off">#836E59</color>
+    <color name="sepia_theme_night_tok_switch_thumb_off">#F2E6DB</color>
+    <color name="sepia_theme_night_tok_cat_study">#9AC09C</color>
+    <color name="sepia_theme_night_tok_cat_receipts">#EFA57B</color>
+    <color name="sepia_theme_night_tok_cat_ids">#89BCDF</color>
+    <color name="sepia_theme_night_tok_cat_forms">#BAADEF</color>
+    <color name="sepia_theme_night_tok_cat_other">#C0AD9C</color>
+</resources>
