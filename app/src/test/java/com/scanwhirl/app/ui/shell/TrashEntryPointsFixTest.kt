@@ -393,17 +393,24 @@ class TrashEntryPointsFixTest {
             repo.moveToTrash(id)
             ActivityScenario.launch(TrashActivity::class.java).use { scenario ->
                 assertTrue("the row is listed", poll { repo.listTrash().size == 1 })
+                var row: View? = null
+                // The repository has the item before the adapter binds it on main, so a
+                // single layout pass can find no row under shard load (CI flake family).
+                // Poll the laid-out row; every assertion below is unchanged.
+                assertTrue("the Trash row is laid out", poll {
+                    scenario.onActivity { activity ->
+                        val list = activity.findViewById<RecyclerView>(R.id.trashList)
+                        list.measure(
+                            View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY),
+                            View.MeasureSpec.makeMeasureSpec(2400, View.MeasureSpec.EXACTLY)
+                        )
+                        list.layout(0, 0, 1080, 2400)
+                        row = list.getChildAt(0)
+                    }
+                    row != null
+                })
                 scenario.onActivity { activity ->
-                    val list = activity.findViewById<RecyclerView>(R.id.trashList)
-                    list.measure(
-                        View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY),
-                        View.MeasureSpec.makeMeasureSpec(2400, View.MeasureSpec.EXACTLY)
-                    )
-                    list.layout(0, 0, 1080, 2400)
-                    val row = list.getChildAt(0)
-                    assertNotNull("the Trash row is laid out", row)
-
-                    val restore = row.findViewById<TextView>(R.id.btnTrashRestore)
+                    val restore = row!!.findViewById<TextView>(R.id.btnTrashRestore)
                     assertNotNull("Restore is on the row", restore)
                     assertTrue("Restore is visible at 200 %", restore!!.isShown)
                     assertEquals(
@@ -424,7 +431,7 @@ class TrashEntryPointsFixTest {
                         textWidth <= room
                     )
 
-                    val delete = row.findViewById<TextView>(R.id.btnTrashDelete)
+                    val delete = row!!.findViewById<TextView>(R.id.btnTrashDelete)
                     assertNotNull("permanent delete is separate on the row", delete)
                     assertTrue("permanent delete is visible too", delete!!.isShown)
                     assertEquals(
