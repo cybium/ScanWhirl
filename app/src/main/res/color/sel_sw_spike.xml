@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPIKE S2 (Phase 1 prototype): proves ?attr/swTok* colours are accepted in
+     a colour selector and resolve against the inflating theme (checked state
+     = swTokText, default = swTokSurface). Referenced only by SwThemeSpikeTest. -->
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:color="?attr/swTokText" android:state_checked="true" />
+    <item android:color="?attr/swTokSurface" />
+</selector>

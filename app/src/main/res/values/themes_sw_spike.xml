@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPIKE S1 (Phase 1 prototype): a ContextThemeWrapper theme proving that a
+     custom swTok* attr set on an overlay style resolves at runtime. Parent is
+     the existing base theme (values/themes.xml: Base.Theme.ScanWhirl ->
+     Theme.Material3.DayNight.NoActionBar). Inert: applied only by
+     SwThemeSpikeTest, never as an app/activity theme. -->
+<resources>
+    <style name="Theme.ScanWhirl.Spike" parent="Base.Theme.ScanWhirl">
+        <item name="swTokSurface">@color/sw_spike_surface</item>
+        <item name="swTokText">@color/sw_spike_text</item>
+    </style>
+</resources>

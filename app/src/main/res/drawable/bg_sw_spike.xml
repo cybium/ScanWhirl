@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPIKE S2 (Phase 1 prototype): proves ?attr/swTokSurface is accepted as a
+     shape solid fill colour and resolves against the inflating theme.
+     Referenced only by SwThemeSpikeTest. -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shape="rectangle">
+    <solid android:color="?attr/swTokSurface" />
+    <corners android:radius="4dp" />
+</shape>

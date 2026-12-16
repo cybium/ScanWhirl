@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPIKE S1/S2 (Phase 1 prototype): fixed spike palette, deliberately
+     distinct from every production token so a passing resolve is unambiguous.
+     Referenced only by Theme.ScanWhirl.Spike / SwThemeSpikeTest. -->
+<resources>
+    <color name="sw_spike_surface">#204060</color>
+    <color name="sw_spike_text">#E8F0E8</color>
+</resources>

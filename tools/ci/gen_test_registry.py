@@ -21,7 +21,9 @@ test_inventory.inventory(); they are scanned separately with the same
 scan_file()/package_of() helpers so their rows can be registered out-of-floor.
 
 Classification (R4_test-registry §0/§2.3, file-primary mapped to classes),
-priority order: SUPPORT (0-test files) -> PROBE-LEGACY (explicit §2.3 list) ->
+priority order: explicit KDoc `Kind:` header (PROBE = prospective spike /
+prototype, distinct from PROBE-LEGACY) -> SUPPORT (0-test files) ->
+PROBE-LEGACY (explicit §2.3 list) ->
 VISUAL-GATE (Fit/Layout/Bounds/Render-named classes with geometry asserts,
 minus the §2.3 false-visual overrides and ShellResumeLayoutTest, plus the
 UiInvariants negative-control harness classes) -> REGRESSION (Fix/Regression/
@@ -270,6 +272,16 @@ def build_raw(root, files):
 
 
 def classify_kind(simple, fqcn, pkg, kdoc):
+    # Explicit KDoc header wins (charter rule 4 labelling): a class may declare
+    # `Kind: PROBE | Screen: ... | Round: ...` — PROBE (prospective spike /
+    # prototype) is distinct from PROBE-LEGACY below.
+    m = re.search(r"Kind:\s*([A-Z][A-Z-]*)", kdoc or "")
+    if m:
+        mapped = {"PROBE": "PROBE", "BEHAVIOR": "BEHAVIOR",
+                  "REGRESSION": "REGRESSION", "VISUAL-GATE": "VISUAL-GATE",
+                  "VISUAL": "VISUAL-GATE"}.get(m.group(1).upper())
+        if mapped:
+            return mapped
     if simple in PROBE_LEGACY:
         return "PROBE-LEGACY"
     false_visual = simple in FALSE_VISUAL or simple.startswith("CompressTarget")
@@ -557,7 +569,7 @@ def main(argv=None):
     out_lines.append("")
     out_lines.append("| Kind | Classes | @Test (expanded) |")
     out_lines.append("|---|---:|---:|")
-    for kind in ("BEHAVIOR", "REGRESSION", "VISUAL-GATE", "PROBE-LEGACY"):
+    for kind in ("BEHAVIOR", "REGRESSION", "VISUAL-GATE", "PROBE-LEGACY", "PROBE"):
         out_lines.append("| %s | %d | %d |" % (kind, inv_kind_classes.get(kind, 0),
                                                inv_kind_methods.get(kind, 0)))
     out_lines.append("| **Total (floor)** | **%d** | **%d** |" % (
@@ -585,7 +597,7 @@ def main(argv=None):
         fh.write("\n".join(out_lines))
 
     print("inventory: %d classes, %d @Test methods" % (len(inv), sum(len(v) for v in inv.values())))
-    for kind in ("BEHAVIOR", "REGRESSION", "VISUAL-GATE", "PROBE-LEGACY"):
+    for kind in ("BEHAVIOR", "REGRESSION", "VISUAL-GATE", "PROBE-LEGACY", "PROBE"):
         print("  %-12s %3d classes, %4d methods" % (kind, inv_kind_classes.get(kind, 0),
                                                      inv_kind_methods.get(kind, 0)))
     print("rows: %d total (%d inventory + %d support + %d atlas/corpus)" % (
