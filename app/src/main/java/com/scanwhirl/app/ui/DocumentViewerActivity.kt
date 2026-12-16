@@ -1448,9 +1448,10 @@ class DocumentViewerActivity : BaseActivity(), HomeHost {
     internal fun toggleSelected(index: Int) {
         val path = visiblePages.getOrNull(index)?.path ?: return
         if (!selected.remove(path)) selected.add(path)
-        // A ticked page must never leave the selection UI hidden (the organize-only
-        // guard let a toggle during load add a page while selectMode stayed false).
-        if (selected.isNotEmpty()) selectMode = true
+        // Organize stays in selection after a tick. The normal viewer does NOT:
+        // its draft bar (Save/Discard) must stay visible (updateDraftBar), which
+        // is why forcing selectMode here broke OrganizeDraftUiTest (CI 49766609081).
+        if (organize && selected.isNotEmpty()) selectMode = true
         if (selected.isEmpty()) exitSelectMode() else updateSelectionUi()
         binding.pageList.refresh()
     }
