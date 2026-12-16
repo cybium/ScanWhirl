@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Hindi translations of the Muse-P1 theme slate names (values/strings_sw_theme.xml).
+     The *_hi keys there are locale-independent Hindi labels for a bilingual picker;
+     these entries are what a Hindi UI resolves for the plain keys. -->
+<resources>
+    <string name="theme_def_signature">सिग्नेचर टील</string>
+    <string name="theme_def_midnight">मिडनाइट इंक</string>
+    <string name="theme_def_graphite">ग्रेफ़ाइट मोनो</string>
+    <string name="theme_def_sepia">पेपर सेपिया</string>
+    <string name="theme_def_forest">फ़ॉरेस्ट</string>
+    <string name="theme_def_amber">एम्बर सनसेट</string>
+    <string name="theme_def_rose">रोज़ डेस्क</string>
+    <string name="theme_def_arctic">आर्कटिक</string>
+    <string name="theme_def_amoled">AMOLED ब्लैक</string>
+    <string name="theme_def_auto">ऑटो</string>
+</resources>

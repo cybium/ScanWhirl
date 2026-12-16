@@ -71,6 +71,11 @@ abstract class BaseActivity : AppCompatActivity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        // Muse-P1: the stored theme overlay first - setTheme must precede any content
+        // inflation, and it must precede the font overlay below so a Serif/Mono choice
+        // still wins the font family (setTheme applies styles cumulatively: the later
+        // style's chain overrides).
+        com.scanwhirl.app.ui.kit.SwThemeApplier.apply(this)
         VaultAppLifecycle.install(application)
         when (Prefs.fontStyle(this)) {
             Prefs.FONT_SERIF -> setTheme(R.style.Theme_ScanWhirl_Serif)

@@ -8,6 +8,8 @@ object Prefs {
     private const val FILE = "scanwhirl_prefs"
 
     private const val KEY_THEME = "theme_mode"
+    /** Muse-P1: the colour theme def (SwThemeDef.id); [KEY_THEME] stays the brightness axis. */
+    private const val KEY_THEME_ID = "theme_id"
     private const val KEY_FONT = "font_style"
     private const val KEY_VIEWER = "default_viewer"
     private const val KEY_SORT = "sort_mode"
@@ -44,6 +46,15 @@ object Prefs {
      */
     fun themeMode(c: Context): String = sp(c).getString(KEY_THEME, THEME_DARK) ?: THEME_DARK
     fun setThemeMode(c: Context, v: String) = sp(c).edit().putString(KEY_THEME, v).apply()
+
+    /**
+     * Muse-P1 colour theme (SwThemeDef.id), independent of the brightness [themeMode]:
+     * the def picks the palette, the brightness pref (and the system night flag) picks
+     * its light or night member. Defaults to Signature, the frozen 1.4 identity;
+     * an unknown/removed id falls back to Signature in [com.scanwhirl.app.ui.kit.SwThemeDef.byId].
+     */
+    fun themeId(c: Context): String = sp(c).getString(KEY_THEME_ID, "signature") ?: "signature"
+    fun setThemeId(c: Context, v: String) = sp(c).edit().putString(KEY_THEME_ID, v).apply()
 
     fun nightMode(value: String): Int = when (value) {
         THEME_LIGHT -> AppCompatDelegate.MODE_NIGHT_NO

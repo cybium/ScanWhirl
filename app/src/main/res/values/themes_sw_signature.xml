@@ -3,9 +3,16 @@
      once, to exactly today's token values, so Signature renders pixel-identical
      after the SwStyle.color resolver migration. Pinned attrs stay unset by
      design (they resolve from the raw @color resource in every theme).
-     values-night/colors_tokens.xml remains the pre-setTheme window fallback. -->
+     values-night/colors_tokens.xml remains the pre-setTheme window fallback.
+
+     Parent is the Theme.ScanWhirl shell, not Base.Theme.ScanWhirl: these styles
+     are applied to activities at runtime (SwThemeApplier.setTheme), and the shell
+     carries the API-qualified window items (values-v27: themed nav bar + light
+     navigation icons). Parenting Base directly would re-apply Base's dark nav bar
+     over the shell on API 27+ and regress the system bars in light mode. The shell
+     is Base itself on API < 27, so nothing changes there. -->
 <resources>
-    <style name="Theme.ScanWhirl.Signature" parent="Base.Theme.ScanWhirl">
+    <style name="Theme.ScanWhirl.Signature" parent="Theme.ScanWhirl">
         <item name="swTokBg">@color/signature_theme_light_tok_bg</item>
         <item name="swTokSurface">@color/signature_theme_light_tok_surface</item>
         <item name="swTokSurface2">@color/signature_theme_light_tok_surface_2</item>
@@ -43,7 +50,7 @@
         <item name="swTokCatOther">@color/signature_theme_light_tok_cat_other</item>
     </style>
 
-    <style name="Theme.ScanWhirl.Signature.Night" parent="Base.Theme.ScanWhirl">
+    <style name="Theme.ScanWhirl.Signature.Night" parent="Theme.ScanWhirl">
         <item name="swTokBg">@color/signature_theme_night_tok_bg</item>
         <item name="swTokSurface">@color/signature_theme_night_tok_surface</item>
         <item name="swTokSurface2">@color/signature_theme_night_tok_surface_2</item>
