@@ -2,7 +2,7 @@
 
 Purpose: the single source of truth labelling every test class for ScanWhirl 1.4 Muse (charter rule 4 / IDEAS G6; scheme per R4 §6). One row per inventory class from `tools/ci/test_inventory.py`, plus rows for the zero-test support files and the out-of-floor atlas/corpus files. Coverage of behaviour must not shrink silently: MERGE/DROP-CANDIDATE verdicts below are candidates only (R4 §4), gated by phase.
 
-Regenerate (do not edit by hand): `python tools/ci/gen_test_registry.py` from the repo root (deterministic — a re-run at the same commit is byte-identical). Floor at generation commit `f206379a`: **748 classes / 4255 @Test** (the scanner expands inherited tests: own + inherited re-executions). Regeneration after test changes updates every count below from the sources.
+Regenerate (do not edit by hand): `python tools/ci/gen_test_registry.py` from the repo root (deterministic — a re-run at the same commit is byte-identical). Floor at generation commit `7732a85f`: **748 classes / 4255 @Test** (the scanner expands inherited tests: own + inherited re-executions). Regeneration after test changes updates every count below from the sources.
 
 Counts summary (inventory classes only; methods = expanded @Test):
 

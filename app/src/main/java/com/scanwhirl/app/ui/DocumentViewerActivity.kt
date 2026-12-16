@@ -1346,7 +1346,10 @@ class DocumentViewerActivity : BaseActivity(), HomeHost {
         val count = selected.size
         // UX-L4-01: clicking "Select pages" enters selection with nothing ticked yet,
         // so the bars must stay up. Only a genuinely empty document leaves the mode.
-        if (selectMode && count == 0 && visiblePages.isEmpty()) selectMode = false
+        // Gate on `pages`, not `visiblePages`: the grid list is filled later in the
+        // load (refreshGrid), and a user tapping the control while the reader is
+        // still loading must not have the mode silently cancelled (CI 49748243453).
+        if (selectMode && count == 0 && pages.isEmpty()) selectMode = false
         binding.selectionTopBar.isVisible = selectMode
         binding.selectionActionBar.isVisible = selectMode
         binding.bottomDock.isVisible = !selectMode && !organize
@@ -1445,7 +1448,9 @@ class DocumentViewerActivity : BaseActivity(), HomeHost {
     internal fun toggleSelected(index: Int) {
         val path = visiblePages.getOrNull(index)?.path ?: return
         if (!selected.remove(path)) selected.add(path)
-        if (organize && selected.isNotEmpty()) selectMode = true
+        // A ticked page must never leave the selection UI hidden (the organize-only
+        // guard let a toggle during load add a page while selectMode stayed false).
+        if (selected.isNotEmpty()) selectMode = true
         if (selected.isEmpty()) exitSelectMode() else updateSelectionUi()
         binding.pageList.refresh()
     }

@@ -7,6 +7,7 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.test.core.app.ApplicationProvider
 import com.scanwhirl.app.R
+import com.scanwhirl.app.ui.pagegrid.PageGridView
 import com.scanwhirl.app.store.DocFixtures
 import com.scanwhirl.app.store.ScanRepository
 import org.junit.Assert.assertTrue
@@ -69,10 +70,14 @@ class SelectionActionBarFitTest {
                 val bar = activity.findViewById<LinearLayout>(R.id.selectionActionBar)
                 awaitSelectionBar(bar)
                 if (bar.visibility != View.VISIBLE) {
-                    // A slow shard can drop the first toggle while the page list is binding.
-                    activity.toggleSelected(0)
-                    shadowOf(Looper.getMainLooper()).idle()
-                    awaitSelectionBar(bar)
+                    // Retry ONLY when page 0 is not ticked: toggleSelected un-ticks an
+                    // already-selected page, so a blind second call would undo the first.
+                    val grid = activity.findViewById<PageGridView>(R.id.pageList)
+                    if (!grid.checkedAt(0)) {
+                        activity.toggleSelected(0)
+                        shadowOf(Looper.getMainLooper()).idle()
+                        awaitSelectionBar(bar)
+                    }
                 }
                 assertTrue("$locale: selection action bar is visible", bar.visibility == View.VISIBLE)
                 val root = activity.findViewById<View>(android.R.id.content)
@@ -131,19 +136,25 @@ class SelectionActionBarFitTest {
     }
 
     /**
-     * The reader paints its document name immediately after the off-main load; before that the
-     * page list is empty and a selection toggle is a no-op (see the comment in the test).
+     * The reader sets the document name BEFORE it fills the page list (the meta line and
+     * grid come from refreshGrid later in the load), so waiting on the name alone can
+     * return with zero visible pages. Wait for the codebase's established load-end
+     * signal too: a non-empty page-count meta line (same convention as
+     * Phase5ScreensTest.pageCountReady and DocumentViewerProtectFreeTest).
      */
     private fun awaitLoaded(activity: DocumentViewerActivity, name: String) {
         val deadline = System.currentTimeMillis() + 10_000
         while (System.currentTimeMillis() < deadline) {
             shadowOf(Looper.getMainLooper()).idle()
-            if (activity.findViewById<TextView>(R.id.docName)?.text?.toString() == name) return
+            val named = activity.findViewById<TextView>(R.id.docName)?.text?.toString() == name
+            val counted = activity.findViewById<TextView>(R.id.pageCount)?.text?.isNotEmpty() == true
+            if (named && counted) return
             Thread.sleep(20)
         }
         assertTrue(
-            "the document must load before selection: " +
-                activity.findViewById<TextView>(R.id.docName)?.text,
+            "the document must load before selection: name=" +
+                activity.findViewById<TextView>(R.id.docName)?.text + " count=" +
+                activity.findViewById<TextView>(R.id.pageCount)?.text,
             false
         )
     }
