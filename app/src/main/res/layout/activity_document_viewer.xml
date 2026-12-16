@@ -72,7 +72,7 @@
                     android:layout_weight="1"
                     android:fontFamily="@font/manrope"
                     android:lineSpacingMultiplier="1.15"
-                    android:textColor="@color/tok_text"
+                    android:textColor="?attr/swTokText"
                     android:textSize="22sp"
                     android:textStyle="bold" />
 
@@ -84,7 +84,7 @@
                     android:contentDescription="@string/rename"
                     android:scaleType="centerInside"
                     android:src="@drawable/ic_sym_edit"
-                    app:tint="@color/tok_accent" />
+                    app:tint="?attr/swTokAccent" />
             </LinearLayout>
 
             <LinearLayout
@@ -102,7 +102,7 @@
                     android:layout_weight="1"
                     android:fontFeatureSettings="tnum"
                     android:maxLines="3"
-                    android:textColor="@color/tok_text_2"
+                    android:textColor="?attr/swTokText2"
                     android:textSize="14sp" />
 
                 <!-- The folder chip: tappable -> Move to folder. -->
@@ -116,13 +116,13 @@
                     android:contentDescription="@string/folder_move_title"
                     android:drawableStart="@drawable/ic_sym_folder_open"
                     android:drawablePadding="6dp"
-                    android:drawableTint="@color/tok_accent"
+                    android:drawableTint="?attr/swTokAccent"
                     android:focusable="true"
                     android:gravity="center_vertical"
                     android:maxLines="1"
                     android:minHeight="48dp"
                     android:paddingHorizontal="12dp"
-                    android:textColor="@color/tok_text_2"
+                    android:textColor="?attr/swTokText2"
                     android:textSize="12sp"
                     android:textStyle="bold" />
 
@@ -164,7 +164,7 @@
                             android:layout_marginStart="6dp"
                             android:ellipsize="end"
                             android:maxLines="1"
-                            android:textColor="@color/tok_text"
+                            android:textColor="?attr/swTokText"
                             android:textSize="14sp" />
                     </LinearLayout>
                 </FrameLayout>
@@ -212,13 +212,13 @@
                 android:clickable="true"
                 android:drawableStart="@drawable/ic_sym_check_circle"
                 android:drawablePadding="8dp"
-                android:drawableTint="@color/tok_accent"
+                android:drawableTint="?attr/swTokAccent"
                 android:focusable="true"
                 android:gravity="center_vertical"
                 android:minHeight="48dp"
                 android:minWidth="48dp"
                 android:text="@string/ux130_l4_select_pages"
-                android:textColor="@color/tok_accent"
+                android:textColor="?attr/swTokAccent"
                 android:textSize="14sp"
                 android:textStyle="bold" />
 
@@ -231,7 +231,7 @@
                 android:paddingHorizontal="12dp"
                 android:paddingVertical="8dp"
                 android:text="@string/v3_protected_banner"
-                android:textColor="@color/tok_text_2"
+                android:textColor="?attr/swTokText2"
                 android:textSize="14sp"
                 android:visibility="gone" />
         </LinearLayout>
@@ -255,7 +255,7 @@
                 android:contentDescription="@string/sheet_close"
                 android:scaleType="centerInside"
                 android:src="@drawable/ic_sym_close"
-                app:tint="@color/tok_text" />
+                app:tint="?attr/swTokText" />
 
             <TextView
                 android:id="@+id/selCount"
@@ -264,7 +264,7 @@
                 android:layout_marginStart="8dp"
                 android:layout_weight="1"
                 android:fontFamily="@font/manrope"
-                android:textColor="@color/tok_text"
+                android:textColor="?attr/swTokText"
                 android:textSize="22sp"
                 android:textStyle="bold" />
 
@@ -275,7 +275,7 @@
                 android:gravity="center"
                 android:paddingHorizontal="12dp"
                 android:text="@string/draft_select_all"
-                android:textColor="@color/tok_accent"
+                android:textColor="?attr/swTokAccent"
                 android:textSize="14sp"
                 android:textStyle="bold" />
         </LinearLayout>
@@ -293,7 +293,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text="@string/grid_empty"
-                android:textColor="@color/tok_text_2"
+                android:textColor="?attr/swTokText2"
                 android:textSize="14sp" />
 
             <TextView
@@ -304,7 +304,7 @@
                 android:gravity="center"
                 android:paddingHorizontal="16dp"
                 android:text="@string/add_pages"
-                android:textColor="@color/tok_accent"
+                android:textColor="?attr/swTokAccent"
                 android:textSize="15sp"
                 android:textStyle="bold" />
         </LinearLayout>
@@ -356,7 +356,7 @@
                 android:id="@+id/draftHeader"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:textColor="@color/tok_text"
+                android:textColor="?attr/swTokText"
                 android:textSize="13sp"
                 android:textStyle="bold" />
 
@@ -374,7 +374,7 @@
                     android:layout_weight="1"
                     android:drawableStart="@drawable/ic_sym_close"
                     android:drawablePadding="4dp"
-                    android:drawableTint="@color/tok_text"
+                    android:drawableTint="?attr/swTokText"
                     android:gravity="center"
                     android:maxLines="3"
                     android:minHeight="48dp"
@@ -389,7 +389,7 @@
                     android:layout_weight="1"
                     android:drawableStart="@drawable/ic_sym_content_copy"
                     android:drawablePadding="4dp"
-                    android:drawableTint="@color/tok_text"
+                    android:drawableTint="?attr/swTokText"
                     android:gravity="center"
                     android:maxLines="3"
                     android:minHeight="48dp"
@@ -525,7 +525,7 @@
                 android:layout_height="wrap_content"
                 android:paddingHorizontal="16dp"
                 android:paddingTop="8dp"
-                android:textColor="@color/tok_text_2"
+                android:textColor="?attr/swTokText2"
                 android:textSize="14sp"
                 android:visibility="gone" />
 
@@ -609,7 +609,7 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="6dp"
                 android:text="@string/doc_action_save_hint"
-                android:textColor="@color/tok_text_3"
+                android:textColor="?attr/swTokText3"
                 android:textSize="@dimen/ux_uxg_viewer_meta"
                 android:visibility="gone" />
         </LinearLayout>

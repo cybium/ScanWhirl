@@ -22,7 +22,7 @@
         android:contentDescription="@string/kit_back"
         android:scaleType="centerInside"
         android:src="@drawable/ic_sym_arrow_back"
-        app:tint="@color/tok_text" />
+        app:tint="?attr/swTokText" />
 
     <TextView
         android:id="@+id/pageIndicator"
@@ -35,7 +35,7 @@
         android:minHeight="48dp"
         android:minWidth="64dp"
         android:paddingHorizontal="14dp"
-        android:textColor="@color/tok_text"
+        android:textColor="?attr/swTokText"
         android:textSize="14sp"
         android:textStyle="bold" />
 

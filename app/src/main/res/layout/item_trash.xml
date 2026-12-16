@@ -44,7 +44,7 @@
                 android:layout_gravity="center"
                 android:contentDescription="@null"
                 android:visibility="gone"
-                app:tint="@color/tok_text_3" />
+                app:tint="?attr/swTokText3" />
         </FrameLayout>
 
         <LinearLayout
@@ -60,7 +60,7 @@
                 android:layout_height="wrap_content"
                 android:ellipsize="end"
                 android:maxLines="3"
-                android:textColor="@color/tok_text"
+                android:textColor="?attr/swTokText"
                 android:textSize="16sp"
                 android:textStyle="bold" />
 
@@ -69,7 +69,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="4dp"
-                android:textColor="@color/tok_text_3"
+                android:textColor="?attr/swTokText3"
                 android:textSize="13sp" />
         </LinearLayout>
     </LinearLayout>
@@ -100,11 +100,11 @@
             android:layout_height="wrap_content"
             android:layout_marginStart="8dp"
             android:layout_weight="1"
-            android:backgroundTint="@color/tok_danger_soft"
+            android:backgroundTint="?attr/swTokDangerSoft"
             android:minHeight="48dp"
             android:maxLines="2"
             android:text="@string/trash_delete_forever"
-            android:textColor="@color/tok_danger"
+            android:textColor="?attr/swTokDanger"
             app:cornerRadius="12dp" />
     </LinearLayout>
 </LinearLayout>

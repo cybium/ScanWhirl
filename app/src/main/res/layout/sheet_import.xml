@@ -37,7 +37,7 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:text="@string/import_title"
-                    android:textColor="@color/tok_text"
+                    android:textColor="?attr/swTokText"
                     android:textSize="22sp"
                     android:textStyle="bold" />
 
@@ -48,7 +48,7 @@
                     android:layout_height="wrap_content"
                     android:layout_marginTop="2dp"
                     android:text="@string/import_subtitle"
-                    android:textColor="@color/tok_text_2"
+                    android:textColor="?attr/swTokText2"
                     android:textSize="14sp" />
             </LinearLayout>
 
@@ -61,7 +61,7 @@
                 android:padding="12dp"
                 android:scaleType="centerInside"
                 android:src="@drawable/ic_sw_close"
-                app:tint="@color/tok_text_2" />
+                app:tint="?attr/swTokText2" />
         </LinearLayout>
 
         <LinearLayout
@@ -85,7 +85,7 @@
                 android:importantForAccessibility="no"
                 android:padding="12dp"
                 android:src="@drawable/ic_sw_photos"
-                app:tint="@color/tok_accent" />
+                app:tint="?attr/swTokAccent" />
 
             <LinearLayout
                 android:layout_width="0dp"
@@ -99,7 +99,7 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:text="@string/import_photos"
-                    android:textColor="@color/tok_text"
+                    android:textColor="?attr/swTokText"
                     android:textSize="16sp"
                     android:textStyle="bold" />
 
@@ -109,7 +109,7 @@
                     android:layout_height="wrap_content"
                     android:layout_marginTop="2dp"
                     android:text="@string/import_photos_desc"
-                    android:textColor="@color/tok_text_2"
+                    android:textColor="?attr/swTokText2"
                     android:textSize="13sp" />
             </LinearLayout>
 
@@ -120,7 +120,7 @@
                 android:contentDescription="@null"
                 android:importantForAccessibility="no"
                 android:src="@drawable/ic_chevron_right"
-                app:tint="@color/tok_text_3" />
+                app:tint="?attr/swTokText3" />
         </LinearLayout>
 
         <LinearLayout
@@ -144,7 +144,7 @@
                 android:importantForAccessibility="no"
                 android:padding="12dp"
                 android:src="@drawable/ic_sw_pdf_file"
-                app:tint="@color/tok_accent" />
+                app:tint="?attr/swTokAccent" />
 
             <LinearLayout
                 android:layout_width="0dp"
@@ -158,7 +158,7 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:text="@string/import_pdf"
-                    android:textColor="@color/tok_text"
+                    android:textColor="?attr/swTokText"
                     android:textSize="16sp"
                     android:textStyle="bold" />
 
@@ -168,7 +168,7 @@
                     android:layout_height="wrap_content"
                     android:layout_marginTop="2dp"
                     android:text="@string/import_pdf_desc"
-                    android:textColor="@color/tok_text_2"
+                    android:textColor="?attr/swTokText2"
                     android:textSize="13sp" />
 
                 <!-- D1: the same sentence as every other PDF door, from ImportRasterNotice. -->
@@ -178,7 +178,7 @@
                     android:layout_height="wrap_content"
                     android:layout_marginTop="6dp"
                     android:text="@string/import_raster_notice"
-                    android:textColor="@color/tok_text_3"
+                    android:textColor="?attr/swTokText3"
                     android:textSize="12sp" />
             </LinearLayout>
 
@@ -189,7 +189,7 @@
                 android:contentDescription="@null"
                 android:importantForAccessibility="no"
                 android:src="@drawable/ic_chevron_right"
-                app:tint="@color/tok_text_3" />
+                app:tint="?attr/swTokText3" />
         </LinearLayout>
 
         <TextView
@@ -200,7 +200,7 @@
             android:layout_marginTop="14dp"
             android:paddingHorizontal="4dp"
             android:text="@string/import_order_note"
-            android:textColor="@color/tok_text_3"
+            android:textColor="?attr/swTokText3"
             android:textSize="12sp" />
     </LinearLayout>
 </androidx.core.widget.NestedScrollView>

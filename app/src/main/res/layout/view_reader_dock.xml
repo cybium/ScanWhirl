@@ -11,7 +11,7 @@
         android:id="@+id/readerStrip"
         android:layout_width="match_parent"
         android:layout_height="66dp"
-        android:background="@color/tok_surface_2"
+        android:background="?attr/swTokSurface2"
         android:fillViewport="false"
         android:scrollbars="none"
         android:visibility="gone">

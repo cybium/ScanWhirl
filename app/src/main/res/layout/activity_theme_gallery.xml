@@ -43,7 +43,7 @@
                 android:text="@string/theme_gallery_brightness"
                 android:textAllCaps="true"
                 android:letterSpacing="0.08"
-                android:textColor="@color/tok_text_3"
+                android:textColor="?attr/swTokText3"
                 android:textSize="12sp"
                 android:textStyle="bold" />
 

@@ -12,4 +12,4 @@
     android:padding="14dp"
     android:scaleType="centerInside"
     android:src="@drawable/ic_sym_redo"
-    app:tint="@color/tok_text" />
+    app:tint="?attr/swTokText" />

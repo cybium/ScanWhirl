@@ -32,7 +32,7 @@
                 android:text="@string/settings_appearance"
                 android:textAllCaps="true"
                 android:letterSpacing="0.08"
-                android:textColor="@color/tok_text_3"
+                android:textColor="?attr/swTokText3"
                 android:textSize="12sp"
                 android:textStyle="bold" />
 
@@ -108,7 +108,7 @@
                         android:layout_height="1dp"
                         android:layout_marginStart="16dp"
                         android:layout_marginEnd="16dp"
-                        android:background="@color/tok_line" />
+                        android:background="?attr/swTokLine" />
 
                     <LinearLayout
                         android:id="@+id/rowFont"
@@ -169,7 +169,7 @@
                         android:layout_height="1dp"
                         android:layout_marginStart="16dp"
                         android:layout_marginEnd="16dp"
-                        android:background="@color/tok_line" />
+                        android:background="?attr/swTokLine" />
 
                     <LinearLayout
                         android:id="@+id/rowTextSize"
@@ -252,7 +252,7 @@
                         android:layout_height="1dp"
                         android:layout_marginStart="16dp"
                         android:layout_marginEnd="16dp"
-                        android:background="@color/tok_line"
+                        android:background="?attr/swTokLine"
                         android:visibility="gone" />
 
                     <LinearLayout
@@ -316,7 +316,7 @@
                         android:layout_height="1dp"
                         android:layout_marginStart="16dp"
                         android:layout_marginEnd="16dp"
-                        android:background="@color/tok_line"
+                        android:background="?attr/swTokLine"
                         android:visibility="gone" />
 
                     <LinearLayout
@@ -455,7 +455,7 @@
                 android:text="@string/settings_library"
                 android:textAllCaps="true"
                 android:letterSpacing="0.08"
-                android:textColor="@color/tok_text_3"
+                android:textColor="?attr/swTokText3"
                 android:textSize="12sp"
                 android:textStyle="bold" />
 
@@ -527,7 +527,7 @@
                 android:text="@string/settings_language_section"
                 android:textAllCaps="true"
                 android:letterSpacing="0.08"
-                android:textColor="@color/tok_text_3"
+                android:textColor="?attr/swTokText3"
                 android:textSize="12sp"
                 android:textStyle="bold" />
 
@@ -609,7 +609,7 @@
                 android:text="@string/settings_viewing"
                 android:textAllCaps="true"
                 android:letterSpacing="0.08"
-                android:textColor="@color/tok_text_3"
+                android:textColor="?attr/swTokText3"
                 android:textSize="12sp"
                 android:textStyle="bold" />
 
@@ -693,7 +693,7 @@
                 android:text="@string/settings_scanning_saving"
                 android:textAllCaps="true"
                 android:letterSpacing="0.08"
-                android:textColor="@color/tok_text_3"
+                android:textColor="?attr/swTokText3"
                 android:textSize="12sp"
                 android:textStyle="bold" />
 
@@ -766,7 +766,7 @@
                         android:layout_height="1dp"
                         android:layout_marginStart="16dp"
                         android:layout_marginEnd="16dp"
-                        android:background="@color/tok_line" />
+                        android:background="?attr/swTokLine" />
 
                     <!-- test26 T5.4: auto-copy finished PDFs to Documents/ScanWhirl. -->
                     <LinearLayout
@@ -823,7 +823,7 @@
                         android:layout_height="1dp"
                         android:layout_marginStart="16dp"
                         android:layout_marginEnd="16dp"
-                        android:background="@color/tok_line" />
+                        android:background="?attr/swTokLine" />
 
                     <!-- test26 T12: Make PDFs searchable switch. -->
                     <LinearLayout
@@ -888,7 +888,7 @@
                 android:text="@string/cz_storage_section"
                 android:textAllCaps="true"
                 android:letterSpacing="0.08"
-                android:textColor="@color/tok_text_3"
+                android:textColor="?attr/swTokText3"
                 android:textSize="12sp"
                 android:textStyle="bold" />
 
@@ -927,7 +927,7 @@
                             android:layout_marginEnd="14dp"
                             android:importantForAutofill="no"
                             android:src="@drawable/ic_sym_folder_open"
-                            app:tint="@color/tok_accent" />
+                            app:tint="?attr/swTokAccent" />
 
                         <TextView
                             android:layout_width="0dp"
@@ -951,7 +951,7 @@
                         android:layout_height="1dp"
                         android:layout_marginStart="16dp"
                         android:layout_marginEnd="16dp"
-                        android:background="@color/tok_line" />
+                        android:background="?attr/swTokLine" />
 
                     <LinearLayout
                         android:id="@+id/rowTempSize"
@@ -972,7 +972,7 @@
                             android:layout_marginEnd="14dp"
                             android:importantForAutofill="no"
                             android:src="@drawable/ic_sym_archive"
-                            app:tint="@color/tok_accent" />
+                            app:tint="?attr/swTokAccent" />
 
                         <TextView
                             android:layout_width="0dp"
@@ -1004,7 +1004,7 @@
                                 android:layout_marginTop="2dp"
                                 android:gravity="end"
                                 android:text="@string/cz_loading"
-                                android:textColor="@color/tok_text_3"
+                                android:textColor="?attr/swTokText3"
                                 android:textSize="12sp" />
                         </LinearLayout>
                     </LinearLayout>
@@ -1014,7 +1014,7 @@
                         android:layout_height="1dp"
                         android:layout_marginStart="16dp"
                         android:layout_marginEnd="16dp"
-                        android:background="@color/tok_line" />
+                        android:background="?attr/swTokLine" />
 
                     <com.google.android.material.button.MaterialButton
                         android:id="@+id/rowClearTemp"
@@ -1045,7 +1045,7 @@
                         android:layout_height="1dp"
                         android:layout_marginStart="16dp"
                         android:layout_marginEnd="16dp"
-                        android:background="@color/tok_line" />
+                        android:background="?attr/swTokLine" />
 
                     <LinearLayout
                         android:id="@+id/rowUninstallNote"
@@ -1085,7 +1085,7 @@
                 android:text="@string/settings_about_section"
                 android:textAllCaps="true"
                 android:letterSpacing="0.08"
-                android:textColor="@color/tok_text_3"
+                android:textColor="?attr/swTokText3"
                 android:textSize="12sp"
                 android:textStyle="bold" />
 
@@ -1161,7 +1161,7 @@
                         android:layout_height="1dp"
                         android:layout_marginStart="16dp"
                         android:layout_marginEnd="16dp"
-                        android:background="@color/tok_line" />
+                        android:background="?attr/swTokLine" />
 
                     <LinearLayout
                         android:id="@+id/rowPrivacy"
@@ -1226,7 +1226,7 @@
                 android:text="@string/cz_support_section"
                 android:textAllCaps="true"
                 android:letterSpacing="0.08"
-                android:textColor="@color/tok_text_3"
+                android:textColor="?attr/swTokText3"
                 android:textSize="12sp"
                 android:textStyle="bold" />
 
@@ -1289,7 +1289,7 @@
                         android:layout_height="1dp"
                         android:layout_marginStart="16dp"
                         android:layout_marginEnd="16dp"
-                        android:background="@color/tok_line" />
+                        android:background="?attr/swTokLine" />
 
                     <LinearLayout
                         android:id="@+id/rowFeedback"

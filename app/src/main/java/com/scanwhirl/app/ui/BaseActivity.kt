@@ -2,10 +2,12 @@ package com.scanwhirl.app.ui
 
 import android.content.Context
 import android.content.res.Configuration
+import android.graphics.drawable.ColorDrawable
 import android.os.Bundle
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.WindowCompat
 import com.scanwhirl.app.R
+import com.scanwhirl.app.ui.kit.SwStyle
 import com.scanwhirl.app.util.Prefs
 import com.scanwhirl.app.util.TextSizePrefs
 
@@ -99,7 +101,9 @@ abstract class BaseActivity : AppCompatActivity() {
         // Edge-to-edge on every Android version; screens then pad themselves via
         // View.applySystemBarsPadding() so the result is identical everywhere.
         WindowCompat.setDecorFitsSystemWindows(window, false)
-        window.setBackgroundDrawableResource(R.color.rv_bg)
+        // Muse-P1 (slot G1): the window behind every screen follows the def overlay
+        // (tok_bg -> swTokBg), not the static rv_bg palette.
+        window.setBackgroundDrawable(ColorDrawable(SwStyle.color(this, R.color.tok_bg)))
     }
 
     /** S1 defect 2: keep the pending gallery-crop request across a configuration change. */

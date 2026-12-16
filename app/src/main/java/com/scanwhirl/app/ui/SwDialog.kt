@@ -11,9 +11,9 @@ import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.TextView
 import androidx.appcompat.app.AlertDialog
-import androidx.core.content.ContextCompat
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.scanwhirl.app.R
+import com.scanwhirl.app.ui.kit.SwStyle
 
 /**
  * Universal dialog & sheet manager for the Orbital design system.
@@ -49,7 +49,8 @@ object SwDialog {
         val progress = ProgressBar(context).apply {
             isIndeterminate = true
             indeterminateTintList = ColorStateList.valueOf(
-                ContextCompat.getColor(context, R.color.cyan_primary)
+                // Muse-P1 (slot G1): the dialog window follows the def overlay like the screen.
+                SwStyle.color(context, R.color.cyan_primary)
             )
             val size = (36 * density).toInt()
             layoutParams = LinearLayout.LayoutParams(size, size).apply {
@@ -65,7 +66,7 @@ object SwDialog {
                 else -> context.getString(R.string.progress_title)
             }
             setTextAppearance(R.style.TextAppearance_SW_Body)
-            setTextColor(ContextCompat.getColor(context, R.color.text_hologram_hi))
+            setTextColor(SwStyle.color(context, R.color.text_hologram_hi))
         }
         root.addView(text)
 
@@ -93,8 +94,8 @@ object SwDialog {
 
         val editText = EditText(context).apply {
             this.hint = hint
-            setHintTextColor(ContextCompat.getColor(context, R.color.text_hologram_dim))
-            setTextColor(ContextCompat.getColor(context, R.color.text_hologram_hi))
+            setHintTextColor(SwStyle.color(context, R.color.text_hologram_dim))
+            setTextColor(SwStyle.color(context, R.color.text_hologram_hi))
             this.inputType = inputType
             if (!initial.isNullOrEmpty()) {
                 setText(initial)
