@@ -101,6 +101,20 @@ class ImportPdfFixFlowTest {
         return condition()
     }
 
+    /**
+     * The viewer fills its page list off main after launch; dock handlers guard on the
+     * loaded document (`document?.let`), so a click before that is a silent no-op. Wait
+     * for the established ready signal - a non-empty page-count meta line.
+     */
+    private fun awaitLoaded(activity: DocumentViewerActivity) {
+        assertTrue(
+            "the document must load before acting",
+            waitUntil(timeoutMs = 15_000) {
+                activity.findViewById<TextView>(R.id.pageCount)?.text?.isNotEmpty() == true
+            }
+        )
+    }
+
     /** The unlocked preview the viewer builds for an imported PDF (ScanRepository.dropDerivedCaches). */
     private fun previewFiles(id: String): List<File> = listOf(
         File(app.cacheDir, "preview_$id.pdf"),
@@ -455,6 +469,7 @@ class ImportPdfFixFlowTest {
             DocumentViewerActivity.intent(app, imported, freshImport = true)
         ).use { scenario ->
             scenario.onActivity { activity ->
+                awaitLoaded(activity)
                 activity.findViewById<View>(R.id.btnShare).performClick()
                 assertTrue(
                     "Share reaches the chooser",
