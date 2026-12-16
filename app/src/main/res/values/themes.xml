@@ -85,10 +85,11 @@
 
     <!-- Neural Vault Glass Dialog Theme (Card) -->
     <style name="ThemeOverlay.ScanWhirl.Dialog" parent="ThemeOverlay.Material3.MaterialAlertDialog">
-        <!-- W5a: a token surface, never the dark-only glass drawable. -->
-        <item name="android:windowBackground">@color/tok_surface</item>
+        <!-- W5a: a token surface, never the dark-only glass drawable.
+             Muse-P1 (slot G1): the dialog window follows the def overlay. -->
+        <item name="android:windowBackground">?attr/swTokSurface</item>
         <item name="android:backgroundDimAmount">0.85</item>
-        <item name="colorSurface">@color/tok_surface</item>
+        <item name="colorSurface">?attr/swTokSurface</item>
         <item name="colorOnSurface">@color/text_hologram_hi</item>
         <item name="android:textColorPrimary">@color/text_hologram_hi</item>
         <item name="android:textColorSecondary">@color/text_hologram_mid</item>
@@ -99,7 +100,7 @@
 
     <!-- Neural Vault Glass Sheet Theme -->
     <style name="ThemeOverlay.ScanWhirl.Dialog.Sheet" parent="ThemeOverlay.ScanWhirl.Dialog">
-        <item name="android:windowBackground">@color/tok_surface</item>
+        <item name="android:windowBackground">?attr/swTokSurface</item>
     </style>
 
     <!-- Danger Dialog Overlay -->
@@ -109,7 +110,7 @@
 
     <!-- Dialog Buttons -->
     <style name="Widget.ScanWhirl.Button.DialogPositive" parent="Widget.Material3.Button.TextButton.Dialog">
-        <item name="android:textColor">@color/cyan_primary</item>
+        <item name="android:textColor">?attr/swTokAccent</item>
         <item name="android:textStyle">bold</item>
         <item name="android:letterSpacing">0.04</item>
     </style>

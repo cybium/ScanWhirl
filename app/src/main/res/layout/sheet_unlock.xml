@@ -47,7 +47,7 @@
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
-                android:textColor="@color/tok_text"
+                android:textColor="?attr/swTokText"
                 android:textSize="22sp"
                 android:textStyle="bold" />
 
@@ -59,7 +59,7 @@
                 android:contentDescription="@string/sheet_close"
                 android:padding="12dp"
                 android:src="@drawable/ic_sw_close"
-                app:tint="@color/tok_text_2" />
+                app:tint="?attr/swTokText2" />
         </LinearLayout>
 
         <TextView
@@ -68,7 +68,7 @@
             android:layout_marginTop="6dp"
             android:gravity="start"
             android:text="@string/unlock_sheet_note"
-            android:textColor="@color/tok_text_2"
+            android:textColor="?attr/swTokText2"
             android:textSize="14sp" />
 
         <LinearLayout

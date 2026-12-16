@@ -4,6 +4,7 @@ import android.app.Activity
 import android.app.Application
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.graphics.Color
 import android.os.Looper
 import android.view.View
 import android.view.ViewGroup
@@ -60,7 +61,10 @@ import java.io.FileOutputStream
  *
  * Each leg writes `gate-result/renders/theme-matrix/<def-id>/<light|dark>/<screen>.png` (and
  * the local `build/renders` mirror), appends one manifest row (def, mode, screen, px size) and
- * asserts the PNG is over 1 KB and has at least one pixel that is not the background.
+ * asserts the PNG is over 1 KB and has at least one pixel that is not the background. Every
+ * def except Signature and Auto must also differ from Signature's render of the same
+ * (mode, screen) by at least 1% of sampled pixels - the guard against a screen that ignores
+ * the theme (Auto is dynamic-colour, so it equals Signature under Robolectric).
  *
  * Structure: four @Test methods, one per screen, each looping the 10 defs x 2 modes and
  * asserting its own 20 PNGs; [theWholeMatrixIsExactlyEightyRenders] then asserts the complete
@@ -78,6 +82,12 @@ class ThemeScreenMatrixRenderTest {
     private lateinit var app: Application
     private lateinit var repo: ScanRepository
     private var docId: String = ""
+
+    /**
+     * Signature's render per mode: the static-palette baseline every other def must repaint
+     * away from. One copy per mode, recycled in [tearDown].
+     */
+    private val signatureRenders = HashMap<Mode, Bitmap>()
 
     private enum class Screen(val id: String) {
         LIBRARY("library"),
@@ -109,6 +119,8 @@ class ThemeScreenMatrixRenderTest {
 
     @After
     fun tearDown() {
+        signatureRenders.values.forEach { it.recycle() }
+        signatureRenders.clear()
         Prefs.setThemeId(app, SwThemeDef.SIGNATURE.id)
         Prefs.setThemeMode(app, Prefs.THEME_DARK)
         RuntimeEnvironment.setFontScale(1f)
@@ -242,6 +254,23 @@ class ThemeScreenMatrixRenderTest {
                     "${dm.widthPixels}x${dm.heightPixels}px\n"
             )
         }
+
+        // Muse-P1 (slot G1) guard: painting the canvas with the def's background is not
+        // enough - the screen itself must repaint. Every curated def has to differ from
+        // Signature on the same (mode, screen). Auto is excluded: its dynamic colour is
+        // per-device wallpaper state (API 31+), not a static palette, so under Robolectric
+        // it renders exactly like its Signature base (same reason as its AA badge).
+        if (def == SwThemeDef.SIGNATURE) {
+            signatureRenders[mode]?.recycle()
+            signatureRenders[mode] = bitmap.copy(Bitmap.Config.ARGB_8888, false)
+        } else if (!def.isDynamic) {
+            val signature = signatureRenders[mode]
+            if (signature == null) {
+                assertTrue("${def.id} ${mode.id} ${screen.id}: Signature renders first", false)
+            } else {
+                assertDiffersFromSignature(def, mode, screen, bitmap, signature)
+            }
+        }
         bitmap.recycle()
 
         for (file in written) {
@@ -250,6 +279,39 @@ class ThemeScreenMatrixRenderTest {
         assertTrue(
             "$leg drew only the background (${colours.size} sampled colours)",
             offBackground
+        )
+    }
+
+    /**
+     * The lead's audit method: sample every 4th pixel and call a pixel different when the
+     * sum of the per-channel |delta| over R/G/B is above 12. At least 1% of the samples must
+     * differ, so a screen that resolves none of the def's attrs fails even though the canvas
+     * behind it was painted with the def's own background.
+     */
+    private fun assertDiffersFromSignature(
+        def: SwThemeDef,
+        mode: Mode,
+        screen: Screen,
+        bitmap: Bitmap,
+        signature: Bitmap
+    ) {
+        var sampled = 0
+        var differing = 0
+        for (y in 0 until bitmap.height step 4) {
+            for (x in 0 until bitmap.width step 4) {
+                sampled++
+                val pixel = bitmap.getPixel(x, y)
+                val base = signature.getPixel(x, y)
+                val delta = kotlin.math.abs(Color.red(pixel) - Color.red(base)) +
+                    kotlin.math.abs(Color.green(pixel) - Color.green(base)) +
+                    kotlin.math.abs(Color.blue(pixel) - Color.blue(base))
+                if (delta > 12) differing++
+            }
+        }
+        assertTrue(
+            "${def.id} ${mode.id} ${screen.id} rendered identically to Signature - " +
+                "the screen ignores the theme",
+            differing * 100 >= sampled
         )
     }
 

@@ -2,6 +2,6 @@
 <!-- C5: a checked segment is unmistakably ON: accent-soft fill on the real surface.
      Off stays the quiet track, never a second outlined pill. -->
 <selector xmlns:android="http://schemas.android.com/apk/res/android">
-    <item android:color="@color/tok_accent_soft" android:state_checked="true" />
-    <item android:color="@color/tok_surface_2" />
+    <item android:color="?attr/swTokAccentSoft" android:state_checked="true" />
+    <item android:color="?attr/swTokSurface2" />
 </selector>

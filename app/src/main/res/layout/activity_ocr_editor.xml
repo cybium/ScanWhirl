@@ -8,7 +8,7 @@
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@color/tok_bg"
+    android:background="?attr/swTokBg"
     android:orientation="vertical">
 
     <!-- SwHeader is added here in code. -->
@@ -48,7 +48,7 @@
                 android:fontFamily="@font/manrope"
                 android:gravity="center"
                 android:text="@string/ocr_mode_page"
-                android:textColor="@color/tok_text_2"
+                android:textColor="?attr/swTokText2"
                 android:textSize="14sp"
                 android:textStyle="bold" />
 
@@ -62,7 +62,7 @@
                 android:fontFamily="@font/manrope"
                 android:gravity="center"
                 android:text="@string/ocr_mode_text"
-                android:textColor="@color/tok_text_2"
+                android:textColor="?attr/swTokText2"
                 android:textSize="14sp"
                 android:textStyle="bold" />
         </LinearLayout>
@@ -103,7 +103,7 @@
         android:layout_marginStart="@dimen/sw_rail"
         android:layout_marginTop="8dp"
         android:layout_marginEnd="@dimen/sw_rail"
-        android:background="@color/tok_surface_2"
+        android:background="?attr/swTokSurface2"
         android:gravity="center_vertical"
         android:orientation="horizontal"
         android:paddingStart="12dp"
@@ -118,7 +118,7 @@
             android:layout_height="wrap_content"
             android:layout_weight="1"
             android:accessibilityLiveRegion="polite"
-            android:textColor="@color/tok_warn"
+            android:textColor="?attr/swTokWarn"
             android:textSize="13sp" />
 
         <com.google.android.material.button.MaterialButton
@@ -162,7 +162,7 @@
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
                 android:maxLines="2"
-                android:textColor="@color/tok_text"
+                android:textColor="?attr/swTokText"
                 android:textSize="14sp"
                 android:textStyle="bold" />
 
@@ -177,7 +177,7 @@
                 android:paddingStart="6dp"
                 android:paddingEnd="6dp"
                  android:text="@string/ocr_w5_copy_all_pages"
-                 android:textColor="@color/tok_accent"
+                 android:textColor="?attr/swTokAccent"
                  android:textSize="13sp"
                  android:visibility="gone" />
 
@@ -192,7 +192,7 @@
                 android:paddingStart="6dp"
                 android:paddingEnd="6dp"
                 android:text="@string/ocr_w5_save_edits"
-                android:textColor="@color/tok_accent"
+                android:textColor="?attr/swTokAccent"
                 android:textSize="13sp"
                 android:visibility="gone" />
 
@@ -207,7 +207,7 @@
                 android:paddingStart="6dp"
                 android:paddingEnd="6dp"
                 android:text="@string/ed14_edit"
-                android:textColor="@color/tok_accent"
+                android:textColor="?attr/swTokAccent"
                 android:textSize="13sp" />
         </LinearLayout>
 
@@ -222,7 +222,7 @@
                 android:id="@+id/ocrPagePane"
                 android:layout_width="match_parent"
                 android:layout_height="match_parent"
-                android:background="@color/tok_surface_2"
+                android:background="?attr/swTokSurface2"
                 android:visibility="gone">
 
                 <ImageView
@@ -248,7 +248,7 @@
                     android:gravity="center"
                     android:padding="18dp"
                     android:text="@string/ocr_page_pane_note"
-                    android:textColor="@color/tok_text_3"
+                    android:textColor="?attr/swTokText3"
                     android:textSize="13sp"
                     android:visibility="gone" />
             </FrameLayout>
@@ -270,8 +270,8 @@
                  android:paddingTop="4dp"
                  android:scrollbars="vertical"
                 android:scrollbarStyle="outsideInset"
-                android:textColor="@color/tok_text"
-                android:textColorHint="@color/tok_text_3"
+                android:textColor="?attr/swTokText"
+                android:textColorHint="?attr/swTokText3"
                 android:textSize="16sp" />
         </FrameLayout>
 
@@ -292,12 +292,12 @@
                 android:minHeight="48dp"
                 android:minWidth="48dp"
                 android:text="@string/undo"
-                android:textColor="@color/tok_accent"
+                android:textColor="?attr/swTokAccent"
                 android:textSize="13sp"
                 app:icon="@drawable/ic_sym_undo"
                 app:iconGravity="textStart"
                 app:iconPadding="6dp"
-                app:iconTint="@color/tok_accent" />
+                app:iconTint="?attr/swTokAccent" />
 
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/btnRedo"
@@ -308,12 +308,12 @@
                 android:minHeight="48dp"
                 android:minWidth="48dp"
                 android:text="@string/stamp_redo"
-                android:textColor="@color/tok_accent"
+                android:textColor="?attr/swTokAccent"
                 android:textSize="13sp"
                 app:icon="@drawable/ic_sym_redo"
                 app:iconGravity="textStart"
                 app:iconPadding="6dp"
-                app:iconTint="@color/tok_accent" />
+                app:iconTint="?attr/swTokAccent" />
 
             <TextView
                 android:id="@+id/wordCount"
@@ -322,7 +322,7 @@
                 android:layout_marginStart="10dp"
                 android:layout_weight="1"
                 android:gravity="end"
-                android:textColor="@color/tok_text_3"
+                android:textColor="?attr/swTokText3"
                 android:textSize="12sp" />
         </LinearLayout>
     </LinearLayout>
@@ -338,11 +338,11 @@
         android:layout_marginBottom="6dp"
         android:drawableStart="@drawable/ic_sym_check_circle"
         android:drawablePadding="6dp"
-        android:drawableTint="@color/tok_ok"
+        android:drawableTint="?attr/swTokOk"
         android:fontFamily="@font/manrope"
         android:maxLines="1"
         android:text="@string/ocr_foot_note"
-        android:textColor="@color/tok_ok"
+        android:textColor="?attr/swTokOk"
         android:textSize="12sp"
         android:textStyle="bold" />
 
@@ -354,7 +354,7 @@
         android:layout_marginStart="@dimen/sw_rail"
         android:layout_marginEnd="@dimen/sw_rail"
         android:layout_marginBottom="6dp"
-        android:background="@color/tok_surface_2"
+        android:background="?attr/swTokSurface2"
         android:gravity="center_vertical"
         android:orientation="horizontal"
         android:paddingStart="12dp"
@@ -369,7 +369,7 @@
             android:layout_height="wrap_content"
             android:layout_weight="1"
             android:accessibilityLiveRegion="polite"
-            android:textColor="@color/tok_warn"
+            android:textColor="?attr/swTokWarn"
             android:textSize="13sp" />
 
         <com.google.android.material.button.MaterialButton
@@ -385,13 +385,13 @@
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:background="@color/tok_surface"
+        android:background="?attr/swTokSurface"
         android:orientation="vertical">
 
         <View
             android:layout_width="match_parent"
             android:layout_height="1dp"
-            android:background="@color/tok_line" />
+            android:background="?attr/swTokLine" />
 
         <LinearLayout
             android:layout_width="match_parent"

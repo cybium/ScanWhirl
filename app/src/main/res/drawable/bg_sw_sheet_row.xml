@@ -2,19 +2,19 @@
 <!-- 1.4.0 (ot14): a tappable option on a sheet — tok_surface_2 with the one 12dp
      functional keyline, bounded ripple. -->
 <ripple xmlns:android="http://schemas.android.com/apk/res/android"
-    android:color="@color/tok_accent_line">
+    android:color="?attr/swTokAccentLine">
     <item android:id="@android:id/mask">
         <shape android:shape="rectangle">
-            <solid android:color="@color/tok_surface" />
+            <solid android:color="?attr/swTokSurface" />
             <corners android:radius="16dp" />
         </shape>
     </item>
     <item>
         <shape android:shape="rectangle">
-            <solid android:color="@color/tok_surface_2" />
+            <solid android:color="?attr/swTokSurface2" />
             <stroke
                 android:width="1dp"
-                android:color="@color/tok_line" />
+                android:color="?attr/swTokLine" />
             <corners android:radius="16dp" />
         </shape>
     </item>

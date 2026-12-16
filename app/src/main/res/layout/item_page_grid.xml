@@ -95,7 +95,7 @@
                     android:padding="8dp"
                     android:scaleType="centerInside"
                     android:src="@drawable/ic_drag_handle"
-                    app:tint="@color/tok_text_2" />
+                    app:tint="?attr/swTokText2" />
             </FrameLayout>
         </com.scanwhirl.app.ui.pagegrid.AspectRatioLayout>
 

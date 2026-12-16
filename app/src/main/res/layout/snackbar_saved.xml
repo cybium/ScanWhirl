@@ -20,7 +20,7 @@
         android:layout_weight="1"
         android:ellipsize="end"
         android:maxLines="3"
-        android:textColor="@color/tok_text"
+        android:textColor="?attr/swTokText"
         android:textSize="14sp" />
 
     <com.google.android.material.button.MaterialButton
@@ -30,7 +30,7 @@
         android:layout_height="wrap_content"
         android:minHeight="48dp"
         android:text="@string/open"
-        android:textColor="@color/tok_accent" />
+        android:textColor="?attr/swTokAccent" />
 
     <com.google.android.material.button.MaterialButton
         android:id="@+id/snackUndo"
@@ -39,5 +39,5 @@
         android:layout_height="wrap_content"
         android:minHeight="48dp"
         android:text="@string/undo"
-        android:textColor="@color/tok_accent" />
+        android:textColor="?attr/swTokAccent" />
 </LinearLayout>

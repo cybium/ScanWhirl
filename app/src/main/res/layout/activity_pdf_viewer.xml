@@ -58,7 +58,7 @@
             android:minHeight="48dp"
             android:minWidth="64dp"
             android:paddingHorizontal="14dp"
-            android:textColor="@color/tok_text"
+            android:textColor="?attr/swTokText"
             android:textSize="14sp"
             android:textStyle="bold" />
 

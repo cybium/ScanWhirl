@@ -4,19 +4,19 @@
     <item android:state_focused="true">
         <shape android:shape="rectangle">
             <corners android:radius="16dp" />
-            <solid android:color="@color/tok_surface" />
+            <solid android:color="?attr/swTokSurface" />
             <stroke
                 android:width="1.2dp"
-                android:color="@color/tok_accent" />
+                android:color="?attr/swTokAccent" />
         </shape>
     </item>
     <item>
         <shape android:shape="rectangle">
             <corners android:radius="16dp" />
-            <solid android:color="@color/tok_surface" />
+            <solid android:color="?attr/swTokSurface" />
             <stroke
                 android:width="1dp"
-                android:color="@color/tok_line" />
+                android:color="?attr/swTokLine" />
         </shape>
     </item>
 </selector>

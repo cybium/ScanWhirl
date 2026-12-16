@@ -8,7 +8,7 @@
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@color/tok_bg"
+    android:background="?attr/swTokBg"
     android:orientation="vertical">
 
     <!-- SwHeader is added here in code (back + document name + "Edit & sign"). -->
@@ -22,7 +22,7 @@
         android:id="@+id/editRow"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:background="@color/tok_surface"
+        android:background="?attr/swTokSurface"
         android:minHeight="52dp"
         android:paddingStart="@dimen/sw_rail"
         android:paddingEnd="@dimen/sw_rail"
@@ -36,7 +36,7 @@
             android:contentDescription="@string/stamp_undo"
             android:drawableStart="@drawable/ic_sym_undo"
             android:drawablePadding="6dp"
-            android:drawableTint="@color/tok_accent"
+            android:drawableTint="?attr/swTokAccent"
             android:gravity="center"
             android:maxLines="1"
             android:minHeight="48dp"
@@ -44,7 +44,7 @@
             android:paddingStart="6dp"
             android:paddingEnd="6dp"
             android:text="@string/stamp_undo"
-            android:textColor="@color/tok_text"
+            android:textColor="?attr/swTokText"
             android:textSize="14sp"
             android:textStyle="bold" />
 
@@ -57,7 +57,7 @@
             android:contentDescription="@string/stamp_redo"
             android:drawableStart="@drawable/ic_sym_redo"
             android:drawablePadding="6dp"
-            android:drawableTint="@color/tok_accent"
+            android:drawableTint="?attr/swTokAccent"
             android:gravity="center"
             android:maxLines="1"
             android:minHeight="48dp"
@@ -65,7 +65,7 @@
             android:paddingStart="6dp"
             android:paddingEnd="6dp"
             android:text="@string/stamp_redo"
-            android:textColor="@color/tok_text"
+            android:textColor="?attr/swTokText"
             android:textSize="14sp"
             android:textStyle="bold" />
 
@@ -80,7 +80,7 @@
     <View
         android:layout_width="match_parent"
         android:layout_height="1dp"
-        android:background="@color/tok_line" />
+        android:background="?attr/swTokLine" />
 
     <!-- Armed-tool instruction / receipt, kept from 1.3.1. -->
     <TextView
@@ -92,7 +92,7 @@
         android:paddingEnd="@dimen/sw_rail"
         android:paddingTop="2dp"
         android:paddingBottom="2dp"
-        android:textColor="@color/tok_text_3"
+        android:textColor="?attr/swTokText3"
         android:textSize="12sp"
         android:visibility="gone" />
 
@@ -101,7 +101,7 @@
         android:layout_width="match_parent"
         android:layout_height="0dp"
         android:layout_weight="1"
-        android:background="@color/tok_canvas"
+        android:background="?attr/swTokCanvas"
         android:paddingStart="@dimen/sw_space_2"
         android:paddingEnd="@dimen/sw_space_2"
         android:paddingVertical="6dp">
@@ -116,13 +116,13 @@
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:background="@color/tok_surface"
+        android:background="?attr/swTokSurface"
         android:orientation="vertical">
 
         <View
             android:layout_width="match_parent"
             android:layout_height="1dp"
-            android:background="@color/tok_line" />
+            android:background="?attr/swTokLine" />
 
         <LinearLayout
             android:id="@+id/stampToolRow"
@@ -140,14 +140,14 @@
         android:id="@+id/selectionArea"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:background="@color/tok_surface"
+        android:background="?attr/swTokSurface"
         android:orientation="vertical"
         android:visibility="gone">
 
         <View
             android:layout_width="match_parent"
             android:layout_height="1dp"
-            android:background="@color/tok_line" />
+            android:background="?attr/swTokLine" />
 
         <LinearLayout
             android:id="@+id/textFormatBar"
@@ -212,7 +212,7 @@
                             android:layout_height="wrap_content"
                             android:maxLines="1"
                             android:text="@string/stamp_format_color_black"
-                            android:textColor="@color/tok_text_2"
+                            android:textColor="?attr/swTokText2"
                             android:textSize="12sp"
                             android:textStyle="bold" />
                     </LinearLayout>
@@ -255,7 +255,7 @@
                             android:layout_height="wrap_content"
                             android:maxLines="1"
                             android:text="@string/stamp_format_color_blue"
-                            android:textColor="@color/tok_text_2"
+                            android:textColor="?attr/swTokText2"
                             android:textSize="12sp"
                             android:textStyle="bold" />
                     </LinearLayout>
@@ -298,7 +298,7 @@
                             android:layout_height="wrap_content"
                             android:maxLines="1"
                             android:text="@string/stamp_format_color_red"
-                            android:textColor="@color/tok_text_2"
+                            android:textColor="?attr/swTokText2"
                             android:textSize="12sp"
                             android:textStyle="bold" />
                     </LinearLayout>
@@ -341,7 +341,7 @@
                             android:layout_height="wrap_content"
                             android:maxLines="1"
                             android:text="@string/stamp_format_color_teal"
-                            android:textColor="@color/tok_text_2"
+                            android:textColor="?attr/swTokText2"
                             android:textSize="12sp"
                             android:textStyle="bold" />
                     </LinearLayout>
@@ -375,7 +375,7 @@
                             android:layout_marginEnd="5dp"
                             android:importantForAccessibility="no"
                             android:src="@drawable/ic_sym_format_align_left"
-                            app:tint="@color/tok_text_2" />
+                            app:tint="?attr/swTokText2" />
 
                         <TextView
                             android:id="@+id/formatAlignLeftLabel"
@@ -383,7 +383,7 @@
                             android:layout_height="wrap_content"
                             android:maxLines="1"
                             android:text="@string/ed14_align_left"
-                            android:textColor="@color/tok_text_2"
+                            android:textColor="?attr/swTokText2"
                             android:textSize="12sp"
                             android:textStyle="bold" />
                     </LinearLayout>
@@ -406,7 +406,7 @@
                             android:layout_marginEnd="5dp"
                             android:importantForAccessibility="no"
                             android:src="@drawable/ic_sym_format_align_center"
-                            app:tint="@color/tok_text_2" />
+                            app:tint="?attr/swTokText2" />
 
                         <TextView
                             android:id="@+id/formatAlignCenterLabel"
@@ -414,7 +414,7 @@
                             android:layout_height="wrap_content"
                             android:maxLines="1"
                             android:text="@string/ed14_align_center"
-                            android:textColor="@color/tok_text_2"
+                            android:textColor="?attr/swTokText2"
                             android:textSize="12sp"
                             android:textStyle="bold" />
                     </LinearLayout>
@@ -437,7 +437,7 @@
                             android:layout_marginEnd="5dp"
                             android:importantForAccessibility="no"
                             android:src="@drawable/ic_sym_format_align_right"
-                            app:tint="@color/tok_text_2" />
+                            app:tint="?attr/swTokText2" />
 
                         <TextView
                             android:id="@+id/formatAlignRightLabel"
@@ -445,7 +445,7 @@
                             android:layout_height="wrap_content"
                             android:maxLines="1"
                             android:text="@string/ed14_align_right"
-                            android:textColor="@color/tok_text_2"
+                            android:textColor="?attr/swTokText2"
                             android:textSize="12sp"
                             android:textStyle="bold" />
                     </LinearLayout>
@@ -471,7 +471,7 @@
                 android:contentDescription="@string/stamp_delete"
                 android:drawableStart="@drawable/ic_sym_delete"
                 android:drawablePadding="6dp"
-                android:drawableTint="@color/tok_danger"
+                android:drawableTint="?attr/swTokDanger"
                 android:enabled="false"
                 android:foreground="?android:attr/selectableItemBackground"
                 android:gravity="center"
@@ -491,7 +491,7 @@
                 android:layout_marginStart="12dp"
                 android:layout_weight="1"
                 android:text="@string/ed14_drag_hint"
-                android:textColor="@color/tok_text_3"
+                android:textColor="?attr/swTokText3"
                 android:textSize="12sp" />
         </LinearLayout>
     </LinearLayout>
@@ -500,13 +500,13 @@
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:background="@color/tok_surface"
+        android:background="?attr/swTokSurface"
         android:orientation="vertical">
 
         <View
             android:layout_width="match_parent"
             android:layout_height="1dp"
-            android:background="@color/tok_line" />
+            android:background="?attr/swTokLine" />
 
         <LinearLayout
             android:layout_width="match_parent"
