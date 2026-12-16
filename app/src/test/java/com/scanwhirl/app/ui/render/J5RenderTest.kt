@@ -156,7 +156,15 @@ class J5RenderTest {
                 return
             }
             run {
-                val inset = card.bottom - provenance.bottom
+                // provenance.bottom is relative to its column parent; card.bottom is
+                // relative to the RecyclerView. Walk the chain for card coordinates.
+                var provBottomInCard = provenance.bottom
+                var ancestor = provenance.parent
+                while (ancestor !== card) {
+                    provBottomInCard += (ancestor as android.view.View).top
+                    ancestor = ancestor.parent
+                }
+                val inset = card.height - provBottomInCard
                 val min = dp(a, 8)
                 check(inset >= min - 1,
                     "${leg.name}: provenance inset ${inset}px needs ${min}px")

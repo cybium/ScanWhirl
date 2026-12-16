@@ -187,6 +187,13 @@ class J5OrganizeIntegrityTest {
             assertTrue(grid.simulateDrag(2, 0))
             waitFor { grid.provenanceFor(third, 0) == 3 }
             grid.refresh()
+            layoutGrid(grid)
+            // The move animator holds pre-move bounds until it ends; measuring the inset
+            // mid-animation reads a stale card height (the label then appears to overflow).
+            // Settle first, exactly as the render leg does, then force a fresh layout pass.
+            grid.itemAnimator?.endAnimations()
+            shadowOf(Looper.getMainLooper()).idle()
+            grid.requestLayout()
             repeat(3) { layoutGrid(grid) }
             val card = grid.findViewHolderForAdapterPosition(0)!!.itemView
             val prov = card.findViewWithTag<View>("j5-provenance")
@@ -194,10 +201,19 @@ class J5OrganizeIntegrityTest {
             assertEquals("the provenance label is visible", View.VISIBLE, prov!!.visibility)
             assertTrue("the provenance label is laid out", prov.width > 0 && prov.height > 0)
             assertTrue((prov as TextView).text.isNotEmpty())
-            val inset = card.bottom - prov.bottom
+            // prov.bottom is relative to the column that parents it; card.bottom is relative
+            // to the RecyclerView. Walk the parent chain so the inset is in card coordinates.
+            var provBottomInCard = prov!!.bottom
+            var ancestor = prov.parent
+            while (ancestor !== card) {
+                provBottomInCard += (ancestor as View).top
+                ancestor = ancestor.parent
+            }
+            val inset = card.height - provBottomInCard
             val min = (8 * grid.resources.displayMetrics.density).toInt()
-            assertTrue("the provenance label sits ${inset}px above the card bottom; " +
-                "at least $min px (8dp) is required", inset >= min - 1)
+            assertTrue("the provenance label sits ${inset}px above the card bottom " +
+                "(card h=${card.height}, prov bottom-in-card=$provBottomInCard, " +
+                "prov h=${prov.height}); at least $min px (8dp) is required", inset >= min - 1)
         }
     }
 
