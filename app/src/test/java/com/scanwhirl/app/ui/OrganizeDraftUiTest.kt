@@ -74,6 +74,26 @@ class OrganizeDraftUiTest {
 
     private fun idle() = shadowOf(android.os.Looper.getMainLooper()).idle()
 
+    /**
+     * The viewer fills its page list off main after the header name is set; a toggle or
+     * rotate before that is a no-op ("select pages first"), which made the draft tests
+     * flaky under loaded shards. Wait for the established ready signal - a non-empty
+     * page-count meta line (same convention as DocumentViewerProtectFreeTest).
+     */
+    private fun awaitLoaded(activity: DocumentViewerActivity) {
+        val deadline = System.currentTimeMillis() + 10_000
+        while (System.currentTimeMillis() < deadline) {
+            idle()
+            if (activity.findViewById<TextView>(R.id.pageCount)?.text?.isNotEmpty() == true) return
+            Thread.sleep(20)
+        }
+        assertTrue(
+            "the document must load before editing: " +
+                activity.findViewById<TextView>(R.id.pageCount)?.text,
+            false
+        )
+    }
+
     private fun pollUntil(timeoutMs: Long = 20_000, condition: () -> Boolean): Boolean {
         val end = System.nanoTime() + timeoutMs * 1_000_000L
         while (System.nanoTime() < end) {
@@ -103,6 +123,7 @@ class OrganizeDraftUiTest {
         val d0 = digest(id)
         SwActivitySession.launch<DocumentViewerActivity>(DocumentViewerActivity.intent(app, id)).use { scenario ->
             scenario.onActivity { activity ->
+                awaitLoaded(activity)
                 activity.toggleSelected(0)
                 activity.rotateSelected(true)
             }
@@ -119,6 +140,7 @@ class OrganizeDraftUiTest {
         val id = DocFixtures.saved(repo, app, pages = 3)
         SwActivitySession.launch<DocumentViewerActivity>(DocumentViewerActivity.intent(app, id)).use { scenario ->
             scenario.onActivity { activity ->
+                awaitLoaded(activity)
                 activity.toggleSelected(0)
                 activity.rotateSelected(true)
             }
