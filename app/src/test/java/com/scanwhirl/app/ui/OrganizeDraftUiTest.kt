@@ -178,6 +178,7 @@ class OrganizeDraftUiTest {
         val basePaths = repo.getDocument(id)!!.pageFiles.map { it.path }
         SwActivitySession.launch<DocumentViewerActivity>(DocumentViewerActivity.intent(app, id)).use { scenario ->
             scenario.onActivity { activity ->
+                awaitLoaded(activity)
                 activity.toggleSelected(0)
                 activity.rotateSelected(true)
             }
@@ -192,6 +193,7 @@ class OrganizeDraftUiTest {
                 barShown
             })
             scenario.onActivity { activity ->
+                awaitLoaded(activity)
                 activity.toggleSelected(0)
                 activity.rotateSelected(true)
             }
@@ -219,6 +221,7 @@ class OrganizeDraftUiTest {
         val d0 = digest(id)
         SwActivitySession.launch<DocumentViewerActivity>(DocumentViewerActivity.intent(app, id)).use { scenario ->
             scenario.onActivity { activity ->
+                awaitLoaded(activity)
                 activity.toggleSelected(0)
                 activity.deleteSelectedPages()
                 activity.commitPendingDelete()
@@ -249,6 +252,7 @@ class OrganizeDraftUiTest {
         val doc = repo.getDocument(id)!!
         SwActivitySession.launch<DocumentViewerActivity>(DocumentViewerActivity.intent(app, id)).use { scenario ->
             scenario.onActivity { activity ->
+                awaitLoaded(activity)
                 activity.toggleSelected(0)
                 activity.deleteSelectedPages()
                 activity.commitPendingDelete()
@@ -543,6 +547,7 @@ class OrganizeDraftUiTest {
         val id = DocFixtures.saved(repo, app, pages = 3)
         SwActivitySession.launch<DocumentViewerActivity>(DocumentViewerActivity.intent(app, id)).use { scenario ->
             scenario.onActivity { activity ->
+                awaitLoaded(activity)
                 activity.toggleSelected(0)
                 activity.rotateSelected(true)
             }
