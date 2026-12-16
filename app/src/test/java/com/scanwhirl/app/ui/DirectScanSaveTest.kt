@@ -69,9 +69,14 @@ class DirectScanSaveTest {
         ActivityScenario.launch<ShellActivity>(Intent(app, ShellActivity::class.java)).use { scenario ->
             scenario.onActivity { a -> ScanLauncher(a, repo, a) {}.saveScanned(scanned.map { it.first }) }
             await("the saved document") { repo.listDocuments().isNotEmpty() && PendingScans.all(app).isEmpty() }
+            // The repository save completes before the library list rebinds; poll the
+            // actual card count (the assertion is unchanged, it just gets a fair wait).
             var cards = 0
-            scenario.onActivity { a ->
-                cards = a.findViewById<android.view.ViewGroup>(R.id.swDocList)?.childCount ?: 0
+            await("the library card") {
+                scenario.onActivity { a ->
+                    cards = a.findViewById<android.view.ViewGroup>(R.id.swDocList)?.childCount ?: 0
+                }
+                cards >= 1
             }
             assertTrue("the library shows the saved document", cards >= 1)
         }
