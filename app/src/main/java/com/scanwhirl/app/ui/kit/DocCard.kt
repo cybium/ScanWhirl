@@ -170,7 +170,7 @@ class DocCard(context: Context) : LinearLayout(context) {
             setImageResource(R.drawable.ic_sym_lock)
             importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
             imageTintList = ColorStateList.valueOf(SwStyle.color(context, R.color.gold_pro_primary))
-            background = SwStyle.rounded(context, 0xCC0E1316.toInt(), radiusDp = 999f)
+            background = SwStyle.rounded(context, SwStyle.color(context, R.color.tok_scrim), radiusDp = 999f)
             scaleType = ImageView.ScaleType.CENTER
             setPadding((2 * d).toInt(), (2 * d).toInt(), (2 * d).toInt(), (2 * d).toInt())
             isVisible = false
@@ -184,7 +184,7 @@ class DocCard(context: Context) : LinearLayout(context) {
             }
         )
         pageBadge = SwStyle.text(context, 12f, Color.WHITE, bold = true).apply {
-            background = SwStyle.rounded(context, 0xCC0E1316.toInt(), radiusDp = 5f)
+            background = SwStyle.rounded(context, SwStyle.color(context, R.color.tok_scrim), radiusDp = 5f)
             setPadding((6 * d).toInt(), 0, (6 * d).toInt(), 0)
             // S3: the badge can never grow past the 56dp page plus its 4dp inset (48dp cap).
             maxWidth = (48 * d).toInt()

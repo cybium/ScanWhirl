@@ -942,7 +942,7 @@
                             android:layout_height="wrap_content"
                             android:gravity="end"
                             android:text="@string/cz_loading"
-                            android:textColor="@color/tok_text_3"
+                            android:textColor="?attr/swTokText3"
                             android:textSize="14sp" />
                     </LinearLayout>
 
@@ -993,7 +993,7 @@
                                 android:layout_height="wrap_content"
                                 android:gravity="end"
                                 android:text="@string/cz_loading"
-                                android:textColor="@color/tok_text_3"
+                                android:textColor="?attr/swTokText3"
                                 android:textSize="14sp" />
 
                             <!-- FX1 critic: show what can actually be cleared, apart from the total. -->

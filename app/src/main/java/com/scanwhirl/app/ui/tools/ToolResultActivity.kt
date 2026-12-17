@@ -624,7 +624,9 @@ class ToolResultActivity : BaseActivity() {
                 SwStyle.dp(this@ToolResultActivity, 12f), SwStyle.dp(this@ToolResultActivity, 4f)
             )
             background = SwStyle.rounded(
-                this@ToolResultActivity, 0xCC000000.toInt(), radiusDp = 8f
+                this@ToolResultActivity,
+                SwStyle.color(this@ToolResultActivity, R.color.tok_scrim),
+                radiusDp = 8f
             )
         }
         visualHost.addView(compareView, FrameLayout.LayoutParams(

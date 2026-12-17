@@ -1,13 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- 1.4 G3: Pro banner resolves through the Pro tokens (was pinned dark-brown
+     gradient + gold keyline hexes). -->
 <shape xmlns:android="http://schemas.android.com/apk/res/android"
     android:shape="rectangle">
     <corners android:radius="14dp" />
     <gradient
         android:angle="270"
-        android:startColor="#CC1F1808"
-        android:endColor="#BF0E0C05"
+        android:startColor="?attr/swTokProSoft"
+        android:endColor="?attr/swTokSurface"
         android:type="linear" />
     <stroke
         android:width="1dp"
-        android:color="#80FFB800" />
+        android:color="?attr/swTokPro" />
 </shape>

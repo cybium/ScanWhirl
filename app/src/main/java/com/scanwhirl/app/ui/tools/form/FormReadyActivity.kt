@@ -795,7 +795,7 @@ class FormReadyActivity : BaseActivity() {
             id = R.id.formReadyProgress
             isVisible = false
             isClickable = true
-            setBackgroundColor(0xCC0E1316.toInt())
+            setBackgroundColor(SwStyle.color(context, R.color.tok_scrim))
             addView(ProgressBar(this@FormReadyActivity), FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
             ).apply { gravity = Gravity.CENTER })

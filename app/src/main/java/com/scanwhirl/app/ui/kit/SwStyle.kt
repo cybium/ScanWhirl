@@ -331,6 +331,24 @@ object SwStyle {
         if (stroke != null) setStroke(dp(context, 1f).coerceAtLeast(1), stroke)
     }
 
+    /** How far the Scan pill's gradient end is blended from the accent toward the page bg. */
+    const val SCAN_GRADIENT_END_BG = 0.18f
+
+    /**
+     * The Scan pill's face: the themed accent into the same accent blended
+     * [SCAN_GRADIENT_END_BG] toward the page background. The 1.3.0 sheen was
+     * #00F0FF -> #00B8D4 (a darker cyan); blending toward bg keeps that two-step
+     * depth in every theme without a second pinned colour. The glyph ink is
+     * tok_on_accent, the token pair that is guaranteed to clear AA on accent.
+     */
+    fun scanGradient(context: Context, radiusDp: Float = 15f): GradientDrawable {
+        val accent = color(context, R.color.tok_accent)
+        val end = androidx.core.graphics.ColorUtils.blendARGB(
+            accent, color(context, R.color.tok_bg), SCAN_GRADIENT_END_BG
+        )
+        return gradient(context, accent, end, radiusDp)
+    }
+
     /** The 999px pill used by trust, PRO and Soon tags. */
     fun pill(context: Context, textColor: Int, fill: Int, stroke: Int): GradientDrawable =
         GradientDrawable().apply {

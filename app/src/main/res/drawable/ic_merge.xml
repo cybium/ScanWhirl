@@ -4,7 +4,7 @@
     android:height="24dp"
     android:viewportWidth="24"
     android:viewportHeight="24"
-    android:tint="?attr/colorControlNormal">
+    android:tint="?attr/swTokText">
     <!-- Real merge icon: two paths converging upward into one arrow -->
     <path
         android:fillColor="@android:color/white"

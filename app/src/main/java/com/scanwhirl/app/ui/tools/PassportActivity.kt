@@ -167,7 +167,7 @@ class PassportActivity : BaseActivity() {
         progress = FrameLayout(this).apply {
             id = R.id.toolSetupProgress
             isVisible = false
-            setBackgroundColor(0xCC0E1316.toInt())
+            setBackgroundColor(SwStyle.color(context, R.color.tok_scrim))
             isClickable = true
             addView(ProgressBar(this@PassportActivity), FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT

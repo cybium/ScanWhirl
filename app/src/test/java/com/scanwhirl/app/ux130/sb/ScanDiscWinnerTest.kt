@@ -82,8 +82,8 @@ class ScanDiscWinnerTest {
     }
 
     @Test(timeout = 60_000)
-    fun `Scan occupies the middle slot with a 52 by 30 dp cyan plate`() {
-        measure("en-w360dp-h800dp-xhdpi", 1f) { activity, slot, _ ->
+    fun `Scan occupies the middle slot with a 52 by 30 dp accent plate`() {
+        measure("en-w360dp-h800dp-xhdpi", 1f) { activity, slot, icon ->
             val nav = activity.findViewById<ViewGroup>(R.id.swShellNav)
             assertEquals(5, nav.childCount)
             assertEquals(slot, nav.getChildAt(2))
@@ -94,10 +94,22 @@ class ScanDiscWinnerTest {
             val plate = slot.findViewById<View>(R.id.swNavScanPlate)
             assertEquals(dp(52f), plate.width)
             assertEquals(dp(30f), plate.height)
+            val accent = com.scanwhirl.app.ui.kit.SwStyle.color(activity, R.color.tok_accent)
+            val end = androidx.core.graphics.ColorUtils.blendARGB(
+                accent,
+                com.scanwhirl.app.ui.kit.SwStyle.color(activity, R.color.tok_bg),
+                0.18f
+            )
             val face = plate.background as GradientDrawable
-            assertTrue(face.colors!!.contentEquals(intArrayOf(
-                activity.getColor(R.color.scan_face), activity.getColor(R.color.scan_face_end)
-            )))
+            assertTrue(
+                "the pill is the themed accent gradient",
+                face.colors!!.contentEquals(intArrayOf(accent, end))
+            )
+            assertEquals(
+                "the glyph ink is on-accent",
+                com.scanwhirl.app.ui.kit.SwStyle.color(activity, R.color.tok_on_accent),
+                icon.imageTintList!!.defaultColor
+            )
         }
     }
 
