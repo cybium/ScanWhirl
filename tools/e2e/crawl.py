@@ -246,6 +246,10 @@ def main():
     relaunch()
     seed_path = []
     if args.start:
+        # keep this seed in its own tab: the other tabs are other seeds' work
+        for other in ("Library", "Tools", "Vault", "Me"):
+            if other != args.start:
+                DENY.append(other.lower())
         root = dump()
         if root is not None:
             for n in root.iter("node"):

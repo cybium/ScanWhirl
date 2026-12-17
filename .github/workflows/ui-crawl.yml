@@ -14,7 +14,7 @@ permissions:
 jobs:
   crawl:
     runs-on: ubuntu-latest
-    timeout-minutes: 110
+    timeout-minutes: 200
     strategy:
       fail-fast: false
       matrix:
@@ -57,7 +57,7 @@ jobs:
           disable-animations: true
           script: |
             adb install -r app/build/outputs/apk/debug/app-debug.apk
-            python3 tools/e2e/crawl.py --out crawl-out --minutes 75 --max-states 300 --start "${{ matrix.start }}"
+            python3 tools/e2e/crawl.py --out crawl-out --minutes 150 --max-states 400 --start "${{ matrix.start }}"
 
       - name: Upload crawl evidence (${{ matrix.name }})
         if: always()
