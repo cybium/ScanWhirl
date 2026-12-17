@@ -117,7 +117,6 @@ def replay(path):
             swipe_up()
         time.sleep(1.2)
 
-
 def reach(path, sig):
     relaunch()
     replay(path)
@@ -265,6 +264,7 @@ def main():
             root = dump()
             if root is None:
                 break
+            cur_sig = signature(root)[0]
             for (c, lab) in candidates(root)[:20]:
                 if time.time() > deadline:
                     break
@@ -272,25 +272,25 @@ def main():
                 time.sleep(1.2)
                 r2 = dump()
                 if r2 is None:
-                    restore(path + scroll_path, sig)
+                    restore(path + scroll_path, cur_sig)
                     continue
                 if package_of(r2) != PKG:
                     log(f"  tap {lab!r}: left the app -> back")
                     back()
-                    restore(path + scroll_path, sig)
+                    restore(path + scroll_path, cur_sig)
                     continue
                 s2, _ = signature(r2)
                 if s2 not in visited:
                     visited[s2] = index
                     shot(args.out, index, r2)
                     t2 = next((p.split("|")[1] for p in signature(r2)[1] if p.split("|")[1]), "")
-                    rows.append((index, s2, len(path) + 1, path + scroll_path + [("tap", c)], t2))
-                    stack.append((s2, path + scroll_path + [("tap", c)]))
+                    rows.append((index, s2, len(path) + 1, path + scroll_path + [("tap", c[0], c[1])], t2))
+                    stack.append((s2, path + scroll_path + [("tap", c[0], c[1])]))
                     log(f"  tap {lab!r}: NEW state {index} ({t2})")
                     index += 1
                 else:
                     log(f"  tap {lab!r}: seen {visited[s2]}")
-                restore(path + scroll_path, sig)
+                restore(path + scroll_path, cur_sig)
             swipe_up()
             scroll_path.append(("swipe",))
     with open(os.path.join(args.out, "states.tsv"), "w", encoding="utf-8") as fh:
