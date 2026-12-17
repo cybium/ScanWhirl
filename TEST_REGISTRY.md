@@ -2,22 +2,22 @@
 
 Purpose: the single source of truth labelling every test class for ScanWhirl 1.4 Muse (charter rule 4 / IDEAS G6; scheme per R4 §6). One row per inventory class from `tools/ci/test_inventory.py`, plus rows for the zero-test support files and the out-of-floor atlas/corpus files. Coverage of behaviour must not shrink silently: MERGE/DROP-CANDIDATE verdicts below are candidates only (R4 §4), gated by phase.
 
-Regenerate (do not edit by hand): `python tools/ci/gen_test_registry.py` from the repo root (deterministic — a re-run at the same commit is byte-identical). Floor at generation commit `26a7f6c0`: **754 classes / 4292 @Test** (the scanner expands inherited tests: own + inherited re-executions). Regeneration after test changes updates every count below from the sources.
+Regenerate (do not edit by hand): `python tools/ci/gen_test_registry.py` from the repo root (deterministic — a re-run at the same commit is byte-identical). Floor at generation commit `49084530`: **755 classes / 4297 @Test** (the scanner expands inherited tests: own + inherited re-executions). Regeneration after test changes updates every count below from the sources.
 
 Counts summary (inventory classes only; methods = expanded @Test):
 
 | Kind | Classes | @Test (expanded) |
 |---|---:|---:|
-| BEHAVIOR | 587 | 3567 |
+| BEHAVIOR | 588 | 3571 |
 | REGRESSION | 110 | 520 |
-| VISUAL-GATE | 39 | 128 |
+| VISUAL-GATE | 39 | 129 |
 | PROBE-LEGACY | 17 | 72 |
 | PROBE | 1 | 5 |
-| **Total (floor)** | **754** | **4292** |
+| **Total (floor)** | **755** | **4297** |
 
-Rows in table: 754 inventory + 28 SUPPORT + 2 atlas/corpus = **784 rows**. Verdicts: DROP-CANDIDATE 4, KEEP 728, MERGE 52. Classification is heuristic per R4 §0/§7.1 (mixed classes carry secondary tags in Notes; Screen/Area and Round are documented heuristics — Round is `(inferred)` unless the KDoc states the token; KEEP phase: shell/settings=2, viewer=3, stamp=4, ocr=5, else 1).
+Rows in table: 755 inventory + 28 SUPPORT + 2 atlas/corpus = **785 rows**. Verdicts: DROP-CANDIDATE 4, KEEP 729, MERGE 52. Classification is heuristic per R4 §0/§7.1 (mixed classes carry secondary tags in Notes; Screen/Area and Round are documented heuristics — Round is `(inferred)` unless the KDoc states the token; KEEP phase: shell/settings=2, viewer=3, stamp=4, ocr=5, else 1).
 
-Areas (all rows): atlas 1, backup 18, corpus 1, eval 3, form 18, misc-rounds 82, pagegrid 6, pro 29, render/visual 36, security 4, settings 9, shell 76, stamp 24, store 92, tools 131, util 123, vault 43, viewer 88.
+Areas (all rows): atlas 1, backup 18, corpus 1, eval 3, form 18, misc-rounds 82, pagegrid 6, pro 29, render/visual 36, security 4, settings 9, shell 76, stamp 24, store 92, tools 131, util 123, vault 43, viewer 89.
 
 | FQCN | File | Kind | Screen/Area | Round | Variant-of | Gate | Verdict | Phase | Notes |
 |---|---|---|---|---|---|---|---|---|---|
@@ -256,6 +256,7 @@ Areas (all rows): atlas 1, backup 18, corpus 1, eval 3, form 18, misc-rounds 82,
 | com.scanwhirl.app.ui.J5SummaryCopyTest | app/src/test/java/com/scanwhirl/app/ui/J5SummaryCopyTest.kt | BEHAVIOR | viewer | J5 (inferred) | — | unit | KEEP | 3 |  |
 | com.scanwhirl.app.ui.LanguageSummaryTest | app/src/test/java/com/scanwhirl/app/ui/LanguageSummaryTest.kt | BEHAVIOR | viewer | — | — | unit | KEEP | 3 |  |
 | com.scanwhirl.app.ui.LiveMoreSheetFreeTest | app/src/test/java/com/scanwhirl/app/ui/LiveMoreSheetFreeTest.kt | BEHAVIOR | viewer | W8 | — | unit | KEEP | 3 |  |
+| com.scanwhirl.app.ui.LiveThemeRepaintTest | app/src/test/java/com/scanwhirl/app/ui/LiveThemeRepaintTest.kt | BEHAVIOR | viewer | U1 | — | unit | KEEP | 3 |  |
 | com.scanwhirl.app.ui.LiveVaultEntryTest | app/src/test/java/com/scanwhirl/app/ui/LiveVaultEntryTest.kt | BEHAVIOR | vault | W8 | — | unit | KEEP | 1 |  |
 | com.scanwhirl.app.ui.MultiShareSitesFixShareTest | app/src/test/java/com/scanwhirl/app/ui/MultiShareSitesFixShareTest.kt | REGRESSION | viewer | — | — | unit | KEEP | 3 |  |
 | com.scanwhirl.app.ui.OcrAtomicSaveTest | app/src/test/java/com/scanwhirl/app/ui/OcrAtomicSaveTest.kt | BEHAVIOR | viewer | — | — | unit | KEEP | 3 |  |

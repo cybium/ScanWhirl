@@ -82,7 +82,7 @@ class ScanDiscWinnerTest {
     }
 
     @Test(timeout = 60_000)
-    fun `Scan occupies the middle slot with a 52 by 30 dp accent plate`() {
+    fun `Scan occupies the middle slot with a 60 by 36 dp accent plate`() {
         measure("en-w360dp-h800dp-xhdpi", 1f) { activity, slot, icon ->
             val nav = activity.findViewById<ViewGroup>(R.id.swShellNav)
             assertEquals(5, nav.childCount)
@@ -92,8 +92,11 @@ class ScanDiscWinnerTest {
             assertTrue("touch target >= 48dp", slot.width >= dp(48f) && slot.height >= dp(48f))
             assertTrue("one clickable focus target", slot.isClickable && slot.isFocusable && slot.isFocusableInTouchMode)
             val plate = slot.findViewById<View>(R.id.swNavScanPlate)
-            assertEquals(dp(52f), plate.width)
-            assertEquals(dp(30f), plate.height)
+            // U1: the owner asked for a bigger Scan pill (52x30 -> 60x36). The shipped
+            // 1.4.0 pill measured 51.9% of screen width, exactly like the Muse build, so
+            // this pin is an explicit design change - never a silent weakening.
+            assertEquals(dp(60f), plate.width)
+            assertEquals(dp(36f), plate.height)
             val accent = com.scanwhirl.app.ui.kit.SwStyle.color(activity, R.color.tok_accent)
             val end = androidx.core.graphics.ColorUtils.blendARGB(
                 accent,
@@ -152,6 +155,31 @@ class ScanDiscWinnerTest {
                 assertEquals("$qualifiers 22dp glyph", dp(22f), icon.height)
                 assertTrue("$qualifiers has a colour-state tint", icon.imageTintList != null)
             }
+        }
+    }
+
+    @Test(timeout = 120_000)
+    fun `at 200 percent font the 60 by 36 plate keeps the target and the whole label`() {
+        // U1: the enlarged plate must not cost the 48dp target or clip the caption.
+        // The app caps the phone's 200% at 130% (FontScaleCap), so this is the real worst case.
+        measure("en-w360dp-h800dp-xhdpi", 2f) { _, slot, icon ->
+            val plate = slot.findViewById<View>(R.id.swNavScanPlate)
+            assertEquals("the plate keeps its fixed 60dp", dp(60f), plate.width)
+            assertEquals("the plate keeps its fixed 36dp", dp(36f), plate.height)
+            assertTrue(
+                "the slot is still a 48dp target",
+                slot.width >= dp(48f) && slot.height >= dp(48f)
+            )
+            val label = (slot as ViewGroup).getChildAt(1) as TextView
+            assertTrue("the caption is shown", label.isShown)
+            assertTrue(
+                "the caption is not clipped (${label.height}px for ${label.lineHeight}px lines)",
+                label.height >= label.lineHeight
+            )
+            assertTrue(
+                "the 22dp glyph still fits inside the plate",
+                icon.width <= plate.width && icon.height <= plate.height
+            )
         }
     }
 

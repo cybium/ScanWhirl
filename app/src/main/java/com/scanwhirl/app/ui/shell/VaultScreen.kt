@@ -165,10 +165,13 @@ class VaultScreen(
 
         // VQA V051/V052: one plain-language fact per short row, icon first and never dropped
         // into wrapped text. No algorithm name is shown to a person choosing a private space.
+        // U1: the rows share the emblem card's centred rhythm (they used to start hard left)
+        // and centre their content in the row, so a 48dp row no longer leaves a void under
+        // one short line.
         fun factRow(icon: Int, initial: Int): Pair<android.widget.LinearLayout, android.widget.TextView> {
             val row = LinearLayout(context).apply {
                 orientation = HORIZONTAL
-                gravity = Gravity.TOP
+                gravity = Gravity.CENTER
                 minimumHeight = SwStyle.dp(context, 48f)
             }
             row.addView(
@@ -178,16 +181,14 @@ class VaultScreen(
                     importantForAccessibility = android.view.View.IMPORTANT_FOR_ACCESSIBILITY_NO
                 },
                 LayoutParams(SwStyle.dp(context, 18f), SwStyle.dp(context, 18f))
-                    .apply {
-                        marginEnd = SwStyle.dp(context, 10f)
-                        topMargin = SwStyle.dp(context, 3f)
-                    }
+                    .apply { marginEnd = SwStyle.dp(context, 10f) }
             )
             val text = SwStyle.text(context, 13.5f, SwStyle.color(context, R.color.text_hologram_mid)).apply {
                 setText(initial)
+                gravity = Gravity.CENTER
                 hyphenationFrequency = android.text.Layout.HYPHENATION_FREQUENCY_NONE
             }
-            row.addView(text, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
+            row.addView(text, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT))
             return row to text
         }
 
@@ -228,11 +229,23 @@ class VaultScreen(
             isFocusable = true
             setOnClickListener { context.startActivity(com.scanwhirl.app.ui.vault.VaultActivity.intent(context)) }
         }
+        // U1: the page is stretched to the viewport (the shell's ScrollView is fillViewport),
+        // so the spare height goes to this spacer and the CTA ends up at the bottom of the page
+        // instead of leaving ~40% dead space under it. On a short screen the weight is 0 and the
+        // page scrolls exactly as before.
+        addView(
+            android.view.View(context),
+            LayoutParams(LayoutParams.MATCH_PARENT, 0, 1f)
+        )
         addView(
             action,
             LayoutParams(
                 LayoutParams.MATCH_PARENT, SwStyle.dp(context, SwStyle.PRIMARY_HEIGHT_DP)
-            ).apply { topMargin = SwStyle.dp(context, 18f) }
+            ).apply {
+                topMargin = SwStyle.dp(context, 18f)
+                // The spacer above already pins it to the page bottom; keep it off the dock.
+                bottomMargin = SwStyle.dp(context, 8f)
+            }
         )
     }
 }

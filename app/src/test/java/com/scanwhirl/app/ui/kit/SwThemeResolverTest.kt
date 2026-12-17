@@ -42,6 +42,8 @@ import java.io.File
  *    rv_* in the migrated chrome drawables, no colorControlNormal vector
  *    tints, and the brand marks tint rings with the accent and the page with
  *    on-accent instead of pinning sw_scan / sw_paper / the paper keyline.
+ *  - proHeroLeafIsSelfDrawnGold (U1): the Pro hero is a leaf drawn for us,
+ *    gold through the tok_pro token pair, not the frozen ScanWhirl mark.
  *
  * Existing exact-hex pins (W5aFoundationsTest) remain the Signature
  * pixel-identity proof and are not touched by this class.
@@ -284,6 +286,33 @@ class SwThemeResolverTest {
         assertTrue(
             "vectors must tint with swTok*, not the Material colorControlNormal: $materialTints",
             materialTints.isEmpty()
+        )
+    }
+
+    /**
+     * U1: the Pro hero leaf is ours - drawn for ScanWhirl, gold through the
+     * tok_pro token pair, and never the frozen ScanWhirl mark geometry.
+     */
+    @Test
+    fun proHeroLeafIsSelfDrawnGold() {
+        val leaf = File("src/main/res/drawable/ic_pro_leaf.xml")
+        assertTrue("ic_pro_leaf.xml exists", leaf.isFile)
+        val text = leaf.readText()
+        assertTrue("the leaf body is the Pro gold token", text.contains("?attr/swTokPro"))
+        assertTrue("the vein is the soft Pro gold token", text.contains("?attr/swTokProSoft"))
+        assertFalse(
+            "the leaf must not pin a gold literal",
+            text.contains("@color/gold_pro_primary")
+        )
+        assertFalse(
+            "the leaf is not the ScanWhirl mark (no accent/on-accent page geometry)",
+            text.contains("?attr/swTokAccent") || text.contains("?attr/swTokOnAccent")
+        )
+        val pro = File("src/main/java/com/scanwhirl/app/ui/shell/ProScreen.kt").readText()
+        assertTrue("the Pro hero uses the leaf", pro.contains("R.drawable.ic_pro_leaf"))
+        assertFalse(
+            "the Pro hero no longer draws the brand mark",
+            pro.contains("R.drawable.ic_brand_mark_gold")
         )
     }
 
