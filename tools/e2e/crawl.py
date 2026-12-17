@@ -250,14 +250,18 @@ def main():
         for other in ("Library", "Tools", "Vault", "Me"):
             if other != args.start:
                 DENY.append(other.lower())
-        root = dump()
-        if root is not None:
-            for n in root.iter("node"):
+        # the shell remembers the selected tab across relaunch; only record a
+        # seed tap when the relaunch did not already restore the wanted tab
+        before = dump()
+        if before is not None:
+            for n in before.iter("node"):
                 if (n.get("text") or n.get("content-desc") or "").strip() == args.start:
                     c = center(n)
                     if c:
                         press(*c)
-                        seed_path = [("tap", c[0], c[1])]
+                        after = dump()
+                        if after is not None and signature(after)[0] != signature(before)[0]:
+                            seed_path = [("tap", c[0], c[1])]
                         break
         time.sleep(1.5)
     root = dump()
