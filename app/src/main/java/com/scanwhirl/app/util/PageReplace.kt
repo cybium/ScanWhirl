@@ -167,5 +167,74 @@ object PageReplace {
         if (got != width to height) {
             throw IOException("The new page did not read back correctly (got $got). Nothing was changed.")
         }
+        // A header alone is not proof: a truncated or corrupt JPEG can still carry
+        // valid dimensions. Require the JPEG end marker and a real (sampled, hence
+        // bounded) decode before anything is swapped in.
+        if (!hasJpegEnd(tmp) || decodeBounded(tmp, width, height) == null) {
+            throw IOException("The new page did not decode (it may be incomplete). Nothing was changed.")
+        }
+    }
+
+    /**
+     * True when an end-of-image marker sits in the file's tail. In entropy-coded JPEG
+     * data every 0xFF byte is stuffed, so 0xFFD9 can only be the real EOI - its absence
+     * means the write was cut short even if the header still decodes.
+     */
+    private fun hasJpegEnd(file: File): Boolean = try {
+        if (file.length() < 4) {
+            false
+        } else java.io.RandomAccessFile(file, "r").use { raf ->
+            val tail = ByteArray(minOf(file.length(), 64L * 1024).toInt())
+            raf.seek(file.length() - tail.size)
+            raf.readFully(tail)
+            var verdict = false
+            // The LAST end marker must be the file's own end: only padding may follow it.
+            // An embedded EXIF thumbnail is a complete JPEG too, but its EOI is followed
+            // by the main image data - counting it would accept a truncated page.
+            for (i in tail.size - 2 downTo 0) {
+                if ((tail[i].toInt() and 0xFF) == 0xFF && (tail[i + 1].toInt() and 0xFF) == 0xD9) {
+                    var clean = true
+                    for (j in i + 2 until tail.size) {
+                        val b = tail[j].toInt() and 0xFF
+                        if (b != 0x00 && b != 0xFF) { clean = false; break }
+                    }
+                    verdict = clean
+                    break
+                }
+            }
+            verdict
+        }
+    } catch (_: Exception) {
+        false
+    }
+
+    /** Pixel cap of the read-back decode: enough to prove the file decodes, never a full page. */
+    private const val VERIFY_MAX_PIXELS = 4_000_000L
+    private const val VERIFY_MAX_SIDE = 4096
+
+    /**
+     * Decodes [file] with an inSampleSize that bounds both the pixel count and each
+     * side, so verification can never itself exhaust the heap. Returns null when the
+     * decoder rejects the file (or cannot allocate); never throws OutOfMemoryError.
+     */
+    private fun decodeBounded(file: File, width: Int, height: Int): Bitmap? {
+        var sample = 1
+        while ((width.toLong() / sample) * (height.toLong() / sample) > VERIFY_MAX_PIXELS ||
+            width / sample > VERIFY_MAX_SIDE || height / sample > VERIFY_MAX_SIDE
+        ) {
+            sample *= 2
+            if (sample <= 0) return null
+        }
+        val options = BitmapFactory.Options().apply {
+            inSampleSize = sample
+            inPreferredConfig = Bitmap.Config.RGB_565
+        }
+        return try {
+            BitmapFactory.decodeFile(file.path, options)?.also { it.recycle() }
+        } catch (_: OutOfMemoryError) {
+            null
+        } catch (_: Exception) {
+            null
+        }
     }
 }
