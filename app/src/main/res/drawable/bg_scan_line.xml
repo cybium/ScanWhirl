@@ -1,15 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- test26 T8.3: scan-line sweep drawable — a faint diagonal cyan line
+<!-- test26 T8.3: scan-line sweep drawable - a faint diagonal accent line
      that animates across a thumbnail while OCR runs. Applied via
-     ScanLineAnimator, gated on SwMotion.ambientAllowed. -->
+     ScanLineAnimator, gated on SwMotion.ambientAllowed. 1.4 G3: the stops
+     resolve through the theme accent attrs (no pinned brand cyan). -->
 <shape xmlns:android="http://schemas.android.com/apk/res/android"
     android:shape="line">
     <stroke
         android:width="2dp"
-        android:color="@color/cyan_primary" />
+        android:color="?attr/swTokAccent" />
     <gradient
-        android:startColor="#4D00F0FF"
-        android:centerColor="#00F0FF"
-        android:endColor="#4D00F0FF"
+        android:startColor="?attr/swTokAccentLine"
+        android:centerColor="?attr/swTokAccent"
+        android:endColor="?attr/swTokAccentLine"
         android:angle="45" />
 </shape>

@@ -240,7 +240,7 @@ class BusinessCardActivity : BaseActivity() {
         progress = FrameLayout(this).apply {
             id = R.id.toolSetupProgress
             isVisible = false
-            setBackgroundColor(0xCC0E1316.toInt())
+            setBackgroundColor(SwStyle.color(context, R.color.tok_scrim))
             isClickable = true
             addView(
                 LinearLayout(this@BusinessCardActivity).apply {

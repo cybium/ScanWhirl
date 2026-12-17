@@ -379,7 +379,7 @@ class Fx1Run5DefectsTest {
         for (id in listOf("subLibrarySize", "subTempSize")) {
             val value = Regex("""<TextView\b[^>]*@[\w+]+/$id"[^>]*/>""").find(settingsXml)?.value.orEmpty()
             assertTrue("storage bytes use 14sp metadata ink ($id)",
-                value.contains("android:textColor=\"@color/tok_text_3\"") &&
+                value.contains("android:textColor=\"?attr/swTokText3\"") &&
                     value.contains("android:textSize=\"14sp\""))
         }
     }

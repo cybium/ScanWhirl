@@ -262,7 +262,9 @@ class ShellActivity : com.scanwhirl.app.ui.BaseActivity(), ToolHost, HomeHost {
             // been decoded off the main thread (loadWallpaper below): no flash or jank.
             background = SwStyle.gradient(
                 this@ShellActivity,
-                0x1200F0FF,
+                androidx.core.graphics.ColorUtils.setAlphaComponent(
+                    SwStyle.color(this@ShellActivity, R.color.tok_accent), 0x12
+                ),
                 SwStyle.color(this@ShellActivity, R.color.rv_bg),
                 radiusDp = 0f
             )
@@ -687,18 +689,15 @@ class ShellActivity : com.scanwhirl.app.ui.BaseActivity(), ToolHost, HomeHost {
         }
         val scanPlate = FrameLayout(ctx).apply {
             id = R.id.swNavScanPlate
-            background = SwStyle.gradient(
-                ctx,
-                SwStyle.color(ctx, R.color.scan_face),
-                SwStyle.color(ctx, R.color.scan_face_end),
-                radiusDp = 15f
-            )
+            // 1.4 G3: the pill follows the theme accent (owner overruled the cyan pin);
+            // the end stop is the accent blended toward bg, see SwStyle.scanGradient.
+            background = SwStyle.scanGradient(ctx, 15f)
         }
         scanPlate.addView(
             ImageView(ctx).apply {
                 setImageResource(R.drawable.ic_scan_capture)
                 imageTintList = ColorStateList.valueOf(
-                    SwStyle.color(ctx, R.color.scan_disc_foreground)
+                    SwStyle.color(ctx, R.color.tok_on_accent)
                 )
                 scaleType = ImageView.ScaleType.CENTER_INSIDE
                 importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO

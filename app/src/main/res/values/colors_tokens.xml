@@ -61,9 +61,9 @@
     <color name="tok_cat_forms">#6A3AB5</color>
     <color name="tok_cat_other">#4C6469</color>
 
-    <!-- Scan is a brand action, not a themed chip: the hero cyan face and dark ink are
-         pinned in BOTH themes (GPT design spec §1). Never point these at tok_accent /
-         tok_on_accent, whose light values are the deep-cyan UI accent and its pale ink. -->
+    <!-- Legacy Scan brand pins. 1.4 G3 moved the live Scan pill to the theme accent
+         (SwStyle.scanGradient, owner's call); these remain only for the unreferenced
+         bg_scan_disc_* drawables and the ic_scan_capture fallback stroke. -->
     <color name="scan_face">#00F0FF</color>
     <color name="scan_face_end">#00B8D4</color>
     <color name="scan_ink">#0E1316</color>

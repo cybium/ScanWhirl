@@ -7,6 +7,8 @@ import android.graphics.RectF
 import android.util.AttributeSet
 import android.view.MotionEvent
 import android.view.View
+import androidx.core.graphics.ColorUtils
+import com.scanwhirl.app.R
 import com.scanwhirl.app.model.OcrLine
 import com.scanwhirl.app.ui.kit.SwStyle
 
@@ -28,16 +30,23 @@ class OcrLineOverlay(context: Context, attrs: AttributeSet? = null) : View(conte
     var onLineTap: ((OcrLine) -> Unit)? = null
 
     private val padPx = SwStyle.dp(context, 6f).toFloat()
+
+    // 1.4 G3: the line boxes sit on a scanned page (always paper), so the
+    // highlight follows the theme accent while the outline keeps the pinned
+    // on-paper ink - a night accent (light cyan) would vanish on white paper.
+    private val accent = SwStyle.color(context, R.color.tok_accent)
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = 0x3800F0FF // cyan at 22%
+        color = ColorUtils.setAlphaComponent(accent, 0x38) // accent at 22%
         style = Paint.Style.FILL
     }
     private val fillHi = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = 0x7300F0FF // cyan at 45%
+        color = ColorUtils.setAlphaComponent(accent, 0x73) // accent at 45%
         style = Paint.Style.FILL
     }
     private val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = 0xCC00D5E6.toInt()
+        color = ColorUtils.setAlphaComponent(
+            SwStyle.color(context, R.color.tok_on_paper), 0xCC
+        )
         style = Paint.Style.STROKE
         strokeWidth = SwStyle.dp(context, 1.5f).toFloat().coerceAtLeast(1f)
     }
