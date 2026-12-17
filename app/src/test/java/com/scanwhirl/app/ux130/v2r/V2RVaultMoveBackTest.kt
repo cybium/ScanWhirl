@@ -86,12 +86,26 @@ class V2RVaultMoveBackTest {
 
     private fun idle() = shadowOf(Looper.getMainLooper()).idle()
 
+    /** VaultActivity binds its entry list on create; poll the entry instead of one idle. */
+    private fun waitFor(what: String, condition: () -> Boolean) {
+        val deadline = System.currentTimeMillis() + 15_000
+        while (System.currentTimeMillis() < deadline) {
+            idle()
+            if (condition()) return
+            Thread.sleep(20)
+        }
+        idle()
+        assertTrue("Timed out waiting for $what", condition())
+    }
+
     private fun sheetTitle(): String? =
         ShadowDialog.getShownDialogs().lastOrNull { it.isShowing }
             ?.findViewById<TextView>(R.id.swSheetTitle)?.text?.toString()
 
     private fun openChoices(): Dialog {
-        idle()
+        waitFor("the Vault entry") {
+            controller!!.get().findViewById<View>(R.id.vaultEntryMore) != null
+        }
         val entry = controller!!.get().findViewById<View>(R.id.vaultEntryMore)
         assertNotNull("the Vault entry is on screen", entry)
         entry!!.performClick()

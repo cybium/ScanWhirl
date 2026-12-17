@@ -159,6 +159,8 @@ class ImportLifecycleTest {
             pollUntil { repo.listDocuments().map { it.id }.toSet() != before }
         )
         idle()
+        // Negative sample: drain past any queued continuation before asserting absence.
+        shadowOf(looper).runToEndOfTasks()
         assertNull(
             "no viewer may start from a finished host",
             shadowOf(activity).peekNextStartedActivity()

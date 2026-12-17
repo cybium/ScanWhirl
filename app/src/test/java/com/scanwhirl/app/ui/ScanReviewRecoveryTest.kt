@@ -127,7 +127,7 @@ class ScanReviewRecoveryTest {
         ActivityScenario.launch<ScanReviewActivity>(intent).use { scenario ->
             scenario.onActivity { it.findViewById<EditText>(R.id.titleInput).setText("") }
         }
-        await { PendingScans.readReviewState(dir)?.title == "" }
+        awaitDebounced { PendingScans.readReviewState(dir)?.title == "" }
         ActivityScenario.launch<ScanReviewActivity>(ScanReviewActivity.intent(app, dir.path, null, "Document 99")).use { scenario ->
             scenario.onActivity {
                 assertEquals("", it.findViewById<EditText>(R.id.titleInput).text.toString())
@@ -136,7 +136,7 @@ class ScanReviewRecoveryTest {
                 assertTrue(chip(it, CategoryRules.STUDY).isChecked)
             }
         }
-        await { PendingScans.readReviewState(dir)?.title == "Physics notes" }
+        awaitDebounced { PendingScans.readReviewState(dir)?.title == "Physics notes" }
         assertFalse(PendingScans.readReviewState(dir)!!.categoryPickedByHand)
     }
 
@@ -196,7 +196,7 @@ class ScanReviewRecoveryTest {
             }
             Durable.resetForTests()
         }
-        await { PendingScans.readReviewState(dir)?.title == "Keep this title" }
+        awaitDebounced { PendingScans.readReviewState(dir)?.title == "Keep this title" }
     }
 
     @Test(timeout = 60_000) fun `staging discarded elsewhere is not resurrected and reports no false metadata failure`() {

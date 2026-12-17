@@ -729,6 +729,10 @@ class Phase5ScreensTest {
         ActivityScenario.launch<PageViewerActivity>(viewerIntent).use { scenario ->
             scenario.onActivity { activity ->
                 val dock = activity.findViewById<ViewGroup>(R.id.swDock)
+                assertTrue(
+                    "the dock row never bound its items",
+                    pollUntil(15_000) { (dock.getChildAt(1) as? ViewGroup)?.childCount == 4 }
+                )
                 val row = dock.getChildAt(1) as ViewGroup
                 assertEquals(ViewGroup.LayoutParams.MATCH_PARENT, dock.layoutParams.width)
                 assertEquals(

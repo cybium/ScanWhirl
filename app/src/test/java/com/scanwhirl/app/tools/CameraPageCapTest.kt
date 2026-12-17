@@ -164,12 +164,16 @@ class CameraPageCapTest {
             scenario.onActivity { a ->
                 ScanLauncher(a, repo, a) {}.offerAddMoreAfterCap(docId)
                 idle()
+                await("the add more prompt") { showingSheet() != null }
                 val sheet = showingSheet()
                 assertNotNull("the prompt is showing", sheet)
                 val primary = sheet!!.findViewById<TextView>(R.id.swSheetPrimary)!!
                 assertEquals(app.getString(R.string.cap_scan_add_more), primary.text.toString())
                 primary.performClick()
                 idle()
+                await("Add more to start the insert screen") {
+                    shadowOf(a).peekNextStartedActivity() != null
+                }
                 started = shadowOf(a).nextStartedActivity
             }
             assertNotNull("Add more starts a screen", started)
@@ -190,6 +194,7 @@ class CameraPageCapTest {
             scenario.onActivity { a ->
                 ScanLauncher(a, repo, a) {}.offerAddMoreAfterCap(docId)
                 idle()
+                await("the cap prompt") { showingSheet() != null }
                 val sheet = showingSheet()
                 assertNotNull("the prompt is showing", sheet)
                 val secondary = sheet!!.findViewById<TextView>(R.id.swSheetSecondary)!!
@@ -197,6 +202,7 @@ class CameraPageCapTest {
                 while (shadowOf(a).nextStartedActivity != null) Unit
                 secondary.performClick()
                 idle()
+                await("Done to dismiss the prompt") { sheet?.isShowing != true }
                 assertFalse("Done dismisses the prompt", sheet.isShowing)
                 started = shadowOf(a).nextStartedActivity
             }

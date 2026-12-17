@@ -97,6 +97,18 @@ class V2RMoveBackSafetyTest {
 
     private fun idle() = shadowOf(Looper.getMainLooper()).idle()
 
+    /** VaultActivity binds its entry list on create; poll the entry instead of one idle. */
+    private fun waitFor(what: String, condition: () -> Boolean) {
+        val deadline = System.currentTimeMillis() + 15_000
+        while (System.currentTimeMillis() < deadline) {
+            idle()
+            if (condition()) return
+            Thread.sleep(20)
+        }
+        idle()
+        assertTrue("Timed out waiting for $what", condition())
+    }
+
     private fun setStatic(className: String, fieldName: String, value: Any?) {
         val f = try {
             Class.forName(className).getField(fieldName)
@@ -119,7 +131,9 @@ class V2RMoveBackSafetyTest {
     }
 
     private fun openChoices(): Dialog {
-        idle()
+        waitFor("the Vault entry") {
+            controller!!.get().findViewById<View>(R.id.vaultEntryMore) != null
+        }
         controller!!.get().findViewById<View>(R.id.vaultEntryMore)!!.performClick()
         idle()
         val actions = ShadowDialog.getShownDialogs().last { it.isShowing }
