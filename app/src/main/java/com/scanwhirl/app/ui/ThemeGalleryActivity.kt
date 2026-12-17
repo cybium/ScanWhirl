@@ -226,7 +226,8 @@ class ThemeGalleryActivity : BaseActivity() {
         pendingUndoThemeId = current.id
         SwHaptics.tick(binding.themeGalleryRoot)
         Prefs.setThemeId(this, def.id)
-        recreate()
+        // U1: the one recreate for this change - the base onResume check must not repeat it.
+        recreateForThemeChange()
     }
 
     /** Undo window after a theme change: restores the previous def, no second undo. */
@@ -240,7 +241,8 @@ class ThemeGalleryActivity : BaseActivity() {
             durationMs = UNDO_WINDOW_MS
         ) {
             Prefs.setThemeId(this, previous.id)
-            recreate()
+            // U1: same one-recreate rule as choosing a theme.
+            recreateForThemeChange()
         }
     }
 

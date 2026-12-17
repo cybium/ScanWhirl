@@ -95,7 +95,7 @@ class ProScreen(
      */
     private val largeFont = context.resources.configuration.fontScale >= 1.6f
     // PRO2 critic: the decorative ring hero ate too much of the first screen. Shrink the rings
-    // (the real brand mark stays) so the honest tool list starts higher. At 200% it gives up more
+    // (the leaf emblem stays) so the honest tool list starts higher. At 200% it gives up more
     // height so the promise and the actions stay whole above the pinned offer (B2-M4).
     private val heroDp = if (largeFont) 72f else 96f
 
@@ -164,7 +164,9 @@ class ProScreen(
             )
         }
         mark = ImageView(context).apply {
-            setImageResource(R.drawable.ic_brand_mark_gold)
+            // U1: the Pro hero is a gold leaf emblem (self-drawn, ic_pro_leaf), not the
+            // ScanWhirl mark - the mark geometry is frozen and belongs to the launcher.
+            setImageResource(R.drawable.ic_pro_leaf)
             importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
         }
         hero.addView(

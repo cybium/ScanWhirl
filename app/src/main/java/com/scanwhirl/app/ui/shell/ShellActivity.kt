@@ -285,7 +285,12 @@ class ShellActivity : com.scanwhirl.app.ui.BaseActivity(), ToolHost, HomeHost {
         root.addView(navHost, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         // Re-measure the disc gap whenever the dock or the disc settles (font scale, insets, a
         // tab switch that rebuilds the nav).
-        navHost.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> applyDiscGap() }
+        navHost.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
+            applyDiscGap()
+            // U1: the dock's own height is what the tab pages pad by, so a grown dock
+            // (taller Scan plate, wrapped labels) must refresh that padding too.
+            syncDockClearance()
+        }
         contentHost.post { applyDiscGap() }
         setContentView(root)
         // The gradient above is the first background. The optional photo decode starts only
@@ -543,7 +548,7 @@ class ShellActivity : com.scanwhirl.app.ui.BaseActivity(), ToolHost, HomeHost {
 
     // ---- navigation -------------------------------------------------------
 
-    /** 1.4.0 B: the 56x30 selected plate behind a tab's glyph (null while idle). */
+    /** 1.4.0 B: the 56x30 glyph box of a tab, carrying the selection mark (null while idle). */
     private val navPlates = HashMap<Tab, View>()
 
     private fun updateBottomChrome() {
@@ -555,9 +560,10 @@ class ShellActivity : com.scanwhirl.app.ui.BaseActivity(), ToolHost, HomeHost {
 
     /**
      * 1.4.0 B — five equal slots on a flat `tok_surface` bar with a 1dp `tok_line` top line.
-     * Scan is the middle slot: a 52x30 filled cyan pill holding the scan glyph and the word
-     * "Scan" below it. The selected tab is a filled glyph over a 56x30 `tok_accent_soft` plate
-     * with an accent label. There is no floating disc, no outlined pill and no 90dp hole.
+     * Scan is the middle slot: a 60x36 filled accent pill holding the scan glyph and the word
+     * "Scan" below it (U1: 52x30 -> 60x36 by owner request - the shipped ratio never shrank,
+     * this is a deliberate enlargement). The selected tab is a filled glyph over an accent
+     * underline with an accent label. There is no floating disc, no outlined pill and no 90dp hole.
      */
     private fun buildNav(): View {
         val ctx = this@ShellActivity
@@ -622,7 +628,7 @@ class ShellActivity : com.scanwhirl.app.ui.BaseActivity(), ToolHost, HomeHost {
                     return super.performAccessibilityAction(host, action, args)
                 }
             }
-            // The 56x30 plate is the selection surface; it is transparent while idle.
+            // The 56x30 plate is the glyph's box; the selection mark is drawn inside it.
             val plate = FrameLayout(ctx)
             plate.addView(
                 ImageView(ctx).apply {
@@ -669,8 +675,10 @@ class ShellActivity : com.scanwhirl.app.ui.BaseActivity(), ToolHost, HomeHost {
             R.drawable.ic_sym_person, R.string.shell_nav_me
         ).apply { id = R.id.swNavMe }
 
-        // The middle Scan slot: a filled 52x30 cyan pill. It is a destination of its own
+        // The middle Scan slot: a filled accent pill. It is a destination of its own
         // (the Create sheet), not a tab: no plate highlight, no selected state.
+        // U1: 60x36 by owner request (was 52x30; the shipped 1.4.0 ratio was identical,
+        // so this is an enlargement, not a restore). The 72dp slot keeps the 48dp target.
         val scanItem = LinearLayout(ctx).apply {
             id = R.id.swNavScan
             orientation = LinearLayout.VERTICAL
@@ -691,7 +699,8 @@ class ShellActivity : com.scanwhirl.app.ui.BaseActivity(), ToolHost, HomeHost {
             id = R.id.swNavScanPlate
             // 1.4 G3: the pill follows the theme accent (owner overruled the cyan pin);
             // the end stop is the accent blended toward bg, see SwStyle.scanGradient.
-            background = SwStyle.scanGradient(ctx, 15f)
+            // U1: radius follows the 36dp height (18dp = a full pill), as 15f did for 30dp.
+            background = SwStyle.scanGradient(ctx, 18f)
         }
         scanPlate.addView(
             ImageView(ctx).apply {
@@ -706,7 +715,7 @@ class ShellActivity : com.scanwhirl.app.ui.BaseActivity(), ToolHost, HomeHost {
         )
         scanItem.addView(
             scanPlate,
-            LinearLayout.LayoutParams(SwStyle.dp(ctx, 52f), SwStyle.dp(ctx, 30f))
+            LinearLayout.LayoutParams(SwStyle.dp(ctx, 60f), SwStyle.dp(ctx, 36f))
         )
         scanItem.addView(
             labelView(R.string.shell_nav_scan, SwStyle.color(ctx, R.color.text_hologram_hi)).apply {
@@ -788,6 +797,26 @@ class ShellActivity : com.scanwhirl.app.ui.BaseActivity(), ToolHost, HomeHost {
         paintNav()
     }
 
+    /** S3/G6: 12dp extra at large type keeps the last row clear of the lifted Scan disc. */
+    private fun dockLargeExtraPx(): Int =
+        if (resources.configuration.fontScale >= 1.6f) SwStyle.dp(this, 12f) else 0
+
+    /** Keeps [view]'s bottom padding equal to the dock (measured, plus the large-type extra). */
+    private fun syncBottomPadding(view: View, largeExtra: Int = dockLargeExtraPx()) {
+        val pad = dockClearancePx() + largeExtra
+        if (view.paddingBottom != pad) {
+            view.setPadding(view.paddingLeft, view.paddingTop, view.paddingRight, pad)
+        }
+    }
+
+    /**
+     * U1: the dock's height can change after a page has laid out (the taller Scan plate,
+     * wrapped labels). Re-apply the clearance to every tab page when that happens.
+     */
+    private fun syncDockClearance() {
+        for (view in scrolls.values) syncBottomPadding(view)
+    }
+
     private fun scroll(child: View): ScrollView = scrolls.getOrPut(child) {
         ScrollView(this).apply {
             isFillViewport = true
@@ -800,15 +829,12 @@ class ShellActivity : com.scanwhirl.app.ui.BaseActivity(), ToolHost, HomeHost {
             clipToPadding = false
             // S3 Me at 2.0: 12dp more than the measured dock keeps the Trash card subtitle
             // off the lifted Scan disc on first paint as well as at the scroll end.
-            val largeExtra = if (resources.configuration.fontScale >= 1.6f) SwStyle.dp(this@ShellActivity, 12f) else 0
+            val largeExtra = dockLargeExtraPx()
             setPadding(0, 0, 0, dockClearancePx() + largeExtra)
             addOnLayoutChangeListener { v, _, _, _, _, _, _, _, _ ->
                 // G6: the dock grows with wrapped labels, so re-measure on every layout pass.
                 // Applied directly (not posted) so a growing dock cannot leave stale clearance.
-                val pad = dockClearancePx() + largeExtra
-                if (v.paddingBottom != pad) {
-                    v.setPadding(v.paddingLeft, v.paddingTop, v.paddingRight, pad)
-                }
+                syncBottomPadding(v, largeExtra)
             }
             addView(
                 child,
@@ -828,13 +854,20 @@ class ShellActivity : com.scanwhirl.app.ui.BaseActivity(), ToolHost, HomeHost {
      */
     internal fun dockClearancePx(): Int {
         if (!::navHost.isInitialized || !navHost.isVisible) return 0
+        // U1: the dock now grows with the taller Scan plate and wrapped labels, and the
+        // scroll's padding is applied while the content lays out - BEFORE the dock itself
+        // has laid out. Reading only the laid-out height fell back to a constant and left
+        // the content short of the real dock. Prefer the laid-out height, then the
+        // measured one (known from the same pass's measure), and use the dock's own
+        // minimum - never a second copy of the number - as the last resort.
         val hostH = when {
             navHost.height > 0 -> navHost.height
+            navHost.measuredHeight > 0 -> navHost.measuredHeight
             (navHost.layoutParams?.height ?: 0) > 0 -> navHost.layoutParams.height
-            else -> SwStyle.dp(this, 69f)
+            else -> navHost.minimumHeight
         }
-        // 1.4.0 B: the flat 68dp bar (plus its 1dp top line) is the whole dock; nothing
-        // floats above it and it has no outer bottom margin.
+        // 1.4.0 B: the flat bar (68dp at its minimum, plus its 1dp top line) is the whole
+        // dock; nothing floats above it and it has no outer bottom margin.
         return hostH
     }
 
@@ -943,7 +976,6 @@ class ShellActivity : com.scanwhirl.app.ui.BaseActivity(), ToolHost, HomeHost {
     private fun paintNav() {
         val active = SwStyle.color(this, R.color.cyan_primary)
         val idle = SwStyle.color(this, R.color.text_hologram_dim)
-        val soft = SwStyle.color(this, R.color.tok_accent_soft)
         for ((key, cell) in navItems) {
             val on = key == tab && !proOpen
             cell.isSelected = on
@@ -952,9 +984,14 @@ class ShellActivity : com.scanwhirl.app.ui.BaseActivity(), ToolHost, HomeHost {
             val icon = if (on) navIconOn[key] else navIconOff[key]
             icon?.let { glyph?.setImageResource(it) }
             glyph?.imageTintList = ColorStateList.valueOf(if (on) active else idle)
-            // 1.4.0 B: the selected tab owns a 56x30 accent-soft plate.
+            // U1: the selected tab is an accent underline under the glyph, not a
+            // filled pill - the bright Scan action stays the only filled shape in
+            // the bar (the owner read the old dark pill + cyan Scan as contradictory).
             plate?.background = if (on) {
-                SwStyle.rounded(this, soft, radiusDp = 15f)
+                android.graphics.drawable.InsetDrawable(
+                    SwStyle.rounded(this, active, radiusDp = 2f),
+                    SwStyle.dp(this, 19f), SwStyle.dp(this, 27f), SwStyle.dp(this, 19f), 0
+                )
             } else {
                 null
             }
