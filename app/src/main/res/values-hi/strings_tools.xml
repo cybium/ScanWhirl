@@ -228,4 +228,9 @@
     <string name="tools_passport_name">पासपोर्ट फ़ोटो</string>
     <string name="tools_passport_failed">फ़ोटो नहीं काटी जा सकी।</string>
     <string name="tools_passport_failed_with">फ़ोटो नहीं काटी जा सकी: %1$s</string>
+    <!-- SW-6: बैच का चुना हुआ दस्तावेज़ पढ़ा नहीं जा सका, इसलिए उसकी सुरक्षा जाँच कभी नहीं हुई। -->
+    <plurals name="tools_batch_unreadable">
+        <item quantity="one">चुना गया एक दस्तावेज़ पढ़ा नहीं जा सका। उसे बैच से हटाकर फिर कोशिश करें।</item>
+        <item quantity="other">चुने गए %1$d दस्तावेज़ पढ़े नहीं जा सके। उन्हें बैच से हटाकर फिर कोशिश करें।</item>
+    </plurals>
 </resources>

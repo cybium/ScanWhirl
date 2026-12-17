@@ -154,6 +154,38 @@ class BatchUiTest {
     }
 
     @Test
+    fun `a selected document that cannot be read is refused, not silently skipped`() {
+        val ids = repo.listDocuments().map { it.id }
+        assertEquals(2, ids.size)
+        ActivityScenario.launch<BatchActivity>(BatchActivity.intent(app, ids)).use { scenario ->
+            assertTrue("the action sheet opens", waitUntil {
+                ShadowDialog.getLatestDialog()?.findViewById<View>(R.id.batchActionCompress) != null
+            })
+            // The document becomes unreadable between the chooser and the run.
+            repo.moveToTrash(ids.first())
+            scenario.onActivity { _ ->
+                ShadowDialog.getLatestDialog().findViewById<View>(R.id.batchActionCompress).performClick()
+                idle()
+                val options = ShadowDialog.getLatestDialog()
+                assertNotNull("compress options", options.findViewById<View>(R.id.batchTarget))
+                options.findViewById<View>(R.id.swSheetPrimary).performClick()
+                idle()
+            }
+            scenario.onActivity { activity ->
+                val error = activity.findViewById<TextView>(R.id.batchError)
+                assertEquals("the refusal is visible", View.VISIBLE, error.visibility)
+                assertEquals(
+                    "the refusal names the unreadable selection",
+                    activity.resources.getQuantityString(R.plurals.tools_batch_unreadable, 1, 1),
+                    error.text.toString()
+                )
+            }
+            // Nothing ran: the only remaining document was not compressed.
+            assertEquals(0, repo.listDocuments().count { it.name.endsWith(" - compressed") })
+        }
+    }
+
+    @Test
     fun `running compress from the action sheet ends in a summary`() {
         val ids = repo.listDocuments().map { it.id }
         ActivityScenario.launch<BatchActivity>(BatchActivity.intent(app, ids)).use { scenario ->

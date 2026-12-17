@@ -126,6 +126,12 @@ class BatchActivity : BaseActivity() {
             }
             if (isFinishing || isDestroyed) return@launch
             docs = fresh
+            // SW-6: a document can disappear while this screen is dead. A restored id with
+            // no row could never be deselected and would refuse every run, so prune it.
+            if (restored) {
+                selected.retainAll(fresh.map { it.id }.toSet())
+                updateCount()
+            }
             // T1: the chooser is built before the library responds, so add the search row now.
             addSearchIfNeeded()
             if (!restored) {
@@ -632,6 +638,8 @@ class BatchActivity : BaseActivity() {
     }
 
     private fun start(action: ScanRepository.BatchAction) {
+        // A refusal from an earlier attempt must not stay under a run that succeeds now.
+        errorView.isVisible = false
         // Refuse before the storage-permission prompt, the progress sheet and runBatch: nothing
         // may be copied into the shared Documents folder or into a share intent on this route.
         // Like guardExport on the single-row path, these few file stats run on the click thread.
@@ -645,10 +653,20 @@ class BatchActivity : BaseActivity() {
         } else {
             ExportAuthorization.Route.EXPORT_DERIVED
         }
-        if (!ExportAuthorization.guard(
-                this, selected.mapNotNull { runCatching { repo.getDocument(it) }.getOrNull() }, route
+        // SW-6: the guard below must see every document the run below will execute.
+        // The old code dropped ids whose load failed, then still passed the full set to
+        // runBatch: a document was executed without its protection state ever checked.
+        // A selected document that cannot be read is refused as a whole, recoverably.
+        val loaded = selected.map { id -> runCatching { repo.getDocument(id) }.getOrNull() }
+        val unreadable = loaded.count { it == null }
+        if (unreadable > 0) {
+            errorView.text = resources.getQuantityString(
+                R.plurals.tools_batch_unreadable, unreadable, unreadable
             )
-        ) return
+            errorView.isVisible = true
+            return
+        }
+        if (!ExportAuthorization.guard(this, loaded.filterNotNull(), route)) return
         // H2-4: "Export as PDF" is the batch action that writes into public Documents. Before
         // Android 10 that needs the runtime storage grant, so it is asked for first, with a plain
         // reason, instead of every document failing with a raw EACCES line.
