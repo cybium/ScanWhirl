@@ -51,6 +51,17 @@ class J5PdfReaderOrganizeTest {
         defaultPagesFactory?.let { PdfViewerActivity.pagesFactory = it }
     }
 
+    private fun pollUntil(message: String, timeoutMs: Long = 15_000, condition: () -> Boolean) {
+        val deadline = System.currentTimeMillis() + timeoutMs
+        while (System.currentTimeMillis() < deadline) {
+            shadowOf(android.os.Looper.getMainLooper()).idle()
+            if (condition()) return
+            Thread.sleep(20)
+        }
+        shadowOf(android.os.Looper.getMainLooper()).idle()
+        assertTrue(message, condition())
+    }
+
     @Test
     fun `long press hands the pressed page to organize selected`() {
         val id = DocFixtures.saved(repo, app, pages = 3, name = "Reader pages")
@@ -61,9 +72,17 @@ class J5PdfReaderOrganizeTest {
         try {
             val activity = controller.get()
             shadowOf(android.os.Looper.getMainLooper()).idle()
+            pollUntil("the reader pager never bound the document") {
+                activity.findViewById<androidx.recyclerview.widget.RecyclerView>(
+                    com.scanwhirl.app.R.id.pdfPager
+                ).adapter?.itemCount == 3
+            }
 
             activity.organizeLongPressForTest(1)
             shadowOf(android.os.Looper.getMainLooper()).idle()
+            pollUntil("the organizer never started") {
+                shadowOf(activity).peekNextStartedActivity() != null
+            }
 
             val next = shadowOf(activity).nextStartedActivity
             assertNotNull("the long-press opens Organize", next)
@@ -73,6 +92,11 @@ class J5PdfReaderOrganizeTest {
                 "the pressed page opens selected",
                 "page_001.jpg",
                 next.getStringExtra("organize_page")
+            )
+            assertTrue(
+                "the reader must not take the needs-pages path",
+                org.robolectric.shadows.ShadowToast.getTextOfLatestToast() !=
+                    activity.getString(com.scanwhirl.app.R.string.j5_organize_needs_pages)
             )
         } finally {
             controller.destroy()

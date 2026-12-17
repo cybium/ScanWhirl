@@ -133,6 +133,7 @@ class ExportNamesWiringTest {
             scenario.onActivity { activity ->
                 idle()
                 val list = activity.findViewById<ViewGroup>(R.id.swDocList)
+                assertTrue("three documents render", waitUntil { list.childCount == 3 })
                 val cards = (0 until list.childCount).map { list.getChildAt(it) as DocCard }
                 assertEquals("three documents", 3, cards.size)
                 cards[0].performLongClick()

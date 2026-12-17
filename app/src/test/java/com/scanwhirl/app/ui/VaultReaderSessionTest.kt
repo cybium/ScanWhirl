@@ -76,6 +76,21 @@ class VaultReaderSessionTest {
         PdfViewerActivity.privateFileIntent(app, file.path, "Fictional")
     )
 
+    /** Bounded poll for the recreated reader to rebind its pager. */
+    private fun readerRebound(
+        c: org.robolectric.android.controller.ActivityController<PdfViewerActivity>
+    ): Boolean {
+        val deadline = System.currentTimeMillis() + 15_000
+        while (System.currentTimeMillis() < deadline) {
+            org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+            val activity = c.get()
+            if (!activity.isFinishing &&
+                activity.findViewById<RecyclerView>(R.id.pdfPager).adapter?.itemCount == 1) return true
+            Thread.sleep(25)
+        }
+        return false
+    }
+
     @Test fun expiredResumeClearsContentAndClosesBeforeDestroy() {
         val c = reader().setup()
         val a = c.get()
@@ -133,6 +148,7 @@ class VaultReaderSessionTest {
     @Test fun validRecreationKeepsReader() {
         val c = reader().setup()
         c.recreate()
+        assertTrue("the reader never rebound after recreate", readerRebound(c))
         assertFalse(c.get().isFinishing)
         assertEquals(1, c.get().findViewById<RecyclerView>(R.id.pdfPager).adapter!!.itemCount)
         c.pause().stop().destroy()

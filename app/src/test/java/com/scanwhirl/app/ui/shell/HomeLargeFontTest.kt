@@ -71,6 +71,18 @@ abstract class HomeLargeFontBase {
 
     private fun idle() = shadowOf(Looper.getMainLooper()).idle()
 
+    /** Bounded poll for the off-main library load to bind its first card. */
+    private fun waitForFirstCard(list: ViewGroup, timeoutMs: Long = 15_000): Boolean {
+        val deadline = System.currentTimeMillis() + timeoutMs
+        while (System.currentTimeMillis() < deadline) {
+            idle()
+            if (list.childCount > 0 && list.getChildAt(0) is com.scanwhirl.app.ui.kit.DocCard) return true
+            Thread.sleep(25)
+        }
+        idle()
+        return list.childCount > 0 && list.getChildAt(0) is com.scanwhirl.app.ui.kit.DocCard
+    }
+
     /** Lays the shell out exactly as a 360dp wide phone would. */
     private fun layoutRoot(activity: ShellActivity): View {
         val root = (activity.findViewById<ViewGroup>(android.R.id.content)).getChildAt(0)
@@ -279,8 +291,9 @@ abstract class HomeLargeFontBase {
         ActivityScenario.launch(ShellActivity::class.java).use { scenario ->
             scenario.onActivity { activity ->
                 idle()
-                layoutRoot(activity)
                 val list = activity.findViewById<ViewGroup>(R.id.swDocList)
+                assertTrue("the library never rendered a document card", waitForFirstCard(list))
+                layoutRoot(activity)
                 assertTrue("the library has a row", list.childCount > 0)
                 val card = list.getChildAt(0) as com.scanwhirl.app.ui.kit.DocCard
                 val meta = card.metaView
