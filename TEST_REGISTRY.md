@@ -2,18 +2,18 @@
 
 Purpose: the single source of truth labelling every test class for ScanWhirl 1.4 Muse (charter rule 4 / IDEAS G6; scheme per R4 §6). One row per inventory class from `tools/ci/test_inventory.py`, plus rows for the zero-test support files and the out-of-floor atlas/corpus files. Coverage of behaviour must not shrink silently: MERGE/DROP-CANDIDATE verdicts below are candidates only (R4 §4), gated by phase.
 
-Regenerate (do not edit by hand): `python tools/ci/gen_test_registry.py` from the repo root (deterministic — a re-run at the same commit is byte-identical). Floor at generation commit `812f1b69`: **754 classes / 4284 @Test** (the scanner expands inherited tests: own + inherited re-executions). Regeneration after test changes updates every count below from the sources.
+Regenerate (do not edit by hand): `python tools/ci/gen_test_registry.py` from the repo root (deterministic — a re-run at the same commit is byte-identical). Floor at generation commit `26a7f6c0`: **754 classes / 4292 @Test** (the scanner expands inherited tests: own + inherited re-executions). Regeneration after test changes updates every count below from the sources.
 
 Counts summary (inventory classes only; methods = expanded @Test):
 
 | Kind | Classes | @Test (expanded) |
 |---|---:|---:|
-| BEHAVIOR | 587 | 3566 |
+| BEHAVIOR | 587 | 3567 |
 | REGRESSION | 110 | 520 |
-| VISUAL-GATE | 39 | 121 |
+| VISUAL-GATE | 39 | 128 |
 | PROBE-LEGACY | 17 | 72 |
 | PROBE | 1 | 5 |
-| **Total (floor)** | **754** | **4284** |
+| **Total (floor)** | **754** | **4292** |
 
 Rows in table: 754 inventory + 28 SUPPORT + 2 atlas/corpus = **784 rows**. Verdicts: DROP-CANDIDATE 4, KEEP 728, MERGE 52. Classification is heuristic per R4 §0/§7.1 (mixed classes carry secondary tags in Notes; Screen/Area and Round are documented heuristics — Round is `(inferred)` unless the KDoc states the token; KEEP phase: shell/settings=2, viewer=3, stamp=4, ocr=5, else 1).
 
