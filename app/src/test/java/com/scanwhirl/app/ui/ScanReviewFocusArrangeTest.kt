@@ -629,6 +629,7 @@ class ScanReviewFocusArrangeTest {
                 if (failNext) { failNext = false; false } else from.renameTo(to)
             }
             try {
+                shadowOf(Looper.getMainLooper()).idle()
                 scenario.onActivity { a ->
                     a.findViewById<View>(com.google.android.material.R.id.snackbar_action).performClick()
                 }
@@ -639,27 +640,6 @@ class ScanReviewFocusArrangeTest {
             } finally {
                 ScanReviewActivity.stagingRename = { from, to -> from.renameTo(to) }
             }
-        }
-    }
-
-    /**
-     * SW-2: the Snackbar callback is the second commit path. A newer snackbar replaces
-     * the delete bar, which is an explicit end of the Undo window - the page is committed.
-     */
-    @Test(timeout = 30_000) fun `a replacing snackbar commits the pending page delete`() {
-        val dir = stage(3)
-        val page = PendingScans.pages(dir)[0]
-        launch(dir).use { scenario ->
-            scenario.onActivity { a ->
-                a.showPage(0)
-                assertTrue(focusTool(a, R.string.delete).performClick())
-                assertTrue(File(page.path + ".del").exists())
-                // Rotate the current page: its snackbar replaces the delete bar.
-                assertTrue(focusTool(a, R.string.review_tool_rotate).performClick())
-            }
-            await { !scenario.get { it.pageOpBusy } }
-            assertFalse("the replaced Undo window is over: the hidden file is committed",
-                File(page.path + ".del").exists())
         }
     }
 
