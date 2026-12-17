@@ -123,6 +123,9 @@ class PdfViewerProGateTest {
         val activity = controller.get()
         idle()
 
+        pollUntil("the Pro offer never started") {
+            shadowOf(activity).peekNextStartedActivity() != null
+        }
         assertTrue("the editor closes itself in Free", activity.isFinishing)
         val started = requireNotNull(shadowOf(activity).nextStartedActivity) {
             "closing the editor must open the Pro offer"

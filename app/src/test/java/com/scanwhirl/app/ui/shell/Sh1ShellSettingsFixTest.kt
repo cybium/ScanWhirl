@@ -60,6 +60,18 @@ class Sh1ShellSettingsFixTest {
 
     private fun idle() = shadowOf(Looper.getMainLooper()).idle()
 
+    /** The tab body is swapped in by a posted motion step; poll the end state, not one idle. */
+    private fun waitFor(what: String, condition: () -> Boolean) {
+        val deadline = System.currentTimeMillis() + 15_000
+        while (System.currentTimeMillis() < deadline) {
+            idle()
+            if (condition()) return
+            Thread.sleep(20)
+        }
+        idle()
+        assertTrue("Timed out waiting for $what", condition())
+    }
+
     private fun layout(activity: android.app.Activity) {
         val root = (activity.findViewById<ViewGroup>(android.R.id.content)).getChildAt(0)
         val dm = activity.resources.displayMetrics
@@ -93,6 +105,9 @@ class Sh1ShellSettingsFixTest {
             scenario.recreate()
             scenario.onActivity { activity ->
                 idle()
+                waitFor("the Tools tab after recreation") {
+                    activity.findViewById<View>(R.id.swToolsSearch)?.isShown == true
+                }
                 assertTrue(
                     "rotation / a Settings-driven recreate must come back on Tools, not Library",
                     activity.findViewById<View>(R.id.swToolsSearch)?.visibility == View.VISIBLE

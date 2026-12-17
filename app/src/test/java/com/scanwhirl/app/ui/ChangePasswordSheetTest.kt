@@ -188,6 +188,11 @@ class ChangePasswordSheetTest {
             assertNotNull("the current-password sheet opens", currentPasswordSheet())
 
             repeat(5) { submit("0000") }
+            assertTrue("the pause is announced", pollUntil(15_000) {
+                val sheet = currentPasswordSheet() ?: return@pollUntil false
+                sheet.findViewById<TextView>(R.id.swPasswordError)?.visibility == View.VISIBLE &&
+                    !sheet.findViewById<View>(R.id.swSheetPrimary).isEnabled
+            })
             val paused = currentPasswordSheet()
             assertNotNull("the sheet is still open during the pause", paused)
             val error = paused!!.findViewById<TextView>(R.id.swPasswordError)

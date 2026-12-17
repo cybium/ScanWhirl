@@ -52,6 +52,20 @@ class V2TrashPluralTest {
 
     private fun idle() = shadowOf(Looper.getMainLooper()).idle()
 
+    /** The shell renders cards off-main; wait for [count] of them instead of one idle. */
+    private fun waitForCards(cards: ViewGroup, count: Int) {
+        val deadline = System.currentTimeMillis() + 15_000
+        while (System.currentTimeMillis() < deadline) {
+            idle()
+            if (cards.childCount >= count) return
+            Thread.sleep(20)
+        }
+        assertTrue(
+            "swDocList never rendered $count cards (childCount=${cards.childCount})",
+            cards.childCount >= count
+        )
+    }
+
     private fun confirmTitle(count: Int, lang: String): String {
         val ids = (0 until count).map { DocFixtures.saved(repo, app, pages = 1, name = "Trash $it") }
         val controller = Robolectric.buildActivity(ShellActivity::class.java).setup()
@@ -59,6 +73,7 @@ class V2TrashPluralTest {
             val activity = controller.get()
             idle()
             val cards = activity.findViewById<View>(R.id.swDocList) as ViewGroup
+            waitForCards(cards, count)
             // Enter selection on the first card, then tick any further cards.
             cards.getChildAt(0).performLongClick()
             idle()
