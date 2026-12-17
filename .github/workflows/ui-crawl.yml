@@ -25,6 +25,8 @@ jobs:
             start: Tools
           - name: vault
             start: Vault
+          - name: me
+            start: Me
     steps:
       - uses: actions/checkout@v4
 

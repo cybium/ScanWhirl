@@ -244,16 +244,25 @@ def main():
 
     seed_document()
     relaunch()
+    seed_path = []
     if args.start:
-        tap_text(args.start)
+        root = dump()
+        if root is not None:
+            for n in root.iter("node"):
+                if (n.get("text") or n.get("content-desc") or "").strip() == args.start:
+                    c = center(n)
+                    if c:
+                        press(*c)
+                        seed_path = [("tap", c[0], c[1])]
+                        break
         time.sleep(1.5)
     root = dump()
     if root is None:
         sys.exit("no UI dump - is the device up?")
     sig, parts = signature(root)
     visited = {sig: 0}
-    stack = [(sig, [])]
-    rows = [(0, sig, 0, [], parts[0] if parts else "")]
+    stack = [(sig, seed_path)]
+    rows = [(0, sig, 0, seed_path, parts[0] if parts else "")]
     index = 1
     shot(args.out, 0, root)
     log(f"state 0: {rows[0][4]}")
