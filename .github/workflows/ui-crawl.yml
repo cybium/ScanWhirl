@@ -1,8 +1,11 @@
 # Exhaustive UI crawl on a CI emulator: every screen, sheet and button is
 # tapped and mapped by tools/e2e/crawl.py. Runs in the cloud (owner rule: no
-# local emulator). Manual dispatch only.
+# local emulator). Push-triggered on its own branch while it is being proven.
 name: ui-crawl
-on: workflow_dispatch
+on:
+  workflow_dispatch:
+  push:
+    branches: [ci/ui-crawl]
 
 permissions:
   contents: read
