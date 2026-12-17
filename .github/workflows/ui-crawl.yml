@@ -1,0 +1,44 @@
+# Exhaustive UI crawl on a CI emulator: every screen, sheet and button is
+# tapped and mapped by tools/e2e/crawl.py. Runs in the cloud (owner rule: no
+# local emulator). Manual dispatch only.
+name: ui-crawl
+on: workflow_dispatch
+
+permissions:
+  contents: read
+
+jobs:
+  crawl:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      # -PciUnsignedRelease is not needed here: the debug build is enough for a
+      # UI crawl and installs with the debug key on a throwaway emulator.
+      - name: Build debug APK
+        run: ./gradlew :app:assembleDebug --no-daemon -q
+
+      - name: Crawl the emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          disable-animations: true
+          script: |
+            adb install -r app/build/outputs/apk/debug/app-debug.apk
+            python3 tools/e2e/crawl.py --out crawl-out --minutes 40 --max-states 250
+
+      - name: Upload crawl evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ui-crawl-${{ github.run_id }}
+          path: crawl-out
+          retention-days: 14
