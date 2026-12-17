@@ -64,6 +64,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.io.IOException
 import java.util.Locale
 import java.util.concurrent.Executors
 import kotlin.math.abs
@@ -279,6 +280,11 @@ class ScanReviewActivity : BaseActivity() {
         onBackPressedDispatcher.addCallback(this, backCallback)
 
         stagingDir = File(intent.getStringExtra(EXTRA_STAGING) ?: return finish())
+        // SW-2: a `.del` page can outlive its Undo window through a process death, including
+        // a relaunch from Recents WITH saved state (no snackbar owns the markers then). A
+        // configuration change already restored them in onDestroy, and tombstones keep a
+        // committed delete gone - so this is safe on every entry, not only a fresh one.
+        restoreOrphanedDeletes()
         pages = listStaged()
         if (pages.isEmpty()) {
             Toast.makeText(this, R.string.doc_not_found, Toast.LENGTH_SHORT).show()
@@ -388,10 +394,47 @@ class ScanReviewActivity : BaseActivity() {
     override fun onDestroy() {
         ownFocusExecutor.shutdown()
         reviewStateHandler.removeCallbacks(persistReviewStateTask)
-        // Leaving the screen makes any pending page delete permanent.
-        if (!saved) commitPendingDeletes(pendingDeletes.toList())
+        if (isChangingConfigurations) {
+            // SW-2: a rotation / font / theme change is not the end of the Undo window.
+            // Put the hidden pages back instead of committing them; the recreated screen
+            // starts with a clean, complete page list.
+            restorePendingDeletes()
+        } else if (!saved) {
+            // Leaving the screen for good makes any pending page delete permanent.
+            commitPendingDeletes(pendingDeletes.toList())
+        }
         if (saved || isFinishing) clearRetakeBackups()
         super.onDestroy()
+    }
+
+    /** SW-2: renames every pending `.del` page back and forgets the batch. */
+    private fun restorePendingDeletes() {
+        val paths = pendingDeletes.toList()
+        pendingDeletes.clear()
+        paths.forEach { path ->
+            val hidden = File(path + DEL_SUFFIX)
+            if (hidden.exists()) stagingRename(hidden, File(path))
+        }
+    }
+
+    /**
+     * SW-2: a `.del` page left behind by a process death is put back on a fresh open.
+     * A `.gone` tombstone marks a delete that really committed but could not unlink its
+     * hidden file: that one stays deleted. A page that cannot be renamed back is kept
+     * on disk (never deleted) and retried on the next open.
+     */
+    private fun restoreOrphanedDeletes() {
+        stagingDir.listFiles { f -> f.name.endsWith(DEL_SUFFIX) }?.forEach { hidden ->
+            val original = File(hidden.path.removeSuffix(DEL_SUFFIX))
+            val tombstone = File(original.path + TOMBSTONE_SUFFIX)
+            if (tombstone.exists()) {
+                // Only drop the tombstone once the hidden file is really gone; otherwise
+                // the next open would resurrect a committed delete.
+                if (hidden.delete()) tombstone.delete()
+            } else if (!original.exists()) {
+                stagingRename(hidden, original)
+            }
+        }
     }
 
     private fun currentTitle(): String =
@@ -663,14 +706,30 @@ class ScanReviewActivity : BaseActivity() {
                 withContext(ioWork) {
                     // Any pending delete must land first (its .del may collide).
                     commitPendingDeletes(pendingDeletes.toList())
-                    val tmpNames = mutableListOf<File>()
-                    moved.forEachIndexed { i, f ->
-                        val tmp = File(stagingDir, String.format(Locale.ROOT, "tmp_%03d.jpg", i))
-                        f.renameTo(tmp)
-                        tmpNames.add(tmp)
-                    }
-                    tmpNames.forEachIndexed { i, tmp ->
-                        tmp.renameTo(File(stagingDir, String.format(Locale.ROOT, "page_%03d.jpg", i)))
+                    val tmpNames = mutableListOf<Pair<File, File>>() // tmp -> original name
+                    try {
+                        moved.forEachIndexed { i, f ->
+                            val tmp = File(stagingDir, String.format(Locale.ROOT, "tmp_%03d.jpg", i))
+                            if (!stagingRename(f, tmp)) throw IOException("Could not move ${f.name}")
+                            tmpNames += tmp to f
+                        }
+                        tmpNames.forEachIndexed { i, (tmp, _) ->
+                            val target = File(stagingDir, String.format(Locale.ROOT, "page_%03d.jpg", i))
+                            if (!stagingRename(tmp, target)) throw IOException("Could not name ${target.name}")
+                        }
+                    } catch (t: Throwable) {
+                        // SW-2: a failed rename must never leave a half-renamed folder or a
+                        // silently changed order. Two phases: first put every already-named
+                        // page back under its tmp name (freeing all original names again),
+                        // then every tmp back under its original name.
+                        tmpNames.forEachIndexed { i, (tmp, _) ->
+                            val named = File(stagingDir, String.format(Locale.ROOT, "page_%03d.jpg", i))
+                            if (!tmp.exists() && named.exists()) stagingRename(named, tmp)
+                        }
+                        tmpNames.forEach { (tmp, original) ->
+                            if (tmp.exists() && !original.exists()) stagingRename(tmp, original)
+                        }
+                        throw t
                     }
                 }
                 // Filters follow their files through the renumbering.
@@ -763,38 +822,108 @@ class ScanReviewActivity : BaseActivity() {
         // This snackbar replaces any previous one: the old Undo window is over.
         commitPendingDeletes(pendingDeletes.toList())
         val firstVictim = pages.indexOf(victims.first())
-        pendingDeletes.addAll(victims.map { it.path })
-        victims.forEach { it.renameTo(File(it.path + DEL_SUFFIX)) }
+        // SW-2: a failed rename must not be reported as a deletion. Only pages that
+        // really became `.del` join the pending batch (and can be undone/committed).
+        val hidden = mutableListOf<String>()
+        victims.forEach { victim ->
+            if (stagingRename(victim, File(victim.path + DEL_SUFFIX))) hidden += victim.path
+        }
+        if (hidden.size != victims.size) {
+            Toast.makeText(
+                this,
+                getString(R.string.page_op_failed, getString(R.string.review_page_hide_failed)),
+                Toast.LENGTH_LONG
+            ).show()
+        }
+        if (hidden.isEmpty()) {
+            reloadFromDisk()
+            return
+        }
+        pendingDeletes.addAll(hidden)
         selected.clear()
         // Stay at the same place: the next page slides into view.
-        currentIndex = firstVictim.coerceIn(0, (pages.size - victims.size - 1).coerceAtLeast(0))
+        currentIndex = firstVictim.coerceIn(0, (pages.size - hidden.size - 1).coerceAtLeast(0))
         reloadFromDisk()
         haptic(rejectHaptic())
 
-        val batch = victims.map { it.path }
+        val batch = hidden.toList()
         styled(Snackbar.make(binding.root, R.string.page_deleted, Snackbar.LENGTH_LONG))
             .setAction(R.string.undo) { undoDeletes(batch) }
             .addCallback(object : Snackbar.Callback() {
                 override fun onDismissed(transientBottomBar: Snackbar?, event: Int) {
-                    if (event != DISMISS_EVENT_ACTION) commitPendingDeletes(batch)
+                    // SW-2: a teardown (rotation, font/theme change) also dismisses the bar.
+                    // Only a real timeout or a replacement may commit, and only for pages
+                    // that are still pending - never for ones an Undo already restored.
+                    if (event == DISMISS_EVENT_ACTION) return
+                    if (isChangingConfigurations || isDestroyed) return
+                    if (!pendingDeletes.containsAll(batch)) return
+                    commitPendingDeletes(batch)
                 }
             })
             .show()
     }
 
     private fun undoDeletes(paths: Collection<String>) {
+        var failed = 0
         paths.forEach { path ->
-            File(path + DEL_SUFFIX).takeIf { it.exists() }?.renameTo(File(path))
-            pendingDeletes.remove(path)
+            val hidden = File(path + DEL_SUFFIX)
+            if (!hidden.exists()) {
+                pendingDeletes.remove(path)
+                return@forEach
+            }
+            val restored = stagingRename(hidden, File(path)) || run {
+                // A rename can fail on a momentarily full or busy volume. Copying is the
+                // same recovery promise the viewer's orphan path makes: the page comes
+                // back, then the hidden marker goes. The copy goes to a temp file and is
+                // renamed into place, so a failed copy never leaves a truncated page.
+                val temp = File(path + ".restore")
+                try {
+                    hidden.copyTo(temp, overwrite = true)
+                    if (temp.length() != hidden.length()) {
+                        temp.delete()
+                        false
+                    } else if (!stagingRename(temp, File(path))) {
+                        temp.delete()
+                        false
+                    } else {
+                        hidden.delete()
+                        true
+                    }
+                } catch (_: Exception) {
+                    temp.delete()
+                    false
+                }
+            }
+            if (restored) {
+                pendingDeletes.remove(path)
+            } else {
+                // A failed Undo must never leave the page marked for a later delete:
+                // the `.del` file stays on disk and is restored on the next fresh open.
+                pendingDeletes.remove(path)
+                failed++
+            }
         }
         reloadFromDisk()
+        if (failed > 0) {
+            Toast.makeText(
+                this,
+                getString(R.string.page_op_failed, getString(R.string.review_page_restore_failed)),
+                Toast.LENGTH_LONG
+            ).show()
+        }
     }
 
     /** Deletes the `.del` files of [paths] for good (no-op when already gone). */
     internal fun commitPendingDeletes(paths: Collection<String>) {
         paths.forEach { path ->
             pendingDeletes.remove(path)
-            File(path + DEL_SUFFIX).takeIf { it.exists() }?.delete()
+            val hidden = File(path + DEL_SUFFIX)
+            if (!hidden.exists()) return@forEach
+            if (!hidden.delete()) {
+                // The delete is committed but the unlink failed: a tombstone keeps a
+                // later fresh open from resurrecting it as an orphan.
+                runCatching { File(path + TOMBSTONE_SUFFIX).writeText("1") }
+            }
         }
     }
 
@@ -1706,6 +1835,16 @@ class ScanReviewActivity : BaseActivity() {
         @androidx.annotation.VisibleForTesting
         internal var focusDecodeExecutorOverride: java.util.concurrent.Executor? = null
 
+        /**
+         * Test seam: the file rename used by the staging page operations (hide for Undo,
+         * restore, reorder). A real rename in the app; a test can force a failure to prove
+         * that nothing is lost or reported as done. Always reset by the test's cleanup.
+         */
+        @JvmField
+        @androidx.annotation.VisibleForTesting
+        internal var stagingRename: (java.io.File, java.io.File) -> Boolean =
+            { from, to -> from.renameTo(to) }
+
         private const val ACTION_SAVE_REVIEW = "review_save"
         private const val ACTION_SAVE_REVIEW_NEW = "review_save_new"
         private const val EXTRA_STAGING = "staging_dir"
@@ -1713,6 +1852,8 @@ class ScanReviewActivity : BaseActivity() {
         private const val EXTRA_NAME = "default_name"
         private const val FILTERS_FILE = "filters.txt"
         private const val DEL_SUFFIX = ".del"
+        /** Marks a committed delete whose hidden file could not be unlinked. */
+        private const val TOMBSTONE_SUFFIX = ".gone"
         private const val RETAKE_BACKUP_SUFFIX = ".retake"
         private const val REVIEW_STATE = "review_state"
         private const val STATE_CURRENT = "review_current_page"

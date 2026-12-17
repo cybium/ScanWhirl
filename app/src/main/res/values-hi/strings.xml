@@ -280,6 +280,9 @@
     <string name="page_actions_title">पन्ना %1$d</string>
     <string name="page_indicator">%1$d / %2$d</string>
     <string name="page_op_failed">पन्ने का काम नहीं हो सका: %1$s</string>
+    <!-- SW-2: कारण जब स्टेजिंग पन्ना छिपाया या वापस न लाया जा सके; पन्ना कभी नहीं खोता। -->
+    <string name="review_page_hide_failed">पन्ना छिपाया नहीं जा सका</string>
+    <string name="review_page_restore_failed">पन्ना वापस नहीं आ सका; वह फ़ोन पर सुरक्षित है और अगली बार फिर कोशिश होगी</string>
     <string name="pdf_missing">इस स्कैन की PDF फ़ाइल अभी नहीं बनी</string>
     <string name="pdf_protected">यह PDF पासवर्ड से सुरक्षित है। पहले पासवर्ड हटाएँ, फिर फ़ोन में लाएँ।</string>
     <string name="pdf_rasterize_note">PDF के पन्ने तस्वीरों में बदलेंगे। मूल लिखावट नहीं चुनी जा सकेगी; पन्ने पहले की तरह बदल सकेंगे।</string>

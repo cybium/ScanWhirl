@@ -109,6 +109,9 @@
     <string name="rotate_right">Rotate right</string>
     <string name="action_delete_page">Delete page</string>
     <string name="page_op_failed">Page operation failed: %1$s</string>
+    <!-- SW-2: reasons when a staging page cannot be hidden or brought back; the page is never lost. -->
+    <string name="review_page_hide_failed">couldn\'t hide the page</string>
+    <string name="review_page_restore_failed">couldn\'t bring the page back; it stays on the phone and is tried again next time</string>
     <string name="page_edit_skipped">Change skipped: that page is no longer available.</string>
     <string name="page_deleted">Page deleted</string>
     <string name="undo">Undo</string>

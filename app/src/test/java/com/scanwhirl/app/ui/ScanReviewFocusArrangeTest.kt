@@ -72,6 +72,7 @@ class ScanReviewFocusArrangeTest {
         WorkIdle.reset()
         RuntimeEnvironment.setFontScale(1.0f)
         Durable.resetForTests()
+        ScanReviewActivity.stagingRename = { from, to -> from.renameTo(to) }
         dirs.forEach { it.deleteRecursively() }
     }
 
@@ -530,6 +531,135 @@ class ScanReviewFocusArrangeTest {
             R.drawable.ic_sw_delete, R.drawable.ic_sw_move_page, R.drawable.ic_sw_earlier,
             R.drawable.ic_sw_later, R.drawable.ic_sw_saved).forEach {
             assertNotNull(ContextCompat.getDrawable(app, it))
+        }
+    }
+
+    // ------------------------------------------------------------- page delete safety (SW-2)
+
+    /**
+     * SW-2: a rotation inside the Undo window must not make the page delete permanent.
+     * The reference is the page viewer's H5-5 test: a configuration change restores the
+     * hidden page instead of committing it.
+     */
+    @Test(timeout = 30_000) fun `rotation inside the delete Undo window restores the hidden page`() {
+        val dir = stage(3)
+        val page = PendingScans.pages(dir)[1]
+        launch(dir).use { scenario ->
+            scenario.onActivity { a ->
+                a.showPage(1)
+                assertTrue(focusTool(a, R.string.delete).performClick())
+                assertTrue("the page is hidden for Undo", File(page.path + ".del").exists())
+            }
+            scenario.recreate()
+            shadowOf(Looper.getMainLooper()).idle()
+            scenario.onActivity { a ->
+                assertTrue("rotation must not delete the page", page.isFile)
+                assertFalse("the .del marker is renamed back", File(page.path + ".del").exists())
+                assertEquals("every page is back", 3, PendingScans.pages(dir).size)
+            }
+        }
+        assertTrue(page.isFile)
+    }
+
+    /** SW-2: a `.del` left by a process death is restored the next time review opens. */
+    @Test(timeout = 30_000) fun `orphaned del page is restored on a fresh launch`() {
+        val dir = stage(2)
+        val orphan = File(dir, "page_001.jpg.del")
+        File(dir, "page_001.jpg").renameTo(orphan)
+        launch(dir).use { scenario ->
+            scenario.onActivity { a ->
+                assertTrue("the orphaned page is back", File(dir, "page_001.jpg").isFile)
+                assertFalse(orphan.exists())
+                assertEquals(2, PendingScans.pages(dir).size)
+            }
+        }
+    }
+
+    /** SW-2: a tombstone means the delete really committed - never resurrect it. */
+    @Test(timeout = 30_000) fun `tombstoned del page stays deleted on a fresh launch`() {
+        val dir = stage(2)
+        File(dir, "page_001.jpg").renameTo(File(dir, "page_001.jpg.del"))
+        File(dir, "page_001.jpg.gone").writeText("1")
+        launch(dir).use { scenario ->
+            scenario.onActivity { a ->
+                assertFalse("committed delete is not resurrected", File(dir, "page_001.jpg").exists())
+                assertFalse(File(dir, "page_001.jpg.del").exists())
+                assertFalse(File(dir, "page_001.jpg.gone").exists())
+                assertEquals(1, PendingScans.pages(dir).size)
+            }
+        }
+    }
+
+    /** SW-2: a failed hide rename keeps the page and says so - never a silent loss. */
+    @Test(timeout = 30_000) fun `a failed hide rename keeps the page and reports it`() {
+        val dir = stage(2)
+        val page = PendingScans.pages(dir)[0]
+        ScanReviewActivity.stagingRename = { _, _ -> false }
+        try {
+            launch(dir).use { scenario ->
+                scenario.onActivity { a ->
+                    a.showPage(0)
+                    ShadowToast.reset()
+                    assertTrue(focusTool(a, R.string.delete).performClick())
+                    assertTrue("the page is not hidden", page.isFile)
+                    assertFalse(File(page.path + ".del").exists())
+                    val toast = ShadowToast.getTextOfLatestToast().toString()
+                    assertTrue("the failure is named: $toast",
+                        toast.contains(app.getString(R.string.review_page_hide_failed)))
+                }
+            }
+        } finally {
+            ScanReviewActivity.stagingRename = { from, to -> from.renameTo(to) }
+        }
+    }
+
+    /** SW-2: if the undo rename fails, the copy fallback still brings the page back. */
+    @Test(timeout = 30_000) fun `undo after a failed rename still restores the page by copy`() {
+        val dir = stage(2)
+        val page = PendingScans.pages(dir)[0]
+        launch(dir).use { scenario ->
+            scenario.onActivity { a ->
+                a.showPage(0)
+                assertTrue(focusTool(a, R.string.delete).performClick())
+                assertTrue(File(page.path + ".del").exists())
+            }
+            // One transient rename failure: the fallback copy must still bring the page back.
+            var failNext = true
+            ScanReviewActivity.stagingRename = { from, to ->
+                if (failNext) { failNext = false; false } else from.renameTo(to)
+            }
+            try {
+                scenario.onActivity { a ->
+                    a.findViewById<View>(com.google.android.material.R.id.snackbar_action).performClick()
+                }
+                scenario.onActivity {
+                    assertTrue("copy fallback restores the page", page.isFile)
+                    assertFalse(File(page.path + ".del").exists())
+                }
+            } finally {
+                ScanReviewActivity.stagingRename = { from, to -> from.renameTo(to) }
+            }
+        }
+    }
+
+    /**
+     * SW-2: the Snackbar callback is the second commit path. A newer snackbar replaces
+     * the delete bar, which is an explicit end of the Undo window - the page is committed.
+     */
+    @Test(timeout = 30_000) fun `a replacing snackbar commits the pending page delete`() {
+        val dir = stage(3)
+        val page = PendingScans.pages(dir)[0]
+        launch(dir).use { scenario ->
+            scenario.onActivity { a ->
+                a.showPage(0)
+                assertTrue(focusTool(a, R.string.delete).performClick())
+                assertTrue(File(page.path + ".del").exists())
+                // Rotate the current page: its snackbar replaces the delete bar.
+                assertTrue(focusTool(a, R.string.review_tool_rotate).performClick())
+            }
+            await { !scenario.get { it.pageOpBusy } }
+            assertFalse("the replaced Undo window is over: the hidden file is committed",
+                File(page.path + ".del").exists())
         }
     }
 
