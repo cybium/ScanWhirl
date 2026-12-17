@@ -170,6 +170,7 @@ class MultiShareSitesFixShareTest {
             scenario.onActivity { activity ->
                 idle()
                 val list = activity.findViewById<ViewGroup>(R.id.swDocList)
+                assertTrue("two documents render", waitUntil { list.childCount == 2 })
                 val cards = (0 until list.childCount).map { list.getChildAt(it) as DocCard }
                 assertEquals("two documents", 2, cards.size)
                 cards[0].performLongClick()

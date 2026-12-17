@@ -53,6 +53,17 @@ class V2OrganizeRouteTest {
 
     private fun idle() = shadowOf(Looper.getMainLooper()).idle()
 
+    private fun pollUntil(message: String, timeoutMs: Long = 15_000, condition: () -> Boolean) {
+        val deadline = System.currentTimeMillis() + timeoutMs
+        while (System.currentTimeMillis() < deadline) {
+            idle()
+            if (condition()) return
+            Thread.sleep(25)
+        }
+        idle()
+        assertTrue(message, condition())
+    }
+
     @Test(timeout = 30_000)
     fun `organize pages is a ready tile that opens the document picker then the viewer`() {
         val id = DocFixtures.saved(repo, app, pages = 2, name = "Organize me")
@@ -64,9 +75,17 @@ class V2OrganizeRouteTest {
             activity.findViewById<View>(R.id.swNavTools).performClick()
             idle()
             val body = activity.findViewById<ViewGroup>(R.id.swToolsBody)
+            pollUntil("the Organize pages tile never appeared") {
+                ToolsHubScreen.rows(body).any { it.tool?.id == "organize_pages" }
+            }
             val tile = ToolsHubScreen.rows(body).first { it.tool?.id == "organize_pages" }
             tile.performClick()
             idle()
+            pollUntil("the picker never listed the seeded document first") {
+                ShadowDialog.getLatestDialog()
+                    ?.findViewById<ViewGroup>(R.id.docPickerList)
+                    ?.let { it.childCount > 0 && it.getChildAt(0).tag == id } == true
+            }
             val picker = ShadowDialog.getLatestDialog()
             assertNotNull("the document chooser opens", picker)
             val list = picker!!.findViewById<ViewGroup>(R.id.docPickerList)
@@ -74,6 +93,10 @@ class V2OrganizeRouteTest {
             assertTrue("the seeded document is listed", list.childCount > 0)
             (list.getChildAt(0) as View).performClick()
             idle()
+            pollUntil("the organize viewer never started") {
+                shadowOf(activity).peekNextStartedActivity()?.component?.className ==
+                    DocumentViewerActivity::class.java.name
+            }
             val next = shadowOf(activity).nextStartedActivity
             assertNotNull("the existing viewer opens", next)
             assertEquals(

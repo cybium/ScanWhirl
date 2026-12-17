@@ -1,0 +1,1 @@
+com.scanwhirl.app.ui.shell.HomeLargeFontEnTest,com.scanwhirl.app.ui.shell.HomeLargeFontHiTest,com.scanwhirl.app.ui.shell.LibraryFirstScreen640EnTest,com.scanwhirl.app.ui.shell.LibraryFirstScreen640HiTest

@@ -79,13 +79,26 @@ abstract class LibraryFirstScreen640Base {
         return y
     }
 
+    /** Bounded poll for the off-main library load to bind its first card before measuring. */
+    private fun waitForCards(list: ViewGroup, timeoutMs: Long = 15_000): Boolean {
+        val deadline = System.currentTimeMillis() + timeoutMs
+        while (System.currentTimeMillis() < deadline) {
+            idle()
+            if (list.childCount > 0 && list.getChildAt(0) is DocCard) return true
+            Thread.sleep(25)
+        }
+        idle()
+        return list.childCount > 0 && list.getChildAt(0) is DocCard
+    }
+
     @Test
     fun `a real document is fully above the dock on a 360 by 640dp phone`() {
         ActivityScenario.launch(ShellActivity::class.java).use { scenario ->
             scenario.onActivity { activity ->
                 idle()
-                val root = layoutRoot(activity)
                 val list = activity.findViewById<ViewGroup>(R.id.swDocList)
+                assertTrue("the seeded library never rendered a document card", waitForCards(list))
+                val root = layoutRoot(activity)
                 assertTrue("the seeded library renders rows", list.childCount > 0)
                 val card = list.getChildAt(0)
                 assertTrue("the first row is a document card", card is DocCard)

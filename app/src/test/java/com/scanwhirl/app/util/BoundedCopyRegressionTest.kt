@@ -66,6 +66,21 @@ class BoundedCopyRegressionTest {
         files.forEach { assertFalse("stale plaintext remains: $it", it.exists()) }
     }
 
+    /** Bounded poll for the reader's pager to bind its one page (first open and recreate). */
+    private fun pagerReady(scenario: ActivityScenario<PdfViewerActivity>): Boolean {
+        val deadline = System.currentTimeMillis() + 15_000
+        var ready = false
+        while (!ready && System.currentTimeMillis() < deadline) {
+            shadowOf(Looper.getMainLooper()).idle()
+            scenario.onActivity {
+                ready = it.findViewById<androidx.recyclerview.widget.RecyclerView>(
+                    com.scanwhirl.app.R.id.pdfPager).adapter?.itemCount == 1
+            }
+            Thread.sleep(10)
+        }
+        return ready
+    }
+
     @Test fun `external viewer never reads a picked PDF on main`() {
         val app = ApplicationProvider.getApplicationContext<Application>()
         val uri = Uri.parse("content://l1bounded/fake.pdf")
@@ -92,21 +107,13 @@ class BoundedCopyRegressionTest {
             ActivityScenario.launch<PdfViewerActivity>(
                 PdfViewerActivity.uriIntent(app, uri.toString(), "Fictional")
             ).use { scenario ->
-                val deadline = System.currentTimeMillis() + 10_000
-                var ready = false
-                while (!ready && System.currentTimeMillis() < deadline) {
-                    shadowOf(Looper.getMainLooper()).idle()
-                    scenario.onActivity {
-                        ready = it.findViewById<androidx.recyclerview.widget.RecyclerView>(
-                            com.scanwhirl.app.R.id.pdfPager).adapter?.itemCount == 1
-                    }
-                    Thread.sleep(10)
-                }
+                val ready = pagerReady(scenario)
                 assertTrue("reader opened", ready)
                 assertTrue("the provider was read", read.get())
                 assertFalse("picked-file read was on MAIN", main.get())
                 val count = reads.get()
                 scenario.recreate()
+                assertTrue("reader reopened after recreate", pagerReady(scenario))
                 shadowOf(Looper.getMainLooper()).idle()
                 scenario.onActivity {
                     assertEquals(1, it.findViewById<androidx.recyclerview.widget.RecyclerView>(

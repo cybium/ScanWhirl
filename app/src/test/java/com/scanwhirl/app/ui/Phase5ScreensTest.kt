@@ -392,6 +392,10 @@ class Phase5ScreensTest {
         val id = seedDoc("Grid glass", pages = 2)
         val intent = DocumentViewerActivity.intent(app, id)
         ActivityScenario.launch<DocumentViewerActivity>(intent).use { scenario ->
+            assertTrue(
+                "the page grid never reported its page count",
+                pollUntil(15_000) { pageCountReady(scenario) }
+            )
             scenario.onActivity { activity ->
                 val grid = activity.findViewById<
                     com.scanwhirl.app.ui.pagegrid.PageGridView>(R.id.pageList)

@@ -70,6 +70,17 @@ class PdfViewerProGateTest {
 
     private fun idle() = shadowOf(Looper.getMainLooper()).idle()
 
+    private fun pollUntil(message: String, timeoutMs: Long = 15_000, condition: () -> Boolean) {
+        val deadline = System.currentTimeMillis() + timeoutMs
+        while (System.currentTimeMillis() < deadline) {
+            idle()
+            if (condition()) return
+            Thread.sleep(20)
+        }
+        idle()
+        assertTrue(message, condition())
+    }
+
     private fun assertProOffer(started: android.content.Intent, what: String) {
         assertEquals("$what must open the Pro screen, not the editor", ShellActivity::class.java.name, started.component?.className)
         assertTrue(
@@ -85,8 +96,14 @@ class PdfViewerProGateTest {
         ActivityScenario.launch<PdfViewerActivity>(PdfViewerActivity.intent(app, id, "Sign me")).use { scenario ->
             scenario.onActivity { activity ->
                 idle()
+                pollUntil("the reader dock never bound") {
+                    activity.findViewById<View>(R.id.readerDockPages)?.isShown == true
+                }
                 activity.findViewById<View>(R.id.readerDockSign).performClick()
                 idle()
+                pollUntil("the Pro offer never started") {
+                    shadowOf(activity).peekNextStartedActivity() != null
+                }
                 val started = requireNotNull(shadowOf(activity).nextStartedActivity) {
                     "Sign must not be a dead tap"
                 }
@@ -121,8 +138,14 @@ class PdfViewerProGateTest {
         ActivityScenario.launch<PdfViewerActivity>(PdfViewerActivity.intent(app, id, "Sign me")).use { scenario ->
             scenario.onActivity { activity ->
                 idle()
+                pollUntil("the reader dock never bound") {
+                    activity.findViewById<View>(R.id.readerDockPages)?.isShown == true
+                }
                 activity.findViewById<View>(R.id.readerDockSign).performClick()
                 idle()
+                pollUntil("the stamp editor never started") {
+                    shadowOf(activity).peekNextStartedActivity() != null
+                }
                 val started = requireNotNull(shadowOf(activity).nextStartedActivity)
                 assertEquals(
                     StampEditorActivity::class.java.name,

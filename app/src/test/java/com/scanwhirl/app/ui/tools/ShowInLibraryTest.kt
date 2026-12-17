@@ -36,6 +36,17 @@ class ShowInLibraryTest {
 
     private fun idle() = shadowOf(Looper.getMainLooper()).idle()
 
+    private fun waitUntil(timeoutMs: Long = 15_000, condition: () -> Boolean): Boolean {
+        val deadline = System.currentTimeMillis() + timeoutMs
+        while (System.currentTimeMillis() < deadline) {
+            idle()
+            if (condition()) return true
+            Thread.sleep(25)
+        }
+        idle()
+        return condition()
+    }
+
     private fun cards(root: View): List<DocCard> {
         val found = mutableListOf<DocCard>()
         fun walk(view: View) {
@@ -74,6 +85,10 @@ class ShowInLibraryTest {
                 val library = findLibrary(activity)
                 assertNotNull("the library tab is shown", library)
                 idle()
+                assertTrue("the revealed document is never highlighted", waitUntil {
+                    cards(activity.findViewById(R.id.swDocList))
+                        .any { it.doc?.id == target && it.isSelected }
+                })
                 val targetCard = cards(activity.findViewById(R.id.swDocList))
                     .firstOrNull { it.doc?.id == target }
                 assertNotNull("the new document has a card", targetCard)
@@ -93,6 +108,10 @@ class ShowInLibraryTest {
                 val library = findLibrary(activity)
                 library?.reload()
                 idle()
+                assertTrue("the highlight never returns after reload", waitUntil {
+                    cards(activity.findViewById(R.id.swDocList))
+                        .any { it.doc?.id == target && it.isSelected }
+                })
                 val card = cards(activity.findViewById(R.id.swDocList))
                     .firstOrNull { it.doc?.id == target }
                 assertNotNull(card)

@@ -103,6 +103,9 @@ class LockedSourceTest {
             )
             scenario.onActivity { activity ->
                 idle()
+                assertTrue("the row tick never turned visible after unlock", waitUntil(15_000) {
+                    rowFor(activity, id).getChildAt(0).visibility == View.VISIBLE
+                })
                 val row = rowFor(activity, id)
                 // The first child is the selection tick; it is visible for the chosen document.
                 assertEquals(View.VISIBLE, row.getChildAt(0).visibility)

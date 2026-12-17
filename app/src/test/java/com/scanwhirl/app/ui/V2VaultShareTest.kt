@@ -99,10 +99,24 @@ class V2VaultShareTest {
         PdfViewerActivity.privateFileIntent(app, pdf.path, "Private title")
     )
 
+    private fun pollUntil(message: String, timeoutMs: Long = 15_000, condition: () -> Boolean) {
+        val deadline = System.currentTimeMillis() + timeoutMs
+        while (System.currentTimeMillis() < deadline) {
+            shadowOf(Looper.getMainLooper()).idle()
+            if (condition()) return
+            Thread.sleep(20)
+        }
+        shadowOf(Looper.getMainLooper()).idle()
+        assertTrue(message, condition())
+    }
+
     @Test
     fun vaultDockShareIsHiddenAndNeverGrantsAUriForVaultOpen() {
         val controller = reader().setup()
         val activity = controller.get()
+        pollUntil("the reader dock never bound") {
+            activity.findViewById<View>(R.id.readerDockPages)?.isShown == true
+        }
         val share = activity.findViewById<View>(R.id.readerDockShare)
         assertEquals("Share is not offered for a Vault copy", View.GONE, share.visibility)
 
