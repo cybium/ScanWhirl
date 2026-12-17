@@ -1,9 +1,12 @@
 package com.scanwhirl.app.icons
 
 import android.content.Context
+import android.content.res.ColorStateList
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import androidx.core.content.ContextCompat
 import androidx.test.core.app.ApplicationProvider
+import com.scanwhirl.app.R
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Test
@@ -11,6 +14,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.io.File
+import java.io.FileOutputStream
 import javax.xml.parsers.DocumentBuilderFactory
 
 /**
@@ -95,6 +99,79 @@ class IconVectorContractTest {
                 blank.joinToString(", "),
             blank.isEmpty()
         )
+    }
+
+    /**
+     * Slot I1 replacement proof: the four redrawn tool glyphs must stay legible at
+     * chip (20dp) and circle (40dp) size. Each is inflated, drawn on the themed
+     * background, and checked for non-blank ink that never reaches the bitmap
+     * border (ink at the edge would mean the viewport clips the drawing). The PNGs
+     * are saved to gate-result/renders/icons/ for owner review.
+     */
+    @Test
+    fun `the four replaced tool glyphs render unclipped at 20dp and 40dp`() {
+        val context: Context = ApplicationProvider.getApplicationContext()
+        val resources = context.resources
+        val density = resources.displayMetrics.density
+        val background = ContextCompat.getColor(context, R.color.tok_bg)
+        val ink = ContextCompat.getColor(context, R.color.tok_accent)
+        val outDir = iconsRenderDir().apply { mkdirs() }
+        val problems = mutableListOf<String>()
+
+        for (name in REPLACED_GLYPHS) {
+            val id = resources.getIdentifier(name, "drawable", context.packageName)
+            if (id == 0) {
+                problems += "$name: no drawable resource"
+                continue
+            }
+            for (sizeDp in REPLACED_SIZES_DP) {
+                val size = Math.round(sizeDp * density)
+                val drawable = ContextCompat.getDrawable(context, id)
+                if (drawable == null) {
+                    problems += "$name at ${sizeDp}dp: does not inflate"
+                    continue
+                }
+                drawable.setTintList(ColorStateList.valueOf(ink))
+                drawable.setBounds(0, 0, size, size)
+                val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+                Canvas(bitmap).apply {
+                    drawColor(background)
+                    drawable.draw(this)
+                }
+
+                var inkPixels = 0
+                var minX = size
+                var minY = size
+                var maxX = -1
+                var maxY = -1
+                for (y in 0 until size) {
+                    for (x in 0 until size) {
+                        if (bitmap.getPixel(x, y) == background) continue
+                        inkPixels++
+                        if (x < minX) minX = x
+                        if (y < minY) minY = y
+                        if (x > maxX) maxX = x
+                        if (y > maxY) maxY = y
+                    }
+                }
+                val label = "$name at ${sizeDp}dp"
+                if (inkPixels < size * size / 20) {
+                    problems += "$label renders blank ($inkPixels ink pixels)"
+                }
+                if (inkPixels > 0 &&
+                    (minX < 1 || minY < 1 || maxX > size - 2 || maxY > size - 2)
+                ) {
+                    problems += "$label touches the bounds ($minX,$minY)-($maxX,$maxY) " +
+                        "of ${size}x$size px; the viewport clips it"
+                }
+
+                val file = File(outDir, "$name-${sizeDp}dp.png")
+                FileOutputStream(file).use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+                if (file.length() <= 0L) problems += "$label: ${file.name} is empty"
+            }
+        }
+
+        assertTrue("Icon render proof:\n" + problems.joinToString("\n"), problems.isEmpty())
     }
 
     @Test
@@ -192,6 +269,18 @@ class IconVectorContractTest {
         return dir // unreachable; keeps the compiler happy after fail()
     }
 
+    /** Evidence root shared with the render fleet: `<repo>/gate-result/renders/icons`. */
+    private fun iconsRenderDir(): File {
+        var dir = File(System.getProperty("user.dir") ?: ".")
+        for (ignored in 0..9) {
+            if (File(dir, "settings.gradle.kts").isFile || File(dir, ".git").exists()) {
+                return File(dir, "gate-result/renders/icons")
+            }
+            dir = dir.parentFile ?: break
+        }
+        return File("gate-result/renders/icons")
+    }
+
     private fun parse(file: File): SymbolVector {
         val factory = DocumentBuilderFactory.newInstance().apply { isNamespaceAware = true }
         val document = factory.newDocumentBuilder().parse(file)
@@ -230,6 +319,14 @@ class IconVectorContractTest {
         private const val VIEWPORT = 960f
         private const val MIN_EXPECTED_ICONS = 80
         private val NUMBER = Regex("-?\\d+(?:\\.\\d+)?")
+
+        /** Slot I1: the four tool glyphs redrawn by hand (same file names, no call-site changes). */
+        private val REPLACED_GLYPHS = listOf(
+            "ic_sym_signature", "ic_sym_call_merge", "ic_sym_compress", "ic_sym_approval"
+        )
+
+        /** Chip size and circle size from PHASE1 §4 (c). */
+        private val REPLACED_SIZES_DP = listOf(20, 40)
 
         /** Council §2 canonical map: each concept owns exactly one Material Symbols glyph. */
         private val CANONICAL_GLYPHS = mapOf(
