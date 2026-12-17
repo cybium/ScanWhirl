@@ -125,7 +125,9 @@ def reach(path, sig):
 
 
 def restore(path, sig):
-    for _ in range(5):
+    # a sheet closes on one Back; press once before paying for a dump
+    back()
+    for _ in range(4):
         root = dump()
         if root is not None and signature(root)[0] == sig:
             return True
@@ -235,12 +237,16 @@ def main():
     ap.add_argument("--out", required=True)
     ap.add_argument("--max-states", type=int, default=300)
     ap.add_argument("--minutes", type=int, default=60)
+    ap.add_argument("--start", default="", help="tab label to open before state 0 (Tools, Vault, Me)")
     args = ap.parse_args()
     os.makedirs(args.out, exist_ok=True)
     deadline = time.time() + args.minutes * 60
 
     seed_document()
     relaunch()
+    if args.start:
+        tap_text(args.start)
+        time.sleep(1.5)
     root = dump()
     if root is None:
         sys.exit("no UI dump - is the device up?")

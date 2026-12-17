@@ -1,6 +1,7 @@
-# Exhaustive UI crawl on a CI emulator: every screen, sheet and button is
+# Exhaustive UI crawl on CI emulators: every screen, sheet and button is
 # tapped and mapped by tools/e2e/crawl.py. Runs in the cloud (owner rule: no
-# local emulator). Push-triggered on its own branch while it is being proven.
+# local emulator). Three parallel seeds (Library, Tools, Vault) triple the
+# coverage of one run. Push-triggered on its own branch while it is proven.
 name: ui-crawl
 on:
   workflow_dispatch:
@@ -13,7 +14,17 @@ permissions:
 jobs:
   crawl:
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 110
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: library
+            start: ''
+          - name: tools
+            start: Tools
+          - name: vault
+            start: Vault
     steps:
       - uses: actions/checkout@v4
 
@@ -22,8 +33,8 @@ jobs:
           distribution: temurin
           java-version: 17
 
-      # -PciUnsignedRelease is not needed here: the debug build is enough for a
-      # UI crawl and installs with the debug key on a throwaway emulator.
+      # The debug build is enough for a UI crawl and installs with the debug
+      # key on a throwaway emulator.
       - name: Build debug APK
         run: ./gradlew :app:assembleDebug --no-daemon -q
 
@@ -35,7 +46,7 @@ jobs:
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
 
-      - name: Crawl the emulator
+      - name: Crawl the emulator (${{ matrix.name }})
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 35
@@ -44,12 +55,12 @@ jobs:
           disable-animations: true
           script: |
             adb install -r app/build/outputs/apk/debug/app-debug.apk
-            python3 tools/e2e/crawl.py --out crawl-out --minutes 60 --max-states 300
+            python3 tools/e2e/crawl.py --out crawl-out --minutes 75 --max-states 300 --start "${{ matrix.start }}"
 
-      - name: Upload crawl evidence
+      - name: Upload crawl evidence (${{ matrix.name }})
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: ui-crawl-${{ github.run_id }}
+          name: ui-crawl-${{ github.run_id }}-${{ matrix.name }}
           path: crawl-out
           retention-days: 14
