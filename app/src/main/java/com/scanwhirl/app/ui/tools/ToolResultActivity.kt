@@ -53,6 +53,7 @@ import com.scanwhirl.app.ui.kit.CompareView
 import com.scanwhirl.app.ui.kit.ToolRegistry
 import com.scanwhirl.app.ui.shell.ShellActivity
 import com.scanwhirl.app.util.DownloadSaver
+import com.scanwhirl.app.util.FormPresets
 import com.scanwhirl.app.util.ImageTools
 import com.scanwhirl.app.util.OfficeFileCounts
 import com.scanwhirl.app.util.PptxWriter
@@ -494,9 +495,10 @@ class ToolResultActivity : BaseActivity() {
             tag = "result-headline"
             typeface = SwType.extraBold(this@ToolResultActivity)
             text = if (outcomeClass == OutcomeClass.BELOW_MIN) {
-                val sizeText = com.scanwhirl.app.util.FormPresets.formatKb(measuredOutputBytes())
-                formMinKb?.let { getString(R.string.form1_below_min_warning, sizeText, it) }
-                    ?: getString(R.string.form1_min_miss, sizeText)
+                formMinKb?.let { minimum ->
+                    getString(R.string.form1_below_min_warning, minimum,
+                        minimum * FormPresets.BYTES_PER_KB)
+                } ?: getString(R.string.form1_min_miss, FormPresets.formatKb(measuredOutputBytes()))
             } else {
                 getString(when {
                     alreadyCompact -> R.string.rs_already_compact_title
@@ -1479,7 +1481,7 @@ class ToolResultActivity : BaseActivity() {
                 resultSpec = resultSpec.copy(facts = ResultSpec.Facts(bytes,
                     width = measured.second, height = measured.third))
                 val size = if (toolId == "form_ready")
-                    String.format(java.util.Locale.getDefault(), "%.1f KB", bytes / 1024.0)
+                    FormPresets.formatKb(bytes)
                 else StatusLine.formatBytes(bytes)
                 val full = getString(R.string.rs_image_facts, measured.second, measured.third,
                     files.firstOrNull()?.extension?.uppercase(java.util.Locale.ROOT).orEmpty(), size)
