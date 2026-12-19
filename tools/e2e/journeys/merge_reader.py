@@ -2,10 +2,11 @@
 
 Real controls: Tools > Merge > ToolSetup > "Merge PDFs from this phone" -> SAF
 picker (one file per pick) -> MergePdfActivity -> Preview -> PdfViewerActivity ->
-Merge -> PdfViewerActivity. No app data or preference is written; the core 3-page
-seed and this plugin's pushed 2-page PDF are both preserved.
+Merge -> PdfViewerActivity. The merge adds one Library copy. Both source PDFs
+are preserved.
 """
 
+import re
 import tempfile
 from pathlib import Path
 from make_pdf import build
@@ -21,10 +22,21 @@ REQUIRED = [
     {"name": "mr-builder-two", "activity": "MergePdfActivity", "root": "btnMerge"},
     {"name": "mr-preview-reader", "activity": "PdfViewerActivity", "root": "pdfPager", "text": "1 / %d" % FIRST_PAGES},
     {"name": "mr-preview-next", "activity": "PdfViewerActivity", "root": "pdfPageIndicator", "text": "2 / %d" % FIRST_PAGES},
-    {"name": "mr-merged-reader", "activity": "PdfViewerActivity", "root": "readerDockText", "text": "1 / %d" % MERGED_PAGES},
+    {"name": "mr-merged-reader", "activity": "PdfViewerActivity", "root": "pdfPageIndicator", "text": "1 / %d" % MERGED_PAGES},
     {"name": "mr-merged-next", "activity": "PdfViewerActivity", "root": "pdfPageIndicator", "text": "2 / %d" % MERGED_PAGES},
+    {"name": "mr-merged-last", "activity": "PdfViewerActivity", "root": "pdfPageIndicator", "text": "%d / %d" % (MERGED_PAGES, MERGED_PAGES)},
 ]
-MUST_DIFFER = [("mr-preview-reader", "mr-merged-reader"), ("mr-preview-next", "mr-merged-next")]
+MUST_DIFFER = [("mr-preview-reader", "mr-merged-reader"), ("mr-preview-next", "mr-merged-next"),
+               ("mr-merged-next", "mr-merged-last")]
+
+def _jump_to_page(ctx, page, total):
+    label = "%d / %d" % (page, total)
+    root = ctx.hierarchy()
+    strip = ctx.find(root, rid="readerStrip")
+    thumb = ctx.find(strip, desc=label)
+    return (thumb is not None and ctx.tap_node(root, thumb)
+            and ctx.wait_for(rid="pdfPageIndicator", text=label, timeout=10) is not None)
+
 
 def _reader_pair(ctx, area, slug, path, total, first_state, next_state, note):
     if ctx.wait_for(rid="pdfPageIndicator", text="1 / %d" % total, timeout=20) is None:
@@ -32,13 +44,7 @@ def _reader_pair(ctx, area, slug, path, total, first_state, next_state, note):
     ctx.capture(area, slug, path, note, state=first_state)
     if not ctx.tap(rid="readerDockPages", timeout=6):
         return False
-    if ctx.wait_for(rid="readerStrip", timeout=6) is None:
-        return False
-    root = ctx.hierarchy()
-    thumb = ctx.find(root, desc="2 / %d" % total) if root is not None else None
-    if thumb is None or not ctx.tap_node(root, thumb):
-        return False
-    if ctx.wait_for(rid="pdfPageIndicator", text="2 / %d" % total, timeout=10) is None:
+    if ctx.wait_for(rid="readerStrip", timeout=6) is None or not _jump_to_page(ctx, 2, total):
         return False
     ctx.capture(area, slug + "-next", path + ["Page 2"], "Page strip jumped to page 2", state=next_state)
     return True
@@ -147,9 +153,10 @@ def _preview_and_next(ctx):
 
 def _merge_and_next(ctx):
     if not ctx.tap(rid="btnMerge", timeout=6): raise AssertionError("Merge primary is not tappable")
-    if ctx.wait_for(rid="swNameInput", timeout=10) is None:
+    name = ctx.wait_for(rid="swNameInput", timeout=10)
+    if name is None or not name.get("text"):
         raise AssertionError("Merge name sheet missing")
-    ctx.close_ime()
+    expected_title = name.get("text")
     if not ctx.tap(rid="swSheetPrimary", timeout=5):
         raise AssertionError("Merge name confirmation missing")
     if ctx.wait_for(rid="swSheetMessage", text=RASTERIZE_NOTE, timeout=10) is None:
@@ -158,10 +165,18 @@ def _merge_and_next(ctx):
         raise AssertionError("Rasterize Continue missing")
     if not ctx.wait_activity("PdfViewerActivity", timeout=90):
         raise AssertionError("Merged reader did not open")
+    if ctx.wait_for(rid="swHeaderTitle", regex=r"^" + re.escape(expected_title), timeout=20) is None:
+        raise AssertionError("Merged reader did not open the name accepted in the sheet")
     if not _reader_pair(ctx, "journeys", "merge-reader-merged",
                         ["Tools", "Merge", "Merged reader"], MERGED_PAGES,
                         "mr-merged-reader", "mr-merged-next", "Saved merged copy; 5 pages"):
         raise AssertionError("Merged-reader navigation failed")
+    if not _jump_to_page(ctx, MERGED_PAGES, MERGED_PAGES):
+        raise AssertionError("Could not reach the last page of the merged copy")
+    ctx.capture("journeys", "merge-reader-merged-last",
+                ["Tools", "Merge", "Merged reader", "Last page"],
+                "Last page of the merged copy; verify the second fixture's page 2 in the frame.",
+                state="mr-merged-last")
 
 def walk(ctx):
     def journey():

@@ -137,8 +137,20 @@ def _open_organizer(ctx):
     ctx.tap_node(root, tile)
     if ctx.wait_for(rid="docPickerList", timeout=15) is None:
         raise AssertionError("J5 document picker missing")
-    if not ctx.tap(text=FIXTURE, timeout=10):
-        raise AssertionError("J5 fictional fixture missing")
+    # The API 24 picker can focus Search on entry, leaving only enough space
+    # for the first (derived) copy. Reveal the exact original in its own list.
+    root = ctx.hierarchy()
+    search = ctx.find(root, rid="docPickerSearch")
+    if search is not None and search.get("focused") == "true":
+        ctx.close_ime()
+    for attempt in range(5):
+        root = ctx.hierarchy()
+        original = ctx.find(root, rid="docPickerName", text=FIXTURE)
+        if original is not None and ctx.tap_node(root, original):
+            break
+        viewport = ctx.find(root, rid="docPickerScroll")
+        if attempt == 4 or viewport is None or not ctx.scroll_node(viewport):
+            raise AssertionError("J5 fictional fixture missing from the document picker")
     if ctx.wait_for(rid="btnDraftSave", timeout=20) is None:
         raise AssertionError("J5 organizer missing")
     ctx.sleep(0.6)

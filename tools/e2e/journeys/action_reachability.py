@@ -1,15 +1,8 @@
 """Journey plugin: the half-drawn "Hide in Vault" row is really reachable.
 
-Route: Library > the imported fixture's card > Document actions sheet > its
-content ScrollView, scrolled just until Hide in Vault is wholly in view. No row
-is tapped (the document is unchanged) and the Vault (FLAG_SECURE) never opens.
-
-Evidence: font200/008-document-actions-sheet.xml has swSheetContent
-[42,401][1038,2286] around one scrollable ScrollView [42,401][1038,2286] with
-rowMoreVault clipped at [42,2214][1038,2286]; small24/006 has the same shape
-[32,256][608,1008] with its last row clipped. Rows sit in a CappedScrollView
-(app/src/main/java/com/scanwhirl/app/ui/DocumentActionsSheet.kt): only that
-ScrollView is the viewport, never a wrapper.
+Route: Library > the imported fixture's card > Document actions sheet > scroll
+until Hide in Vault and its target are wholly visible. No row is tapped and the
+Vault never opens.
 """
 
 import re
@@ -53,16 +46,18 @@ def _density(ctx):
     return int(match.group(1)) / 160.0
 
 def _content_scroll(ctx, root):
-    """Exactly one scrollable ScrollView inside swSheetContent (evidence: one)."""
-    content = ctx.find(root, rid="swSheetContent")
+    """Locate the one sheet viewport that owns the command rows."""
+    sheet = ctx.find(root, rid="swSheetRoot")
+    content = ctx.find(sheet, rid="swSheetContent")
     if content is None:
         raise AssertionError("Document actions sheet has no swSheetContent")
-    nodes = [n for n in content.iter("node")
-             if n is not content and n.get("scrollable") == "true"
-             and (n.get("class") or "").endswith("ScrollView")]
-    if len(nodes) != 1:
-        raise AssertionError("expected one scrollable content ScrollView in swSheetContent, found %d" % len(nodes))
-    return nodes[0]
+    parents = {child: parent for parent in sheet.iter() for child in parent}
+    node = parents.get(content)
+    while node is not None:
+        if node.get("class") == "android.widget.ScrollView":
+            return node
+        node = parents.get(node)
+    raise AssertionError("Document actions sheet content has no scroll viewport")
 
 def _fixture_more(ctx, root):
     node = ctx.find(root, rid="swDocName", text=FIXTURE)

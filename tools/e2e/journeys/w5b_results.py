@@ -16,7 +16,9 @@ NEEDS_FIXTURE = True
 
 FIXTURE = "atlas-qa-fixture"
 PHOTO = "/sdcard/Pictures/atlas-photo-1.png"
+PHOTO_NAME = "atlas-photo-1.png"
 PHOTO_ROOTS = ("Images", "Pictures", "Recent")
+USE_SAVED = ("Use saved version", "सहेजा संस्करण इस्तेमाल करें")
 EDIT_RIDS = [{"rid": "formReadyCrop"}, {"rid": "formReadyApplyBar"}]
 EDIT_WAIT = 25.0
 
@@ -59,14 +61,21 @@ def _photo_rows(root):
             continue
         if rid.endswith("android:id/title") and label.strip().endswith((".png", ".jpg", ".jpeg")):
             rows.append(node)
-    return rows
+    exact = [node for node in rows if PHOTO_NAME in _label(node)]
+    return exact or rows
 
 
 def _reveal_photo_picker_button(ctx):
     """Find Choose photo below the preset controls on a short display."""
     # API 24 can open the numeric keyboard on entry while the hierarchy still
     # reports the full form bounds. A swipe based on those bounds hits the IME.
-    ctx.close_ime()
+    if ctx.wait_for(rid="formReadyPick", timeout=2) is not None:
+        return True
+    root = ctx.hierarchy()
+    if root is not None and any(node.get("focused") == "true"
+                                and node.get("class") == "android.widget.EditText"
+                                for node in root.iter("node")):
+        ctx.close_ime()
     if not ctx.wait_activity("FormReadyActivity", timeout=5):
         return False
     for attempt in range(5):
@@ -106,7 +115,7 @@ def _open_photo_picker(ctx):
             raise AssertionError("Choose photo is not reachable in Form photo")
         if not ctx.tap(rid="formReadyPick", timeout=8):
             continue
-        if not ctx.wait_for_picker(timeout=25):
+        if ctx.wait_for_picker(timeout=25) is None:
             continue
         ctx.sleep(1.5)
         return True
@@ -179,6 +188,17 @@ def walk(ctx):
         ctx.sleep(0.8)
         if not ctx.tap(rid="toolSetupRun", timeout=8):
             raise AssertionError("Compress action unavailable")
+        # Earlier editor coverage may leave a draft on the exact original.
+        # Exercise the app's explicit saved-copy choice without editing the draft.
+        next_control = ctx.wait_for_any(
+            [{"rid": "toolResultShare"}] + [{"text": label} for label in USE_SAVED],
+            timeout=20)
+        if next_control is not None and next_control.get("text") in USE_SAVED:
+            root = ctx.hierarchy()
+            saved = ctx.find(root, text=next_control.get("text"))
+            message = ctx.find(root, rid="swSheetMessage", text_contains=FIXTURE)
+            if saved is None or message is None or not ctx.tap_node(root, saved):
+                raise AssertionError("Could not choose the saved version of the exact fixture")
         if not ctx.wait_activity("ToolResultActivity", timeout=90):
             raise AssertionError("The PDF result did not open")
         ctx.sleep(1.2)

@@ -659,6 +659,19 @@ class DeviceWidthTest(unittest.TestCase):
 
 
 class JourneyPluginTest(unittest.TestCase):
+    def test_form_photo_accepts_documentsui_recent_as_a_leaf_node(self):
+        from journeys import w5b_results
+
+        ctx = atlas.JourneyContext("w5b")
+        recent = node(text="Recent", package="com.android.documentsui")
+        with patch.object(w5b_results, "_reveal_photo_picker_button", return_value=True), \
+                patch.object(ctx, "tap", return_value=True), \
+                patch.object(ctx, "wait_for_picker", return_value=recent), \
+                patch.object(ctx, "sleep"), \
+                patch.object(ctx, "adb") as adb:
+            self.assertTrue(w5b_results._open_photo_picker(ctx))
+            adb.assert_not_called()
+
     def test_discovery_finds_only_walkers_and_survives_a_broken_file(self):
         with tempfile.TemporaryDirectory() as tmp:
             folder = Path(tmp)
