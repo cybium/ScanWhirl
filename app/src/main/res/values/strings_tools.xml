@@ -233,7 +233,7 @@
     <string name="tools_passport_failed_with">Could not crop the photo: %1$s</string>
     <!-- SW-6: a selected batch document could not be read, so its safety was never checked. -->
     <plurals name="tools_batch_unreadable">
-        <item quantity="one">One selected document can\'t be read. Move it out of the batch and try again.</item>
+        <item quantity="one">%1$d selected document can\'t be read. Move it out of the batch and try again.</item>
         <item quantity="other">%1$d selected documents can\'t be read. Move them out of the batch and try again.</item>
     </plurals>
 </resources>
