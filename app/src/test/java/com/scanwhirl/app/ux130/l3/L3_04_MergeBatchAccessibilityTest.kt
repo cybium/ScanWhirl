@@ -1,8 +1,25 @@
 package com.scanwhirl.app.ux130.l3
 
+import android.app.Application
+import android.os.Bundle
+import android.os.Looper
+import android.view.View
+import android.widget.TextView
+import androidx.recyclerview.widget.RecyclerView
+import androidx.test.core.app.ApplicationProvider
+import com.scanwhirl.app.R
+import com.scanwhirl.app.ui.MergePdfActivity
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 
 /**
  * L3-04 — accessible external merge and batch options.
@@ -67,5 +84,106 @@ class L3_04_MergeBatchAccessibilityTest {
         assertTrue("summary scrolls independently", code.contains("NestedScrollView"))
         assertTrue("summary is capped at half the screen", code.contains("SUMMARY_MAX_HEIGHT"))
         assertTrue("Share all stays in the sheet footer", code.contains("R.string.tools_batch_share_all"))
+    }
+}
+
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [35])
+class MergePositionUiTest {
+    private val app: Application get() = ApplicationProvider.getApplicationContext()
+    private fun idle() = shadowOf(Looper.getMainLooper()).idle()
+
+    @After
+    fun resetLocale() {
+        RuntimeEnvironment.setQualifiers("en-w360dp-h800dp-xhdpi")
+    }
+
+    @Test(timeout = 60_000)
+    fun `move and remove rebind the position labels of every affected row`() {
+        for (locale in listOf("en", "hi-rIN")) {
+            RuntimeEnvironment.setQualifiers("$locale-w360dp-h800dp-xhdpi")
+            val names = arrayListOf("A.pdf", "B.pdf", "C.pdf")
+            val state = Bundle().apply {
+                putStringArrayList("co_merge_picked_name", names)
+                putStringArrayList("co_merge_picked_uri", ArrayList(names.map { "content://l3/$it" }))
+            }
+            val controller = Robolectric.buildActivity(
+                MergePdfActivity::class.java, MergePdfActivity.intent(app)
+            ).setup(state)
+            try {
+                idle()
+                val activity = controller.get()
+                val list = activity.findViewById<RecyclerView>(R.id.mergeList)
+                list.itemAnimator = null
+                layout(list)
+                assertRows(activity, list, names)
+
+                // Named action, the TalkBack/keyboard reorder path: A moves later.
+                row(list, 0).findViewById<View>(R.id.ux130_l3_merge_move_later).performClick()
+                idle()
+                layout(list)
+                assertRows(activity, list, listOf("B.pdf", "A.pdf", "C.pdf"))
+
+                // Preview still opens the moved row's own PDF, not its neighbour's.
+                shadowOf(activity).clearNextStartedActivities()
+                row(list, 1).findViewById<View>(R.id.btnPreview).performClick()
+                val preview = requireNotNull(shadowOf(activity).nextStartedActivity)
+                assertEquals("content://l3/A.pdf", preview.data.toString())
+
+                // Removing the middle row must refresh the earlier row's denominator too.
+                row(list, 1).findViewById<View>(R.id.btnRemove).performClick()
+                idle()
+                layout(list)
+                assertRows(activity, list, listOf("B.pdf", "C.pdf"))
+            } finally {
+                controller.pause().stop().destroy()
+            }
+        }
+    }
+
+    private fun layout(list: RecyclerView) {
+        list.measure(
+            View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(1920, View.MeasureSpec.EXACTLY)
+        )
+        list.layout(0, 0, 1080, 1920)
+    }
+
+    private fun row(list: RecyclerView, position: Int): View =
+        requireNotNull(list.findViewHolderForAdapterPosition(position)) {
+            "row $position is laid out"
+        }.itemView
+
+    private fun assertRows(activity: MergePdfActivity, list: RecyclerView, names: List<String>) {
+        assertEquals("adapter count", names.size, requireNotNull(list.adapter).itemCount)
+        for (position in names.indices) {
+            val itemView = row(list, position)
+            assertEquals(
+                "row $position file",
+                names[position],
+                itemView.findViewById<TextView>(R.id.pdfName).text.toString()
+            )
+            val where = activity.getString(
+                R.string.ux130_l3_merge_file_position, position + 1, names.size
+            )
+            assertEquals(
+                "row $position position",
+                where,
+                itemView.findViewById<TextView>(R.id.ux130_l3_merge_position).text.toString()
+            )
+            assertEquals(
+                "row $position move-earlier TalkBack",
+                "${activity.getString(R.string.ux130_l3_merge_move_earlier)}, $where",
+                itemView.findViewById<View>(R.id.ux130_l3_merge_move_earlier)
+                    .contentDescription?.toString()
+            )
+            assertEquals(
+                "row $position move-later TalkBack",
+                "${activity.getString(R.string.ux130_l3_merge_move_later)}, $where",
+                itemView.findViewById<View>(R.id.ux130_l3_merge_move_later)
+                    .contentDescription?.toString()
+            )
+        }
     }
 }

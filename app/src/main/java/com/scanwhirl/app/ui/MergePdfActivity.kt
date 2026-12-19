@@ -330,6 +330,20 @@ class MergePdfActivity : BaseActivity() {
             if (from !in picked.indices || to !in picked.indices || from == to) return
             picked.add(to, picked.removeAt(from))
             notifyItemMoved(from, to)
+            // The moved row keeps its own PDF, but every row between the endpoints now
+            // shows a different "File X of N" and matching TalkBack text. Rebind only
+            // those labels (payload), so the drag animation and Preview/Remove stay intact.
+            notifyItemRangeChanged(
+                minOf(from, to), maxOf(from, to) - minOf(from, to) + 1, PAYLOAD_POSITION
+            )
+        }
+
+        fun remove(position: Int) {
+            if (position !in picked.indices) return
+            picked.removeAt(position)
+            notifyItemRemoved(position)
+            // Rows before the removed one keep their item but not their denominator.
+            notifyItemRangeChanged(0, picked.size, PAYLOAD_POSITION)
         }
 
         override fun getItemCount() = picked.size
@@ -338,6 +352,14 @@ class MergePdfActivity : BaseActivity() {
             VH(ItemMergePdfBinding.inflate(LayoutInflater.from(parent.context), parent, false))
 
         override fun onBindViewHolder(holder: VH, position: Int) = holder.bind(position)
+
+        override fun onBindViewHolder(holder: VH, position: Int, payloads: MutableList<Any>) {
+            if (payloads.isNotEmpty() && payloads.all { it == PAYLOAD_POSITION }) {
+                holder.bindPosition(position)
+            } else {
+                onBindViewHolder(holder, position)
+            }
+        }
     }
 
     private inner class VH(private val binding: ItemMergePdfBinding) :
@@ -346,14 +368,11 @@ class MergePdfActivity : BaseActivity() {
         fun bind(position: Int) {
             val item = picked[position]
             binding.pdfName.text = item.name
+            bindPosition(position)
             // L3-04: the spoken/visible position and named reorder actions make the
             // drag handle optional — TalkBack and keyboard can set the merge order.
-            val where = getString(R.string.ux130_l3_merge_file_position, position + 1, picked.size)
-            binding.root.findViewById<TextView>(R.id.ux130_l3_merge_position).text = where
             val earlier = binding.root.findViewById<View>(R.id.ux130_l3_merge_move_earlier)
             val later = binding.root.findViewById<View>(R.id.ux130_l3_merge_move_later)
-            earlier.contentDescription = "${getString(R.string.ux130_l3_merge_move_earlier)}, $where"
-            later.contentDescription = "${getString(R.string.ux130_l3_merge_move_later)}, $where"
             earlier.setOnClickListener {
                 val pos = bindingAdapterPosition
                 if (pos > 0) adapter.move(pos, pos - 1)
@@ -372,9 +391,7 @@ class MergePdfActivity : BaseActivity() {
             binding.btnRemove.setOnClickListener {
                 val pos = bindingAdapterPosition
                 if (pos == RecyclerView.NO_POSITION) return@setOnClickListener
-                picked.removeAt(pos)
-                adapter.notifyItemRemoved(pos)
-                adapter.notifyItemRangeChanged(pos, picked.size - pos)
+                adapter.remove(pos)
                 updateUi()
             }
             binding.dragHandle.setOnTouchListener { _, event ->
@@ -384,6 +401,16 @@ class MergePdfActivity : BaseActivity() {
                 false
             }
         }
+
+        /** Position-only rebind after a move/remove; each row keeps its own PDF and listeners. */
+        fun bindPosition(position: Int) {
+            val where = getString(R.string.ux130_l3_merge_file_position, position + 1, picked.size)
+            binding.root.findViewById<TextView>(R.id.ux130_l3_merge_position).text = where
+            binding.root.findViewById<View>(R.id.ux130_l3_merge_move_earlier).contentDescription =
+                "${getString(R.string.ux130_l3_merge_move_earlier)}, $where"
+            binding.root.findViewById<View>(R.id.ux130_l3_merge_move_later).contentDescription =
+                "${getString(R.string.ux130_l3_merge_move_later)}, $where"
+        }
     }
 
     companion object {
@@ -391,6 +418,7 @@ class MergePdfActivity : BaseActivity() {
         private const val KEY_PICKED_NAME = "co_merge_picked_name"
         private const val KEY_NAME_DRAFT = "co_merge_name_draft"
         private const val KEY_SHEET_OPEN = "co_merge_sheet_open"
+        private const val PAYLOAD_POSITION = "position"
         const val NAME_ERROR_TAG = "co_name_required"
 
         fun intent(context: Context): Intent =
