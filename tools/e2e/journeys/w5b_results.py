@@ -151,10 +151,9 @@ def walk(ctx):
         """Selects the fictional PDF on the tool setup screen (tap = select)."""
         for _ in range(5):
             root = ctx.hierarchy()
-            node = ctx.find(root, text_contains=FIXTURE) if root is not None else None
+            node = ctx.find(root, text=FIXTURE)
             if node is not None:
-                ctx.tap_node(root, node)
-                return True
+                return ctx.tap_node(root, node)
             ctx.scroll_page()
         return False
 

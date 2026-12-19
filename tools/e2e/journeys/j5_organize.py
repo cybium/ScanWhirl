@@ -240,7 +240,7 @@ def _open_organizer(ctx):
     ctx.tap_node(root, tile)
     if ctx.wait_for(rid="docPickerList", timeout=15) is None:
         raise AssertionError("J5 document picker missing")
-    if not ctx.tap(regex=FIXTURE, timeout=10):
+    if not ctx.tap(text=FIXTURE, timeout=10):
         raise AssertionError("J5 fictional fixture missing")
     if ctx.wait_for(rid="btnDraftSave", timeout=20) is None:
         raise AssertionError("J5 organizer missing")
