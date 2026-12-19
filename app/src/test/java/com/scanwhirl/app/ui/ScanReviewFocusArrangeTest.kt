@@ -643,6 +643,86 @@ class ScanReviewFocusArrangeTest {
         }
     }
 
+    /**
+     * SW-2: a page path can be reused. Hiding the new page must never rename over
+     * an older unmarked `.del` - that would silently lose the older page.
+     */
+    @Test(timeout = 30_000) fun `hiding a reused page path never overwrites an orphaned del`() {
+        val dir = stage(2)
+        val page = PendingScans.pages(dir)[0]
+        val orphan = File(page.path + ".del")
+        orphan.writeText("older hidden page")
+        launch(dir).use { scenario ->
+            scenario.onActivity { a ->
+                a.showPage(0)
+                ShadowToast.reset()
+                assertTrue(focusTool(a, R.string.delete).performClick())
+                assertTrue("the page stays visible", page.isFile)
+                assertEquals("the older .del is untouched", "older hidden page", orphan.readText())
+                val toast = ShadowToast.getTextOfLatestToast().toString()
+                assertTrue("the refusal is named: $toast",
+                    toast.contains(app.getString(R.string.review_page_hide_failed)))
+            }
+        }
+    }
+
+    /**
+     * SW-2: a `.gone` tombstone left at a reused path belongs to an older file. It
+     * must be removed before the new page is hidden; otherwise the next open takes
+     * the new Undo-pending `.del` for a committed delete and drops the page.
+     *
+     * The second session opens the same staging folder while the first never ran
+     * onDestroy: that is the process-death case the restore exists for.
+     */
+    @Test(timeout = 30_000) fun `a stale tombstone does not turn a new Undo-pending delete into a committed one on reopen`() {
+        val dir = stage(2)
+        val page = PendingScans.pages(dir)[0]
+        File(page.path + ".gone").writeText("1")
+        launch(dir).use { first ->
+            first.onActivity { a ->
+                a.showPage(0)
+                assertTrue(focusTool(a, R.string.delete).performClick())
+                assertTrue("the page is hidden for Undo", File(page.path + ".del").exists())
+            }
+            launch(dir).use { second ->
+                second.onActivity {
+                    assertTrue("the Undo-pending page is restored, not deleted", page.isFile)
+                    assertFalse(File(page.path + ".del").exists())
+                    assertFalse(File(page.path + ".gone").exists())
+                }
+            }
+        }
+    }
+
+    /**
+     * SW-2: after a verified save, a configuration change must not restore a
+     * pending delete: the page is already absent from the saved document.
+     */
+    @Test(timeout = 30_000) fun `a saved review does not restore pending deletes on rotation`() {
+        val dir = stage(2)
+        val page = PendingScans.pages(dir)[0]
+        launch(dir).use { scenario ->
+            scenario.onActivity { a ->
+                // Even stale in-memory pending state must not undo a published delete.
+                assertTrue(page.renameTo(File(page.path + ".del")))
+                File(page.path + ".gone").writeText("1")
+                ScanReviewActivity::class.java.getDeclaredField("saved")
+                    .apply { isAccessible = true }.setBoolean(a, true)
+                val pending = ScanReviewActivity::class.java.getDeclaredField("pendingDeletes")
+                    .apply { isAccessible = true }
+                @Suppress("UNCHECKED_CAST")
+                (pending.get(a) as MutableSet<String>).add(page.path)
+            }
+            scenario.recreate()
+            shadowOf(Looper.getMainLooper()).idle()
+            scenario.onActivity {
+                assertFalse("a published delete is not undone by rotation", page.exists())
+                assertFalse(File(page.path + ".del").exists())
+                assertFalse(File(page.path + ".gone").exists())
+            }
+        }
+    }
+
     // ------------------------------------------------------------- helpers
 
     private fun drag(activity: ScanReviewActivity, from: Int, to: Int) {

@@ -113,6 +113,13 @@ class ScanReviewActivity : BaseActivity() {
     private val pendingDeletes = mutableSetOf<String>()
 
     /**
+     * Identity of the newest delete batch. A page path can be reused, so a stale
+     * snackbar callback must not commit a newer batch that happens to hold the
+     * same path.
+     */
+    private var deleteBatchToken = 0L
+
+    /**
      * Set when pages were added/rotated/deleted/reordered since the scan:
      * the scanner's PDF no longer matches and must be regenerated.
      */
@@ -394,15 +401,19 @@ class ScanReviewActivity : BaseActivity() {
     override fun onDestroy() {
         ownFocusExecutor.shutdown()
         reviewStateHandler.removeCallbacks(persistReviewStateTask)
-        if (isChangingConfigurations) {
-            // SW-2: a rotation / font / theme change is not the end of the Undo window.
-            // Put the hidden pages back instead of committing them; the recreated screen
-            // starts with a clean, complete page list.
-            restorePendingDeletes()
-        } else if (!saved) {
-            // Leaving the screen for good makes any pending page delete permanent.
-            commitPendingDeletes(pendingDeletes.toList())
+        if (!saved) {
+            if (isChangingConfigurations) {
+                // SW-2: a rotation / font / theme change is not the end of the Undo window.
+                // Put the hidden pages back instead of committing them; the recreated screen
+                // starts with a clean, complete page list.
+                restorePendingDeletes()
+            } else {
+                // Leaving the screen for good makes any pending page delete permanent.
+                commitPendingDeletes(pendingDeletes.toList())
+            }
         }
+        // After a verified save the pending deletes are already final: never restore them,
+        // even if a configuration change tears this screen down while AutoExport runs.
         if (saved || isFinishing) clearRetakeBackups()
         super.onDestroy()
     }
@@ -826,7 +837,7 @@ class ScanReviewActivity : BaseActivity() {
         // really became `.del` join the pending batch (and can be undone/committed).
         val hidden = mutableListOf<String>()
         victims.forEach { victim ->
-            if (stagingRename(victim, File(victim.path + DEL_SUFFIX))) hidden += victim.path
+            if (hideForDelete(victim)) hidden += victim.path
         }
         if (hidden.size != victims.size) {
             Toast.makeText(
@@ -847,8 +858,11 @@ class ScanReviewActivity : BaseActivity() {
         haptic(rejectHaptic())
 
         val batch = hidden.toList()
+        val token = ++deleteBatchToken
         styled(Snackbar.make(binding.root, R.string.page_deleted, Snackbar.LENGTH_LONG))
-            .setAction(R.string.undo) { undoDeletes(batch) }
+            .setAction(R.string.undo) {
+                if (token == deleteBatchToken && pendingDeletes.containsAll(batch)) undoDeletes(batch)
+            }
             .addCallback(object : Snackbar.Callback() {
                 override fun onDismissed(transientBottomBar: Snackbar?, event: Int) {
                     // SW-2: a teardown (rotation, font/theme change) also dismisses the bar.
@@ -856,6 +870,9 @@ class ScanReviewActivity : BaseActivity() {
                     // that are still pending - never for ones an Undo already restored.
                     if (event == DISMISS_EVENT_ACTION) return
                     if (isChangingConfigurations || isDestroyed) return
+                    // A reused path may make an OLD bar's batch look pending again:
+                    // only the newest batch may commit.
+                    if (token != deleteBatchToken) return
                     if (!pendingDeletes.containsAll(batch)) return
                     commitPendingDeletes(batch)
                 }
@@ -925,6 +942,35 @@ class ScanReviewActivity : BaseActivity() {
                 runCatching { File(path + TOMBSTONE_SUFFIX).writeText("1") }
             }
         }
+    }
+
+    /**
+     * SW-2: hides [victim] for the Undo window without losing an older file at the
+     * same (re-usable) page path.
+     *
+     * A path can be reused after a committed delete, so the sidecars beside it may
+     * belong to an earlier incarnation:
+     *  - An existing `.del` is never renamed over: `renameTo` would silently replace
+     *    it and the older page would be gone. Only a `.del` already marked by a
+     *    `.gone` tombstone is a committed delete and may be dropped; an unmarked one
+     *    is an orphan the next open restores, so this hide is refused (page kept).
+     *  - A `.gone` tombstone must be gone BEFORE the rename. If it survived, a later
+     *    open would take the fresh Undo-pending `.del` for a committed delete and
+     *    remove the new page. When the marker cannot be removed, nothing is hidden.
+     *
+     * Returns true only when the page is safely at `<page>.del`.
+     */
+    private fun hideForDelete(victim: File): Boolean {
+        val hidden = File(victim.path + DEL_SUFFIX)
+        val tombstone = File(victim.path + TOMBSTONE_SUFFIX)
+        if (hidden.exists()) {
+            // No tombstone: keep the older file for a later restore and leave the
+            // page visible instead of overwriting it.
+            if (!tombstone.exists() || !hidden.delete()) return false
+        }
+        // Also retries a tombstone whose `.del` was already cleaned up.
+        if (tombstone.exists() && !tombstone.delete()) return false
+        return stagingRename(victim, hidden)
     }
 
     // ------------------------------------------------------------------
@@ -1708,6 +1754,10 @@ class ScanReviewActivity : BaseActivity() {
                     reviewDir = stagingDir,
                     ifSavedCopyDiffers = policy
                 )
+                // SW-2: the document is published and verified, so the Undo window is over.
+                // Finalize hidden pages HERE - before AutoExport suspends - so a teardown
+                // during the export can neither restore nor re-commit them.
+                commitPendingDeletes(pendingDeletes.toList())
                 saved = true
 
                 // T4.7 (N10): only place a copy in Documents/ScanWhirl when the
