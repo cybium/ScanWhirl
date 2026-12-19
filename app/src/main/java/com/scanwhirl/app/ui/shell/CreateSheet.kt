@@ -113,8 +113,8 @@ class CreateSheet(
         // point where the sheet must use the full-width row layout. The tile grid cannot
         // hold "Import photos" in a third of the sheet at 130 % without splitting the word;
         // the row branch below is the existing, tested large-text layout (one column, every
-        // entry owns the full width and can grow). Below this threshold the tile grid is
-        // unchanged.
+        // entry owns the full width and can grow). Below this threshold the import
+        // row still adapts its columns to the available label width.
         if (context.resources.configuration.fontScale >= com.scanwhirl.app.util.FontScaleCap.MAX_FONT_SCALE) {
             entries.forEachIndexed { index, entry -> column.addView(row(entry, index)) }
         } else {
@@ -264,9 +264,27 @@ class CreateSheet(
     }
 
     private fun wideRow(items: List<Entry>): View {
+        // Keep the three-column alignment only when an import label can wrap between words.
+        val columns = importColumns(items)
+        if (columns == 1) {
+            return LinearLayout(context).apply {
+                orientation = LinearLayout.VERTICAL
+                items.forEachIndexed { index, entry ->
+                    addView(
+                        entryRow(entry, iconSize = 26f, labelSp = IMPORT_LABEL_SP),
+                        LinearLayout.LayoutParams(
+                            ViewGroup.LayoutParams.MATCH_PARENT,
+                            ViewGroup.LayoutParams.WRAP_CONTENT
+                        ).apply {
+                            if (index > 0) topMargin = SwStyle.dp(context, 6f)
+                        }
+                    )
+                }
+            }
+        }
         val row = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
         items.forEachIndexed { index, entry ->
-            val tile = entryRow(entry, iconSize = 26f, labelSp = 13.5f)
+            val tile = entryRow(entry, iconSize = 26f, labelSp = IMPORT_LABEL_SP)
             row.addView(
                 tile,
                 LinearLayout.LayoutParams(0, SwStyle.dp(context, 56f), 1f).apply {
@@ -274,17 +292,49 @@ class CreateSheet(
                 }
             )
         }
-        // VQA V086: keep the same three-column rhythm as the row above. Without this spacer the
-        // two import tiles were each ~1.5x wider and the grid looked ragged at 320 dp.
-        if (items.size < 3) {
+        // VQA V086: keep the same three-column rhythm as the row above while it fits. Without
+        // this spacer the two import tiles were each ~1.5x wider and the grid looked ragged.
+        if (items.size < columns) {
             row.addView(
                 View(context).apply {
                     importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
                 },
-                LinearLayout.LayoutParams(0, SwStyle.dp(context, 56f), (3 - items.size).toFloat())
+                LinearLayout.LayoutParams(
+                    0, SwStyle.dp(context, 56f), (columns - items.size).toFloat()
+                )
             )
         }
         return row
+    }
+
+    /**
+     * How many columns the import tiles can use without splitting a label inside a word:
+     * 3 keeps the V086 rhythm, 2 gives each tile half the row, 1 stacks them full width.
+     */
+    private fun importColumns(items: List<Entry>): Int {
+        val dm = context.resources.displayMetrics
+        // SwSheet pads 16 dp on each side; 16 dp more covers outer insets and rounding so the
+        // estimate is never optimistic about the width the tiles really get.
+        val contentPx = dm.widthPixels - SwStyle.dp(context, 48f)
+        val gapPx = SwStyle.dp(context, 10f)
+        // entryRow's 12 dp + 12 dp padding, the 26 dp icon, its 12 dp end margin and 4 dp slack.
+        val overheadPx = SwStyle.dp(context, 66f)
+        val widestWord = widestWordPx(items)
+        for (columns in 3 downTo 2) {
+            val columnPx = (contentPx - gapPx * (columns - 1)) / columns
+            if (widestWord <= columnPx - overheadPx) return columns
+        }
+        return 1
+    }
+
+    /** Widest word measured with the exact text metrics the import labels use. */
+    private fun widestWordPx(items: List<Entry>): Float {
+        val paint = label(items.first(), IMPORT_LABEL_SP, Gravity.START).paint
+        return items.maxOf { entry ->
+            context.getString(entry.label)
+                .split(Regex("\\s+"))
+                .maxOf { paint.measureText(it) }
+        }
     }
 
     // ---- large text: full width rows --------------------------------------
@@ -396,6 +446,7 @@ class CreateSheet(
     }
 
     private companion object {
+        const val IMPORT_LABEL_SP = 13.5f
         /** The entries never take more than this share of the screen; title/buttons sit outside. */
         const val MAX_HEIGHT_FRACTION = 0.58f
     }

@@ -995,6 +995,8 @@ class ShellActivity : com.scanwhirl.app.ui.BaseActivity(), ToolHost, HomeHost {
             } else {
                 null
             }
+            // The underline insets position the decoration; they must not inset the icon.
+            plate?.setPadding(0, 0, 0, 0)
             (cell.findViewWithTag<TextView>("label"))?.setTextColor(if (on) active else idle)
         }
     }

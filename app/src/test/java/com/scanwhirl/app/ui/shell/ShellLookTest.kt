@@ -155,15 +155,27 @@ class ShellLookTest {
             fun navIcon(id: Int) =
                 (activity.findViewById<ViewGroup>(id).getChildAt(0) as ViewGroup)
                     .getChildAt(0) as ImageView
+            fun assertGlyphFits(id: Int) {
+                val icon = navIcon(id)
+                val plate = icon.parent as View
+                assertTrue("the selection marker must not clip the glyph",
+                    icon.height > 0 && icon.top >= 0 && icon.bottom <= plate.height &&
+                        icon.left >= 0 && icon.right <= plate.width)
+            }
+            layoutRoot(activity)
             assertEquals(R.drawable.ic_sym_folder_filled, drawableId(navIcon(R.id.swNavLibrary)))
+            assertGlyphFits(R.id.swNavLibrary)
             assertEquals(R.drawable.ic_sym_apps, drawableId(navIcon(R.id.swNavTools)))
             assertEquals(R.drawable.ic_sym_shield_lock, drawableId(navIcon(R.id.swNavVault)))
             assertEquals(R.drawable.ic_sym_person, drawableId(navIcon(R.id.swNavMe)))
 
             activity.findViewById<View>(R.id.swNavVault).performClick()
             idle()
+            layoutRoot(activity)
             assertEquals(R.drawable.ic_sym_folder_open, drawableId(navIcon(R.id.swNavLibrary)))
             assertEquals(R.drawable.ic_sym_shield_lock_filled, drawableId(navIcon(R.id.swNavVault)))
+            assertGlyphFits(R.id.swNavLibrary)
+            assertGlyphFits(R.id.swNavVault)
         }
     }
 

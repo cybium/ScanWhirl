@@ -123,6 +123,17 @@ class LibraryCreateSheetTest {
         return null
     }
 
+    /** The first TextView under an entry (a tile's label or a row's label), not the Pro badge. */
+    private fun labelViewOf(entry: View): TextView? {
+        if (entry is TextView && entry.id != R.id.swCreateQrPro) return entry
+        if (entry is ViewGroup) {
+            for (i in 0 until entry.childCount) {
+                labelViewOf(entry.getChildAt(i))?.let { return it }
+            }
+        }
+        return null
+    }
+
     @Test
     fun `the sheet lists the six starting routes`() {
         launch { activity ->
@@ -428,6 +439,52 @@ class LibraryCreateSheetTest {
                     top >= previousBottom
                 )
                 previousBottom = top + row.height
+            }
+            dialog.dismiss()
+        }
+    }
+
+    /**
+     * VQA small24 (001-create-sheet / 057-sheet): at 320 dp the import tiles were a third of
+     * the row, leaving too little for the label, and "Import" was broken inside the word as
+     * "Imp / ort". Every rendered line of an import label must be a whole word at the
+     * narrowest supported width - no shrink, ellipsis or single-line cap.
+     */
+    @Test
+    @Config(qualifiers = "w320dp-h640dp-xhdpi")
+    fun `import labels keep whole words at 320 dp`() {
+        launch { activity ->
+            val dialog = openSheet(activity)
+            val root = dialog.window!!.decorView
+            val dm = activity.resources.displayMetrics
+            val w = View.MeasureSpec.makeMeasureSpec(dm.widthPixels, View.MeasureSpec.EXACTLY)
+            val h = View.MeasureSpec.makeMeasureSpec(dm.heightPixels, View.MeasureSpec.EXACTLY)
+            repeat(3) {
+                root.measure(w, h)
+                root.layout(0, 0, dm.widthPixels, dm.heightPixels)
+            }
+            for (id in intArrayOf(R.id.swCreatePhotos, R.id.swCreateImport)) {
+                val label = labelViewOf(entry(dialog, id))
+                assertNotNull("the import entry has a label", label)
+                val layout = label!!.layout
+                assertNotNull("the import label is laid out", layout)
+                assertTrue(
+                    "the label keeps at most ${label.maxLines} lines",
+                    layout.lineCount <= label.maxLines
+                )
+                val lines = (0 until layout.lineCount).map { line ->
+                    layout.text
+                        .subSequence(layout.getLineStart(line), layout.getLineEnd(line))
+                        .toString().trim()
+                }
+                assertEquals("the label wraps only at word boundaries",
+                    label.text.toString(), lines.joinToString(" "))
+                for (line in lines.indices) {
+                    assertTrue(
+                        "the line '${lines[line]}' fits its ${label.width}px label view",
+                        layout.getLineWidth(line) <= label.width + 1f
+                    )
+                }
             }
             dialog.dismiss()
         }
