@@ -2,6 +2,7 @@ package com.scanwhirl.app.util
 
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import java.io.BufferedInputStream
 import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
@@ -168,45 +169,34 @@ object PageReplace {
             throw IOException("The new page did not read back correctly (got $got). Nothing was changed.")
         }
         // A header alone is not proof: a truncated or corrupt JPEG can still carry
-        // valid dimensions. Require the JPEG end marker and a real (sampled, hence
-        // bounded) decode before anything is swapped in.
-        if (!hasJpegEnd(tmp) || decodeBounded(tmp, width, height) == null) {
+        // valid dimensions. Require a complete JPEG structure (SOI through the primary
+        // image's EOI) and a real (sampled, hence bounded) decode before anything is swapped in.
+        if (!hasCompleteJpeg(tmp) || decodeBounded(tmp, width, height) == null) {
             throw IOException("The new page did not decode (it may be incomplete). Nothing was changed.")
         }
     }
 
     /**
-     * True when an end-of-image marker sits in the file's tail. In entropy-coded JPEG
-     * data every 0xFF byte is stuffed, so 0xFFD9 can only be the real EOI - its absence
-     * means the write was cut short even if the header still decodes.
+     * True when [file] holds a structurally complete JPEG: SOI, a frame header, at least
+     * one entropy-coded scan and the EOI that closes the primary image.
+     *
+     * The import validator skips embedded thumbnails and permits data after the primary
+     * EOI. Use its streaming check so a camera trailer can stay attached to the page.
      */
-    private fun hasJpegEnd(file: File): Boolean = try {
-        if (file.length() < 4) {
-            false
-        } else java.io.RandomAccessFile(file, "r").use { raf ->
-            val tail = ByteArray(minOf(file.length(), 64L * 1024).toInt())
-            raf.seek(file.length() - tail.size)
-            raf.readFully(tail)
-            var verdict = false
-            // The LAST end marker must be the file's own end: only padding may follow it.
-            // An embedded EXIF thumbnail is a complete JPEG too, but its EOI is followed
-            // by the main image data - counting it would accept a truncated page.
-            for (i in tail.size - 2 downTo 0) {
-                if ((tail[i].toInt() and 0xFF) == 0xFF && (tail[i + 1].toInt() and 0xFF) == 0xD9) {
-                    var clean = true
-                    for (j in i + 2 until tail.size) {
-                        val b = tail[j].toInt() and 0xFF
-                        if (b != 0x00 && b != 0xFF) { clean = false; break }
-                    }
-                    verdict = clean
-                    break
-                }
+    private fun hasCompleteJpeg(file: File): Boolean = try {
+        val length = file.length()
+        if (length < 4) false
+        else FileInputStream(file).use { raw ->
+            BufferedInputStream(raw, JPEG_WALK_BUFFER).use { input ->
+                PageImageFormat.checkJpeg(input, length)
+                true
             }
-            verdict
         }
     } catch (_: Exception) {
         false
     }
+
+    private const val JPEG_WALK_BUFFER = 64 * 1024
 
     /** Pixel cap of the read-back decode: enough to prove the file decodes, never a full page. */
     private const val VERIFY_MAX_PIXELS = 4_000_000L

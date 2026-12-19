@@ -2,6 +2,7 @@ package com.scanwhirl.app.store
 
 import android.app.Application
 import androidx.test.core.app.ApplicationProvider
+import com.scanwhirl.app.util.ImageTools
 import com.scanwhirl.app.util.ImportFixtures
 import com.scanwhirl.app.util.PageReplace
 import kotlinx.coroutines.runBlocking
@@ -15,6 +16,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException
 import java.util.UUID
@@ -127,5 +129,103 @@ class S2ReplaceStagingPreserveTest {
         assertTrue(result.isFailure)
         assertArrayEquals(before, target.readBytes())
         truncatedSource.delete()
+    }
+
+    // ------- SW-4 follow-up: the page ends at the primary EOI, not at the file's tail -------
+
+    /** [jpeg] followed by motion-photo-style data that itself contains EOI/SOI lookalikes. */
+    private fun withTrailer(jpeg: ByteArray): ByteArray {
+        val trailer = ByteArray(128 * 1024)
+        byteArrayOf(0x00, 0xFF.toByte(), 0xD9.toByte(), 0x00, 0xFF.toByte(), 0xD8.toByte())
+            .copyInto(trailer)
+        "MotionPhoto_Data".toByteArray().copyInto(trailer, 16)
+        return jpeg + trailer
+    }
+
+    /** [jpeg] with an APP1 segment whose payload embeds a complete thumbnail JPEG. */
+    private fun withEmbeddedThumbnail(jpeg: ByteArray): ByteArray {
+        val thumbnail = ImportFixtures.image(width = 16, height = 12)
+        val payload = "Exif\u0000\u0000".toByteArray(Charsets.ISO_8859_1) + thumbnail + ByteArray(32) { 0x5A.toByte() }
+        val out = ByteArrayOutputStream()
+        out.write(jpeg, 0, 2) // SOI
+        out.write(0xFF)
+        out.write(0xE1) // APP1
+        out.write((payload.size + 2) shr 8)
+        out.write((payload.size + 2) and 0xFF)
+        out.write(payload)
+        out.write(jpeg, 2, jpeg.size - 2)
+        return out.toByteArray()
+    }
+
+    @Test
+    fun `a page kept with trailing metadata still stages and copies byte for byte`() {
+        val target = scratchTarget()
+        val kept = withTrailer(ImportFixtures.image(width = 140, height = 100))
+        assertArrayEquals("the import fast path keeps the page bytes", kept, ImageTools.normalizePage(kept))
+        val source = File(app.cacheDir, "pr_mp_${UUID.randomUUID()}.jpg").apply { writeBytes(kept) }
+
+        PageReplace.commit(PageReplace.stageCopy(target, source))
+
+        assertArrayEquals("the trailer is part of the page, not dropped", kept, target.readBytes())
+        source.delete()
+    }
+
+    @Test
+    fun `an embedded thumbnail EOI does not authorize a truncated page`() {
+        val target = scratchTarget()
+        val full = withEmbeddedThumbnail(ImportFixtures.image(width = 120, height = 160))
+
+        // A complete page that happens to embed a thumbnail JPEG is still valid...
+        PageReplace.commit(PageReplace.stageBytes(target, full))
+        assertArrayEquals(full, target.readBytes())
+
+        // ...but the thumbnail's EOI must not mask a truncated main image.
+        val truncated = full.copyOf(full.size - 32)
+        val result = runCatching { PageReplace.stageBytes(target, truncated) }
+
+        assertTrue("a truncated main image must not be staged", result.isFailure)
+        assertArrayEquals("the committed page is untouched", full, target.readBytes())
+        assertTrue(
+            "no staging sidecar is left behind",
+            target.parentFile!!.listFiles()!!.none { it.name.contains(target.name) && it.name.startsWith(".") }
+        )
+    }
+
+    @Test
+    fun `a jpeg missing only its EOI is refused`() {
+        val target = scratchTarget()
+        val before = target.readBytes()
+        val full = ImportFixtures.image(width = 100, height = 120)
+
+        val result = runCatching { PageReplace.stageBytes(target, full.copyOf(full.size - 2)) }
+
+        assertTrue(result.isFailure)
+        assertArrayEquals(before, target.readBytes())
+    }
+
+    @Test
+    fun `a progressive jpeg with several scans is accepted`() {
+        val target = scratchTarget()
+
+        PageReplace.commit(PageReplace.stageBytes(target, PROGRESSIVE_JPEG))
+
+        assertArrayEquals(PROGRESSIVE_JPEG, target.readBytes())
+    }
+
+    private companion object {
+        // Pillow-generated solid blue 120x80 RGB, JPEG quality=95, progressive=True:
+        // the same embedded fixture PageNormalizationTest uses (no Python runtime).
+        val PROGRESSIVE_JPEG: ByteArray = android.util.Base64.decode(
+            "/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAIBAQEBAQIBAQECAgICAgQDAgICAgUEBAMEBgUGBgYFBgYGBwkIBgcJBwYGCAsI" +
+                "CQoKCgoKBggLDAsKDAkKCgr/2wBDAQICAgICAgUDAwUKBwYHCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoK" +
+                "CgoKCgoKCgoKCgoKCgr/wgARCABQAHgDASIAAhEBAxEB/8QAFQABAQAAAAAAAAAAAAAAAAAAAAj/xAAWAQEBAQAAAAAAAAAA" +
+                "AAAAAAAABgj/2gAMAwEAAhADEAAAAY5G/pUAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD//xAAUEAEAAAAAAAAAAAAA" +
+                "AAAAAABw/9oACAEBAAEFAhb/xAAUEQEAAAAAAAAAAAAAAAAAAABQ/9oACAEDAQE/ASP/xAAUEQEAAAAAAAAAAAAAAAAAAABQ" +
+                "/9oACAECAQE/ASP/xAAUEAEAAAAAAAAAAAAAAAAAAABw/9oACAEBAAY/Ahb/xAAUEAEAAAAAAAAAAAAAAAAAAABw/9oACAEB" +
+                "AAE/IRb/2gAMAwEAAgADAAAAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAP/EABQRAQAAAAAAAAAAAAAAAAAAAFD/" +
+                "2gAIAQMBAT8QI//EABQRAQAAAAAAAAAAAAAAAAAAAFD/2gAIAQIBAT8QI//EABQQAQAAAAAAAAAAAAAAAAAAAHD/2gAIAQEA" +
+                "AT8QFv/Z",
+            android.util.Base64.DEFAULT
+        )
     }
 }
