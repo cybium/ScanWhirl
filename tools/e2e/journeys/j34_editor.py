@@ -25,8 +25,11 @@ CHECKED = r"^I checked every page$|^मैंने हर पन्ना ज�
 ZOOM_IN = r"^Zoom in$|^बड़ा करके देखें$"
 ZOOM_OUT = r"^Zoom out$|^छोटा करके देखें$"
 FIND = r"^Find$|^खोजें$"
-SIGN_TITLE = r"Sign or fill a form|हस्ताक्षर.*फ़ॉर्म|फ़ॉर्म.*हस्ताक्षर"
-HIDE_TITLE = r"Hide private info|निजी जानकारी छिपाएँ"
+# 1.3.0's grouped catalogue removed the B3 student-job rows ("Sign or fill a form",
+# "Hide private info"); the same tools are the "Sign" and "Hide info" tiles, reached
+# through the same launch path. The titles are only a fallback alias for the search.
+SIGN_TITLE = "Sign"
+HIDE_TITLE = "Hide info"
 
 REQUIRED = [
     {"name": "j34-sign-workspace", "activity": "StampEditorActivity", "root": "canvas"},
@@ -107,12 +110,12 @@ def reach(ctx, regex, up=True, tries=10):
 
 
 def open_editor(ctx, hide):
-    ctx.launch()
-    if not ctx.tap(rid="swNavTools", timeout=8):
-        raise AssertionError("Tools tab")
-    title = HIDE_TITLE if hide else SIGN_TITLE
-    if not ctx.tap(regex=title, timeout=8):
-        raise AssertionError("journey tile")
+    # Search the Tools hub (the core tool walk's proven path in every leg) instead of
+    # tapping a label that no longer exists. open_tool_tile() launches the shell itself.
+    tool_id, title = ("redact", HIDE_TITLE) if hide else ("sign", SIGN_TITLE)
+    opened, detail = ctx.open_tool_tile(tool_id, title)
+    if not opened:
+        raise AssertionError("journey tile (%s: %s)" % (tool_id, detail))
     if ctx.wait_for(rid="canvas", timeout=2) is None:
         if ctx.wait_for(rid="docPickerRow", timeout=10) is None:
             raise AssertionError("document picker")

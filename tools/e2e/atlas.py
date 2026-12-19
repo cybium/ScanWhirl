@@ -64,6 +64,9 @@ OLD_APK = os.environ.get("OLD_APK", "")
 
 MIN_TARGET_DP = 48.0
 INSTRUCTION_WORD_LIMIT = 25
+# The viewer's page grid is its stable content anchor. The old bottom-dock
+# "btnMore" id is gone: the dock items are now labelled by content-desc.
+VIEWER_ANCHOR = "pageList"
 MAX_MINUTES = float(os.environ.get("ATLAS_MAX_MINUTES", "34"))
 # Targeted correction-round mode: ATLAS_JOURNEYS=j5[,j34] runs the core smoke
 # (launch, library, the shell tabs) plus only those journey plugins. A targeted
@@ -98,7 +101,10 @@ DEEP_TOOLS = ("form_ready", "compress", "sign", "redact", "organize_pages")
 # ("Add pages" and "PDF to JPG" silently found nothing in the Hindi leg).
 TOOL_ALIASES = {
     "scan": "camera",
-    "id_card": "aadhaar",
+    # "aadhaar" is also a Redact keyword, and Redact ranks in an earlier job card,
+    # so the first result row was Redact's document picker, not ID card. "id card"
+    # only matches the ID card tile (its title and its own keywords).
+    "id_card": "id card",
     "import_pdf": "import",
     "passport": "passport",
     "qr_code": "wifi",
@@ -135,6 +141,10 @@ TOOL_ALIASES = {
     "read_text": "ocr extract text",
     "link_index": "link index contents",
 }
+# Split and Extract are the two old doors to the single visible "Pages" tile
+# (pages_by_range, whose canonicalId folds both). They keep separate required
+# states because their outcomes differ (separate files vs one new PDF), even
+# though both open the same setup screen; do not collapse them into one state.
 
 # Positive tool-opened gate (ATLAS2 review §2): a tile only counts as reached when
 # the top activity/root is that tool's own screen. This map is hand-written per
@@ -581,10 +591,15 @@ def classify_capture(payload, stats, secure, attempts=1):
                 "failure": {"kind": "empty", "attempts": attempts,
                             "detail": "screencap produced no PNG after %d attempt(s)" % attempts},
                 "secure": False}
+    if stats and stats.get("error"):
+        return {"status": "capture-failed", "label": "capture failed (undecodable PNG)",
+                "failure": {"kind": "undecodable", "attempts": attempts,
+                            "detail": stats["error"]},
+                "secure": False}
     if is_blank_capture(stats):
         return {"status": "capture-failed", "label": "capture failed (all black)",
                 "failure": {"kind": "black", "attempts": attempts,
-                            "detail": "non-secure capture is all black or undecodable"},
+                            "detail": "non-secure capture is all black"},
                 "secure": False}
     return {"status": "ok", "label": "ok", "failure": None, "secure": False}
 
@@ -735,11 +750,11 @@ def parse_timestamp(text):
 def declare_state(name, optional=False, legs=None, modes=("full",), activity=None,
                   root=None, text=None, package=None, tool=None,
                   system_picker=False, fallback_sheet=False, hindi=False,
-                  system_activity_hints=None):
+                  system_activity_hints=None, desc=None):
     """Register one expected screen/state. Returns the declaration."""
     entry = {"name": name, "legs": tuple(legs) if legs else None,
              "modes": tuple(modes), "activity": activity, "root": root,
-             "text": text, "package": package, "tool": tool,
+             "text": text, "desc": desc, "package": package, "tool": tool,
              "system_picker": system_picker, "fallback_sheet": fallback_sheet,
              "hindi": hindi,
              "system_activity_hints": tuple(system_activity_hints or ())}
@@ -781,6 +796,11 @@ def state_matches(decl, window, root):
         return False, "anchor %r is not on screen" % decl["root"], None
     if decl.get("text") and not re.search(decl["text"], text, re.I):
         return False, "text %r is not on screen" % decl["text"], None
+    if decl.get("desc"):
+        descs = [node.get("content-desc") or "" for node in root.iter("node")] \
+            if root is not None else []
+        if not any(re.search(decl["desc"], value, re.I) for value in descs):
+            return False, "action anchor %r is not on screen" % decl["desc"], None
     if decl.get("system_picker") and package not in SYSTEM_PICKER_PACKAGES:
         return False, "system picker not on top (%r)" % package, None
     if decl.get("fallback_sheet") and not {"swSheetRoot", "swSheetPrimary"} <= rids:
@@ -983,9 +1003,15 @@ def declare_core_states():
     declare_state("shell-final", activity="ShellActivityCyan", root="swHomeSearch",
                   modes=("full", "targeted"))
     declare_state("leg-width", modes=("full", "targeted"))
+    # The light leg must prove it is really light: the toggle offers the inverse
+    # action ("switch to dark") only while the current look is light.
+    declare_state("leg-light", legs=("light",), modes=("full", "targeted"),
+                  activity="ShellActivityCyan", root="swHomeSearch",
+                  desc=THEME_TO_DARK)
     declare_state("fixture-imported", activity="DocumentViewerActivity",
-                  root="btnMore")
-    declare_state("viewer-main", root="btnMore")
+                  root=VIEWER_ANCHOR)
+    declare_state("viewer-main", activity="DocumentViewerActivity",
+                  root=VIEWER_ANCHOR)
     declare_state("locale-hindi", legs=("hindi",), modes=("full", "targeted"),
                   hindi=True)
     for tool_id, _title in TOOLS:
@@ -1579,6 +1605,12 @@ def discard_staged_scan():
 
 
 HINDI_TEXT_RE = re.compile(r"[\u0900-\u097f]")
+# The Library header's brightness toggle names the ACTION it offers, so the
+# label on screen states the CURRENT look: "Switch to light theme" = dark now.
+THEME_TO_LIGHT = r"switch to light theme"
+THEME_TO_DARK = r"switch to dark theme"
+# A light-theme frame is bright; the dark theme measured ~37 mean brightness.
+LIGHT_MIN_MEAN = 128.0
 
 
 def hindi_node_count(root):
@@ -1610,6 +1642,59 @@ def hindi_active(root):
     """Hindi leg passes only with enough real Devanagari text in the UI."""
     return (hindi_node_count(root) >= HINDI_MIN_CHARS
             and hindi_ratio(root) >= HINDI_MIN_RATIO)
+
+
+def theme_toggle_action(current, wanted):
+    """The action a brightness toggle must offer to go from `current` to `wanted`.
+
+    Pure: the header toggle names the action, never the current look, so the
+    mapping is `wanted` when the look differs and None when it is already there.
+    """
+    return wanted if wanted != current else None
+
+
+def theme_toggle(root, to):
+    """The header brightness toggle that switches TO `to` ('light'/'dark')."""
+    pattern = THEME_TO_LIGHT if to == "light" else THEME_TO_DARK
+    if root is None:
+        return None
+    for node in root.iter("node"):
+        if re.search(pattern, node.get("content-desc") or "", re.I):
+            return node
+    return None
+
+
+def ensure_light_theme():
+    """Light leg only: reach real light through the app's own header toggle.
+
+    Prefs defaults to dark, so the "light" leg used to capture dark frames. This
+    taps the normal sun/moon toggle (never a preference injection), waits through
+    the activity recreation for the inverse action label, and captures the
+    required leg-light state with a bright-frame proof.
+    """
+    launch()
+    root = hierarchy()
+    current = "light" if theme_toggle(root, "dark") is not None else "dark"
+    action = theme_toggle_action(current, "light")
+    if action is not None:
+        toggle = theme_toggle(root, action)
+        if toggle is None:
+            raise AssertionError("No '%s theme' toggle on the Library header" % action)
+        if not tap_node(root, toggle):  # AppCompatDelegate recreates the activity
+            raise AssertionError("The Library theme toggle did not accept a tap")
+        deadline = time.monotonic() + 25
+        while time.monotonic() < deadline:
+            root = hierarchy()
+            if (theme_toggle(root, "dark") is not None
+                    and find(root, rid="swHomeSearch") is not None):
+                break
+            time.sleep(0.4)
+        else:
+            raise AssertionError("Theme did not become light (inverse action anchor missing)")
+    capture("shell", "theme-light", ["Library", "Theme: light"],
+            "Light theme reached through the header toggle", state="leg-light",
+            state_min_mean=LIGHT_MIN_MEAN)
+    return "light theme active (toggle now offers dark)"
 
 
 def ensure_hindi_locale():
@@ -1712,14 +1797,18 @@ def read_screencap(path, secure=False):
         except Exception as exc:  # noqa: BLE001 - report it, never stop the walk
             print("screencap attempt %d failed: %s" % (attempts, exc), flush=True)
             payload = b""
+        path.write_bytes(payload)
         if payload.startswith(b"\x89PNG\r\n\x1a\n"):
-            break
-        time.sleep(0.6)
-    path.write_bytes(payload)
-    return payload, attempts
+            stats = png_stats(path)
+            if secure or not stats.get("error") or attempts == SCREENCAP_ATTEMPTS:
+                return payload, attempts, stats
+        if not secure and attempts < SCREENCAP_ATTEMPTS:
+            time.sleep(0.6)
+    return payload, attempts, png_stats(path)
 
 
-def capture(area, slug, path, note=None, tool_id=None, state=None, image_bytes=None):
+def capture(area, slug, path, note=None, tool_id=None, state=None, image_bytes=None,
+            state_min_mean=None):
     global N, LAST_SCREEN
     N += 1
     name = "%03d-%s" % (N, slugify(slug))
@@ -1739,11 +1828,11 @@ def capture(area, slug, path, note=None, tool_id=None, state=None, image_bytes=N
         payload = bytes(image_bytes)
         png_path.write_bytes(payload)
         attempts = 0
+        stats = png_stats(png_path)
     else:
         # dumpsys window windows is only needed when a frame is blank or the
         # activity is known to set FLAG_SECURE; every normal capture skips it.
-        payload, attempts = read_screencap(png_path, secure=window_secure is not None)
-    stats = png_stats(png_path)
+        payload, attempts, stats = read_screencap(png_path, secure=window_secure is not None)
     blank = (not payload.startswith(b"\x89PNG\r\n\x1a\n")
              or is_blank_capture(stats))
     flag_confirmed = has_secure_flag() if (blank or window_secure) else False
@@ -1795,6 +1884,13 @@ def capture(area, slug, path, note=None, tool_id=None, state=None, image_bytes=N
         if decl is None:
             raise KeyError("state %r was not declared" % state)
         matched, detail, _gate = state_matches(decl, window, root)
+        if state_min_mean is not None:
+            mean = stats.get("mean")
+            if mean is None or mean < state_min_mean:
+                matched = False
+                detail = ((detail + "; ") if detail else "") + (
+                    "frame mean %.1f is below the %.0f light threshold"
+                    % (mean or 0.0, state_min_mean))
         if verdict["failure"] is not None:
             matched = False
             detail = verdict["failure"]["detail"]
@@ -1940,7 +2036,7 @@ def import_fixture():
     for _ in range(2):
         tap({"text": FIXTURE_PDF}, timeout=5)
         opened = (wait_for({"rid": "ux130_l4_select_pages"}, timeout=45) is not None
-                  or wait_for({"rid": "btnMore"}, timeout=6) is not None)
+                  or wait_for({"rid": VIEWER_ANCHOR}, timeout=6) is not None)
         if opened:
             break
         # Keyboard route that works on API 24: focus the exact row, then activate it.
@@ -1948,7 +2044,7 @@ def import_fixture():
             adb("shell", "input", "keyevent", "KEYCODE_ENTER")
             time.sleep(1.5)
             opened = (wait_for({"rid": "ux130_l4_select_pages"}, timeout=20) is not None
-                      or wait_for({"rid": "btnMore"}, timeout=5) is not None)
+                      or wait_for({"rid": VIEWER_ANCHOR}, timeout=5) is not None)
         if opened:
             break
     if not opened:
@@ -2025,12 +2121,19 @@ def walk_library():
         tap({"rid": "cbSelMore"}, timeout=4)
         # W5b round 4: More opens a sheet in the shared-selection build and reveals the inline
         # cbSelOverflow row in older builds. Accept either and capture the declared state.
-        if (wait_for({"rid": "swSheetRoot"}, timeout=3) is None
-                and wait_for({"rid": "cbSelOverflow"}, timeout=3) is None):
-            return "selection overflow did not open"
-        capture("library", "selection-overflow-sheet", ["Library", "Selection", "More"])
+        opened = (wait_for({"rid": "swSheetRoot"}, timeout=3) is not None
+                  or wait_for({"rid": "cbSelOverflow"}, timeout=3) is not None)
+        if opened:
+            capture("library", "selection-overflow-sheet", ["Library", "Selection", "More"])
+        # Always leave selection mode: its bar replaces the nav dock, so the tab
+        # walk would find no swNav* control and every core-tab state would vanish.
         dismiss_sheet()
-        tap({"rid": "swSelDone"}, timeout=4)
+        if tap({"rid": "swSelDone"}, timeout=4):
+            wait_for({"rid": "swNavLibrary"}, timeout=8)
+        else:
+            back()
+        if not opened:
+            return "selection overflow did not open (selection closed)"
         return "selection and overflow sheet captured"
 
     step("library", "selection", ["Library"], selection)
@@ -2054,7 +2157,11 @@ def walk_tabs():
     ):
         def action(rid=rid, anchor=anchor, name=name):
             if not tap({"rid": rid}, timeout=8):
-                return "tab %s missing" % name
+                # A leftover modal (selection bar, sheet) can hide the nav dock.
+                # Return to a known shell state once, then retry the same tab.
+                recover("tab %s missing" % name)
+                if not tap({"rid": rid}, timeout=8):
+                    return "tab %s missing" % name
             if name == "library":
                 if not library_top():
                     raise AssertionError("Library header/search unreachable after scrolling to top")
@@ -2397,7 +2504,7 @@ def walk_deep_tools():
                              "tool-redact-editor"))
     step("tools", "deep-organize-pages", ["Library", "Tools", "Reorder"],
          lambda: picker_tool("organize_pages", "Reorder",
-                             ("ux130_l4_select_pages", "btnMore", "pageDock"),
+                             ("ux130_l4_select_pages", VIEWER_ANCHOR, "pageDock"),
                              "tool-organize-pages-grid"))
 
 
@@ -2415,7 +2522,7 @@ def walk_photos():
                 ["Library", "Create", "Photos", "Selected %d" % count],
                 "Both fictional photos selected in the system picker")
         confirm_picker()
-        arrived = wait_for_any(({"rid": "swDocMore"}, {"rid": "btnMore"},
+        arrived = wait_for_any(({"rid": "swDocMore"}, {"rid": VIEWER_ANCHOR},
                                 {"rid": "toolResultName"}, {"rid": "swHomeSearch"}),
                                timeout=20)
         capture("create", "photos-imported",
@@ -2440,7 +2547,7 @@ def open_viewer():
     root = hierarchy()
     tap_node(root, find(root, regex=FIXTURE) or find(root, text_contains="atlas"))
     return (wait_for({"rid": "ux130_l4_select_pages"}, timeout=25) is not None
-            or wait_for({"rid": "btnMore"}, timeout=8) is not None)
+            or wait_for({"rid": VIEWER_ANCHOR}, timeout=8) is not None)
 
 
 def walk_viewer():
@@ -2454,30 +2561,33 @@ def walk_viewer():
 
     step("viewer", "main", ["Library"], open)
 
-    def dock_action(rid, slug):
+    def dock_action(want, slug):
         if not open_viewer():
             return "viewer unavailable for %s" % slug
-        if not tap({"rid": rid}, timeout=7):
-            return "%s not on screen" % rid
+        if not tap(want, timeout=7):
+            return "%s not on screen" % (want.get("desc") or want)
         time.sleep(1.0)
         capture("viewer", slug, ["Library", FIXTURE, "Viewer", slug])
         dismiss_sheet()
         back()
         return slug
 
-    for rid, slug in (
-        ("btnMore", "actions-sheet"),
-        ("btnEdit", "editor"),
-        ("btnText", "ocr"),
-        ("btnShare", "share-sheet"),
+    # The viewer dock exposes localized accessibility descriptions, not resource IDs.
+    edit_desc = "बदलें और काटें" if LEG == "hindi" else "Edit & crop"
+    for english, hindi, slug in (
+        ("More", "और", "actions-sheet"),
+        ("Edit & crop", "बदलें और काटें", "editor"),
+        ("Read text", "लिखा हुआ पढ़ें", "ocr"),
+        ("Share", "भेजें", "share-sheet"),
     ):
+        desc = hindi if LEG == "hindi" else english
         step("viewer", slug, ["Library", FIXTURE, "Viewer"],
-             lambda rid=rid, slug=slug: dock_action(rid, slug))
+             lambda desc=desc, slug=slug: dock_action({"desc": desc}, slug))
 
     def editor_row():
         if not open_viewer():
             return "viewer unavailable"
-        if not tap({"rid": "btnEdit"}, timeout=7):
+        if not tap({"desc": edit_desc}, timeout=7):
             return "editor unavailable"
         if wait_for({"rid": "pageDock"}, timeout=12) is None:
             return "editor tools row missing"
@@ -3230,6 +3340,10 @@ def main():
         })
 
     try:
+        if LEG == "light":
+            # The app defaults to dark; the light leg must switch with the real
+            # UI toggle before any baseline capture (never by injecting a pref).
+            step("shell", "light-theme", ["Library"], ensure_light_theme)
         step("fixtures", "seed", [], lambda: seed())
         if LEG == "hindi":
             step("locale", "hindi", ["Library", "Me", "Settings", "Language"],

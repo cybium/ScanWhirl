@@ -261,6 +261,7 @@ class CaptureVerdictTest(unittest.TestCase):
         self.assertIsNone(stats["mean"])
         verdict = atlas.classify_capture(self.PNG, stats, False)
         self.assertEqual(verdict["status"], "capture-failed")
+        self.assertEqual(verdict["failure"]["kind"], "undecodable")
 
     def test_ordinary_frame_is_ok(self):
         verdict = atlas.classify_capture(
@@ -271,18 +272,32 @@ class CaptureVerdictTest(unittest.TestCase):
     def test_screencap_retries_a_transient_race(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "frame.png"
-            with patch.object(atlas, "adb", return_value=b"") as adb:
+            with patch.object(atlas, "adb") as adb, \
+                    patch.object(atlas, "png_stats", return_value={"mean": 120.0}):
                 adb.side_effect = [b"", b"", self.PNG]
-                payload, attempts = atlas.read_screencap(path)
+                payload, attempts, stats = atlas.read_screencap(path)
             self.assertEqual(payload, self.PNG)
             self.assertEqual(attempts, 3)
+            self.assertEqual(stats["mean"], 120.0)
             self.assertEqual(path.read_bytes(), self.PNG)
+
+    def test_screencap_retries_a_png_with_a_header_but_no_decodable_pixels(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "frame.png"
+            with patch.object(atlas, "adb", return_value=self.PNG) as adb, \
+                    patch.object(atlas.time, "sleep"):
+                payload, attempts, stats = atlas.read_screencap(path)
+            self.assertEqual(adb.call_count, 3)
+            self.assertEqual(attempts, 3)
+            self.assertEqual(payload, self.PNG)
+            self.assertEqual(atlas.classify_capture(payload, stats, False)["failure"]["kind"],
+                             "undecodable")
 
     def test_secure_window_takes_a_single_frame(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "frame.png"
             with patch.object(atlas, "adb", return_value=b"") as adb:
-                _, attempts = atlas.read_screencap(path, secure=True)
+                _, attempts, _ = atlas.read_screencap(path, secure=True)
             self.assertEqual(attempts, 1)
             self.assertEqual(adb.call_count, 1)
 
@@ -375,6 +390,13 @@ class DeepCoverageTest(unittest.TestCase):
         # "aadhaar" is also an ID-card keyword; "confidential" is unique.
         self.assertEqual(atlas.TOOL_ALIASES["redact"], "confidential")
         self.assertNotIn("aadhaar", atlas.TOOL_ALIASES["redact"])
+
+    def test_id_card_alias_is_not_shared_with_redact(self):
+        # Harm prevented: "aadhaar" matched both ID card and Redact, and Redact's
+        # job card renders first, so the walk opened Redact's document picker and
+        # recorded it as the ID card screen.
+        self.assertEqual(atlas.TOOL_ALIASES["id_card"], "id card")
+        self.assertNotIn("aadhaar", atlas.TOOL_ALIASES["id_card"])
 
     def test_picker_items_finds_media_thumbs_and_fixture_files(self):
         root = ET.fromstring(
@@ -532,6 +554,38 @@ class HindiLegTest(unittest.TestCase):
             '<hierarchy><node resource-id="pkg:id/swLanguageChip" text="A/अ"/>'
             '<node text="Library"/><node text="Tools"/></hierarchy>')
         self.assertFalse(atlas.hindi_active(chip))
+
+
+class ThemeLegTest(unittest.TestCase):
+    """The light leg must reach real light through the app's own toggle."""
+
+    def test_toggle_action_names_the_other_look(self):
+        # The label names the ACTION, so a dark UI offers "light".
+        self.assertEqual(atlas.theme_toggle_action("dark", "light"), "light")
+        self.assertEqual(atlas.theme_toggle_action("light", "dark"), "dark")
+        self.assertIsNone(atlas.theme_toggle_action("light", "light"))
+
+    def test_toggle_selects_the_action_anchor_not_a_highlight(self):
+        root = ET.fromstring(
+            '<hierarchy>'
+            '<node content-desc="Highlight marker" bounds="[0,0][10,10]"/>'
+            '<node content-desc="Switch to light theme" bounds="[0,0][10,10]"/>'
+            '</hierarchy>')
+        node = atlas.theme_toggle(root, "light")
+        self.assertIsNotNone(node)
+        self.assertEqual(node.get("content-desc"), "Switch to light theme")
+        self.assertIsNone(atlas.theme_toggle(root, "dark"))
+        self.assertIsNone(atlas.theme_toggle(None, "light"))
+
+    def test_declared_desc_anchor_must_be_on_screen(self):
+        decl = {"name": "leg-light", "desc": atlas.THEME_TO_DARK}
+        light = ET.fromstring(
+            '<hierarchy><node content-desc="Switch to dark theme" /></hierarchy>')
+        dark = ET.fromstring(
+            '<hierarchy><node content-desc="Switch to light theme" /></hierarchy>')
+        self.assertTrue(atlas.state_matches(decl, "", light)[0])
+        self.assertFalse(atlas.state_matches(decl, "", dark)[0])
+        self.assertFalse(atlas.state_matches(decl, "", None)[0])
 
 
 class SearchTypingTest(unittest.TestCase):
@@ -1051,12 +1105,23 @@ class StateManifestTest(unittest.TestCase):
                             if atlas.state_decl_applies(decl, leg, "full")}
                 self.assertLessEqual(baseline, required, leg)
                 self.assertEqual("locale-hindi" in required, leg == "hindi", leg)
+                self.assertEqual("leg-light" in required, leg == "light", leg)
             pairs = {frozenset(pair) for pair in atlas.MUST_DIFFER}
             for pair in (("create-sheet", "create-photo-picker"),
                          ("j5-grid", "j5-after-drop"),
                          ("j34-review-hidden", "j34-review-original"),
                          ("w5b-result-pdf", "w5b-result-image")):
                 self.assertIn(frozenset(pair), pairs)
+
+    def test_viewer_states_prove_the_current_page_grid(self):
+        required_patch, optional_patch, must_differ_patch = self.tables()
+        with required_patch, optional_patch, must_differ_patch:
+            atlas.declare_core_states()
+            for name in ("fixture-imported", "viewer-main"):
+                decl = atlas.REQUIRED_STATES[name]
+                self.assertEqual(decl["activity"], "DocumentViewerActivity", name)
+                self.assertEqual(decl["root"], atlas.VIEWER_ANCHOR, name)
+            self.assertEqual(atlas.VIEWER_ANCHOR, "pageList")
 
 
 if __name__ == "__main__":
