@@ -62,6 +62,15 @@ def _photo_rows(root):
     return rows
 
 
+def _reveal_photo_picker_button(ctx):
+    """Find Choose photo below the preset controls on a short display."""
+    for attempt in range(5):
+        if ctx.wait_for(rid="formReadyPick", timeout=3) is not None:
+            return True
+        if attempt == 4 or not ctx.scroll_page():
+            return False
+
+
 def _open_photo_picker(ctx):
     """Opens the system image picker and proves it stayed on screen.
 
@@ -80,10 +89,10 @@ def _open_photo_picker(ctx):
             # Drop any dead picker window, then come back to the Form photo setup.
             ctx.back()
             ctx.sleep(0.6)
-        if ctx.wait_for(rid="formReadyPick", timeout=15) is None:
+        if not _reveal_photo_picker_button(ctx):
             ctx.back()
             ctx.sleep(0.5)
-            if ctx.wait_for(rid="formReadyPick", timeout=10) is None:
+            if not _reveal_photo_picker_button(ctx):
                 continue
         if not ctx.tap(rid="formReadyPick", timeout=8):
             continue
@@ -151,17 +160,18 @@ def walk(ctx):
 
     def pdf():
         ctx.launch()
-        if not ctx.open_tool_tile("compress", "Compress"):
-            return "Compress tile unavailable"
+        opened, detail = ctx.open_tool_tile("compress", "Compress")
+        if not opened:
+            raise AssertionError(f"Compress tile unavailable: {detail}")
         if ctx.wait_for(rid="toolSetupRun", timeout=15) is None:
-            return "Compress setup missing"
+            raise AssertionError("Compress setup missing")
         if not pick_fixture():
-            return "the fictional PDF is not listed"
+            raise AssertionError("The fictional PDF is not listed")
         ctx.sleep(0.8)
         if not ctx.tap(rid="toolSetupRun", timeout=8):
-            return "Compress action unavailable"
-        if ctx.wait_activity("ToolResultActivity", timeout=90) is None:
-            return "the shared result did not open"
+            raise AssertionError("Compress action unavailable")
+        if not ctx.wait_activity("ToolResultActivity", timeout=90):
+            raise AssertionError("The PDF result did not open")
         ctx.sleep(1.2)
         ctx.capture("journeys", "w5b-result-pdf", ["Tools", "Compress", "Result"],
                     state="w5b-result-pdf")
@@ -173,20 +183,23 @@ def walk(ctx):
 
     def image():
         ctx.launch()
-        if not ctx.open_tool_tile("form_ready", "Form photo"):
-            return "Form photo tile unavailable"
-        if ctx.wait_for(rid="formReadyPick", timeout=15) is None:
-            return "Choose photo unavailable"
+        opened, detail = ctx.open_tool_tile("form_ready", "Form photo")
+        if not opened:
+            raise AssertionError(f"Form photo tile unavailable: {detail}")
+        if not ctx.wait_activity("FormReadyActivity", timeout=15):
+            raise AssertionError("Form photo did not open")
+        if not _reveal_photo_picker_button(ctx):
+            raise AssertionError("Choose photo is not reachable in Form photo")
         if not _open_photo_picker(ctx):
-            return "photo picker did not stay open"
+            raise AssertionError("Photo picker did not stay open")
         ctx.capture("journeys", "w5b-photo-picker", ["Tools", "Form photo", "Pick"])
         if not _pick_photo(ctx):
             ctx.capture("journeys", "w5b-photo-stuck", ["Tools", "Form photo", "Pick", "open"])
-            return "no seeded photo could be picked"
+            raise AssertionError("No seeded photo could be picked")
         if not ctx.tap(rid="formReadyApply", timeout=15):
-            return "Make photo unavailable"
-        if ctx.wait_activity("ToolResultActivity", timeout=90) is None:
-            return "the shared result did not open"
+            raise AssertionError("Make photo unavailable")
+        if not ctx.wait_activity("ToolResultActivity", timeout=90):
+            raise AssertionError("The image result did not open")
         ctx.sleep(1.5)
         ctx.capture("journeys", "w5b-result-image", ["Tools", "Form photo", "Result"],
                     state="w5b-result-image")
