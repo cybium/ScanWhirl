@@ -142,14 +142,14 @@ class S2ReplaceStagingPreserveTest {
         return jpeg + trailer
     }
 
-    /** [jpeg] with an APP1 segment whose payload embeds a complete thumbnail JPEG. */
+    /** [jpeg] with an opaque application segment that embeds a complete thumbnail JPEG. */
     private fun withEmbeddedThumbnail(jpeg: ByteArray): ByteArray {
         val thumbnail = ImportFixtures.image(width = 16, height = 12)
-        val payload = "Exif\u0000\u0000".toByteArray(Charsets.ISO_8859_1) + thumbnail + ByteArray(32) { 0x5A.toByte() }
+        val payload = thumbnail + ByteArray(32) { 0x5A.toByte() }
         val out = ByteArrayOutputStream()
         out.write(jpeg, 0, 2) // SOI
         out.write(0xFF)
-        out.write(0xE1) // APP1
+        out.write(0xEF) // APP15: opaque application data
         out.write((payload.size + 2) shr 8)
         out.write((payload.size + 2) and 0xFF)
         out.write(payload)

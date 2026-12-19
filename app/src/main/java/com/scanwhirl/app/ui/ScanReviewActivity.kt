@@ -56,6 +56,7 @@ import com.scanwhirl.app.util.CategoryStyle
 import com.scanwhirl.app.util.DownloadSaver
 import com.scanwhirl.app.util.ImageTools
 import com.scanwhirl.app.util.PageOrder
+import com.scanwhirl.app.util.PageReplace
 import com.scanwhirl.app.util.Prefs
 import com.scanwhirl.app.util.ProGate
 import com.scanwhirl.app.util.ScanFilter
@@ -206,6 +207,13 @@ class ScanReviewActivity : BaseActivity() {
 
     /** V2C: the page being retaken (kept across rotation until the capture returns). */
     private var retakeTargetIndex = -1
+
+    /**
+     * Identity of the newest retake. A page path can be retaken again while the older
+     * Undo bar is still around, so an older bar's Undo or dismissal must never touch the
+     * newer retake's backup.
+     */
+    private var retakeToken = 0L
 
     /**
      * V2C C2: one page is replaced through the existing ML Kit capture launcher.
@@ -705,6 +713,8 @@ class ScanReviewActivity : BaseActivity() {
             return
         }
         pageOpBusy = true
+        // After renumbering, an old retake's pathname may belong to another page.
+        retakeToken++
         val newCurrent = movedIndex(currentIndex, from, to)
         val countAtMove = pages.size
         lifecycleScope.launch {
@@ -715,6 +725,7 @@ class ScanReviewActivity : BaseActivity() {
                         (filters[f.path] ?: ScanFilter.ORIGINAL)
                 }
                 withContext(ioWork) {
+                    clearRetakeBackups()
                     // Any pending delete must land first (its .del may collide).
                     commitPendingDeletes(pendingDeletes.toList())
                     val tmpNames = mutableListOf<Pair<File, File>>() // tmp -> original name
@@ -1635,58 +1646,77 @@ class ScanReviewActivity : BaseActivity() {
      * Replaces the bytes of one page in place: its file name (hence order),
      * filter entry and all other pages are untouched. The old bytes are kept
      * in a sibling backup until Undo expires, so the replacement is reversible.
+     *
+     * The swap itself goes through [PageReplace]: the new bytes are staged and
+     * fsynced next to the page, then renamed over it. The live page is therefore
+     * never deleted or truncated first - a failed swap leaves the original bytes
+     * exactly as they were, and a reader never sees the page missing.
      */
     internal fun replaceStagedPage(index: Int, bytes: ByteArray) {
         val target = pages.getOrNull(index) ?: return
         if (refuseWhileBusy()) return
         pageOpBusy = true
         lifecycleScope.launch {
+            val token = ++retakeToken
+            val backup = File(target.path + RETAKE_BACKUP_SUFFIX)
             try {
                 withContext(ioWork) {
                     // A previous retake's Undo window is over: its backup must not linger.
                     clearRetakeBackups()
-                    val backup = File(target.path + RETAKE_BACKUP_SUFFIX)
-                    backup.writeBytes(target.readBytes())
-                    val tmp = File(target.path + ".new")
-                    tmp.writeBytes(ImageTools.normalizePage(bytes))
-                    // renameTo cannot overwrite an existing file on every platform;
-                    // copy over it so the same page name (hence order/filter) survives.
-                    tmp.copyTo(target, overwrite = true)
-                    tmp.delete()
+                    target.copyTo(backup)
+                    PageReplace.commit(PageReplace.stageBytes(target, ImageTools.normalizePage(bytes)))
                 }
-                pageOpBusy = false
-                structureChanged = true
-                pdfFile = null
-                reloadFromDisk()
-                recordReceipt(
-                    getString(R.string.v2c_receipt_retake),
-                    getString(R.string.v2c_retake_detail, index + 1)
-                )
-                snack(
-                    getString(R.string.v2c_receipt_retake),
-                    undo = {
-                        val backup = File(target.path + RETAKE_BACKUP_SUFFIX)
-                        if (backup.exists()) {
-                            backup.copyTo(target, overwrite = true)
-                            backup.delete()
-                            reloadFromDisk()
-                            recordReceipt(
-                                getString(R.string.v2c_receipt_retake),
-                                getString(R.string.undo)
-                            )
-                        }
-                    },
-                    onDismissed = { clearRetakeBackups() }
-                )
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
-                pageOpBusy = false
+                releaseRetakeBackup(token, backup)
                 recordReceipt(
                     getString(R.string.v2c_receipt_retake_failed),
                     V2cFailureMap.message(this@ScanReviewActivity, e)
                 )
                 reloadFromDisk()
+                return@launch
+            } finally {
+                pageOpBusy = false
             }
+            structureChanged = true
+            pdfFile = null
+            reloadFromDisk()
+            recordReceipt(
+                getString(R.string.v2c_receipt_retake),
+                getString(R.string.v2c_retake_detail, index + 1)
+            )
+            snack(
+                getString(R.string.v2c_receipt_retake),
+                undo = { undoRetake(token, target, backup) },
+                onDismissed = { releaseRetakeBackup(token, backup) }
+            )
         }
+    }
+
+    /**
+     * Puts the pre-retake bytes back through the same atomic swap. Only the retake
+     * that still owns [token] may act: an older Undo bar must not overwrite a newer retake.
+     */
+    private fun undoRetake(token: Long, target: File, backup: File) {
+        if (token != retakeToken || pageOpBusy || saving || saved || !target.isFile || !backup.isFile) return
+        try {
+            PageReplace.commit(PageReplace.stageCopy(target, backup))
+        } catch (e: Exception) {
+            recordReceipt(
+                getString(R.string.v2c_receipt_retake_failed),
+                V2cFailureMap.message(this, e)
+            )
+            return
+        }
+        releaseRetakeBackup(token, backup)
+        reloadFromDisk()
+        recordReceipt(getString(R.string.v2c_receipt_retake), getString(R.string.undo))
+    }
+
+    /** Deletes [backup] only while [token] still owns the newest retake. */
+    private fun releaseRetakeBackup(token: Long, backup: File) {
+        if (token == retakeToken) backup.delete()
     }
 
     // ------------------------------------------------------------------

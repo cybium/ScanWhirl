@@ -12,9 +12,11 @@ import com.scanwhirl.app.store.PendingScans
 import com.scanwhirl.app.tools.V2cFailureMap
 import com.scanwhirl.app.tools.V2cReceiptStore
 import com.scanwhirl.app.ui.ScanReviewActivity
+import com.scanwhirl.app.util.Durable
 import com.scanwhirl.app.util.ImageTools
 import com.scanwhirl.app.util.ImportFixtures
 import org.junit.After
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -133,6 +135,40 @@ class C2ReviewReceiptsTest {
             val shown = activity.findViewById<TextView>(R.id.v2cReceipt).text.toString()
             assertTrue("named receipt shown: $shown", shown.contains(app.getString(R.string.v2c_receipt_retake)))
         } finally {
+            controller?.close()
+        }
+    }
+
+    @Test(timeout = 30_000)
+    fun `a failed retake swap keeps the original page and records a named failure`() {
+        val dir = stage()
+        val original = File(dir, "page_001.jpg").readBytes()
+        var controller: ActivityController<ScanReviewActivity>? = null
+        try {
+            // Force only the swap that puts the new page_001.jpg in place to fail.
+            Durable.renameSeam = { from, to ->
+                if (to.name == "page_001.jpg") false else from.renameTo(to)
+            }
+            controller = review(dir).setup()
+            val activity = controller.get()
+            activity.replaceStagedPage(1, ImportFixtures.image(width = 200))
+            // The failure receipt is written after the page work; wait for the real end state.
+            await { V2cReceiptStore.latestIn(dir) != null }
+            assertEquals(
+                app.getString(R.string.v2c_receipt_retake_failed),
+                V2cReceiptStore.latestIn(dir)!!.name
+            )
+            // The live page was never deleted or truncated: same bytes, same name, same count.
+            assertArrayEquals(original, File(dir, "page_001.jpg").readBytes())
+            assertEquals(121, ImageTools.imageSize(File(dir, "page_001.jpg").readBytes())!!.first)
+            assertEquals(3, PendingScans.pages(dir).size)
+            // No half-written swap or Undo backup may be left next to the page.
+            assertEquals(
+                0,
+                dir.listFiles { f -> f.name.endsWith(".retake") || f.name.endsWith(".swtmp") }?.size ?: -1
+            )
+        } finally {
+            Durable.resetForTests()
             controller?.close()
         }
     }
