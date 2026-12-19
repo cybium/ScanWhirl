@@ -8,6 +8,7 @@ import android.graphics.RectF
 import android.os.Looper
 import android.view.View
 import android.view.ViewGroup
+import android.view.WindowManager.LayoutParams
 import android.widget.EditText
 import android.widget.TextView
 import androidx.core.view.ViewCompat
@@ -102,6 +103,14 @@ class FormReadyActivityTest {
         val intent = FormReadyActivity.intent(app)
         assertEquals(FormReadyActivity::class.java.name, intent.component!!.className)
         assertNotNull(intent)
+    }
+
+    @Test(timeout = 30_000)
+    fun `entering Form photo keeps the keyboard closed until editing`() {
+        val activity = makeActivity()
+        val mode = activity.window.attributes.softInputMode
+        assertEquals(LayoutParams.SOFT_INPUT_STATE_HIDDEN, mode and LayoutParams.SOFT_INPUT_MASK_STATE)
+        assertTrue(activity.findViewById<EditText>(R.id.formReadyWidth).isFocusableInTouchMode)
     }
 
     @Test(timeout = 30_000)

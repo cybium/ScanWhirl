@@ -238,6 +238,9 @@ class FormReadyActivity : BaseActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // The preset can be used as-is. Keep the keyboard closed until the user
+        // edits a field so it does not cover Choose photo on short displays.
+        window.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_HIDDEN)
         setContentView(buildRoot())
         if (savedInstanceState == null) {
             // J1 Adjust: a shared-result hand-off resumes this exact workspace, even if the
