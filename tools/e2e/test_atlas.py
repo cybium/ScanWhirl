@@ -918,5 +918,146 @@ class NeedsOldApkTest(unittest.TestCase):
             self.assertFalse(atlas.journeys_need_old_apk(tmp))
 
 
+class IncidentVerdictTest(unittest.TestCase):
+    """An app-owned crash/ANR fails the leg; other processes stay INFO."""
+
+    def report(self, crashes=(), anrs=()):
+        return {
+            "leg": "light", "mode": {"name": "full"},
+            "required": {"declared": [], "results": [], "must_differ": []},
+            "capture": {"failures": []}, "navigation_errors": [],
+            "provenance": {"commit": "a" * 40, "apk_sha256": "b" * 64,
+                           "files": {"tools/e2e/atlas.py": "c" * 64}},
+            "crashes": list(crashes), "anrs": list(anrs),
+        }
+
+    def reasons(self, report):
+        return atlas.report_failures(report, out_dir=None, check_files=False)
+
+    def test_app_process_crash_fails_the_leg(self):
+        for process in ("com.scanwhirl.app.test", "com.scanwhirl.app.test:remote",
+                        "com.scanwhirl.app"):
+            reasons = self.reasons(
+                self.report(crashes=[{"app": process, "screen": "library"}]))
+            self.assertTrue(any("app crash" in reason for reason in reasons), process)
+
+    def test_system_crash_is_only_info(self):
+        report = self.report(crashes=[{"app": "com.android.systemui",
+                                       "screen": "library"}])
+        self.assertEqual(self.reasons(report), [])
+        self.assertTrue(any("crash outside the app" in info
+                            for info in atlas.report_infos(report)))
+
+    def test_unattributed_crash_is_not_guessed_as_ours(self):
+        report = self.report(crashes=[{"app": "", "screen": "library"}])
+        self.assertEqual(self.reasons(report), [])
+        self.assertTrue(any("unattributed" in info
+                            for info in atlas.report_infos(report)))
+
+    def test_app_anr_fails_the_leg(self):
+        reasons = self.reasons(self.report(anrs=[
+            {"app": "ScanWhirl", "title": "ScanWhirl isn't responding"}]))
+        self.assertTrue(any("app ANR" in reason for reason in reasons))
+
+    def test_system_anr_is_only_info(self):
+        report = self.report(anrs=[{"app": "Pixel Launcher",
+                                    "title": "Pixel Launcher isn't responding"}])
+        self.assertEqual(self.reasons(report), [])
+        self.assertTrue(any("ANR outside the app" in info
+                            for info in atlas.report_infos(report)))
+
+    def test_classify_anr_keeps_ownership_names(self):
+        self.assertEqual(atlas.classify_anr("ScanWhirl isn't responding"),
+                         "ScanWhirl")
+        self.assertEqual(atlas.classify_anr("Pixel Launcher isn't responding"),
+                         "Pixel Launcher")
+
+
+class JourneySelectionTest(unittest.TestCase):
+    def test_no_request_selects_every_plugin(self):
+        plugins = [("a", object()), ("b", object())]
+        selected, errors = atlas.select_journeys(plugins, ())
+        self.assertEqual([name for name, _module in selected], ["a", "b"])
+        self.assertEqual(errors, [])
+
+    def test_named_request_selects_only_that_plugin(self):
+        plugins = [("a", object()), ("b", object())]
+        selected, errors = atlas.select_journeys(plugins, ("b",))
+        self.assertEqual([name for name, _module in selected], ["b"])
+        self.assertEqual(errors, [])
+
+    def test_unknown_name_is_a_required_error_naming_the_alternatives(self):
+        selected, errors = atlas.select_journeys([("j5", object())], ("j55",))
+        self.assertEqual(selected, [])
+        self.assertEqual(len(errors), 1)
+        self.assertEqual(errors[0]["slug"], "journey-j55")
+        self.assertTrue(errors[0]["required"])
+        self.assertIn("j55", errors[0]["error"])
+        self.assertIn("available journeys: j5", errors[0]["error"])
+
+    def test_broken_plugin_name_is_reported_as_a_load_failure(self):
+        selected, errors = atlas.select_journeys(
+            [], ("broken",), [("broken", "SyntaxError: boom")])
+        self.assertEqual(selected, [])
+        self.assertEqual(len(errors), 1)
+        self.assertIn("failed to load", errors[0]["error"])
+        self.assertTrue(errors[0]["required"])
+
+
+class StateManifestTest(unittest.TestCase):
+    """Duplicate state names fail; the shipped manifest stays valid on 5 legs."""
+
+    def tables(self):
+        return (patch.dict(atlas.REQUIRED_STATES, clear=True),
+                patch.dict(atlas.OPTIONAL_STATES, clear=True),
+                patch.object(atlas, "MUST_DIFFER", set()))
+
+    def test_duplicate_state_name_fails_instead_of_overwriting(self):
+        required, optional, must_differ = self.tables()
+        with required, optional, must_differ:
+            atlas.declare_state("dup", activity="A")
+            with self.assertRaises(KeyError):
+                atlas.declare_state("dup", activity="B")
+            with self.assertRaises(KeyError):
+                atlas.declare_state("dup", optional=True)
+
+    def test_two_plugins_declaring_one_state_fail_with_the_plugin_named(self):
+        required, optional, must_differ = self.tables()
+        first = types.SimpleNamespace(REQUIRED=[{"name": "shared"}])
+        second = types.SimpleNamespace(REQUIRED=[{"name": "shared"}])
+        with required, optional, must_differ:
+            with self.assertRaises(KeyError) as caught:
+                atlas.register_journey_states([("first", first),
+                                               ("second", second)])
+        self.assertIn("second", str(caught.exception))
+        self.assertIn("shared", str(caught.exception))
+
+    def test_shipped_declarations_are_unique_on_all_five_legs(self):
+        required_patch, optional_patch, must_differ_patch = self.tables()
+        with required_patch, optional_patch, must_differ_patch:
+            atlas.declare_core_states()
+            plugins, failures = atlas.discover_journeys()
+            self.assertEqual(failures, [])
+            atlas.register_journey_states(plugins)
+            # Stable baseline only: lanes add plugin files, so exact totals would
+            # be a false failure. Duplicates are caught by registration itself.
+            baseline = {"core-tab-tools", "core-tab-vault", "core-tab-me",
+                        "core-tab-library", "shell-final", "leg-width",
+                        "fixture-imported", "viewer-main", "tool-scan",
+                        "create-sheet", "create-photo-picker", "j5-grid",
+                        "j34-hide-armed", "w5b-result-pdf"}
+            for leg in ("light", "dark", "font200", "small24", "hindi"):
+                required = {decl["name"] for decl in atlas.REQUIRED_STATES.values()
+                            if atlas.state_decl_applies(decl, leg, "full")}
+                self.assertLessEqual(baseline, required, leg)
+                self.assertEqual("locale-hindi" in required, leg == "hindi", leg)
+            pairs = {frozenset(pair) for pair in atlas.MUST_DIFFER}
+            for pair in (("create-sheet", "create-photo-picker"),
+                         ("j5-grid", "j5-after-drop"),
+                         ("j34-review-hidden", "j34-review-original"),
+                         ("w5b-result-pdf", "w5b-result-image")):
+                self.assertIn(frozenset(pair), pairs)
+
+
 if __name__ == "__main__":
     unittest.main()

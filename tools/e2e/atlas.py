@@ -319,6 +319,25 @@ def classify_anr(title):
     return match.group(1).strip() if match else (text.strip() or "unknown")
 
 
+APP_PROCESSES = (PKG, "com.scanwhirl.app")
+
+
+def is_app_process(name):
+    """True only for ScanWhirl's own process names (a ':suffix' is the same app)."""
+    name = (name or "").strip()
+    return any(name == pkg or name.startswith(pkg + ":") for pkg in APP_PROCESSES)
+
+
+def app_owned_crash(entry):
+    """True only when the fatal crash's Process: line names ScanWhirl itself."""
+    return is_app_process((entry or {}).get("app"))
+
+
+def app_owned_anr(entry):
+    """True only when classify_anr attributed the ANR to ScanWhirl's own UI."""
+    return (entry or {}).get("app") == "ScanWhirl"
+
+
 def parse_crash_log(raw, screens):
     """FATAL EXCEPTION blocks -> findings, attached to the nearest earlier screen."""
     findings = []
@@ -724,6 +743,12 @@ def declare_state(name, optional=False, legs=None, modes=("full",), activity=Non
              "system_picker": system_picker, "fallback_sheet": fallback_sheet,
              "hindi": hindi,
              "system_activity_hints": tuple(system_activity_hints or ())}
+    existing = ("optional" if name in OPTIONAL_STATES else
+                "required" if name in REQUIRED_STATES else None)
+    if existing is not None:
+        raise KeyError(
+            "state %r is already declared as %s; refusing to overwrite it"
+            % (name, existing))
     (OPTIONAL_STATES if optional else REQUIRED_STATES)[name] = entry
     return entry
 
@@ -855,7 +880,18 @@ def frame_audit(report):
 
 def report_infos(report):
     """INFO-only observations (do not fail the leg)."""
-    return frame_audit(report)[1]
+    infos = frame_audit(report)[1]
+    for crash in report.get("crashes") or []:
+        if not app_owned_crash(crash):
+            infos.append("crash outside the app (INFO): %s near %s" % (
+                crash.get("app") or "unattributed",
+                crash.get("screen") or "unknown screen"))
+    for anr in report.get("anrs") or []:
+        if not app_owned_anr(anr):
+            infos.append("ANR outside the app (INFO): %s (%s)" % (
+                anr.get("app") or "unknown",
+                anr.get("title") or "isn't responding"))
+    return infos
 
 
 def report_failures(report, leg=None, mode=None, expected_commit=None,
@@ -902,6 +938,17 @@ def report_failures(report, leg=None, mode=None, expected_commit=None,
                            % (error.get("slug"), error.get("error")))
         if error.get("timeout"):
             reasons.append("timeout: %s" % error.get("slug"))
+    # A crash or ANR owned by the app is a leg failure even when the walk
+    # recovered and every required state still captured. Incidents attributed to
+    # another process (or to no process at all) stay INFO, never a red leg.
+    for crash in report.get("crashes") or []:
+        if app_owned_crash(crash):
+            reasons.append("app crash: %s near %s" % (
+                crash.get("app"), crash.get("screen") or "unknown screen"))
+    for anr in report.get("anrs") or []:
+        if app_owned_anr(anr):
+            reasons.append("app ANR: %s (%s)" % (
+                anr.get("app"), anr.get("title") or "isn't responding"))
     if leg == "hindi" and report.get("hindi_ratio", 0.0) < HINDI_MIN_RATIO:
         reasons.append("wrong locale: Devanagari ratio %.2f is not Hindi"
                        % report.get("hindi_ratio", 0.0))
@@ -2765,6 +2812,32 @@ class JourneyContext:
         return (time.monotonic() - STARTED) / 60 > MAX_MINUTES
 
 
+def select_journeys(plugins, requested, failures=()):
+    """(selected plugins, required errors) for a full or targeted run.
+
+    A requested name that is not a discovered plugin must fail the leg: a typo
+    would otherwise run only the core smoke and report a green targeted run.
+    """
+    requested = tuple(requested)
+    available = {name for name, _module in plugins}
+    broken = {name for name, _detail in failures}
+    selected = [(name, module) for name, module in plugins
+                if not requested or name in requested]
+    errors = []
+    for name in requested:
+        if name in available:
+            continue
+        if name in broken:
+            detail = ("requested journey %r failed to load; fix the plugin "
+                      "problem reported above" % name)
+        else:
+            detail = ("requested journey %r was not found; available journeys: %s"
+                      % (name, ", ".join(sorted(available)) or "none"))
+        errors.append({"slug": "journey-" + name, "error": detail,
+                       "required": True, "trace": ""})
+    return selected, errors
+
+
 def register_journey_states(plugins):
     """Register each selected plugin's REQUIRED/OPTIONAL state declarations."""
     for name, module in plugins:
@@ -2782,7 +2855,10 @@ def register_journey_states(plugins):
                 if unknown:
                     raise KeyError("journey %s declares unknown state keys %s"
                                    % (name, sorted(unknown)))
-                declare_state(**data)
+                try:
+                    declare_state(**data)
+                except KeyError as exc:
+                    raise KeyError("journey %s: %s" % (name, exc)) from exc
         for group in getattr(module, "MUST_DIFFER", []):
             names = tuple(group)
             if len(names) < 2:
@@ -2978,7 +3054,7 @@ def write_outputs():
         doc.append("<li class='failure'>%s</li>" % html.escape(reason))
     doc.append("</ul>")
     if infos:
-        doc.append("<h2>INFO (identical frames outside a must_differ)</h2><ul>")
+        doc.append("<h2>INFO (does not fail the leg)</h2><ul>")
         for info in infos:
             doc.append("<li>%s</li>" % html.escape(info))
         doc.append("</ul>")
@@ -3135,8 +3211,11 @@ def main():
         ERRORS.append({"slug": "journey-" + name, "error": detail,
                        "required": True, "trace": ""})
         print("journey plugin problem: %s %s" % (name, detail), flush=True)
-    selected = plugins if MODE == "full" else [
-        pair for pair in plugins if pair[0] in JOURNEY_FILTER]
+    selected, journey_errors = select_journeys(plugins, JOURNEY_FILTER,
+                                               plugin_failures)
+    ERRORS.extend(journey_errors)
+    for error in journey_errors:
+        print("journey FAILED: %s %s" % (error["slug"], error["error"]), flush=True)
     register_journey_states(selected)
 
     width_ok = (not EXPECT_DP_WIDTH
