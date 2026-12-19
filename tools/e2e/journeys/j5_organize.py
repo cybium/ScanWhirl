@@ -174,10 +174,11 @@ def walk(ctx):
         sx = (handle[0] + handle[2]) // 2
         sy = (handle[1] + handle[3]) // 2
         if source == 2:
-            # Both cards are on the same row. Align their top-left corners
-            # without pulling the clipped first row upward out of the grid.
+            # A leftward reorder must cross the target's left edge, not just
+            # align with it. Keep the gesture horizontal on this short grid.
             second = _card(ctx, root, 2)
-            tx, ty = sx + first[0] - second[0], sy + first[1] - second[1]
+            overshoot = (second[2] - second[0]) // 10
+            tx, ty = sx + first[0] - second[0] - overshoot, sy
         else:
             tx = first[0] + (first[2] - first[0]) // 3
             ty = first[1] + (first[3] - first[1]) // 3

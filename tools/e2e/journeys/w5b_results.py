@@ -67,15 +67,8 @@ def _photo_rows(root):
 
 def _reveal_photo_picker_button(ctx):
     """Find Choose photo below the preset controls on a short display."""
-    # API 24 can open the numeric keyboard on entry while the hierarchy still
-    # reports the full form bounds. A swipe based on those bounds hits the IME.
-    if ctx.wait_for(rid="formReadyPick", timeout=2) is not None:
-        return True
-    root = ctx.hierarchy()
-    if root is not None and any(node.get("focused") == "true"
-                                and node.get("class") == "android.widget.EditText"
-                                for node in root.iter("node")):
-        ctx.close_ime()
+    # Form photo opens with its keyboard hidden. A focused field is not proof
+    # of a visible IME; Back here can close the activity on API 24.
     if not ctx.wait_activity("FormReadyActivity", timeout=5):
         return False
     for attempt in range(5):
