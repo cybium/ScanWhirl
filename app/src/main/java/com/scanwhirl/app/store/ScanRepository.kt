@@ -3186,13 +3186,16 @@ class ScanRepository(private val context: Context) {
             buildAndPublish(name, null, 0L) { staging ->
                 for (pdf in planned) {
                     if (pdf.indices.isEmpty()) continue
-                    PdfImport.renderPages(pdf.source, staging, pdf.indices, usableSpace(docsDir)) { pageDone, _ ->
+                    PdfImport.renderPages(
+                        pdf.source, staging, pdf.indices, usableSpace(docsDir), outputStartIndex = done
+                    ) { pageDone, _ ->
                         OpFaults.at("op:page:${done + pageDone - 1}")
                         onPage(done + pageDone, total)
                     }
                     done += pdf.indices.size
                 }
                 if (done == 0) throw IllegalStateException("No pages to merge")
+                check(pageFilesIn(staging).size == total) { "Staged merge page count differs from the plan" }
             }
         }
     }

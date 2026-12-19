@@ -267,15 +267,16 @@ object PdfImport {
     }
 
     /**
-     * Renders only [indices] (0-based, in the order given) into [dir] as `page_000.jpg`…, one page
-     * at a time, and reports progress. Memory holds one rendered page; cancellation is honoured
-     * before each page and the caller removes the staging folder.
+     * Renders only [indices] (0-based, in the order given) into [dir], numbering output from
+     * [outputStartIndex]. Memory holds one rendered page; cancellation is honoured before each
+     * page and the caller removes the staging folder. Progress is relative to this source.
      */
     suspend fun renderPages(
         source: PageSource,
         dir: File,
         indices: List<Int>,
         freeBytes: Long,
+        outputStartIndex: Int = 0,
         onPage: (done: Int, total: Int) -> Unit = { _, _ -> }
     ) {
         val count = source.pageCount()
@@ -307,7 +308,8 @@ object PdfImport {
                 )
             }
             try {
-                Durable.writeFile(File(dir, String.format(Locale.ROOT, "page_%03d.jpg", done)), jpeg)
+                val name = String.format(Locale.ROOT, "page_%03d.jpg", outputStartIndex + done)
+                Durable.writeFile(File(dir, name), jpeg)
             } catch (e: IOException) {
                 throw classifyWrite(e)
             }

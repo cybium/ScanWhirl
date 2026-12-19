@@ -29,7 +29,8 @@ class PdfImportRenderTest {
     private class FakeSource(
         private val count: Int,
         private val failAt: Int? = null,
-        private val cancelAt: Int? = null
+        private val cancelAt: Int? = null,
+        private val marker: Int = 7
     ) : PdfImport.PageSource {
         val rendered = mutableListOf<Int>()
 
@@ -39,7 +40,7 @@ class PdfImportRenderTest {
             if (cancelAt != null && index >= cancelAt) throw CancellationException("cancelled at $index")
             if (failAt != null && index == failAt) throw IllegalStateException("injected render failure")
             rendered += index
-            return ByteArray(1024) { 7 }
+            return ByteArray(1024) { (marker + index).toByte() }
         }
     }
 
@@ -86,6 +87,27 @@ class PdfImportRenderTest {
             assertEquals(listOf(0, 1, 44), source.rendered)
             assertEquals(listOf("page_000.jpg", "page_001.jpg", "page_002.jpg"), dir.list()!!.sorted())
             dir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun `a second PDF appends after selected pages of the first PDF`() {
+        runBlocking {
+            val dir = File(app.cacheDir, "import_append").apply { mkdirs() }
+            try {
+                val freeBytes = 100_000_000L
+                PdfImport.renderPages(FakeSource(4), dir, listOf(0, 2, 3), freeBytes)
+                PdfImport.renderPages(FakeSource(2, marker = 20), dir, listOf(0, 1), freeBytes,
+                    outputStartIndex = 3)
+                val pages = dir.listFiles()!!.sortedBy { it.name }
+                assertEquals(
+                    listOf("page_000.jpg", "page_001.jpg", "page_002.jpg", "page_003.jpg", "page_004.jpg"),
+                    pages.map { it.name }
+                )
+                assertEquals(listOf(7, 9, 10, 20, 21), pages.map { it.readBytes().first().toInt() })
+            } finally {
+                dir.deleteRecursively()
+            }
         }
     }
 
