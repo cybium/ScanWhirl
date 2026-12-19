@@ -424,18 +424,12 @@ object DocumentActionsSheet {
             }
         ))
 
-        val scroll = CappedScrollView(activity).apply {
-            // V030: 0.62 of a short screen hid the Danger row under its own heading.
-            // The sheet scrolls; it must not stop between a heading and the row it names.
-            // V092 + kit2: at 200 % the taller rows and the fixed close row need a smaller
-            // cap, or the last row ends below the sheet even at the end of the scroll.
-            maxFraction = if (activity.resources.configuration.fontScale >= 1.6f) 0.72f else 0.82f
-            addView(rows)
-        }
         val built = SwSheet.builder(activity)
             // V3: the one named "Document actions" header, and X-only dismissal.
             .setTitle(R.string.v3_actions_title)
-            .setContent(scroll)
+            // SwSheet already owns the bounded body viewport. Nesting another
+            // ScrollView can leave the outer view consuming the row gestures.
+            .setContent(rows)
             .build()
         sheet = built
         built.show()

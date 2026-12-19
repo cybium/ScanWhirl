@@ -6,7 +6,9 @@ import android.app.Application
 import android.os.Looper
 import android.view.View
 import android.view.ViewGroup
+import android.widget.ScrollView
 import android.widget.TextView
+import androidx.core.widget.NestedScrollView
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import com.scanwhirl.app.R
@@ -153,9 +155,12 @@ abstract class DocumentActionsSheetFooterBase {
             "the sheet lists its rows"
         }
 
-    /** The scroll owner of the sheet: the rows' own parent. */
+    /** The rows and header share one scroll owner, so gestures move one viewport. */
     private fun scrollOf(root: View): View =
-        requireNotNull(rows(root).parent as? View) { "the rows live in a scroll view" }
+        generateSequence(rows(root).parent as? View) { it.parent as? View }
+            .takeWhile { it !== root }
+            .filter { it is ScrollView || it is NestedScrollView }
+            .single()
 
     /** [v]'s bottom as drawn inside [scroll]'s viewport, in root coordinates. */
     private fun onScreenBottom(v: View, scroll: View): Int = absBottom(v) - scroll.scrollY
