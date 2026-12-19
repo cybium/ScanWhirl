@@ -269,9 +269,12 @@ class MergePdfActivity : BaseActivity() {
                         val decision = com.scanwhirl.app.ui.tools.DevicePdfGate
                             .decide(this@MergePdfActivity, plan)
                         if (decision != ScanRepository.ImportDecision.Cancel) {
-                            sheet = com.scanwhirl.app.ui.tools.DevicePdfGate
-                                .progress(this@MergePdfActivity) { job?.cancel() }
-                                .also { it.show() }
+                            // The repository invokes onPlan from its I/O context.
+                            sheet = withContext(Dispatchers.Main) {
+                                com.scanwhirl.app.ui.tools.DevicePdfGate
+                                    .progress(this@MergePdfActivity) { job?.cancel() }
+                                    .also { it.show() }
+                            }
                         }
                         decision
                     },
