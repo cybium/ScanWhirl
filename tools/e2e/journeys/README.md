@@ -95,6 +95,7 @@ def walk(ctx):
 | `ctx.hierarchy()` | current uiautomator XML root |
 | `ctx.current_window()` | `dumpsys activity` top-activity line |
 | `ctx.back()` / `ctx.sleep(seconds)` | back key / bounded sleep |
+| `ctx.close_ime()` | Back only when Atlas detects a visible keyboard |
 | `ctx.apk_path` / `ctx.old_apk_path` | 1.3.1 APK under test / 1.3.0 downgrade APK (present when a plugin declares `NEEDS_OLD_APK = True`) |
 | `ctx.adb(*args, timeout=45)` | one counted adb call (install, launch, version checks) |
 | `ctx.open_tool_tile(tool_id, title)` | search the Tools hub and open the tile (verifies the query and taps the result row) |

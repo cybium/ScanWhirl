@@ -46,7 +46,8 @@ def _inside(inner, outer, strict_vertical=False):
 
 def _density(ctx):
     text = ctx.adb("shell", "wm", "density") or ""
-    match = re.search(r"(?:Override|Physical) density:\s*(\d+)", text) or re.search(r"(\d+)", text)
+    match = (re.search(r"Override density:\s*(\d+)", text)
+             or re.search(r"Physical density:\s*(\d+)", text))
     if not match:
         raise AssertionError("cannot read display density from wm density: %r" % text)
     return int(match.group(1)) / 160.0
@@ -66,14 +67,13 @@ def _content_scroll(ctx, root):
 def _fixture_more(ctx, root):
     node = ctx.find(root, rid="swDocName", text=FIXTURE)
     if node is None:
-        raise AssertionError("imported fictional document %r is not in the Library" % FIXTURE)
+        return None
     parents = {child: parent for parent in root.iter() for child in parent}
     while node is not None:
         node = parents.get(node)
-        more = ctx.find(node, rid="swDocMore") if node is not None else None
-        if more is not None:
-            return more
-    raise AssertionError("the %r card has no document actions control" % FIXTURE)
+        if node is not None and node.get("clickable") == "true":
+            return ctx.find(node, rid="swDocMore")
+    return None
 
 def walk(ctx):
     def journey():
@@ -81,13 +81,18 @@ def walk(ctx):
         if not ctx.tap(rid="swHomeSearch", timeout=8):
             raise AssertionError("Library search field is missing")
         ctx.type_text("atlas")
-        ctx.back()  # hide the IME, keep the query
+        ctx.close_ime()
         root = ctx.hierarchy()
         if ctx.find(root, rid="swHomeSearch", text="atlas") is None:
             raise AssertionError("the Library search query was not entered")
-        more = _fixture_more(ctx, root)
-        if not ctx.tap_node(root, more):
-            raise AssertionError("the fixture's document actions control did not tap")
+        for attempt in range(5):
+            more = _fixture_more(ctx, root)
+            if more is not None and ctx.tap_node(root, more):
+                break
+            if attempt < 4 and ctx.scroll_page():
+                root = ctx.hierarchy()
+            else:
+                raise AssertionError("the exact fixture's document actions button was not reachable")
 
         if ctx.wait_for(rid="swSheetRoot", timeout=8) is None:
             raise AssertionError("Document actions sheet did not open")
@@ -114,6 +119,7 @@ def walk(ctx):
                 width_dp = (row_bounds[2] - row_bounds[0]) / density
                 height_dp = (row_bounds[3] - row_bounds[1]) / density
             if (row is not None and label is not None
+                    and row.get("clickable") == "true" and row.get("enabled") == "true"
                     and (label.get("text") or "") == LABEL
                     and _inside(row_bounds, viewport, strict_vertical=True)
                     and _inside(label_bounds, row_bounds)

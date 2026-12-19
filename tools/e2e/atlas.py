@@ -1065,13 +1065,13 @@ def assert_ci_emulator():
         raise AssertionError("Emulator serial required (ANDROID_SERIAL=emulator-N)")
 
 
-def adb(*args, binary=False, timeout=45):
+def adb(*args, binary=False, timeout=45, check=False):
     assert_ci_emulator()
     global ADB_CALLS
     ADB_CALLS += 1
     command = ["adb"] + (["-s", SERIAL] if SERIAL else []) + [str(a) for a in args]
     result = subprocess.run(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                            timeout=timeout)
+                            timeout=timeout, check=check)
     return result.stdout if binary else result.stdout.decode("utf-8", "replace").strip()
 
 
@@ -2826,13 +2826,16 @@ class JourneyContext:
     def back(self):
         back()
 
+    def close_ime(self):
+        return close_ime()
+
     def launch(self):
         return launch()
 
-    def adb(self, *args, timeout=45):
+    def adb(self, *args, timeout=45, binary=False, check=False):
         """One counted adb call; the guard runs here too, not only in main()."""
         assert_ci_emulator()
-        return adb(*args, timeout=timeout)
+        return adb(*args, timeout=timeout, binary=binary, check=check)
 
     def sleep(self, seconds):
         time.sleep(seconds)

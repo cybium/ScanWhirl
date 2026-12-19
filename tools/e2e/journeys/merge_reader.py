@@ -99,13 +99,9 @@ def _pick_one(ctx, name):
     if node is None or not ctx.tap_node(root, node):
         return False
     ctx.sleep(0.8)
-    if ctx.wait_for_picker(timeout=2) is not None and not ctx.confirm_picker():
-        ctx.sleep(0.5)
-    for _ in range(10):
-        if ctx.wait_for_picker(timeout=1) is None:
-            return True
-        ctx.sleep(0.5)
-    return False
+    if ctx.wait_for_picker(timeout=2) is not None:
+        ctx.confirm_picker()
+    return ctx.wait_activity("MergePdfActivity", timeout=15)
 
 def _builder(ctx, expected):
     if ctx.wait_for(rid="mergeList", timeout=20) is None:
@@ -153,9 +149,7 @@ def _merge_and_next(ctx):
     if not ctx.tap(rid="btnMerge", timeout=6): raise AssertionError("Merge primary is not tappable")
     if ctx.wait_for(rid="swNameInput", timeout=10) is None:
         raise AssertionError("Merge name sheet missing")
-    ime = ctx.adb("shell", "dumpsys", "input_method", timeout=15)
-    if "mInputShown=true" in ime or "inputShown=true" in ime:
-        ctx.back()
+    ctx.close_ime()
     if not ctx.tap(rid="swSheetPrimary", timeout=5):
         raise AssertionError("Merge name confirmation missing")
     if ctx.wait_for(rid="swSheetMessage", text=RASTERIZE_NOTE, timeout=10) is None:

@@ -64,10 +64,21 @@ def _photo_rows(root):
 
 def _reveal_photo_picker_button(ctx):
     """Find Choose photo below the preset controls on a short display."""
+    # API 24 can open the numeric keyboard on entry while the hierarchy still
+    # reports the full form bounds. A swipe based on those bounds hits the IME.
+    ctx.close_ime()
+    if not ctx.wait_activity("FormReadyActivity", timeout=5):
+        return False
     for attempt in range(5):
-        if ctx.wait_for(rid="formReadyPick", timeout=3) is not None:
+        root = ctx.hierarchy()
+        if ctx.find(root, rid="formReadyPick") is not None:
             return True
-        if attempt == 4 or not ctx.scroll_page():
+        if root is None or attempt == 4:
+            return False
+        viewport = next((node for node in root.iter("node")
+                         if node.get("class") == "android.widget.ScrollView"
+                         and node.get("scrollable") == "true"), None)
+        if viewport is None or not ctx.scroll_node(viewport):
             return False
 
 
@@ -86,14 +97,13 @@ def _open_photo_picker(ctx):
             except Exception:  # noqa: BLE001 - a locked build keeps its own state
                 pass
             ctx.sleep(1.0)
-            # Drop any dead picker window, then come back to the Form photo setup.
-            ctx.back()
-            ctx.sleep(0.6)
+            # Clearing a dead picker often returns us to the form already.
+            if not ctx.wait_activity("FormReadyActivity", timeout=4):
+                ctx.back()
+                if not ctx.wait_activity("FormReadyActivity", timeout=5):
+                    raise AssertionError("Could not return from the system picker to Form photo")
         if not _reveal_photo_picker_button(ctx):
-            ctx.back()
-            ctx.sleep(0.5)
-            if not _reveal_photo_picker_button(ctx):
-                continue
+            raise AssertionError("Choose photo is not reachable in Form photo")
         if not ctx.tap(rid="formReadyPick", timeout=8):
             continue
         if not ctx.wait_for_picker(timeout=25):
@@ -187,8 +197,6 @@ def walk(ctx):
             raise AssertionError(f"Form photo tile unavailable: {detail}")
         if not ctx.wait_activity("FormReadyActivity", timeout=15):
             raise AssertionError("Form photo did not open")
-        if not _reveal_photo_picker_button(ctx):
-            raise AssertionError("Choose photo is not reachable in Form photo")
         if not _open_photo_picker(ctx):
             raise AssertionError("Photo picker did not stay open")
         ctx.capture("journeys", "w5b-photo-picker", ["Tools", "Form photo", "Pick"])

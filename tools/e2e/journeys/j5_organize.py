@@ -1,17 +1,13 @@
 """Journey plugin: J5 Organize pages (lane J5).
 
-Moves page 3 to the front with a real touch hold (raw evdev on API 24, where
-`input draganddrop` cannot hold), captures the lift, the provenance, the
+Moves a visible page to the front with a real drag from its handle,
+captures the lift, the provenance, the
 selection rail, the group count stack, the save sheet, the shared result and the
 new first library copy. Required states are the merge contract.
 """
-import os
+from concurrent.futures import ThreadPoolExecutor
 import re
-import subprocess
-import time
 
-SERIAL = os.environ.get("ANDROID_SERIAL", "")
-PKG = "com.scanwhirl.app.test"
 FIXTURE = "atlas-qa-fixture"
 
 LEGS = ()  # every leg, including small24 and Hindi
@@ -41,142 +37,43 @@ MUST_DIFFER = [
     ("j5-grid", "j5-after-drop"),
 ]
 
-_ABS = {}
+def _drag(ctx, sx, sy, tx, ty, capture_lift, hold=0.9, steps=10):
+    """Capture a frame while the same touch gesture that moves the page is active."""
+    def screenshot():
+        return ctx.adb("exec-out", "screencap", "-p", binary=True, check=True, timeout=20)
 
-
-def _sh(*args, timeout=30, binary=False):
-    command = ["adb"] + (["-s", SERIAL] if SERIAL else []) + [str(a) for a in args]
-    out = subprocess.run(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                         timeout=timeout)
-    return out.stdout if binary else out.stdout.decode("utf-8", "replace").strip()
-
-
-def _display():
-    """(width, height, density) in px/dp from the emulator."""
-    size = _sh("shell", "wm", "size")
-    density = _sh("shell", "wm", "density")
-    match = (re.search(r"Override size:\s*(\d+)x(\d+)", size)
-             or re.search(r"(\d+)x(\d+)", size))
-    dens = (re.search(r"Override density:\s*(\d+)", density)
-            or re.search(r"(\d+)", density))
-    width, height = (int(match.group(1)), int(match.group(2))) if match else (1080, 2400)
-    return width, height, (int(dens.group(1)) / 160.0 if dens else 3.0)
-
-
-def _touch_device():
-    """(path, xmin, xmax, ymin, ymax, has_slot, has_tracking) for the touchscreen."""
-    if _ABS:
-        return _ABS
-    text = _sh("shell", "getevent", "-pl")
-    blocks = re.split(r"\n(?=add device )", text)
-    for block in blocks:
-        path = re.search(r"(/dev/input/event\d+)", block)
-        if not path or "ABS_MT_POSITION_X" not in block:
-            continue
-        def axis(name):
-            m = re.search(r"ABS_MT_POSITION_%s.*?min\s+(-?\d+),\s*max\s+(-?\d+)" % name, block)
-            return (int(m.group(1)), int(m.group(2))) if m else (0, 32767)
-        xmin, xmax = axis("X")
-        ymin, ymax = axis("Y")
-        _ABS.update(path=path.group(1), xmin=xmin, xmax=xmax, ymin=ymin, ymax=ymax,
-                    slot="ABS_MT_SLOT" in block, tracking="ABS_MT_TRACKING_ID" in block)
-        return _ABS
-    return None
-
-
-def _abs_x(px, width):
-    dev = _touch_device()
-    if not dev:
-        return int(px)
-    return int(dev["xmin"] + px * (dev["xmax"] - dev["xmin"]) / max(1, width - 1))
-
-
-def _abs_y(py, height):
-    dev = _touch_device()
-    if not dev:
-        return int(py)
-    return int(dev["ymin"] + py * (dev["ymax"] - dev["ymin"]) / max(1, height - 1))
-
-
-def _send(*events):
-    _sh("shell", "sendevent", *[str(e) for e in events])
-
-
-def _down(x, y, width, height):
-    dev = _touch_device()
-    if not dev:
-        return False
-    if dev["slot"]:
-        _send(dev["path"], 3, 47, 0)
-    if dev["tracking"]:
-        _send(dev["path"], 3, 57, 1)
-    _send(dev["path"], 3, 53, _abs_x(x, width))
-    _send(dev["path"], 3, 54, _abs_y(y, height))
-    _send(dev["path"], 1, 330, 1)
-    _send(dev["path"], 0, 0, 0)
-    return True
-
-
-def _move(x, y, width, height):
-    dev = _touch_device()
-    if not dev:
+    sdk = int(ctx.adb("shell", "getprop", "ro.build.version.sdk", check=True))
+    if sdk < 30:
+        # API 24 input supports swipe, but not standalone motion events. The
+        # handle starts dragging on DOWN, so a slow continuous swipe lets us
+        # capture the lift in logical screen coordinates before crossing slots.
+        with ThreadPoolExecutor(max_workers=1) as worker:
+            gesture = worker.submit(ctx.adb, "shell", "input", "touchscreen", "swipe",
+                                    sx, sy, tx, ty, 4500, check=True, timeout=15)
+            ctx.sleep(hold)
+            if gesture.done():
+                gesture.result()
+                raise AssertionError("J5 swipe ended before the lift capture")
+            frame = screenshot()
+            if gesture.done():
+                gesture.result()
+                raise AssertionError("J5 swipe ended during the lift capture")
+            capture_lift(frame)
+            gesture.result()
         return
-    _send(dev["path"], 3, 53, _abs_x(x, width))
-    _send(dev["path"], 3, 54, _abs_y(y, height))
-    _send(dev["path"], 0, 0, 0)
 
-
-def _up():
-    dev = _touch_device()
-    if not dev:
-        return
-    if dev["tracking"]:
-        _send(dev["path"], 3, 57, -1)
-    _send(dev["path"], 1, 330, 0)
-    _send(dev["path"], 0, 0, 0)
-
-
-def _sdk():
+    ctx.adb("shell", "input", "motionevent", "DOWN", sx, sy, check=True)
     try:
-        return int(_sh("shell", "getprop", "ro.build.version.sdk") or 0)
-    except ValueError:
-        return 0
-
-
-def _drag(sx, sy, tx, ty, hold=0.9, steps=10, on_hold=None):
-    """Down, hold, move, up. Uses `input motionevent` on API 30+; raw evdev below.
-
-    The API-24 image cannot hold with `input draganddrop`, so it gets the kernel
-    event sequence; every other leg uses the input command for determinism.
-    """
-    sdk = _sdk()
-    legacy = sdk < 30
-    if not legacy:
-        _sh("shell", "input", "motionevent", "DOWN", int(sx), int(sy))
-    else:
-        width, height, _ = _display()
-        if not _down(sx, sy, width, height):
-            raise AssertionError("no touchscreen device for the J5 drag")
-    try:
-        time.sleep(hold)
-        if on_hold is not None:
-            frame = _sh("exec-out", "screencap", "-p", binary=True, timeout=20)
-            on_hold(frame)
+        ctx.sleep(hold)
+        capture_lift(screenshot())
         for step in range(1, steps + 1):
             x = int(sx + (tx - sx) * step / steps)
             y = int(sy + (ty - sy) * step / steps)
-            if legacy:
-                width, height, _ = _display()
-                _move(x, y, width, height)
-            else:
-                _sh("shell", "input", "motionevent", "MOVE", x, y)
-            time.sleep(0.06)
-        time.sleep(0.35)
+            ctx.adb("shell", "input", "motionevent", "MOVE", x, y, check=True)
+            ctx.sleep(0.06)
+        ctx.sleep(0.35)
     finally:
-        if legacy:
-            _up()
-        else:
-            _sh("shell", "input", "motionevent", "UP", int(tx), int(ty))
+        ctx.adb("shell", "input", "motionevent", "UP", tx, ty, check=True)
 
 
 def _bounds(node):
@@ -264,12 +161,18 @@ def walk(ctx):
             raise AssertionError("J5 page card or drag handle unavailable")
         sx = (handle[0] + handle[2]) // 2
         sy = (handle[1] + handle[3]) // 2
-        tx = first[0] + (first[2] - first[0]) // 3
-        ty = first[1] + (first[3] - first[1]) // 3
-        _drag(sx, sy, tx, ty,
-              on_hold=lambda frame: ctx.capture(
-                  "j5", "j5-lift", path + ["Hold page %d" % source],
-                  "Raw evdev down/hold/move; pixels captured mid-hold.",
+        if source == 2:
+            # Both cards are on the same row. Align their top-left corners
+            # without pulling the clipped first row upward out of the grid.
+            second = _card(ctx, root, 2)
+            tx, ty = sx + first[0] - second[0], sy + first[1] - second[1]
+        else:
+            tx = first[0] + (first[2] - first[0]) // 3
+            ty = first[1] + (first[3] - first[1]) // 3
+        _drag(ctx, sx, sy, tx, ty,
+              capture_lift=lambda frame: ctx.capture(
+                  "j5", "j5-lift", path + ["Lift page %d" % source],
+                  "Screen pixels during the handle drag, before its release.",
                   state="j5-lift", image_bytes=frame))
         # Provenance appears only after the commit; the drop may still be settling.
         provenance = r"was p\.%d|पन्ना %d था" % (source, source)
@@ -308,8 +211,8 @@ def walk(ctx):
             raise AssertionError("J5 selected page has no visible drag handle")
         gx = (handle[0] + handle[2]) // 2
         gy = (handle[1] + handle[3]) // 2
-        _drag(gx, gy, gx, gy, hold=1.0, steps=2,
-              on_hold=lambda frame: ctx.capture(
+        _drag(ctx, gx, gy, gx, gy, hold=1.0, steps=2,
+              capture_lift=lambda frame: ctx.capture(
                   "j5", "j5-group-stack", path + ["Select two pages", "Lift group"],
                   "Mid-lift capture from a selected page's drag handle.",
                   state="j5-group-stack", image_bytes=frame))
@@ -323,9 +226,7 @@ def walk(ctx):
         ctx.tap(rid="btnDraftSave", timeout=6)
         if ctx.wait_for(rid="swSheetInput", timeout=10) is None:
             raise AssertionError("J5 save name sheet missing")
-        ime = _sh("shell", "dumpsys", "input_method", timeout=15)
-        if "mInputShown=true" in ime or "inputShown=true" in ime:
-            ctx.back()
+        ctx.close_ime()
         ctx.capture("j5", "j5-save-name-sheet", path + ["Save copy", "Name"],
                     state="j5-save-sheet")
         ctx.tap(rid="swSheetPrimary", timeout=8)
