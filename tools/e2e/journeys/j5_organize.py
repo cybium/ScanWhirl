@@ -219,11 +219,16 @@ def walk(ctx):
             raise AssertionError("J5 could not select a second page")
         if ctx.wait_for(rid="selCount", regex=r"^2 selected|^2 चुने", timeout=8) is None:
             raise AssertionError("J5 group lift requires two selected pages")
-        handle = _handle(ctx, ctx.hierarchy(), 2)
-        if handle is None:
-            raise AssertionError("J5 selected page has no visible drag handle")
-        gx = (handle[0] + handle[2]) // 2
-        gy = (handle[1] + handle[3]) // 2
+        for attempt in range(5):
+            root = ctx.hierarchy()
+            group_handle = _handle(ctx, root, 2)
+            if group_handle is not None and group_handle[3] - group_handle[1] >= handle[3] - handle[1]:
+                break
+            viewport = ctx.find(root, rid="pageList")
+            if attempt == 4 or viewport is None or not ctx.scroll_node(viewport):
+                raise AssertionError("J5 selected page drag handle is not reachable")
+        gx = (group_handle[0] + group_handle[2]) // 2
+        gy = (group_handle[1] + group_handle[3]) // 2
         _drag(ctx, gx, gy, gx, gy, hold=1.0, steps=2,
               capture_lift=lambda frame: ctx.capture(
                   "j5", "j5-group-stack", path + ["Select two pages", "Lift group"],

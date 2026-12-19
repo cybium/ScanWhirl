@@ -126,6 +126,17 @@ def _pick_photo(ctx):
     except Exception:  # noqa: BLE001 - the pick below reports a missing photo
         pass
     ctx.sleep(3.0)
+    root = ctx.hierarchy()
+    legacy_list = ctx.find(root, rid="menu_list", desc="List view")
+    if legacy_list is not None:
+        # API 24's grid kept focus on the photo without opening it. Use the
+        # picker's own list presentation and select the exact named row.
+        if not ctx.tap_node(root, legacy_list):
+            return False
+        photo = ctx.wait_for(text=PHOTO_NAME, timeout=8)
+        if photo is None or not ctx.tap_node(ctx.hierarchy(), photo):
+            return False
+        return ctx.wait_for_any(EDIT_RIDS, timeout=EDIT_WAIT) is not None
     for _attempt in range(4):
         root = ctx.hierarchy()
         rows = _photo_rows(root)

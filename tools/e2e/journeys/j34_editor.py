@@ -206,8 +206,14 @@ def hide(ctx):
         ctx.tap(regex=FIND, timeout=4)
     ctx.wait_for(rid="swSheetRoot", timeout=12)
     ctx.capture("journeys", "j34-find", ["Tools", "Hide", "Find"], state="j34-find")
-    ctx.tap(rid="swSheetPrimary", timeout=4)
-    ctx.sleep(2)
+    # A visible keyboard can cover the name sheet's footer on a short display.
+    # Only send Back if the primary action is missing and the IME is showing.
+    if ctx.wait_for(rid="swSheetPrimary", timeout=2) is None:
+        ctx.close_ime()
+        if ctx.wait_for(regex=r"^Save as a new copy$|^नई प्रति सहेजें$", timeout=4) is None:
+            raise AssertionError("name sheet closed before the save could be confirmed")
+    if not ctx.tap(rid="swSheetPrimary", timeout=6):
+        raise AssertionError("name sheet Save action is not reachable")
     ctx.wait_for(rid="swSheetRoot", timeout=60)
     ctx.capture("journeys", "j34-find-outcome", ["Tools", "Hide", "Find outcome"],
                 state="j34-find-outcome")
