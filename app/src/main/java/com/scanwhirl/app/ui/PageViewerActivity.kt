@@ -254,6 +254,10 @@ class PageViewerActivity : BaseActivity() {
         if (isChangingConfigurations) restorePendingDelete() else commitPendingDelete()
         // Stop full-page decodes: a thread that outlives the screen would decode into a dead
         // context (and, in tests, into a closed Robolectric class loader).
+        binding.cropView.tag = null
+        binding.cropView.clearImage()
+        cropBitmap?.takeIf { !it.isRecycled }?.recycle()
+        cropBitmap = null
         fullExecutor.shutdownNow()
         super.onDestroy()
     }
@@ -778,7 +782,9 @@ class PageViewerActivity : BaseActivity() {
                 null
             }
             runOnUiThread {
-                if (binding.cropView.tag === request && binding.cropOverlay.isVisible && !isFinishing) {
+                if (binding.cropView.tag === request && binding.cropOverlay.isVisible &&
+                    !isFinishing && !isDestroyed
+                ) {
                     if (bmp == null) {
                         binding.museCropStatus.setText(R.string.muse_crop_unreadable)
                         return@runOnUiThread
@@ -844,7 +850,12 @@ class PageViewerActivity : BaseActivity() {
             ImageTools.imageSize(file.readBytes())
         } catch (_: Exception) {
             null
-        } ?: return closeCrop()
+        } ?: run {
+            binding.museCropStatus.setText(R.string.muse_crop_unreadable)
+            binding.museCropStatus.isVisible = true
+            binding.btnApplyCrop.isEnabled = false
+            return
+        }
 
         // Scale the display-copy rectangle onto the full-resolution file.
         val sx = size.first.toFloat() / bmp.width
