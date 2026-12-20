@@ -115,25 +115,33 @@ def _pick_photo(ctx, legacy):
     """Picks the seeded photo and returns True once the crop/edit screen is on top."""
     if legacy:
         # Do not rescan while DocumentsUI has focus: a media reload can reorder
-        # Recent and move focus. Use the seed already indexed before the walk.
-        if ctx.wait_for(text=PHOTO_NAME, timeout=8) is None:
-            raise AssertionError(f"{PHOTO_NAME} is missing from the fresh photo picker")
-        for _ in range(2):
-            if not ctx.tab_to_fixture(name=PHOTO_NAME, tries=16):
-                break
-            ctx.capture("journeys", "w5b-photo-focused", ["Tools", "Form photo", "Pick", PHOTO_NAME])
+        # Recent. List view gives a vertical D-pad path; TAB leaves the file
+        # pane rather than moving focus from one photo row to the next.
+        if ctx.wait_for(rid="menu_list", desc="List view", timeout=2) is not None:
+            ctx.tap(rid="menu_list", desc="List view", timeout=2)
+        if ctx.wait_for(rid="menu_grid", desc="Grid view", timeout=5) is None:
+            raise AssertionError("Legacy photo picker did not switch to list view")
+        for _ in range(6):
             root = ctx.hierarchy(force=True)
             if root is None:
-                continue
-            focused = next((node for node in root.iter("node") if node.get("focused") == "true"),
-                           None)
-            if focused is None:
-                continue
-            titles = [node.get("text") for node in focused.iter("node")
-                      if node.get("resource-id") == "android:id/title"]
-            if titles == [PHOTO_NAME]:
+                break
+            rows = [node.get("text") for node in root.iter("node")
+                    if node.get("resource-id") == "android:id/title"
+                    and _label(node).startswith("atlas-photo-")]
+            if PHOTO_NAME not in rows:
+                raise AssertionError(f"{PHOTO_NAME} is missing from the fresh photo picker")
+            focused = _focused_legacy_photo(root)
+            if focused == PHOTO_NAME:
+                ctx.capture("journeys", "w5b-photo-focused",
+                            ["Tools", "Form photo", "Pick", PHOTO_NAME])
+                if _focused_legacy_photo(ctx.hierarchy(force=True)) != PHOTO_NAME:
+                    continue
                 ctx.adb("shell", "input", "keyevent", "KEYCODE_DPAD_CENTER", check=True)
                 return ctx.wait_for_any(EDIT_RIDS, timeout=EDIT_WAIT) is not None
+            direction = "DOWN"
+            if focused in rows and rows.index(focused) > rows.index(PHOTO_NAME):
+                direction = "UP"
+            ctx.adb("shell", "input", "keyevent", "KEYCODE_DPAD_" + direction, check=True)
         raise AssertionError(f"Could not focus {PHOTO_NAME} in the photo picker")
     # Newest mtime first: DocumentsUI's Recent/Images lists the seeded photo at the top.
     try:
@@ -174,6 +182,17 @@ def _pick_photo(ctx, legacy):
         if ctx.wait_for_any(EDIT_RIDS, timeout=EDIT_WAIT) is not None:
             return True
     return False
+
+
+def _focused_legacy_photo(root):
+    if root is None:
+        return None
+    for node in root.iter("node"):
+        if node.get("focused") == "true":
+            titles = [child.get("text") for child in node.iter("node")
+                      if child.get("resource-id") == "android:id/title"]
+            return titles[0] if len(titles) == 1 else None
+    return None
 
 
 def walk(ctx):

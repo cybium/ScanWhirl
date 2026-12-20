@@ -682,28 +682,26 @@ class JourneyPluginTest(unittest.TestCase):
         ctx = atlas.JourneyContext("w5b")
         filename = "atlas-photo-1.png"
 
-        def focused_photo(name):
+        def picker(focused):
             return ET.fromstring(
-                f'<hierarchy><node focused="true">'
-                f'<node resource-id="android:id/title" text="{name}"/>'
-                '</node></hierarchy>'
+                f'<hierarchy><node focused="{str(focused == "pane").lower()}">'
+                f'<node focused="{str(focused == "other").lower()}">'
+                '<node resource-id="android:id/title" text="atlas-photo-2.png"/>'
+                f'</node><node focused="{str(focused == "exact").lower()}">'
+                f'<node resource-id="android:id/title" text="{filename}"/>'
+                '</node></node></hierarchy>'
             )
 
         with patch.object(ctx, "adb") as adb, \
-                patch.object(ctx, "wait_for", return_value=node(text=filename)), \
-                patch.object(ctx, "tab_to_fixture", return_value=True) as focus, \
+                patch.object(ctx, "wait_for", side_effect=[None, node(desc="Grid view")]), \
                 patch.object(ctx, "hierarchy", side_effect=[
-                    focused_photo("atlas-photo-2.png"), focused_photo("atlas-photo-2.png"),
-                    focused_photo(filename),
+                    picker("pane"), picker("other"), picker("exact"), picker("exact"),
                 ]), \
                 patch.object(ctx, "capture"), \
                 patch.object(ctx, "wait_for_any", return_value=node(text="Edit")):
-            with self.assertRaisesRegex(AssertionError, "Could not focus"):
-                w5b_results._pick_photo(ctx, legacy=True)
-            adb.assert_not_called()
             self.assertTrue(w5b_results._pick_photo(ctx, legacy=True))
-            focus.assert_called_with(name=filename, tries=16)
-            adb.assert_called_once_with("shell", "input", "keyevent", "KEYCODE_DPAD_CENTER", check=True)
+            self.assertEqual([args[-1] for args, _ in adb.call_args_list],
+                             ["KEYCODE_DPAD_DOWN", "KEYCODE_DPAD_DOWN", "KEYCODE_DPAD_CENTER"])
 
     def test_discovery_finds_only_walkers_and_survives_a_broken_file(self):
         with tempfile.TemporaryDirectory() as tmp:
