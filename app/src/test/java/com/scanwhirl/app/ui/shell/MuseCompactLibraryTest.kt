@@ -1,0 +1,143 @@
+package com.scanwhirl.app.ui.shell
+
+import android.app.Application
+import android.graphics.Rect
+import android.os.Looper
+import android.view.View
+import android.view.ViewGroup
+import android.widget.HorizontalScrollView
+import android.widget.LinearLayout
+import android.widget.TextView
+import androidx.test.core.app.ActivityScenario
+import androidx.test.core.app.ApplicationProvider
+import com.scanwhirl.app.R
+import com.scanwhirl.app.store.DocFixtures
+import com.scanwhirl.app.store.ScanRepository
+import com.scanwhirl.app.ui.DocumentViewerActivity
+import com.scanwhirl.app.ui.kit.ToolTile
+import com.scanwhirl.app.util.Prefs
+import kotlinx.coroutines.Dispatchers
+import org.junit.After
+import org.junit.Assert.*
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [24], qualifiers = "w320dp-h568dp-xhdpi")
+class MuseCompactLibraryTest {
+    private lateinit var app: Application
+    private val originalIo = LibraryScreen.ioDispatcher
+
+    @Before fun setUp() {
+        app = ApplicationProvider.getApplicationContext()
+        RuntimeEnvironment.setFontScale(1f)
+        Prefs.resetQuickTools(app)
+        Prefs.setIndexBackfillDone(app, true)
+        LibraryScreen.ioDispatcher = Dispatchers.Unconfined
+    }
+
+    @After fun tearDown() {
+        LibraryScreen.ioDispatcher = originalIo
+        RuntimeEnvironment.setFontScale(1f)
+        Prefs.resetQuickTools(app)
+    }
+
+    private fun launch(check: (ShellActivity) -> Unit) {
+        ActivityScenario.launch(ShellActivity::class.java).use { scenario ->
+            scenario.onActivity { a ->
+                val root = a.findViewById<ViewGroup>(android.R.id.content).getChildAt(0)
+                val density = a.resources.displayMetrics.density
+                // Compact portrait with 24dp status + 48dp system navigation reserved.
+                // Compare the document to the actual app dock, never an XML pixel coordinate.
+                val w = (320 * density).toInt()
+                val h = (496 * density).toInt()
+                repeat(3) {
+                    shadowOf(Looper.getMainLooper()).idle()
+                    root.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY),
+                        View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.EXACTLY))
+                    root.layout(0, 0, w, h)
+                }
+                check(a)
+            }
+        }
+    }
+
+    private fun onFirstScreen(a: ShellActivity, v: View) {
+        val box = Rect()
+        assertTrue("must be visible before scrolling", v.getGlobalVisibleRect(box))
+        assertTrue("must have readable bounds", v.width > 0 && v.height > 0)
+        assertEquals("left/right clipped", v.width, box.width())
+        assertEquals("top/bottom clipped", v.height, box.height())
+        val dock = Rect()
+        assertTrue(a.findViewById<View>(R.id.swShellNav).getGlobalVisibleRect(dock))
+        assertTrue("first-screen content must clear the real dock: $box vs $dock", box.bottom <= dock.top)
+    }
+
+    private fun proveDocumentFirst() {
+        val name = if (app.resources.configuration.locales[0].language == "hi") "रसीद 42" else "Receipt 42"
+        val id = DocFixtures.saved(ScanRepository(app), app, pages = 1, name = name)
+        launch { a ->
+            val card = a.findViewById<ViewGroup>(R.id.swDocList).getChildAt(0)
+            val title = card.findViewById<TextView>(R.id.swDocName)
+            assertEquals(name, title.text.toString())
+            onFirstScreen(a, title)
+            val scrolling = a.findViewById<HorizontalScrollView>(R.id.swQuickRow)
+            val strip = scrolling.getChildAt(0) as LinearLayout
+            val cells = (0 until strip.childCount).map { strip.getChildAt(it) as ToolTile }
+            assertEquals(Prefs.DEFAULT_QUICK_TOOLS, cells.map { it.tool!!.id })
+            cells.forEach { onFirstScreen(a, it) }
+            onFirstScreen(a, a.findViewById(R.id.swQuickEdit))
+            onFirstScreen(a, a.findViewById(R.id.swQuickAll))
+            assertTrue(card.performClick())
+            val opened = shadowOf(a).nextStartedActivity
+            assertNotNull("open the visible item's real viewer", opened)
+            assertEquals(DocumentViewerActivity::class.java.name, opened.component!!.className)
+            assertEquals(id, opened.getStringExtra(DocumentViewerActivity.EXTRA_DOC_ID))
+        }
+    }
+
+    @Test fun fileNameAndFourShortcutsFitBeforeScrolling() = proveDocumentFirst()
+
+    @Test @Config(qualifiers = "hi-w320dp-h568dp-xhdpi")
+    fun hindiFileNameAndFourShortcutsFitBeforeScrolling() = proveDocumentFirst()
+
+    @Test fun largerTextAndCustomOrderStayReachableWithoutASecondRow() {
+        val custom = listOf("read_text", "to_word", "protect", "merge", "compress", "sign")
+        Prefs.setQuickTools(app, custom)
+        DocFixtures.saved(ScanRepository(app), app, pages = 1, name = "Sample")
+        RuntimeEnvironment.setFontScale(2f)
+        launch { a ->
+            val row = a.findViewById<HorizontalScrollView>(R.id.swQuickRow)
+            val strip = row.getChildAt(0) as LinearLayout
+            val cells = (0 until strip.childCount).map { strip.getChildAt(it) }
+            assertEquals(LinearLayout.HORIZONTAL, strip.orientation)
+            assertEquals(custom, cells.filterIsInstance<ToolTile>().map { it.tool!!.id })
+            assertEquals(1, cells.map { it.top }.distinct().size)
+            val last = cells.last()
+            assertTrue("an overflowing shelf has more to the right", row.canScrollHorizontally(1))
+            row.scrollTo(strip.width, 0)
+            val rect = Rect()
+            assertTrue("last shortcut is reachable", last.getGlobalVisibleRect(rect))
+            assertEquals("last shortcut fully inside shelf", last.width, rect.width())
+            assertTrue(a.findViewById<View>(R.id.swQuickAll).performClick())
+            shadowOf(Looper.getMainLooper()).idle()
+            assertTrue(a.findViewById<View>(R.id.swToolsBody).isShown)
+        }
+    }
+
+    @Test fun emptyLibraryKeepsScanAndImportInsteadOfQuickTools() {
+        launch { a ->
+            assertTrue(a.findViewById<View>(R.id.swHomeEmpty).isShown)
+            assertFalse(a.findViewById<View>(R.id.swQuickRow).isShown)
+            onFirstScreen(a, a.findViewById(R.id.swEmptyScan))
+            onFirstScreen(a, a.findViewById(R.id.swEmptyImport))
+        }
+    }
+}
