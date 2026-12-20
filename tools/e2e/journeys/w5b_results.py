@@ -113,6 +113,28 @@ def _open_photo_picker(ctx, legacy):
 
 def _pick_photo(ctx, legacy):
     """Picks the seeded photo and returns True once the crop/edit screen is on top."""
+    if legacy:
+        # Do not rescan while DocumentsUI has focus: a media reload can reorder
+        # Recent and move focus. Use the seed already indexed before the walk.
+        if ctx.wait_for(text=PHOTO_NAME, timeout=8) is None:
+            raise AssertionError(f"{PHOTO_NAME} is missing from the fresh photo picker")
+        for _ in range(2):
+            if not ctx.tab_to_fixture(name=PHOTO_NAME, tries=16):
+                break
+            ctx.capture("journeys", "w5b-photo-focused", ["Tools", "Form photo", "Pick", PHOTO_NAME])
+            root = ctx.hierarchy(force=True)
+            if root is None:
+                continue
+            focused = next((node for node in root.iter("node") if node.get("focused") == "true"),
+                           None)
+            if focused is None:
+                continue
+            titles = [node.get("text") for node in focused.iter("node")
+                      if node.get("resource-id") == "android:id/title"]
+            if titles == [PHOTO_NAME]:
+                ctx.adb("shell", "input", "keyevent", "KEYCODE_DPAD_CENTER", check=True)
+                return ctx.wait_for_any(EDIT_RIDS, timeout=EDIT_WAIT) is not None
+        raise AssertionError(f"Could not focus {PHOTO_NAME} in the photo picker")
     # Newest mtime first: DocumentsUI's Recent/Images lists the seeded photo at the top.
     try:
         ctx.adb("shell", "touch", PHOTO, timeout=20)
@@ -122,19 +144,6 @@ def _pick_photo(ctx, legacy):
     except Exception:  # noqa: BLE001 - the pick below reports a missing photo
         pass
     ctx.sleep(3.0)
-    if legacy:
-        # Nougat's DocumentsUI rows handle touch by tool type, which the shell
-        # tap does not supply. TAB to the exact visible fixture and activate its
-        # row with D-pad center, bypassing neither the picker nor URI delivery.
-        if ctx.wait_for(text=PHOTO_NAME, timeout=8) is None:
-            raise AssertionError(f"{PHOTO_NAME} is missing from the fresh photo picker")
-        if not ctx.tab_to_fixture(name=PHOTO_NAME, tries=16):
-            raise AssertionError(f"Could not focus {PHOTO_NAME} in the photo picker")
-        ctx.capture("journeys", "w5b-photo-focused", ["Tools", "Form photo", "Pick", PHOTO_NAME])
-        ctx.adb("shell", "input", "keyevent", "KEYCODE_DPAD_CENTER", check=True)
-        if ctx.wait_for_any(EDIT_RIDS, timeout=EDIT_WAIT) is None:
-            return False
-        return True
     for _attempt in range(4):
         root = ctx.hierarchy()
         rows = _photo_rows(root)
@@ -231,8 +240,14 @@ def walk(ctx):
         if not ctx.wait_activity("ToolResultActivity", timeout=90):
             raise AssertionError("The image result did not open")
         ctx.sleep(1.5)
+        if legacy and ctx.wait_for(rid="toolResultName",
+                                   regex=r"\batlas-photo-1 photo\.jpg\b", timeout=6) is None:
+            raise AssertionError("The JPG result did not name the exact photo fixture")
         ctx.capture("journeys", "w5b-result-image", ["Tools", "Form photo", "Result"],
                     state="w5b-result-image")
+        if legacy and ctx.find(ctx.hierarchy(), rid="rsPreviewHint") is None and ctx.scroll_page():
+            ctx.capture("journeys", "w5b-result-image-preview",
+                        ["Tools", "Form photo", "Result", "Preview"])
         return "image result captured"
 
     ctx.step("journeys", "w5b-result-pdf", ["Tools", "Compress"], pdf)

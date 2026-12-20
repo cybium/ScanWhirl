@@ -1574,6 +1574,16 @@ def launch():
     deadline = time.monotonic() + 40
     while time.monotonic() < deadline:
         root = hierarchy()
+        # A cold API 24 emulator can show Messenger's crash dialog over the
+        # Library. Dismiss this exact system dialog; app crashes still fail.
+        if API == 24:
+            title = find(root, text="Messenger has stopped")
+            close = find(root, rid="aerr_close")
+            if (title is not None and title.get("package") == "android"
+                    and close is not None and close.get("package") == "android"):
+                print("startup: dismissed API 24 Messenger crash dialog", flush=True)
+                tap_node(root, close)
+                continue
         if root is not None and find(root, rid="swNavLibrary") is not None:
             return True
         # A stale sheet from the last session (e.g. "Resume unsaved scan?")
@@ -1990,7 +2000,7 @@ def tab_to_fixture(tries=10, name=None):
     for _ in range(tries):
         adb("shell", "input", "keyevent", "KEYCODE_TAB")
         time.sleep(0.2)
-        if focused_matches(hierarchy(), wanted):
+        if focused_matches(hierarchy(force=True), wanted):
             return True
     return False
 
@@ -2840,8 +2850,8 @@ class JourneyContext:
     def sleep(self, seconds):
         time.sleep(seconds)
 
-    def hierarchy(self):
-        return hierarchy()
+    def hierarchy(self, force=False):
+        return hierarchy(force=True) if force else hierarchy()
 
     def current_window(self):
         return current_window()

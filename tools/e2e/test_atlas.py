@@ -681,17 +681,29 @@ class JourneyPluginTest(unittest.TestCase):
 
         ctx = atlas.JourneyContext("w5b")
         filename = "atlas-photo-1.png"
-        with patch.object(ctx, "adb") as adb, patch.object(ctx, "sleep"), \
+
+        def focused_photo(name):
+            return ET.fromstring(
+                f'<hierarchy><node focused="true">'
+                f'<node resource-id="android:id/title" text="{name}"/>'
+                '</node></hierarchy>'
+            )
+
+        with patch.object(ctx, "adb") as adb, \
                 patch.object(ctx, "wait_for", return_value=node(text=filename)), \
-                patch.object(ctx, "tab_to_fixture", side_effect=[False, True]) as focus, \
+                patch.object(ctx, "tab_to_fixture", return_value=True) as focus, \
+                patch.object(ctx, "hierarchy", side_effect=[
+                    focused_photo("atlas-photo-2.png"), focused_photo("atlas-photo-2.png"),
+                    focused_photo(filename),
+                ]), \
                 patch.object(ctx, "capture"), \
                 patch.object(ctx, "wait_for_any", return_value=node(text="Edit")):
             with self.assertRaisesRegex(AssertionError, "Could not focus"):
                 w5b_results._pick_photo(ctx, legacy=True)
-            self.assertNotIn("KEYCODE_DPAD_CENTER", str(adb.call_args_list))
+            adb.assert_not_called()
             self.assertTrue(w5b_results._pick_photo(ctx, legacy=True))
             focus.assert_called_with(name=filename, tries=16)
-            adb.assert_called_with("shell", "input", "keyevent", "KEYCODE_DPAD_CENTER", check=True)
+            adb.assert_called_once_with("shell", "input", "keyevent", "KEYCODE_DPAD_CENTER", check=True)
 
     def test_discovery_finds_only_walkers_and_survives_a_broken_file(self):
         with tempfile.TemporaryDirectory() as tmp:
