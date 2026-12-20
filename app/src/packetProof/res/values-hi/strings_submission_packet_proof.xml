@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="packet_proof_title">जमा करने के लिए पन्ने</string>
+    <string name="packet_proof_disclaimer">दो काल्पनिक स्कैन से इस सुविधा की झलक देखें। आपके कागज़ात इस्तेमाल नहीं होंगे और उनमें कुछ नया नहीं सहेजा जाएगा। कुछ भेजा या जमा नहीं होगा।</string>
+    <string name="packet_proof_source_picks">दोनों स्कैन से पन्ने चुनें</string>
+    <string name="packet_proof_front">काल्पनिक आवेदन</string>
+    <string name="packet_proof_declaration">काल्पनिक घोषणा</string>
+    <string name="packet_proof_source_page">%1$s, पन्ना %2$d</string>
+    <string name="packet_proof_order">पन्नों का क्रम</string>
+    <string name="packet_proof_no_pages">अभी कोई पन्ना नहीं चुना</string>
+    <string name="packet_proof_slot">%1$d. %2$s</string>
+    <string name="packet_proof_earlier">एक स्थान पहले</string>
+    <string name="packet_proof_later">एक स्थान बाद में</string>
+    <string name="packet_proof_move">क्रम बदलें</string>
+    <string name="packet_proof_move_page">%1$s का क्रम बदलें</string>
+    <string name="packet_proof_replace">पन्ना बदलें</string>
+    <string name="packet_proof_replace_page">%1$s की जगह दूसरा पन्ना चुनें</string>
+    <string name="packet_proof_limit">अधिकतम आकार, बाइट में</string>
+    <string name="packet_proof_limit_hint">जैसे ५०००००</string>
+    <string name="packet_proof_limit_note">अपने काम की सीमा लिखें। १ KB = १,००० बाइट। इससे आधिकारिक शर्तों या लिखावट की पठनीयता की जाँच नहीं होगी।</string>
+    <string name="packet_proof_bad_limit">१ से २००००००० बाइट के बीच संख्या लिखें।</string>
+    <string name="packet_proof_build">PDF बनाएँ और जाँचें</string>
+    <string name="packet_proof_building">निजी झलक तैयार हो रही है…</string>
+    <string name="packet_proof_preparing">दो काल्पनिक स्कैन तैयार हो रहे हैं…</string>
+    <string name="packet_proof_choose_both">हर काल्पनिक स्कैन से कम से कम एक पन्ना चुनें।</string>
+    <string name="packet_proof_preview">तैयार PDF की झलक</string>
+    <string name="packet_proof_receipt">इस प्रति के पन्ने</string>
+    <string name="packet_proof_fits">PDF आपके बताए आकार की सीमा में है।</string>
+    <string name="packet_proof_miss">PDF आपके बताए आकार की सीमा से बड़ी है। पन्ना या सीमा बदलकर फिर जाँचें।</string>
+    <string name="packet_proof_sizes">PDF का आकार: %1$d बाइट। आपकी सीमा: %2$d बाइट।</string>
+    <string name="packet_proof_not_checked">अभी चुने गए पन्नों की जाँच नहीं हुई है।</string>
+    <string name="packet_proof_stale">एक काल्पनिक स्कैन बदल गया है। यह झलक बंद करके फिर खोलें। कोई PDF नहीं सहेजी गई।</string>
+    <string name="packet_proof_cancelled">जाँच रद्द हुई। पन्नों का क्रम नहीं बदला।</string>
+    <string name="packet_proof_failed">झलक बन या खुल नहीं सकी। कोई PDF नहीं सहेजी गई।</string>
+    <string name="packet_proof_view_output">तैयार PDF देखें</string>
+</resources>

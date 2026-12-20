@@ -238,8 +238,20 @@ android {
             listOf("debug", "release").forEach { type ->
                 getByName(type) {
                     java.srcDir("src/testHarness/java")
-                    manifest.srcFile("src/testHarness/AndroidManifest.xml")
+                    if (type == "debug" && project.hasProperty("submissionPacketProof")) {
+                        // Private synthetic proof, opt-in DEBUG only. This manifest
+                        // repeats the existing test fixture provider and adds one
+                        // non-exported Activity. Other variants use the original files.
+                        java.srcDir("src/packetProof/java")
+                        res.srcDir("src/packetProof/res")
+                        manifest.srcFile("src/packetProof/AndroidManifest.xml")
+                    } else {
+                        manifest.srcFile("src/testHarness/AndroidManifest.xml")
+                    }
                 }
+            }
+            if (project.hasProperty("submissionPacketProof")) {
+                maybeCreate("testDebug").java.srcDir("src/packetProofTest/java")
             }
         }
     }

@@ -1,0 +1,52 @@
+package com.scanwhirl.app.submissionproof
+
+import android.app.Activity
+import android.app.Instrumentation
+import android.content.Intent
+import android.os.Bundle
+import android.os.SystemClock
+import com.scanwhirl.app.BuildConfig
+
+/**
+ * Optional same-app entry for authorized synthetic native review. Declared only in the
+ * double-opt-in debug manifest, never mounts external inputs, leaves no exported Activity
+ * and never emits PDF bytes or filenames in instrumentation output.
+ */
+class SubmissionPacketProofInstrumentation : Instrumentation() {
+    override fun onCreate(arguments: Bundle?) {
+        super.onCreate(arguments)
+        start()
+    }
+
+    override fun onStart() {
+        super.onStart()
+        if (!BuildConfig.TEST_BUILD) {
+            finish(Activity.RESULT_CANCELED, Bundle())
+            return
+        }
+        val result = Bundle()
+        val activity = try {
+            startActivitySync(Intent(targetContext, SubmissionPacketProofActivity::class.java)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) as SubmissionPacketProofActivity
+        } catch (_: Exception) {
+            result.putString("state", "private proof could not open")
+            finish(Activity.RESULT_CANCELED, result)
+            return
+        }
+        val deadline = SystemClock.elapsedRealtime() + 10 * 60_000L
+        var closed = false
+        while (!closed && SystemClock.elapsedRealtime() < deadline) {
+            runOnMainSync { closed = activity.isFinishing || activity.isDestroyed }
+            if (!closed) SystemClock.sleep(400)
+        }
+        if (!closed) runOnMainSync { activity.finish() }
+        waitForIdleSync()
+        val cleaned = activity.awaitWorkspaceRemoval()
+        result.putString("state", when {
+            !cleaned -> "private workspace cleanup not confirmed"
+            closed -> "private proof closed and workspace removed"
+            else -> "private proof timed out and workspace removed"
+        })
+        finish(if (closed && cleaned) Activity.RESULT_OK else Activity.RESULT_CANCELED, result)
+    }
+}

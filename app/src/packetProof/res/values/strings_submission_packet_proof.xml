@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="packet_proof_title">Submission packet</string>
+    <string name="packet_proof_disclaimer">Private prototype with two fictional scans. Does not accept your Library. Nothing is saved to your Library, shared or submitted.</string>
+    <string name="packet_proof_source_picks">Choose pages from both scans</string>
+    <string name="packet_proof_front">Fictional application</string>
+    <string name="packet_proof_declaration">Fictional declaration</string>
+    <string name="packet_proof_source_page">%1$s, page %2$d</string>
+    <string name="packet_proof_order">Packet order</string>
+    <string name="packet_proof_no_pages">No pages chosen yet</string>
+    <string name="packet_proof_slot">%1$d. %2$s</string>
+    <string name="packet_proof_earlier">One position earlier</string>
+    <string name="packet_proof_later">One position later</string>
+    <string name="packet_proof_move">Move</string>
+    <string name="packet_proof_move_page">Move %1$s</string>
+    <string name="packet_proof_replace">Replace</string>
+    <string name="packet_proof_replace_page">Replace %1$s in its position</string>
+    <string name="packet_proof_limit">Maximum size in bytes</string>
+    <string name="packet_proof_limit_hint">Example: 500000</string>
+    <string name="packet_proof_limit_note">Use the limit for your task. 1 KB = 1,000 bytes. This does not check official rules or legibility for you.</string>
+    <string name="packet_proof_bad_limit">Enter between 1 and 20000000 bytes.</string>
+    <string name="packet_proof_build">Build and check PDF</string>
+    <string name="packet_proof_building">Building a private preview…</string>
+    <string name="packet_proof_preparing">Preparing two fictional scans…</string>
+    <string name="packet_proof_choose_both">Choose at least one page from each fictional scan.</string>
+    <string name="packet_proof_preview">Actual packet preview</string>
+    <string name="packet_proof_receipt">Pages in this copy</string>
+    <string name="packet_proof_fits">PDF fits the entered byte limit.</string>
+    <string name="packet_proof_miss">PDF exceeds the entered byte limit. Replace a page or change the limit to check again.</string>
+    <string name="packet_proof_sizes">Actual PDF: %1$d bytes. Entered limit: %2$d bytes.</string>
+    <string name="packet_proof_not_checked">Current selection has not been checked.</string>
+    <string name="packet_proof_stale">A fictional source changed. Close and reopen this proof. No packet was saved.</string>
+    <string name="packet_proof_cancelled">Check cancelled. Your order is unchanged.</string>
+    <string name="packet_proof_failed">Could not build or open this preview. No packet was saved.</string>
+    <string name="packet_proof_view_output">View actual PDF</string>
+</resources>
