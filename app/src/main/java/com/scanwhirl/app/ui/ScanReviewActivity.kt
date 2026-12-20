@@ -43,6 +43,10 @@ import com.scanwhirl.app.R
 import com.scanwhirl.app.ScanWhirlApp
 import com.scanwhirl.app.databinding.ActivityScanReviewBinding
 import com.scanwhirl.app.databinding.ItemReviewFilmBinding
+import com.scanwhirl.app.ui.kit.SwSheet
+import com.scanwhirl.app.ui.kit.SwSheetCommand
+import com.scanwhirl.app.ui.kit.SwSheetCommandGroup
+import com.scanwhirl.app.ui.kit.SwStyle
 import com.scanwhirl.app.ui.pagegrid.PageThumbLoader
 import com.scanwhirl.app.store.SavedCopyPolicy
 import com.scanwhirl.app.store.SavedReviewConflictException
@@ -1081,6 +1085,55 @@ class ScanReviewActivity : BaseActivity() {
                 android.view.ViewGroup.LayoutParams.WRAP_CONTENT
             )
         )
+        binding.museReviewMore.apply {
+            contentDescription = getString(R.string.kit_more_tools)
+            background = SwStyle.rounded(this@ScanReviewActivity,
+                SwStyle.color(this@ScanReviewActivity, R.color.tok_surface), 12f,
+                SwStyle.color(this@ScanReviewActivity, R.color.tok_hairline_functional))
+            foreground = SwStyle.pressRipple(this@ScanReviewActivity, 12f)
+            setOnFocusChangeListener { v, focused ->
+                v.foreground = if (focused) SwStyle.focusOutline(this@ScanReviewActivity, 12f)
+                    else SwStyle.pressRipple(this@ScanReviewActivity, 12f)
+            }
+            SwStyle.asButton(this)
+            setOnClickListener { openFocusToolsMenu() }
+        }
+    }
+
+    /** The same operations in a vertical, no-drag menu (including the end of the strip). */
+    private fun openFocusToolsMenu() {
+        if (refuseWhileBusy() || pages.isEmpty()) return
+        fun command(id: String, label: Int, icon: Int, destructive: Boolean = false) =
+            SwSheetCommand(id, getString(label), icon, destructive = destructive)
+        lateinit var menu: SwSheet
+        menu = SwSheet.builder(this)
+            .setTitle(R.string.kit_more_tools)
+            .setCommands(listOf(
+                SwSheetCommandGroup(null, listOf(
+                    command("crop", R.string.crop_action, R.drawable.ic_sw_crop),
+                    command("rotate", R.string.review_tool_rotate, R.drawable.ic_sw_rotate),
+                    command("filter", R.string.filter_action, R.drawable.ic_sw_filter),
+                    command("add", R.string.review_tool_add, R.drawable.ic_sw_add_page),
+                    command("retake", R.string.vw14_retake, R.drawable.ic_sym_photo_camera)
+                )),
+                SwSheetCommandGroup(null, listOf(
+                    command("delete", R.string.delete, R.drawable.ic_sw_delete, destructive = true)
+                ))
+            )) { id ->
+                menu.dismiss()
+                when (id) {
+                    "crop" -> binding.btnToolCrop.performClick()
+                    "rotate" -> binding.btnToolRotate.performClick()
+                    "filter" -> binding.btnToolFilter.performClick()
+                    "add" -> binding.btnToolAdd.performClick()
+                    "retake" -> binding.btnToolRetake.performClick()
+                    "delete" -> binding.btnToolDelete.performClick()
+                }
+            }
+            .setSecondary(android.R.string.cancel)
+            .build()
+            .setOnDismissListener { binding.museReviewMore.requestFocus() }
+        menu.show()
     }
 
     private fun setupArrange() {

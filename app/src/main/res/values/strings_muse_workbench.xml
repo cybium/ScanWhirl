@@ -4,4 +4,8 @@
     <string name="muse_first_actions">Return to first actions</string>
     <string name="muse_deselect_page">Deselect page</string>
     <string name="muse_deselect_page_of">Deselect page %1$d of %2$d</string>
+    <string name="muse_go_to_current_page">Go to page. Page %1$d of %2$d</string>
+    <string name="muse_page_number">Page number</string>
+    <string name="muse_go">Go</string>
+    <string name="muse_crop_unreadable">This page could not be opened for cropping. It was not changed.</string>
 </resources>

@@ -192,7 +192,8 @@
                     android:id="@+id/focusStage"
                     android:layout_width="match_parent"
                     android:layout_height="0dp"
-                    android:layout_weight="1">
+                    android:layout_weight="1"
+                    android:background="@color/sw_cc_canvas">
 
                     <ImageView
                         android:id="@+id/focusImage"
@@ -226,40 +227,71 @@
                         android:textSize="14sp"
                         android:visibility="gone" />
 
+                </FrameLayout>
+
+                <!-- Page navigation is outside the actual document, not drawn over
+                     the first/last words of a wide photograph. -->
+                <LinearLayout
+                    android:id="@+id/museReviewPageNavigation"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+
                     <ImageButton
                         android:id="@+id/btnPrevPage"
                         android:layout_width="48dp"
                         android:layout_height="48dp"
-                        android:layout_gravity="start|center_vertical"
                         android:background="@drawable/bg_rv_round"
                         android:contentDescription="@string/review_prev_page"
                         android:src="@drawable/ic_sw_earlier"
                         app:tint="@color/rv_ink" />
 
+                    <androidx.recyclerview.widget.RecyclerView
+                        android:id="@+id/filmstrip"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:clipToPadding="false"
+                        android:paddingVertical="6dp" />
+
                     <ImageButton
                         android:id="@+id/btnNextPage"
                         android:layout_width="48dp"
                         android:layout_height="48dp"
-                        android:layout_gravity="end|center_vertical"
                         android:background="@drawable/bg_rv_round"
                         android:contentDescription="@string/review_next_page"
                         android:src="@drawable/ic_sw_later"
                         app:tint="@color/rv_ink" />
-                </FrameLayout>
+                </LinearLayout>
 
-                <androidx.recyclerview.widget.RecyclerView
-                    android:id="@+id/filmstrip"
+                <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:clipToPadding="false"
-                    android:paddingVertical="6dp" />
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
 
-                <!-- ONE tool strip: Crop, Rotate, Filter, Add page, Delete, Retake. -->
-                <FrameLayout
-                    android:id="@+id/focusTools"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:paddingBottom="4dp" />
+                    <FrameLayout
+                        android:id="@+id/focusTools"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:paddingBottom="4dp" />
+
+                    <TextView
+                        android:id="@+id/museReviewMore"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="4dp"
+                        android:gravity="center"
+                        android:minHeight="48dp"
+                        android:minWidth="48dp"
+                        android:paddingHorizontal="8dp"
+                        android:text="@string/kit_more"
+                        android:textColor="?attr/swTokText"
+                        android:textSize="14sp"
+                        android:textStyle="bold" />
+                </LinearLayout>
             </LinearLayout>
         </ScrollView>
 

@@ -5,8 +5,7 @@ import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.RectF
 import android.os.Bundle
-import android.os.SystemClock
-import android.view.MotionEvent
+import android.view.WindowManager
 import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
 import androidx.appcompat.app.AlertDialog
@@ -22,6 +21,7 @@ import com.scanwhirl.app.databinding.ActivityPageViewerBinding
 import com.scanwhirl.app.databinding.ItemPagerPageBinding
 import com.scanwhirl.app.model.ScanDocument
 import com.scanwhirl.app.ui.kit.SwDock
+import com.scanwhirl.app.ui.kit.SwSheet
 import com.scanwhirl.app.ui.kit.SwStyle
 import com.scanwhirl.app.util.ImageTools
 import com.scanwhirl.app.util.PageOrder
@@ -29,6 +29,7 @@ import com.scanwhirl.app.util.ScanFilter
 import androidx.core.view.AccessibilityDelegateCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.accessibility.AccessibilityNodeInfoCompat
+import androidx.core.view.doOnNextLayout
 import androidx.core.view.isVisible
 import android.view.View
 import kotlinx.coroutines.CoroutineScope
@@ -85,6 +86,8 @@ class PageViewerActivity : BaseActivity() {
 
     /** Last known page (kept when the snap view isn't measurable yet). */
     private var currentPos: Int = 0
+    private var requestedPageKey: String? = null
+    private var styledPageChoice: Boolean? = null
 
     /**
      * PVR: stable identity for each visible page, parallel to [pages]. A base page keeps the
@@ -113,46 +116,27 @@ class PageViewerActivity : BaseActivity() {
     }
 
     private val pagerAdapter = PagerAdapter()
+    private var cropTool: View? = null
     private lateinit var snapHelper: PagerSnapHelper
 
-    /**
-     * L2-03: the full-screen page is more than an unnamed image. Expose named
-     * zoom actions that drive the existing double-tap gesture in
-     * [ZoomableImageView] (no separate renderer, no engine change).
-     */
+    /** L2-03: named, explicit actions share the existing image geometry. */
     private val zoomAccessibility = object : AccessibilityDelegateCompat() {
         override fun onInitializeAccessibilityNodeInfo(host: View, info: AccessibilityNodeInfoCompat) {
             super.onInitializeAccessibilityNodeInfo(host, info)
-            info.addAction(
-                AccessibilityNodeInfoCompat.AccessibilityActionCompat(
-                    ACTION_ZOOM_PAGE, host.context.getString(R.string.ux130_l2_zoom_page)
-                )
-            )
-            info.addAction(
-                AccessibilityNodeInfoCompat.AccessibilityActionCompat(
-                    ACTION_CLOSE_ZOOM, host.context.getString(R.string.ux130_l2_close_zoom)
-                )
-            )
+            info.addAction(AccessibilityNodeInfoCompat.AccessibilityActionCompat(
+                ACTION_ZOOM_PAGE, host.context.getString(R.string.ux130_l2_zoom_page)))
+            info.addAction(AccessibilityNodeInfoCompat.AccessibilityActionCompat(
+                ACTION_CLOSE_ZOOM, host.context.getString(R.string.ux130_l2_close_zoom)))
         }
 
         override fun performAccessibilityAction(host: View, action: Int, arguments: Bundle?): Boolean {
-            if (action == ACTION_ZOOM_PAGE || action == ACTION_CLOSE_ZOOM) {
-                dispatchDoubleTap(host)
-                return true
+            val page = host as? ZoomableImageView ?: return false
+            return when (action) {
+                ACTION_ZOOM_PAGE -> page.magnifyPage()
+                ACTION_CLOSE_ZOOM -> page.fitPage()
+                else -> super.performAccessibilityAction(host, action, arguments)
             }
-            return super.performAccessibilityAction(host, action, arguments)
         }
-    }
-
-    /** Toggles zoom through the same double-tap the sighted path uses. */
-    private fun dispatchDoubleTap(view: View) {
-        val now = SystemClock.uptimeMillis()
-        val x = view.width / 2f
-        val y = view.height / 2f
-        view.onTouchEvent(MotionEvent.obtain(now, now, MotionEvent.ACTION_DOWN, x, y, 0))
-        view.onTouchEvent(MotionEvent.obtain(now, now, MotionEvent.ACTION_UP, x, y, 0))
-        view.onTouchEvent(MotionEvent.obtain(now + 20, now + 20, MotionEvent.ACTION_DOWN, x, y, 0))
-        view.onTouchEvent(MotionEvent.obtain(now + 20, now + 20, MotionEvent.ACTION_UP, x, y, 0))
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -164,16 +148,10 @@ class PageViewerActivity : BaseActivity() {
         binding.pager.layoutManager =
             LinearLayoutManager(this, LinearLayoutManager.HORIZONTAL, false)
         binding.pager.adapter = pagerAdapter
-        // F1-FIT: the dock floats over the pager, so the page must be able to sit
-        // fully above it — measured, not a guessed constant, because the dock now
-        // wraps to two rows at large text.
-        binding.pageDock.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
-            reserveDockSpace()
-        }
-        binding.pageDock.post { reserveDockSpace() }
         snapHelper = PagerSnapHelper().also { it.attachToRecyclerView(binding.pager) }
         binding.pager.addOnScrollListener(object : RecyclerView.OnScrollListener() {
             override fun onScrollStateChanged(rv: RecyclerView, newState: Int) {
+                if (newState == RecyclerView.SCROLL_STATE_DRAGGING) requestedPageKey = null
                 if (newState == RecyclerView.SCROLL_STATE_IDLE) updateIndicator()
             }
         })
@@ -189,13 +167,15 @@ class PageViewerActivity : BaseActivity() {
         savedInstanceState?.let(::restoreFilterChoices)
         if (!reload()) return
 
-        val start = intent.getIntExtra(EXTRA_PAGE, 0)
-            .coerceIn(0, (pages.lastIndex).coerceAtLeast(0))
-        currentPos = start
-        binding.pager.scrollToPosition(start)
-        updateIndicator()
+        val remembered = savedInstanceState?.getString(KEY_VISIBLE_PAGE)?.let { key ->
+            pages.indices.firstOrNull { pageKey(it) == key }
+        }
+        val start = remembered ?: (savedInstanceState?.getInt(KEY_VISIBLE_POSITION)
+            ?: intent.getIntExtra(EXTRA_PAGE, 0)).coerceIn(0, pages.lastIndex.coerceAtLeast(0))
+        showRequestedPage(start)
 
         binding.btnClose.setOnClickListener { finish() }
+        decorateHeader()
         binding.btnRotateRight.setOnClickListener { rotateCurrent(clockwise = true) }
         binding.btnCrop.setOnClickListener { startCrop() }
         binding.btnFilter.setOnClickListener { filterCurrent() }
@@ -204,15 +184,6 @@ class PageViewerActivity : BaseActivity() {
         binding.btnApplyCrop.setOnClickListener { applyCrop() }
         setupCropPresets()
         buildDock()
-        // 1.4.0: the standard round back button (40dp visual in a 48dp target, 16dp rail).
-        binding.btnClose.background = SwStyle.rounded(
-            this, SwStyle.color(this, R.color.tok_surface), 999f,
-            stroke = SwStyle.color(this, R.color.tok_hairline_functional)
-        )
-        binding.btnClose.imageTintList = android.content.res.ColorStateList.valueOf(
-            SwStyle.color(this, R.color.tok_text)
-        )
-
         // Back cancels an open crop first; otherwise it leaves the view.
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
@@ -240,10 +211,14 @@ class PageViewerActivity : BaseActivity() {
             SwDock.Item(R.drawable.ic_filter, getString(R.string.filter_action)) {
                 binding.btnFilter.performClick()
             },
-            SwDock.Item(R.drawable.ic_delete, getString(R.string.delete)) {
+            SwDock.Item(R.drawable.ic_delete, getString(R.string.delete), danger = true) {
                 binding.btnDelete.performClick()
             }
         ))
+        val tools = mutableListOf<View>()
+        bar.findViewsWithText(tools, getString(R.string.crop_action),
+            View.FIND_VIEWS_WITH_CONTENT_DESCRIPTION)
+        cropTool = tools.firstOrNull { it.contentDescription == getString(R.string.crop_action) }
         binding.pageDock.addView(
             bar,
             android.widget.FrameLayout.LayoutParams(
@@ -295,6 +270,9 @@ class PageViewerActivity : BaseActivity() {
 
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
+        val position = currentPosition().takeIf { it in pages.indices } ?: currentPos
+        outState.putInt(KEY_VISIBLE_POSITION, position)
+        outState.putString(KEY_VISIBLE_PAGE, pageKey(position))
         outState.putStringArray(KEY_FILTER_KEYS, filterChoice.keys.toTypedArray())
         outState.putStringArray(KEY_FILTER_VALUES, filterChoice.values.map { it.name }.toTypedArray())
     }
@@ -311,26 +289,6 @@ class PageViewerActivity : BaseActivity() {
     private fun reload(): Boolean {
         val dir = stagingDir
         return if (dir != null) reloadStaging(dir) else reloadSaved()
-    }
-
-    /**
-     * F1-FIT: keeps the whole page above the floating dock. The dock wraps to a
-     * second row at large text, so its height is measured here instead of being
-     * guessed — a fixed padding would hide the bottom of the page behind it.
-     */
-    private fun reserveDockSpace() {
-        val dock = binding.pageDock
-        if (dock.height <= 0) return
-        val gap = (12 * resources.displayMetrics.density).toInt()
-        val bottom = dock.height + gap
-        if (binding.pager.paddingBottom != bottom) {
-            binding.pager.setPadding(
-                binding.pager.paddingLeft,
-                binding.pager.paddingTop,
-                binding.pager.paddingRight,
-                bottom
-            )
-        }
     }
 
     private fun reloadSaved(): Boolean {
@@ -463,15 +421,127 @@ class PageViewerActivity : BaseActivity() {
 
     /** Index of the page currently snapped on screen, or -1. */
     private fun currentPosition(): Int {
+        // The app has promised the selected page before RecyclerView applies its layout.
+        // Use that identity for an immediate edit or Back, not the stale old snap.
+        val requested = requestedPageKey
+        if (requested != null) pages.indices.firstOrNull { pageKey(it) == requested }?.let { return it }
         val view = snapHelper.findSnapView(binding.pager.layoutManager) ?: return -1
         return binding.pager.getChildAdapterPosition(view)
+    }
+
+    private fun pageKey(index: Int): String? =
+        pageIds.getOrNull(index) ?: pages.getOrNull(index)?.path
+
+    private fun showRequestedPage(position: Int) {
+        val key = pageKey(position) ?: return
+        val pager = binding.pager
+        pager.stopScroll()
+        currentPos = position
+        requestedPageKey = key
+        (pager.layoutManager as LinearLayoutManager).scrollToPositionWithOffset(position, 0)
+        pager.doOnNextLayout {
+            if (requestedPageKey == key) {
+                val snap = snapHelper.findSnapView(pager.layoutManager)
+                val shown = snap?.let(pager::getChildAdapterPosition)
+                if (shown == position) requestedPageKey = null
+                updateIndicator()
+            }
+        }
+        renderIndicator()
+    }
+
+    /** A late edit refreshes its own page without stealing a subsequent navigation choice. */
+    private fun reloadKeepingPage(fallbackIndex: Int) {
+        val before = currentPosition().takeIf { it in pages.indices } ?: currentPos
+        val key = pageKey(before)
+        if (!reload() || pages.isEmpty()) return
+        val keep = key?.let { wanted -> pages.indices.firstOrNull { pageKey(it) == wanted } }
+        showRequestedPage(keep ?: fallbackIndex.coerceIn(0, pages.lastIndex))
     }
 
     private fun updateIndicator() {
         val snapped = currentPosition()
         if (snapped in pages.indices) currentPos = snapped
-        binding.pageIndicator.text =
-            getString(R.string.page_indicator, currentPos + 1, pages.size)
+        renderIndicator()
+    }
+
+    private fun renderIndicator() {
+        val indicator = binding.pageIndicator
+        indicator.text = getString(R.string.page_indicator, currentPos + 1, pages.size)
+        indicator.contentDescription = getString(
+            if (pages.size > 1) R.string.muse_go_to_current_page else R.string.kit_page_of,
+            currentPos + 1,
+            pages.size
+        )
+        val choice = pages.size > 1
+        indicator.isClickable = choice
+        indicator.isFocusable = choice
+        if (styledPageChoice != choice) {
+            styledPageChoice = choice
+            val chevron = if (choice) getDrawable(R.drawable.ic_sym_chevron_right)?.mutate()?.apply {
+                val size = SwStyle.dp(this@PageViewerActivity, 20f)
+                setBounds(0, 0, size, size)
+                setTint(SwStyle.color(this@PageViewerActivity, R.color.tok_text))
+            } else null
+            indicator.setCompoundDrawablesRelative(null, null, chevron, null)
+            indicator.compoundDrawablePadding = if (choice) SwStyle.dp(this, 4f) else 0
+            if (choice) SwStyle.asButton(indicator)
+            else ViewCompat.setAccessibilityDelegate(indicator, null)
+        }
+    }
+
+    private fun decorateHeader() {
+        ViewCompat.setAccessibilityHeading(binding.musePageEditorHeading, true)
+        ViewCompat.setAccessibilityHeading(binding.museCropHeading, true)
+        val ink = SwStyle.color(this, R.color.tok_text)
+        val line = SwStyle.color(this, R.color.tok_hairline_functional)
+        val surface = SwStyle.color(this, R.color.tok_surface)
+        binding.btnClose.background = android.graphics.drawable.InsetDrawable(
+            SwStyle.rounded(this, surface, 999f, line), SwStyle.dp(this, 4f)
+        )
+        binding.btnClose.imageTintList = android.content.res.ColorStateList.valueOf(ink)
+        decorateHeaderFocus(binding.btnClose, 999f)
+        val indicator = binding.pageIndicator
+        indicator.background = SwStyle.rounded(this, surface, 12f, line)
+        indicator.setOnClickListener { promptPageNumber() }
+        decorateHeaderFocus(indicator, 12f)
+        renderIndicator()
+    }
+
+    private fun decorateHeaderFocus(view: View, radius: Float) {
+        view.foreground = SwStyle.pressRipple(this, radius)
+        view.setOnFocusChangeListener { control, focused ->
+            control.foreground = if (focused) SwStyle.focusOutline(this, radius)
+                else SwStyle.pressRipple(this, radius)
+        }
+    }
+
+    /** Direct access to any page without swiping or allocating a thumbnail grid. */
+    private fun promptPageNumber() {
+        if (pages.size <= 1 || binding.cropOverlay.isVisible) return
+        lateinit var sheet: SwSheet
+        sheet = SwSheet.builder(this)
+            .setTitle(R.string.ux130_l4_go_to_page)
+            .setMessage(getString(R.string.kit_page_of, currentPos + 1, pages.size))
+            .setInput(hint = getString(R.string.muse_page_number),
+                inputType = android.text.InputType.TYPE_CLASS_NUMBER)
+            .setPrimaryStayOpen(R.string.muse_go) {
+                val page = sheet.inputView?.text?.toString()?.trim()?.toIntOrNull()
+                if (page == null || page !in 1..pages.size) {
+                    sheet.inputView?.error = getString(R.string.ux130_l4_go_to_page_invalid, pages.size)
+                } else {
+                    showRequestedPage(page - 1)
+                    sheet.dismiss()
+                }
+            }
+            .setSecondary(android.R.string.cancel)
+            .build()
+            .setOnDismissListener {
+                binding.pageIndicator.requestFocus()
+            }
+        // The dialog has a separate window. Keep the activity's established policy.
+        if (window.attributes.flags and WindowManager.LayoutParams.FLAG_SECURE != 0) sheet.secure()
+        sheet.show()
     }
 
     private fun rotateCurrent(clockwise: Boolean) {
@@ -496,10 +566,7 @@ class PageViewerActivity : BaseActivity() {
                         if (liveIndex < 0) { showPageSkipped(); return@withLock }
                         repo.draftRotate(id, liveIndex, clockwise)
                     }
-                    reload()
-                    currentPos = liveIndex.coerceAtMost(pages.lastIndex)
-                    binding.pager.scrollToPosition(currentPos)
-                    updateIndicator()
+                    reloadKeepingPage(liveIndex)
                 } catch (e: Exception) {
                     Toast.makeText(
                         this@PageViewerActivity,
@@ -524,10 +591,7 @@ class PageViewerActivity : BaseActivity() {
                 .setOptions(filters.map { getString(it.labelRes) }, checked) { which, _ ->
                     stagingFilters[file.path] = filters[which]
                     writeStagingFilters(dir)
-                    reload()
-                    currentPos = pos.coerceAtMost(pages.lastIndex)
-                    binding.pager.scrollToPosition(currentPos)
-                    updateIndicator()
+                    reloadKeepingPage(pos)
                 }
                 .setSecondary(android.R.string.cancel)
                 .build()
@@ -584,10 +648,7 @@ class PageViewerActivity : BaseActivity() {
                     repo.draftFilter(id, liveIndex, filter)
                     // Still under the lock: no delete can have shifted the page in between.
                     filterChoice[identity] = filter
-                    reload()
-                    currentPos = liveIndex.coerceAtMost(pages.lastIndex)
-                    binding.pager.scrollToPosition(currentPos)
-                    updateIndicator()
+                    reloadKeepingPage(liveIndex)
                 } catch (e: Exception) {
                     Toast.makeText(
                         this@PageViewerActivity,
@@ -694,31 +755,41 @@ class PageViewerActivity : BaseActivity() {
         cropIdentity = identity
         // Owner QA: only Cancel / Apply belong on screen while cropping; the page toolbar
         // underneath must not keep visible or clickable areas.
+        binding.pageEditorWorkspace.isVisible = false
         binding.pageDock.isVisible = false
         binding.btnClose.isVisible = false
         binding.pageIndicator.isVisible = false
         binding.cropView.clearImage()
+        binding.btnApplyCrop.isEnabled = false
+        binding.museCropStatus.setText(R.string.review_page_loading)
+        binding.museCropStatus.isVisible = true
         binding.cropOverlay.visibility = View.VISIBLE
         // WP-22-7: ID/passport crop presets are free.
         binding.cropPresets.isVisible = true
         binding.chipCropFree.isChecked = true
 
         // Display-size copy only (max 2048px) — the full-res file is read on Apply.
-        val key = "${file.path}|${file.lastModified()}|${file.length()}"
-        binding.cropView.tag = key
+        val request = Any()
+        binding.cropView.tag = request
         fullExecutor.execute {
             val bmp = try {
                 ImageTools.decodeSampled(file.readBytes(), 2048)
             } catch (_: Exception) {
                 null
-            } ?: return@execute
+            }
             runOnUiThread {
-                if (binding.cropView.tag == key) {
+                if (binding.cropView.tag === request && binding.cropOverlay.isVisible && !isFinishing) {
+                    if (bmp == null) {
+                        binding.museCropStatus.setText(R.string.muse_crop_unreadable)
+                        return@runOnUiThread
+                    }
                     cropBitmap?.takeIf { !it.isRecycled }?.recycle()
                     cropBitmap = bmp
                     binding.cropView.setImage(bmp)
+                    binding.museCropStatus.isVisible = false
+                    binding.btnApplyCrop.isEnabled = true
                 } else {
-                    bmp.recycle()
+                    bmp?.recycle()
                 }
             }
         }
@@ -744,15 +815,19 @@ class PageViewerActivity : BaseActivity() {
     private fun closeCrop() {
         binding.cropOverlay.visibility = android.view.View.GONE
         // Restore the page toolbar the crop mode hid.
+        binding.pageEditorWorkspace.isVisible = true
         binding.pageDock.isVisible = true
         binding.btnClose.isVisible = true
         binding.pageIndicator.isVisible = true
+        binding.museCropStatus.isVisible = false
+        binding.btnApplyCrop.isEnabled = false
         binding.cropView.tag = null // drop any in-flight decode result
         binding.cropView.clearImage() // drop the view's reference BEFORE recycling
         cropBitmap?.takeIf { !it.isRecycled }?.recycle()
         cropBitmap = null
         cropPath = null
         cropIdentity = null
+        cropTool?.requestFocus()
     }
 
     private fun applyCrop() {
@@ -760,7 +835,7 @@ class PageViewerActivity : BaseActivity() {
         // B6: keep the tap-time identity before closeCrop() clears it; Apply re-resolves it
         // under pageOps in case a delete/reorder landed while the overlay was open.
         val identity = cropIdentity ?: path
-        val bmp = cropBitmap ?: return closeCrop()
+        val bmp = cropBitmap ?: return
         val rect = binding.cropView.getCropRect()
         if (rect.width() < 1f || rect.height() < 1f) return closeCrop()
 
@@ -792,10 +867,7 @@ class PageViewerActivity : BaseActivity() {
                         if (liveIndex < 0) { showPageSkipped(); return@withLock }
                         repo.draftCrop(id, liveIndex, fileRect)
                     }
-                    reload()
-                    currentPos = liveIndex.coerceAtMost(pages.lastIndex)
-                    binding.pager.scrollToPosition(currentPos)
-                    updateIndicator()
+                    reloadKeepingPage(liveIndex)
                 } catch (e: Exception) {
                     Toast.makeText(
                         this@PageViewerActivity,
@@ -951,6 +1023,7 @@ class PageViewerActivity : BaseActivity() {
             binding.pageImage.contentDescription = binding.root.context.getString(
                 R.string.ux130_l2_preview_page, position + 1, total
             )
+            binding.pageImage.isFocusable = true
             ViewCompat.setAccessibilityDelegate(binding.pageImage, zoomAccessibility)
             val filter = pagerAdapter.filterFor(file)
             val key = "${file.path}|${file.lastModified()}|${file.length()}|${filter.id}"

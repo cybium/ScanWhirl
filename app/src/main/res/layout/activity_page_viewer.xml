@@ -5,106 +5,165 @@
     android:layout_height="match_parent"
     android:background="?attr/swTokBg">
 
-    <androidx.recyclerview.widget.RecyclerView
-        android:id="@+id/pager"
+    <!-- Readable paper is never under app chrome, even on a short phone. -->
+    <LinearLayout
+        android:id="@+id/pageEditorWorkspace"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
-        android:overScrollMode="never"
-        android:scrollbars="none" />
-
-    <ImageButton
-        android:id="@+id/btnClose"
-        android:layout_width="48dp"
-        android:layout_height="48dp"
-        android:layout_gravity="top|start"
-        android:layout_margin="16dp"
-        android:background="?attr/selectableItemBackgroundBorderless"
-        android:contentDescription="@string/kit_back"
-        android:scaleType="centerInside"
-        android:src="@drawable/ic_sym_arrow_back"
-        app:tint="?attr/swTokText" />
-
-    <TextView
-        android:id="@+id/pageIndicator"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:layout_gravity="top|end"
-        android:layout_margin="16dp"
-        android:background="@drawable/bg_vw_chip"
-        android:gravity="center"
-        android:minHeight="48dp"
-        android:minWidth="64dp"
-        android:paddingHorizontal="14dp"
-        android:textColor="?attr/swTokText"
-        android:textSize="14sp"
-        android:textStyle="bold" />
-
-    <!-- 1.4.0: the flat kit dock (Rotate, Crop, Filter, Delete) is added in code. -->
-    <FrameLayout
-        android:id="@+id/pageDock"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_gravity="bottom">
+        android:orientation="vertical">
 
         <LinearLayout
-            android:id="@+id/legacyPageDock"
+            android:id="@+id/pageEditorHeader"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:minHeight="60dp"
             android:orientation="horizontal"
-            android:visibility="gone">
+            android:paddingHorizontal="16dp"
+            android:paddingVertical="6dp">
 
-            <com.google.android.material.button.MaterialButton
-                android:id="@+id/btnRotateRight"
-                style="@style/Widget.ScanWhirl.Button.DockItem"
+            <ImageButton
+                android:id="@+id/btnClose"
+                android:layout_width="48dp"
+                android:layout_height="48dp"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:contentDescription="@string/kit_back"
+                android:scaleType="centerInside"
+                android:src="@drawable/ic_sym_arrow_back"
+                app:tint="?attr/swTokText" />
+
+            <TextView
+                android:id="@+id/musePageEditorHeading"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginHorizontal="12dp"
+                android:layout_weight="1"
+                android:maxLines="2"
+                android:text="@string/review_tool_edit"
+                android:textColor="?attr/swTokText"
+                android:textSize="20sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/pageIndicator"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="@string/action_rotate"
-                app:icon="@drawable/ic_rotate" />
-
-            <com.google.android.material.button.MaterialButton
-                android:id="@+id/btnCrop"
-                style="@style/Widget.ScanWhirl.Button.DockItem"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="@string/crop_action"
-                app:icon="@drawable/ic_crop" />
-
-            <com.google.android.material.button.MaterialButton
-                android:id="@+id/btnFilter"
-                style="@style/Widget.ScanWhirl.Button.DockItem"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="@string/filter_action"
-                app:icon="@drawable/ic_filter" />
-
-            <com.google.android.material.button.MaterialButton
-                android:id="@+id/btnDelete"
-                style="@style/Widget.ScanWhirl.Button.DockItem"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="@string/delete"
-                app:icon="@drawable/ic_delete" />
+                android:gravity="center"
+                android:minHeight="48dp"
+                android:minWidth="64dp"
+                android:paddingHorizontal="8dp"
+                android:textColor="?attr/swTokText"
+                android:textSize="14sp"
+                android:textStyle="bold" />
         </LinearLayout>
-    </FrameLayout>
 
-    <FrameLayout
+        <androidx.recyclerview.widget.RecyclerView
+            android:id="@+id/pager"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1"
+            android:overScrollMode="never"
+            android:scrollbars="none" />
+
+        <!-- The flat kit dock remains bound to the existing actions. -->
+        <FrameLayout
+            android:id="@+id/pageDock"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content">
+
+            <LinearLayout
+                android:id="@+id/legacyPageDock"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal"
+                android:visibility="gone">
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btnRotateRight"
+                    style="@style/Widget.ScanWhirl.Button.DockItem"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="@string/action_rotate"
+                    app:icon="@drawable/ic_rotate" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btnCrop"
+                    style="@style/Widget.ScanWhirl.Button.DockItem"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="@string/crop_action"
+                    app:icon="@drawable/ic_crop" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btnFilter"
+                    style="@style/Widget.ScanWhirl.Button.DockItem"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="@string/filter_action"
+                    app:icon="@drawable/ic_filter" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btnDelete"
+                    style="@style/Widget.ScanWhirl.Button.DockItem"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="@string/delete"
+                    app:icon="@drawable/ic_delete" />
+            </LinearLayout>
+        </FrameLayout>
+    </LinearLayout>
+
+    <LinearLayout
         android:id="@+id/cropOverlay"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
-        android:background="#FF000000"
+        android:orientation="vertical"
+        android:background="@color/sw_cc_canvas"
         android:visibility="gone">
 
-        <com.scanwhirl.app.ui.CropView
-            android:id="@+id/cropView"
+        <TextView
+            android:id="@+id/museCropHeading"
             android:layout_width="match_parent"
-            android:layout_height="match_parent" />
+            android:layout_height="wrap_content"
+            android:background="?attr/swTokBg"
+            android:gravity="center_vertical"
+            android:minHeight="48dp"
+            android:paddingHorizontal="16dp"
+            android:text="@string/crop_action"
+            android:textColor="?attr/swTokText"
+            android:textSize="20sp"
+            android:textStyle="bold" />
+
+        <FrameLayout
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1">
+
+            <com.scanwhirl.app.ui.CropView
+                android:id="@+id/cropView"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent" />
+
+            <TextView
+                android:id="@+id/museCropStatus"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_gravity="center"
+                android:accessibilityLiveRegion="polite"
+                android:background="?attr/swTokBg"
+                android:gravity="center"
+                android:padding="16dp"
+                android:text="@string/review_page_loading"
+                android:textColor="?attr/swTokText"
+                android:textSize="16sp"
+                android:visibility="gone" />
+        </FrameLayout>
 
         <HorizontalScrollView
             android:id="@+id/cropPresets"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_gravity="bottom"
-            android:layout_marginBottom="56dp"
+            android:background="?attr/swTokBg"
             android:clipToPadding="false"
             android:paddingHorizontal="12dp"
             android:paddingEnd="28dp"
@@ -124,6 +183,8 @@
                     style="@style/Widget.Material3.Chip.Filter"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
+                    android:minHeight="48dp"
+                    app:ensureMinTouchTargetSize="true"
                     android:checkable="true"
                     android:checked="true"
                     android:text="@string/crop_size_free" />
@@ -133,6 +194,8 @@
                     style="@style/Widget.Material3.Chip.Filter"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
+                    android:minHeight="48dp"
+                    app:ensureMinTouchTargetSize="true"
                     android:checkable="true"
                     android:text="@string/crop_size_passport" />
 
@@ -141,6 +204,8 @@
                     style="@style/Widget.Material3.Chip.Filter"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
+                    android:minHeight="48dp"
+                    app:ensureMinTouchTargetSize="true"
                     android:checkable="true"
                     android:text="@string/crop_size_id" />
 
@@ -149,6 +214,8 @@
                     style="@style/Widget.Material3.Chip.Filter"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
+                    android:minHeight="48dp"
+                    app:ensureMinTouchTargetSize="true"
                     android:checkable="true"
                     android:text="@string/crop_size_visa" />
             </com.google.android.material.chip.ChipGroup>
@@ -157,7 +224,7 @@
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_gravity="bottom"
+            android:background="?attr/swTokBg"
             android:gravity="end"
             android:orientation="horizontal"
             android:paddingHorizontal="12dp"
@@ -169,16 +236,19 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text="@android:string/cancel"
-                android:textColor="#FFFFFFFF"
+                android:minHeight="48dp"
+                android:textColor="?attr/swTokText"
                 app:icon="@drawable/ic_close"
-                app:iconTint="#FFFFFFFF" />
+                app:iconTint="?attr/swTokText" />
 
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/btnApplyCrop"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
+                android:minHeight="48dp"
+                android:enabled="false"
                 android:text="@string/crop_apply"
                 app:icon="@drawable/ic_crop" />
         </LinearLayout>
-    </FrameLayout>
+    </LinearLayout>
 </FrameLayout>

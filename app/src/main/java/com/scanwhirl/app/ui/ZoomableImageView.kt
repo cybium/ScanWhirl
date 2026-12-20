@@ -78,6 +78,19 @@ class ZoomableImageView @JvmOverloads constructor(
         fitToView()
     }
 
+    /** Explicit accessibility targets: repeated activation never does the opposite. */
+    internal fun magnifyPage(): Boolean {
+        if (!fitted) fitToView()
+        if (!fitted) return false
+        if (scale < minScale * 2.5f) zoomTo(minScale * 2.5f, width / 2f, height / 2f)
+        return true
+    }
+
+    internal fun fitPage(): Boolean {
+        fitToView()
+        return fitted
+    }
+
     private fun fitToView() {
         val d = drawable ?: return
         if (width == 0 || height == 0 || d.intrinsicWidth <= 0 || d.intrinsicHeight <= 0) return
