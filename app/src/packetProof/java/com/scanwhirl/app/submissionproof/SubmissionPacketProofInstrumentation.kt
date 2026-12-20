@@ -4,6 +4,7 @@ import android.app.Activity
 import android.app.Instrumentation
 import android.content.Intent
 import android.graphics.Rect
+import android.os.Build
 import android.os.Bundle
 import android.os.SystemClock
 import android.view.View
@@ -19,12 +20,14 @@ import com.scanwhirl.app.R
 class SubmissionPacketProofInstrumentation : Instrumentation() {
     private var cameraTrial = false
     private var volatileNativeProbe = false
+    private var volatileSizeProbe = false
 
     override fun onCreate(arguments: Bundle?) {
         super.onCreate(arguments)
         // Omitted by the published synthetic probe. Explicitly select camera only in a private run.
         cameraTrial = arguments?.getString("camera_trial") == "true"
         volatileNativeProbe = arguments?.getString("volatile_native_probe") == "true"
+        volatileSizeProbe = arguments?.getString("volatile_size_probe") == "true"
         start()
     }
 
@@ -32,6 +35,14 @@ class SubmissionPacketProofInstrumentation : Instrumentation() {
         super.onStart()
         if (!BuildConfig.TEST_BUILD) {
             finish(Activity.RESULT_CANCELED, Bundle())
+            return
+        }
+        if (volatileSizeProbe) {
+            if (cameraTrial || volatileNativeProbe || Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
+                finish(Activity.RESULT_CANCELED, Bundle().apply { putString("state", "select one supported debug mode") })
+            } else {
+                runVolatileSizeProbe()
+            }
             return
         }
         if (volatileNativeProbe) {
@@ -73,6 +84,37 @@ class SubmissionPacketProofInstrumentation : Instrumentation() {
         })
         finish(if (closed && cleaned && !instanceChanged) Activity.RESULT_OK
             else Activity.RESULT_CANCELED, result)
+    }
+
+    @androidx.annotation.RequiresApi(30)
+    private fun runVolatileSizeProbe() {
+        val result = Bundle()
+        var stage = "protected fixture start"
+        try {
+            val screen = startActivitySync(Intent(targetContext, SubmissionPacketProofActivity::class.java)
+                .putExtra(SubmissionPacketProofActivity.EXTRA_CAMERA_TRIAL, true)
+                .putExtra(SubmissionPacketProofActivity.EXTRA_SIZE_FLOW_FIXTURE, true)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) as SubmissionPacketProofActivity
+            val probe = VolatileFolioSizeUiProbe(this, screen)
+            try { probe.run() }
+            catch (e: Exception) { stage = probe.stage; throw e }
+            finally {
+                runOnMainSync { screen.finish() }
+                waitForIdleSync()
+                check(screen.awaitWorkspaceRemoval())
+            }
+            result.putString("state", "volatile Folio size flow passed")
+            result.putBoolean("first_limit_accessible", true)
+            result.putBoolean("cancel_preserved_draft", true)
+            result.putBoolean("fractional_byte_rejected", true)
+            result.putInt("entered_limit_bytes", 2_000_000)
+            finish(Activity.RESULT_OK, result)
+        } catch (e: Exception) {
+            result.putString("state", "volatile Folio size flow failed")
+            result.putString("stage", stage)
+            result.putString("failure_class", e.javaClass.simpleName)
+            finish(Activity.RESULT_CANCELED, result)
+        }
     }
 
     private fun runVolatileNativeProbe() {

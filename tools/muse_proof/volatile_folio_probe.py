@@ -34,6 +34,24 @@ def parse_success(log: str) -> dict:
     return {**expected, "actual_pdf_bytes": int(fields["actual_pdf_bytes"])}
 
 
+def parse_size_success(log: str) -> dict:
+    pairs = re.findall(r"(?m)^INSTRUMENTATION_RESULT: ([a-z_]+)=(.*)$", log)
+    fields = dict(pairs)
+    expected = {
+        "state": "volatile Folio size flow passed",
+        "first_limit_accessible": "true",
+        "cancel_preserved_draft": "true",
+        "fractional_byte_rejected": "true",
+        "entered_limit_bytes": "2000000",
+    }
+    if (len(pairs) != len(fields) or fields != expected or
+            re.findall(r"(?m)^INSTRUMENTATION_CODE: (-?\d+)$", log) != ["-1"]):
+        diagnostic = "/".join(re.sub(r"[^a-zA-Z0-9 _-]", "", fields.get(k, ""))[:100]
+                              for k in ("stage", "failure_class"))
+        raise AssertionError(f"Protected size sheet did not pass ({diagnostic})")
+    return expected
+
+
 def main() -> None:
     sha = os.environ.get("GITHUB_SHA", "")
     apk_hash = os.environ.get("MUSE_APK_SHA256", "")
@@ -64,6 +82,19 @@ def main() -> None:
         json.dump(report, output, indent=2)
         output.write("\n")
     print("Volatile Folio native synthetic checks passed:", report["actual_pdf_bytes"], "PDF bytes")
+
+    # Only the separate generated-page mode. The camera route is explicitly disabled there.
+    size_run = subprocess.run(["adb", "shell", "am", "instrument", "-w", "-e", "volatile_size_probe",
+                               "true", INSTRUMENTATION], timeout=120, check=True,
+                              capture_output=True, text=True)
+    size_verification = parse_size_success(size_run.stdout)
+    require_no_app_faults()
+    size_report = {"sha": sha, "apk_sha256": apk_hash, "android_api": 35,
+                   "synthetic_input_only": True, "real_camera_exercised": False, **size_verification}
+    with (folder / "volatile-size-flow.json").open("x", encoding="utf-8") as output:
+        json.dump(size_report, output, indent=2)
+        output.write("\n")
+    print("Volatile Folio protected size controls passed with a 2,000,000-byte limit")
 
 
 if __name__ == "__main__":

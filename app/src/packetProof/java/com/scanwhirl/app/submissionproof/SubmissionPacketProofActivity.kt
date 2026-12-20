@@ -67,6 +67,8 @@ class SubmissionPacketProofActivity : BaseActivity() {
     private val order = mutableListOf<PacketPage>()
     private val choices = mutableListOf<PacketPage>()
     private var cameraTrial = false
+    private var sizeFlowFixture = false
+    private var fixtureQueued = false
     private lateinit var capture: Button
     private var cameraTicket: String? = null
     private var scannerResult: ActivityResultLauncher<IntentSenderRequest>? = null
@@ -125,6 +127,7 @@ class SubmissionPacketProofActivity : BaseActivity() {
         }
 
         cameraTrial = intent.getBooleanExtra(EXTRA_CAMERA_TRIAL, false)
+        sizeFlowFixture = cameraTrial && intent.getBooleanExtra(EXTRA_SIZE_FLOW_FIXTURE, false)
         if (cameraTrial) {
             // This mode can contain real page pixels. All owned sheets and the lens inherit this.
             window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
@@ -382,7 +385,7 @@ class SubmissionPacketProofActivity : BaseActivity() {
     }
 
     private fun beginCapture() {
-        if (!cameraTrial || !ready || building || cameraTicket != null || proof != null ||
+        if (!cameraTrial || sizeFlowFixture || !ready || building || cameraTicket != null || proof != null ||
             destroyed || isFinishing) return
         val source = nextCameraGroup() ?: return
         val ticket = UUID.randomUUID().toString()
@@ -491,6 +494,37 @@ class SubmissionPacketProofActivity : BaseActivity() {
         }
     }
 
+    /**
+     * Existing debug-only Activity, explicit same-app instrumentation instance. Ignores
+     * caller bytes and cannot start the camera in this mode; always builds its own two pages.
+     */
+    internal fun installSizeFlowFixtureIfReady(): Boolean {
+        check(BuildConfig.TEST_BUILD && sizeFlowFixture && cameraTrial)
+        if (fixtureQueued) return true
+        val owner = workspace ?: return false
+        if (!ready || destroyed || isFinishing) return false
+        check(!building && cameraTicket == null && order.isEmpty())
+        fixtureQueued = true
+        worker.execute {
+            try {
+                val first = owner.sealCameraGroup(PacketFixture.APPLICATION,
+                    listOf({ VolatileFolioSizeUiProbe.generatedJpeg(0xff075d70.toInt()).inputStream() }))
+                val second = owner.sealCameraGroup(PacketFixture.DECLARATION,
+                    listOf({ VolatileFolioSizeUiProbe.generatedJpeg(0xff632c83.toInt()).inputStream() }))
+                publish {
+                    choices.addAll(first + second)
+                    order.addAll(first + second)
+                    activePage = order.first()
+                    invalidateProof()
+                    renderOrder()
+                }
+            } catch (_: Exception) {
+                publish { status.setText(R.string.packet_proof_failed) }
+            }
+        }
+        return true
+    }
+
     private fun clearScannerTimeout() {
         scannerTimeout?.let(capture::removeCallbacks)
         scannerTimeout = null
@@ -596,7 +630,7 @@ class SubmissionPacketProofActivity : BaseActivity() {
         val checked = proof
         val canChoose = ready && !building && cameraTicket == null && checked == null
         val nextCapture = if (cameraTrial) nextCameraGroup() else null
-        capture.isVisible = nextCapture != null && checked == null
+        capture.isVisible = nextCapture != null && checked == null && !sizeFlowFixture
         capture.isEnabled = canChoose && nextCapture != null
         capture.setText(if (nextCapture == PacketFixture.DECLARATION) R.string.packet_camera_second
             else R.string.packet_camera_first)
@@ -1182,6 +1216,7 @@ class SubmissionPacketProofActivity : BaseActivity() {
 
     companion object {
         internal const val EXTRA_CAMERA_TRIAL = "com.scanwhirl.app.private_folio_camera"
+        internal const val EXTRA_SIZE_FLOW_FIXTURE = "com.scanwhirl.app.folio_size_flow_fixture"
         private const val STATE_ORDER = "packet_folio.order"
         private const val STATE_ACTIVE = "packet_folio.active"
         private const val STATE_LIMIT = "packet_folio.limit"
