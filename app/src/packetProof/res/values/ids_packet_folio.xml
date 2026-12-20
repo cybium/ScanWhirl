@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <item name="packetFolioChoose" type="id" />
+    <item name="packetFolioPosition" type="id" />
+    <item name="packetFolioSource" type="id" />
+    <item name="packetFolioPaper" type="id" />
+    <item name="packetFolioReceipt" type="id" />
+    <item name="packetFolioBuild" type="id" />
+    <item name="packetFolioSlot1" type="id" />
+    <item name="packetFolioSlot2" type="id" />
+    <item name="packetFolioSlot3" type="id" />
+    <item name="packetFolioSlot4" type="id" />
+    <item name="packetFolioLimit" type="id" />
+    <item name="packetFolioStatus" type="id" />
+    <item name="packetFolioMove" type="id" />
+    <item name="packetFolioReplace" type="id" />
+</resources>

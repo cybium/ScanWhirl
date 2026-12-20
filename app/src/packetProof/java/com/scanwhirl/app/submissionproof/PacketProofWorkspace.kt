@@ -176,10 +176,26 @@ internal class PacketProofWorkspace(
             dropPreview()
             throw StalePreview()
         }
+        return renderPdf(pdf, proof.pages.size, index)
+    }
+
+    /** The selected folio shows the actual sealed input page before an output exists. */
+    fun renderSource(page: PacketPage): Bitmap {
+        if (page.index !in 0..1) throw BadSelection()
+        try {
+            checkInputs()
+        } catch (stale: StaleFixture) {
+            dropPreview()
+            throw stale
+        }
+        return renderPdf(requireNotNull(fixtures[page.fixture]).pdf, 2, page.index)
+    }
+
+    private fun renderPdf(pdf: File, expectedPageCount: Int, index: Int): Bitmap {
         val fd = ParcelFileDescriptor.open(pdf, ParcelFileDescriptor.MODE_READ_ONLY)
         val renderer = try { PdfRenderer(fd) } catch (e: Throwable) { fd.close(); throw e }
         return renderer.use { actual ->
-            check(actual.pageCount == proof.pages.size)
+            check(actual.pageCount == expectedPageCount)
             actual.openPage(index).use { page ->
                 val scale = min(680f / page.width, 920f / page.height)
                 val bitmap = Bitmap.createBitmap((page.width * scale).roundToInt().coerceAtLeast(1),

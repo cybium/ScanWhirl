@@ -33,4 +33,13 @@
     <string name="packet_proof_cancelled">जाँच रद्द हुई। पन्नों का क्रम नहीं बदला।</string>
     <string name="packet_proof_failed">झलक बन या खुल नहीं सकी। कोई PDF नहीं सहेजी गई।</string>
     <string name="packet_proof_view_output">तैयार PDF देखें</string>
+    <string name="packet_folio_disclaimer">सिर्फ़ काल्पनिक स्कैन। कुछ सहेजा या भेजा नहीं जाएगा।</string>
+    <string name="packet_folio_choose">पन्ने चुनें</string>
+    <string name="packet_folio_use_pages">ये पन्ने रखें</string>
+    <string name="packet_folio_draft_page">%2$d में से पैकेट का पन्ना %1$d</string>
+    <string name="packet_folio_output_page">%2$d में से PDF का पन्ना %1$d</string>
+    <string name="packet_folio_source">मूल: %1$s</string>
+    <string name="packet_folio_number">%1$d</string>
+    <string name="packet_folio_index">%2$d में से पैकेट का पन्ना %1$d। %3$s</string>
+    <string name="packet_folio_selected">चुना गया</string>
 </resources>

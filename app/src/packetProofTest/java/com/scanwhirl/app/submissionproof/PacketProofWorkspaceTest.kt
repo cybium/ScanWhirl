@@ -59,6 +59,34 @@ class PacketProofWorkspaceTest {
         }
     }
 
+    @Test fun draftPaperAndActualOutputRepresentTheSameSelectedSource() = onWorker {
+        PacketProofWorkspace(app).use { workspace ->
+            workspace.prepare()
+            val sources = PacketFixture.entries.map(workspace::sourceForTest)
+            val originals = sources.map(File::readBytes)
+            fun pixels(bitmap: android.graphics.Bitmap): List<Int> = try {
+                listOf(bitmap.width, bitmap.height,
+                    bitmap.getPixel(bitmap.width * 3 / 10, bitmap.height / 7),
+                    bitmap.getPixel(bitmap.width / 2, bitmap.height / 4))
+            } finally { bitmap.recycle() }
+            val sourceA2 = pixels(workspace.renderSource(a2))
+            val sourceB2 = pixels(workspace.renderSource(b2))
+            assertNotEquals("wrong-source proof must be distinguishable", sourceA2, sourceB2)
+            val draft = listOf(a2, b1, a1)
+            val first = workspace.build(draft, 2_000_000)
+            assertEquals(sourceA2, pixels(workspace.render(first, 0)))
+            val moved = listOf(b1, a2, a1)
+            val repaired = PacketProofWorkspace.replaceSlot(moved, 1, b2)
+            val second = workspace.build(repaired, 2_000_000)
+            assertEquals(sourceB2, pixels(workspace.render(second, 1)))
+            assertEquals(listOf(b1, b2, a1), second.pages)
+            assertThrows(PacketProofWorkspace.StalePreview::class.java) {
+                workspace.render(first, 0)
+            }
+            sources.zip(originals).forEach { (file, bytes) -> assertArrayEquals(bytes, file.readBytes()) }
+        }
+    }
+
     @Test fun rejectsPagesOutsideTheFixtureCatalogAndChangesToASealedSource() = onWorker {
         PacketProofWorkspace(app).use { workspace ->
             workspace.prepare()

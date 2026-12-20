@@ -33,4 +33,13 @@
     <string name="packet_proof_cancelled">Check cancelled. Your order is unchanged.</string>
     <string name="packet_proof_failed">Could not build or open this preview. No packet was saved.</string>
     <string name="packet_proof_view_output">View actual PDF</string>
+    <string name="packet_folio_disclaimer">Practice scans only. Nothing is saved or sent.</string>
+    <string name="packet_folio_choose">Choose pages</string>
+    <string name="packet_folio_use_pages">Use these pages</string>
+    <string name="packet_folio_draft_page">Packet page %1$d of %2$d</string>
+    <string name="packet_folio_output_page">PDF page %1$d of %2$d</string>
+    <string name="packet_folio_source">Source: %1$s</string>
+    <string name="packet_folio_number">%1$d</string>
+    <string name="packet_folio_index">Packet page %1$d of %2$d. %3$s</string>
+    <string name="packet_folio_selected">Selected</string>
 </resources>
