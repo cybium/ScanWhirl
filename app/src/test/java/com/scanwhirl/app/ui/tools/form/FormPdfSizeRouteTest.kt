@@ -4,6 +4,7 @@ import android.app.Application
 import android.os.Looper
 import android.view.View
 import android.widget.EditText
+import android.widget.RadioGroup
 import android.widget.TextView
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
@@ -52,7 +53,9 @@ class FormPdfSizeRouteTest {
                     val compress = checkNotNull(ShadowDialog.getLatestDialog())
                     assertEquals("Practice application",
                         compress.findViewById<TextView>(R.id.compressSourceName).text.toString())
-                    assertTrue(compress.findViewById<View>(R.id.compressModeTarget).performClick())
+                    compress.findViewById<View>(R.id.compressModeTarget).performClick()
+                    assertEquals("The user actually entered target-size mode", R.id.compressModeTarget,
+                        compress.findViewById<RadioGroup>(R.id.compressModeGroup).checkedRadioButtonId)
                     val openCheck = checkNotNull(compress.window?.decorView
                         ?.findViewWithTag<View>("compress:check_form_size"))
                     await { openCheck.isShown }
