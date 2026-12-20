@@ -16,6 +16,7 @@ import com.scanwhirl.app.R
 import com.scanwhirl.app.databinding.ActivitySettingsBinding
 import com.scanwhirl.app.ui.kit.SwBrightness
 import com.scanwhirl.app.ui.kit.SwHeader
+import com.scanwhirl.app.ui.kit.SwStyle
 import com.scanwhirl.app.ui.kit.SwThemeDef
 import com.scanwhirl.app.util.Prefs
 import com.scanwhirl.app.util.PrivacySweep
@@ -80,12 +81,8 @@ class SettingsActivity : BaseActivity() {
         binding.switchGreeting.minimumWidth = com.scanwhirl.app.ui.kit.SwStyle.dp(this, 48f)
         binding.switchGreeting.isFocusable = true
 
-        // B2: the theme is a real choice again — System (default) / Light / Dark.
-        // The row stays in the grouped Appearance card; its summary follows the pref.
-        binding.rowTheme.visibility = android.view.View.VISIBLE
-        // A clickable row must carry its own name: the label lives on child TextViews.
-        binding.rowTheme.contentDescription = getString(R.string.settings_brightness)
-
+        // Existing persisted choices; appearance mode is not a display-brightness setting.
+        binding.rowTheme.visibility = View.VISIBLE
         binding.rowTheme.setOnClickListener { chooseTheme() }
         // Muse-P1 B2: the palette gallery is its own screen; brightness stays here.
         binding.rowThemeGallery.setOnClickListener {
@@ -150,6 +147,7 @@ class SettingsActivity : BaseActivity() {
 
         // L2: OCR text language - the same setting the Text screen's language chip changes.
         addTextLanguageRow()
+        makePrimaryPreferencesFocusable()
 
         // SECURITY_AUDIT 2026-11-15: screenshot policy for ordinary documents.
         addBlockScreenshotsRow()
@@ -175,10 +173,21 @@ class SettingsActivity : BaseActivity() {
         }
     }
 
+    private fun makePrimaryPreferencesFocusable() {
+        for (row in listOfNotNull(
+            binding.rowTheme, binding.rowLanguage, findViewById<View>(R.id.rowOcrLanguage)
+        )) {
+            SwStyle.asButton(row)
+            row.setOnFocusChangeListener { view, focused ->
+                view.foreground = if (focused) SwStyle.focusOutline(this, 12f) else null
+            }
+        }
+    }
+
     /** Rows whose label lives on child TextViews: the clickable node owns the words instead. */
     private fun nameRowsForTalkBack() {
         val rows = listOf(
-            R.id.rowFont, R.id.rowLanguage, R.id.rowOcrLanguage, R.id.rowViewer, R.id.rowPrivacy,
+            R.id.rowFont, R.id.rowViewer, R.id.rowPrivacy,
             R.id.rowTextSize, R.id.rowLibrarySize, R.id.rowTempSize, R.id.rowClearTemp,
             R.id.rowRate, R.id.rowFeedback
         )
@@ -223,6 +232,7 @@ class SettingsActivity : BaseActivity() {
             orientation = android.widget.LinearLayout.HORIZONTAL
             gravity = android.view.Gravity.CENTER_VERTICAL
             setPadding(pad, pad, pad, pad)
+            minimumHeight = SwStyle.dp(this@SettingsActivity, SwStyle.TOUCH_MIN_DP)
             isClickable = true
             isFocusable = true
             setBackgroundResource(android.R.drawable.list_selector_background)
@@ -535,6 +545,8 @@ class SettingsActivity : BaseActivity() {
                 else -> R.string.theme_dark
             }
         )
+        binding.rowTheme.contentDescription =
+            "${getString(R.string.muse_settings_appearance_mode)}, ${binding.subTheme.text}"
         // Muse-P1 B2: the gallery row names the current palette def.
         val defName = getString(SwThemeDef.current(this).nameRes)
         binding.subThemeGallery.text = defName
@@ -555,6 +567,8 @@ class SettingsActivity : BaseActivity() {
         }
         // C1 (2026-11-20 owner): say what the row changes, not only the language name.
         binding.subLanguage.text = getString(R.string.cdf1_language_summary, appLanguage)
+        binding.rowLanguage.contentDescription =
+            "${getString(R.string.settings_language)}, ${binding.subLanguage.text}"
         binding.subViewer.setText(
             if (Prefs.defaultViewer(this) == Prefs.VIEWER_SYSTEM) {
                 R.string.viewer_system
@@ -571,6 +585,8 @@ class SettingsActivity : BaseActivity() {
                 R.string.cdf1_ocr_language_summary,
                 getString(ocrLanguageLabel(com.scanwhirl.app.util.OcrLanguageSettings.get(this)))
             )
+            findViewById<View>(R.id.rowOcrLanguage)?.contentDescription =
+                "${getString(R.string.cdf1_ocr_language)}, ${subOcrLanguage.text}"
         }
         // Lane Z item 1: the label plus the honest multiplier under it.
         val sizeMode = TextSizePrefs.mode(this)
@@ -929,7 +945,7 @@ class SettingsActivity : BaseActivity() {
         // with the theme gallery: SwBrightness.
         val labels = SwBrightness.values.map { getString(SwBrightness.labelRes(it)) }
         com.scanwhirl.app.ui.kit.SwSheet.builder(this)
-            .setTitle(R.string.settings_brightness)
+            .setTitle(R.string.muse_settings_appearance_mode)
             .setOptions(labels, SwBrightness.checked(this)) { which, _ ->
                 SwBrightness.apply(this, SwBrightness.values[which])
                 updateSummaries()

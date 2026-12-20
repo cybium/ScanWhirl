@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- test25 Phase 5A: rows grouped into one glass section card per group with
      cyan hairline dividers, row icons (cyan_primary) and ic_chevron_right
-     instead of the literal "›". rowTheme stays in XML (locked ID) but is set
-     GONE in code — see SettingsActivity.onCreate (D1). -->
+     instead of the literal "›". The existing app language and appearance
+     choices stay real, named rows near the top. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
@@ -27,6 +27,89 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:paddingHorizontal="0dp"
+                android:paddingTop="8dp"
+                android:paddingBottom="4dp"
+                android:text="@string/settings_language_section"
+                android:textAllCaps="true"
+                android:letterSpacing="0.08"
+                android:textColor="?attr/swTokText3"
+                android:textSize="12sp"
+                android:textStyle="bold" />
+
+            <!-- Language: menus first; text-reading language is added below in code. -->
+            <com.google.android.material.card.MaterialCardView
+                style="@style/Widget.ScanWhirl.Card"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginVertical="6dp"
+                app:cardBackgroundColor="@android:color/transparent"
+                app:cardCornerRadius="16dp"
+                app:cardElevation="0dp"
+                app:strokeWidth="0dp">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:background="@drawable/bg_ot14_card"
+                    android:orientation="vertical">
+
+                    <LinearLayout
+                        android:id="@+id/rowLanguage"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:minHeight="48dp"
+                        android:background="?attr/selectableItemBackground"
+                        android:clickable="true"
+                        android:focusable="true"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal"
+                        android:padding="16dp">
+
+                        <ImageView
+        android:importantForAccessibility="no"
+                            android:layout_width="24dp"
+                            android:layout_height="24dp"
+                            android:layout_marginEnd="14dp"
+                            android:importantForAutofill="no"
+                            android:src="@drawable/ic_sw_app_language"
+                            app:tint="@color/cyan_primary" />
+
+                        <LinearLayout
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:orientation="vertical">
+
+                            <TextView
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="@string/settings_language"
+                                android:textAppearance="?attr/textAppearanceTitleSmall" />
+
+                            <TextView
+                                android:id="@+id/subLanguage"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="2dp"
+                                android:textAppearance="?attr/textAppearanceBodySmall"
+                                android:textColor="?android:attr/textColorSecondary" />
+                        </LinearLayout>
+
+                        <ImageView
+        android:importantForAccessibility="no"
+                            android:layout_width="20dp"
+                            android:layout_height="20dp"
+                            android:importantForAutofill="no"
+                            android:src="@drawable/ic_chevron_right"
+                            app:tint="?attr/colorOutline" />
+                    </LinearLayout>
+                </LinearLayout>
+            </com.google.android.material.card.MaterialCardView>
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:paddingHorizontal="0dp"
                 android:paddingTop="20dp"
                 android:paddingBottom="8dp"
                 android:text="@string/settings_appearance"
@@ -36,7 +119,7 @@
                 android:textSize="12sp"
                 android:textStyle="bold" />
 
-            <!-- Appearance: theme (hidden by D1), font, greeting, globe home, wallpaper -->
+            <!-- Appearance: app mode and typography; custom palette gallery is below. -->
             <com.google.android.material.card.MaterialCardView
                 style="@style/Widget.ScanWhirl.Card"
                 android:layout_width="match_parent"
@@ -57,6 +140,7 @@
                         android:id="@+id/rowTheme"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
+                        android:minHeight="48dp"
                         android:background="?attr/selectableItemBackground"
                         android:clickable="true"
                         android:focusable="true"
@@ -82,7 +166,7 @@
                             <TextView
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
-                                android:text="@string/settings_brightness"
+                                android:text="@string/muse_settings_appearance_mode"
                                 android:textAppearance="?attr/textAppearanceTitleSmall" />
 
                             <TextView
@@ -515,88 +599,6 @@
                         android:importantForAccessibility="no"
                         android:src="@drawable/ic_chevron_right"
                         app:tint="?attr/colorOutline" />
-                </LinearLayout>
-            </com.google.android.material.card.MaterialCardView>
-
-            <TextView
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:paddingHorizontal="0dp"
-                android:paddingTop="16dp"
-                android:paddingBottom="4dp"
-                android:text="@string/settings_language_section"
-                android:textAllCaps="true"
-                android:letterSpacing="0.08"
-                android:textColor="?attr/swTokText3"
-                android:textSize="12sp"
-                android:textStyle="bold" />
-
-            <!-- Language: single row -->
-            <com.google.android.material.card.MaterialCardView
-                style="@style/Widget.ScanWhirl.Card"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginVertical="6dp"
-                app:cardBackgroundColor="@android:color/transparent"
-                app:cardCornerRadius="16dp"
-                app:cardElevation="0dp"
-                app:strokeWidth="0dp">
-
-                <LinearLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:background="@drawable/bg_ot14_card"
-                    android:orientation="vertical">
-
-                    <LinearLayout
-                        android:id="@+id/rowLanguage"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:background="?attr/selectableItemBackground"
-                        android:clickable="true"
-                        android:focusable="true"
-                        android:gravity="center_vertical"
-                        android:orientation="horizontal"
-                        android:padding="16dp">
-
-                        <ImageView
-        android:importantForAccessibility="no"
-                            android:layout_width="24dp"
-                            android:layout_height="24dp"
-                            android:layout_marginEnd="14dp"
-                            android:importantForAutofill="no"
-                            android:src="@drawable/ic_sw_app_language"
-                            app:tint="@color/cyan_primary" />
-
-                        <LinearLayout
-                            android:layout_width="0dp"
-                            android:layout_height="wrap_content"
-                            android:layout_weight="1"
-                            android:orientation="vertical">
-
-                            <TextView
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:text="@string/settings_language"
-                                android:textAppearance="?attr/textAppearanceTitleSmall" />
-
-                            <TextView
-                                android:id="@+id/subLanguage"
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:layout_marginTop="2dp"
-                                android:textAppearance="?attr/textAppearanceBodySmall"
-                                android:textColor="?android:attr/textColorSecondary" />
-                        </LinearLayout>
-
-                        <ImageView
-        android:importantForAccessibility="no"
-                            android:layout_width="20dp"
-                            android:layout_height="20dp"
-                            android:importantForAutofill="no"
-                            android:src="@drawable/ic_chevron_right"
-                            app:tint="?attr/colorOutline" />
-                    </LinearLayout>
                 </LinearLayout>
             </com.google.android.material.card.MaterialCardView>
 
