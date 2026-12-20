@@ -9,5 +9,5 @@
     <string name="muse_form_size_unavailable">जाँच के लिए पढ़ने योग्य, बिना सुरक्षा वाली सहेजी गई PDF नहीं मिली।</string>
     <string name="muse_form_size_fits">फ़ाइल सीमा के अंदर है। सहेजी गई PDF: %1$d बाइट। सीमा: %2$d बाइट।</string>
     <string name="muse_form_size_exceeds">फ़ाइल सीमा से बड़ी है। सहेजी गई PDF: %1$d बाइट। सीमा: %2$d बाइट।</string>
-    <string name="muse_form_size_compress_copy">प्रति का आकार घटाएँ</string>
+    <string name="muse_form_size_compress_copy">यह सीमा इस्तेमाल करें</string>
 </resources>

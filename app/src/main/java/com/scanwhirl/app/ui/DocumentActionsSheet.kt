@@ -32,8 +32,6 @@ import com.scanwhirl.app.ui.kit.SwProgress
 import com.scanwhirl.app.ui.kit.SwSheet
 import com.scanwhirl.app.ui.kit.SwStyle
 import com.scanwhirl.app.ui.stamp.StampEditorActivity
-import com.scanwhirl.app.ui.tools.form.FormPdfSizeCheck
-import com.scanwhirl.app.ui.tools.form.FormPdfSizeSheet
 import com.scanwhirl.app.util.PdfProtection
 import com.scanwhirl.app.util.ShareUtils
 import com.scanwhirl.app.util.StatusLine
@@ -103,7 +101,7 @@ object DocumentActionsSheet {
     // sheet does not offer them.
     enum class Action {
         EXPORT, COMPRESS, SIGN, RENAME, MOVE, DUPLICATE, PROTECT, UNLOCK, VAULT, TRASH,
-        READ_TEXT, SHARE, OPEN, CHECK_FORM_SIZE
+        READ_TEXT, SHARE, OPEN
     }
 
     /**
@@ -283,8 +281,7 @@ object DocumentActionsSheet {
                 }
             ))
         }
-        fun openCompress(targetBytes: Long? = null) {
-            // Preserve the normal saved-version choice and re-read the bound id at the tap.
+        fun openCompress() {
             DocumentActionDispatcher.dispatch(
                 activity = activity,
                 repo = repo,
@@ -293,37 +290,14 @@ object DocumentActionsSheet {
                 onUsed = { _ -> onUsed() },
                 onFinishEditing = { _ -> finishEditing() }
             ) { bound ->
-                // The size-check branch may be stale; never enter a new route for a newly
-                // protected, unsupported or removed file. The ordinary route stays unchanged.
-                if (targetBytes != null && !FormPdfSizeCheck.canOfferCompression(bound)) {
-                    Toast.makeText(activity, R.string.muse_form_size_unavailable, Toast.LENGTH_LONG)
-                        .show()
-                } else {
-                    CompressFlow(
-                        activity = activity,
-                        repo = repo,
-                        host = host,
-                        pickPdf = {},
-                        docs = { listOf(bound) }
-                    ).startWith(bound, targetBytes)
-                }
+                CompressFlow(
+                    activity = activity,
+                    repo = repo,
+                    host = host,
+                    pickPdf = {},
+                    docs = { listOf(bound) }
+                ).startWith(bound, offerSavedSizeCheck = !includeDockActions)
             }
-        }
-        // This detail action belongs to the committed document workspace, not Library overflow.
-        if (!includeDockActions) {
-            rows.addView(row(
-                activity = activity,
-                icon = R.drawable.ic_sym_check_circle,
-                label = activity.getString(R.string.muse_form_size_title),
-                key = "form_size",
-                enabled = !protected,
-                reason = reason,
-                onRun = {
-                    dismissThen(Action.CHECK_FORM_SIZE) {
-                        FormPdfSizeSheet.show(activity, repo, doc.id) { target -> openCompress(target) }
-                    }
-                }
-            ))
         }
         rows.addView(row(
             activity = activity,

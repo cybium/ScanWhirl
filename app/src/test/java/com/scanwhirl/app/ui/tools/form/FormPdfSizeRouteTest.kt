@@ -46,8 +46,17 @@ class FormPdfSizeRouteTest {
                     await { activity.findViewById<TextView>(R.id.pageCount)?.text?.isNotEmpty() == true }
                     activity.findViewById<View>(R.id.btnMore).performClick()
                     val actions = checkNotNull(ShadowDialog.getLatestDialog())
-                    val row = checkNotNull(actions.window?.decorView?.findViewWithTag<View>("docActions:form_size"))
-                    assertTrue(row.performClick())
+                    assertEquals(null, actions.window?.decorView?.findViewWithTag<View>("docActions:form_size"))
+                    assertTrue(actions.findViewById<View>(R.id.rowMoreCompress).performClick())
+                    await { ShadowDialog.getLatestDialog()?.findViewById<View>(R.id.compressModeTarget) != null }
+                    val compress = checkNotNull(ShadowDialog.getLatestDialog())
+                    assertEquals("Practice application",
+                        compress.findViewById<TextView>(R.id.compressSourceName).text.toString())
+                    assertTrue(compress.findViewById<View>(R.id.compressModeTarget).performClick())
+                    val openCheck = checkNotNull(compress.window?.decorView
+                        ?.findViewWithTag<View>("compress:check_form_size"))
+                    await { openCheck.isShown }
+                    assertTrue(openCheck.performClick())
                     val check = checkNotNull(ShadowDialog.getLatestDialog())
                     assertEquals(
                         activity.getString(R.string.muse_form_size_title),
@@ -60,8 +69,8 @@ class FormPdfSizeRouteTest {
                     assertEquals(idsBefore, repo.listDocuments().map { it.id }.toSet())
                     assertTrue(before.contentEquals(pdf.readBytes()))
                     check.findViewById<View>(R.id.swSheetSecondary).performClick()
-                    await { ShadowDialog.getLatestDialog()?.findViewById<View>(R.id.editCompressTarget) != null }
-                    val compress = checkNotNull(ShadowDialog.getLatestDialog())
+                    await { compress.findViewById<EditText>(R.id.editCompressTarget).text.toString() == "1 B" }
+                    assertTrue("The existing Compress setup stays open", compress.isShowing)
                     assertEquals("1 B", compress.findViewById<EditText>(R.id.editCompressTarget).text.toString())
                     assertEquals(idsBefore, repo.listDocuments().map { it.id }.toSet())
                     assertTrue(before.contentEquals(pdf.readBytes()))

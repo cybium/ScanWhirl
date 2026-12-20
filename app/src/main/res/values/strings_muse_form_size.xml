@@ -9,5 +9,5 @@
     <string name="muse_form_size_unavailable">No readable, unprotected saved PDF to check.</string>
     <string name="muse_form_size_fits">Within the size limit. Saved PDF: %1$d bytes. Limit: %2$d bytes.</string>
     <string name="muse_form_size_exceeds">Over the size limit. Saved PDF: %1$d bytes. Limit: %2$d bytes.</string>
-    <string name="muse_form_size_compress_copy">Compress a copy</string>
+    <string name="muse_form_size_compress_copy">Use this limit</string>
 </resources>

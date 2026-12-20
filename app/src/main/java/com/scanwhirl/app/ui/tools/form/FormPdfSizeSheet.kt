@@ -25,7 +25,7 @@ internal object FormPdfSizeSheet {
         activity: AppCompatActivity,
         repo: ScanRepository,
         documentId: String,
-        onCompressCopy: (Long) -> Unit
+        onUseLimit: (Long) -> Unit
     ) {
         val intro = activity.getString(R.string.muse_form_size_intro)
         val sheet = SwSheet.builder(activity)
@@ -91,8 +91,8 @@ internal object FormPdfSizeSheet {
                         sheet.setMessage("$text\n\n$intro")
                         if (!measurement.fits(limit) && measurement.canCompress) {
                             sheet.setSecondary(R.string.muse_form_size_compress_copy) {
-                                // Open existing setup only; that sheet has its own explicit submit.
-                                onCompressCopy(limit)
+                                // Only fill the existing Compress target. No submit.
+                                onUseLimit(limit)
                             }
                         }
                     }

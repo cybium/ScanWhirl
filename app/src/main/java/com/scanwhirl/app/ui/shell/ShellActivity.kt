@@ -945,8 +945,14 @@ class ShellActivity : com.scanwhirl.app.ui.BaseActivity(), ToolHost, HomeHost {
         // instead of being sliced on the dock. Not clickable: touches pass through.
         // R-07 / M1: paint it only while the page can really scroll further; at the scroll
         // end the last row must be crisp, not greyed out by a leftover overlay.
+        fun overlayAllowed(): Boolean =
+            view !is ScrollView || view.getChildAt(0) !is LibraryScreen ||
+                resources.configuration.screenWidthDp !in 1 until 360
         val fade = View(this).apply {
             tag = DOCK_FADE
+            // Compact Library brings real file badges above the dock; never wash text
+            // out with decorative ink. Preserve the laid-out clearance and sibling nav.
+            alpha = if (overlayAllowed()) 1f else 0f
             isClickable = false
             isFocusable = false
             importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
@@ -965,7 +971,9 @@ class ShellActivity : com.scanwhirl.app.ui.BaseActivity(), ToolHost, HomeHost {
         if (view is ScrollView) {
             // Keep the fade laid out (a GONE fade has no rect and pushes the clearance checks
             // off the end of the page); vanish it only visually at the scroll end.
-            val updateFade = { fade.alpha = if (view.canScrollVertically(1)) 1f else 0f }
+            val updateFade = {
+                fade.alpha = if (overlayAllowed() && view.canScrollVertically(1)) 1f else 0f
+            }
             view.viewTreeObserver.addOnScrollChangedListener { updateFade() }
             view.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> updateFade() }
             view.post { updateFade() }

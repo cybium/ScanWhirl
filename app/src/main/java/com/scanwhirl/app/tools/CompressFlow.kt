@@ -9,6 +9,9 @@ import android.view.View
 import android.view.WindowManager
 import android.view.inputmethod.EditorInfo
 import android.widget.RadioButton
+import android.widget.LinearLayout
+import android.widget.TextView
+import android.view.ViewGroup
 import android.widget.Toast
 import androidx.annotation.VisibleForTesting
 import androidx.appcompat.app.AppCompatActivity
@@ -22,6 +25,8 @@ import com.scanwhirl.app.ui.home.DocThumbBinder
 import com.scanwhirl.app.ui.kit.SwSheet
 import com.scanwhirl.app.ui.kit.SwStyle
 import com.scanwhirl.app.ui.tools.ToolResultActivity
+import com.scanwhirl.app.ui.tools.form.FormPdfSizeCheck
+import com.scanwhirl.app.ui.tools.form.FormPdfSizeSheet
 import com.scanwhirl.app.util.ImageTools
 import com.scanwhirl.app.util.PdfImport
 import com.scanwhirl.app.util.PdfPageRenderer
@@ -127,13 +132,13 @@ class CompressFlow(
      * the scan (the document screen's More row) — no source chooser, no SAF
      * picker needed.
      */
-    fun startWith(doc: ScanDocument, initialTargetBytes: Long? = null) {
+    fun startWith(doc: ScanDocument, offerSavedSizeCheck: Boolean = false) {
         devicePages = null
         openSheet(
             identity = CompressIdentity.of(doc),
             onChosen = { level, name -> runCompressScan(doc, level, name) },
             onTarget = { target, name -> runCompressScanToTarget(doc, target, name) },
-            initialTargetBytes = initialTargetBytes,
+            sizeCheckSource = doc.takeIf { offerSavedSizeCheck && FormPdfSizeCheck.canOfferCompression(it) },
             startEstimate = { session, onLevel, onFailed ->
                 startScanEstimate(doc, session, onLevel, onFailed)
             }
@@ -152,7 +157,7 @@ class CompressFlow(
         identity: CompressIdentity,
         onChosen: (Level, String?) -> Unit,
         onTarget: (Long, String?) -> Unit,
-        initialTargetBytes: Long? = null,
+        sizeCheckSource: ScanDocument? = null,
         startEstimate: (Long, (Int, Long?) -> Unit, () -> Unit) -> Unit
     ) {
         val dialogBinding = DialogCompressBinding.inflate(activity.layoutInflater)
@@ -403,10 +408,35 @@ class CompressFlow(
             estimateJob = null
             if (activeSheet === sheet) activeSheet = null
         }
-        // A separate read-only size check can seed the target, never submit an operation.
-        if (initialTargetBytes != null) {
-            dialogBinding.compressModeGroup.check(R.id.compressModeTarget)
-            dialogBinding.editCompressTarget.setText("$initialTargetBytes B")
+        sizeCheckSource?.let { bound ->
+            val check = TextView(activity).apply {
+                tag = "compress:check_form_size"
+                setText(R.string.muse_form_size_title)
+                setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 14f)
+                SwStyle.quietAction(activity, this)
+                setOnClickListener {
+                    if (!current() || !targetMode()) return@setOnClickListener
+                    FormPdfSizeSheet.show(activity, repo, bound.id) { targetBytes ->
+                        activity.lifecycleScope.launch {
+                            val valid = withContext(Dispatchers.IO) {
+                                val fresh = runCatching { repo.getDocument(bound.id) }.getOrNull()
+                                fresh != null && fresh.revision == bound.revision &&
+                                    FormPdfSizeCheck.canOfferCompression(fresh)
+                            }
+                            if (current() && targetMode()) {
+                                if (valid) {
+                                    // Same setup and output name, no submit and no repository write.
+                                    dialogBinding.editCompressTarget.setText("$targetBytes B")
+                                } else Toast.makeText(activity, R.string.muse_form_size_unavailable,
+                                    Toast.LENGTH_LONG).show()
+                            }
+                        }
+                    }
+                }
+            }
+            dialogBinding.compressTargetBlock.addView(check, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ))
         }
         applyMode()
         sheet.setPrimaryStayOpen(R.string.compress_action, iconRes = R.drawable.ic_sym_compress) { submit() }
