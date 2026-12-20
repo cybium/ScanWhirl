@@ -441,7 +441,8 @@ class LibraryScreen(
             id = R.id.swQuickRow
             isHorizontalScrollBarEnabled = true
             isScrollbarFadingEnabled = false
-            isHorizontalFadingEdgeEnabled = false
+            isHorizontalFadingEdgeEnabled = true
+            setFadingEdgeLength(SwStyle.dp(context, 14f))
             layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
                 topMargin = SwStyle.dp(context, if (compactLibrary()) 4f else 0f)
             }

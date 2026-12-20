@@ -176,6 +176,8 @@ class MuseCompactLibraryTest {
             onFirstScreen(a, card)
             assertEquals(listOf(cells.first().top), cells.map { it.top }.distinct())
             assertTrue(shelf.canScrollHorizontally(1))
+            assertTrue("overflow is visually distinguishable from a clipped label",
+                shelf.isHorizontalFadingEdgeEnabled && shelf.isHorizontalScrollBarEnabled)
             shelf.scrollTo(row.width, 0)
             onFirstScreen(a, cells.last())
             onFirstScreen(a, a.findViewById(R.id.swQuickAll))
