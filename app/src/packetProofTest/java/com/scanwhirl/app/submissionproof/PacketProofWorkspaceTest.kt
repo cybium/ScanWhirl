@@ -4,6 +4,7 @@ import android.app.Application
 import androidx.test.core.app.ApplicationProvider
 import org.apache.pdfbox.Loader
 import org.apache.pdfbox.pdmodel.graphics.image.PDImageXObject
+import org.apache.pdfbox.rendering.PDFRenderer
 import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -59,26 +60,23 @@ class PacketProofWorkspaceTest {
         }
     }
 
-    @Test fun draftPaperAndActualOutputRepresentTheSameSelectedSource() = onWorker {
+    @Test fun renderedPdfPagesRepresentTheSameSelectedSource() = onWorker {
         PacketProofWorkspace(app).use { workspace ->
             workspace.prepare()
             val sources = PacketFixture.entries.map(workspace::sourceForTest)
             val originals = sources.map(File::readBytes)
-            fun pixels(bitmap: android.graphics.Bitmap): List<Int> = try {
-                listOf(bitmap.width, bitmap.height,
-                    bitmap.getPixel(bitmap.width * 3 / 10, bitmap.height / 7),
-                    bitmap.getPixel(bitmap.width / 2, bitmap.height / 4))
-            } finally { bitmap.recycle() }
-            val sourceA2 = pixels(workspace.renderSource(a2))
-            val sourceB2 = pixels(workspace.renderSource(b2))
+            // This JVM independently renders the actual source and generated PDFs.
+            // Android PdfRenderer itself is exercised with actual screenshot pixels by folio_probe.
+            val sourceA2 = independentlyRenderedPixels(workspace.sourceForTest(a2.fixture), a2.index)
+            val sourceB2 = independentlyRenderedPixels(workspace.sourceForTest(b2.fixture), b2.index)
             assertNotEquals("wrong-source proof must be distinguishable", sourceA2, sourceB2)
             val draft = listOf(a2, b1, a1)
             val first = workspace.build(draft, 2_000_000)
-            assertEquals(sourceA2, pixels(workspace.render(first, 0)))
+            assertEquals(sourceA2, independentlyRenderedPixels(workspace.outputForTest(first), 0))
             val moved = listOf(b1, a2, a1)
             val repaired = PacketProofWorkspace.replaceSlot(moved, 1, b2)
             val second = workspace.build(repaired, 2_000_000)
-            assertEquals(sourceB2, pixels(workspace.render(second, 1)))
+            assertEquals(sourceB2, independentlyRenderedPixels(workspace.outputForTest(second), 1))
             assertEquals(listOf(b1, b2, a1), second.pages)
             assertThrows(PacketProofWorkspace.StalePreview::class.java) {
                 workspace.render(first, 0)
@@ -170,6 +168,21 @@ class PacketProofWorkspaceTest {
         val awtImage = Class.forName("java.awt.image.BufferedImage")
         val int = Int::class.javaPrimitiveType!!
         return awtImage.getMethod("getRGB", int, int).invoke(image, 100, 100) as Int
+    }
+
+    private fun independentlyRenderedPixels(file: File, index: Int): List<Int> = Loader.loadPDF(file).use { doc ->
+        val renderer = PDFRenderer(doc)
+        val int = Int::class.javaPrimitiveType!!
+        val float = Float::class.javaPrimitiveType!!
+        val raster = requireNotNull(PDFRenderer::class.java.getMethod("renderImage", int, float)
+            .invoke(renderer, index, 1.0f))
+        val awt = Class.forName("java.awt.image.BufferedImage")
+        val width = awt.getMethod("getWidth").invoke(raster) as Int
+        val height = awt.getMethod("getHeight").invoke(raster) as Int
+        val rgb = awt.getMethod("getRGB", int, int)
+        listOf(width, height,
+            rgb.invoke(raster, width * 3 / 10, height / 7) as Int,
+            rgb.invoke(raster, width / 2, height / 4) as Int)
     }
 
     /** Independent desktop PDFBox parser inspects embedded image pixels, not app recipe labels. */

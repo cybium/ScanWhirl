@@ -10,9 +10,15 @@ import json
 import os
 import pathlib
 import re
+import statistics
 import subprocess
+import sys
 import time
 import xml.etree.ElementTree as ET
+
+# Use the repository's existing 8-bit native PNG decoder, not a new image dependency.
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "e2e"))
+from uitool import _png_pixels
 
 PKG = "com.scanwhirl.app.test"
 INSTRUMENTATION = PKG + "/com.scanwhirl.app.submissionproof.SubmissionPacketProofInstrumentation"
@@ -137,6 +143,31 @@ def see_page(ordinal, source, receipt_expected=False):
         target("packetFolioReceipt", predicate=lambda n: source in n.get("text", ""))
 
 
+def confirm_native_paper_pixels(png_path, paper, named_source):
+    expected = {
+        "Fictional application, page 2": (8, 97, 120),
+        "Fictional declaration, page 2": (100, 36, 119),
+    }[named_source]
+    frame_w, frame_h, rows, channels = _png_pixels(png_path)
+    left, top, right, bottom = rect(paper)
+    if not (0 <= left < right <= frame_w and 0 <= top < bottom <= frame_h):
+        raise AssertionError("Native paper was outside the captured frame")
+    scale = min((right - left) / 640.0, (bottom - top) / 860.0)
+    width, height = 640 * scale, 860 * scale
+    x0, y0 = (left + right - width) / 2, (top + bottom - height) / 2
+
+    def median_rgb(x, y):
+        x, y = round(x0 + width * x), round(y0 + height * y)
+        return tuple(statistics.median(rows[yy][xx * channels + c]
+                                      for yy in range(y - 2, y + 3)
+                                      for xx in range(x - 2, x + 3)) for c in range(3))
+
+    actual = [median_rgb(.30, .14), median_rgb(.60, .14)]
+    paper_white = median_rgb(.50, .72)
+    if min(paper_white) < 235 or any(max(abs(a - b) for a, b in zip(rgb, expected)) > 20 for rgb in actual):
+        raise AssertionError(f"Actual Android paper not {named_source}: got {actual}, body {paper_white}, expected {expected}")
+    return actual
+
 def shot(out, name, ordinal, named_source, check_limit=None):
     raw, tree = dump()
     paper = node_in(tree, rid="packetFolioPaper")
@@ -159,10 +190,12 @@ def shot(out, name, ordinal, named_source, check_limit=None):
     screenshot = adb("exec-out", "screencap", "-p")
     if not screenshot.startswith(PNG):
         raise AssertionError("Native screenshot unavailable")
+    png_path = out / (name + ".png")
     (out / (name + ".xml")).write_bytes(raw)
-    (out / (name + ".png")).write_bytes(screenshot)
+    png_path.write_bytes(screenshot)
+    native_pixels = confirm_native_paper_pixels(png_path, paper, named_source)
     return {"name": name, "png_sha256": hashlib.sha256(screenshot).hexdigest(),
-            "xml_sha256": hashlib.sha256(raw).hexdigest(), **details}
+            "xml_sha256": hashlib.sha256(raw).hexdigest(), "native_paper_rgb": native_pixels, **details}
 
 
 def attempt_cleanup(proc):
