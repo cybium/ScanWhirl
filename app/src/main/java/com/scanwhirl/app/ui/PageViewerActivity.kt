@@ -201,24 +201,23 @@ class PageViewerActivity : BaseActivity() {
 
     /** 1.4.0: the flat dock — Rotate, Crop, Filter, Delete — over the existing handlers. */
     private fun buildDock() {
-        val bar = SwDock.build(this, listOf(
+        val crop = SwDock.Item(R.drawable.ic_crop, getString(R.string.crop_action)) {
+            binding.btnCrop.performClick()
+        }
+        val actions = listOf(
             SwDock.Item(R.drawable.ic_rotate, getString(R.string.action_rotate)) {
                 binding.btnRotateRight.performClick()
             },
-            SwDock.Item(R.drawable.ic_crop, getString(R.string.crop_action)) {
-                binding.btnCrop.performClick()
-            },
+            crop,
             SwDock.Item(R.drawable.ic_filter, getString(R.string.filter_action)) {
                 binding.btnFilter.performClick()
             },
             SwDock.Item(R.drawable.ic_delete, getString(R.string.delete), danger = true) {
                 binding.btnDelete.performClick()
             }
-        ))
-        val tools = mutableListOf<View>()
-        bar.findViewsWithText(tools, getString(R.string.crop_action),
-            View.FIND_VIEWS_WITH_CONTENT_DESCRIPTION)
-        cropTool = tools.firstOrNull { it.contentDescription == getString(R.string.crop_action) }
+        )
+        val bar = SwDock.build(this, actions)
+        cropTool = bar.actionTarget(actions.indexOf(crop))
         binding.pageDock.addView(
             bar,
             android.widget.FrameLayout.LayoutParams(

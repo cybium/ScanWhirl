@@ -89,6 +89,9 @@ class SwDock(context: Context) : LinearLayout(context) {
         cell.isEnabled = enabled
     }
 
+    /** The actual focusable target, for returning focus after an action's sheet or editor. */
+    internal fun actionTarget(index: Int): View? = slots.getOrNull(index)?.first
+
     private fun bind(items: List<Item>) {
         items.forEach { item -> buildSlot(item) } // buildSlot adds the slot to the row itself
     }
