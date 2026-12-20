@@ -4,6 +4,7 @@ import org.junit.Rule
 
 import android.app.Application
 import android.app.Dialog
+import android.graphics.Rect
 import android.os.Looper
 import android.view.View
 import android.view.ViewGroup
@@ -184,6 +185,41 @@ class LibraryCreateSheetTest {
                 activity.getString(R.string.home_create_import),
                 labelOf(entry(dialog, R.id.swCreateImport))
             )
+            dialog.dismiss()
+        }
+    }
+
+    @Test @Config(qualifiers = "en-w411dp-h820dp-xhdpi")
+    fun `Scan and both full-width import choices precede specialist modes`() {
+        launch { a ->
+            val dialog = openSheet(a)
+            val content = dialog.findViewById<ViewGroup>(R.id.swSheetContent)
+            val dp = a.resources.displayMetrics.density
+            val width = (379 * dp).toInt()
+            content.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+            content.layout(0, 0, width, content.measuredHeight)
+            val ids = listOf(R.id.swCreateScan, R.id.swCreatePhotos, R.id.swCreateImport,
+                R.id.swCreateIdCard, R.id.swCreatePassport, R.id.swCreateQr)
+            val positions = ids.map { id ->
+                val v = entry(dialog, id)
+                assertTrue("the real Create action is tappable", v.isClickable)
+                assertTrue("the hit area is at least 48dp",
+                    v.width >= 48 * dp && v.height >= 48 * dp)
+                Rect(0, 0, v.width, v.height).also { content.offsetDescendantRectToMyCoords(v, it) }
+            }
+            val (scan, photos, pdf) = positions
+            assertTrue(scan.bottom <= photos.top)
+            assertEquals("imports are peers", photos.top, pdf.top)
+            assertTrue(photos.right <= pdf.left)
+            assertEquals("no unused third column", scan.right, pdf.right)
+            val modes = positions.drop(3)
+            assertTrue("specialist modes follow both ways to import",
+                modes.all { it.top >= maxOf(photos.bottom, pdf.bottom) })
+            assertTrue("different actions never overlap",
+                positions.indices.all { i -> (i + 1 until positions.size).all { j ->
+                    !Rect.intersects(positions[i], positions[j])
+                } })
             dialog.dismiss()
         }
     }
@@ -420,8 +456,8 @@ class LibraryCreateSheetTest {
                 root.layout(0, 0, w, h)
             }
             val rows = intArrayOf(
-                R.id.swCreateIdCard, R.id.swCreatePassport, R.id.swCreateQr,
-                R.id.swCreatePhotos, R.id.swCreateImport
+                R.id.swCreatePhotos, R.id.swCreateImport,
+                R.id.swCreateIdCard, R.id.swCreatePassport, R.id.swCreateQr
             ).map { entry(dialog, it) }
             val content = dialog.findViewById<View>(R.id.swSheetContent)
             val contentWidth = content.width
@@ -513,7 +549,7 @@ class LibraryCreateSheetTest {
             }
             layoutAll()
 
-            val last = entry(dialog, R.id.swCreateImport)
+            val last = entry(dialog, R.id.swCreateQr)
             val ancestor = ancestorScroll(last)
             assertNotNull(
                 "the entries sit in a scroll container so a tall sheet can show every row",
@@ -536,6 +572,8 @@ class LibraryCreateSheetTest {
                     "${scroll.height}px)",
                 bottom <= scroll.height + 1
             )
+            assertTrue("the top of the last choice is also visible",
+                topIn(last, scroll) >= scroll.paddingTop - 1)
             val screenBottom = bottomIn(last, root)
             assertTrue(
                 "the last entry is not cut by the screen edge (bottom ${screenBottom}px of " +

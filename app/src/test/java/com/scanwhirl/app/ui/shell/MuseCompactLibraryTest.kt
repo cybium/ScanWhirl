@@ -49,15 +49,15 @@ class MuseCompactLibraryTest {
         Prefs.resetQuickTools(app)
     }
 
-    private fun launch(check: (ShellActivity) -> Unit) {
+    private fun launch(widthDp: Int = 320, heightDp: Int = 496, check: (ShellActivity) -> Unit) {
         ActivityScenario.launch(ShellActivity::class.java).use { scenario ->
             scenario.onActivity { a ->
                 val root = a.findViewById<ViewGroup>(android.R.id.content).getChildAt(0)
                 val density = a.resources.displayMetrics.density
                 // Compact portrait with 24dp status + 48dp system navigation reserved.
                 // Compare the document to the actual app dock, never an XML pixel coordinate.
-                val w = (320 * density).toInt()
-                val h = (496 * density).toInt()
+                val w = (widthDp * density).toInt()
+                val h = (heightDp * density).toInt()
                 repeat(3) {
                     shadowOf(Looper.getMainLooper()).idle()
                     root.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY),
@@ -129,6 +129,58 @@ class MuseCompactLibraryTest {
             assertTrue(a.findViewById<View>(R.id.swQuickAll).performClick())
             shadowOf(Looper.getMainLooper()).idle()
             assertTrue(a.findViewById<View>(R.id.swToolsBody).isShown)
+        }
+    }
+
+    @Test @Config(sdk = [35], qualifiers = "en-w411dp-h820dp-xhdpi")
+    fun modernLibraryKeepsDefaultCommandsAndARealFileAboveTheDock() {
+        val id = DocFixtures.saved(ScanRepository(app), app, pages = 2, name = "Filed receipt")
+        launch(411, 740) { a ->
+            val shelf = a.findViewById<HorizontalScrollView>(R.id.swQuickRow)
+            val row = shelf.getChildAt(0) as LinearLayout
+            val density = a.resources.displayMetrics.density
+            assertEquals(LinearLayout.HORIZONTAL, row.orientation)
+            assertTrue("compact command rail, not document-sized tiles: ${shelf.height / density}dp",
+                shelf.height <= 72 * density)
+            val cells = (0 until row.childCount).map { row.getChildAt(it) as ToolTile }
+            assertEquals(Prefs.DEFAULT_QUICK_TOOLS, cells.map { it.tool!!.id })
+            for (cell in cells) {
+                onFirstScreen(a, cell)
+                assertTrue(cell.width >= 48 * density && cell.height >= 48 * density)
+            }
+            onFirstScreen(a, a.findViewById(R.id.swQuickAll))
+            onFirstScreen(a, a.findViewById(R.id.swQuickEdit))
+
+            val card = a.findViewById<ViewGroup>(R.id.swDocList).getChildAt(0)
+            assertEquals("Filed receipt", card.findViewById<TextView>(R.id.swDocName).text.toString())
+            onFirstScreen(a, card)
+            onFirstScreen(a, card.findViewById(R.id.swDocMore))
+            assertTrue(card.performClick())
+            val intent = requireNotNull(shadowOf(a).nextStartedActivity)
+            assertEquals(id, intent.getStringExtra(DocumentViewerActivity.EXTRA_DOC_ID))
+        }
+    }
+
+    @Test @Config(sdk = [35], qualifiers = "en-w411dp-h820dp-xhdpi")
+    fun modernCustomCommandsScrollInSavedOrderWithoutGrowingIntoRows() {
+        val custom = listOf("merge", "compress", "sign", "protect", "read_text", "to_word",
+            "resize", "split", "extract", "form_ready", "pdf_to_images", "long_image")
+        Prefs.setQuickTools(app, custom)
+        DocFixtures.saved(ScanRepository(app), app, pages = 1, name = "Fictional saved page")
+        launch(411, 740) { a ->
+            val shelf = a.findViewById<HorizontalScrollView>(R.id.swQuickRow)
+            val row = shelf.getChildAt(0) as LinearLayout
+            val cells = (0 until row.childCount).map { row.getChildAt(it) as ToolTile }
+            assertEquals(custom, cells.map { it.tool!!.id })
+            val card = a.findViewById<ViewGroup>(R.id.swDocList).getChildAt(0)
+            onFirstScreen(a, card)
+            assertEquals(listOf(cells.first().top), cells.map { it.top }.distinct())
+            assertTrue(shelf.canScrollHorizontally(1))
+            shelf.scrollTo(row.width, 0)
+            onFirstScreen(a, cells.last())
+            onFirstScreen(a, a.findViewById(R.id.swQuickAll))
+            onFirstScreen(a, a.findViewById(R.id.swQuickEdit))
+            onFirstScreen(a, card)
         }
     }
 

@@ -298,6 +298,37 @@ class ToolTile(context: Context) : FrameLayout(context) {
         labelView.gravity = Gravity.CENTER
     }
 
+    /** Home only: a command glyph, not a second row of document-sized tiles. */
+    fun asLibraryCommand() {
+        val iconSize = SwStyle.dp(context, 24f)
+        val well = SwStyle.dp(context, 34f)
+        val badgeLane = if (proTag.parent === iconSlot && proTag.isVisible) {
+            proTag.measuredHeight + SwStyle.dp(context, 2f)
+        } else 0
+        minimumHeight = SwStyle.dp(context, 48f)
+        inner.setPadding(0, SwStyle.dp(context, 3f), 0, SwStyle.dp(context, 5f))
+        iconSlot.layoutParams = (iconSlot.layoutParams as LinearLayout.LayoutParams).apply {
+            height = well + badgeLane
+        }
+        iconBox.layoutParams = (iconBox.layoutParams as FrameLayout.LayoutParams).apply {
+            height = well
+        }
+        iconBox.background = null
+        iconView.layoutParams = (iconView.layoutParams as FrameLayout.LayoutParams).apply {
+            width = iconSize
+            height = iconSize
+        }
+        labelView.layoutParams = (labelView.layoutParams as LinearLayout.LayoutParams).apply {
+            topMargin = SwStyle.dp(context, 3f)
+        }
+        labelView.letterSpacing = 0f
+        labelView.textScaleX = 1f
+        setOnFocusChangeListener { view, focused ->
+            view.background = if (focused) SwStyle.focusOutline(context, 10f)
+                else SwStyle.rounded(context, Color.TRANSPARENT, radiusDp = 10f)
+        }
+    }
+
     /**
      * 1.3.0 Tools-hub geometry (GPT-DESIGN-SPEC §3, `02_tools.png`):
      *

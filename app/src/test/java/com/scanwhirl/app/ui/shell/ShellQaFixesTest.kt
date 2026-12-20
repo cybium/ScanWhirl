@@ -271,7 +271,7 @@ class ShellQaFixesTest {
         launch { activity ->
             val chip = activity.findViewById<TextView>(R.id.swLanguageChip)
             assertNotNull("Home shows the language chip", chip)
-            assertEquals("A/अ", chip.text.toString())
+            assertEquals("हिन्दी", chip.text.toString())
             assertTrue("chip is a 48dp target", chip.layoutParams.height >= (48 * activity.resources.displayMetrics.density).toInt())
             assertNotNull("chip is announced", chip.contentDescription)
             chip.performClick()

@@ -26,10 +26,8 @@ import com.scanwhirl.app.util.ProGate
  * here: [Actions] is wired in the shell to the existing code paths, so the Pro gate on QR code
  * stays the registry's one `launchTool` gate.
  *
- * Layout follows the v4 concept intent, not its fixed CSS: a filled primary for the camera, then
- * three job tiles (ID card, Passport, QR code) and two import tiles at normal text. At 200 % font
- * (fontScale >= 1.6) every entry becomes a full width 48dp row, because a tile cannot hold a
- * wrapped label without clipping (UI_PLAN 0.8: unclipped text beats density).
+ * One camera-first choice, a pair for existing files, and the specialist modes.
+ * When labels need more space, the same actions and order become full-width rows.
  */
 class CreateSheet(
     private val context: Context,
@@ -101,30 +99,31 @@ class CreateSheet(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
             )
         }
-        // The v4 order: the filled camera action sits first under the title, then the job
-        // tiles. The kit's own bottom primary stays unused; one filled action per sheet.
         column.addView(
             scanButton(),
             LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
             ).apply { topMargin = SwStyle.dp(context, 12f) }
         )
-        // 1.3.1 fontcap: 130 % is now the highest scale the app can render, so that is the
-        // point where the sheet must use the full-width row layout. The tile grid cannot
-        // hold "Import photos" in a third of the sheet at 130 % without splitting the word;
-        // the row branch below is the existing, tested large-text layout (one column, every
-        // entry owns the full width and can grow). Below this threshold the import
-        // row still adapts its columns to the available label width.
+        val imports = entries.drop(3)
+        val modes = entries.take(3)
         if (context.resources.configuration.fontScale >= com.scanwhirl.app.util.FontScaleCap.MAX_FONT_SCALE) {
-            entries.forEachIndexed { index, entry -> column.addView(row(entry, index)) }
+            (imports + modes).forEachIndexed { index, entry -> column.addView(row(entry, index)) }
         } else {
-            column.addView(tileRow(entries.take(3)))
             column.addView(
-                wideRow(entries.drop(3)),
+                wideRow(imports),
                 LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-                ).apply { topMargin = SwStyle.dp(context, 10f) }
+                ).apply { topMargin = SwStyle.dp(context, 8f) }
             )
+            val divide = View(context).apply {
+                setBackgroundColor(SwStyle.color(context, R.color.tok_line))
+                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+            }
+            column.addView(divide, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, SwStyle.dp(context, 1f)
+            ).apply { topMargin = SwStyle.dp(context, 12f) })
+            column.addView(tileRow(modes))
         }
         // ATLAS-F2 (005): at 200 % the entries made the sheet taller than the screen and the
         // last row ("Import PDF") was cut at the bottom edge. The entries scroll inside a
@@ -174,16 +173,25 @@ class CreateSheet(
         SwStyle.text(context, 16f, SwStyle.color(context, R.color.sw_disc_ink), bold = true).apply {
             id = R.id.swCreateScan
             text = context.getString(R.string.create_scan)
-            gravity = Gravity.CENTER
+            gravity = Gravity.CENTER_VERTICAL or Gravity.START
             typeface = SwType.extraBold(context)
             minHeight = SwStyle.dp(context, 54f)
             maxLines = 2
             setPadding(
-                SwStyle.dp(context, 12f), SwStyle.dp(context, 8f),
-                SwStyle.dp(context, 12f), SwStyle.dp(context, 8f)
+                SwStyle.dp(context, 16f), SwStyle.dp(context, 8f),
+                SwStyle.dp(context, 16f), SwStyle.dp(context, 8f)
             )
+            val scanner = requireNotNull(androidx.core.content.ContextCompat.getDrawable(
+                context, R.drawable.ic_sym_document_scanner
+            )).mutate()
+            val glyph = SwStyle.dp(context, 24f)
+            scanner.setBounds(0, 0, glyph, glyph)
+            androidx.core.graphics.drawable.DrawableCompat.setTint(scanner, currentTextColor)
+            setCompoundDrawablesRelative(scanner, null, null, null)
+            compoundDrawablePadding = SwStyle.dp(context, 10f)
             isClickable = true
             isFocusable = true
+            SwStyle.asButton(this)
             background = SwStyle.rounded(
                 context, SwStyle.color(context, R.color.cyan_primary), radiusDp = 16f
             )
@@ -203,68 +211,45 @@ class CreateSheet(
             orientation = LinearLayout.HORIZONTAL
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply { topMargin = SwStyle.dp(context, 12f) }
+            ).apply { topMargin = SwStyle.dp(context, 8f) }
         }
         items.forEachIndexed { index, entry ->
-            val frame = FrameLayout(context).apply {
+            val mode = LinearLayout(context).apply {
                 id = entry.id
-                background = SwStyle.card(context, 16f)
+                orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER
+                minimumHeight = SwStyle.dp(context, 62f)
+                val h = SwStyle.dp(context, 3f)
+                val v = SwStyle.dp(context, 6f)
+                setPadding(h, v, h, v)
+                background = SwStyle.rounded(
+                    context, SwStyle.color(context, R.color.tok_surface), radiusDp = 10f
+                )
                 isClickable = true
                 isFocusable = true
                 contentDescription = describe(entry)
+                SwStyle.asButton(this)
                 setOnClickListener { choose(entry) }
                 SwMotion.press(this)
             }
-            val tile = LinearLayout(context).apply {
-                orientation = LinearLayout.VERTICAL
-                gravity = Gravity.CENTER
-            }
-            tile.addView(
-                icon(entry, 28f),
-                LinearLayout.LayoutParams(SwStyle.dp(context, 28f), SwStyle.dp(context, 28f))
-            )
-            tile.addView(
-                label(entry, 13.5f, Gravity.CENTER),
-                LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-                ).apply { topMargin = SwStyle.dp(context, 8f) }
-            )
-            frame.addView(
-                tile,
-                FrameLayout.LayoutParams(
-                    FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT
-                ).apply {
-                    leftMargin = SwStyle.dp(context, 6f)
-                    rightMargin = SwStyle.dp(context, 6f)
-                    topMargin = SwStyle.dp(context, 10f)
-                    bottomMargin = SwStyle.dp(context, 10f)
-                }
-            )
+            val glyph = SwStyle.dp(context, 22f)
+            mode.addView(icon(entry, 22f), LinearLayout.LayoutParams(glyph, glyph))
+            mode.addView(label(entry, 13.5f, Gravity.CENTER), LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = SwStyle.dp(context, 5f) })
             if (entry.pro && !ProGate.isPro(context)) {
-                frame.addView(
-                    proBadge(entry.id),
-                    FrameLayout.LayoutParams(
-                        FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT
-                    ).apply {
-                        // Over the tile's top end, never over the glyph or the label.
-                        gravity = Gravity.TOP or Gravity.END
-                        topMargin = SwStyle.dp(context, 4f)
-                        marginEnd = SwStyle.dp(context, 4f)
-                    }
-                )
+                mode.addView(proBadge(entry.id), LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply { topMargin = SwStyle.dp(context, 3f) })
             }
-            row.addView(
-                frame,
-                LinearLayout.LayoutParams(0, SwStyle.dp(context, 92f), 1f).apply {
-                    if (index > 0) marginStart = SwStyle.dp(context, 10f)
-                }
-            )
+            row.addView(mode, LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.MATCH_PARENT, 1f
+            ).apply { if (index > 0) marginStart = SwStyle.dp(context, 6f) })
         }
         return row
     }
 
     private fun wideRow(items: List<Entry>): View {
-        // Keep the three-column alignment only when an import label can wrap between words.
         val columns = importColumns(items)
         if (columns == 1) {
             return LinearLayout(context).apply {
@@ -286,45 +271,22 @@ class CreateSheet(
         items.forEachIndexed { index, entry ->
             val tile = entryRow(entry, iconSize = 26f, labelSp = IMPORT_LABEL_SP)
             row.addView(
-                tile,
-                LinearLayout.LayoutParams(0, SwStyle.dp(context, 56f), 1f).apply {
+                tile.apply { minimumHeight = SwStyle.dp(context, 56f) },
+                LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f).apply {
                     if (index > 0) marginStart = SwStyle.dp(context, 10f)
                 }
-            )
-        }
-        // VQA V086: keep the same three-column rhythm as the row above while it fits. Without
-        // this spacer the two import tiles were each ~1.5x wider and the grid looked ragged.
-        if (items.size < columns) {
-            row.addView(
-                View(context).apply {
-                    importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
-                },
-                LinearLayout.LayoutParams(
-                    0, SwStyle.dp(context, 56f), (columns - items.size).toFloat()
-                )
             )
         }
         return row
     }
 
-    /**
-     * How many columns the import tiles can use without splitting a label inside a word:
-     * 3 keeps the V086 rhythm, 2 gives each tile half the row, 1 stacks them full width.
-     */
+    /** Fill the full width with the two file entries; stack if either word will not fit. */
     private fun importColumns(items: List<Entry>): Int {
         val dm = context.resources.displayMetrics
-        // SwSheet pads 16 dp on each side; 16 dp more covers outer insets and rounding so the
-        // estimate is never optimistic about the width the tiles really get.
         val contentPx = dm.widthPixels - SwStyle.dp(context, 48f)
         val gapPx = SwStyle.dp(context, 10f)
-        // entryRow's 12 dp + 12 dp padding, the 26 dp icon, its 12 dp end margin and 4 dp slack.
         val overheadPx = SwStyle.dp(context, 66f)
-        val widestWord = widestWordPx(items)
-        for (columns in 3 downTo 2) {
-            val columnPx = (contentPx - gapPx * (columns - 1)) / columns
-            if (widestWord <= columnPx - overheadPx) return columns
-        }
-        return 1
+        return if (widestWordPx(items) <= (contentPx - gapPx) / 2 - overheadPx) 2 else 1
     }
 
     /** Widest word measured with the exact text metrics the import labels use. */
@@ -354,7 +316,10 @@ class CreateSheet(
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             id = entry.id
-            background = SwStyle.card(context, 14f)
+            background = SwStyle.rounded(
+                context, SwStyle.color(context, R.color.tok_surface_2), radiusDp = 12f,
+                stroke = SwStyle.color(context, R.color.tok_line)
+            )
             minimumHeight = SwStyle.dp(context, 48f)
             setPadding(
                 SwStyle.dp(context, 12f), SwStyle.dp(context, 8f),
@@ -363,6 +328,7 @@ class CreateSheet(
             isClickable = true
             isFocusable = true
             contentDescription = describe(entry)
+            SwStyle.asButton(this)
             setOnClickListener { choose(entry) }
             SwMotion.press(this)
         }

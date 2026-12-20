@@ -72,6 +72,7 @@ class DocCard(context: Context) : LinearLayout(context) {
     /** KT1: selection mode is announced as a real checkable control, not colour alone. */
     private var selectionMode = false
     private var checkedState = false
+    private var libraryRecord = false
 
     var doc: ScanDocument? = null
         private set
@@ -466,6 +467,19 @@ class DocCard(context: Context) : LinearLayout(context) {
         metaView.maxLines = 1
     }
 
+    /** Library paper record: plain paper-backed surface, accent only when selected. */
+    fun asLibraryRecord(): DocCard = apply {
+        libraryRecord = true
+        background = recordFace(false)
+    }
+
+    private fun recordFace(checked: Boolean) = SwStyle.rounded(
+        context,
+        SwStyle.color(context, if (checked) R.color.tok_accent_soft else R.color.tok_surface),
+        radiusDp = 14f,
+        stroke = SwStyle.color(context, if (checked) R.color.cyan_primary else R.color.tok_line)
+    )
+
     /**
      * v2 UI: 01_home_A — selection mode: the check badge appears only while the
      * library is selecting, and the per-card ⋯ gives way to the action bar.
@@ -476,7 +490,7 @@ class DocCard(context: Context) : LinearLayout(context) {
         selectionBadge.isVisible = active && checked
         shareButton.isVisible = false
         moreButton.isVisible = !active
-        background = if (checked) {
+        background = if (libraryRecord) recordFace(checked) else if (checked) {
             SwStyle.card(context).apply {
                 setStroke(
                     SwStyle.dp(context, 1f).coerceAtLeast(1),

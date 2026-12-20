@@ -431,41 +431,39 @@ class LibraryScreen(
         quickStrip = LinearLayout(context).apply { orientation = HORIZONTAL }
         quickRow = object : HorizontalScrollView(context) {
             override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-                // Size before the first frame (also on resize), using the real viewport.
-                if (compactLibrary() && MeasureSpec.getMode(widthMeasureSpec) != MeasureSpec.UNSPECIFIED) {
-                    sizeCompactQuickTiles(MeasureSpec.getSize(widthMeasureSpec) - paddingLeft - paddingRight)
+                // A shelf always stays one measured row, even with all 12 shortcuts.
+                if (MeasureSpec.getMode(widthMeasureSpec) != MeasureSpec.UNSPECIFIED) {
+                    sizeQuickTiles(MeasureSpec.getSize(widthMeasureSpec) - paddingLeft - paddingRight)
                 }
                 super.onMeasure(widthMeasureSpec, heightMeasureSpec)
             }
         }.apply {
             id = R.id.swQuickRow
-            isHorizontalScrollBarEnabled = false
-            isHorizontalFadingEdgeEnabled = true
-            setFadingEdgeLength(SwStyle.dp(context, 18f))
+            isHorizontalScrollBarEnabled = true
+            isScrollbarFadingEnabled = false
+            isHorizontalFadingEdgeEnabled = false
             layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
-                topMargin = SwStyle.dp(context, 4f)
-            }
-            if (compactLibrary()) {
-                isHorizontalScrollBarEnabled = true
-                isScrollbarFadingEnabled = false
+                topMargin = SwStyle.dp(context, if (compactLibrary()) 4f else 0f)
             }
             addView(quickStrip, FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.WRAP_CONTENT,
                 FrameLayout.LayoutParams.WRAP_CONTENT
             ))
         }
-        // L2: ONE card for the whole Quick group (heading + tile row), on the same 16dp
-        // rail as the search field and the control band, 12dp below the filter row.
+        // A quiet, readable command shelf, not a second set of document-sized cards.
         quickGroup = LinearLayout(context).apply {
             orientation = VERTICAL
-            background = SwStyle.card(context)
-            setPadding(
-                SwStyle.dp(context, 8f), SwStyle.dp(context, 2f),
-                SwStyle.dp(context, 8f), SwStyle.dp(context, 4f)
+            background = if (compactLibrary()) SwStyle.card(context) else SwStyle.rounded(
+                context, SwStyle.color(context, R.color.tok_surface), radiusDp = 14f,
+                stroke = SwStyle.color(context, R.color.tok_line)
             )
+            val side = SwStyle.dp(context, if (compactLibrary()) 8f else 4f)
+            setPadding(side, SwStyle.dp(context, 2f), side, SwStyle.dp(context, 4f))
             layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
                 val m = SwStyle.dp(context, 16f)
-                setMargins(m, SwStyle.dp(context, 12f), m, 0)
+                val spacing = if (compactLibrary()) 12f else 8f
+                setMargins(m, SwStyle.dp(context, spacing), m,
+                    SwStyle.dp(context, if (compactLibrary()) 0f else 6f))
             }
         }
         quickGroup.addView(quickHeader)
@@ -1887,9 +1885,12 @@ class LibraryScreen(
             maxLines = 1
             isSingleLine = true
         }
-        // v4 header: mark, A/अ, theme toggle, search. The trust pill moved to About and the
+        // Header: mark, language choice, theme toggle, search. The trust pill moved to About and the
         // empty Library (UI_CRITIQUE #1), so the header carries no promise text any more.
         val language = languageChip()
+        val languageWidth = maxOf(SwStyle.dp(context, 48f),
+            kotlin.math.ceil(language.paint.measureText(language.text.toString())).toInt() +
+                SwStyle.dp(context, 10f))
         val themeToggle = themeToggle()
         // I5: the two 48dp targets share one row, an 8dp gap and the same 40dp visible
         // circle; both are vertically centred on the title.
@@ -1899,7 +1900,7 @@ class LibraryScreen(
         }
         actions.addView(
             language,
-            LayoutParams(SwStyle.dp(context, 48f), SwStyle.dp(context, 48f))
+            LayoutParams(languageWidth, SwStyle.dp(context, 48f))
         )
         actions.addView(
             themeToggle,
@@ -1920,8 +1921,10 @@ class LibraryScreen(
                 SwStyle.dp(context, if (large) 2f else 4f)
             )
         }
-        if (resources.configuration.fontScale >= 1.6f) {
-            // H2 (200 %): brand and actions stack instead of squeezing one row off the edge.
+        val inlineWidth = 2 * padH + SwStyle.dp(context, 98f) + languageWidth +
+            kotlin.math.ceil(wordmark.paint.measureText(wordmark.text.toString())).toInt()
+        if (large || inlineWidth > resources.displayMetrics.widthPixels) {
+            // Keep the brand and both existing quick actions whole at narrow, enlarged text.
             val brandRow = LinearLayout(context).apply {
                 orientation = HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
@@ -1963,22 +1966,21 @@ class LibraryScreen(
     }
 
     /**
-     * "A/अ" chip on Home: a Hindi reader can switch language without finding the English
-     * Settings row. Opens a two-choice sheet written in each language's own script.
-     *
-     * I5: 48x48dp target with a 40dp visible circle (4dp inset), 14sp medium label. It and
-     * the theme toggle share the exact same outline, tint and geometry.
+     * Name the other language in its own script. English and Hindi readers can
+     * find the same two-choice sheet without decoding an emblem or finding Settings.
      */
-    private fun languageChip(): View =
-        SwStyle.text(context, 14f, SwStyle.color(context, R.color.text_hologram_hi), bold = false).apply {
+    private fun languageChip(): TextView =
+        SwStyle.text(context, 12f, SwStyle.color(context, R.color.text_hologram_hi), bold = false).apply {
             id = R.id.swLanguageChip
-            text = context.getString(R.string.language_chip_label)
+            text = AppLanguage.label(
+                if (AppLanguage.showingHindi(context)) AppLanguage.ENGLISH else AppLanguage.HINDI
+            )
             contentDescription = context.getString(R.string.language_chip_desc)
             typeface = SwType.medium(context)
             gravity = Gravity.CENTER
             maxLines = 1
-            setPadding(SwStyle.dp(context, 4f), 0, SwStyle.dp(context, 4f), 0)
             background = headerCircle()
+            setPadding(SwStyle.dp(context, 4f), 0, SwStyle.dp(context, 4f), 0)
             isClickable = true
             isFocusable = true
             // FX1: git log -S shows the handler was added in 017f771c and never removed by a
@@ -1990,7 +1992,7 @@ class LibraryScreen(
         }
 
     /**
-     * I5: the sun/moon quick theme toggle beside A/अ. Same 48dp target, 40dp circle, tint
+     * I5: the sun/moon quick theme toggle beside the language choice. Same 48dp target, 40dp circle, tint
      * and stroke as the language chip, with an 8dp gap between them. A tap flips dark and
      * light; "Follow system" is resolved from the live uiMode before it flips, and the
      * choice is saved through the same Prefs path Settings reads.
@@ -2001,7 +2003,7 @@ class LibraryScreen(
             tag = "swThemeToggle"
             // Founder: the glyph shows the CURRENT look (moon in dark, sun in light); the
             // spoken label still names the action. 16dp glyph (16dp padding in the 48dp
-            // target) so it carries the same visual weight as the 14sp A/अ beside it.
+            // target) so it carries the same visual weight as the language choice beside it.
             setImageResource(if (night) R.drawable.ic_sym_dark_mode else R.drawable.ic_sym_light_mode)
             imageTintList = ColorStateList.valueOf(
                 SwStyle.color(context, R.color.text_hologram_hi)
@@ -2182,7 +2184,7 @@ class LibraryScreen(
     // At normal size on the 320dp leg both header actions fit. At large text the catalogue
     // moves into the scrollable shelf; never squeeze translated text to make room.
     private fun catalogueInQuickHeader() =
-        resources.configuration.screenWidthDp in 320 until 360 && !bandStacked() && !largeFont()
+        resources.configuration.screenWidthDp >= 320 && !bandStacked() && !largeFont()
 
     /** Quick tools with Edit; narrow screens can also place the catalogue link here. */
     private fun quickToolsHeader(): View {
@@ -2296,12 +2298,14 @@ class LibraryScreen(
         onClick: (() -> Unit)? = null,
         badgeRes: Int? = null,
         spoken: String? = null,
-        atLimit: Boolean = false
+        atLimit: Boolean = false,
+        onHomeShelf: Boolean = false
     ): ToolTile {
         val tile = ToolTile(context)
         tile.host = host
         tile.asQuick()
         tile.bind(tool)
+        if (onHomeShelf && !compactLibrary()) tile.asLibraryCommand()
         quickLabels[tool.id]?.let { tile.setLabel(context.getString(it)) }
         // A quick label wraps and grows the tile; it is never shrunk or ellipsized (UI_PLAN 0.8).
         tile.labelView.maxLines = if (resources.configuration.fontScale >= 1.6f) 4 else 2
@@ -2339,12 +2343,14 @@ class LibraryScreen(
     }
 
     /** Width is taken from the shelf itself, not from a hard-coded device or screen height. */
-    private fun sizeCompactQuickTiles(viewport: Int) {
+    private fun sizeQuickTiles(viewport: Int) {
         if (viewport <= 0) return
         val slots = when {
             largeFont() -> 2
             bandStacked() -> 3
-            else -> 4
+            catalogueInQuickHeader() -> 4
+            compactLibrary() -> 4
+            else -> 5
         }
         val width = maxOf(SwStyle.dp(context, 48f), viewport / slots)
         for (i in 0 until quickStrip.childCount) {
@@ -2357,53 +2363,22 @@ class LibraryScreen(
         }
     }
 
-    /** At compact width the entire shelf is one row. Wider layouts keep the original grid. */
+    /** All screen sizes use the same ordered, single-row shelf. */
     internal fun buildQuickRows() {
         quickStrip.removeAllViews()
         val tools = quickIds.mapNotNull { ToolRegistry.byId(it) }
         quickRow.isFillViewport = true
-        if (compactLibrary()) {
-            quickStrip.orientation = HORIZONTAL
-            quickStrip.layoutParams = FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT
-            )
-            val tiles = tools.map { quickTile(it) }
-            val cells = if (catalogueInQuickHeader()) tiles else tiles + allToolsTile()
-            for (cell in cells) {
-                quickStrip.addView(cell, LayoutParams(quickTileWidth(), LayoutParams.WRAP_CONTENT))
-            }
-            sizeCompactQuickTiles(quickRow.width)
-            updateChrome()
-            return
-        }
-        quickStrip.orientation = VERTICAL
-        quickStrip.setPadding(0, 0, 0, 0)
+        quickStrip.orientation = HORIZONTAL
         quickStrip.layoutParams = FrameLayout.LayoutParams(
-            FrameLayout.LayoutParams.MATCH_PARENT,
-            FrameLayout.LayoutParams.WRAP_CONTENT
+            FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT
         )
-        // Four tools + "All tools" are five equal cells at 100 %, like the prototype. At the
-        // 130 % cap a single word like "Compress" cannot fit a fifth of the width, so the cells
-        // drop to four columns (the "All tools" tile wraps onto its own row) and every label
-        // stays whole. At 200 % they use two columns.
-        val columns = when {
-            largeFont() -> 2
-            bandStacked() && resources.configuration.screenWidthDp < 360 -> 3
-            bandStacked() || resources.configuration.screenWidthDp < 360 -> 4
-            else -> 5
+        val tiles = tools.map { quickTile(it, onHomeShelf = true) }
+        val cells = if (catalogueInQuickHeader()) tiles else tiles + allToolsTile()
+        for (cell in cells) {
+            quickStrip.addView(cell, LayoutParams(quickTileWidth(), LayoutParams.WRAP_CONTENT))
         }
-        val cells = tools.map { quickTile(it) } + allToolsTile()
-        for (chunk in cells.chunked(columns)) {
-            val row = LinearLayout(context).apply { orientation = HORIZONTAL }
-            for (cell in chunk) {
-                row.addView(cell, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
-            }
-            repeat(columns - chunk.size) {
-                row.addView(View(context), LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
-            }
-            quickStrip.addView(row, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
-        }
-        quickRow.isVisible = tools.isNotEmpty()
+        quickRow.isVisible = cells.isNotEmpty()
+        sizeQuickTiles(quickRow.width)
         updateChrome()
     }
 
@@ -2965,7 +2940,10 @@ class LibraryScreen(
         }.onFailure { callbacks.onOpenDoc(doc) }
     }
 
-    private fun newCard(doc: ScanDocument): DocCard = DocCard(context).also { bindCard(it, doc) }
+    private fun newCard(doc: ScanDocument): DocCard = DocCard(context).also { card ->
+        if (!compactLibrary()) card.asLibraryRecord()
+        bindCard(card, doc)
+    }
 
     private fun addCard(doc: ScanDocument) {
         docList.addView(
