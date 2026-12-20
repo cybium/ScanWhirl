@@ -1,0 +1,93 @@
+# Supplemental synthetic evidence only. Never part of the official Gate or Atlas.
+name: muse-workbench-critical-actions
+on:
+  push:
+    branches: ["review/muse-workbench-actions-9ed615c"]
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: scanwhirl-muse-workbench-critical-actions
+  cancel-in-progress: false
+jobs:
+  synthetic-android:
+    if: github.repository == 'cybium/ScanWhirl'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        include:
+          - leg: light
+            api: 35
+            arch: x86_64
+            profile: pixel_6
+            journey: scan_review
+            setup: "true"
+            width: ""
+          - leg: small24
+            api: 24
+            arch: x86
+            profile: Nexus 4
+            journey: w5b_results
+            setup: "adb shell wm size 640x1136; adb shell wm density 320"
+            width: "320"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: test-apk
+          run-id: 50634658136
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          path: verified-existing-test-apk
+      - name: Verify product source and unchanged published APK
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          git merge-base --is-ancestor 9ed615c117ef632a4a0a837e9965be879e019273 HEAD
+          apk=verified-existing-test-apk/app-debug.apk
+          test -s "$apk"
+          printf '%s  %s\n' '5c74c04a1e7eba7915c9f3ee5ecc41072a1a330ab5a0d13ebb564f206208a315' "$apk" | sha256sum -c -
+          enabled="$(git diff --name-only 9ed615c117ef632a4a0a837e9965be879e019273 HEAD)"
+          test -n "$enabled"
+          if grep -Ev '^(\.github/workflows/muse-workbench-critical-actions\.yml|tools/muse_workbench_proof/(run_exact_atlas_probes\.sh|edit-review-sidecar/(edit_review_probe|prepare_overlay)\.py|result-reach-sidecar/(result_reach_sidecar|prepare_overlay)\.py))$' <<< "$enabled"; then
+            echo 'This lane can only add separate evidence orchestration; product and official harness must be exact.'
+            exit 1
+          fi
+      - name: Enable disposable GitHub Android emulator
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Real synthetic Workbench actions (${{ matrix.leg }})
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ matrix.api }}
+          target: google_apis
+          arch: ${{ matrix.arch }}
+          profile: ${{ matrix.profile }}
+          disable-animations: true
+          emulator-boot-timeout: 900
+          emulator-options: >-
+            -no-window -no-audio -no-boot-anim -no-snapshot
+            -gpu swiftshader_indirect -camera-back none -camera-front none
+          script: bash tools/muse_workbench_proof/run_exact_atlas_probes.sh
+        env:
+          LEG: ${{ matrix.leg }}
+          API_LEVEL: ${{ matrix.api }}
+          ATLAS_JOURNEYS: ${{ matrix.journey }}
+          LEG_SETUP: ${{ matrix.setup }}
+          EXPECT_DP_WIDTH: ${{ matrix.width }}
+          ATLAS_MAX_MINUTES: "18"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: workbench-critical-actions-${{ matrix.leg }}
+          path: ${{ runner.temp }}/muse-workbench-actions-${{ matrix.leg }}/
+          if-no-files-found: warn
+          retention-days: 7
