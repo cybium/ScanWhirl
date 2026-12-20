@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="muse_form_size_title">Check form size limit</string>
+    <string name="muse_form_size_intro">Checks the saved PDF only, without unsaved edits. Other form requirements are not checked.</string>
+    <string name="muse_form_size_hint">Maximum, e.g. 500 KB</string>
+    <string name="muse_form_size_check">Check size</string>
+    <string name="muse_form_size_working">Checking the saved PDF…</string>
+    <string name="muse_form_size_invalid">Enter a maximum such as 500 KB or 2 MB.</string>
+    <string name="muse_form_size_unavailable">No readable, unprotected saved PDF to check.</string>
+    <string name="muse_form_size_fits">Within the size limit. Saved PDF: %1$d bytes. Limit: %2$d bytes.</string>
+    <string name="muse_form_size_exceeds">Over the size limit. Saved PDF: %1$d bytes. Limit: %2$d bytes.</string>
+    <string name="muse_form_size_compress_copy">Compress a copy</string>
+</resources>

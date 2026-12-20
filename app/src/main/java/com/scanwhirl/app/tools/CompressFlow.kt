@@ -127,12 +127,13 @@ class CompressFlow(
      * the scan (the document screen's More row) — no source chooser, no SAF
      * picker needed.
      */
-    fun startWith(doc: ScanDocument) {
+    fun startWith(doc: ScanDocument, initialTargetBytes: Long? = null) {
         devicePages = null
         openSheet(
             identity = CompressIdentity.of(doc),
             onChosen = { level, name -> runCompressScan(doc, level, name) },
             onTarget = { target, name -> runCompressScanToTarget(doc, target, name) },
+            initialTargetBytes = initialTargetBytes,
             startEstimate = { session, onLevel, onFailed ->
                 startScanEstimate(doc, session, onLevel, onFailed)
             }
@@ -151,6 +152,7 @@ class CompressFlow(
         identity: CompressIdentity,
         onChosen: (Level, String?) -> Unit,
         onTarget: (Long, String?) -> Unit,
+        initialTargetBytes: Long? = null,
         startEstimate: (Long, (Int, Long?) -> Unit, () -> Unit) -> Unit
     ) {
         val dialogBinding = DialogCompressBinding.inflate(activity.layoutInflater)
@@ -400,6 +402,11 @@ class CompressFlow(
             estimateJob?.cancel()
             estimateJob = null
             if (activeSheet === sheet) activeSheet = null
+        }
+        // A separate read-only size check can seed the target, never submit an operation.
+        if (initialTargetBytes != null) {
+            dialogBinding.compressModeGroup.check(R.id.compressModeTarget)
+            dialogBinding.editCompressTarget.setText("$initialTargetBytes B")
         }
         applyMode()
         sheet.setPrimaryStayOpen(R.string.compress_action, iconRes = R.drawable.ic_sym_compress) { submit() }
@@ -1020,6 +1027,23 @@ internal object CompressTarget {
     }
 
     private val SIZE = Regex("(\\d+(?:\\.\\d+)?)(kb|mb|k|m|b)?")
+
+    /** The read-only form comparison must not round a limit through IEEE-754. */
+    fun parseExact(text: String): Result {
+        val cleaned = text.trim().lowercase(Locale.ROOT).replace(" ", "")
+        if (cleaned.isEmpty()) return Result.Blank
+        val match = SIZE.matchEntire(cleaned) ?: return Result.Invalid
+        val number = match.groupValues[1].toBigDecimalOrNull() ?: return Result.Invalid
+        val scale = when (match.groupValues[2]) {
+            "mb", "m" -> SizeUnits.BYTES_PER_MB
+            "b" -> 1L
+            else -> SizeUnits.BYTES_PER_KB
+        }
+        val bytes = number.multiply(java.math.BigDecimal.valueOf(scale))
+        if (bytes > java.math.BigDecimal.valueOf(MAX_BYTES)) return Result.TooLarge
+        val whole = bytes.toLong()
+        return if (whole < 1L) Result.Zero else Result.Bytes(whole)
+    }
 
     fun parse(text: String?): Result {
         val cleaned = text?.trim()?.lowercase(Locale.ROOT)?.replace(" ", "").orEmpty()

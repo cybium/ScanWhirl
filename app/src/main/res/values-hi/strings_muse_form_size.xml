@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="muse_form_size_title">फ़ॉर्म की साइज़ सीमा जाँचें</string>
+    <string name="muse_form_size_intro">सिर्फ़ सेव की गई PDF जाँची जाएगी। बिना सेव किए बदलाव और फ़ॉर्म की बाकी शर्तें नहीं जाँची जाएँगी।</string>
+    <string name="muse_form_size_hint">अधिकतम साइज़, जैसे ५०० KB</string>
+    <string name="muse_form_size_check">साइज़ जाँचें</string>
+    <string name="muse_form_size_working">सेव की गई PDF जाँची जा रही है…</string>
+    <string name="muse_form_size_invalid">अधिकतम साइज़ डालें, जैसे ५०० KB या २ MB।</string>
+    <string name="muse_form_size_unavailable">जाँच के लिए पढ़ने योग्य, बिना सुरक्षा वाली सेव की गई PDF नहीं मिली।</string>
+    <string name="muse_form_size_fits">साइज़ सीमा के अंदर है। सेव की गई PDF: %1$d बाइट। सीमा: %2$d बाइट।</string>
+    <string name="muse_form_size_exceeds">साइज़ सीमा से ज़्यादा है। सेव की गई PDF: %1$d बाइट। सीमा: %2$d बाइट।</string>
+    <string name="muse_form_size_compress_copy">कॉपी का साइज़ घटाएँ</string>
+</resources>
