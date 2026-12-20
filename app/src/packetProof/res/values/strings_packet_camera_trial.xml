@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="packet_camera_hint">Scan two documents. Closing this trial discards the packet.</string>
+    <string name="packet_camera_first">Scan first document</string>
+    <string name="packet_camera_second">Scan second document</string>
+    <string name="packet_camera_first_hint">Start with the first document.</string>
+    <string name="packet_camera_second_hint">First scan added. Scan the second document.</string>
+    <string name="packet_camera_source_a">First scan</string>
+    <string name="packet_camera_source_b">Second scan</string>
+    <string name="packet_camera_choose_both">Choose at least one page from each scan.</string>
+    <string name="packet_camera_restarted">Previous packet wasn\'t kept. Scan again.</string>
+    <string name="packet_camera_opening">Opening scanner</string>
+    <string name="packet_camera_processing">Checking scanned pages</string>
+    <string name="packet_camera_cancelling">Discarding this scan</string>
+    <string name="packet_camera_cancelled">Scan cancelled. Packet unchanged.</string>
+    <string name="packet_camera_unavailable">Scanner unavailable. Google Play services may need to set it up first.</string>
+    <string name="packet_camera_failed">Could not add this scan. Packet unchanged.</string>
+    <string name="packet_camera_stale">This packet could not be recovered. Close it and scan again.</string>
+    <string name="packet_camera_discard_title">Discard this packet?</string>
+    <string name="packet_camera_discard">Discard packet</string>
+    <string name="packet_camera_keep_editing">Keep editing</string>
+    <string name="packet_camera_requires_memory">Private camera trial needs Android 11 or newer with anonymous memory support.</string>
+</resources>

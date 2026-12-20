@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="packet_camera_hint">दो दस्तावेज़ स्कैन करें। यह परीक्षण बंद करने पर पैकेट हट जाएगा।</string>
+    <string name="packet_camera_first">पहला दस्तावेज़ स्कैन करें</string>
+    <string name="packet_camera_second">दूसरा दस्तावेज़ स्कैन करें</string>
+    <string name="packet_camera_first_hint">पहले दस्तावेज़ से शुरू करें।</string>
+    <string name="packet_camera_second_hint">पहला स्कैन जुड़ गया। दूसरा दस्तावेज़ स्कैन करें।</string>
+    <string name="packet_camera_source_a">पहला स्कैन</string>
+    <string name="packet_camera_source_b">दूसरा स्कैन</string>
+    <string name="packet_camera_choose_both">हर स्कैन से कम से कम एक पन्ना चुनें।</string>
+    <string name="packet_camera_restarted">पिछला पैकेट नहीं रखा गया। फिर से स्कैन करें।</string>
+    <string name="packet_camera_opening">स्कैनर खुल रहा है</string>
+    <string name="packet_camera_processing">स्कैन किए गए पन्नों की जाँच हो रही है</string>
+    <string name="packet_camera_cancelling">यह स्कैन हटाया जा रहा है</string>
+    <string name="packet_camera_cancelled">स्कैन रद्द हुआ। पैकेट में कोई बदलाव नहीं हुआ।</string>
+    <string name="packet_camera_unavailable">स्कैनर उपलब्ध नहीं है। पहले Google Play services में इसे सेट करना पड़ सकता है।</string>
+    <string name="packet_camera_failed">यह स्कैन नहीं जुड़ सका। पैकेट में कोई बदलाव नहीं हुआ।</string>
+    <string name="packet_camera_stale">यह पैकेट वापस नहीं मिल सका। इसे बंद करके फिर से स्कैन करें।</string>
+    <string name="packet_camera_discard_title">यह पैकेट हटाएँ?</string>
+    <string name="packet_camera_discard">पैकेट हटाएँ</string>
+    <string name="packet_camera_keep_editing">बदलाव जारी रखें</string>
+    <string name="packet_camera_requires_memory">निजी कैमरा परीक्षण के लिए Android 11 या नया संस्करण और अस्थायी मेमोरी का समर्थन चाहिए।</string>
+</resources>

@@ -70,27 +70,30 @@ internal object PacketSizeRule {
 }
 
 /**
- * Prototype authority, not a Library intake. Only two app-issued synthetic raster PDF fixtures
- * exist in this private workspace. No paths, document IDs, FileProvider URIs or imported files
- * may enter through the recipe. The origin of ordinary legacy RASTER docs is not known.
+ * Prototype authority, not a Library intake. A session is either two synthetic fixtures or only
+ * fresh scans from two dedicated camera launches. The recipe accepts neither paths nor Library IDs.
+ * Capture cannot overwrite a sealed source, and is never mixed with synthetic pages.
  *
  * All operations except cancelBuild() run on a single owner worker. Nothing is indexed, published,
- * exported or shared. Source PDFs are sealed fixtures and never passed as write destinations.
+ * exported or shared. Sealed sources are never passed as write destinations.
  */
 internal class PacketProofWorkspace(
     private val context: Context,
+    private val cameraTrial: Boolean = false,
     /** Private test seam: cancel after the first completed real run, not a simulated copy. */
     private val afterCopiedRunForTest: ((Int) -> Unit)? = null
 ) : Closeable {
-    private data class FixtureCommit(val pdf: File, val bytes: Long, val sha: String)
+    private data class FixtureCommit(val pdf: File, val bytes: Long, val sha: String, val pageCount: Int)
 
-    internal class StaleFixture : IllegalStateException("A synthetic source no longer matches its fixture commit")
-    internal class BadSelection : IllegalArgumentException("Choose distinct known pages from both fictional sources")
+    internal class StaleFixture : IllegalStateException("A source no longer matches its private commit")
+    internal class BadSelection : IllegalArgumentException("Choose distinct known pages from both sealed sources")
     internal class StalePreview : IllegalStateException("The private preview is no longer current")
 
-    private val dir = File(context.cacheDir, "packet-proof-${UUID.randomUUID()}").also {
-        check(it.mkdir())
-    }
+    private val volatileCamera = if (cameraTrial) PacketVolatileCamera(context) else null
+    // These named files are reserved exclusively for the default, fictional test fixtures.
+    private val fixtureDir = if (cameraTrial) null else File(context.cacheDir, "packet-proof-${UUID.randomUUID()}")
+        .also { check(it.mkdir()) }
+    private val dir: File get() = requireNotNull(fixtureDir)
     private val fixtures = mutableMapOf<PacketFixture, FixtureCommit>()
     private var last: PacketPreview? = null
     private var closed = false
@@ -98,7 +101,7 @@ internal class PacketProofWorkspace(
     @Volatile private var activeEngine: PdfEngine? = null
 
     fun prepare() {
-        check(!closed && fixtures.isEmpty())
+        check(!cameraTrial && !closed && fixtures.isEmpty())
         try {
             for (source in PacketFixture.entries) {
                 checkRunning()
@@ -111,7 +114,7 @@ internal class PacketProofWorkspace(
                     images.forEach { it.delete() }
                 }
                 check(pdf.isFile && pdf.length() in 1..MAX_FIXTURE_BYTES)
-                fixtures[source] = FixtureCommit(pdf, pdf.length(), Sha256.of(pdf))
+                fixtures[source] = FixtureCommit(pdf, pdf.length(), Sha256.of(pdf), 2)
             }
             checkRunning()
         } catch (e: Throwable) {
@@ -120,13 +123,27 @@ internal class PacketProofWorkspace(
         }
     }
 
+    // Camera-result streams and completed groups are owned only by the serialized worker.
+    fun sealCameraGroup(
+        source: PacketFixture,
+        inputPages: List<() -> java.io.InputStream>,
+        cancelledByCaller: () -> Boolean = { false }
+    ): List<PacketPage> = requireNotNull(volatileCamera).seal(source, inputPages) {
+        checkRunning()
+        if (cancelledByCaller()) throw CancellationException("Private capture cancelled")
+    }
+
+    fun discardCameraGroup(source: PacketFixture) = requireNotNull(volatileCamera).discard(source)
+
     fun build(pages: List<PacketPage>, limit: Long): PacketPreview {
         check(!closed)
+        volatileCamera?.let { return it.build(pages, limit, ::checkRunning) }
         // A failing retry must never leave an earlier private preview offered as proof.
         dropPreview()
         val plan = pages.toList()
         if (plan.size !in 2..4 || plan.distinct().size != plan.size ||
-            plan.map { it.fixture }.toSet().size != 2 || plan.any { it.index !in 0..1 }) {
+            plan.map { it.fixture }.toSet().size != 2 ||
+            plan.any { it.index !in 0 until (fixtures[it.fixture]?.pageCount ?: 0) }) {
             throw BadSelection()
         }
         require(limit in 1..PacketSizeRule.MAXIMUM_BYTES)
@@ -146,8 +163,9 @@ internal class PacketProofWorkspace(
                 // A -> B -> A; grouping by a map of source IDs would silently reorder the packet.
                 val runs = groups.mapIndexed { index, run ->
                     checkRunning()
-                    val source = engine.open(requireNotNull(fixtures[run.first().fixture]).pdf)
-                    check(source.pageCount == 2)
+                    val sealed = requireNotNull(fixtures[run.first().fixture])
+                    val source = engine.open(sealed.pdf)
+                    check(source.pageCount == sealed.pageCount)
                     val staged = engine.copyPages(source, run.map { it.index }.toIntArray(),
                         File(operation, "run-${index + 1}.pdf").path).file
                     afterCopiedRunForTest?.invoke(index)
@@ -177,6 +195,7 @@ internal class PacketProofWorkspace(
 
     fun render(proof: PacketPreview, index: Int): Bitmap {
         checkRunning()
+        volatileCamera?.let { return it.render(proof, index, ::checkRunning) }
         if (last !== proof || index !in proof.pages.indices) throw StalePreview()
         try {
             checkInputs()
@@ -199,38 +218,22 @@ internal class PacketProofWorkspace(
     fun renderSourceThumbnail(page: PacketPage): Bitmap = renderSourceAt(page, 80f, 108f)
 
     private fun renderSourceAt(page: PacketPage, maxWidth: Float, maxHeight: Float): Bitmap {
-        if (page.index !in 0..1) throw BadSelection()
+        volatileCamera?.let { return it.renderSource(page, maxWidth, maxHeight, ::checkRunning) }
+        val sealed = fixtures[page.fixture] ?: throw BadSelection()
+        if (page.index !in 0 until sealed.pageCount) throw BadSelection()
         try {
             checkInputs()
         } catch (stale: StaleFixture) {
             dropPreview()
             throw stale
         }
-        return renderPdf(requireNotNull(fixtures[page.fixture]).pdf, 2, page.index, maxWidth, maxHeight)
+        return renderPdf(sealed.pdf, sealed.pageCount, page.index, maxWidth, maxHeight)
     }
 
     private fun renderPdf(pdf: File, expectedPageCount: Int, index: Int,
                           maxWidth: Float = 680f, maxHeight: Float = 920f): Bitmap {
         val fd = ParcelFileDescriptor.open(pdf, ParcelFileDescriptor.MODE_READ_ONLY)
-        val renderer = try { PdfRenderer(fd) } catch (e: Throwable) { fd.close(); throw e }
-        return renderer.use { actual ->
-            check(actual.pageCount == expectedPageCount)
-            actual.openPage(index).use { page ->
-                val scale = min(maxWidth / page.width, maxHeight / page.height)
-                val bitmap = Bitmap.createBitmap((page.width * scale).roundToInt().coerceAtLeast(1),
-                    (page.height * scale).roundToInt().coerceAtLeast(1), Bitmap.Config.ARGB_8888)
-                try {
-                    bitmap.eraseColor(Color.WHITE)
-                    page.render(bitmap, null, Matrix().apply { setScale(scale, scale) },
-                        PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
-                    checkRunning()
-                    bitmap
-                } catch (e: Throwable) {
-                    bitmap.recycle()
-                    throw e
-                }
-            }
-        }
+        return renderFolioPdf(fd, expectedPageCount, index, maxWidth, maxHeight, ::checkRunning)
     }
 
     /** Request cancellation without touching files still held by the worker. */
@@ -246,15 +249,16 @@ internal class PacketProofWorkspace(
     }
 
     fun dropPreview() {
+        volatileCamera?.let { it.dropPreview(); return }
         val old = last ?: return
         last = null
         File(dir, old.generation).deleteRecursively()
     }
 
     private fun checkInputs() {
-        for (fixture in PacketFixture.entries) {
+        if (fixtures.size != PacketFixture.entries.size) throw StaleFixture()
+        for (source in fixtures.values) {
             checkRunning()
-            val source = fixtures[fixture] ?: throw StaleFixture()
             if (!source.pdf.isFile || source.pdf.canonicalFile.parentFile != dir.canonicalFile ||
                 source.pdf.length() != source.bytes || Sha256.of(source.pdf) != source.sha) {
                 throw StaleFixture()
@@ -273,14 +277,20 @@ internal class PacketProofWorkspace(
         return File(File(dir, proof.generation), "packet.pdf")
     }
 
-    internal fun isDisposed(): Boolean = closed && !dir.exists()
+    internal fun cameraOutputForTest(proof: PacketPreview): ByteArray = requireNotNull(volatileCamera).outputForTest(proof)
+    internal fun cameraSourcePresentForTest(source: PacketFixture): Boolean =
+        requireNotNull(volatileCamera).containsForTest(source)
+
+    internal fun isDisposed(): Boolean =
+        closed && (volatileCamera?.disposed() ?: (fixtureDir?.exists() == false))
 
     override fun close() {
         cancelBuild()
         closed = true
         last = null
         fixtures.clear()
-        dir.deleteRecursively()
+        volatileCamera?.close()
+        fixtureDir?.deleteRecursively()
     }
 
     private fun makeFixtureImage(page: PacketPage): File {
@@ -342,5 +352,36 @@ internal class PacketProofWorkspace(
             PacketFixture.DECLARATION to 1 -> "#642477"
             else -> error("Unknown fictional page")
         })
+    }
+}
+
+
+/** Takes ownership of the supplied seekable descriptor, including on constructor failure. */
+internal fun renderFolioPdf(
+    fd: ParcelFileDescriptor,
+    expectedPageCount: Int,
+    index: Int,
+    maxWidth: Float = 680f,
+    maxHeight: Float = 920f,
+    checkRunning: () -> Unit
+): Bitmap {
+    val renderer = try { PdfRenderer(fd) } catch (e: Throwable) { fd.close(); throw e }
+    return renderer.use { actual ->
+        check(actual.pageCount == expectedPageCount)
+        actual.openPage(index).use { page ->
+            val scale = min(maxWidth / page.width, maxHeight / page.height)
+            val bitmap = Bitmap.createBitmap((page.width * scale).roundToInt().coerceAtLeast(1),
+                (page.height * scale).roundToInt().coerceAtLeast(1), Bitmap.Config.ARGB_8888)
+            try {
+                bitmap.eraseColor(Color.WHITE)
+                page.render(bitmap, null, Matrix().apply { setScale(scale, scale) },
+                    PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+                checkRunning()
+                bitmap
+            } catch (e: Throwable) {
+                bitmap.recycle()
+                throw e
+            }
+        }
     }
 }

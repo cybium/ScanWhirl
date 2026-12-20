@@ -1,6 +1,9 @@
 package com.scanwhirl.app.submissionproof
 
 import android.animation.ValueAnimator
+import android.app.Activity
+import android.content.ContentResolver
+import android.net.Uri
 import android.app.ActivityManager
 import android.app.Dialog
 import android.graphics.drawable.ColorDrawable
@@ -24,6 +27,10 @@ import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import androidx.activity.OnBackPressedCallback
+import androidx.activity.result.ActivityResultLauncher
+import androidx.activity.result.IntentSenderRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.view.ViewCompat
 import androidx.core.view.isVisible
 import androidx.core.widget.doAfterTextChanged
@@ -35,14 +42,19 @@ import com.scanwhirl.app.ui.kit.SwHeader
 import com.scanwhirl.app.ui.kit.SwSheet
 import com.scanwhirl.app.ui.kit.SwStyle
 import com.scanwhirl.app.ui.kit.SwType
+import com.google.mlkit.vision.documentscanner.GmsDocumentScannerOptions
+import com.google.mlkit.vision.documentscanner.GmsDocumentScanning
+import com.google.mlkit.vision.documentscanner.GmsDocumentScanningResult
 import java.text.NumberFormat
+import java.util.UUID
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.CancellationException
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicInteger
 
-/** A private synthetic proof. Debug/test only; no Library picker and no output handoff. */
+/** Double-opt-in debug only. Default is synthetic; the separate camera trial never reads Library. */
 class SubmissionPacketProofActivity : BaseActivity() {
     private val worker = Executors.newSingleThreadExecutor()
     private val generation = AtomicInteger()
@@ -53,9 +65,15 @@ class SubmissionPacketProofActivity : BaseActivity() {
     @Volatile private var workspaceRemoved = false
 
     private val order = mutableListOf<PacketPage>()
-    private val choices = PacketFixture.entries.flatMap { source ->
-        (0..1).map { PacketPage(source, it) }
-    }
+    private val choices = mutableListOf<PacketPage>()
+    private var cameraTrial = false
+    private lateinit var capture: Button
+    private var cameraTicket: String? = null
+    private var scannerResult: ActivityResultLauncher<IntentSenderRequest>? = null
+    private var scannerTimeout: Runnable? = null
+    private var scannerLaunched = false
+    private var cameraCancellation: AtomicBoolean? = null
+    private var sealingCapture = false
     private var activePage: PacketPage? = null
     private data class FolioFrame(val page: PacketPage, val output: PacketPreview?)
     private var displayedFrame: FolioFrame? = null
@@ -106,11 +124,22 @@ class SubmissionPacketProofActivity : BaseActivity() {
             return
         }
 
+        cameraTrial = intent.getBooleanExtra(EXTRA_CAMERA_TRIAL, false)
+        if (cameraTrial) {
+            // This mode can contain real page pixels. All owned sheets and the lens inherit this.
+            window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+            onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+                override fun handleOnBackPressed() = closeFromCamera()
+            })
+        } else {
+            choices.addAll(PacketFixture.entries.flatMap { source -> (0..1).map { PacketPage(source, it) } })
+        }
+
         val root = column().apply {
             setBackgroundColor(SwStyle.color(this@SubmissionPacketProofActivity, R.color.tok_bg))
         }
         val header = SwHeader.build(this, title = getString(R.string.packet_proof_title),
-            onBack = { finish() })
+            onBack = { if (cameraTrial) closeFromCamera() else finish() })
         root.addView(header, fullRow())
 
         scroll = ScrollView(this).apply { isFillViewport = true }
@@ -120,8 +149,12 @@ class SubmissionPacketProofActivity : BaseActivity() {
         root.addView(scroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
 
         draftEntry = column().apply {
-            addView(label(R.string.packet_folio_disclaimer), fullRow())
+            addView(label(if (cameraTrial) R.string.packet_camera_hint else R.string.packet_folio_disclaimer), fullRow())
         }
+        capture = button(R.string.packet_camera_first, primary = true) { beginCapture() }.apply {
+            id = R.id.packetFolioCameraCapture
+        }
+        if (cameraTrial) draftEntry.addView(capture, spacedRow(top = 6))
         choose = button(R.string.packet_folio_choose) { choosePages() }.apply {
             id = R.id.packetFolioChoose
         }
@@ -196,7 +229,7 @@ class SubmissionPacketProofActivity : BaseActivity() {
         }.apply { id = R.id.packetFolioUnit }
         limitEditor.addView(limitRow(limit, limitUnitButton), fullRow())
         form.addView(limitEditor, fullRow())
-        restoreDraft(savedInstanceState)
+        if (!cameraTrial) restoreDraft(savedInstanceState)
         styleLimitUnit(limitUnitButton, limitUnit)
         limit.doAfterTextChanged {
             if (!applyingCheckedLimit) {
@@ -210,7 +243,7 @@ class SubmissionPacketProofActivity : BaseActivity() {
             setPadding(dp(16), dp(8), dp(16), dp(8))
             setBackgroundColor(SwStyle.color(this@SubmissionPacketProofActivity, R.color.tok_surface))
         }
-        status = label(R.string.packet_proof_preparing).apply {
+        status = label(if (cameraTrial) R.string.packet_camera_first_hint else R.string.packet_proof_preparing).apply {
             id = R.id.packetFolioStatus
             accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
         }
@@ -219,11 +252,24 @@ class SubmissionPacketProofActivity : BaseActivity() {
             id = R.id.packetFolioExactSizes
         }
         dock.addView(exactSizes, fullRow())
-        build = button(R.string.packet_proof_build, primary = true) { buildPreview() }.apply {
+        build = button(R.string.packet_proof_build, primary = true) {
+            if (cameraTrial) promptPacketLimit(previous = null) else buildPreview()
+        }.apply {
             id = R.id.packetFolioBuild
             isEnabled = false
         }
-        cancel = button(android.R.string.cancel) { cancelPreview() }.apply { isVisible = false }
+        cancel = button(android.R.string.cancel) {
+            val ticket = cameraTicket
+            when {
+                sealingCapture -> {
+                    cameraCancellation?.set(true)
+                    cancel.isEnabled = false
+                    status.setText(R.string.packet_camera_cancelling)
+                }
+                ticket != null && !scannerLaunched -> endCapture(ticket, R.string.packet_camera_cancelled)
+                else -> cancelPreview()
+            }
+        }.apply { isVisible = false }
         dock.addView(twoButtons(build, cancel), spacedRow(top = 6))
         outputInspect = button(R.string.packet_folio_inspect) { openLens() }
             .apply { id = R.id.packetFolioInspect }
@@ -239,13 +285,17 @@ class SubmissionPacketProofActivity : BaseActivity() {
         worker.execute {
             if (destroyed) return@execute
             try {
-                val created = PacketProofWorkspace(applicationContext)
+                if (cameraTrial && !VolatileFolioPdf.available()) {
+                    publish { status.setText(R.string.packet_camera_requires_memory) }
+                    return@execute
+                }
+                val created = PacketProofWorkspace(applicationContext, cameraTrial = cameraTrial)
                 workspace = created
-                created.prepare()
+                if (!cameraTrial) created.prepare()
                 publish {
                     ready = true
-                    status.setText(if (order.map { it.fixture }.toSet().size == 2)
-                        R.string.packet_proof_not_checked else R.string.packet_proof_choose_both)
+                    status.setText(if (cameraTrial && savedInstanceState != null) R.string.packet_camera_restarted
+                        else draftStatus())
                     renderOrder()
                 }
             } catch (_: Exception) {
@@ -271,7 +321,7 @@ class SubmissionPacketProofActivity : BaseActivity() {
 
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
-        if (!::limit.isInitialized) return
+        if (cameraTrial || !::limit.isInitialized) return
         outState.putIntArray(STATE_ORDER, order.map(choices::indexOf).toIntArray())
         outState.putInt(STATE_ACTIVE, activePage?.let(choices::indexOf) ?: -1)
         outState.putString(STATE_LIMIT, limit.text.toString().takeIf { it.length <= 14 })
@@ -281,7 +331,7 @@ class SubmissionPacketProofActivity : BaseActivity() {
     private fun renderOrder() {
         val page = activePage?.takeIf { it in order } ?: order.firstOrNull()
         activePage = page
-        empty.isVisible = ready && page == null
+        empty.isVisible = ready && page == null && (!cameraTrial || choices.isNotEmpty())
         previewPanel.isVisible = page != null
         refreshFolioSlots()
         if (page != null) {
@@ -303,8 +353,164 @@ class SubmissionPacketProofActivity : BaseActivity() {
         queueThumbnail()
     }
 
+    private fun draftStatus(): Int {
+        if (cameraTrial) {
+            return when (nextCameraGroup()) {
+                PacketFixture.APPLICATION -> R.string.packet_camera_first_hint
+                PacketFixture.DECLARATION -> R.string.packet_camera_second_hint
+                null -> if (order.map { it.fixture }.toSet().size == 2) R.string.packet_proof_not_checked
+                    else R.string.packet_camera_choose_both
+            }
+        }
+        return if (order.map { it.fixture }.toSet().size == 2) R.string.packet_proof_not_checked
+            else R.string.packet_proof_choose_both
+    }
+
+    private fun nextCameraGroup(): PacketFixture? =
+        PacketFixture.entries.firstOrNull { source -> choices.none { it.fixture == source } }
+
+    private fun closeFromCamera() {
+        if (choices.isEmpty() && !sealingCapture) {
+            finish()
+            return
+        }
+        SwSheet.builder(this)
+            .setTitle(R.string.packet_camera_discard_title)
+            .setPrimary(R.string.packet_camera_discard) { finish() }
+            .setSecondary(R.string.packet_camera_keep_editing)
+            .build().showForFolio()
+    }
+
+    private fun beginCapture() {
+        if (!cameraTrial || !ready || building || cameraTicket != null || proof != null ||
+            destroyed || isFinishing) return
+        val source = nextCameraGroup() ?: return
+        val ticket = UUID.randomUUID().toString()
+        cameraTicket = ticket
+        status.setText(R.string.packet_camera_opening)
+        scannerTimeout = Runnable { endCapture(ticket, R.string.packet_camera_unavailable) }
+            .also { capture.postDelayed(it, 20_000L) }
+        updateControls()
+        try {
+            // New one-use registry key per request. Never bind the old request to a restored
+            // Activity or accept data from an incoming Intent, gallery, or the app's regular scan.
+            scannerResult = activityResultRegistry.register(
+                "packet-camera-$ticket", ActivityResultContracts.StartIntentSenderForResult()
+            ) { result ->
+                if (cameraTicket == ticket && !destroyed && !isFinishing) {
+                    scannerResult?.unregister()
+                    scannerResult = null
+                    if (result.resultCode != Activity.RESULT_OK) {
+                        endCapture(ticket, R.string.packet_camera_cancelled)
+                    } else {
+                        val uris: List<Uri?>? = try {
+                            GmsDocumentScanningResult.fromActivityResultIntent(result.data)?.pages
+                                ?.map { it?.imageUri }
+                        } catch (_: RuntimeException) { null }
+                        if (uris == null || uris.size !in 1..PacketCameraIntake.MAX_GROUP_PAGES ||
+                            uris.distinct().size != uris.size ||
+                            uris.any { it == null || it.scheme != ContentResolver.SCHEME_CONTENT ||
+                                it.authority.isNullOrBlank() }) {
+                            endCapture(ticket, R.string.packet_camera_failed)
+                        } else {
+                            sealCapture(ticket, source, uris.map { requireNotNull(it) })
+                        }
+                    }
+                }
+            }
+            val options = GmsDocumentScannerOptions.Builder()
+                .setGalleryImportAllowed(false)
+                .setPageLimit(PacketCameraIntake.MAX_GROUP_PAGES)
+                .setResultFormats(GmsDocumentScannerOptions.RESULT_FORMAT_JPEG)
+                .setScannerMode(GmsDocumentScannerOptions.SCANNER_MODE_BASE).build()
+            GmsDocumentScanning.getClient(options).getStartScanIntent(this)
+                .addOnSuccessListener { sender ->
+                    if (cameraTicket == ticket && !destroyed && !isFinishing) {
+                        try {
+                            clearScannerTimeout()
+                            scannerLaunched = true
+                            updateControls()
+                            requireNotNull(scannerResult).launch(IntentSenderRequest.Builder(sender).build())
+                        } catch (_: RuntimeException) {
+                            endCapture(ticket, R.string.packet_camera_unavailable)
+                        }
+                    }
+                }
+                .addOnFailureListener { endCapture(ticket, R.string.packet_camera_unavailable) }
+                .addOnCanceledListener { endCapture(ticket, R.string.packet_camera_cancelled) }
+        } catch (_: RuntimeException) {
+            endCapture(ticket, R.string.packet_camera_unavailable)
+        }
+    }
+
+    private fun sealCapture(ticket: String, source: PacketFixture, uris: List<Uri>) {
+        val owner = workspace ?: run { endCapture(ticket, R.string.packet_camera_failed); return }
+        sealingCapture = true
+        val cancelled = AtomicBoolean()
+        cameraCancellation = cancelled
+        status.setText(R.string.packet_camera_processing)
+        updateControls()
+        worker.execute {
+            val pages = try {
+                owner.sealCameraGroup(source, uris.map { uri ->
+                    { requireNotNull(applicationContext.contentResolver.openInputStream(uri)) }
+                }, cancelled::get)
+            } catch (_: CancellationException) {
+                publish { endCapture(ticket, R.string.packet_camera_cancelled) }
+                return@execute
+            } catch (_: Exception) {
+                publish { endCapture(ticket, R.string.packet_camera_failed) }
+                return@execute
+            } catch (_: OutOfMemoryError) {
+                publish { endCapture(ticket, R.string.packet_camera_failed) }
+                return@execute
+            }
+            publish {
+                if (cameraTicket == ticket && !isFinishing) {
+                    if (cancelled.get()) {
+                        // Cancel can race the worker's commit while this UI result is queued.
+                        // Keep the draft unchanged and do not re-enable another capture until removed.
+                        worker.execute {
+                            owner.discardCameraGroup(source)
+                            publish { endCapture(ticket, R.string.packet_camera_cancelled) }
+                        }
+                        return@publish
+                    }
+                    // A successful batch first becomes visible here, after all pages are verified.
+                    choices.addAll(pages)
+                    order.addAll(pages)
+                    if (activePage == null) activePage = order.firstOrNull()
+                    cameraTicket = null
+                    scannerLaunched = false
+                    cameraCancellation = null
+                    sealingCapture = false
+                    invalidateProof()
+                    renderOrder()
+                }
+            }
+        }
+    }
+
+    private fun clearScannerTimeout() {
+        scannerTimeout?.let(capture::removeCallbacks)
+        scannerTimeout = null
+    }
+
+    private fun endCapture(ticket: String, message: Int) {
+        if (cameraTicket != ticket || destroyed || isFinishing) return
+        scannerResult?.unregister()
+        scannerResult = null
+        clearScannerTimeout()
+        scannerLaunched = false
+        cameraTicket = null
+        cameraCancellation = null
+        sealingCapture = false
+        status.setText(message)
+        renderOrder()
+    }
+
     private fun choosePages() {
-        if (!ready || building) return
+        if (!ready || building || cameraTicket != null) return
         val previous = order.toList()
         val draft = previous.toMutableList()
         val options = column()
@@ -338,7 +544,7 @@ class SubmissionPacketProofActivity : BaseActivity() {
     }
 
     private fun chooseMove(index: Int) {
-        if (building || index !in order.indices) return
+        if (building || cameraTicket != null || index !in order.indices) return
         val destinations = listOf(index - 1, index + 1).filter { it in order.indices }
         SwSheet.builder(this)
             .setTitle(R.string.packet_proof_move)
@@ -350,7 +556,7 @@ class SubmissionPacketProofActivity : BaseActivity() {
     }
 
     private fun chooseReplacement(index: Int) {
-        if (building || index !in order.indices) return
+        if (building || cameraTicket != null || index !in order.indices) return
         val available = choices.filter { it !in order }
         if (available.isEmpty()) return
         SwSheet.builder(this)
@@ -388,11 +594,17 @@ class SubmissionPacketProofActivity : BaseActivity() {
 
     private fun updateControls() {
         val checked = proof
-        val canChoose = ready && !building && checked == null
+        val canChoose = ready && !building && cameraTicket == null && checked == null
+        val nextCapture = if (cameraTrial) nextCameraGroup() else null
+        capture.isVisible = nextCapture != null && checked == null
+        capture.isEnabled = canChoose && nextCapture != null
+        capture.setText(if (nextCapture == PacketFixture.DECLARATION) R.string.packet_camera_second
+            else R.string.packet_camera_first)
+        choose.isVisible = !cameraTrial || choices.isNotEmpty()
         val current = checked != null && renderedReceipt === checked
         draftEntry.isVisible = checked == null
         editControls.isVisible = checked == null
-        limitEditor.isVisible = checked == null && order.isNotEmpty()
+        limitEditor.isVisible = checked == null && order.isNotEmpty() && !cameraTrial
         outputTools.isVisible = checked != null
         outputActions.isVisible = checked != null
         exactSizes.isVisible = current
@@ -403,7 +615,9 @@ class SubmissionPacketProofActivity : BaseActivity() {
         limit.isEnabled = canChoose
         limitUnitButton.isEnabled = canChoose
         build.isEnabled = canChoose && order.map { it.fixture }.toSet().size == 2
-        cancel.isVisible = building
+        val openingScanner = cameraTicket != null && !scannerLaunched
+        cancel.isVisible = building || sealingCapture || openingScanner
+        cancel.isEnabled = openingScanner || building || (sealingCapture && cameraCancellation?.get() != true)
         outputOrder.isEnabled = current
         outputInspect.isEnabled = current && displayedImage != null && displayedFrame?.output === checked
         changeLimit.isEnabled = current
@@ -417,7 +631,7 @@ class SubmissionPacketProofActivity : BaseActivity() {
     }
 
     private fun buildPreview() {
-        if (!ready || building) return
+        if (!ready || building || cameraTicket != null) return
         val maximum = PacketSizeRule.parse(limit.text.toString(), limitUnit)
         if (maximum == null) {
             limit.error = getString(R.string.packet_folio_bad_size)
@@ -456,7 +670,7 @@ class SubmissionPacketProofActivity : BaseActivity() {
             } catch (_: CancellationException) {
                 publish { showFailure(ticket, R.string.packet_proof_cancelled) }
             } catch (_: PacketProofWorkspace.StaleFixture) {
-                publish { showFailure(ticket, R.string.packet_proof_stale) }
+                publish { showFailure(ticket, staleMessage()) }
             } catch (_: Exception) {
                 publish { showFailure(ticket, R.string.packet_proof_failed) }
             } catch (_: OutOfMemoryError) {
@@ -468,7 +682,7 @@ class SubmissionPacketProofActivity : BaseActivity() {
     private fun showFailure(ticket: Int, message: Int) {
         if (ticket != generation.get()) return
         building = false
-        if (message == R.string.packet_proof_stale) clearThumbnails()
+        if (message == staleMessage()) clearThumbnails()
         invalidateProof()
         status.setText(message)
         renderOrder()
@@ -511,7 +725,7 @@ class SubmissionPacketProofActivity : BaseActivity() {
             } catch (_: CancellationException) {
                 // Returning to the latest state is driven by the button/state change, not a delay.
             } catch (_: PacketProofWorkspace.StaleFixture) {
-                publish { showRenderFailure(frame, ticket, rendering, R.string.packet_proof_stale) }
+                publish { showRenderFailure(frame, ticket, rendering, staleMessage()) }
             } catch (_: Exception) {
                 publish { showRenderFailure(frame, ticket, rendering, R.string.packet_proof_failed) }
             } catch (_: OutOfMemoryError) {
@@ -525,7 +739,7 @@ class SubmissionPacketProofActivity : BaseActivity() {
             rendering != renderGeneration.get()) return
         if (frame.output != null) showFailure(ticket, message)
         else {
-            if (message == R.string.packet_proof_stale) clearThumbnails()
+            if (message == staleMessage()) clearThumbnails()
             status.setText(message)
             replacePreviewBitmap(null)
         }
@@ -563,7 +777,8 @@ class SubmissionPacketProofActivity : BaseActivity() {
         renderedReceipt = null
         receiptText = ""
         workspace?.let { owner -> worker.execute { owner.dropPreview() } }
-        if (ready && !building) status.setText(R.string.packet_proof_not_checked)
+        if (ready && !building) status.setText(if (cameraTrial) draftStatus()
+            else R.string.packet_proof_not_checked)
     }
 
     private fun replacePreviewBitmap(bitmap: Bitmap?) {
@@ -581,6 +796,12 @@ class SubmissionPacketProofActivity : BaseActivity() {
 
     override fun onDestroy() {
         destroyed = true
+        cameraTicket = null
+        cameraCancellation?.set(true)
+        cameraCancellation = null
+        if (::capture.isInitialized) clearScannerTimeout()
+        scannerResult?.unregister()
+        scannerResult = null
         generation.incrementAndGet()
         if (::preview.isInitialized) replacePreviewBitmap(null)
         clearThumbnails()
@@ -606,9 +827,12 @@ class SubmissionPacketProofActivity : BaseActivity() {
         getString(R.string.packet_proof_source_page, getString(sourceTitle(page.fixture)), page.index + 1)
 
     private fun sourceTitle(part: PacketFixture): Int = when (part) {
-        PacketFixture.APPLICATION -> R.string.packet_proof_front
-        PacketFixture.DECLARATION -> R.string.packet_proof_declaration
+        PacketFixture.APPLICATION -> if (cameraTrial) R.string.packet_camera_source_a else R.string.packet_proof_front
+        PacketFixture.DECLARATION -> if (cameraTrial) R.string.packet_camera_source_b else R.string.packet_proof_declaration
     }
+
+    private fun staleMessage(): Int = if (cameraTrial) R.string.packet_camera_stale
+        else R.string.packet_proof_stale
 
     private fun heading(res: Int): TextView = SwStyle.text(this, SwType.BODY_SP,
         SwStyle.color(this, R.color.tok_text), bold = true).apply {
@@ -666,8 +890,21 @@ class SubmissionPacketProofActivity : BaseActivity() {
     }
 
     private fun changeCheckedLimit() {
-        val previous = proof ?: return
-        if (renderedReceipt !== previous || building) return
+        promptPacketLimit(proof ?: return)
+    }
+
+    private fun promptPacketLimit(previous: PacketPreview?) {
+        val firstCheck = previous == null
+        if (!ready || building || cameraTicket != null) return
+        if (firstCheck) {
+            if (!cameraTrial || order.map { it.fixture }.toSet().size != 2) return
+        } else if (renderedReceipt !== previous) return
+        val openingGeneration = generation.get()
+        val opener = if (firstCheck) build else changeLimit
+        fun stillCurrent(): Boolean = !destroyed && !isFinishing && ready &&
+            !building && cameraTicket == null && generation.get() == openingGeneration &&
+            proof === previous
+        if (!stillCurrent()) return
         var proposedUnit = limitUnit
         val field = limitField(R.id.packetFolioRecheckLimit).apply {
             setText(limit.text)
@@ -676,7 +913,7 @@ class SubmissionPacketProofActivity : BaseActivity() {
         lateinit var unitControl: Button
         unitControl = button(unitLabel(proposedUnit)) {
             chooseLimitUnit(proposedUnit, opener = unitControl) { next ->
-                if (proof === previous) {
+                if (stillCurrent()) {
                     proposedUnit = next
                     field.error = null
                     styleLimitUnit(unitControl, proposedUnit)
@@ -686,10 +923,10 @@ class SubmissionPacketProofActivity : BaseActivity() {
         styleLimitUnit(unitControl, proposedUnit)
         lateinit var sheet: SwSheet
         sheet = SwSheet.builder(this)
-            .setTitle(R.string.packet_folio_change_limit)
+            .setTitle(if (firstCheck) R.string.packet_folio_size_limit else R.string.packet_folio_change_limit)
             .setContent(limitRow(field, unitControl))
-            .setPrimaryStayOpen(R.string.packet_folio_check_again) {
-                if (proof !== previous || building) return@setPrimaryStayOpen
+            .setPrimaryStayOpen(if (firstCheck) R.string.packet_proof_build else R.string.packet_folio_check_again) {
+                if (!stillCurrent()) return@setPrimaryStayOpen
                 val typed = field.text?.toString().orEmpty()
                 if (PacketSizeRule.parse(typed, proposedUnit) == null) {
                     field.error = getString(R.string.packet_folio_bad_size)
@@ -706,7 +943,7 @@ class SubmissionPacketProofActivity : BaseActivity() {
                 }
             }
             .setSecondary(android.R.string.cancel)
-            .build().setOnDismissListener { if (proof === previous) changeLimit.requestFocus() }
+            .build().setOnDismissListener { if (stillCurrent() && opener.isShown) opener.requestFocus() }
         sheet.showForFolio()
     }
 
@@ -763,14 +1000,14 @@ class SubmissionPacketProofActivity : BaseActivity() {
         slots.forEachIndexed { index, slot ->
             val page = order.getOrNull(index)
             slot.isVisible = page != null
-            slot.isEnabled = page != null && !building
+            slot.isEnabled = page != null && !building && cameraTicket == null
             if (page != null) slot.bind(page, activePage == page, thumbnails[page], order.size)
         }
     }
 
     private fun queueThumbnail() {
         val owner = workspace ?: return
-        if (!ready || building || proof != null || destroyed || thumbnailPending ||
+        if (!ready || building || cameraTicket != null || proof != null || destroyed || thumbnailPending ||
             getSystemService(ActivityManager::class.java)?.isLowRamDevice == true) return
         val next = order.firstOrNull { it !in attemptedThumbnails } ?: return
         attemptedThumbnails.add(next)
@@ -944,6 +1181,7 @@ class SubmissionPacketProofActivity : BaseActivity() {
     private fun dp(n: Int) = SwStyle.dp(this, n.toFloat())
 
     companion object {
+        internal const val EXTRA_CAMERA_TRIAL = "com.scanwhirl.app.private_folio_camera"
         private const val STATE_ORDER = "packet_folio.order"
         private const val STATE_ACTIVE = "packet_folio.active"
         private const val STATE_LIMIT = "packet_folio.limit"

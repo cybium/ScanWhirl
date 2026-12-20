@@ -9,12 +9,16 @@ import com.scanwhirl.app.BuildConfig
 
 /**
  * Optional same-app entry for authorized synthetic native review. Declared only in the
- * double-opt-in debug manifest, never mounts external inputs, leaves no exported Activity
+ * double-opt-in debug manifest, leaves no exported Activity
  * and never emits PDF bytes or filenames in instrumentation output.
  */
 class SubmissionPacketProofInstrumentation : Instrumentation() {
+    private var cameraTrial = false
+
     override fun onCreate(arguments: Bundle?) {
         super.onCreate(arguments)
+        // Omitted by the published synthetic probe. Explicitly select camera only in a private run.
+        cameraTrial = arguments?.getString("camera_trial") == "true"
         start()
     }
 
@@ -27,6 +31,7 @@ class SubmissionPacketProofInstrumentation : Instrumentation() {
         val result = Bundle()
         val activity = try {
             startActivitySync(Intent(targetContext, SubmissionPacketProofActivity::class.java)
+                .putExtra(SubmissionPacketProofActivity.EXTRA_CAMERA_TRIAL, cameraTrial)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) as SubmissionPacketProofActivity
         } catch (_: Exception) {
             result.putString("state", "private proof could not open")
