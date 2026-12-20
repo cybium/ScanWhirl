@@ -35,18 +35,24 @@ class SubmissionPacketProofInstrumentation : Instrumentation() {
         }
         val deadline = SystemClock.elapsedRealtime() + 10 * 60_000L
         var closed = false
-        while (!closed && SystemClock.elapsedRealtime() < deadline) {
-            runOnMainSync { closed = activity.isFinishing || activity.isDestroyed }
-            if (!closed) SystemClock.sleep(400)
+        var instanceChanged = false
+        while (!closed && !instanceChanged && SystemClock.elapsedRealtime() < deadline) {
+            runOnMainSync {
+                closed = activity.isFinishing
+                instanceChanged = !closed && activity.isDestroyed
+            }
+            if (!closed && !instanceChanged) SystemClock.sleep(400)
         }
-        if (!closed) runOnMainSync { activity.finish() }
+        if (!closed && !instanceChanged) runOnMainSync { activity.finish() }
         waitForIdleSync()
         val cleaned = activity.awaitWorkspaceRemoval()
         result.putString("state", when {
+            instanceChanged -> "proof instance changed; current session cleanup not verified"
             !cleaned -> "private workspace cleanup not confirmed"
             closed -> "private proof closed and workspace removed"
             else -> "private proof timed out and workspace removed"
         })
-        finish(if (closed && cleaned) Activity.RESULT_OK else Activity.RESULT_CANCELED, result)
+        finish(if (closed && cleaned && !instanceChanged) Activity.RESULT_OK
+            else Activity.RESULT_CANCELED, result)
     }
 }

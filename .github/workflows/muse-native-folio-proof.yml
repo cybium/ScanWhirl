@@ -1,0 +1,109 @@
+# Standalone native evidence for the double-opt-in fictional folio.
+# This is never the official Gate or Atlas; no regular product or Play artifacts are uploaded.
+name: muse-native-folio-proof
+
+on:
+  push:
+    branches: ["review/native-folio-proof-*"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: scanwhirl-muse-native-folio-proof
+  cancel-in-progress: false
+
+jobs:
+  proof:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 1
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: true
+
+      - name: Verify exact opt-in proof APK and default debug isolation
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          tool="$(find "$ANDROID_SDK_ROOT/cmdline-tools" -type f -name apkanalyzer -print -quit)"
+          test -x "$tool"
+          APK=app/build/outputs/apk/debug/app-debug.apk
+          ./gradlew :app:assembleDebug -PtestBuild --no-daemon -q
+          "$tool" manifest print "$APK" > "$RUNNER_TEMP/normal-debug-manifest.xml"
+          if grep -q 'submissionproof.SubmissionPacketProof' "$RUNNER_TEMP/normal-debug-manifest.xml"; then
+            echo "Private route leaked into the ordinary test variant"; exit 1
+          fi
+          ./gradlew :app:assembleDebug -PtestBuild -PsubmissionPacketProof --no-daemon -q
+          "$tool" manifest print "$APK" > "$RUNNER_TEMP/folio-manifest.xml"
+          python3 - "$RUNNER_TEMP" <<'PY'
+          import pathlib
+          import sys
+          import xml.etree.ElementTree as ET
+
+          ns = '{http://schemas.android.com/apk/res/android}'
+          folder = pathlib.Path(sys.argv[1])
+          baseline = ET.parse(folder / 'normal-debug-manifest.xml').getroot()
+          proof = ET.parse(folder / 'folio-manifest.xml').getroot()
+          assert baseline.get('package') == proof.get('package') == 'com.scanwhirl.app.test'
+
+          def tree(node):
+              return node.tag, tuple(sorted(node.attrib.items())), tuple(tree(child) for child in node)
+
+          def attrs(root, key):
+              return sorted(tree(node) for node in root.findall(key))
+
+          for name in ('uses-permission', 'uses-permission-sdk-23', 'application/provider'):
+              assert attrs(baseline, name) == attrs(proof, name), name
+          route = [a for a in proof.findall('application/activity') if
+                   a.get(ns + 'name', '').endswith('.submissionproof.SubmissionPacketProofActivity')]
+          runner = [a for a in proof.findall('instrumentation') if
+                    a.get(ns + 'name', '').endswith('.submissionproof.SubmissionPacketProofInstrumentation')]
+          assert len(route) == len(runner) == 1
+          assert route[0].get(ns + 'exported') == 'false' and not route[0].findall('intent-filter')
+          assert runner[0].get(ns + 'targetPackage') == proof.get('package')
+          PY
+          sha="$(sha256sum "$APK" | cut -d' ' -f1)"
+          printf 'MUSE_APK_SHA256=%s\n' "$sha" >> "$GITHUB_ENV"
+          printf 'MUSE_APK=%s\n' "$APK" >> "$GITHUB_ENV"
+
+      - name: Independent opt-in source, output, and exact limit tests
+        run: ./gradlew :app:testDebugUnitTest -PtestBuild -PsubmissionPacketProof --no-daemon --tests com.scanwhirl.app.submissionproof.PacketProofWorkspaceTest
+
+      - name: Enable the disposable emulator
+        shell: bash
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Actual Android folio actions and captures
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          arch: x86_64
+          profile: pixel_6
+          emulator-options: -no-window -gpu swiftshader_indirect -no-boot-anim -noaudio -no-snapshot
+          disable-animations: false
+          script: |
+            test "$(sha256sum "$MUSE_APK" | cut -d' ' -f1)" = "$MUSE_APK_SHA256"
+            adb install "$MUSE_APK"
+            python3 tools/muse_proof/folio_probe.py
+
+      - name: Archive actual synthetic Android evidence only
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: native-folio-evidence
+          path: ${{ runner.temp }}/scanwhirl-optical-folio/
+          if-no-files-found: warn
+          retention-days: 7

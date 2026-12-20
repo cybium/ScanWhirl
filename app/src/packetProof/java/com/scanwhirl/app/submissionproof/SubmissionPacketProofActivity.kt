@@ -163,6 +163,7 @@ class SubmissionPacketProofActivity : BaseActivity() {
         form.addView(heading(R.string.packet_proof_limit))
         limit = EditText(this).apply {
             id = R.id.packetFolioLimit
+            isSaveEnabled = false // restored together with the fictional selection, never an old proof
             keyListener = DigitsKeyListener.getInstance("0123456789\u0966\u0967\u0968\u0969\u096A\u096B\u096C\u096D\u096E\u096F")
             setRawInputType(InputType.TYPE_CLASS_NUMBER)
             isSingleLine = true
@@ -171,6 +172,7 @@ class SubmissionPacketProofActivity : BaseActivity() {
             contentDescription = getString(R.string.packet_proof_limit)
         }
         form.addView(limit, fullRow())
+        restoreDraft(savedInstanceState)
         limit.doAfterTextChanged {
             limit.error = null
             invalidateProof()
@@ -207,7 +209,8 @@ class SubmissionPacketProofActivity : BaseActivity() {
                 created.prepare()
                 publish {
                     ready = true
-                    status.setText(R.string.packet_proof_choose_both)
+                    status.setText(if (order.map { it.fixture }.toSet().size == 2)
+                        R.string.packet_proof_not_checked else R.string.packet_proof_choose_both)
                     renderOrder()
                 }
             } catch (_: Exception) {
@@ -216,6 +219,25 @@ class SubmissionPacketProofActivity : BaseActivity() {
                 publish { status.setText(R.string.packet_proof_failed) }
             }
         }
+    }
+
+    private fun restoreDraft(state: Bundle?) {
+        val given = state ?: return
+        val selected = given.getIntArray(STATE_ORDER) ?: return
+        if (selected.size > choices.size || selected.distinct().size != selected.size ||
+            selected.any { it !in choices.indices }) return
+        order.addAll(selected.map { choices[it] })
+        activePage = choices.getOrNull(given.getInt(STATE_ACTIVE, -1))?.takeIf { it in order }
+        given.getString(STATE_LIMIT)?.takeIf { it.length <= 8 }?.let { limit.setText(it) }
+        // The new workspace will re-render its sealed fixture. Prior generated output is not restored.
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        if (!::limit.isInitialized) return
+        outState.putIntArray(STATE_ORDER, order.map(choices::indexOf).toIntArray())
+        outState.putInt(STATE_ACTIVE, activePage?.let(choices::indexOf) ?: -1)
+        outState.putString(STATE_LIMIT, limit.text.toString().takeIf { it.length <= 8 })
     }
 
     private fun renderOrder() {
@@ -572,6 +594,9 @@ class SubmissionPacketProofActivity : BaseActivity() {
     private fun dp(n: Int) = SwStyle.dp(this, n.toFloat())
 
     companion object {
+        private const val STATE_ORDER = "packet_folio.order"
+        private const val STATE_ACTIVE = "packet_folio.active"
+        private const val STATE_LIMIT = "packet_folio.limit"
         private val SLOT_IDS = intArrayOf(R.id.packetFolioSlot1, R.id.packetFolioSlot2,
             R.id.packetFolioSlot3, R.id.packetFolioSlot4)
     }
