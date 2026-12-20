@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="packet_folio_edit_packet">पैकेट बदलें</string>
+    <string name="packet_folio_source_order">स्रोतों का क्रम</string>
+    <string name="packet_folio_inspect">पूरा पन्ना</string>
+    <string name="packet_folio_change_limit">सीमा बदलें</string>
+    <string name="packet_folio_size_limit">आकार की सीमा</string>
+    <string name="packet_folio_exact_sizes">PDF %1$s बाइट · सीमा %2$s बाइट</string>
+    <string name="packet_folio_check_again">फिर जाँचें</string>
+    <string name="packet_folio_fit_short">सीमा के भीतर</string>
+    <string name="packet_folio_over_short">सीमा से बड़ा</string>
+    <string name="packet_folio_rendering">जाँची गई PDF खुल रही है</string>
+    <string name="packet_folio_enlarge">पन्ना बड़ा करें</string>
+    <string name="packet_folio_fit_page">पूरा पन्ना दिखाएँ</string>
+    <string name="packet_folio_unit_name">आकार की इकाई: %1$s</string>
+    <string name="packet_folio_units">आकार की इकाई</string>
+    <string name="packet_folio_unit_bytes">B</string>
+    <string name="packet_folio_unit_kb">KB</string>
+    <string name="packet_folio_unit_mb">MB</string>
+    <string name="packet_folio_size_hint">जैसे 500</string>
+    <string name="packet_folio_bad_size">1 बाइट से 20 MB तक का आकार डालें। आकार पूरे बाइट में होना चाहिए।</string>
+    <string name="packet_folio_keyed_slot">%1$d · %2$s</string>
+    <string name="packet_folio_decimal_units">1 KB = 1,000 बाइट। 1 MB = 1,000,000 बाइट।</string>
+</resources>

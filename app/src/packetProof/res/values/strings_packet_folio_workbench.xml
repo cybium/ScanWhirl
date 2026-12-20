@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="packet_folio_edit_packet">Edit packet</string>
+    <string name="packet_folio_source_order">Source order</string>
+    <string name="packet_folio_inspect">Full page</string>
+    <string name="packet_folio_change_limit">Change limit</string>
+    <string name="packet_folio_size_limit">Size limit</string>
+    <string name="packet_folio_exact_sizes">PDF %1$s B · Limit %2$s B</string>
+    <string name="packet_folio_check_again">Check again</string>
+    <string name="packet_folio_fit_short">Within limit</string>
+    <string name="packet_folio_over_short">Over limit</string>
+    <string name="packet_folio_rendering">Opening the checked PDF</string>
+    <string name="packet_folio_enlarge">Enlarge page</string>
+    <string name="packet_folio_fit_page">Fit page</string>
+    <string name="packet_folio_unit_name">Size unit: %1$s</string>
+    <string name="packet_folio_units">Size unit</string>
+    <string name="packet_folio_unit_bytes">B</string>
+    <string name="packet_folio_unit_kb">KB</string>
+    <string name="packet_folio_unit_mb">MB</string>
+    <string name="packet_folio_size_hint">e.g. 500</string>
+    <string name="packet_folio_bad_size">Enter a size from 1 B to 20 MB, in whole bytes.</string>
+    <string name="packet_folio_keyed_slot">%1$d · %2$s</string>
+    <string name="packet_folio_decimal_units">1 KB = 1,000 B. 1 MB = 1,000,000 B.</string>
+</resources>

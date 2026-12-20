@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <item type="id" name="packetFolioEditPacket" />
+    <item type="id" name="packetFolioSourceOrder" />
+    <item type="id" name="packetFolioExactSizes" />
+    <item type="id" name="packetFolioInspect" />
+    <item type="id" name="packetFolioChangeLimit" />
+    <item type="id" name="packetFolioRecheckLimit" />
+    <item type="id" name="packetFolioLensPaper" />
+    <item type="id" name="packetFolioLensZoom" />
+    <item type="id" name="packetFolioUnit" />
+    <item type="id" name="packetFolioRecheckUnit" />
+    <item type="id" name="packetFolioLensHorizontal" />
+    <item type="id" name="packetFolioLensVertical" />
+    <item type="id" name="packetFolioThumb1" />
+    <item type="id" name="packetFolioThumb2" />
+    <item type="id" name="packetFolioThumb3" />
+    <item type="id" name="packetFolioThumb4" />
+</resources>

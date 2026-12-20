@@ -150,6 +150,22 @@ class PacketProofWorkspaceTest {
         assertTrue(PacketSizeRule.fits(500_000, 500_000))
     }
 
+    @Test fun humanUnitsNeverRoundTheUsersByteLimit() {
+        val kb = PacketLimitUnit.KILOBYTES
+        val mb = PacketLimitUnit.MEGABYTES
+        assertEquals(500_000L, PacketSizeRule.parse("500", kb))
+        assertEquals(1_001L, PacketSizeRule.parse("1.001", kb))
+        assertEquals(2_000_001L, PacketSizeRule.parse("२.०००००१", mb))
+        assertEquals(1L, PacketSizeRule.parse("0.000001", mb))
+        assertEquals(20_000_000L, PacketSizeRule.parse("20", mb))
+        assertNull(PacketSizeRule.parse("20.000001", mb))
+        assertNull(PacketSizeRule.parse("0.0001", kb))
+        assertNull(PacketSizeRule.parse("1,000", kb))
+        assertNull(PacketSizeRule.parse("1.1", PacketLimitUnit.BYTES))
+        assertTrue(PacketSizeRule.fits(1_001L, requireNotNull(PacketSizeRule.parse("1.001", kb))))
+        assertFalse(PacketSizeRule.fits(1_002L, requireNotNull(PacketSizeRule.parse("1.001", kb))))
+    }
+
     private fun onWorker(block: () -> Unit) {
         val executor = Executors.newSingleThreadExecutor()
         try {

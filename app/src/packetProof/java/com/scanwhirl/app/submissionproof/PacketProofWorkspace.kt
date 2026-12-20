@@ -16,6 +16,7 @@ import com.scanwhirl.app.util.PdfGenerator
 import com.scanwhirl.app.util.Sha256
 import java.io.Closeable
 import java.io.File
+import java.math.BigDecimal
 import java.util.UUID
 import java.util.concurrent.CancellationException
 import kotlin.math.min
@@ -37,22 +38,34 @@ internal class PacketPreview internal constructor(
     val fitsLimit get() = PacketSizeRule.fits(bytes, limit)
 }
 
+internal enum class PacketLimitUnit(val factor: Long) {
+    BYTES(1), KILOBYTES(1_000), MEGABYTES(1_000_000)
+}
+
 internal object PacketSizeRule {
     const val MAXIMUM_BYTES = 20_000_000L
 
     fun fits(actual: Long, limit: Long): Boolean =
         actual > 0 && limit in 1..MAXIMUM_BYTES && actual <= limit
 
-    fun parse(raw: String): Long? {
+    fun parse(raw: String, unit: PacketLimitUnit = PacketLimitUnit.BYTES): Long? {
         val trimmed = raw.trim()
-        if (trimmed.length !in 1..8) return null
-        var n = 0L
+        if (trimmed.length !in 1..14) return null
+        val ascii = StringBuilder(trimmed.length)
         for (c in trimmed) {
-            val digit = Character.digit(c, 10)
-            if (digit !in 0..9) return null
-            n = n * 10 + digit
+            if (c == '.' && unit != PacketLimitUnit.BYTES) ascii.append(c)
+            else {
+                val digit = Character.digit(c, 10)
+                if (digit !in 0..9) return null
+                ascii.append(digit)
+            }
         }
-        return n.takeIf { it in 1..MAXIMUM_BYTES }
+        val normalized = ascii.toString()
+        if (!normalized.matches(Regex("[0-9]+(\\.[0-9]+)?"))) return null
+        return try {
+            BigDecimal(normalized).multiply(BigDecimal.valueOf(unit.factor)).longValueExact()
+                .takeIf { it in 1..MAXIMUM_BYTES }
+        } catch (_: ArithmeticException) { null }
     }
 }
 
@@ -180,7 +193,12 @@ internal class PacketProofWorkspace(
     }
 
     /** The selected folio shows the actual sealed input page before an output exists. */
-    fun renderSource(page: PacketPage): Bitmap {
+    fun renderSource(page: PacketPage): Bitmap = renderSourceAt(page, 680f, 920f)
+
+    /** A real, small decoded source, never a cached claim about an output PDF. */
+    fun renderSourceThumbnail(page: PacketPage): Bitmap = renderSourceAt(page, 80f, 108f)
+
+    private fun renderSourceAt(page: PacketPage, maxWidth: Float, maxHeight: Float): Bitmap {
         if (page.index !in 0..1) throw BadSelection()
         try {
             checkInputs()
@@ -188,16 +206,17 @@ internal class PacketProofWorkspace(
             dropPreview()
             throw stale
         }
-        return renderPdf(requireNotNull(fixtures[page.fixture]).pdf, 2, page.index)
+        return renderPdf(requireNotNull(fixtures[page.fixture]).pdf, 2, page.index, maxWidth, maxHeight)
     }
 
-    private fun renderPdf(pdf: File, expectedPageCount: Int, index: Int): Bitmap {
+    private fun renderPdf(pdf: File, expectedPageCount: Int, index: Int,
+                          maxWidth: Float = 680f, maxHeight: Float = 920f): Bitmap {
         val fd = ParcelFileDescriptor.open(pdf, ParcelFileDescriptor.MODE_READ_ONLY)
         val renderer = try { PdfRenderer(fd) } catch (e: Throwable) { fd.close(); throw e }
         return renderer.use { actual ->
             check(actual.pageCount == expectedPageCount)
             actual.openPage(index).use { page ->
-                val scale = min(680f / page.width, 920f / page.height)
+                val scale = min(maxWidth / page.width, maxHeight / page.height)
                 val bitmap = Bitmap.createBitmap((page.width * scale).roundToInt().coerceAtLeast(1),
                     (page.height * scale).roundToInt().coerceAtLeast(1), Bitmap.Config.ARGB_8888)
                 try {
