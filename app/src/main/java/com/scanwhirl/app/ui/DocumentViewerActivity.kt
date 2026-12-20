@@ -1367,6 +1367,8 @@ class DocumentViewerActivity : BaseActivity(), HomeHost {
             val compact = selectMode && document != null && reason == null &&
                 (cfg.screenWidthDp in 1..360 || cfg.screenHeightDp in 1..640)
             binding.docHeader.isVisible = !compact
+            // The native 320dp selection viewport ends before the usual page footer.
+            binding.pageList.leadWithPageContext = compact && cfg.screenWidthDp in 1..320
             val title = if (compact) binding.docName.text else ""
             if (header?.titleView?.text?.toString() != title.toString()) header?.updateTitle(title)
         }

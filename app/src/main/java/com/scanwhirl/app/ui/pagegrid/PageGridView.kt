@@ -99,6 +99,15 @@ class PageGridView @JvmOverloads constructor(
     /** Opt-in for Organize's explicit select/deselect accessibility wording. */
     var describeSelectionToggle: Boolean = false
 
+    /** Only compact Organize selection promotes the visual order labels ahead of the paper. */
+    var leadWithPageContext: Boolean = false
+        set(value) {
+            if (field == value) return
+            field = value
+            // Changed geometry and text only; retain the same holders, paper and file identities.
+            gridAdapter.notifyItemRangeChanged(0, gridAdapter.itemCount, "page-context")
+        }
+
     /** Whether cells show their round selection check (selection mode). */
     var checkboxesVisible: Boolean = true
         set(value) {
@@ -529,6 +538,9 @@ class PageGridView @JvmOverloads constructor(
     private inner class VH(private val binding: ItemPageGridBinding) :
         RecyclerView.ViewHolder(binding.root) {
 
+        private val column = binding.pageNum.parent as LinearLayout
+        private var contextLeads = false
+
         private val provenance = SwStyle.text(context, SwType.CAPTION_SP,
             SwStyle.color(context, R.color.text_hologram_mid), metadata = true).apply {
             gravity = android.view.Gravity.CENTER
@@ -544,7 +556,6 @@ class PageGridView @JvmOverloads constructor(
                 dragHelper.startDrag(this)
                 true
             }
-            val column = binding.pageNum.parent as LinearLayout
             // 1.3.0: the number strip is directly under the paper and the selection check
             // sits on the paper's top-right corner (item_page_grid.xml). One card, one
             // width, one outline; the number never shares the check's row.
@@ -586,13 +597,37 @@ class PageGridView @JvmOverloads constructor(
                 SwStyle.color(context, if (selected) R.color.tok_on_accent else R.color.tok_text_2))
         }
 
+        private fun placePageContext(beforePaper: Boolean) {
+            if (contextLeads == beforePaper) return
+            contextLeads = beforePaper
+            provenance.minLines = if (beforePaper) 1 else 0
+            // Move, rather than duplicate, the visible ordinal and provenance. Do not
+            // change the 3:4 canvas, check or handle. Never draw labels over the document.
+            column.removeView(binding.pageNum)
+            column.removeView(provenance)
+            if (beforePaper) {
+                column.addView(binding.pageNum, 0)
+                column.addView(provenance, 1)
+            } else {
+                column.addView(binding.pageNum)
+                column.addView(provenance)
+            }
+        }
+
         fun bindLabels(file: File, index: Int) {
             val selected = checkedAt(index)
             paintCheck(selected)
+            placePageContext(leadWithPageContext)
             binding.pageNum.text = (index + 1).toString()
             val was = provenanceFor(file, index)
             provenance.text = was?.let { context.getString(R.string.j5_was_page, it) }
-            provenance.isVisible = was != null
+            // On a short selection screen keep the neighbouring paper tops aligned.
+            // INVISIBLE reserves one empty text line without announcing fake provenance.
+            provenance.visibility = when {
+                was != null -> VISIBLE
+                contextLeads -> INVISIBLE
+                else -> GONE
+            }
             binding.root.contentDescription = context.getString(
                 if (selected) R.string.a11y_page_of_selected else R.string.a11y_page_of,
                 index + 1, gridAdapter.itemCount) +
