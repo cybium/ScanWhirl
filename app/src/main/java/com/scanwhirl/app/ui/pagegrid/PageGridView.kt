@@ -96,6 +96,9 @@ class PageGridView @JvmOverloads constructor(
             gridAdapter.notifyDataSetChanged()
         }
 
+    /** Opt-in for Organize's explicit select/deselect accessibility wording. */
+    var describeSelectionToggle: Boolean = false
+
     /** Whether cells show their round selection check (selection mode). */
     var checkboxesVisible: Boolean = true
         set(value) {
@@ -594,6 +597,9 @@ class PageGridView @JvmOverloads constructor(
                 if (selected) R.string.a11y_page_of_selected else R.string.a11y_page_of,
                 index + 1, gridAdapter.itemCount) +
                 (was?.let { ", " + context.getString(R.string.j5_original_page, it) } ?: "")
+            binding.checkSelectTouch.contentDescription = context.getString(
+                if (describeSelectionToggle && checkboxesVisible && selected) R.string.muse_deselect_page_of
+                else R.string.a11y_select_page_of, index + 1, gridAdapter.itemCount)
             binding.root.isSelected = selected
             binding.root.alpha = 1f
             binding.checkSelectTouch.isVisible = checkboxesVisible
@@ -630,8 +636,6 @@ class PageGridView @JvmOverloads constructor(
                 binding.root.contentDescription = binding.root.contentDescription.toString() +
                     ", " + context.getString(R.string.j5_original_page, it)
             }
-            binding.checkSelectTouch.contentDescription =
-                context.getString(R.string.a11y_select_page_of, index + 1, total)
             PageThumbLoader.load(
                 file,
                 thumbTargetPx(),
@@ -679,7 +683,8 @@ class PageGridView @JvmOverloads constructor(
                         info.addAction(
                             AccessibilityNodeInfoCompat.AccessibilityActionCompat(
                                 R.id.ux130_l4_a11y_select_page,
-                                context.getString(R.string.ux130_l4_select_page)
+                                context.getString(if (describeSelectionToggle && checkboxesVisible && checkedAt(pos))
+                                    R.string.muse_deselect_page else R.string.ux130_l4_select_page)
                             )
                         )
                     }

@@ -777,6 +777,9 @@ class DocumentViewerActivity : BaseActivity(), HomeHost {
             }
             primaryButton.id = R.id.btnDraftSave
         }
+        // The shared Save bar supplies its own padding and full-height target.
+        // The retired draft-card frame was charging another 24dp to the page viewport.
+        binding.draftBar.setPadding(0, 0, 0, 0)
         binding.draftBar.setBackgroundColor(android.graphics.Color.TRANSPARENT)
         saveBar.setBackgroundColor(android.graphics.Color.TRANSPARENT)
         saveBar.setTopSeparatorVisible(false)
@@ -786,25 +789,21 @@ class DocumentViewerActivity : BaseActivity(), HomeHost {
         // The real order control: a drag handle on every tile (SwDragReorder), never the
         // retired Earlier/Later buttons.
         binding.pageList.handleReorder = true
+        binding.pageList.describeSelectionToggle = true
         syncOrganizeGridBottomInset()
     }
 
     /**
-     * R-4: at 320 dp / 2.0 the first row's number strip ran into the Rotate/More rail.
-     * Reserve the measured rail + Save footer under the grid so every row can scroll
-     * fully clear and the first row is whole at the initial scroll when it fits.
+     * The action rail and Save footer are vertical siblings, not overlays. The
+     * weighted pagesHost ends above them. Charging their heights a second time
+     * consumed the available content space on the small24 selection screen.
      */
     private fun syncOrganizeGridBottomInset() {
         if (!organize) return
-        binding.pageList.post {
-            if (isFinishing || isDestroyed) return@post
-            val bottom = binding.selectionActionBar.height + binding.draftBar.height + dp(24f)
-            if (binding.pageList.paddingBottom != bottom) {
-                binding.pageList.setPadding(
-                    binding.pageList.paddingLeft, binding.pageList.paddingTop,
-                    binding.pageList.paddingRight, bottom
-                )
-            }
+        val grid = binding.pageList
+        val bottom = dp(16f)
+        if (grid.paddingBottom != bottom) {
+            grid.setPadding(grid.paddingLeft, grid.paddingTop, grid.paddingRight, bottom)
         }
     }
 
@@ -1360,6 +1359,17 @@ class DocumentViewerActivity : BaseActivity(), HomeHost {
         binding.btnSelAll.setText(if (count == visiblePages.size && count > 0)
             R.string.j5_deselect_all else R.string.draft_select_all)
         val reason = document?.let(::protectedReason)
+        if (organize) {
+            // During selection in a short/narrow ordinary document the filename
+            // moves to the toolbar. Exit selection to rename or move the document.
+            // Keep the original document header for protected states.
+            val cfg = resources.configuration
+            val compact = selectMode && document != null && reason == null &&
+                (cfg.screenWidthDp in 1..360 || cfg.screenHeightDp in 1..640)
+            binding.docHeader.isVisible = !compact
+            val title = if (compact) binding.docName.text else ""
+            if (header?.titleView?.text?.toString() != title.toString()) header?.updateTitle(title)
+        }
         if (reason != null) binding.selCount.append("\n" + reason)
         val actionIds = listOf(R.id.btnSelRotate, R.id.btnSelDelete,
             R.id.btnSelShare, R.id.btnSelExtract, R.id.btnSelMore)

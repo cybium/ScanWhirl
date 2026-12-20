@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="muse_next_actions">अगले विकल्प दिखाएँ</string>
+    <string name="muse_first_actions">पहले विकल्पों पर लौटें</string>
+    <string name="muse_deselect_page">पन्ने का चयन हटाएँ</string>
+    <string name="muse_deselect_page_of">पन्ना %1$d / %2$d का चयन हटाएँ</string>
+</resources>

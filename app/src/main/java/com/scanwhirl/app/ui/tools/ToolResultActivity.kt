@@ -655,9 +655,26 @@ class ToolResultActivity : BaseActivity() {
             gravity = Gravity.CENTER_VERTICAL
             isVisible = docIds.isNotEmpty() || files.isNotEmpty()
         }
+        // With real output and a producer note, use the receipt's existing label
+        // slot for Details, not another row under the fold. Special outcomes stay as-is.
+        val inlineDetails = !alreadyCompact && !idCardFlow && nameHead.isVisible && !note.isNullOrBlank()
         val nameLabel = SwStyle.text(this, 12f, SwStyle.color(this, R.color.tok_text_3), bold = true).apply {
             text = getString(R.string.kit_file_name).uppercase(java.util.Locale.ROOT)
             letterSpacing = 0.06f
+        }
+        if (inlineDetails) {
+            nameLabel.id = R.id.rsMoreNote
+            nameLabel.letterSpacing = 0f
+            nameLabel.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 14f)
+            nameLabel.setTextColor(SwStyle.color(this, R.color.tok_accent))
+            nameLabel.isFocusable = true
+            nameLabel.minimumWidth = SwStyle.dp(this, SwStyle.TOUCH_MIN_DP)
+            nameLabel.foreground = SwStyle.pressRipple(this, 8f)
+            nameLabel.setOnFocusChangeListener { v, focused ->
+                v.foreground = if (focused) SwStyle.focusOutline(this, 8f)
+                    else SwStyle.pressRipple(this, 8f)
+            }
+            moreNote = nameLabel
         }
         nameHead.addView(nameLabel, LinearLayout.LayoutParams(
             0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f
@@ -792,13 +809,16 @@ class ToolResultActivity : BaseActivity() {
         column.addView(moreLocation, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
         ))
-        moreNote = SwStyle.text(this, 14f, SwStyle.color(this, R.color.tok_text_2)).apply {
-            id = R.id.rsMoreNote
-            visibility = View.GONE
+        if (!inlineDetails) {
+            moreNote = SwStyle.text(this, 14f, SwStyle.color(this, R.color.tok_text_2)).apply {
+                id = R.id.rsMoreNote
+                visibility = View.GONE
+                isFocusable = true
+            }
+            column.addView(moreNote, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ))
         }
-        column.addView(moreNote, LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-        ))
         column.addView(
             SwStyle.text(this, 13f, mid).apply {
                 id = R.id.rsRemoveNote
@@ -892,6 +912,7 @@ class ToolResultActivity : BaseActivity() {
         ).apply {
             id = R.id.toolResultMore
             tag = "result-secondary"
+            enableActionPaging()
         }
         val content0 = strip.findViewById<ViewGroup>(R.id.swStripContent)
         chipIds.forEachIndexed { index, id ->

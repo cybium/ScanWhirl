@@ -79,6 +79,7 @@ class SwToolStrip private constructor(
     private val fade: View
     private val track: FrameLayout
     private val thumb: View
+    private var pager: android.widget.ImageButton? = null
 
     init {
         id = R.id.swToolStrip
@@ -214,8 +215,65 @@ class SwToolStrip private constructor(
         post { refresh() }
     }
 
+    /** Result only: a non-destructive alternative to dragging a long action rail. */
+    fun enableActionPaging() {
+        if (kind != Kind.CHIPS || pager != null) return
+        val host = scroller.parent as FrameLayout
+        val size = SwStyle.dp(context, SwStyle.TOUCH_MIN_DP)
+        val button = SwStyle.iconButton(context, R.drawable.ic_sym_chevron_right,
+            SwStyle.color(context, R.color.tok_accent)).apply {
+            id = R.id.museResultRailPager
+            isFocusable = true
+            isVisible = false
+            background = SwStyle.rounded(context, SwStyle.color(context, R.color.tok_surface_2),
+                12f, SwStyle.color(context, R.color.tok_hairline_functional))
+            foreground = SwStyle.pressRipple(context, 12f)
+            setOnFocusChangeListener { v, focused ->
+                v.foreground = if (focused) SwStyle.focusOutline(context, 12f)
+                    else SwStyle.pressRipple(context, 12f)
+            }
+            setOnClickListener {
+                val rtl = scroller.layoutDirection == View.LAYOUT_DIRECTION_RTL
+                val direction = if (rtl) -1 else 1
+                val maxX = (content.width - scroller.width).coerceAtLeast(0)
+                val step = (scroller.width - SwStyle.dp(context, 16f)).coerceAtLeast(1)
+                val x = if (scroller.canScrollHorizontally(direction)) {
+                    (scroller.scrollX + direction * step).coerceIn(0, maxX)
+                } else if (rtl) maxX else 0
+                scroller.scrollTo(x, 0)
+            }
+        }
+        pager = button
+        host.addView(button, FrameLayout.LayoutParams(size, size, Gravity.END or Gravity.CENTER_VERTICAL))
+        host.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> syncPager() }
+        post { syncPager() }
+    }
+
+    private fun syncPager() {
+        val button = pager ?: return
+        val host = scroller.parent as FrameLayout
+        if (host.width <= 0) return
+        // Only reserve space for the button if the full-width strip actually overflows.
+        val overflow = content.width > host.width + 2
+        button.isVisible = overflow
+        val space = if (overflow) SwStyle.dp(context, SwStyle.TOUCH_MIN_DP) else 0
+        for (view in listOf(scroller, fade)) {
+            val lp = view.layoutParams as FrameLayout.LayoutParams
+            if (lp.marginEnd != space) {
+                lp.marginEnd = space
+                view.layoutParams = lp
+            }
+        }
+        val rtl = scroller.layoutDirection == View.LAYOUT_DIRECTION_RTL
+        val next = scroller.canScrollHorizontally(if (rtl) -1 else 1)
+        button.scaleX = if (next != rtl) 1f else -1f
+        val label = context.getString(if (next) R.string.muse_next_actions else R.string.muse_first_actions)
+        if (button.contentDescription != label) button.contentDescription = label
+    }
+
     /** Recomputes the edge fade and the scroll indicator (also called on every scroll). */
     fun refresh(): SwToolStrip = apply {
+        syncPager()
         val child = scroller.getChildAt(0) ?: return@apply
         val viewport = scroller.width - scroller.paddingLeft - scroller.paddingRight
         val contentWidth = child.width
