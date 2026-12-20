@@ -104,7 +104,15 @@ class SwToolStrip private constructor(
             )
         }
 
-        val host = FrameLayout(context)
+        val host = object : FrameLayout(context) {
+            override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+                // Read the intrinsic strip width from the first pass, then measure
+                // the chosen shape before layout. A GONE pager must never become
+                // visible after measure without receiving its real 48dp bounds.
+                super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+                if (fitPager(measuredWidth)) super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+            }
+        }
         host.addView(
             scroller,
             FrameLayout.LayoutParams(
@@ -249,21 +257,26 @@ class SwToolStrip private constructor(
         post { syncPager() }
     }
 
-    private fun syncPager() {
-        val button = pager ?: return
-        val host = scroller.parent as FrameLayout
-        if (host.width <= 0) return
-        // Only reserve space for the button if the full-width strip actually overflows.
-        val overflow = content.width > host.width + 2
-        button.isVisible = overflow
+    private fun fitPager(hostWidth: Int): Boolean {
+        val button = pager ?: return false
+        if (hostWidth <= 0) return false
+        val overflow = content.measuredWidth > hostWidth + 2
         val space = if (overflow) SwStyle.dp(context, SwStyle.TOUCH_MIN_DP) else 0
+        var changed = button.isVisible != overflow
+        button.isVisible = overflow
         for (view in listOf(scroller, fade)) {
-            val lp = view.layoutParams as FrameLayout.LayoutParams
-            if (lp.marginEnd != space) {
-                lp.marginEnd = space
-                view.layoutParams = lp
+            val params = view.layoutParams as FrameLayout.LayoutParams
+            if (params.marginEnd != space) {
+                params.marginEnd = space
+                view.layoutParams = params
+                changed = true
             }
         }
+        return changed
+    }
+
+    private fun syncPager() {
+        val button = pager?.takeIf { it.isVisible } ?: return
         val rtl = scroller.layoutDirection == View.LAYOUT_DIRECTION_RTL
         val next = scroller.canScrollHorizontally(if (rtl) -1 else 1)
         button.scaleX = if (next != rtl) 1f else -1f
