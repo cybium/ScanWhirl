@@ -535,18 +535,30 @@ class PageGridView @JvmOverloads constructor(
         override fun getItemCount() = pages.size
     }
 
+    private fun newProvenanceLabel() = SwStyle.text(context, SwType.CAPTION_SP,
+        SwStyle.color(context, R.color.text_hologram_mid), metadata = true).apply {
+        gravity = android.view.Gravity.CENTER
+        importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
+    }
+
+    private val compactProvenanceLineHeight by lazy(LazyThreadSafetyMode.NONE) {
+        // An empty TextView uses the base font's line metrics; a populated Hindi
+        // caption also measures its fallback glyphs. Reserve the shaped local line
+        // once per grid, without putting a fake caption into an unmoved card.
+        newProvenanceLabel().apply {
+            text = context.getString(R.string.j5_was_page, 1)
+            val natural = View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
+            measure(natural, natural)
+        }.measuredHeight
+    }
+
     private inner class VH(private val binding: ItemPageGridBinding) :
         RecyclerView.ViewHolder(binding.root) {
 
         private val column = binding.pageNum.parent as LinearLayout
         private var contextLeads = false
 
-        private val provenance = SwStyle.text(context, SwType.CAPTION_SP,
-            SwStyle.color(context, R.color.text_hologram_mid), metadata = true).apply {
-            gravity = android.view.Gravity.CENTER
-            importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
-            tag = "j5-provenance"
-        }
+        private val provenance = newProvenanceLabel().apply { tag = "j5-provenance" }
 
         init {
             SwDragReorder.bindHandle(binding.pageDragHandle) {
@@ -600,7 +612,7 @@ class PageGridView @JvmOverloads constructor(
         private fun placePageContext(beforePaper: Boolean) {
             if (contextLeads == beforePaper) return
             contextLeads = beforePaper
-            provenance.minLines = if (beforePaper) 1 else 0
+            provenance.minimumHeight = if (beforePaper) compactProvenanceLineHeight else 0
             // Move, rather than duplicate, the visible ordinal and provenance. Do not
             // change the 3:4 canvas, check or handle. Never draw labels over the document.
             column.removeView(binding.pageNum)
