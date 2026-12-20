@@ -274,6 +274,38 @@ def shot(out, name, ordinal, named_source, order, check_limit=None):
             "native_source_thumbnails": rail_pixels, **details}
 
 
+def visible_lens_scroll(folder):
+    """Prove that the marked native enlarged paper actually pans, not only a scroll flag."""
+    _, _, viewport = target("packetFolioLensVertical", predicate=lambda n: n.get("scrollable") == "true")
+    x1, y1, x2, y2 = rect(viewport)
+    sx, sy = x2 - x1, y2 - y1
+    probe_png = folder / ".lens-pixel-probe.png"
+
+    def pixels():
+        probe_png.write_bytes(adb("exec-out", "screencap", "-p"))
+        width, height, rows, channels = _png_pixels(probe_png)
+        if not (0 <= x1 < x2 <= width and 0 <= y1 < y2 <= height):
+            raise AssertionError("Visible lens viewport is outside the real screenshot")
+        return [tuple(rows[y][x*channels:x*channels+3])
+                for y in range(y1 + sy//8, y2 - sy//8, max(1, sy//22))
+                for x in range(x1 + sx//8, x2 - sx//8, max(1, sx//18))]
+
+    try:
+        before = pixels()
+        x = (x1+x2)//2
+        adb("shell", "input", "swipe", str(x), str(y1 + sy*4//5),
+            str(x), str(y1 + sy//4), "480")
+        target("packetFolioLensZoom", text="Fit page")
+        after = pixels()
+        changed = sum(max(abs(a-b) for a,b in zip(initial, final)) > 40
+                      for initial, final in zip(before, after))
+        if changed < 12:
+            raise AssertionError(f"A real vertical pan did not move the enlarged paper: {changed} samples changed")
+        return changed
+    finally:
+        probe_png.unlink(missing_ok=True)
+
+
 def failure_details(folder, error):
     """Bounded metadata only, no screenshot or app files when the proof fails."""
     report = {"status": "proof failed; no accepted device outcome", "error": str(error)[:600]}
@@ -399,7 +431,7 @@ def main():
         click("packetFolioLensZoom", text="Enlarge page")
         target("packetFolioLensZoom", text="Fit page")
         target("packetFolioLensHorizontal", predicate=lambda n: n.get("scrollable") == "true")
-        target("packetFolioLensVertical", predicate=lambda n: n.get("scrollable") == "true")
+        tests[-1]["vertical_pan_changed_pixels"] = visible_lens_scroll(artifact_dir)
         click("packetFolioLensZoom", text="Fit page")
         target("packetFolioLensZoom", text="Enlarge page")
         adb("shell", "input", "keyevent", "4")

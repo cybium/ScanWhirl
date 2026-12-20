@@ -876,7 +876,19 @@ class SubmissionPacketProofActivity : BaseActivity() {
         lateinit var zoom: Button
         fun paint() {
             stage.removeAllViews()
-            val image = ImageView(this).apply {
+            val paperWidth = dp(resources.configuration.screenWidthDp * 2)
+            val paperHeight = (paperWidth.toLong() * bitmap.height / bitmap.width).toInt()
+            val image = if (enlarged) {
+                // Each ScrollView measures its scrolling axis with an unbounded spec. A
+                // plain ImageView can then shrink to its bitmap's intrinsic (non-zoomed)
+                // size. Publish the real enlarged extent so the bottom of the paper is reachable.
+                object : ImageView(this@SubmissionPacketProofActivity) {
+                    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+                        setMeasuredDimension(paperWidth, paperHeight)
+                    }
+                }
+            } else ImageView(this@SubmissionPacketProofActivity)
+            image.apply {
                 id = R.id.packetFolioLensPaper
                 contentDescription = getString(R.string.packet_folio_source, pageLabel(frame.page))
                 scaleType = ImageView.ScaleType.FIT_CENTER
@@ -888,10 +900,8 @@ class SubmissionPacketProofActivity : BaseActivity() {
             } else {
                 val vertical = ScrollView(this).apply { id = R.id.packetFolioLensVertical }
                 val horizontal = HorizontalScrollView(this).apply { id = R.id.packetFolioLensHorizontal }
-                val width = dp(resources.configuration.screenWidthDp * 2)
-                val height = (width.toLong() * bitmap.height / bitmap.width).toInt()
-                vertical.addView(image, FrameLayout.LayoutParams(width, height))
-                horizontal.addView(vertical, FrameLayout.LayoutParams(width, ViewGroup.LayoutParams.MATCH_PARENT))
+                vertical.addView(image, FrameLayout.LayoutParams(paperWidth, paperHeight))
+                horizontal.addView(vertical, FrameLayout.LayoutParams(paperWidth, ViewGroup.LayoutParams.MATCH_PARENT))
                 stage.addView(horizontal, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
                     ViewGroup.LayoutParams.MATCH_PARENT))
             }
