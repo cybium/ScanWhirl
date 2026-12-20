@@ -22,7 +22,7 @@ from uitool import _png_pixels
 
 PKG = "com.scanwhirl.app.test"
 INSTRUMENTATION = PKG + "/com.scanwhirl.app.submissionproof.SubmissionPacketProofInstrumentation"
-DUMP = "/data/local/tmp/scanwhirl-optical-folio.xml"
+DUMP = "/sdcard/scanwhirl-optical-folio.xml"
 PNG = b"\x89PNG\r\n\x1a\n"
 RUNNER = None
 
@@ -36,7 +36,7 @@ def adb(*args, timeout=25):
     return command("adb", *args, timeout=timeout)
 
 
-def wait_for(get, deadline=35):
+def wait_for(get, deadline=35, name="native control"):
     last = None
     until = time.monotonic() + deadline
     while time.monotonic() < until:
@@ -48,17 +48,18 @@ def wait_for(get, deadline=35):
             last = get()
             if last:
                 return last
-        except (subprocess.TimeoutExpired, subprocess.CalledProcessError, ET.ParseError):
-            pass
+        except (subprocess.TimeoutExpired, subprocess.CalledProcessError, ET.ParseError) as error:
+            output = getattr(error, "stderr", b"") or b""
+            last = f"{error!s}: {output[:200].decode(errors='replace')}"
         time.sleep(0.4)
-    raise AssertionError(f"Required native folio state not observed: {last!r}")
+    raise AssertionError(f"Required native folio state not observed for {name}: {last!r}")
 
 
 def dump():
     adb("shell", "rm", "-f", DUMP, timeout=5)
-    confirmation = adb("shell", "uiautomator", "dump", "--compressed", DUMP, timeout=12)
+    confirmation = adb("shell", "uiautomator", "dump", DUMP, timeout=16)
     if b"dumped to" not in confirmation.lower():
-        raise ET.ParseError("Native dump not refreshed")
+        raise ET.ParseError(f"Fresh Android hierarchy not created: {confirmation[:180]!r}")
     raw = adb("exec-out", "cat", DUMP, timeout=8)
     root = ET.fromstring(raw)
     return raw, root
@@ -86,7 +87,7 @@ def target(rid=None, text=None, predicate=lambda _n: True, deadline=35, *, desc=
         found = node_in(root, rid=rid, text=text, desc=desc)
         return (raw, root, found) if found is not None and predicate(found) else None
 
-    return wait_for(probe, deadline=deadline)
+    return wait_for(probe, deadline=deadline, name=rid or text or desc or "native control")
 
 
 def rect(node):
@@ -198,6 +199,30 @@ def shot(out, name, ordinal, named_source, check_limit=None):
             "xml_sha256": hashlib.sha256(raw).hexdigest(), "native_paper_rgb": native_pixels, **details}
 
 
+def failure_details(folder, error):
+    """Bounded metadata only, no screenshot or app files when the proof fails."""
+    report = {"status": "proof failed; no accepted device outcome", "error": str(error)[:600]}
+    try:
+        output = adb("shell", "dumpsys", "activity", "activities", timeout=10).decode(errors="replace")
+        report["private_activity_records"] = [line.strip()[:500] for line in output.splitlines()
+                                               if "SubmissionPacketProofActivity" in line][:10]
+        output = adb("shell", "dumpsys", "window", "windows", timeout=10).decode(errors="replace")
+        report["window_focus"] = [line.strip()[:500] for line in output.splitlines()
+                                    if "mCurrentFocus=" in line or "mFocusedApp=" in line][:6]
+    except (subprocess.TimeoutExpired, subprocess.CalledProcessError) as lookup:
+        report["window_lookup_error"] = str(lookup)[:300]
+    try:
+        _, root = dump()
+        report["visible_packages"] = sorted({n.get("package") for n in root.iter("node") if n.get("package")})
+        report["folio_controls"] = [{key: n.get(key) for key in ("resource-id", "class", "enabled", "clickable", "bounds", "text")}
+                                     for n in root.iter("node") if n.get("package") == PKG and
+                                     n.get("resource-id", "").rsplit("/", 1)[-1]
+                                     in {"packetFolioChoose", "packetFolioStatus", "packetFolioPosition"}]
+    except (subprocess.TimeoutExpired, subprocess.CalledProcessError, ET.ParseError) as lookup:
+        report["fresh_tree_error"] = str(lookup)[:300]
+    (folder / "failure-diagnostics.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
+    print("Bounded native launch diagnostics: " + json.dumps(report), flush=True)
+
 def attempt_cleanup(proc):
     """Close only the positively identified proof (or its own sheet) on failure."""
     for _ in range(3):
@@ -295,6 +320,9 @@ def main():
             "language": "English", "kind": "opt-in native proof, not official Atlas",
             "cleanup": True, "captures": tests
         }, indent=2) + "\n", encoding="utf-8")
+    except Exception as error:
+        failure_details(artifact_dir, error)
+        raise
     finally:
         if proc.poll() is None:
             attempt_cleanup(proc)

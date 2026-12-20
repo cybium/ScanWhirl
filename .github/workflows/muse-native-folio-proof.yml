@@ -91,9 +91,11 @@ jobs:
         with:
           api-level: 35
           arch: x86_64
+          target: google_apis
           profile: pixel_6
-          emulator-options: -no-window -gpu swiftshader_indirect -no-boot-anim -noaudio -no-snapshot
-          disable-animations: false
+          emulator-options: -no-window -gpu swiftshader_indirect -no-boot-anim -noaudio -no-snapshot -camera-back none -camera-front none
+          disable-animations: true
+          emulator-boot-timeout: 900
           script: |
             test "$(sha256sum "$MUSE_APK" | cut -d' ' -f1)" = "$MUSE_APK_SHA256"
             adb install "$MUSE_APK"
