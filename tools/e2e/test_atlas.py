@@ -664,13 +664,17 @@ class JourneyPluginTest(unittest.TestCase):
 
         ctx = atlas.JourneyContext("w5b")
         recent = node(text="Recent", package="com.android.documentsui")
+
+        def choose_photo(**_):
+            adb.assert_called_once_with("shell", "pm", "clear", "com.android.documentsui",
+                                        timeout=30, check=True)
+            return True
+
         with patch.object(w5b_results, "_reveal_photo_picker_button", return_value=True), \
-                patch.object(ctx, "tap", return_value=True), \
+                patch.object(ctx, "tap", side_effect=choose_photo), \
                 patch.object(ctx, "wait_for_picker", return_value=recent), \
-                patch.object(ctx, "sleep"), \
-                patch.object(ctx, "adb") as adb:
-            self.assertTrue(w5b_results._open_photo_picker(ctx))
-            adb.assert_not_called()
+                patch.object(ctx, "adb", return_value="Success") as adb:
+            self.assertTrue(w5b_results._open_photo_picker(ctx, legacy=True))
 
     def test_discovery_finds_only_walkers_and_survives_a_broken_file(self):
         with tempfile.TemporaryDirectory() as tmp:

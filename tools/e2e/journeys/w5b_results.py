@@ -4,11 +4,9 @@ Only the documented `ctx` helpers from tools/e2e/journeys/README.md are used.
 
 * PDF result: Compress the imported fictional fixture, selected EXPLICITLY by name.
 * Image result: Form photo -> the seeded fictional photo through the system picker.
-  On API 24 the picker is DocumentsUI, which restores its last stack on launch (the
-  fixture-provider stack left by the PDF import throws FileNotFoundException and the
-  picker finishes before it can be driven). The walker clears that state, re-stamps and
-  re-scans the seeded photo so it is at the top of Recent/Images, then matches the row
-  by its text/content-desc or its `android:id/title` row id from a dump taken here.
+  On API 24, clear the disposable emulator's DocumentsUI state before opening it:
+  the previous PDF pick can otherwise leave a stale fixture-provider stack.
+  Navigate to Images and select the exact filename there.
 """
 
 LEGS = ()          # every leg: light, dark, font200, small24 and hindi
@@ -84,21 +82,19 @@ def _reveal_photo_picker_button(ctx):
             return False
 
 
-def _open_photo_picker(ctx):
+def _open_photo_picker(ctx, legacy):
     """Opens the system image picker and proves it stayed on screen.
 
-    API 24 DocumentsUI can restore a stale fixture-provider stack, throw
-    FileNotFoundException and finish; clearing its data and re-tapping Choose photo opens a
-    fresh picker. The picker's own toolbar text ("Show roots" / "Recent" / "Photos") is the
-    proof it is on screen; a dumpsys window filter rejected a real picker on API 24.
+    A failed API 24 stack restore can leave Recent visible and still fail to return
+    a photo. Reset the picker before its first launch on this disposable leg.
     """
     for attempt in range(3):
+        if legacy:
+            cleared = ctx.adb("shell", "pm", "clear", "com.android.documentsui",
+                              timeout=30, check=True)
+            if cleared.strip() != "Success":
+                raise AssertionError(f"DocumentsUI reset did not succeed: {cleared!r}")
         if attempt > 0:
-            try:
-                ctx.adb("shell", "pm", "clear", "com.android.documentsui", timeout=30)
-            except Exception:  # noqa: BLE001 - a locked build keeps its own state
-                pass
-            ctx.sleep(1.0)
             # Clearing a dead picker often returns us to the form already.
             if not ctx.wait_activity("FormReadyActivity", timeout=4):
                 ctx.back()
@@ -115,7 +111,7 @@ def _open_photo_picker(ctx):
     return False
 
 
-def _pick_photo(ctx):
+def _pick_photo(ctx, legacy):
     """Picks the seeded photo and returns True once the crop/edit screen is on top."""
     # Newest mtime first: DocumentsUI's Recent/Images lists the seeded photo at the top.
     try:
@@ -126,15 +122,15 @@ def _pick_photo(ctx):
     except Exception:  # noqa: BLE001 - the pick below reports a missing photo
         pass
     ctx.sleep(3.0)
-    root = ctx.hierarchy()
-    legacy_list = ctx.find(root, rid="menu_list", desc="List view")
-    if legacy_list is not None:
-        # API 24's grid kept focus on the photo without opening it. Use the
-        # picker's own list presentation and select the exact named row.
-        if not ctx.tap_node(root, legacy_list):
+    if legacy:
+        # Recent showed the fixture in both layouts but never returned it.
+        # Open the image provider's own root and pick by the exact filename.
+        if not ctx.tap(desc="Show roots", timeout=6) or not ctx.tap(text="Images", timeout=6):
             return False
-        photo = ctx.wait_for(text=PHOTO_NAME, timeout=8)
-        if photo is None or not ctx.tap_node(ctx.hierarchy(), photo):
+        photo = ctx.wait_for(text=PHOTO_NAME, timeout=4)
+        if photo is None and ctx.tap(text="Pictures", timeout=5):
+            photo = ctx.wait_for(text=PHOTO_NAME, timeout=8)
+        if photo is None or not ctx.tap(text=PHOTO_NAME, timeout=3):
             return False
         return ctx.wait_for_any(EDIT_RIDS, timeout=EDIT_WAIT) is not None
     for _attempt in range(4):
@@ -221,10 +217,11 @@ def walk(ctx):
             raise AssertionError(f"Form photo tile unavailable: {detail}")
         if not ctx.wait_activity("FormReadyActivity", timeout=15):
             raise AssertionError("Form photo did not open")
-        if not _open_photo_picker(ctx):
+        legacy = int(ctx.adb("shell", "getprop", "ro.build.version.sdk", check=True)) == 24
+        if not _open_photo_picker(ctx, legacy):
             raise AssertionError("Photo picker did not stay open")
         ctx.capture("journeys", "w5b-photo-picker", ["Tools", "Form photo", "Pick"])
-        if not _pick_photo(ctx):
+        if not _pick_photo(ctx, legacy):
             ctx.capture("journeys", "w5b-photo-stuck", ["Tools", "Form photo", "Pick", "open"])
             raise AssertionError("No seeded photo could be picked")
         if not ctx.tap(rid="formReadyApply", timeout=15):
