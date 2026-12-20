@@ -160,8 +160,16 @@ class ReaderDockTest {
             val dp = a.resources.displayMetrics.density
             fun layout() = measure(root, (411 * dp).toInt(), (744 * dp).toInt())
             layout()
-            lm.scrollToPositionWithOffset(1, (pager.height / 2 - 16 * dp).toInt())
-            layout()
+            // Use the real scroll callback to land near the incoming page's
+            // boundary. A bare layout with the same attached holders need not send it.
+            pager.scrollBy(0, pager.height / 2)
+            val incoming = requireNotNull(lm.findViewByPosition(1))
+            val desiredTop = pager.height / 2 - (16 * dp).toInt()
+            val correction = lm.getDecoratedTop(incoming) - desiredTop
+            pager.scrollBy(0, if (correction != 0) correction else (2 * dp).toInt())
+            val beforeTop = lm.getDecoratedTop(requireNotNull(lm.findViewByPosition(1)))
+            assertTrue("the original midpoint is just inside page 2",
+                beforeTop < pager.height / 2 && beforeTop >= pager.height / 2 - (24 * dp).toInt())
             assertEquals("2 / 3", indicator.text.toString())
             assertTrue(a.findViewById<View>(R.id.readerDockPages).performClick())
             layout()
@@ -186,8 +194,8 @@ class ReaderDockTest {
         ))
         val calls = mutableListOf<Pair<Int, (Bitmap?) -> Unit>>()
         val clicks = mutableListOf<Int>()
-        val deck = ReaderPageDeck(strip, row, { index, done -> calls += index to done },
-            { clicks += it }, { true })
+        val deck = ReaderPageDeck(strip, row, app.getColor(R.color.sw_cc_canvas),
+            { index, done -> calls += index to done }, { clicks += it }, { true })
         val dp = app.resources.displayMetrics.density
         try {
             deck.toggle(64, 37)

@@ -10,6 +10,7 @@ import android.view.View
 import android.widget.HorizontalScrollView
 import android.widget.ImageView
 import android.widget.LinearLayout
+import androidx.appcompat.widget.AppCompatImageView
 import com.scanwhirl.app.R
 import com.scanwhirl.app.ui.kit.SwStyle
 import java.text.NumberFormat
@@ -22,6 +23,7 @@ import java.text.NumberFormat
 internal class ReaderPageDeck(
     private val strip: HorizontalScrollView,
     private val row: LinearLayout,
+    private val canvasColor: Int,
     private val requestThumbnail: (Int, (Bitmap?) -> Unit) -> Unit,
     private val onChoosePage: (Int) -> Unit,
     private val mayShowPages: () -> Boolean,
@@ -59,7 +61,7 @@ internal class ReaderPageDeck(
         }
         if (tiles.isEmpty()) {
             for (index in 0 until pageCount) {
-                val tile = PageTile(context, numbers.format(index + 1)).apply {
+                val tile = PageTile(context, numbers.format(index + 1), canvasColor).apply {
                     contentDescription = context.getString(R.string.page_indicator, index + 1, pageCount)
                     setOnClickListener { onChoosePage(index) }
                 }
@@ -163,8 +165,8 @@ internal class ReaderPageDeck(
         tiles.clear()
     }
 
-    private class PageTile(context: Context, private val number: String) : ImageView(context) {
-        private val bg = SwStyle.color(context, R.color.sw_cc_canvas)
+    private class PageTile(context: Context, private val number: String, private val bg: Int) :
+        AppCompatImageView(context) {
         private val edge = SwStyle.color(context, R.color.sw_cc_page_edge)
         private val text = SwStyle.color(context, R.color.tok_text)
         private val accent = SwStyle.color(context, R.color.tok_accent)
@@ -183,7 +185,7 @@ internal class ReaderPageDeck(
         }
 
         init {
-            scaleType = ScaleType.FIT_CENTER
+            scaleType = ImageView.ScaleType.FIT_CENTER
             val gutter = SwStyle.dp(context, 5f)
             setPadding(gutter, gutter, gutter, captionHeight)
             isFocusable = true

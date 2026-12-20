@@ -174,6 +174,7 @@ class PdfViewerActivity : BaseActivity() {
         })
         pageDeck = ReaderPageDeck(
             findViewById(R.id.readerStrip), findViewById(R.id.readerStripPages),
+            canvasColor = SwStyle.color(this, R.color.sw_cc_canvas),
             requestThumbnail = ::requestDeckThumbnail,
             onChoosePage = { index -> if (checkVaultSession()) goToPage(index) },
             mayShowPages = ::checkVaultSession
