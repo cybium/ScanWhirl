@@ -471,6 +471,37 @@ class ScanReviewFocusArrangeTest {
         }
     }
 
+    @Test(timeout = 30_000)
+    @Config(qualifiers = "w320dp-h568dp-xhdpi")
+    fun `compact More reaches Retake without a swipe and cancellation changes no page`() {
+        val dir = stage(3)
+        val pages = dir.listFiles { f -> f.extension == "jpg" }!!.sortedBy { it.name }
+        val contents = pages.map { it.readBytes().toList() }
+        launch(dir).use { scenario ->
+            scenario.onActivity { a ->
+                val root = layoutRoot(a)
+                val density = a.resources.displayMetrics.density
+                val more = a.findViewById<View>(R.id.museReviewMore)
+                assertTrue(more.isShown && more.isFocusable)
+                assertTrue(more.width >= 48 * density && more.height >= 48 * density)
+                assertTrue(absBottom(a.findViewById(R.id.btnSavePdf), root) <= root.height)
+                a.showPage(1)
+                assertTrue(more.performClick())
+                val options = requireNotNull(ShadowDialog.getLatestDialog())
+                val retake = options.findViewById<View>(R.id.swSheetCommands)
+                    .findViewWithTag<View>("retake")
+                assertTrue(retake.performClick())
+                val confirm = requireNotNull(ShadowDialog.getLatestDialog())
+                assertEquals(a.getString(R.string.v2c_retake_title),
+                    confirm.findViewById<TextView>(R.id.swSheetTitle).text.toString())
+                confirm.findViewById<View>(R.id.swSheetSecondary).performClick()
+                assertTrue(a.text(R.id.reviewStatus).contains("Page 2 of 3"))
+                assertTrue(a.text(R.id.reviewStatus).endsWith("Not saved yet"))
+            }
+            assertEquals(contents, pages.map { it.readBytes().toList() })
+        }
+    }
+
     @Test(timeout = 30_000) fun `at 200 percent text Save stays on screen and every tool keeps a 48dp target`() {
         RuntimeEnvironment.setFontScale(2.0f)
         val dir = stage(5)
