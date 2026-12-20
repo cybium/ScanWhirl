@@ -163,14 +163,23 @@ class PacketProofWorkspaceTest {
         }
     }
 
+    // AGP's Kotlin API surface intentionally excludes java.desktop. As in CorpusToolsTest,
+    // bridge the same independent PDFBox and host BufferedImage calls at the test-only boundary.
+    private fun readIndependentSwatch(source: PDImageXObject): Int {
+        val image = requireNotNull(PDImageXObject::class.java.getMethod("getImage").invoke(source))
+        val awtImage = Class.forName("java.awt.image.BufferedImage")
+        val int = Int::class.javaPrimitiveType!!
+        return awtImage.getMethod("getRGB", int, int).invoke(image, 100, 100) as Int
+    }
+
     /** Independent desktop PDFBox parser inspects embedded image pixels, not app recipe labels. */
     private fun assertOutput(file: File, plan: List<PacketPage>) = Loader.loadPDF(file).use { doc ->
         assertEquals(plan.size, doc.numberOfPages)
         plan.forEachIndexed { i, expected ->
             val resources = doc.getPage(i).resources
             val raster = resources.xObjectNames.map { resources.getXObject(it) }
-                .filterIsInstance<PDImageXObject>().single().image
-            val actual = raster.getRGB(100, 100)
+                .filterIsInstance<PDImageXObject>().single()
+            val actual = readIndependentSwatch(raster)
             val known = PacketProofWorkspace.swatch(expected)
             for (shift in listOf(16, 8, 0)) {
                 val diff = abs((actual shr shift and 0xff) - (known shr shift and 0xff))
