@@ -429,13 +429,25 @@ class LibraryScreen(
         // scroller, whose viewport is also gutter-inset so the last tile can scroll fully
         // inside the trailing inset (the 1.3.0 look, restored from 25a2a902's left-edge strip).
         quickStrip = LinearLayout(context).apply { orientation = HORIZONTAL }
-        quickRow = HorizontalScrollView(context).apply {
+        quickRow = object : HorizontalScrollView(context) {
+            override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+                // Size before the first frame (also on resize), using the real viewport.
+                if (compactLibrary() && MeasureSpec.getMode(widthMeasureSpec) != MeasureSpec.UNSPECIFIED) {
+                    sizeCompactQuickTiles(MeasureSpec.getSize(widthMeasureSpec) - paddingLeft - paddingRight)
+                }
+                super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+            }
+        }.apply {
             id = R.id.swQuickRow
             isHorizontalScrollBarEnabled = false
             isHorizontalFadingEdgeEnabled = true
             setFadingEdgeLength(SwStyle.dp(context, 18f))
             layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
                 topMargin = SwStyle.dp(context, 4f)
+            }
+            if (compactLibrary()) {
+                isHorizontalScrollBarEnabled = true
+                isScrollbarFadingEnabled = false
             }
             addView(quickStrip, FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.WRAP_CONTENT,
@@ -2164,7 +2176,15 @@ class LibraryScreen(
 
     // ---- Home quick tools (owner decision UX-008) ------------------------
 
-    /** 1.4.0 B: "Quick tools" + one labelled "Edit" text button (the All tools tile lives in the grid). */
+    // Only compact Library changes. Wider screens retain their judged grid and hit targets.
+    private fun compactLibrary() = resources.configuration.screenWidthDp in 1 until 360
+
+    // At normal size on the 320dp leg both header actions fit. At large text the catalogue
+    // moves into the scrollable shelf; never squeeze translated text to make room.
+    private fun catalogueInQuickHeader() =
+        resources.configuration.screenWidthDp in 320 until 360 && !bandStacked() && !largeFont()
+
+    /** Quick tools with Edit; narrow screens can also place the catalogue link here. */
     private fun quickToolsHeader(): View {
         val pad = SwStyle.dp(context, 12f)
         val row = LinearLayout(context).apply {
@@ -2179,6 +2199,9 @@ class LibraryScreen(
             },
             LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f)
         )
+        if (catalogueInQuickHeader()) {
+            row.addView(allToolsTile(inHeader = true), LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT))
+        }
         quickCustomize = SwStyle.text(
             context, 14f, SwStyle.color(context, R.color.cyan_primary), bold = true
         ).apply {
@@ -2202,25 +2225,29 @@ class LibraryScreen(
         return row
     }
 
-    /** The "All tools" tile at the end of the quick grid (a plate + a label, like a tool tile). */
-    private fun allToolsTile(): View {
+    /** Same catalogue button and accessibility node, laid out inline or as a shelf tile. */
+    private fun allToolsTile(inHeader: Boolean = false): View {
         val tile = LinearLayout(context).apply {
             id = R.id.swQuickAll
-            orientation = VERTICAL
-            gravity = Gravity.CENTER_HORIZONTAL
+            orientation = if (inHeader) HORIZONTAL else VERTICAL
+            gravity = if (inHeader) Gravity.CENTER else Gravity.CENTER_HORIZONTAL
             isClickable = true
             isFocusable = true
             minimumHeight = SwStyle.dp(context, 48f)
-            setPadding(0, SwStyle.dp(context, 6f), 0, SwStyle.dp(context, 6f))
+            minimumWidth = SwStyle.dp(context, 48f)
+            val x = SwStyle.dp(context, if (inHeader) 4f else 0f)
+            val y = SwStyle.dp(context, if (inHeader) 0f else 6f)
+            setPadding(x, y, x, y)
             SwStyle.asButton(this)
             contentDescription = context.getString(R.string.home_all_tools)
             setOnClickListener { callbacks.onAllTools() }
         }
         val plate = FrameLayout(context).apply {
-            background = SwStyle.rounded(
+            if (!inHeader) background = SwStyle.rounded(
                 context, SwStyle.color(context, R.color.glass_surface_high), radiusDp = 14f
             )
         }
+        val glyph = SwStyle.dp(context, if (inHeader) 16f else 26f)
         plate.addView(
             ImageView(context).apply {
                 setImageResource(R.drawable.ic_sym_apps)
@@ -2228,22 +2255,26 @@ class LibraryScreen(
                 scaleType = ImageView.ScaleType.CENTER_INSIDE
                 importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
             },
-            FrameLayout.LayoutParams(SwStyle.dp(context, 26f), SwStyle.dp(context, 26f), Gravity.CENTER)
+            FrameLayout.LayoutParams(glyph, glyph, Gravity.CENTER)
         )
-        tile.addView(plate, LayoutParams(SwStyle.dp(context, 48f), SwStyle.dp(context, 48f)))
+        val plateSize = SwStyle.dp(context, if (inHeader) 16f else 48f)
+        tile.addView(plate, LayoutParams(plateSize, plateSize))
         val label = SwStyle.text(
-            context, 13f, SwStyle.color(context, R.color.text_hologram_hi), bold = false
+            context, 13f, SwStyle.color(context, if (inHeader) R.color.cyan_primary else R.color.text_hologram_hi), bold = false
         ).apply {
             text = context.getString(R.string.home_all_tools).substringBefore('›').trim()
             gravity = Gravity.CENTER
             maxLines = 2
             ellipsize = null
-            setPadding(0, SwStyle.dp(context, 6f), 0, 0)
+            if (inHeader) setPaddingRelative(SwStyle.dp(context, 4f), 0, 0, 0)
+            else setPadding(0, SwStyle.dp(context, 6f), 0, 0)
             // The tile is the one 48dp target and focus stop; the label is not a second
             // (undersized) tap target and must not double-announce with the tile's name.
             importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
         }
-        tile.addView(label, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
+        tile.addView(label, LayoutParams(
+            if (inHeader) LayoutParams.WRAP_CONTENT else LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT
+        ))
         return tile
     }
 
@@ -2307,11 +2338,44 @@ class LibraryScreen(
         return tile
     }
 
-    /** One grid of 4 default tools + the "All tools" tile (5 equal cells; two columns at 200 %). */
+    /** Width is taken from the shelf itself, not from a hard-coded device or screen height. */
+    private fun sizeCompactQuickTiles(viewport: Int) {
+        if (viewport <= 0) return
+        val slots = when {
+            largeFont() -> 2
+            bandStacked() -> 3
+            else -> 4
+        }
+        val width = maxOf(SwStyle.dp(context, 48f), viewport / slots)
+        for (i in 0 until quickStrip.childCount) {
+            val cell = quickStrip.getChildAt(i)
+            val params = cell.layoutParams
+            if (params.width != width) {
+                params.width = width
+                cell.layoutParams = params
+            }
+        }
+    }
+
+    /** At compact width the entire shelf is one row. Wider layouts keep the original grid. */
     internal fun buildQuickRows() {
         quickStrip.removeAllViews()
         val tools = quickIds.mapNotNull { ToolRegistry.byId(it) }
         quickRow.isFillViewport = true
+        if (compactLibrary()) {
+            quickStrip.orientation = HORIZONTAL
+            quickStrip.layoutParams = FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT
+            )
+            val tiles = tools.map { quickTile(it) }
+            val cells = if (catalogueInQuickHeader()) tiles else tiles + allToolsTile()
+            for (cell in cells) {
+                quickStrip.addView(cell, LayoutParams(quickTileWidth(), LayoutParams.WRAP_CONTENT))
+            }
+            sizeCompactQuickTiles(quickRow.width)
+            updateChrome()
+            return
+        }
         quickStrip.orientation = VERTICAL
         quickStrip.setPadding(0, 0, 0, 0)
         quickStrip.layoutParams = FrameLayout.LayoutParams(
