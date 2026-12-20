@@ -11,6 +11,7 @@ import os
 import pathlib
 import re
 import statistics
+from xml.etree.ElementTree import Element
 import subprocess
 import sys
 import time
@@ -25,6 +26,7 @@ INSTRUMENTATION = PKG + "/com.scanwhirl.app.submissionproof.SubmissionPacketProo
 DUMP = "/sdcard/scanwhirl-optical-folio.xml"
 PNG = b"\x89PNG\r\n\x1a\n"
 RUNNER = None
+HIT_48_PX = 0
 
 
 def command(*args, timeout=25):
@@ -108,17 +110,17 @@ def click(rid=None, text=None, *, desc=None):
     click_node(target(rid, text, lambda n: n.get("enabled") == "true", desc=desc)[2])
 
 
-def enter_limit(value, target_height):
+def enter_limit(value, target_height, field_id="packetFolioLimit"):
     # Scroll only the vertical body using the actual scrollable container,
     # never fall back to a swipe over the dock or a different axis.
     for _ in range(5):
         _, tree = dump()
-        field = node_in(tree, rid="packetFolioLimit")
+        field = node_in(tree, rid=field_id)
         if field is not None and rect(field)[3] - rect(field)[1] >= target_height:
             click_node(field)
             adb("shell", "input", "keyevent", "123", *("67" for _ in range(8)))
             adb("shell", "input", "text", str(value))
-            target("packetFolioLimit", text=str(value))
+            target(field_id, text=str(value))
             # The real IME may not open on every CI image. Do not press Back if it is absent.
             ime = adb("shell", "dumpsys", "input_method").decode(errors="replace")
             if re.search(r"mInputShown=true|mIsInputViewShown=true", ime):
@@ -141,15 +143,17 @@ def see_page(ordinal, source, receipt_expected=False):
     target("packetFolioSource", text="Source: " + source)
     target("packetFolioPaper", predicate=lambda n: n.get("content-desc") == source)
     if receipt_expected:
-        target("packetFolioReceipt", predicate=lambda n: source in n.get("text", ""))
+        target("packetFolioExactSizes", predicate=lambda n: "PDF " in n.get("text", ""))
 
 
-def confirm_native_paper_pixels(png_path, paper, named_source):
+def confirm_native_paper_pixels(png_path, paper, named_source, *, rasters=None, radius=2):
     expected = {
+        "Fictional application, page 1": (165, 41, 33),
         "Fictional application, page 2": (8, 97, 120),
+        "Fictional declaration, page 1": (40, 53, 154),
         "Fictional declaration, page 2": (100, 36, 119),
     }[named_source]
-    frame_w, frame_h, rows, channels = _png_pixels(png_path)
+    frame_w, frame_h, rows, channels = rasters if rasters is not None else _png_pixels(png_path)
     left, top, right, bottom = rect(paper)
     if not (0 <= left < right <= frame_w and 0 <= top < bottom <= frame_h):
         raise AssertionError("Native paper was outside the captured frame")
@@ -160,8 +164,8 @@ def confirm_native_paper_pixels(png_path, paper, named_source):
     def median_rgb(x, y):
         x, y = round(x0 + width * x), round(y0 + height * y)
         return tuple(statistics.median(rows[yy][xx * channels + c]
-                                      for yy in range(y - 2, y + 3)
-                                      for xx in range(x - 2, x + 3)) for c in range(3))
+                                      for yy in range(y - radius, y + radius + 1)
+                                      for xx in range(x - radius, x + radius + 1)) for c in range(3))
 
     actual = [median_rgb(.30, .14), median_rgb(.60, .14)]
     paper_white = median_rgb(.50, .72)
@@ -169,7 +173,43 @@ def confirm_native_paper_pixels(png_path, paper, named_source):
         raise AssertionError(f"Actual Android paper not {named_source}: got {actual}, body {paper_white}, expected {expected}")
     return actual
 
-def shot(out, name, ordinal, named_source, check_limit=None):
+def result_sizes(line):
+    match = re.fullmatch(r"PDF ([\d,]+) B \u00b7 Limit ([\d,]+) B", line)
+    return tuple(int(v.replace(",", "")) for v in match.groups()) if match else None
+
+
+def assert_control_group(tree, ids):
+    for rid in ids:
+        node = node_in(tree, rid=rid)
+        if node is None or node.get("enabled") != "true" or node.get("clickable") != "true":
+            raise AssertionError("A critical visible action is absent or inactive: " + rid)
+        x1, y1, x2, y2 = rect(node)
+        if min(x2 - x1, y2 - y1) < HIT_48_PX:
+            raise AssertionError("A critical native action is clipped below 48dp: " + rid)
+
+
+def match_rail_pixels(folder, root, raster, order):
+    """The source miniatures must be real native paper pixels, not just slot descriptions."""
+    measurements = []
+    density = HIT_48_PX / 48.0
+    for position, source in enumerate(order, 1):
+        tile = node_in(root, rid=f"packetFolioSlot{position}")
+        if tile is None or not tile.get("content-desc", "").endswith(source):
+            raise AssertionError(f"Wrong source at native slot {position}: {source}")
+        x1, y1, x2, y2 = rect(tile)
+        if min(x2 - x1, y2 - y1) < HIT_48_PX:
+            raise AssertionError("Native source tile is not a 48dp target")
+        miniature = node_in(root, rid=f"packetFolioThumb{position}")
+        if miniature is None:
+            # This decorative exact Id can be omitted by an Android hierarchy;
+            # sample the centered paper in its documented native tile padding instead.
+            pad_x, pad_y, height = round(4*density), round(5*density), round(38*density)
+            miniature = Element("node", bounds=f"[{x1+pad_x},{y1+pad_y}][{x2-pad_x},{y1+pad_y+height}]")
+        measurements.append(confirm_native_paper_pixels(folder, miniature, source, rasters=raster, radius=1))
+    return measurements
+
+
+def shot(out, name, ordinal, named_source, order, check_limit=None):
     raw, tree = dump()
     paper = node_in(tree, rid="packetFolioPaper")
     position = node_in(tree, rid="packetFolioPosition", text=ordinal)
@@ -179,24 +219,59 @@ def shot(out, name, ordinal, named_source, check_limit=None):
     details = {}
     if check_limit is not None:
         status = node_in(tree, rid="packetFolioStatus")
+        exact = node_in(tree, rid="packetFolioExactSizes")
         note = status.get("text", "") if status is not None else ""
-        sizes = re.search(r"Actual PDF: ([\d,]+) bytes\. Entered limit: ([\d,]+) bytes\.", note)
-        if not sizes or node_in(tree, rid="packetFolioReceipt") is None:
+        sizes = result_sizes(exact.get("text", "") if exact is not None else "")
+        if not sizes or note not in ("Within limit", "Over limit"):
             raise AssertionError("Exactly measured native output proof is absent")
-        actual, entered = (int(token.replace(",", "")) for token in sizes.groups())
+        actual, entered = sizes
         if not (entered == check_limit and actual > 0 and
-                ("fits the entered byte limit" in note) == (actual <= entered)):
+                (note == "Within limit") == (actual <= entered)):
             raise AssertionError("Byte comparison does not match the exact native receipt")
+        if (node_in(tree, rid="packetFolioChoose") is not None or
+                node_in(tree, rid="packetFolioLimit") is not None):
+            raise AssertionError("Draft controls displaced the checked PDF screen")
+        assert_control_group(tree, ("packetFolioInspect", "packetFolioChangeLimit", "packetFolioEditPacket"))
         details = {"actual_bytes": actual, "limit_bytes": entered, "fits": actual <= entered}
+    else:
+        assert_control_group(tree, ("packetFolioMove", "packetFolioReplace", "packetFolioBuild"))
     screenshot = adb("exec-out", "screencap", "-p")
     if not screenshot.startswith(PNG):
         raise AssertionError("Native screenshot unavailable")
     png_path = out / (name + ".png")
-    (out / (name + ".xml")).write_bytes(raw)
-    png_path.write_bytes(screenshot)
-    native_pixels = confirm_native_paper_pixels(png_path, paper, named_source)
+    xml_path = out / (name + ".xml")
+    for attempt in range(4):
+        xml_path.write_bytes(raw)
+        png_path.write_bytes(screenshot)
+        raster = _png_pixels(png_path)
+        native_pixels = confirm_native_paper_pixels(png_path, paper, named_source, rasters=raster)
+        try:
+            rail_pixels = match_rail_pixels(png_path, tree, raster, order)
+            break
+        except AssertionError:
+            if attempt == 3:
+                raise
+            # Thumbnails decode after real foreground paper. Await and rebind a fresh
+            # matched XML/PNG, without changing state or weakening source checks.
+            time.sleep(.4)
+            raw, tree = dump()
+            paper = node_in(tree, rid="packetFolioPaper")
+            if (paper is None or paper.get("content-desc") != named_source or
+                    node_in(tree, rid="packetFolioPosition", text=ordinal) is None):
+                raise AssertionError("Native paper identity changed while waiting for its source rail")
+            if check_limit is not None:
+                exact = node_in(tree, rid="packetFolioExactSizes")
+                if exact is None or result_sizes(exact.get("text", "")) != (actual, entered):
+                    raise AssertionError("Checked result changed while waiting for thumbnail evidence")
+                assert_control_group(tree, ("packetFolioInspect", "packetFolioChangeLimit", "packetFolioEditPacket"))
+            else:
+                assert_control_group(tree, ("packetFolioMove", "packetFolioReplace", "packetFolioBuild"))
+            screenshot = adb("exec-out", "screencap", "-p")
+            if not screenshot.startswith(PNG):
+                raise AssertionError("Fresh native screenshot unavailable")
     return {"name": name, "png_sha256": hashlib.sha256(screenshot).hexdigest(),
-            "xml_sha256": hashlib.sha256(raw).hexdigest(), "native_paper_rgb": native_pixels, **details}
+            "xml_sha256": hashlib.sha256(raw).hexdigest(), "native_paper_rgb": native_pixels,
+            "native_source_thumbnails": rail_pixels, **details}
 
 
 def failure_details(folder, error):
@@ -225,16 +300,20 @@ def failure_details(folder, error):
 
 def attempt_cleanup(proc):
     """Close only the positively identified proof (or its own sheet) on failure."""
-    for _ in range(3):
+    for _ in range(5):
         if proc.poll() is not None:
             break
         try:
             _, tree = dump()
-            in_folio = node_in(tree, rid="packetFolioChoose") is not None
+            in_folio = (node_in(tree, rid="packetFolioStatus") is not None and
+                        any(node_in(tree, rid=rid) is not None for rid in (
+                            "packetFolioChoose", "packetFolioBuild", "packetFolioInspect")))
+            in_lens = (node_in(tree, rid="packetFolioLensZoom") is not None and
+                       node_in(tree, rid="packetFolioLensPaper") is not None)
             in_sheet = (node_in(tree, rid="swSheetRoot") is not None and
-                        any(node_in(tree, text=label) is not None
-                            for label in ("Choose pages", "Move", "Replace")))
-            if not (in_folio or in_sheet):
+                        any(node_in(tree, rid="swSheetTitle", text=label) is not None for label in (
+                            "Choose pages", "Move", "Replace", "Source order", "Change limit", "Size unit")))
+            if not (in_folio or in_lens or in_sheet):
                 break
             adb("shell", "input", "keyevent", "4")
         except (subprocess.CalledProcessError, subprocess.TimeoutExpired, ET.ParseError):
@@ -249,7 +328,7 @@ def attempt_cleanup(proc):
 
 
 def main():
-    global RUNNER
+    global RUNNER, HIT_48_PX
     # Do not operate on a developer machine, physical device or any personal files.
     if (os.environ.get("GITHUB_ACTIONS") != "true" or
             not re.fullmatch(r"[a-f0-9]{40}", os.environ.get("GITHUB_SHA", "")) or
@@ -267,7 +346,7 @@ def main():
     if not re.fullmatch(r"[a-f0-9]{64}", apk_hash):
         raise SystemExit("Expected verified exact test APK SHA-256")
     density_text = adb("shell", "wm", "density").decode().strip()
-    target_height = round(48 * int(re.findall(r"density:\s*(\d+)", density_text)[-1]) / 160)
+    target_height = HIT_48_PX = round(48 * int(re.findall(r"density:\s*(\d+)", density_text)[-1]) / 160)
     tests = []
     registered = adb("shell", "pm", "list", "instrumentation", PKG).decode().splitlines()
     component = f"instrumentation:{INSTRUMENTATION} (target={PKG})"
@@ -286,28 +365,63 @@ def main():
             click(text=label)
         click("swSheetPrimary", text="Use these pages")
         see_page("Packet page 1 of 3", a2)
-        tests.append(shot(artifact_dir, "01-source-a2-in-slot-1", "Packet page 1 of 3", a2))
+        tests.append(shot(artifact_dir, "01-source-a2-in-slot-1", "Packet page 1 of 3", a2, (a2, b1, a1)))
         click("packetFolioMove")
         click(desc="One position later")
         see_page("Packet page 2 of 3", a2)
-        tests.append(shot(artifact_dir, "02-moved-a2-keeps-source", "Packet page 2 of 3", a2))
+        tests.append(shot(artifact_dir, "02-moved-a2-keeps-source", "Packet page 2 of 3", a2, (b1, a2, a1)))
         click("packetFolioReplace")
         click(desc=b2)
         see_page("Packet page 2 of 3", b2)
-        tests.append(shot(artifact_dir, "03-replaced-only-slot-2", "Packet page 2 of 3", b2))
-        enter_limit(2_000_000, target_height)
+        tests.append(shot(artifact_dir, "03-replaced-only-slot-2", "Packet page 2 of 3", b2, (b1, b2, a1)))
+        click("packetFolioUnit")
+        click(desc="MB")
+        enter_limit(2, target_height)
         click("packetFolioBuild")
         see_page("PDF page 2 of 3", b2, receipt_expected=True)
-        receipt = target("packetFolioReceipt")[2].get("text", "")
-        if not receipt.endswith(f"1. {b1}\n2. {b2}\n3. {a1}"):
+        target("packetFolioStatus", text="Within limit")
+        tests.append(shot(artifact_dir, "04-measured-output-slot-2", "PDF page 2 of 3", b2, (b1, b2, a1), check_limit=2000000))
+        click("packetFolioSourceOrder")
+        target("swSheetTitle", text="Source order")
+        receipt = target("swSheetMessage")[2].get("text", "")
+        if receipt != f"1. {b1}\n2. {b2}\n3. {a1}":
             raise AssertionError("Actual output receipt did not preserve both neighbor positions")
-        target("packetFolioStatus", predicate=lambda n: "fits the entered byte limit" in n.get("text", ""))
-        tests.append(shot(artifact_dir, "04-measured-output-slot-2", "PDF page 2 of 3", b2, check_limit=2000000))
-        enter_limit(1, target_height)
-        click("packetFolioBuild")
+        click("swSheetPrimary", text="OK")
+        click("packetFolioInspect")
+        target("packetFolioLensZoom", text="Enlarge page")
+        lens_raw, _, lens_paper = target("packetFolioLensPaper")
+        lens_png = artifact_dir / "06-real-full-page.png"
+        lens_png.write_bytes(adb("exec-out", "screencap", "-p"))
+        (artifact_dir / "06-real-full-page.xml").write_bytes(lens_raw)
+        lens_colors = confirm_native_paper_pixels(lens_png, lens_paper, b2)
+        tests.append({"name": "06-real-full-page", "png_sha256": hashlib.sha256(lens_png.read_bytes()).hexdigest(),
+                      "xml_sha256": hashlib.sha256(lens_raw).hexdigest(), "native_paper_rgb": lens_colors})
+        click("packetFolioLensZoom", text="Enlarge page")
+        target("packetFolioLensZoom", text="Fit page")
+        target("packetFolioLensHorizontal", predicate=lambda n: n.get("scrollable") == "true")
+        target("packetFolioLensVertical", predicate=lambda n: n.get("scrollable") == "true")
+        click("packetFolioLensZoom", text="Fit page")
+        target("packetFolioLensZoom", text="Enlarge page")
+        adb("shell", "input", "keyevent", "4")
         see_page("PDF page 2 of 3", b2, receipt_expected=True)
-        target("packetFolioStatus", predicate=lambda n: "exceeds the entered byte limit" in n.get("text", ""))
-        tests.append(shot(artifact_dir, "05-honest-over-limit", "PDF page 2 of 3", b2, check_limit=1))
+        click("packetFolioChangeLimit")
+        target("swSheetTitle", text="Change limit")
+        click("packetFolioRecheckUnit")
+        click(desc="KB")
+        enter_limit(90, target_height, field_id="packetFolioRecheckLimit")
+        click("swSheetSecondary", text="Cancel")
+        target("packetFolioStatus", text="Within limit")
+        target("packetFolioExactSizes", predicate=lambda n:
+               (result_sizes(n.get("text", "")) or (0, 0))[1] == 2_000_000)
+        click("packetFolioChangeLimit")
+        target("swSheetTitle", text="Change limit")
+        click("packetFolioRecheckUnit")
+        click(desc="B")
+        enter_limit(1, target_height, field_id="packetFolioRecheckLimit")
+        click("swSheetPrimary", text="Check again")
+        see_page("PDF page 2 of 3", b2, receipt_expected=True)
+        target("packetFolioStatus", text="Over limit")
+        tests.append(shot(artifact_dir, "05-honest-over-limit", "PDF page 2 of 3", b2, (b1, b2, a1), check_limit=1))
         adb("shell", "input", "keyevent", "4")
         log, _ = proc.communicate(timeout=45)
         if b"private proof closed and workspace removed" not in log:
