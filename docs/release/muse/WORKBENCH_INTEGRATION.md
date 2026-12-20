@@ -10,6 +10,8 @@ This is a redesign candidate, not approval to merge or upload. The user requeste
 - Compact Library source 52ee0abe660b21224a28a780a8ef8b1b10b4c525, tests and evidence b707055a43d9ae4a563628f37d9ed12c963ac5e2, integrated as 8322723 and 48e6d5e. See [compact Library proposal](LIBRARY_FIRST_FILE.md). Existing customization, All tools, real document actions and wider layout remain.
 - Committed-PDF byte-limit comparison source 7b92aad75653508cd1fd0c79e0db229f19cb7022, integrated as 2d2f0d4. [Form size acceptance](../MUSE_FORM_SIZE_PROTOTYPE.md) is separate from portal acceptance. The exact-checker reads saved authoritative bytes, then may open existing guarded Compress setup; it cannot automatically compress/save/share.
 
+- Partial Review import receipt source a7630703545eb46e33091aa6eb8748218c6aab2e. [Receipt contract](../MUSE_PARTIAL_IMPORT_RECEIPT.md) counts successful file writes only, persists actual partial outcome and makes it spoken. Its tests cover a valid/unreadable/valid sequence, unchanged original and retry/recreation, plus failure without any append. This is not a claim of atomic low-space writes or crash durability.
+
 The baseline gate and Atlas are historical evidence, not proof of any candidate. Cross-surface findings deliberately distinguish reviewed original pixels and hierarchy from inferred source behavior. Only the actual 23.5dp initially exposed Result Details target and 93dp Organize selection viewport are baseline measurements; candidate deltas must come from matched evidence. The original terminal Result rail was not observed fully revealed by a horizontal gesture.
 
 ## Exact release gates and evidence, not shortcuts
@@ -22,3 +24,10 @@ The baseline gate and Atlas are historical evidence, not proof of any candidate.
 ## Not covered by this prototype
 
 Whole-app completion is not claimed: Create, Reader/OCR, Tools, Settings, effective 200% font, live camera without Google module, copy/contrast audits and any palette rollout retain their independent product and acceptance batches. No unrelated security/retention changes, submission promises, automatic copy/export, feature-tier overrides, merge, release, or Play upload.
+
+
+## Rollback and unknowns
+
+All product, cleanup, and focused test commits above are individually traceable. On a new review ref, revert a single cohesive slice (its dependent tests and documentation together, reverse chronological order), not the baseline or the gates. Reverting later receipts or Form check does not revert Edit, Library or the Result pager; rerun the full Gate and exact SHA Atlas after any revert. No dropped assertion is treated as a fix.
+
+No local Android build, lint, Robolectric, adb or emulator was run for this integration. Lightweight XML/resource-parity and Git structural checks do not validate AAPT/Kotlin bindings, native layout, per-shard results, original Atlas states, TalkBack or device timing. Do not substitute them for the serial full Gate and all native verification. In particular the pager repair is not a confirmed CI success until the rerun satisfies the original 48dp assertion. Other tracked risks: exact 320dp translated labels must be seen; the narrower Scan Review tool strip trades initial width for always-accessible More; portrait crop space, IME and protection/draft routes need native validation.
