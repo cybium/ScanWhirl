@@ -424,13 +424,15 @@ abstract class ToolsJobsBase {
             idle()
             layoutRoot(activity)
             val hits = ToolsHubScreen.tiles(body)
-            // 1.3.0: search filters the tiles; only the job cards that hold a hit are drawn.
-            val hitIds = ToolRegistry.search(app, "sign").map { it.id }.toSet()
-            val expectedJobs = ToolRegistry.jobs()
-                .filter { (_, tools) -> tools.any { it.id in hitIds && it.status == ToolStatus.READY } }
-                .map { app.getString(it.first.title) }
-            assertEquals("only matching job cards remain", expectedJobs, jobHeaders(body))
-            assertTrue(hits.isNotEmpty())
+            // Search uses relevance order; clearing below must restore the original browse order.
+            val ranked = ToolRegistry.search(activity, "sign").filter { it.status == ToolStatus.READY }
+            val expectedJobs = ranked.map(ToolRegistry::jobOf).distinct()
+            assertEquals("the explicit Sign result leads weaker matches about signature photos",
+                ToolJob.MARKUP, expectedJobs.first())
+            assertEquals("only matching job cards remain, in exact relevance order",
+                expectedJobs.map { activity.getString(it.title) }, jobHeaders(body))
+            assertEquals("every matching tool remains and nothing else is drawn",
+                ranked.map { it.id }.sorted(), hits.mapNotNull { it.tool?.id }.sorted())
 
             activity.findViewById<View>(R.id.swToolsClear).performClick()
             idle()

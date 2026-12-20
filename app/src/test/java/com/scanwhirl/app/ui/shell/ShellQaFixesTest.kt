@@ -290,9 +290,11 @@ class ShellQaFixesTest {
     }
 
     @Test
+    @Config(qualifiers = "hi-rIN-w411dp-h840dp-xhdpi")
     fun `the English endonym has space inside the outline on Hindi Home`() {
-        AppLanguage.apply(app, AppLanguage.HINDI)
         launch { activity ->
+            assertEquals("the view is actually in Hindi", "hi",
+                activity.resources.configuration.locales[0].language)
             val chip = activity.findViewById<TextView>(R.id.swLanguageChip)
             assertEquals("English", chip.text.toString())
             val density = activity.resources.displayMetrics.density
