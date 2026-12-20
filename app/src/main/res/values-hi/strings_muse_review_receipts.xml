@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="muse_review_import_partial">कुछ पन्ने नहीं जोड़े गए</string>
+    <string name="muse_review_import_partial_detail">%2$d में से %1$d पन्ने जोड़े गए। सिर्फ़ बाकी पन्ने जोड़ें।</string>
+</resources>

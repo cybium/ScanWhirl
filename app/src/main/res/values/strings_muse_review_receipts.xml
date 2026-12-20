@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="muse_review_import_partial">Some pages weren’t added</string>
+    <string name="muse_review_import_partial_detail">%1$d of %2$d pages added. Add only the missing pages.</string>
+</resources>

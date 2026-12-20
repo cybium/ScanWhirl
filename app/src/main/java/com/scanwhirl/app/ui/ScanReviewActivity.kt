@@ -1564,7 +1564,8 @@ class ScanReviewActivity : BaseActivity() {
     internal fun appendStagedPages(uris: List<Uri>, galleryPhotos: Boolean = false) {
         lastAppendUsedHeicAwareForTest = galleryPhotos
         lifecycleScope.launch {
-            var appended = false
+            val requestedCount = uris.size
+            var appendedCount = 0
             try {
                 withContext(ioWork) {
                     // M08: count pages hidden for Undo (.del) too, so an Undo can never land on an added page.
@@ -1580,29 +1581,39 @@ class ScanReviewActivity : BaseActivity() {
                                 if (galleryPhotos) ImageTools.normalizeGalleryPhoto(bytes)
                                 else ImageTools.normalizePage(bytes)
                             )
-                        appended = true
+                        // Only a fully completed write counts toward the receipt.
+                        appendedCount++
                     }
                 }
             } catch (e: Exception) {
                 // A later bad page must not claim the earlier pages were untouched.
-                val message = if (appended) {
+                val message = if (appendedCount > 0) {
                     getString(R.string.ux130_l2_gallery_partial_failure)
                 } else {
                     getString(R.string.stage_failed, getString(R.string.f8_reason_unreadable))
                 }
-                recordReceipt(
-                    getString(R.string.v2c_receipt_capture_failed),
-                    V2cFailureMap.message(this@ScanReviewActivity, e)
-                )
+                if (appendedCount == 0) {
+                    recordReceipt(
+                        getString(R.string.v2c_receipt_capture_failed),
+                        V2cFailureMap.message(this@ScanReviewActivity, e)
+                    )
+                }
                 Toast.makeText(this@ScanReviewActivity, message, Toast.LENGTH_LONG).show()
             } finally {
                 // Even when a later input is invalid, earlier added pages invalidate
                 // the scanner PDF and must remain visible/recoverable in review.
-                if (appended) {
-                    recordReceipt(
-                        getString(R.string.v2c_receipt_scan),
-                        resources.getQuantityString(R.plurals.review_page_count, uris.size, uris.size)
-                    )
+                if (appendedCount > 0) {
+                    if (appendedCount < requestedCount) {
+                        recordReceipt(
+                            getString(R.string.muse_review_import_partial),
+                            getString(R.string.muse_review_import_partial_detail, appendedCount, requestedCount)
+                        )
+                    } else {
+                        recordReceipt(
+                            getString(R.string.v2c_receipt_scan),
+                            resources.getQuantityString(R.plurals.review_page_count, appendedCount, appendedCount)
+                        )
+                    }
                     pdfFile = null
                     structureChanged = true
                     // Land on the first added page so the owner sees what came in.
@@ -1632,9 +1643,10 @@ class ScanReviewActivity : BaseActivity() {
             ?: V2cReceiptStore.latest(this, "scan")
         binding.v2cReceipt.isVisible = receipt != null
         if (receipt == null) return
-        binding.v2cReceipt.text = "${receipt.name} · ${receipt.detail}"
+        val announcement = "${receipt.name} · ${receipt.detail}"
+        binding.v2cReceipt.text = announcement
         binding.v2cReceipt.contentDescription =
-            getString(R.string.v2c_receipt_label, receipt.name)
+            getString(R.string.v2c_receipt_label, announcement)
     }
 
     /** A retake backup is only for the live Undo window; never leave one behind. */
