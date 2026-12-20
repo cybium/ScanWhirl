@@ -206,13 +206,13 @@ class ToolsHubScreen(
             for ((job, tools) in jobs) body.addView(jobCard(job, tools))
             return
         }
-        // T1: search filters the tiles live. Each group keeps only its hits and a group with
-        // no hit is not drawn, so a query never leaves an empty card (or an old Recent card).
-        // A query always answers, even when the catalogue itself is empty.
-        val hits = ToolRegistry.search(context, query)
-            .filter { it.status == ToolStatus.READY }
-            .map { it.id }
-            .toSet()
+        // Browse stays in catalogue order. For search, the best matching tool must also
+        // lead its job, and that job must lead the results. Still render each eligible
+        // tile only once, under its existing job and with its original route and gate.
+        val available = jobs.flatMap { (job, tools) ->
+            tools.map { it.id to (job to it) }
+        }.toMap()
+        val hits = ToolRegistry.search(context, query).mapNotNull { available[it.id] }
         if (hits.isEmpty()) {
             body.addView(
                 stateCard(
@@ -224,9 +224,8 @@ class ToolsHubScreen(
             )
             return
         }
-        for ((job, tools) in jobs) {
-            val matching = tools.filter { it.id in hits }
-            if (matching.isNotEmpty()) body.addView(jobCard(job, matching))
+        for ((job, matches) in hits.groupBy { it.first }) {
+            body.addView(jobCard(job, matches.map { it.second }))
         }
     }
 

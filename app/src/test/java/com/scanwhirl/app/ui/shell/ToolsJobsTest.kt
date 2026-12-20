@@ -120,7 +120,7 @@ abstract class ToolsJobsBase {
                 "job names, in reading order",
                 listOf(
                     "Size",
-                    "Combine",
+                    "Pages & folders",
                     "Sign & mark",
                     "Privacy",
                     "Read & search",
@@ -182,6 +182,48 @@ abstract class ToolsJobsBase {
     }
 
     // ---- hub: jobs, rows, Pro chips, no Soon -------------------------------
+
+    @Test
+    fun `the closest tool leads matching jobs without hiding secondary search matches`() {
+        toolsTab { activity, body ->
+            val search = activity.findViewById<android.widget.EditText>(R.id.swToolsSearch)
+            search.setText("aadhaar")
+            idle()
+            layoutRoot(activity)
+            val tiles = ToolsHubScreen.tiles(body)
+            val ranked = ToolRegistry.search(activity, "aadhaar").map { it.id }
+            val rendered = tiles.mapNotNull { it.tool?.id }
+            assertEquals("the best match starts the native results", "id_card", rendered.first())
+            assertEquals("the related privacy result remains findable", ranked.toSet(), rendered.toSet())
+            assertTrue("hiding private information stays a separate choice", "redact" in rendered)
+            assertEquals("no duplicate path or hint tile", rendered.size, rendered.toSet().size)
+            assertTrue("the real ID-card action is available", tiles.first().isClickable)
+
+            search.setText("")
+            idle()
+            layoutRoot(activity)
+            assertEquals("clear restores the normal job order", ToolRegistry.jobs().map { it.first },
+                (0 until body.childCount).map { body.getChildAt(it).tag })
+        }
+    }
+
+    @Test
+    fun `both page intent phrases surface one unambiguous dual route`() {
+        toolsTab { activity, body ->
+            val search = activity.findViewById<android.widget.EditText>(R.id.swToolsSearch)
+            for (phrase in listOf("split", "extract", "बाँटें", "पन्ने निकालें")) {
+                search.setText(phrase)
+                idle()
+                layoutRoot(activity)
+                val tile = ToolsHubScreen.tiles(body).single { it.tool?.id == "pages_by_range" }
+                assertEquals("the control names both tasks", activity.getString(R.string.tool_pages_by_range),
+                    tile.labelView.text.toString())
+                assertTrue("the canonical path is still actionable", tile.isClickable)
+                assertTrue("there is no duplicate legacy tile",
+                    ToolsHubScreen.tiles(body).none { it.tool?.id in listOf("split", "extract") })
+            }
+        }
+    }
 
     @Test
     fun `the tools tab shows the seven jobs in order and no Soon word`() {

@@ -65,7 +65,7 @@
 
     <!-- B4-TOOLS: the seven jobs (UI_PLAN §0b), in the order they are read -->
     <string name="tools_job_smaller">Size</string>
-    <string name="tools_job_organise">Combine</string>
+    <string name="tools_job_organise">Pages &amp; folders</string>
     <string name="tools_job_markup">Sign &amp; mark</string>
     <string name="tools_job_private">Privacy</string>
     <string name="tools_job_text">Read &amp; search</string>
@@ -91,7 +91,7 @@
     <string name="tool_business_card">Business card</string>
     <string name="tool_split">Split</string>
     <string name="tool_extract">Extract</string>
-    <string name="tool_pages_by_range">Pages</string>
+    <string name="tool_pages_by_range">Split or extract</string>
     <string name="range_mode_separate">Separate files</string>
     <string name="range_mode_one">One new PDF</string>
     <string name="tool_organize_pages">Reorder</string>

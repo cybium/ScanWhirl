@@ -85,8 +85,9 @@ class ToolNamesCouncilParityTest {
         // job and group headings - COUNCIL §1 "Headings"
         "tools_group_text" to ("OCR" to "OCR"),
         "tools_job_smaller" to ("Size" to "आकार"),
-        // B3 word budget: one plain word instead of "Combine & organize" (3 → 1).
-        "tools_job_organise" to ("Combine" to "जोड़ें"),
+        // The page job groups splitting, extracting, reordering and folders, not just merging.
+        "tools_job_organise" to ("Pages & folders" to "पन्ने और फ़ोल्डर"),
+        "tool_pages_by_range" to ("Split or extract" to "बाँटें या निकालें"),
         // B3 word budget: one word shorter, same plain meaning.
         "tools_job_markup" to ("Sign & mark" to "हस्ताक्षर और निशान"),
         "tools_job_private" to ("Privacy" to "निजता"),

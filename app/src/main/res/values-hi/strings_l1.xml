@@ -61,7 +61,7 @@
 
     <!-- B4-TOOLS: सात काम (UI_PLAN §0b), पढ़ने के क्रम में -->
     <string name="tools_job_smaller">आकार</string>
-    <string name="tools_job_organise">जोड़ें</string>
+    <string name="tools_job_organise">पन्ने और फ़ोल्डर</string>
     <string name="tools_job_markup">हस्ताक्षर और निशान</string>
     <string name="tools_job_private">निजता</string>
     <string name="tools_job_text">पढ़ें और खोजें</string>
@@ -86,7 +86,7 @@
     <string name="tool_business_card">नाम-पते वाला कागज़</string>
     <string name="tool_split">बाँटें</string>
     <string name="tool_extract">पन्ने निकालें</string>
-    <string name="tool_pages_by_range">पन्ने</string>
+    <string name="tool_pages_by_range">बाँटें या निकालें</string>
     <string name="range_mode_separate">अलग फ़ाइलें</string>
     <string name="range_mode_one">एक नई PDF</string>
     <string name="tool_organize_pages">क्रम बदलें</string>

@@ -144,7 +144,7 @@ object ToolRegistry {
         // matching mode.
         ready(
             "pages_by_range", ToolGroup.ORGANIZE, R.string.tool_pages_by_range,
-            R.drawable.ic_sym_call_split,
+            R.drawable.ic_sw_split_extract,
             "split extract pages range separate one pdf selected pages बाँटें पन्ने निकालें सीमा",
             launch = { host, tool -> ToolLaunch.start(host, tool.id) }
         ),
