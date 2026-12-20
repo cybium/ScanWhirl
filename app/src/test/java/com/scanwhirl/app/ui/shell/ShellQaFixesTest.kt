@@ -290,6 +290,23 @@ class ShellQaFixesTest {
     }
 
     @Test
+    fun `the English endonym has space inside the outline on Hindi Home`() {
+        AppLanguage.apply(app, AppLanguage.HINDI)
+        launch { activity ->
+            val chip = activity.findViewById<TextView>(R.id.swLanguageChip)
+            assertEquals("English", chip.text.toString())
+            val density = activity.resources.displayMetrics.density
+            val wordPx = kotlin.math.ceil(chip.paint.measureText(chip.text.toString())).toInt()
+            val visualWidth = chip.layoutParams.width - 2 * (4f * density).toInt()
+            assertTrue("the rendered pill leaves at least 6dp per side beside the label",
+                visualWidth - wordPx >= (12f * density).toInt())
+            assertTrue("the hit target keeps its 48dp height",
+                chip.layoutParams.height >= (48f * density).toInt())
+            assertTrue("the original language route remains a real action", chip.isClickable)
+        }
+    }
+
+    @Test
     fun `choosing Hindi in the language sheet switches the app language`() {
         AppLanguage.apply(app, AppLanguage.ENGLISH)
         launch { activity ->

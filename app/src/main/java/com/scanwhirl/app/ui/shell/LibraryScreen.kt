@@ -1889,9 +1889,11 @@ class LibraryScreen(
         // Header: mark, language choice, theme toggle, search. The trust pill moved to About and the
         // empty Library (UI_CRITIQUE #1), so the header carries no promise text any more.
         val language = languageChip()
+        // Leave about 7dp per side inside the inset outline, not just space for the glyphs.
+        // A longer endonym becomes a pill without changing the theme button or 48dp height.
         val languageWidth = maxOf(SwStyle.dp(context, 48f),
             kotlin.math.ceil(language.paint.measureText(language.text.toString())).toInt() +
-                SwStyle.dp(context, 10f))
+                SwStyle.dp(context, 22f))
         val themeToggle = themeToggle()
         // I5: the two 48dp targets share one row, an 8dp gap and the same 40dp visible
         // circle; both are vertically centred on the title.
