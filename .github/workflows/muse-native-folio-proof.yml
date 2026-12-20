@@ -98,6 +98,7 @@ jobs:
           emulator-boot-timeout: 900
           script: |
             test "$(sha256sum "$MUSE_APK" | cut -d' ' -f1)" = "$MUSE_APK_SHA256"
+            adb shell settings put global hide_error_dialogs 1
             adb install "$MUSE_APK"
             python3 tools/muse_proof/folio_probe.py
 

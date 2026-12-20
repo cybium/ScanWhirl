@@ -27,6 +27,7 @@ DUMP = "/sdcard/scanwhirl-optical-folio.xml"
 PNG = b"\x89PNG\r\n\x1a\n"
 RUNNER = None
 HIT_48_PX = 0
+EMULATOR_DIALOGS = []
 
 
 def command(*args, timeout=25):
@@ -57,7 +58,7 @@ def wait_for(get, deadline=35, name="native control"):
     raise AssertionError(f"Required native folio state not observed for {name}: {last!r}")
 
 
-def dump():
+def freshly_dump():
     adb("shell", "rm", "-f", DUMP, timeout=5)
     confirmation = adb("shell", "uiautomator", "dump", DUMP, timeout=16)
     if b"dumped to" not in confirmation.lower():
@@ -65,6 +66,42 @@ def dump():
     raw = adb("exec-out", "cat", DUMP, timeout=8)
     root = ET.fromstring(raw)
     return raw, root
+
+
+def dump():
+    """Ignore only a positively named stock launcher ANR, never an app failure."""
+    raw, root = freshly_dump()
+    for _ in range(2):
+        android_nodes = [n for n in root.iter("node") if n.get("package") == "android"]
+        wait_buttons = [n for n in android_nodes if n.get("resource-id") == "android:id/aerr_wait"
+                        and n.get("clickable") == n.get("enabled") == "true"]
+        headlines = [(n.get("text") or "").strip().replace("\u2019", "'") for n in android_nodes
+                     if n.get("resource-id") == "android:id/alertTitle"]
+        if not wait_buttons or not headlines:
+            break
+        title = headlines[0]
+        if not re.fullmatch(r"(?:Pixel Launcher|Launcher3|Quickstep) isn't responding\.?", title, re.I):
+            raise AssertionError("Unexpected Android not-responding dialog: " + title[:180])
+        if len(wait_buttons) != 1 or len(EMULATOR_DIALOGS) >= 2:
+            raise AssertionError("Repeated or ambiguous stock launcher ANR on the disposable emulator")
+        click_node(wait_buttons[0])
+        EMULATOR_DIALOGS.append(title)
+        print("Acknowledged stock emulator launcher Wait dialog: " + title, flush=True)
+        time.sleep(1.2)
+        raw, root = freshly_dump()
+    return raw, root
+
+
+def require_no_app_faults():
+    # Stock Atlas also makes the CI emulator suppress modal crash popups; the
+    # events buffer is independently checked so even an app failure without a popup is fatal.
+    output = adb("shell", "logcat", "-d", "-b", "events", "-s", "am_anr:I", "am_crash:I",
+                 timeout=12).decode(errors="replace")
+    own = re.compile(r"(?<![\w.])com\.scanwhirl\.app(?:\.test)?(?=[:,\]\s]|$)")
+    app_faults = [line[:360] for line in output.splitlines()
+                  if re.search(r"\bam_(?:anr|crash)\b", line) and own.search(line)]
+    if app_faults:
+        raise AssertionError(f"An actual app ANR/crash invalidates native proof: {app_faults[:4]!r}")
 
 
 def node_in(root, *, rid=None, text=None, desc=None, package=PKG):
@@ -321,6 +358,10 @@ def failure_details(folder, error):
     try:
         _, root = dump()
         report["visible_packages"] = sorted({n.get("package") for n in root.iter("node") if n.get("package")})
+        report["system_dialog_titles"] = [(n.get("text") or "")[:140] for n in root.iter("node")
+                                          if n.get("package") == "android" and
+                                          n.get("resource-id") == "android:id/alertTitle"][:3]
+        report["emulator_wait_dialogs"] = EMULATOR_DIALOGS
         report["folio_controls"] = [{key: n.get(key) for key in ("resource-id", "class", "enabled", "clickable", "bounds", "text")}
                                      for n in root.iter("node") if n.get("package") == PKG and
                                      n.get("resource-id", "").rsplit("/", 1)[-1]
@@ -458,13 +499,15 @@ def main():
         log, _ = proc.communicate(timeout=45)
         if b"private proof closed and workspace removed" not in log:
             raise AssertionError("Private synthetic workspace cleanup not confirmed by native entry")
+        require_no_app_faults()
         (artifact_dir / "report.json").write_text(json.dumps({
             "sha": os.environ["GITHUB_SHA"], "apk_sha256": apk_hash, "serial": devices[0][0],
             "api": adb("shell", "getprop", "ro.build.version.sdk").decode().strip(),
             "viewport": adb("shell", "wm", "size").decode().strip(),
             "density": density_text,
             "language": "English", "kind": "opt-in native proof, not official Atlas",
-            "cleanup": True, "captures": tests
+            "cleanup": True, "app_anrs_or_crashes": 0,
+            "emulator_wait_dialogs": EMULATOR_DIALOGS, "captures": tests
         }, indent=2) + "\n", encoding="utf-8")
     except Exception as error:
         failure_details(artifact_dir, error)
