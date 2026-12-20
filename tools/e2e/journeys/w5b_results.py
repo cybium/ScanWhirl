@@ -6,7 +6,7 @@ Only the documented `ctx` helpers from tools/e2e/journeys/README.md are used.
 * Image result: Form photo -> the seeded fictional photo through the system picker.
   On API 24, clear the disposable emulator's DocumentsUI state before opening it:
   the previous PDF pick can otherwise leave a stale fixture-provider stack.
-  Navigate to Images and select the exact filename there.
+  Focus and activate the exact filename with the picker's keyboard controls.
 """
 
 LEGS = ()          # every leg: light, dark, font200, small24 and hindi
@@ -123,16 +123,18 @@ def _pick_photo(ctx, legacy):
         pass
     ctx.sleep(3.0)
     if legacy:
-        # Recent showed the fixture in both layouts but never returned it.
-        # Open the image provider's own root and pick by the exact filename.
-        if not ctx.tap(desc="Show roots", timeout=6) or not ctx.tap(text="Images", timeout=6):
+        # Nougat's DocumentsUI rows handle touch by tool type, which the shell
+        # tap does not supply. TAB to the exact visible fixture and activate its
+        # row with D-pad center, bypassing neither the picker nor URI delivery.
+        if ctx.wait_for(text=PHOTO_NAME, timeout=8) is None:
+            raise AssertionError(f"{PHOTO_NAME} is missing from the fresh photo picker")
+        if not ctx.tab_to_fixture(name=PHOTO_NAME, tries=16):
+            raise AssertionError(f"Could not focus {PHOTO_NAME} in the photo picker")
+        ctx.capture("journeys", "w5b-photo-focused", ["Tools", "Form photo", "Pick", PHOTO_NAME])
+        ctx.adb("shell", "input", "keyevent", "KEYCODE_DPAD_CENTER", check=True)
+        if ctx.wait_for_any(EDIT_RIDS, timeout=EDIT_WAIT) is None:
             return False
-        photo = ctx.wait_for(text=PHOTO_NAME, timeout=4)
-        if photo is None and ctx.tap(text="Pictures", timeout=5):
-            photo = ctx.wait_for(text=PHOTO_NAME, timeout=8)
-        if photo is None or not ctx.tap(text=PHOTO_NAME, timeout=3):
-            return False
-        return ctx.wait_for_any(EDIT_RIDS, timeout=EDIT_WAIT) is not None
+        return True
     for _attempt in range(4):
         root = ctx.hierarchy()
         rows = _photo_rows(root)

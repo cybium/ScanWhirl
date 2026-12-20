@@ -676,6 +676,23 @@ class JourneyPluginTest(unittest.TestCase):
                 patch.object(ctx, "adb", return_value="Success") as adb:
             self.assertTrue(w5b_results._open_photo_picker(ctx, legacy=True))
 
+    def test_legacy_photo_activates_only_the_focused_exact_filename(self):
+        from journeys import w5b_results
+
+        ctx = atlas.JourneyContext("w5b")
+        filename = "atlas-photo-1.png"
+        with patch.object(ctx, "adb") as adb, patch.object(ctx, "sleep"), \
+                patch.object(ctx, "wait_for", return_value=node(text=filename)), \
+                patch.object(ctx, "tab_to_fixture", side_effect=[False, True]) as focus, \
+                patch.object(ctx, "capture"), \
+                patch.object(ctx, "wait_for_any", return_value=node(text="Edit")):
+            with self.assertRaisesRegex(AssertionError, "Could not focus"):
+                w5b_results._pick_photo(ctx, legacy=True)
+            self.assertNotIn("KEYCODE_DPAD_CENTER", str(adb.call_args_list))
+            self.assertTrue(w5b_results._pick_photo(ctx, legacy=True))
+            focus.assert_called_with(name=filename, tries=16)
+            adb.assert_called_with("shell", "input", "keyevent", "KEYCODE_DPAD_CENTER", check=True)
+
     def test_discovery_finds_only_walkers_and_survives_a_broken_file(self):
         with tempfile.TemporaryDirectory() as tmp:
             folder = Path(tmp)
