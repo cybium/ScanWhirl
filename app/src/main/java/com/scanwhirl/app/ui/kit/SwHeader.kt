@@ -135,6 +135,12 @@ class SwHeader(context: Context) : LinearLayout(context) {
         subtitleView.visibility = if (subtitle.isNullOrBlank()) View.GONE else View.VISIBLE
     }
 
+    /** Optional measured action beneath the title, outside the document canvas. */
+    fun placeTitleControl(control: View): SwHeader = apply {
+        (control.parent as? ViewGroup)?.removeView(control)
+        textColumn.addView(control, 1, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT))
+    }
+
     /** Enables/disables one action pill; the word stays visible at 0.4 alpha. */
     fun setActionEnabled(index: Int, enabled: Boolean): SwHeader = apply {
         val view = actionViews.getOrNull(index) ?: return@apply

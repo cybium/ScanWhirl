@@ -27,49 +27,43 @@
         android:textSize="14sp"
         android:visibility="gone" />
 
-    <FrameLayout
+    <!-- Moved into the measured header during onCreate, before first layout.
+         The page control never occupies the PDF viewport. -->
+    <com.scanwhirl.app.ui.kit.UxgActionTextView
+        android:id="@+id/pdfPageIndicator"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:background="@drawable/bg_vw_chip"
+        android:clickable="true"
+        android:contentDescription="@string/ux130_l4_go_to_page"
+        android:focusable="true"
+        android:gravity="center"
+        android:minHeight="48dp"
+        android:minWidth="64dp"
+        android:paddingStart="12dp"
+        android:paddingEnd="12dp"
+        android:textColor="?attr/swTokText"
+        android:textSize="14sp"
+        android:textStyle="bold"
+        android:visibility="invisible" />
+
+    <androidx.recyclerview.widget.RecyclerView
+        android:id="@+id/pdfPager"
         android:layout_width="match_parent"
         android:layout_height="0dp"
-        android:layout_weight="1">
+        android:layout_weight="1"
+        android:background="@color/pdf_bg"
+        android:clipToPadding="true"
+        android:paddingTop="8dp"
+        android:paddingBottom="12dp"
+        android:scrollbars="none" />
 
-        <androidx.recyclerview.widget.RecyclerView
-            android:id="@+id/pdfPager"
-            android:layout_width="match_parent"
-            android:layout_height="match_parent"
-            android:background="@color/pdf_bg"
-            android:clipToPadding="false"
-            android:paddingTop="8dp"
-            android:paddingBottom="92dp"
-            android:scrollbars="none" />
-
-        <!-- UX-L4-03: the page indicator is a named 48dp control that opens
-             "Go to page". Tokens only: no fixed black scrim. -->
-        <com.scanwhirl.app.ui.kit.UxgActionTextView
-            android:id="@+id/pdfPageIndicator"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_gravity="top|end"
-            android:layout_margin="16dp"
-            android:background="@drawable/bg_vw_chip"
-            android:clickable="true"
-            android:contentDescription="@string/ux130_l4_go_to_page"
-            android:focusable="true"
-            android:gravity="center"
-            android:minHeight="48dp"
-            android:minWidth="64dp"
-            android:paddingHorizontal="14dp"
-            android:textColor="?attr/swTokText"
-            android:textSize="14sp"
-            android:textStyle="bold" />
-
-        <!-- 1.4.0: the flat kit dock is added in code (Share, Pages, Read text, Sign, More).
-             The strip sits directly above it. -->
-        <include
-            layout="@layout/view_reader_dock"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_gravity="bottom" />
-    </FrameLayout>
+    <!-- The measured dock is outside the viewport; text and thumbnails cannot
+         cover a sheet. Find retains its own separate, capped panel. -->
+    <include
+        layout="@layout/view_reader_dock"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content" />
 
     <!-- Retrieval slice 5: Find in the recognised text. Docked under the pages (never
          over them), height-capped and scrollable so 200% text cannot squeeze the PDF

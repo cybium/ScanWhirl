@@ -75,12 +75,12 @@ class PdfViewerActivity : BaseActivity() {
     /** 1.4.0: the standard kit header and the flat reader dock. */
     private var header: SwHeader? = null
     private var dock: SwDock? = null
-    private val stripThumbs = mutableListOf<ImageView>()
+    private lateinit var pageDeck: ReaderPageDeck
+    private var pageAtDeckReflow: Int? = null
 
     /** v2 reader dock: the saved scan (when opened from the library) and its PDF. */
     private var dockDoc: com.scanwhirl.app.model.ScanDocument? = null
     private var dockFile: File? = null
-    private var stripBuilt = false
 
     private val renderExecutor = Executors.newSingleThreadExecutor { r ->
         Thread(r, "pdf-render").apply { isDaemon = true }
@@ -136,7 +136,19 @@ class PdfViewerActivity : BaseActivity() {
                 android.view.ViewGroup.LayoutParams.WRAP_CONTENT
             )
         )
-        header = head
+        header = head.placeTitleControl(binding.pdfPageIndicator)
+        val indicator = binding.pdfPageIndicator
+        val size = SwStyle.dp(this, 16f)
+        val chevron = requireNotNull(ContextCompat.getDrawable(this, R.drawable.ic_chevron_down)).mutate()
+        chevron.setBounds(0, 0, size, size)
+        DrawableCompat.setTint(chevron, SwStyle.color(this, R.color.tok_text))
+        indicator.setCompoundDrawablesRelative(null, null, chevron, null)
+        indicator.compoundDrawablePadding = SwStyle.dp(this, 6f)
+        indicator.foreground = SwStyle.pressRipple(this, 8f)
+        indicator.setOnFocusChangeListener { v, focused ->
+            v.foreground = if (focused) SwStyle.focusOutline(this, 8f)
+                else SwStyle.pressRipple(this, 8f)
+        }
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() = handleBack()
         })
@@ -153,27 +165,21 @@ class PdfViewerActivity : BaseActivity() {
         binding.pdfPager.layoutManager = LinearLayoutManager(this)
         binding.pdfPager.adapter = pagerAdapter
         binding.pdfPager.addOnScrollListener(object : RecyclerView.OnScrollListener() {
-            override fun onScrolled(rv: RecyclerView, dx: Int, dy: Int) = updateIndicator()
+            override fun onScrolled(rv: RecyclerView, dx: Int, dy: Int) {
+                // A mere layout (dy = 0) is not a page turn. Actual paper movement
+                // returns the badge to the normal centre-of-reading rule.
+                if (dy != 0) pageAtDeckReflow = null
+                updateIndicator()
+            }
         })
-        // F1-FIT: the dock floats over the page and grows to two rows at large
-        // text; reserve its measured height (never less than the old 92 dp) so a
-        // page cannot end underneath it.
-        val dockRoot = findViewById<android.view.View>(R.id.readerDockRoot)
-        dockRoot.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> reserveDockSpace(dockRoot) }
-        dockRoot.post { reserveDockSpace(dockRoot) }
+        pageDeck = ReaderPageDeck(
+            findViewById(R.id.readerStrip), findViewById(R.id.readerStripPages),
+            requestThumbnail = ::requestDeckThumbnail,
+            onChoosePage = { index -> if (checkVaultSession()) goToPage(index) },
+            mayShowPages = ::checkVaultSession
+        )
 
         startOpen(savedInstanceState)
-    }
-
-    /** F1-FIT: measured dock clearance instead of the old hard-coded 92 dp. */
-    private fun reserveDockSpace(dockRoot: android.view.View) {
-        val pager = binding.pdfPager
-        if (dockRoot.height <= 0) return
-        val density = resources.displayMetrics.density
-        val bottom = maxOf((92 * density).toInt(), dockRoot.height + (12 * density).toInt())
-        if (pager.paddingBottom != bottom) {
-            pager.setPadding(pager.paddingLeft, pager.paddingTop, pager.paddingRight, bottom)
-        }
     }
 
     /**
@@ -279,9 +285,8 @@ class PdfViewerActivity : BaseActivity() {
         com.scanwhirl.app.util.SecureView.applyForDocument(this, window, privateDoc)
 
         header?.updateTitle(title)
-        header?.updateSubtitle(
-            resources.getQuantityString(R.plurals.pages, pageCount, pageCount)
-        )
+        showCurrentPage(0)
+        binding.pdfPageIndicator.visibility = View.VISIBLE
         pagerAdapter.submit(pageCount)
 
         val docId = intent.getStringExtra(EXTRA_DOC_ID)
@@ -369,6 +374,12 @@ class PdfViewerActivity : BaseActivity() {
     private fun visiblePage(): Int? {
         val rv = binding.pdfPager
         val lm = rv.layoutManager as? LinearLayoutManager ?: return null
+        pageAtDeckReflow?.let { page ->
+            val sheet = lm.findViewByPosition(page)
+            if (sheet != null && lm.getDecoratedBottom(sheet) > rv.paddingTop &&
+                lm.getDecoratedTop(sheet) < rv.height - rv.paddingBottom
+            ) return page
+        }
         val centre = rv.findChildViewUnder(rv.width / 2f, rv.height / 2f)
             ?.let { rv.getChildAdapterPosition(it) }
             ?.takeIf { it != RecyclerView.NO_POSITION }
@@ -384,9 +395,9 @@ class PdfViewerActivity : BaseActivity() {
     private fun goToPage(index: Int) {
         if (index !in 0 until pageCount) return
         val lm = binding.pdfPager.layoutManager as? LinearLayoutManager ?: return
+        pageAtDeckReflow = null
         lm.scrollToPositionWithOffset(index, 0)
-        binding.pdfPageIndicator.text = getString(R.string.page_indicator, index + 1, pageCount)
-        if (stripBuilt) markStrip(index)
+        showCurrentPage(index)
     }
 
     override fun onDestroy() {
@@ -398,6 +409,7 @@ class PdfViewerActivity : BaseActivity() {
         previewJob = null
         find?.shutdown()
         find = null
+        if (::pageDeck.isInitialized) pageDeck.dispose()
         renderExecutor.shutdownNow()
         pageCache.evictAll()
         synchronized(renderLock) {
@@ -450,8 +462,7 @@ class PdfViewerActivity : BaseActivity() {
             pagerAdapter.submit(0)
             binding.pdfPager.adapter = null
             binding.pdfPager.recycledViewPool.clear()
-            findViewById<ViewGroup>(R.id.readerStripPages).removeAllViews()
-            stripThumbs.clear()
+            if (::pageDeck.isInitialized) pageDeck.dispose()
             header?.updateTitle("")
         }
         previewJob?.cancel()
@@ -611,22 +622,45 @@ class PdfViewerActivity : BaseActivity() {
     private fun updateIndicator() {
         if (pageCount <= 0) return
         val shown = visiblePage() ?: return
-        binding.pdfPageIndicator.text =
-            getString(R.string.page_indicator, shown + 1, pageCount)
-        if (stripBuilt) markStrip(shown)
+        showCurrentPage(shown)
     }
 
-    /** The current page's strip cell wears the accent boundary; the rest stay quiet. */
-    private fun markStrip(index: Int) {
-        if (stripThumbs.isEmpty()) return
-        val canvas = ContextCompat.getColor(this, R.color.sw_cc_canvas)
-        val rest = SwStyle.rounded(
-            this, canvas, 4f, stroke = ContextCompat.getColor(this, R.color.sw_cc_page_edge)
-        )
-        val on = SwStyle.rounded(
-            this, canvas, 4f, stroke = SwStyle.color(this, R.color.tok_accent)
-        )
-        stripThumbs.forEachIndexed { i, thumb -> thumb.background = if (i == index) on else rest }
+    private fun showCurrentPage(index: Int) {
+        val indicator = binding.pdfPageIndicator
+        val position = getString(R.string.page_indicator, index + 1, pageCount)
+        if (indicator.text != position) {
+            indicator.text = position
+            androidx.core.view.ViewCompat.setStateDescription(indicator, position)
+        }
+        if (::pageDeck.isInitialized) pageDeck.markCurrent(index)
+    }
+
+    /** At most one thumbnail is queued for the visible deck. The main PDF renderer
+     * and all document/session guards stay shared with the Reader. */
+    private fun requestDeckThumbnail(index: Int, callback: (Bitmap?) -> Unit) {
+        if (!checkVaultSession() || index !in 0 until pageCount || renderExecutor.isShutdown) {
+            callback(null)
+            return
+        }
+        renderExecutor.execute {
+            val bitmap = try {
+                synchronized(renderLock) {
+                    if (checkVaultForRender()) renderer?.render(index, ReaderPageDeck.THUMB_LIMIT) else null
+                }
+            } catch (_: Exception) {
+                null
+            } catch (_: OutOfMemoryError) {
+                null
+            }
+            runOnUiThread {
+                if (isFinishing || isDestroyed || !checkVaultSession()) {
+                    bitmap?.recycle()
+                    callback(null)
+                } else {
+                    callback(bitmap)
+                }
+            }
+        }
     }
 
     /**
@@ -812,7 +846,7 @@ class PdfViewerActivity : BaseActivity() {
     }
 
     /**
-     * UX-L4-03: any page, not only the first 40 strip thumbnails. The input is a
+     * UX-L4-03: a direct jump without scrolling through thumbnails. The input is a
      * plain integer in 1..pageCount with a localized validation message; an empty
      * or out-of-range entry changes nothing.
      */
@@ -844,59 +878,10 @@ class PdfViewerActivity : BaseActivity() {
     }
 
     private fun toggleStrip() {
-        if (!checkVaultSession()) return
-        val strip = findViewById<View>(R.id.readerStrip)
-        if (strip.visibility == View.VISIBLE) {
-            strip.visibility = View.GONE
-            return
-        }
-        if (!stripBuilt) {
-            stripBuilt = true
-            val density = resources.displayMetrics.density
-            val thumbW = (38 * density).toInt()
-            val thumbH = (50 * density).toInt()
-            val margin = (5 * density).toInt()
-            // Council §4 / UI_100 §G1.9: a filmstrip cell is a page host too — the
-            // shared sw_canvas with a 1dp edge, never a near-white tile.
-            val outline = com.scanwhirl.app.ui.kit.SwStyle.rounded(
-                this,
-                ContextCompat.getColor(this, R.color.sw_cc_canvas), 4f,
-                stroke = ContextCompat.getColor(this, R.color.sw_cc_page_edge)
-            )
-            val shown = pageCount
-            for (index in 0 until shown) {
-                val thumb = ImageView(this).apply {
-                    tag = index
-                    contentDescription = getString(R.string.page_indicator, index + 1, pageCount)
-                    scaleType = ImageView.ScaleType.FIT_CENTER
-                    background = outline
-                    setPadding(
-                        SwStyle.dp(this@PdfViewerActivity, 3f), SwStyle.dp(this@PdfViewerActivity, 3f),
-                        SwStyle.dp(this@PdfViewerActivity, 3f), SwStyle.dp(this@PdfViewerActivity, 3f)
-                    )
-                    // 1.4.0: every thumbnail jumps to its page (the strip used to be decorative).
-                    setOnClickListener { goToPage(index) }
-                }
-                stripThumbs += thumb
-                findViewById<android.view.ViewGroup>(R.id.readerStripPages).addView(
-                    thumb,
-                    LinearLayout.LayoutParams(thumbW, thumbH).apply { marginEnd = margin }
-                )
-                renderExecutor.execute {
-                    val bmp = try {
-                        synchronized(renderLock) {
-                            if (checkVaultForRender()) renderer?.render(index, 120) else null
-                        }
-                    } catch (_: Exception) {
-                        null
-                    }
-                    if (bmp != null) runOnUiThread {
-                        if (checkVaultSession() && thumb.tag == index) thumb.setImageBitmap(bmp)
-                    }
-                }
-            }
-        }
-        strip.visibility = View.VISIBLE
+        if (!checkVaultSession() || pageCount <= 0) return
+        val page = visiblePage() ?: 0
+        pageAtDeckReflow = page
+        pageDeck.toggle(pageCount, page)
     }
 
     /** Height/width of the last rendered page; A4 portrait until one is known. */
