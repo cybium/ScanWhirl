@@ -475,7 +475,8 @@ class DocCard(context: Context) : LinearLayout(context) {
 
     private fun recordFace(checked: Boolean) = SwStyle.rounded(
         context,
-        SwStyle.color(context, if (checked) R.color.tok_accent_soft else R.color.tok_surface),
+        // Keep selection recognizable by its outline and check, never a competing filled action.
+        SwStyle.color(context, R.color.tok_surface),
         radiusDp = 14f,
         stroke = SwStyle.color(context, if (checked) R.color.cyan_primary else R.color.tok_line)
     )

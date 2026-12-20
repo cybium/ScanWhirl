@@ -385,7 +385,8 @@ class LibraryListCraftTest {
             fun visit(view: View) {
                 if (view is TextView && view.isShown) {
                     val text = view.text?.toString().orEmpty()
-                    if (text.any { it.isLetter() } && text.length > 3 &&
+                    // Devanagari has no uppercase. Still catch any visible shouting Latin label.
+                    if (text.any { it.isUpperCase() } && text.length > 3 &&
                         text == text.uppercase(Locale.getDefault())
                     ) {
                         shouting.add(text)
