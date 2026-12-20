@@ -98,6 +98,13 @@ class J5ReflowTest {
                     assertTrue("adjacent slots do not overlap", left.right <= right.left)
                 }
                 if (a.resources.configuration.screenWidthDp <= 320) {
+                    assertFalse("duplicate metadata no longer occupies the selection viewport",
+                        a.findViewById<View>(R.id.docHeader).isShown)
+                    assertEquals("filename remains visible in the short header",
+                        a.findViewById<TextView>(R.id.docName).text.toString(),
+                        a.findViewById<TextView>(R.id.swHeaderTitle).text.toString())
+                    assertTrue("the grid does not reserve space again for sibling docks",
+                        grid.paddingBottom <= 16 * dm.density + 1)
                     val bar = a.findViewById<LinearLayout>(R.id.selectionActionBar)
                     assertTrue("one compact horizontal rail",
                         row.orientation == LinearLayout.HORIZONTAL)

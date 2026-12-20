@@ -267,6 +267,12 @@ open class RsReviewSafetyTest {
                         assertTrue(view.text.toString(), view.text.split(Regex("\\s+")).size <=
                             ToolResultActivity.MORE_NOTE_WORDS + 1)
                         assertEquals(2, view.maxLines)
+                        if (withFile) {
+                            assertSame("Details is in the receipt next to Rename, not another body row",
+                                c.get().findViewById<View>(R.id.toolResultRename).parent, view.parent)
+                            assertTrue("receipt action preserves a 48dp target",
+                                view.height >= 48 * c.get().resources.displayMetrics.density)
+                        }
                         assertTrue(view.hasOnClickListeners())
                         assertTrue(view.performClick())
                         val details = requireNotNull(org.robolectric.shadows.ShadowDialog.getLatestDialog())
