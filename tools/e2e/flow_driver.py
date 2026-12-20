@@ -341,18 +341,22 @@ def f3():
     capture("F3_settings")
     back()
     tap(desc="Library")
-    tap(text="A/अ")
-    wait(text="English")
-    wait(text="हिन्दी")
+    tap(rid="swLanguageChip", text="हिन्दी")
+    wait(rid="swSheetItems")
+    wait(cls="RadioButton", desc="English")
+    wait(cls="RadioButton", desc="हिन्दी")
     capture("F3_chooser")
-    tap(text="हिन्दी")
+    tap(cls="RadioButton", desc="हिन्दी")
     wait(desc="कागज़ात")
+    wait(rid="swLanguageChip", text="English")
     capture("F3_hindi")
-    tap(text="A/अ")
-    tap(text="English")
+    tap(rid="swLanguageChip", text="English")
+    wait(rid="swSheetItems")
+    tap(cls="RadioButton", desc="English")
     wait(desc="Library")
+    wait(rid="swLanguageChip", text="हिन्दी")
     capture("F3_english")
-    return "Settings distinguishes app/text languages; A/अ chooser switches actual nav EN→HI→EN"
+    return "Settings distinguishes app/text languages; the labelled chooser switches actual nav EN to HI to EN"
 
 
 def visible(node, min_height=0):
