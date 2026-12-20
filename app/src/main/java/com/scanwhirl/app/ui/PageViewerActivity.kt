@@ -170,8 +170,9 @@ class PageViewerActivity : BaseActivity() {
         val remembered = savedInstanceState?.getString(KEY_VISIBLE_PAGE)?.let { key ->
             pages.indices.firstOrNull { pageKey(it) == key }
         }
-        val start = remembered ?: (savedInstanceState?.getInt(KEY_VISIBLE_POSITION)
-            ?: intent.getIntExtra(EXTRA_PAGE, 0)).coerceIn(0, pages.lastIndex.coerceAtLeast(0))
+        val intentPosition = intent.getIntExtra(EXTRA_PAGE, 0)
+        val start = remembered ?: (savedInstanceState?.getInt(KEY_VISIBLE_POSITION, intentPosition)
+            ?: intentPosition).coerceIn(0, pages.lastIndex.coerceAtLeast(0))
         showRequestedPage(start)
 
         binding.btnClose.setOnClickListener { finish() }
@@ -1093,6 +1094,8 @@ class PageViewerActivity : BaseActivity() {
         @androidx.annotation.VisibleForTesting
         internal var stagingHiddenDelete: (File) -> Boolean = { it.delete() }
 
+        private const val KEY_VISIBLE_PAGE = "pvr_visible_page_id"
+        private const val KEY_VISIBLE_POSITION = "pvr_visible_page_position"
         private const val KEY_FILTER_KEYS = "pvr_filter_keys"
         private const val KEY_FILTER_VALUES = "pvr_filter_values"
 
