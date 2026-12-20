@@ -14,12 +14,12 @@
         </provider>
         <!-- Only the debug source set; no launcher, intent filter or external entry. -->
         <activity
-            android:name=".submissionproof.SubmissionPacketProofActivity"
+            android:name="com.scanwhirl.app.submissionproof.SubmissionPacketProofActivity"
             android:exported="false"
             android:windowSoftInputMode="stateHidden|adjustResize" />
     </application>
     <!-- A same-app AND test-only native evidence entry, not a launcher/exported Activity. -->
     <instrumentation
-        android:name=".submissionproof.SubmissionPacketProofInstrumentation"
+        android:name="com.scanwhirl.app.submissionproof.SubmissionPacketProofInstrumentation"
         android:targetPackage="${applicationId}" />
 </manifest>

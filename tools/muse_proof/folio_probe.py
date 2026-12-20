@@ -244,6 +244,10 @@ def main():
     density_text = adb("shell", "wm", "density").decode().strip()
     target_height = round(48 * int(re.findall(r"density:\s*(\d+)", density_text)[-1]) / 160)
     tests = []
+    registered = adb("shell", "pm", "list", "instrumentation", PKG).decode().splitlines()
+    component = f"instrumentation:{INSTRUMENTATION} (target={PKG})"
+    if component not in {line.strip() for line in registered}:
+        raise AssertionError(f"Installed synthetic instrumentation registration mismatch: {registered!r}")
     proc = subprocess.Popen(["adb", "shell", "am", "instrument", "-w", INSTRUMENTATION],
                             stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
     RUNNER = proc

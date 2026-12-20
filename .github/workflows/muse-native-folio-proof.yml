@@ -65,9 +65,9 @@ jobs:
           for name in ('uses-permission', 'uses-permission-sdk-23', 'application/provider'):
               assert attrs(baseline, name) == attrs(proof, name), name
           route = [a for a in proof.findall('application/activity') if
-                   a.get(ns + 'name', '').endswith('.submissionproof.SubmissionPacketProofActivity')]
+                   a.get(ns + 'name', '') == 'com.scanwhirl.app.submissionproof.SubmissionPacketProofActivity']
           runner = [a for a in proof.findall('instrumentation') if
-                    a.get(ns + 'name', '').endswith('.submissionproof.SubmissionPacketProofInstrumentation')]
+                    a.get(ns + 'name', '') == 'com.scanwhirl.app.submissionproof.SubmissionPacketProofInstrumentation']
           assert len(route) == len(runner) == 1
           assert route[0].get(ns + 'exported') == 'false' and not route[0].findall('intent-filter')
           assert runner[0].get(ns + 'targetPackage') == proof.get('package')
