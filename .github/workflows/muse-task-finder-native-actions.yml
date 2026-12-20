@@ -1,0 +1,72 @@
+# One supplemental synthetic emulator, never a change to the official Atlas.
+name: muse-task-finder-native-actions
+on:
+  push:
+    branches: ["review/muse-task-finder-actions-c3e820c"]
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: muse-task-finder-native-actions
+  cancel-in-progress: false
+jobs:
+  native-synthetic:
+    if: github.repository == 'cybium/ScanWhirl'
+    runs-on: ubuntu-latest
+    timeout-minutes: 28
+    env:
+      APK: ${{ github.workspace }}/verified-task-finder-apk/app-debug.apk
+      OUT: ${{ runner.temp }}/task-finder-native-actions
+      MUSE_APK_SHA256: 3093c212072ac70a9799a4aa9d5e3473b9e0fb2bcd4260792eaa819690d199ce
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: test-apk
+          run-id: 50697174027
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          path: verified-task-finder-apk
+      - name: Check frozen source and original synthetic APK
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git rev-parse HEAD^)" = c3e820c62194274086f61805ceee027244d57645
+          printf '%s  %s\n' "$MUSE_APK_SHA256" "$APK" | sha256sum -c -
+          diffset="$(git diff --name-only HEAD^ HEAD)"
+          test "$(grep -c . <<< "$diffset")" -eq 2
+          if grep -Ev '^(\.github/workflows/muse-task-finder-native-actions\.yml|tools/muse_task_finder/native_probe\.py)$' <<< "$diffset"; then
+            echo "Only supplemental orchestration allowed"
+            exit 1
+          fi
+          dump="$RUNNER_TEMP/task-finder-apk-package.txt"
+          aapt2="$(find "$ANDROID_SDK_ROOT/build-tools" -maxdepth 2 -name aapt2 -type f | sort -V | tail -1)"
+          "$aapt2" dump badging "$APK" > "$dump"
+          grep -q "^package: name='com.scanwhirl.app.test'" "$dump"
+      - name: Enable disposable emulator
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Actual search, page setup and language controls
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: true
+          emulator-boot-timeout: 900
+          emulator-options: >-
+            -no-window -no-audio -no-boot-anim -no-snapshot
+            -gpu swiftshader_indirect -camera-back none -camera-front none
+          script: python3 tools/muse_task_finder/native_probe.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: task-finder-native-actions
+          path: ${{ runner.temp }}/task-finder-native-actions/
+          if-no-files-found: warn
+          retention-days: 7
