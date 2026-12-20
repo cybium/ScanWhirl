@@ -4,4 +4,5 @@
     <string name="muse_first_actions">पहले विकल्पों पर लौटें</string>
     <string name="muse_deselect_page">पन्ने का चयन हटाएँ</string>
     <string name="muse_deselect_page_of">पन्ना %1$d / %2$d का चयन हटाएँ</string>
+    <string name="muse_action_group">विकल्पों का समूह %1$d / %2$d</string>
 </resources>

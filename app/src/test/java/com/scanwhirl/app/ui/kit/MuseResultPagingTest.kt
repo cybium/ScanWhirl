@@ -4,6 +4,8 @@ import android.app.Activity
 import android.view.View
 import android.view.ViewGroup
 import android.widget.HorizontalScrollView
+import android.widget.TextView
+import androidx.core.view.ViewCompat
 import com.scanwhirl.app.R
 import org.junit.Assert.*
 import org.junit.Test
@@ -41,6 +43,11 @@ class MuseResultPagingTest {
             layOut(strip)
             val pager = strip.findViewById<View>(R.id.museResultRailPager)
             val rail = strip.findViewById<HorizontalScrollView>(R.id.swStripScroll)
+            val position = pager.findViewById<TextView>(R.id.museResultRailPosition)
+            val firstPosition = position.text.toString()
+            val firstGroupDescription = ViewCompat.getStateDescription(pager)
+            assertTrue("first group shows visible progress", firstPosition.startsWith("1 / "))
+            assertNotNull(firstGroupDescription)
             val content = strip.findViewById<ViewGroup>(R.id.swStripContent)
             assertTrue(pager.isShown && pager.isFocusable)
             assertEquals(a.getString(R.string.muse_next_actions), pager.contentDescription)
@@ -48,9 +55,12 @@ class MuseResultPagingTest {
             var advances = 0
             while (rail.canScrollHorizontally(1) && advances < actions.size + 1) {
                 val before = rail.scrollX
+                val previousPosition = position.text.toString()
                 assertTrue(pager.performClick())
                 strip.refresh()
                 assertTrue("every forward press advances", rail.scrollX > before)
+                assertNotEquals("the actual advance changes the visible group", previousPosition,
+                    position.text.toString())
                 advances++
             }
             assertTrue(advances > 0)
@@ -58,9 +68,15 @@ class MuseResultPagingTest {
             assertTrue("last complete chip inside the viewport",
                 terminal.left >= rail.scrollX && terminal.right <= rail.scrollX + rail.width)
             assertEquals(a.getString(R.string.muse_first_actions), pager.contentDescription)
+            assertEquals(a.getString(R.string.page_indicator, advances + 1, advances + 1),
+                position.text.toString())
+            assertEquals(a.getString(R.string.muse_action_group, advances + 1, advances + 1),
+                ViewCompat.getStateDescription(pager))
             assertTrue(pager.performClick())
             strip.refresh()
             assertEquals(0, rail.scrollX)
+            assertEquals(firstPosition, position.text.toString())
+            assertEquals(firstGroupDescription, ViewCompat.getStateDescription(pager))
             assertEquals(a.getString(R.string.muse_next_actions), pager.contentDescription)
             assertEquals("navigation did not invoke an output action", 0, calls)
         } finally { controller.destroy() }
