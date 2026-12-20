@@ -3,9 +3,13 @@ package com.scanwhirl.app.submissionproof
 import android.app.Activity
 import android.app.Instrumentation
 import android.content.Intent
+import android.graphics.Rect
 import android.os.Bundle
 import android.os.SystemClock
+import android.view.View
+import android.view.WindowManager
 import com.scanwhirl.app.BuildConfig
+import com.scanwhirl.app.R
 
 /**
  * Optional same-app entry for authorized synthetic native review. Declared only in the
@@ -14,11 +18,13 @@ import com.scanwhirl.app.BuildConfig
  */
 class SubmissionPacketProofInstrumentation : Instrumentation() {
     private var cameraTrial = false
+    private var volatileNativeProbe = false
 
     override fun onCreate(arguments: Bundle?) {
         super.onCreate(arguments)
         // Omitted by the published synthetic probe. Explicitly select camera only in a private run.
         cameraTrial = arguments?.getString("camera_trial") == "true"
+        volatileNativeProbe = arguments?.getString("volatile_native_probe") == "true"
         start()
     }
 
@@ -26,6 +32,14 @@ class SubmissionPacketProofInstrumentation : Instrumentation() {
         super.onStart()
         if (!BuildConfig.TEST_BUILD) {
             finish(Activity.RESULT_CANCELED, Bundle())
+            return
+        }
+        if (volatileNativeProbe) {
+            if (cameraTrial) {
+                finish(Activity.RESULT_CANCELED, Bundle().apply { putString("state", "select one debug mode") })
+            } else {
+                runVolatileNativeProbe()
+            }
             return
         }
         val result = Bundle()
@@ -59,5 +73,53 @@ class SubmissionPacketProofInstrumentation : Instrumentation() {
         })
         finish(if (closed && cleaned && !instanceChanged) Activity.RESULT_OK
             else Activity.RESULT_CANCELED, result)
+    }
+
+    private fun runVolatileNativeProbe() {
+        val probe = VolatileFolioNativeProbe(targetContext.applicationContext)
+        val result = Bundle()
+        var currentCheck = "volatile worker"
+        try {
+            val verified = probe.run()
+            currentCheck = "secure empty camera window"
+            val activity = startActivitySync(Intent(targetContext, SubmissionPacketProofActivity::class.java)
+                .putExtra(SubmissionPacketProofActivity.EXTRA_CAMERA_TRIAL, true)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) as SubmissionPacketProofActivity
+            try {
+                val deadline = SystemClock.elapsedRealtime() + 8_000L
+                var ready = false
+                while (!ready && SystemClock.elapsedRealtime() < deadline) {
+                    runOnMainSync {
+                        check(!activity.isFinishing &&
+                            activity.window.attributes.flags and WindowManager.LayoutParams.FLAG_SECURE != 0)
+                        val entry = activity.findViewById<View>(R.id.packetFolioCameraCapture)
+                        val target = (48f * activity.resources.displayMetrics.density + 0.5f).toInt()
+                        val visible = Rect()
+                        ready = entry != null && entry.isShown && entry.isEnabled &&
+                            entry.width >= target && entry.height >= target &&
+                            entry.getGlobalVisibleRect(visible) &&
+                            visible.width() == entry.width && visible.height() == entry.height
+                    }
+                    if (!ready) SystemClock.sleep(100L)
+                }
+                check(ready)
+            } finally {
+                runOnMainSync { activity.finish() }
+                waitForIdleSync()
+                check(activity.awaitWorkspaceRemoval())
+            }
+            result.putString("state", "volatile Folio native synthetic checks passed")
+            result.putInt("real_output_renderings", verified.realOutputPagesChecked)
+            result.putLong("anonymous_links", verified.openAnonymousLinks)
+            result.putLong("actual_pdf_bytes", verified.outputBytes)
+            result.putBoolean("secure_window", true)
+            result.putBoolean("camera_entry_ready", true)
+            finish(Activity.RESULT_OK, result)
+        } catch (e: Exception) {
+            result.putString("state", "volatile Folio native synthetic checks failed")
+            result.putString("stage", if (currentCheck == "volatile worker") probe.stage else currentCheck)
+            result.putString("failure_class", e.javaClass.simpleName)
+            finish(Activity.RESULT_CANCELED, result)
+        }
     }
 }

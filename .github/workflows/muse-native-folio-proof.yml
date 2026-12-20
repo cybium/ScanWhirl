@@ -4,7 +4,7 @@ name: muse-native-folio-proof
 
 on:
   push:
-    branches: ["review/native-folio-proof-*"]
+    branches: ["review/native-folio-proof-volatile"]
 
 permissions:
   contents: read
@@ -77,7 +77,10 @@ jobs:
           printf 'MUSE_APK=%s\n' "$APK" >> "$GITHUB_ENV"
 
       - name: Independent opt-in source, output, and exact limit tests
-        run: ./gradlew :app:testDebugUnitTest -PtestBuild -PsubmissionPacketProof --no-daemon --tests com.scanwhirl.app.submissionproof.PacketProofWorkspaceTest
+        run: |
+          ./gradlew :app:testDebugUnitTest -PtestBuild -PsubmissionPacketProof --no-daemon \
+            --tests com.scanwhirl.app.submissionproof.PacketProofWorkspaceTest \
+            --tests com.scanwhirl.app.submissionproof.PacketCameraWorkspaceTest
 
       - name: Enable the disposable emulator
         shell: bash
@@ -101,6 +104,7 @@ jobs:
             adb shell settings put global hide_error_dialogs 1
             adb install "$MUSE_APK"
             python3 tools/muse_proof/folio_probe.py
+            python3 tools/muse_proof/volatile_folio_probe.py
 
       - name: Archive actual synthetic Android evidence only
         uses: actions/upload-artifact@v4
