@@ -40,8 +40,8 @@ import com.scanwhirl.app.ui.kit.launchTool
  *
  * Every tool the catalogue ships appears exactly once: membership comes from
  * [ToolRegistry.jobs], and there is no "Recent tools" card any more (1.3.1's Recent card
- * repeated "Form photo" under two names, which the founder rejected). Search filters the
- * tiles live and hides a group with no hit; the no-match message is kept.
+ * repeated "Form photo" under two names, which the founder rejected). Search shows ranked,
+ * full-width commands under the same job headings; the browse and no-match layouts remain.
  */
 class ToolsHubScreen(
     private val context: Context,
@@ -225,8 +225,9 @@ class ToolsHubScreen(
             )
             return
         }
+        val leadingId = hits.first().second.id
         for ((job, matches) in hits.groupBy { it.first }) {
-            body.addView(jobCard(job, matches.map { it.second }))
+            body.addView(resultGroup(job, matches.map { it.second }, leadingId))
         }
     }
 
@@ -294,12 +295,45 @@ class ToolsHubScreen(
         return card
     }
 
-    private fun tile(tool: SwTool): ToolTile = ToolTile(context).apply {
+    /** Search is a decision list, not a partly empty browse grid. Preserve its job order and IDs. */
+    private fun resultGroup(job: ToolJob, tools: List<SwTool>, leadingId: String): View =
+        LinearLayout(context).apply {
+            tag = job
+            orientation = VERTICAL
+            val gutter = SwStyle.dp(context, SwStyle.RAIL_DP)
+            layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
+                setMargins(gutter, 0, gutter, SwStyle.dp(context, 8f))
+            }
+            addView(jobHeader(context.getString(job.title), searchResult = true))
+            addView(LinearLayout(context).apply {
+                id = R.id.swToolsJobRows
+                orientation = VERTICAL
+                tools.forEachIndexed { index, tool ->
+                    addView(
+                        tile(tool, searchResult = true, leadingMatch = tool.id == leadingId),
+                        LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
+                            if (index > 0) topMargin = SwStyle.dp(context, 4f)
+                        }
+                    )
+                }
+            }, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
+        }
+
+    /** Use a second line only where nearby intents are easy to confuse. */
+    private fun resultPurpose(tool: SwTool): String? = when (tool.id) {
+        "id_card" -> context.getString(R.string.tools_search_purpose_id_card)
+        "redact" -> context.getString(R.string.tools_search_purpose_hide_info)
+        "pages_by_range" -> context.getString(R.string.tools_search_purpose_split_extract)
+        else -> null
+    }
+
+    private fun tile(
+        tool: SwTool, searchResult: Boolean = false, leadingMatch: Boolean = false
+    ): ToolTile = ToolTile(context).apply {
         host = this@ToolsHubScreen.host
         bind(tool)
-        // 1.3.0 grid geometry: 56dp plate, 26dp glyph, 13sp two-line label, gold pill on the
-        // plate's top edge. bind() first, so the pill already knows whether this tool is Pro.
-        asHubTile()
+        // bind() keeps the one launch path and the original entitlement/Pro badge.
+        if (searchResult) asSearchResult(resultPurpose(tool), leadingMatch) else asHubTile()
         // The hub renders READY tools only, so it has no Soon placeholder, even as a hidden node.
         (soonTag.parent as? ViewGroup)?.removeView(soonTag)
         // One focus stop, full tool name + Pro from bind(), not separate icon/label/badge nodes.
@@ -455,18 +489,30 @@ class ToolsHubScreen(
     }
 
     /** 16sp semibold sentence case, one TalkBack heading per job, in a 32dp title band. */
-    private fun jobHeader(title: String): View {
+    private fun jobHeader(title: String, searchResult: Boolean = false): View {
         val inset = SwStyle.dp(context, 12f)
         val header = LinearLayout(context).apply {
             orientation = HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             // On the compatibility floor reclaim ornamental header room, never text or tap size.
             // A taller translated or enlarged heading can still grow.
-            minimumHeight = SwStyle.dp(context, if (compactCatalogue) 36f else 44f)
-            setPadding(inset, SwStyle.dp(context, if (compactCatalogue) 8f else 12f), inset, 0)
+            minimumHeight = SwStyle.dp(context, when {
+                searchResult -> 28f
+                compactCatalogue -> 36f
+                else -> 44f
+            })
+            setPadding(inset, SwStyle.dp(context, when {
+                searchResult -> 0f
+                compactCatalogue -> 8f
+                else -> 12f
+            }), inset, 0)
         }
         header.addView(
-            SwStyle.text(context, 16f, SwStyle.color(context, R.color.tok_text)).apply {
+            SwStyle.text(
+                context, if (searchResult) 13f else 16f,
+                SwStyle.color(context, if (searchResult) R.color.tok_text_2 else R.color.tok_text),
+                metadata = searchResult
+            ).apply {
                 typeface = SwType.semibold(context)
                 text = title
                 gravity = Gravity.START or Gravity.CENTER_VERTICAL

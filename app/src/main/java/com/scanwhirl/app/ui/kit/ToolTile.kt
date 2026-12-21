@@ -431,6 +431,82 @@ class ToolTile(context: Context) : FrameLayout(context) {
     }
 
     /**
+     * Query only: the existing tool becomes one full-width command. The title, original icon,
+     * entitlement and bind() launch stay on the same tile; only its layout changes.
+     */
+    internal fun asSearchResult(purpose: String?, leadingMatch: Boolean) {
+        fun dp(value: Float) = SwStyle.dp(context, value)
+        val rowRadius = 12f
+        val well = dp(40f)
+        val glyph = dp(24f)
+
+        inner.removeAllViews()
+        (proTag.parent as? ViewGroup)?.removeView(proTag)
+        (soonTag.parent as? ViewGroup)?.removeView(soonTag)
+        inner.orientation = LinearLayout.HORIZONTAL
+        inner.gravity = Gravity.CENTER_VERTICAL
+        inner.setPaddingRelative(dp(12f), dp(8f), dp(10f), dp(8f))
+        inner.addView(iconSlot, LinearLayout.LayoutParams(well, well))
+        iconBox.layoutParams = FrameLayout.LayoutParams(well, well, Gravity.CENTER)
+        iconBox.background = SwStyle.rounded(
+            context, SwStyle.color(context, R.color.tok_surface_3), radiusDp = 11f
+        )
+        iconView.layoutParams = FrameLayout.LayoutParams(glyph, glyph, Gravity.CENTER)
+        hubStyle = true
+        tool?.let { setImageResourceInternal(it.icon) }
+
+        val words = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
+        labelView.gravity = Gravity.START
+        labelView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
+        labelView.typeface = if (leadingMatch) SwType.bold(context) else SwType.semibold(context)
+        labelView.setTextColor(SwStyle.color(context, R.color.tok_text))
+        labelView.maxLines = Int.MAX_VALUE
+        labelView.ellipsize = null
+        words.addView(labelView, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ))
+        if (purpose != null) {
+            words.addView(
+                SwStyle.text(context, 13f, SwStyle.color(context, R.color.tok_text_2), metadata = true).apply {
+                    text = purpose
+                    gravity = Gravity.START
+                },
+                LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply { topMargin = dp(2f) }
+            )
+            // The whole row remains one accessible button. Keep the canonical title first.
+            contentDescription = "${contentDescription}, $purpose"
+        }
+        inner.addView(words, LinearLayout.LayoutParams(
+            0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f
+        ).apply { marginStart = dp(12f) })
+        inner.addView(proTag, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { marginStart = dp(6f) })
+        inner.addView(ImageView(context).apply {
+            setImageResource(R.drawable.ic_sym_chevron_right)
+            imageTintList = ColorStateList.valueOf(SwStyle.color(context, R.color.tok_text_2))
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        }, LinearLayout.LayoutParams(dp(18f), dp(18f)).apply { marginStart = dp(8f) })
+
+        val surface = SwStyle.color(context, R.color.tok_surface_2)
+        val rest = SwStyle.rounded(context, surface, radiusDp = rowRadius)
+        val focus = SwStyle.rounded(
+            context, surface, radiusDp = rowRadius,
+            stroke = SwStyle.color(context, R.color.tok_boundary), strokeDp = 2f
+        )
+        background = rest
+        setOnFocusChangeListener { view, focused -> view.background = if (focused) focus else rest }
+        foreground = RippleDrawable(
+            ColorStateList.valueOf(SwStyle.color(context, R.color.sw_cyan_soft)),
+            null,
+            SwStyle.rounded(context, Color.WHITE, radiusDp = rowRadius)
+        )
+        minimumHeight = dp(56f)
+    }
+
+    /**
      * VQA V023: on a 640dp-tall phone (the API 24 leg) a 94dp tile pushes the second row's
      * labels under the dock. Reclaim the badge band and the generous gaps: the 48dp icon
      * container, the whole label and the 48dp touch target all stay; only empty space goes.

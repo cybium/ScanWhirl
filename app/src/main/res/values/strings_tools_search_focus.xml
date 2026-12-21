@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tools_search_purpose_id_card">Scan the front and back</string>
+    <string name="tools_search_purpose_hide_info">Hide details in a copy</string>
+    <string name="tools_search_purpose_split_extract">Copy selected PDF pages</string>
+</resources>

@@ -1,0 +1,191 @@
+package com.scanwhirl.app.ui.shell
+
+import android.app.Application
+import android.content.Context
+import android.content.ContextWrapper
+import android.content.Intent
+import android.content.res.Configuration
+import android.os.LocaleList
+import android.view.View
+import android.view.ViewGroup
+import android.widget.TextView
+import androidx.core.view.ViewCompat
+import androidx.core.view.accessibility.AccessibilityNodeInfoCompat
+import androidx.test.core.app.ApplicationProvider
+import com.scanwhirl.app.R
+import com.scanwhirl.app.ui.kit.SwTool
+import com.scanwhirl.app.ui.kit.SwType
+import com.scanwhirl.app.ui.kit.ToolHost
+import com.scanwhirl.app.ui.kit.ToolJob
+import com.scanwhirl.app.ui.kit.ToolRegistry
+import com.scanwhirl.app.ui.kit.ToolTile
+import com.scanwhirl.app.ui.tools.IdCardActivity
+import com.scanwhirl.app.util.ProGate
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import java.util.Locale
+import kotlin.math.roundToInt
+
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [35], qualifiers = "en-rIN-w412dp-h915dp-xhdpi")
+class MuseToolsSearchFocusTest {
+    private val app get() = ApplicationProvider.getApplicationContext<Application>()
+
+    @After
+    fun clearEntitlementOverride() {
+        ProGate.setTestOverride(app, null)
+    }
+
+    @Test
+    fun `ranked aadhaar rows occupy the rail and ID dispatch still opens the real route`() {
+        val host = RecordingHost(app)
+        val hub = ToolsHubScreen(host, host)
+        val width = dp(host, 412)
+        layout(hub, width)
+        val browseJobs = jobs(hub)
+        assertEquals(ToolRegistry.jobs().map { it.first }, browseJobs)
+        val firstBrowse = requireNotNull(ToolsHubScreen.tiles(hub.body).firstOrNull())
+        assertTrue("the original browse is still a grid", firstBrowse.width < width / 2)
+        assertTrue(requireNotNull(ToolsHubScreen.gridColumns(hub.body)) > 1)
+
+        hub.searchInput.setText("aadhaar")
+        layout(hub, width)
+        val rows = ToolsHubScreen.tiles(hub.body)
+        assertEquals(listOf("id_card", "redact"), rows.map { it.tool?.id })
+        assertEquals(listOf(ToolJob.NEW, ToolJob.PRIVATE), jobs(hub))
+        assertNull("only search switches off the grid", ToolsHubScreen.gridColumns(hub.body))
+        assertTrue("two relevant choices should not take up two browse cards",
+            hub.body.height <= dp(host, 220))
+        val idCard = rows.first()
+        val hide = rows.last()
+        assertEquals(SwType.bold(host), idCard.labelView.typeface)
+        assertEquals(SwType.semibold(host), hide.labelView.typeface)
+        for ((row, purpose) in listOf(
+            idCard to R.string.tools_search_purpose_id_card,
+            hide to R.string.tools_search_purpose_hide_info
+        )) {
+            assertAction(row, width)
+            assertEquals(row.labelView, row.findViewById<TextView>(R.id.swToolLabel))
+            assertTrue(row.contentDescription.toString().startsWith(row.labelView.text.toString()))
+            assertTrue(row.contentDescription.toString().endsWith(host.getString(purpose)))
+            val info = AccessibilityNodeInfoCompat.obtain()
+            ViewCompat.onInitializeAccessibilityNodeInfo(row, info)
+            assertEquals("android.widget.Button", info.className?.toString())
+            assertTrue(info.isClickable)
+            info.recycle()
+        }
+        assertTrue(idCard.performClick())
+        assertEquals(IdCardActivity::class.java.name, host.opens.single().component?.className)
+
+        hub.findViewById<View>(R.id.swToolsClear).performClick()
+        layout(hub, width)
+        assertEquals("", hub.searchInput.text.toString())
+        assertEquals(browseJobs, jobs(hub))
+        assertTrue(requireNotNull(ToolsHubScreen.gridColumns(hub.body)) > 1)
+        assertEquals(firstBrowse.width, ToolsHubScreen.tiles(hub.body).first().width)
+    }
+
+    @Test
+    @Config(sdk = [24], qualifiers = "hi-rIN-w320dp-h568dp-xhdpi")
+    fun `compact Hindi has one whole Split or extract action at large text`() {
+        val settings = Configuration(app.resources.configuration).apply {
+            setLocales(LocaleList(Locale.forLanguageTag("hi-IN")))
+            fontScale = 2f
+        }
+        val host = RecordingHost(app.createConfigurationContext(settings))
+        val hub = ToolsHubScreen(host, host)
+        val width = dp(host, 320)
+        for (query in listOf("split", "extract", "बाँटें", "पन्ने निकालें")) {
+            hub.searchInput.setText(query)
+            layout(hub, width)
+            val rows = ToolsHubScreen.tiles(hub.body)
+            val pages = rows.single { it.tool?.id == "pages_by_range" }
+            assertEquals("बाँटें या निकालें", pages.labelView.text.toString())
+            assertTrue(pages.contentDescription.toString().contains("चुने हुए पन्नों से PDF बनाएँ"))
+            assertTrue(rows.none { it.tool?.id in setOf("split", "extract") })
+            assertAction(pages, width)
+            val visiblePurpose = requireNotNull(descendant(
+                pages, host.getString(R.string.tools_search_purpose_split_extract)
+            ))
+            assertWhole(visiblePurpose)
+        }
+
+        hub.searchInput.setText("no-search-focus-match")
+        layout(hub, width)
+        assertTrue(ToolsHubScreen.tiles(hub.body).isEmpty())
+        assertTrue(hub.findViewById<TextView>(R.id.swToolsEmpty).text.contains("no-search-focus-match"))
+        assertTrue(requireNotNull(ToolsHubScreen.cardTagged(hub.body, ToolsHubScreen.TAG_CLEAR_EMPTY)).isClickable)
+    }
+
+    @Test
+    fun `a Pro result still states its entitlement and routes through the same gate`() {
+        ProGate.setTestOverride(app, false)
+        val host = RecordingHost(app)
+        val hub = ToolsHubScreen(host, host)
+        hub.searchInput.setText("sign")
+        layout(hub, dp(host, 412))
+        val sign = ToolsHubScreen.tiles(hub.body).single { it.tool?.id == "sign" }
+        assertEquals(View.VISIBLE, sign.proTag.visibility)
+        assertTrue(sign.contentDescription.toString().contains(host.getString(R.string.badge_pro)))
+        assertWhole(sign.proTag)
+        assertTrue(sign.performClick())
+        assertEquals(listOf("sign"), host.gated)
+        assertTrue(host.opens.isEmpty())
+    }
+
+    private fun jobs(hub: ToolsHubScreen) =
+        (0 until hub.body.childCount).map { hub.body.getChildAt(it).tag }
+
+    private fun layout(hub: ToolsHubScreen, width: Int) {
+        hub.measure(
+            View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
+        )
+        hub.layout(0, 0, width, hub.measuredHeight)
+    }
+
+    private fun assertAction(row: ToolTile, available: Int) {
+        assertTrue(row.isEnabled && row.isClickable && row.isFocusable)
+        assertTrue("the command fills the search rail", row.width >= available - dp(row.context, 34))
+        assertTrue("at least 48dp both ways", minOf(row.width, row.height) >= dp(row.context, 48))
+        assertWhole(row.labelView)
+    }
+
+    private fun assertWhole(label: TextView) {
+        val layout = requireNotNull(label.layout)
+        assertEquals(label.text.length, layout.getLineEnd(layout.lineCount - 1))
+        assertTrue((0 until layout.lineCount).all { layout.getEllipsisCount(it) == 0 })
+        assertTrue(layout.height + label.totalPaddingTop + label.totalPaddingBottom <= label.height + 1)
+    }
+
+    private fun descendant(node: View, text: String): TextView? {
+        if (node is TextView && node.text.toString() == text) return node
+        if (node is ViewGroup) for (index in 0 until node.childCount) {
+            descendant(node.getChildAt(index), text)?.let { return it }
+        }
+        return null
+    }
+
+    private fun dp(context: Context, value: Int) =
+        (context.resources.displayMetrics.density * value).roundToInt()
+
+    private class RecordingHost(context: Context) : ContextWrapper(context), ToolHost {
+        val opens = mutableListOf<Intent>()
+        val gated = mutableListOf<String>()
+        override fun startActivity(intent: Intent) { opens += intent }
+        override fun open(tool: SwTool) = error("Unexpected fallback: ${tool.id}")
+        override fun comingSoon(tool: SwTool) = error("Unexpected placeholder: ${tool.id}")
+        override fun proGate(tool: SwTool): Boolean {
+            gated += tool.id
+            return true
+        }
+    }
+}
