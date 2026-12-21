@@ -16,7 +16,9 @@ import com.scanwhirl.app.store.DocFixtures
 import com.scanwhirl.app.store.ScanRepository
 import com.scanwhirl.app.ui.PageViewerActivity
 import com.scanwhirl.app.ui.ScanReviewActivity
+import com.scanwhirl.app.ui.focusTool
 import com.scanwhirl.app.util.ImportFixtures
+import com.scanwhirl.app.util.ScanFilter
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -75,16 +77,33 @@ class ReviewControlsTest {
         ActivityScenario.launch<ScanReviewActivity>(
             ScanReviewActivity.intent(app, dir.path, null, "Filter test")
         ).use { scenario ->
-            scenario.onActivity { it.findViewById<View>(R.id.btnToolFilter).performClick() }
-            await { ShadowDialog.getLatestDialog()?.findViewById<View>(R.id.swSheetItems) != null }
-
-            ShadowDialog.getLatestDialog()!!
-                .findViewById<ViewGroup>(R.id.swSheetItems)!!
-                .getChildAt(1).performClick()
+            val before = filters.takeIf(File::exists)?.readBytes()
+            scenario.onActivity {
+                assertTrue(focusTool(it, R.string.filter_action).performClick())
+            }
+            await { ShadowDialog.getLatestDialog()?.findViewById<View>(R.id.museFilterProofChoices) != null }
+            scenario.onActivity {
+                val dialog = requireNotNull(ShadowDialog.getLatestDialog())
+                val presets = dialog.findViewById<ViewGroup>(R.id.museFilterProofChoices)
+                val enhance = requireNotNull(presets.findViewWithTag<View>(ScanFilter.ENHANCE.id))
+                assertTrue(enhance.isShown && enhance.isEnabled && enhance.performClick())
+                assertTrue("selecting a preview must not write any filter before Apply",
+                    before.contentEquals(filters.takeIf(File::exists)?.readBytes()))
+            }
+            await {
+                val dialog = ShadowDialog.getLatestDialog()
+                dialog?.isShowing == true &&
+                    dialog.findViewById<View>(R.id.swSheetPrimary)?.isEnabled == true &&
+                    dialog.findViewById<View>(R.id.museFilterProofImage)?.contentDescription != null
+            }
+            scenario.onActivity {
+                assertTrue(ShadowDialog.getLatestDialog()!!.findViewById<View>(R.id.swSheetPrimary).performClick())
+            }
             shadowOf(app.mainLooper).idle()
 
             val changed = filters.readText()
-            assertTrue("a non-default filter was stored: $changed", changed.contains("=enhance"))
+            assertTrue("the chosen page uses the new filter: $changed", changed.contains("page_001.jpg=enhance"))
+            assertTrue("the other page keeps its own filter: $changed", changed.contains("page_002.jpg=original"))
 
             var undone = false
             scenario.onActivity { activity ->
