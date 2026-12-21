@@ -171,6 +171,10 @@ class ToolResultActivity : BaseActivity() {
     /** UI-B3: Compress leads with the measured size and an honest target status. */
     private val isCompressResult: Boolean get() = toolId == "compress"
 
+    private enum class PhotoProof { STANDARD, RECEIPT, LARGE }
+    private var photoProof = PhotoProof.STANDARD
+    private var outputPreviewRevision = 0
+
     /**
      * W3: the result's own receipt lines: which copies exist and where. They are appended to the
      * summary and survive the save that created them, instead of living only in a 6 s snackbar.
@@ -571,7 +575,21 @@ class ToolResultActivity : BaseActivity() {
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
         ))
 
-        // 3. The proof last: outcome, facts and the where-line come first (design direction #6).
+        // A Form photo is one rendered output the person must inspect before handing off.
+        // Normal portrait gets a larger dedicated proof; a short window gives it space in
+        // the receipt instead of hiding nearly all of the raster after the receipt.
+        val screen = resources.configuration
+        val isFormPhoto = toolId == "form_ready" && !alreadyCompact &&
+            resultSpec.kind == ResultSpec.Kind.IMAGE && docIds.isEmpty() && files.size == 1 &&
+            intent.getStringExtra(EXTRA_COMPARE_OUTCOME).isNullOrBlank()
+        photoProof = when {
+            !isFormPhoto -> PhotoProof.STANDARD
+            screen.screenWidthDp in 1..359 || screen.screenHeightDp in 1..620 -> PhotoProof.RECEIPT
+            else -> PhotoProof.LARGE
+        }
+        if (photoProof != PhotoProof.STANDARD) {
+            com.scanwhirl.app.util.SecureView.applyForDocument(this, window, protected = false)
+        }
         visualHost = FrameLayout(this).apply {
             id = R.id.rsVisualHost
             // Compact at first paint; tapping it expands the real preview in place.
@@ -579,6 +597,17 @@ class ToolResultActivity : BaseActivity() {
             isFocusable = !idCardFlow
             contentDescription = if (idCardFlow) null else getString(R.string.rs_preview_expand)
             setOnClickListener { showPreviewSheet() }
+            if (photoProof != PhotoProof.STANDARD) {
+                background = SwStyle.rounded(this@ToolResultActivity,
+                    SwStyle.color(this@ToolResultActivity, R.color.tok_surface_2), 12f)
+                clipToOutline = true
+                SwStyle.asButton(this)
+                foreground = SwStyle.pressRipple(this@ToolResultActivity, 12f)
+                setOnFocusChangeListener { v, focused ->
+                    v.foreground = if (focused) SwStyle.focusOutline(this@ToolResultActivity, 12f)
+                        else SwStyle.pressRipple(this@ToolResultActivity, 12f)
+                }
+            }
         }
         previewHost = FrameLayout(this).apply {
             id = R.id.toolResultPreviewHost
@@ -604,11 +633,16 @@ class ToolResultActivity : BaseActivity() {
         previewHost.addView(preview, FrameLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
         ))
-        visualHost.addView(previewHost, FrameLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT,
-            if (idCardFlow) SwStyle.dp(this@ToolResultActivity, 200f)
-            else ViewGroup.LayoutParams.MATCH_PARENT
-        ))
+        if (photoProof == PhotoProof.STANDARD) {
+            visualHost.addView(previewHost, FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                if (idCardFlow) SwStyle.dp(this@ToolResultActivity, 200f)
+                else ViewGroup.LayoutParams.MATCH_PARENT
+            ))
+        } else {
+            // Present the image and its verb separately, with no caption drawn over pixels.
+            preview.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        }
         compareView = CompareView(this).apply {
             id = R.id.ccCompare
             visibility = View.GONE
@@ -634,10 +668,35 @@ class ToolResultActivity : BaseActivity() {
         visualHost.addView(compareView, FrameLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
         ))
-        visualHost.addView(previewHint, FrameLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT,
-            Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
-        ))
+        if (photoProof == PhotoProof.STANDARD) {
+            visualHost.addView(previewHint, FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT,
+                Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
+            ))
+        } else {
+            val compact = photoProof == PhotoProof.RECEIPT
+            previewHint.apply {
+                text = getString(R.string.muse_form_photo_view)
+                setTextColor(SwStyle.color(this@ToolResultActivity, R.color.tok_text))
+                background = null
+                includeFontPadding = com.scanwhirl.app.util.AppLanguage.showingHindi(context)
+                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+                val edge = SwStyle.dp(this@ToolResultActivity, if (compact) 4f else 8f)
+                setPadding(edge, edge, edge, edge)
+            }
+            visualHost.addView(LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                addView(previewHint, LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+                ))
+                addView(previewHost, LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    SwStyle.dp(this@ToolResultActivity, if (compact) 66f else 264f)
+                ))
+            }, FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ))
+        }
         column.addView(heroBlock, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
         ).apply { topMargin = SwStyle.dp(this@ToolResultActivity, SwStyle.SPACE_3_DP) })
@@ -681,7 +740,7 @@ class ToolResultActivity : BaseActivity() {
         ))
         val suffix = ToolNaming.suffix(toolId)
             ?: files.firstOrNull()?.extension?.takeIf { it.isNotBlank() }?.let { ".$it" }
-        if (!suffix.isNullOrBlank()) {
+        if (!suffix.isNullOrBlank() && photoProof == PhotoProof.STANDARD) {
             val suffixBadge = SwStyle.text(this, 12f, SwStyle.color(this, R.color.tok_text_2), bold = true).apply {
                 text = ToolNaming.extensionLabel(suffix)
                 setPadding(
@@ -721,9 +780,23 @@ class ToolResultActivity : BaseActivity() {
         nameCard.addView(nameHead, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
         ))
-        nameCard.addView(savedLine, LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-        ).apply { topMargin = SwStyle.dp(this@ToolResultActivity, 6f) })
+        if (photoProof == PhotoProof.RECEIPT) {
+            val fileReceipt = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.TOP
+                addView(savedLine, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+                addView(visualHost, LinearLayout.LayoutParams(
+                    SwStyle.dp(this@ToolResultActivity, 92f), ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply { marginStart = SwStyle.dp(this@ToolResultActivity, 8f) })
+            }
+            nameCard.addView(fileReceipt, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = SwStyle.dp(this@ToolResultActivity, 4f) })
+        } else {
+            nameCard.addView(savedLine, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = SwStyle.dp(this@ToolResultActivity, 6f) })
+        }
         collisionNote = SwStyle.text(this, 12f, SwStyle.color(this, R.color.tok_warn)).apply {
             id = R.id.toolResultCollision
             text = getString(R.string.tl14_collision_note)
@@ -839,12 +912,14 @@ class ToolResultActivity : BaseActivity() {
         }
         column.addView(saveAnotherCopy)
 
-        // The proof sits after the receipt, larger than 1.3.1's compact strip.
-        column.addView(visualHost, LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT,
-            if (idCardFlow) ViewGroup.LayoutParams.WRAP_CONTENT
-            else SwStyle.dp(this@ToolResultActivity, PREVIEW_COMPACT_DP)
-        ).apply { topMargin = SwStyle.dp(this@ToolResultActivity, 16f) })
+        // Unless a short Form photo receipt already owns the proof, it follows the filename.
+        if (photoProof != PhotoProof.RECEIPT) {
+            column.addView(visualHost, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                if (photoProof == PhotoProof.LARGE) ViewGroup.LayoutParams.WRAP_CONTENT
+                else SwStyle.dp(this@ToolResultActivity, PREVIEW_COMPACT_DP)
+            ).apply { topMargin = SwStyle.dp(this@ToolResultActivity, 16f) })
+        }
 
         // 4. Pinned: ONE primary "Share" + ONE scrolling chip strip. Every 1.3.1 action is here;
         // the "More options" disclosure is gone.
@@ -1220,12 +1295,20 @@ class ToolResultActivity : BaseActivity() {
             adjustViewBounds = true
             contentDescription = getString(R.string.tools_result_preview)
         }
-        SwSheet.builder(this)
-            .setTitle(getString(R.string.rs_preview_expand))
+        val sheet = SwSheet.builder(this)
+            .setTitle(getString(if (photoProof == PhotoProof.STANDARD)
+                R.string.rs_preview_expand else R.string.muse_form_photo_view))
             .setContent(image)
             .setSecondary(android.R.string.cancel)
             .build()
-            .show()
+        if (com.scanwhirl.app.util.SecureView.isSecure(window) ||
+            com.scanwhirl.app.util.Prefs.blockDocScreenshots(this)) sheet.secure()
+        if (photoProof != PhotoProof.STANDARD) {
+            sheet.setOnDismissListener {
+                if (!isFinishing && !isDestroyed && visualHost.isShown) visualHost.requestFocus()
+            }
+        }
+        sheet.show()
     }
 
     /**
@@ -1244,9 +1327,11 @@ class ToolResultActivity : BaseActivity() {
         visualHost.isClickable = canExpand
         visualHost.isFocusable = canExpand
         visualHost.contentDescription =
-            if (canExpand) getString(R.string.rs_preview_expand) else null
+            if (!canExpand) null else getString(if (photoProof == PhotoProof.STANDARD)
+                R.string.rs_preview_expand else R.string.muse_form_photo_view)
         previewHint.isVisible = canExpand
-        if (!idCardFlow && visualHost.layoutParams is LinearLayout.LayoutParams) {
+        if (!idCardFlow && photoProof == PhotoProof.STANDARD &&
+            visualHost.layoutParams is LinearLayout.LayoutParams) {
             visualHost.layoutParams = (visualHost.layoutParams as LinearLayout.LayoutParams).apply {
                 height = if (proofIsCompare || expanded) ViewGroup.LayoutParams.WRAP_CONTENT
                 // R14/R3: at 200% the whole-page image card gives 20 dp back to the fold; the
@@ -1463,6 +1548,10 @@ class ToolResultActivity : BaseActivity() {
 
     /** Decode only actual output bytes, with library protection rechecked on IO. */
     private fun bindOutputPreview() {
+        val revision = ++outputPreviewRevision
+        // Form photo renders only the current output. A Rename/Remove can invalidate a
+        // decode while it was off-main, so bind back to this exact recorded file.
+        val expectedPhoto = if (photoProof == PhotoProof.STANDARD) null else files.singleOrNull()
         previewHost.isVisible = false
         preview.isVisible = false
         if (docIds.isEmpty() && files.size == 1 && isTypedFile(files.first())) {
@@ -1489,7 +1578,11 @@ class ToolResultActivity : BaseActivity() {
                 android.graphics.BitmapFactory.decodeFile(file.path, bounds)
                 Triple(bitmap, bounds.outWidth, bounds.outHeight)
             } ?: return@launch
-            if (isFinishing || undone) { measured.first.recycle(); return@launch }
+            if (isFinishing || isDestroyed || undone ||
+                (expectedPhoto != null && (outputPreviewRevision != revision || files.singleOrNull() != expectedPhoto))) {
+                measured.first.recycle()
+                return@launch
+            }
             preview.setImageBitmap(measured.first)
             preview.isVisible = true
             previewHost.isVisible = true

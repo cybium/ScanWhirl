@@ -65,6 +65,7 @@
     <string name="rs_categories_separate">श्रेणियाँ · फ़ोल्डरों से अलग</string>
     <string name="rs_categories_legacy">पुराने दस्तावेज़ों की श्रेणियाँ</string>
     <string name="rs_preview_expand">पूर्वावलोकन खोलें</string>
+    <string name="muse_form_photo_view">फ़ोटो देखें</string>
     <string name="rs_preview_collapse">पूर्वावलोकन बंद करें</string>
     <string name="rs_unsaved_output">फ़ाइल रखने के लिए प्रति सहेजें</string>
     <string name="rs_state_only">झलक उपलब्ध नहीं है</string>
