@@ -110,7 +110,9 @@ class PageCropApplyWorkerTest {
                     unblock.await(10, TimeUnit.SECONDS)
                 }
                 apply(scenario, RectF(12f, 18f, 112f, 168f))
-                assertTrue("actual source bounds preparation starts", entered.await(5, TimeUnit.SECONDS))
+                awaitUntil("actual source bounds preparation starts", timeoutSeconds = 5) {
+                    entered.count == 0L
+                }
                 assertFalse("bounds must not run on Main", ranOnMain.get())
                 scenario.onActivity { a ->
                     assertEquals(a.getString(R.string.muse_crop_preparing),
@@ -150,7 +152,9 @@ class PageCropApplyWorkerTest {
                     unblock.await(10, TimeUnit.SECONDS)
                 }
                 apply(scenario, RectF(10f, 12f, 110f, 162f))
-                assertTrue(entered.await(5, TimeUnit.SECONDS))
+                awaitUntil("the reorder fixture reaches the held bounds read", timeoutSeconds = 5) {
+                    entered.count == 0L
+                }
                 // Another editor moves page 2 into slot 3 after this screen resolved slot 2.
                 val reordered = runBlocking { repo.draftMove(id, 1, 2) }
                 unblock.countDown()
@@ -202,13 +206,19 @@ class PageCropApplyWorkerTest {
         scenario: ActivityScenario<PageViewerActivity>,
         reason: String,
         condition: (PageViewerActivity) -> Boolean
-    ) {
-        val end = System.nanoTime() + TimeUnit.SECONDS.toNanos(10)
+    ) = awaitUntil(reason) {
+        var ready = false
+        scenario.onActivity { ready = condition(it) }
+        ready
+    }
+
+    private fun awaitUntil(reason: String, timeoutSeconds: Long = 10, condition: () -> Boolean) {
+        val end = System.nanoTime() + TimeUnit.SECONDS.toNanos(timeoutSeconds)
         while (System.nanoTime() < end) {
+            // Applying a saved crop resumes Main between two IO hops. A blocking
+            // latch wait here would prevent that resume under Robolectric's paused looper.
             shadowOf(Looper.getMainLooper()).idle()
-            var ready = false
-            scenario.onActivity { ready = condition(it) }
-            if (ready) return
+            if (condition()) return
             Thread.sleep(15)
         }
         fail(reason)
