@@ -1155,18 +1155,22 @@ class DocumentViewerActivity : BaseActivity(), HomeHost {
      * Cheap, fail-closed display guard. No renderer, byte digest, draft write, export or fallback
      * to page images. Inspect only this owned published raster PDF on the caller's I/O worker.
      */
-    private fun readableReviewPdf(actual: ScanRepository.DraftState, id: String): ScanDocument? {
-        val doc = actual.document ?: return null
+    private fun probeReviewPdf(actual: ScanRepository.DraftState, id: String): SavedReviewPdfProbe {
+        val doc = actual.document ?: return SavedReviewPdfProbe.Unavailable
         if (doc.id != id || doc.contentKind != ContentKind.RASTER || doc.isLocked || doc.isVaulted ||
-            actual.draft != null || actual.damage != null) return null
+            actual.draft != null || actual.damage != null) return SavedReviewPdfProbe.Unavailable
         return try {
             val file = doc.authoritativePdf
-            if (!file.isFile || RandomAccessFile(file, "r").use { it.length() } <= 0L ||
-                repo.protectionState(id) != PdfProtection.State.NONE ||
-                ExportAuthorization.quickRefusal(doc, doc.revision, ExportAuthorization.Route.PREVIEW) != null
-            ) null else doc
+            if (repo.protectionState(id) != PdfProtection.State.NONE) return SavedReviewPdfProbe.Unavailable
+            when (ExportAuthorization.quickRefusal(doc, doc.revision, ExportAuthorization.Route.PREVIEW)?.reason) {
+                ExportAuthorization.Refusal.STALE_REVISION -> SavedReviewPdfProbe.Stale
+                null -> if (file.isFile && RandomAccessFile(file, "r").use { it.length() } > 0L) {
+                    SavedReviewPdfProbe.Ready(doc)
+                } else SavedReviewPdfProbe.Unavailable
+                else -> SavedReviewPdfProbe.Unavailable
+            }
         } catch (_: Exception) {
-            null
+            SavedReviewPdfProbe.Unavailable
         }
     }
 
@@ -1182,11 +1186,13 @@ class DocumentViewerActivity : BaseActivity(), HomeHost {
         updateSavedReviewPdfAction()
         lifecycleScope.launch {
             val current = try {
-                withContext(Dispatchers.IO) { readableReviewPdf(repo.draftState(id), id) }
+                withContext(Dispatchers.IO) {
+                    probeReviewPdf(repo.draftState(id), id)
+                }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
-                null
+                SavedReviewPdfProbe.Unavailable
             }
             if (epoch != reviewHandoffEpoch || isFinishing || isDestroyed) return@launch
             if (!reviewHandoffActive(id) || !displayedRevisionIs(proof) ||
@@ -1196,11 +1202,12 @@ class DocumentViewerActivity : BaseActivity(), HomeHost {
                 updateSavedReviewPdfAction()
                 return@launch
             }
-            if (current == null || current.revision != proof.revision) {
+            val ready = (current as? SavedReviewPdfProbe.Ready)?.document
+            if (ready == null || ready.revision != proof.revision) {
                 readyReviewPdf = null
                 openingReviewPdf = false
                 updateSavedReviewPdfAction()
-                if (current == null) toast(R.string.pdf_viewer_failed, Toast.LENGTH_SHORT)
+                if (current === SavedReviewPdfProbe.Unavailable) toast(R.string.pdf_viewer_failed, Toast.LENGTH_SHORT)
                 else {
                     // OCR or another edit may have changed the published revision.
                     // Refresh the visible facts instead of opening a stale receipt.
@@ -1213,7 +1220,7 @@ class DocumentViewerActivity : BaseActivity(), HomeHost {
             // continue to have their own behavior; this one cannot fall back to page images.
             reviewPdfLaunched = true
             startActivity(PdfViewerActivity.reviewSavedPdfIntent(
-                this@DocumentViewerActivity, current.id, current.name, proof.revision
+                this@DocumentViewerActivity, ready.id, ready.name, proof.revision
             ))
         }
     }
@@ -1225,7 +1232,15 @@ class DocumentViewerActivity : BaseActivity(), HomeHost {
         val inspectNewlySavedPdf = reviewHandoffId == id && !freshImport && !organize &&
             !adjustEntry && !resultShown
         // One pass: the document, its pages and its draft share one manifest read (L5-2).
-        val state = withContext(Dispatchers.IO) { repo.draftState(id) }
+        val initial = withContext(Dispatchers.IO) {
+            if (inspectNewlySavedPdf) {
+                resolveSavedReviewSnapshot({ repo.draftState(id) }) { probeReviewPdf(it, id) }
+            } else BoundSavedReview(repo.draftState(id), null)
+        }
+        // Keep the document, page list and eligible authority from the same read. A slow old
+        // entry must not bind a stale result over a newer Intent.
+        if (handoffEpoch != reviewHandoffEpoch || docId != id || isDestroyed || isFinishing) return false
+        val state = initial.state
         val doc = state.document
         if (doc == null) {
             // A failed Library lookup does not authorize deletion: the document may be in Trash
@@ -1268,13 +1283,10 @@ class DocumentViewerActivity : BaseActivity(), HomeHost {
         }
         binding.docName.text = doc.name
         // v2 UI: 07_reader_dock — the meta line carries the size as well as the page count.
-        val (size, reviewPdf) = withContext(Dispatchers.IO) {
-            docSizeBytes(doc) to (if (inspectNewlySavedPdf) readableReviewPdf(state, id) else null)
-        }
+        val size = withContext(Dispatchers.IO) { docSizeBytes(doc) }
+        if (handoffEpoch != reviewHandoffEpoch || docId != id || isDestroyed || isFinishing) return false
         docBytes = size
-        if (handoffEpoch == reviewHandoffEpoch && docId == id) {
-            readyReviewPdf = reviewPdf?.let { ReviewPdf(it.id, it.revision) }
-        }
+        readyReviewPdf = initial.authorized?.let { ReviewPdf(it.id, it.revision) }
         binding.docLockBadge.isVisible = doc.isLocked
         // V2V: the library copy of a protected document is readable on purpose;
         // protection belongs to the exported/shared PDF. Be explicit about it.
