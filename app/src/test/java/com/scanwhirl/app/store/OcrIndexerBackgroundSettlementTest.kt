@@ -12,6 +12,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.yield
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -62,6 +63,7 @@ class OcrIndexerBackgroundSettlementTest {
                             followupEntered.complete(Unit)
                             followupRelease.await()
                         }
+                        else -> error("Unexpected extra OCR pass")
                     }
                 }
             )
@@ -75,17 +77,22 @@ class OcrIndexerBackgroundSettlementTest {
             val wait = async(start = CoroutineStart.UNDISPATCHED) {
                 indexer.awaitBackgroundIndexSettled(id)
             }
-            assertFalse(wait.isCompleted)
-            indexer.enqueue(id)
-            firstRelease.complete(Unit)
-            withTimeout(5_000) { followupEntered.await() }
-            assertTrue("the queued callback still owns this handoff", indexer.isBackgroundIndexQueued(id))
-            assertFalse("a requeue cannot expose an idle gap", wait.isCompleted)
+            try {
+                assertFalse(wait.isCompleted)
+                indexer.enqueue(id)
+                firstRelease.complete(Unit)
+                withTimeout(5_000) { followupEntered.await() }
+                yield()
+                assertTrue("the queued callback still owns this handoff", indexer.isBackgroundIndexQueued(id))
+                assertFalse("a requeue cannot expose an idle gap", wait.isCompleted)
 
-            followupRelease.complete(Unit)
-            withTimeout(5_000) { wait.await() }
-            assertEquals(2, callbacks.get())
-            assertFalse(indexer.isBackgroundIndexQueued(id))
+                followupRelease.complete(Unit)
+                withTimeout(5_000) { wait.await() }
+                assertEquals(2, callbacks.get())
+                assertFalse(indexer.isBackgroundIndexQueued(id))
+            } finally {
+                wait.cancel()
+            }
         } finally {
             scope.cancel()
         }
