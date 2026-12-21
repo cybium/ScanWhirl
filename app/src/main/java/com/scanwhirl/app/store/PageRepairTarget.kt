@@ -11,7 +11,7 @@ internal data class PageRepairTarget(
 )
 
 /** A local undo/redo pair is still a draft. It does not imply any saved output. */
-internal data class PageRepairStatus(
+data class PageRepairStatus(
     val docId: String,
     val name: String,
     val pageKey: String,
