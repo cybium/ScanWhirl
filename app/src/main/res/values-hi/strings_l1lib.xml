@@ -8,4 +8,5 @@
     <!-- #2: visible while every meta.txt is read on the IO thread. -->
     <string name="l1lib_tags_loading">पहचान के नाम लाए जा रहे हैं…</string>
     <string name="library_tags_selection_changed">चुने हुए दस्तावेज़ों पर अब पहचान के नाम नहीं लग सकते।</string>
+    <string name="library_tags_capacity">पहचान का कोई नया नाम नहीं लगा। चुने हुए दस्तावेज़ों में से किसी एक पर पहले से %1$d पहचान के नाम हैं।</string>
 </resources>

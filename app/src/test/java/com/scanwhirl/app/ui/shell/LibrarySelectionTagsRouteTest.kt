@@ -12,6 +12,7 @@ import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import com.scanwhirl.app.R
 import com.scanwhirl.app.store.DocFixtures
+import com.scanwhirl.app.store.LibraryMeta
 import com.scanwhirl.app.store.ScanRepository
 import com.scanwhirl.app.ui.kit.DocCard
 import com.scanwhirl.app.ui.kit.SwSheetActionRow
@@ -30,6 +31,7 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowDialog
+import org.robolectric.shadows.ShadowToast
 
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -164,6 +166,47 @@ class LibrarySelectionTagsRouteTest {
             assertEquals(listOf(ordinary), matches("compass orion"))
             assertEquals(listOf(locked), matches(lockedName))
             assertTrue("a protected-only tag is not discoverable", matches("lyra").isEmpty())
+        }
+    }
+
+    @Test fun oneFullRecordRejectsAddsToAllSelectedRecordsAndRestoresTheTrueCheck() {
+        ProGate.setTestOverride(app, true)
+        val full = save("Full document")
+        val room = save("Room left")
+        val outside = save("Not selected")
+        val maxTags = (1..LibraryMeta.MAX_TAGS).map { "sample tag $it" }
+        repo.setTags(full, maxTags)
+        repo.setTags(room, listOf("applicant"))
+        repo.setTags(outside, listOf("accepted"))
+        val limit = app.getString(R.string.library_tags_capacity, LibraryMeta.MAX_TAGS)
+
+        launch { a ->
+            // The file with room is selected first: even its write must be refused.
+            select(a, room, full)
+            val editor = openTags(a)
+            val row = picked(editor, "accepted")
+            assertFalse(row.isSelected)
+            assertTrue(row.performClick())
+            shadowOf(Looper.getMainLooper()).idle()
+            assertTrue(editor.isShowing)
+            val restored = picked(editor, "accepted")
+            assertFalse("an add that was refused is not checked", restored.isSelected)
+            assertFalse(restored.createAccessibilityNodeInfo().isChecked)
+            val message = editor.findViewById<TextView>(R.id.swSheetMessage)
+            assertTrue(message.isShown)
+            assertEquals(limit, message.text.toString())
+            assertEquals(maxTags, repo.getDocument(full)!!.tags)
+            assertEquals(listOf("applicant"), repo.getDocument(room)!!.tags)
+            assertEquals(listOf("accepted"), repo.getDocument(outside)!!.tags)
+
+            assertTrue(editor.findViewById<View>(R.id.swSheetPrimary).performClick())
+            val newTag = requireNotNull(ShadowDialog.getLatestDialog())
+            newTag.findViewById<EditText>(R.id.swSheetInput).setText("new tag")
+            assertTrue(newTag.findViewById<View>(R.id.swSheetPrimary).performClick())
+            shadowOf(Looper.getMainLooper()).idle()
+            assertEquals(limit, ShadowToast.getTextOfLatestToast().toString())
+            assertEquals(maxTags, repo.getDocument(full)!!.tags)
+            assertEquals(listOf("applicant"), repo.getDocument(room)!!.tags)
         }
     }
 

@@ -28,8 +28,10 @@ import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 import androidx.core.graphics.ColorUtils
+import androidx.core.view.doOnLayout
 import androidx.core.view.isVisible
 import androidx.appcompat.app.AppCompatDelegate
+import androidx.core.widget.NestedScrollView
 import androidx.lifecycle.lifecycleScope
 import com.google.android.material.snackbar.Snackbar
 import kotlinx.coroutines.Dispatchers
@@ -42,6 +44,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import com.scanwhirl.app.R
 import com.scanwhirl.app.model.ScanDocument
+import com.scanwhirl.app.store.LibraryMeta
 import com.scanwhirl.app.store.ScanRepository
 import com.scanwhirl.app.ui.TrashActions
 import com.scanwhirl.app.ui.PdfViewerActivity
@@ -1676,27 +1679,67 @@ class LibraryScreen(
             .setSecondary(R.string.tags_done) { reload() }
             .build()
             .setPrimaryEnabled(false)
-        sheet.show()
+        var editorOpen = true
+        var writePending = false
+        sheet.setOnDismissListener { editorOpen = false }.show()
 
         data class TagChoices(val names: List<String>, val checked: BooleanArray)
+        var previousScrollY = 0
+        fun optionScroll(): NestedScrollView? {
+            var parent = sheet.view.findViewById<View>(R.id.swSheetItems)?.parent
+            while (parent != null && parent !is NestedScrollView) parent = parent.parent
+            return parent as? NestedScrollView
+        }
 
         fun populate(choices: TagChoices?) {
+            if (!editorOpen) return
             if (choices == null) {
                 sheet.messageView.setText(R.string.library_tags_selection_changed)
                 return
             }
-            sheet.setPrimaryEnabled(true)
+            sheet.setPrimaryEnabled(!writePending)
             if (choices.names.isEmpty()) {
                 sheet.messageView.setText(R.string.tags_empty)
                 return
             }
             sheet.messageView.isVisible = false
+            optionScroll()?.takeIf { it.isLaidOut }?.let { previousScrollY = it.scrollY }
             sheet.setOptions(choices.names, multiChecked = choices.checked) { which, isChecked ->
-                val tag = choices.names[which]
-                writeTags(ids) {
-                    if (isChecked) repo.addTag(ids, tag)
-                    else ids.forEach { repo.removeTag(it, tag) }
+                if (writePending) {
+                    populate(choices)
+                    return@setOptions
                 }
+                writePending = true
+                // The shared check row toggles before its callback. Redraw from
+                // acknowledged storage state until this selection's write is confirmed.
+                populate(choices)
+                writeTags(ids, choices.names[which], add = isChecked) { result ->
+                    writePending = false
+                    if (editorOpen) {
+                        when (result) {
+                            TagWrite.APPLIED -> {
+                                choices.checked[which] = isChecked
+                                populate(choices)
+                            }
+                            TagWrite.CAPACITY -> {
+                                populate(choices)
+                                sheet.messageView.accessibilityLiveRegion =
+                                    View.ACCESSIBILITY_LIVE_REGION_POLITE
+                                sheet.messageView.isVisible = true
+                                sheet.messageView.text = context.getString(
+                                    R.string.library_tags_capacity, LibraryMeta.MAX_TAGS
+                                )
+                            }
+                            TagWrite.UNAVAILABLE, TagWrite.FAILED -> sheet.dismiss()
+                        }
+                    } else if (result == TagWrite.CAPACITY) {
+                        showTagCapacity()
+                    }
+                }
+            }
+            if (previousScrollY > 0) optionScroll()?.let { scroll ->
+                val target = previousScrollY
+                scroll.doOnLayout { scroll.scrollTo(0, target) }
             }
         }
 
@@ -1727,19 +1770,47 @@ class LibraryScreen(
         }
     }
 
-    private fun writeTags(ids: List<String>, change: () -> Unit) {
+    private enum class TagWrite { APPLIED, CAPACITY, UNAVAILABLE, FAILED }
+
+    private fun showTagCapacity() {
+        Toast.makeText(context, context.getString(R.string.library_tags_capacity, LibraryMeta.MAX_TAGS),
+            Toast.LENGTH_LONG).show()
+    }
+
+    private fun writeTags(ids: List<String>, tag: String, add: Boolean, onResult: (TagWrite) -> Unit) {
         ioWrite(
-            block = {
-                val stillEligible = ProGate.isPro(context) && ids.isNotEmpty() &&
-                    ids.all { id -> repo.getDocument(id)?.let(::canTag) == true }
-                if (stillEligible) change()
-                stillEligible
+            block = write@{
+                if (!ProGate.isPro(context) || ids.isEmpty()) return@write TagWrite.UNAVAILABLE
+                val chosen = ids.mapNotNull { repo.getDocument(it)?.takeIf(::canTag) }
+                if (chosen.size != ids.size) return@write TagWrite.UNAVAILABLE
+                fun hasTag(doc: ScanDocument) = doc.tags.any { it.equals(tag, ignoreCase = true) }
+                if (add && chosen.any { it.tags.size >= LibraryMeta.MAX_TAGS && !hasTag(it) }) {
+                    return@write TagWrite.CAPACITY
+                }
+
+                if (add) repo.addTag(ids, tag)
+                else ids.forEach { repo.removeTag(it, tag) }
+                val confirmed = ids.all { id ->
+                    repo.getDocument(id)?.takeIf(::canTag)?.let { hasTag(it) == add } == true
+                }
+                if (confirmed) TagWrite.APPLIED else TagWrite.FAILED
             },
-            after = { changed ->
-                if (!changed) Toast.makeText(
-                    context, R.string.library_tags_selection_changed, Toast.LENGTH_LONG
-                ).show()
-                reload()
+            onError = {
+                writeFailed()
+                onResult(TagWrite.FAILED)
+            },
+            after = { result ->
+                when (result) {
+                    TagWrite.APPLIED -> reload()
+                    TagWrite.UNAVAILABLE -> {
+                        Toast.makeText(context, R.string.library_tags_selection_changed,
+                            Toast.LENGTH_LONG).show()
+                        reload()
+                    }
+                    TagWrite.FAILED -> writeFailed()
+                    TagWrite.CAPACITY -> Unit // No file changed.
+                }
+                onResult(result)
             }
         )
     }
@@ -1751,8 +1822,9 @@ class LibraryScreen(
             .setSecondary(R.string.sheet_cancel)
             .build()
         sheet.setPrimary(R.string.tags_add) {
-            val tag = sheet.inputView?.text?.toString().orEmpty()
-            writeTags(ids) { repo.addTag(ids, tag) }
+            val tag = LibraryMeta.normalizeTags(listOf(sheet.inputView?.text?.toString().orEmpty()))
+                .firstOrNull() ?: return@setPrimary
+            writeTags(ids, tag, add = true) { if (it == TagWrite.CAPACITY) showTagCapacity() }
         }
         sheet.show()
     }

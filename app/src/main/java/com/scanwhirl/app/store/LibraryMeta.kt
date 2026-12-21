@@ -15,6 +15,7 @@ object LibraryMeta {
 
     const val FOLDER_KEY = "folder="
     const val TAGS_KEY = "tags="
+    internal const val MAX_TAGS = 30
     const val TAG_SEP = "\u001F"
 
     /** Folder names are one line, trimmed, at most 40 characters. */
@@ -31,7 +32,7 @@ object LibraryMeta {
             val clean = tag.replace('\n', ' ').replace('\r', ' ').trim()
                 .replace(Regex("\\s+"), " ").take(24)
             if (clean.isNotBlank() && seen.none { it.equals(clean, true) }) seen += clean
-            if (seen.size >= 30) break
+            if (seen.size >= MAX_TAGS) break
         }
         return seen.toList()
     }

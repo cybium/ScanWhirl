@@ -8,4 +8,5 @@
     <!-- #2: visible while every meta.txt is read on the IO thread. -->
     <string name="l1lib_tags_loading">Loading tags…</string>
     <string name="library_tags_selection_changed">The selected documents are no longer available for tagging.</string>
+    <string name="library_tags_capacity">No tags added. A selected document already has %1$d tags.</string>
 </resources>
