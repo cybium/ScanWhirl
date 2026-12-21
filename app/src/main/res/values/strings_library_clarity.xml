@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="library_language">Language</string>
+    <string name="library_empty_local_note">Your scans stay on this phone. No ads or account.</string>
+</resources>

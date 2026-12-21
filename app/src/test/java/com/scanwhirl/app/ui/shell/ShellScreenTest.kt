@@ -79,7 +79,7 @@ class ShellScreenTest {
             )
 
             assertNotNull("the brand mark is in the header", activity.findViewById<View>(R.id.swBrandMark))
-            assertEquals("हिन्दी", activity.findViewById<TextView>(R.id.swLanguageChip).text.toString())
+            assertEquals("Language", activity.findViewById<TextView>(R.id.swLanguageChip).text.toString())
             assertNotNull("the search field is there", activity.findViewById<View>(R.id.swHomeSearch))
             // LEAD DECISION (L1-01): OLD asserted a standalone folder chip rail. NEW asserts
             // the single Folder/Filter/Sort band and that its folder chooser is reachable.

@@ -271,7 +271,9 @@ class ShellQaFixesTest {
         launch { activity ->
             val chip = activity.findViewById<TextView>(R.id.swLanguageChip)
             assertNotNull("Home shows the language chip", chip)
-            assertEquals("हिन्दी", chip.text.toString())
+            assertEquals("Language", chip.text.toString())
+            assertEquals("the alternate locale isn't described as active", "English",
+                androidx.core.view.ViewCompat.getStateDescription(chip)?.toString())
             assertTrue("chip is a 48dp target", chip.layoutParams.height >= (48 * activity.resources.displayMetrics.density).toInt())
             assertNotNull("chip is announced", chip.contentDescription)
             chip.performClick()
@@ -291,17 +293,20 @@ class ShellQaFixesTest {
 
     @Test
     @Config(qualifiers = "hi-rIN-w411dp-h840dp-xhdpi")
-    fun `the English endonym has space inside the outline on Hindi Home`() {
+    fun `the language label and glyph fit inside their target on Hindi Home`() {
         launch { activity ->
             assertEquals("the view is actually in Hindi", "hi",
                 activity.resources.configuration.locales[0].language)
             val chip = activity.findViewById<TextView>(R.id.swLanguageChip)
-            assertEquals("English", chip.text.toString())
+            assertEquals("भाषा", chip.text.toString())
+            assertEquals("the active value stays available to accessibility", "हिन्दी",
+                androidx.core.view.ViewCompat.getStateDescription(chip)?.toString())
             val density = activity.resources.displayMetrics.density
             val wordPx = kotlin.math.ceil(chip.paint.measureText(chip.text.toString())).toInt()
-            val visualWidth = chip.layoutParams.width - 2 * (4f * density).toInt()
-            assertTrue("the rendered pill leaves at least 6dp per side beside the label",
-                visualWidth - wordPx >= (12f * density).toInt())
+            val glyph = requireNotNull(chip.compoundDrawablesRelative[0])
+            val freeWidth = chip.layoutParams.width - wordPx - glyph.bounds.width() - chip.compoundDrawablePadding
+            assertTrue("the label and glyph preserve at least 6dp padding on each side",
+                freeWidth >= (12f * density).toInt())
             assertTrue("the hit target keeps its 48dp height",
                 chip.layoutParams.height >= (48f * density).toInt())
             assertTrue("the original language route remains a real action", chip.isClickable)

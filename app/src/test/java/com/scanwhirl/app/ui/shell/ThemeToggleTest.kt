@@ -71,7 +71,7 @@ class ThemeToggleTest {
     }
 
     @Test(timeout = 60_000)
-    fun `the toggle is the same 48dp circle as A-A with an 8dp gap and a 16dp gutter`() {
+    fun `the appearance toggle keeps a separate 48dp target gap and gutter next to language`() {
         RuntimeEnvironment.setQualifiers("en-w360dp-h800dp-night-xhdpi")
         val controller = Robolectric.buildActivity(ShellActivity::class.java).setup()
         try {
@@ -87,24 +87,27 @@ class ThemeToggleTest {
                 )
                 root.layout(0, 0, dm.widthPixels, dm.heightPixels)
             }
-            val language = activity.findViewById<View>(R.id.swLanguageChip)
+            val language = activity.findViewById<android.widget.TextView>(R.id.swLanguageChip)
             val toggle = findToggle(root)
             assertNotNull("the header shows the theme toggle", toggle)
-            assertEquals("A/अ stays at 48dp wide", dp(48f), language.width)
+            assertEquals("Language", language.text.toString())
+            assertEquals("the named language target has its own room and touch width",
+                maxOf(dp(48f), kotlin.math.ceil(language.paint.measureText(language.text.toString())).toInt() +
+                    dp(16f)), language.width)
+            assertEquals("the language target is 48dp tall", dp(48f), language.height)
             assertEquals("the toggle is 48dp wide", dp(48f), toggle!!.width)
             assertEquals("the toggle is 48dp tall", dp(48f), toggle.height)
-            // The glyph is 16dp (16dp padding inside the 48dp target), the weight of A/अ;
-            // the circle background must not override that padding.
+            // The existing 16dp appearance glyph is not stretched by the new label.
             assertEquals("16dp glyph inset (left)", dp(16f), toggle.paddingLeft)
             assertEquals("16dp glyph inset (top)", dp(16f), toggle.paddingTop)
             assertEquals("both are vertically centred",
                 language.top + language.height / 2, toggle.top + toggle.height / 2)
-            assertEquals("an 8dp gap between the two circles",
+            assertEquals("an 8dp gap between the separate controls",
                 dp(8f), toggle.left - language.right)
             val column = toggle.parent.parent.parent as View
             assertEquals("a 16dp end gutter", dp(16f), column.paddingRight)
-            // A 40dp visible circle: the shared 4dp inset outline on the 48dp target.
-            assertNotNull("the toggle has the shared outlined circle", toggle.background)
+            // A 40dp visible circle: its 4dp inset outline remains in the 48dp target.
+            assertNotNull("the appearance toggle keeps its own outlined circle", toggle.background)
             assertEquals(
                 "the dark theme offers the way to light",
                 activity.getString(R.string.theme_switch_to_light),

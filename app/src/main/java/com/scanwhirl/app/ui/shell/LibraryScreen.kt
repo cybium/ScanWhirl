@@ -454,21 +454,25 @@ class LibraryScreen(
         // A quiet, readable command shelf, not a second set of document-sized cards.
         quickGroup = LinearLayout(context).apply {
             orientation = VERTICAL
-            background = if (compactLibrary()) SwStyle.card(context) else SwStyle.rounded(
-                context, SwStyle.color(context, R.color.tok_surface), radiusDp = 14f,
-                stroke = SwStyle.color(context, R.color.tok_line)
-            )
-            val side = SwStyle.dp(context, if (compactLibrary()) 8f else 4f)
-            setPadding(side, SwStyle.dp(context, 2f), side, SwStyle.dp(context, 4f))
+            val compact = compactLibrary()
+            if (compact) background = SwStyle.card(context)
+            val side = SwStyle.dp(context, if (compact) 8f else 4f)
+            setPadding(side, SwStyle.dp(context, if (compact) 2f else 0f),
+                side, SwStyle.dp(context, if (compact) 4f else 2f))
             layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
                 val m = SwStyle.dp(context, 16f)
-                val spacing = if (compactLibrary()) 12f else 8f
-                setMargins(m, SwStyle.dp(context, spacing), m,
-                    SwStyle.dp(context, if (compactLibrary()) 0f else 6f))
+                setMargins(m, SwStyle.dp(context, if (compact) 12f else 4f), m,
+                    SwStyle.dp(context, if (compact) 0f else 3f))
             }
         }
         quickGroup.addView(quickHeader)
         quickGroup.addView(quickRow)
+        if (!compactLibrary()) {
+            quickGroup.addView(View(context).apply {
+                setBackgroundColor(SwStyle.color(context, R.color.tok_line))
+                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+            }, LayoutParams(LayoutParams.MATCH_PARENT, SwStyle.dp(context, 1f)))
+        }
         addView(quickGroup)
         addView(docHeading)
 
@@ -501,17 +505,18 @@ class LibraryScreen(
                 SwStyle.dp(context, 24f), SwStyle.dp(context, if (large) 4f else 14f),
                 SwStyle.dp(context, 24f), SwStyle.dp(context, if (large) 4f else 10f)
             )
-            val d = SwStyle.dp(context, if (large) 28f else 44f)
+            val compactArtwork = compactLibrary() || resources.configuration.fontScale >= 1.25f
             addView(
                 ImageView(context).apply {
+                    id = R.id.swLibraryEmptyAperture
                     isVisible = !large
-                    setImageResource(R.drawable.ic_sym_document_scanner)
-                    imageTintList = ColorStateList.valueOf(
-                        SwStyle.color(context, R.color.text_hologram_dim)
-                    )
+                    setImageResource(R.drawable.ic_library_paper_aperture)
+                    scaleType = ImageView.ScaleType.FIT_CENTER
+                    imageTintList = ColorStateList.valueOf(SwStyle.color(context, R.color.cyan_primary))
                     importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
                 },
-                LayoutParams(d, d)
+                LayoutParams(SwStyle.dp(context, if (compactArtwork) 60f else 78f),
+                    SwStyle.dp(context, if (compactArtwork) 42f else 54f))
             )
             addView(
                 SwStyle.text(context, 18f, SwStyle.color(context, R.color.text_hologram_hi), bold = true).apply {
@@ -526,34 +531,13 @@ class LibraryScreen(
             )
             addView(
                 SwStyle.text(context, 13.5f, SwStyle.color(context, R.color.text_hologram_mid)).apply {
-                    id = R.id.swEmptyBody
-                    // S1-2: the explanation never disappears. At 200 % it keeps one short
-                    // fact instead of three lines that pushed the one CTA onto the fold.
-                    text = context.getString(
-                        if (large) R.string.vault_tab_fact_on_phone else R.string.home_empty_body
-                    )
-                    gravity = Gravity.CENTER
-                    setLineSpacing(0f, 1.3f)
-                    maxLines = if (large) 2 else Int.MAX_VALUE
-                    ellipsize = android.text.TextUtils.TruncateAt.END
-                },
-                LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT)
-                    .apply { topMargin = SwStyle.dp(context, if (large) 12f else 6f) }
-            )
-            // S3: the passive trust line belongs to the explanation it qualifies, not to a
-            // floating position under the action stack.
-            addView(
-                SwStyle.text(
-                    context,
-                    if (AppLanguage.showingHindi(context)) 14f else 12.5f,
-                    SwStyle.color(context, R.color.text_hologram_mid)
-                ).apply {
                     id = R.id.swEmptyTrust
-                    text = context.getString(R.string.trust_offline_no_ads)
+                    text = context.getString(R.string.library_empty_local_note)
                     gravity = Gravity.CENTER
+                    setLineSpacing(0f, 1.15f)
                 },
                 LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT)
-                    .apply { topMargin = SwStyle.dp(context, 8f) }
+                    .apply { topMargin = SwStyle.dp(context, 6f) }
             )
             // UI-B1 (#1): an empty library still offers both starting routes, not just the disc:
             // the camera scan and the import chooser.
@@ -1877,26 +1861,28 @@ class LibraryScreen(
             importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
         }
         mark.post { com.scanwhirl.app.ui.kit.SwMotion.rotateBrandOnce(mark) }
-        val wordmark = SwStyle.text(context, 22f, SwStyle.color(context, R.color.text_hologram_hi), bold = true).apply {
-            text = context.getString(R.string.app_name)
+        val wordmark = SwStyle.text(context, 22f, SwStyle.color(context, R.color.tok_text), bold = true).apply {
+            val brand = context.getString(R.string.app_name)
+            text = android.text.SpannableString(brand).apply {
+                val split = brand.indexOf("Whirl")
+                if (split > 0) {
+                    setSpan(android.text.style.ForegroundColorSpan(SwStyle.color(context, R.color.cyan_primary)),
+                        split, length, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                }
+            }
             typeface = SwType.extraBold(context)
-            letterSpacing = -0.01f
-            // The brand name never breaks: a longer translated pill used to squeeze it
-            // into "ScanWhi / rl" (Hindi). The name keeps its natural width on one line.
+            letterSpacing = -0.025f
+            // Keep the established brand and mark together on one line.
             maxLines = 1
             isSingleLine = true
         }
-        // Header: mark, language choice, theme toggle, search. The trust pill moved to About and the
-        // empty Library (UI_CRITIQUE #1), so the header carries no promise text any more.
         val language = languageChip()
-        // Leave about 7dp per side inside the inset outline, not just space for the glyphs.
-        // A longer endonym becomes a pill without changing the theme button or 48dp height.
-        val languageWidth = maxOf(SwStyle.dp(context, 48f),
-            kotlin.math.ceil(language.paint.measureText(language.text.toString())).toInt() +
-                SwStyle.dp(context, 22f))
+        val labelWidth = kotlin.math.ceil(language.paint.measureText(language.text.toString())).toInt()
+        val iconWidth = language.compoundDrawablesRelative[0]?.bounds?.width() ?: 0
+        val languageWidth = maxOf(SwStyle.dp(context, 48f), labelWidth + iconWidth +
+            (if (iconWidth > 0) language.compoundDrawablePadding else 0) + SwStyle.dp(context, 16f))
         val themeToggle = themeToggle()
-        // I5: the two 48dp targets share one row, an 8dp gap and the same 40dp visible
-        // circle; both are vertically centred on the title.
+        // Locale is a quieter named action. The appearance button remains separate.
         val actions = LinearLayout(context).apply {
             orientation = HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -1968,35 +1954,47 @@ class LibraryScreen(
         return column
     }
 
-    /**
-     * Name the other language in its own script. English and Hindi readers can
-     * find the same two-choice sheet without decoding an emblem or finding Settings.
-     */
+    /** A named control, not a persistent ad for the language that is not active. */
     private fun languageChip(): TextView =
-        SwStyle.text(context, 12f, SwStyle.color(context, R.color.text_hologram_hi), bold = false).apply {
+        SwStyle.text(context, 12f, SwStyle.color(context, R.color.tok_text_2), bold = false).apply {
             id = R.id.swLanguageChip
-            text = AppLanguage.label(
-                if (AppLanguage.showingHindi(context)) AppLanguage.ENGLISH else AppLanguage.HINDI
-            )
+            text = context.getString(R.string.library_language)
             contentDescription = context.getString(R.string.language_chip_desc)
+            val visibleLocale = if (AppLanguage.showingHindi(context)) AppLanguage.HINDI else AppLanguage.ENGLISH
+            androidx.core.view.ViewCompat.setStateDescription(this, AppLanguage.label(visibleLocale))
             typeface = SwType.medium(context)
             gravity = Gravity.CENTER
             maxLines = 1
-            background = headerCircle()
-            setPadding(SwStyle.dp(context, 4f), 0, SwStyle.dp(context, 4f), 0)
+            if (resources.configuration.screenWidthDp >= 400 && resources.configuration.fontScale < 1.25f) {
+                val glyph = androidx.appcompat.content.res.AppCompatResources
+                    .getDrawable(context, R.drawable.ic_sym_language)?.mutate()
+                val size = SwStyle.dp(context, 15f)
+                glyph?.let {
+                    it.setBounds(0, 0, size, size)
+                    androidx.core.graphics.drawable.DrawableCompat.setTint(it,
+                        SwStyle.color(context, R.color.tok_text_2))
+                }
+                setCompoundDrawablesRelative(glyph, null, null, null)
+                compoundDrawablePadding = SwStyle.dp(context, 4f)
+            }
+            setPadding(SwStyle.dp(context, 8f), 0, SwStyle.dp(context, 8f), 0)
+            foreground = android.graphics.drawable.RippleDrawable(
+                ColorStateList.valueOf(SwStyle.color(context, R.color.sw_cyan_soft)),
+                null, SwStyle.rounded(context, android.graphics.Color.WHITE, radiusDp = 12f)
+            )
+            setOnFocusChangeListener { view, focused ->
+                view.background = if (focused) SwStyle.focusOutline(context, 12f) else null
+                view.setPadding(SwStyle.dp(context, 8f), 0, SwStyle.dp(context, 8f), 0)
+            }
             isClickable = true
             isFocusable = true
-            // FX1: git log -S shows the handler was added in 017f771c and never removed by a
-            // merge; a real-tap hit-test (Fx1Run5DefectsTest) confirms it still opens the sheet.
-            // Kit button semantics make the tap target speak as a Button to TalkBack, so a
-            // reader knows the visible chip is actionable instead of a decorative label.
             SwStyle.asButton(this)
             setOnClickListener { pickLanguage() }
         }
 
     /**
-     * I5: the sun/moon quick theme toggle beside the language choice. Same 48dp target, 40dp circle, tint
-     * and stroke as the language chip, with an 8dp gap between them. A tap flips dark and
+     * I5: the sun/moon quick theme toggle beside the named language action, still a 48dp target
+     * with its own 40dp circle and 8dp gap. A tap flips dark and
      * light; "Follow system" is resolved from the live uiMode before it flips, and the
      * choice is saved through the same Prefs path Settings reads.
      */
@@ -2005,8 +2003,7 @@ class LibraryScreen(
         return ImageView(context).apply {
             tag = "swThemeToggle"
             // Founder: the glyph shows the CURRENT look (moon in dark, sun in light); the
-            // spoken label still names the action. 16dp glyph (16dp padding in the 48dp
-            // target) so it carries the same visual weight as the language choice beside it.
+            // spoken label still names the action. Keep the 16dp glyph and separate 48dp target.
             setImageResource(if (night) R.drawable.ic_sym_dark_mode else R.drawable.ic_sym_light_mode)
             imageTintList = ColorStateList.valueOf(
                 SwStyle.color(context, R.color.text_hologram_hi)
@@ -2029,7 +2026,7 @@ class LibraryScreen(
         }
     }
 
-    /** The shared 40dp visible circle inside a 48dp target for the header actions. */
+    /** The visible 40dp appearance circle is inset in its 48dp target. */
     private fun headerCircle(): android.graphics.drawable.Drawable {
         val visual = SwStyle.rounded(
             context,
@@ -2308,7 +2305,10 @@ class LibraryScreen(
         tile.host = host
         tile.asQuick()
         tile.bind(tool)
-        if (onHomeShelf && !compactLibrary()) tile.asLibraryCommand()
+        if (onHomeShelf) {
+            if (!compactLibrary()) tile.asLibraryCommand()
+            applyLibraryGlyph(tile, tool.id)
+        }
         quickLabels[tool.id]?.let { tile.setLabel(context.getString(it)) }
         // A quick label wraps and grows the tile; it is never shrunk or ellipsized (UI_PLAN 0.8).
         tile.labelView.maxLines = if (resources.configuration.fontScale >= 1.6f) 4 else 2
@@ -2343,6 +2343,23 @@ class LibraryScreen(
             )
         }
         return tile
+    }
+
+    /** Only the four recurring Library commands get oversized artwork. Binding and routes stay on ToolTile. */
+    private fun applyLibraryGlyph(tile: ToolTile, toolId: String) {
+        val art = when (toolId) {
+            "merge" -> R.drawable.ic_library_quick_merge
+            "compress" -> R.drawable.ic_library_quick_compress
+            "sign" -> R.drawable.ic_library_quick_sign
+            "protect" -> R.drawable.ic_library_quick_protect
+            else -> return
+        }
+        val size = SwStyle.dp(context, 32f)
+        tile.iconView.setImageResource(art)
+        tile.iconView.layoutParams = (tile.iconView.layoutParams as FrameLayout.LayoutParams).apply {
+            width = size
+            height = size
+        }
     }
 
     /** Width is taken from the shelf itself, not from a hard-coded device or screen height. */

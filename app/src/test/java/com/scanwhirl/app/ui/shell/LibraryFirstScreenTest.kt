@@ -224,8 +224,9 @@ abstract class LibraryFirstScreenBase {
                 "an empty library offers the import shortcut \"${activity.getString(R.string.empty_import_button)}\"",
                 import
             )
-            val trust = findText(empty, activity.getString(R.string.trust_offline_no_ads))
-            assertNotNull("the empty library keeps the trust line", trust)
+            val trust = findText(empty, activity.getString(R.string.library_empty_local_note))
+            assertNotNull("the empty Library still says scans stay on this phone with no ads or account", trust)
+            assertTrue("the one trust statement belongs to the empty Library", trust!!.isShown)
         }
     }
 
@@ -233,7 +234,7 @@ abstract class LibraryFirstScreenBase {
     fun `about has no orphan trust fragment but keeps the privacy promise`() {
         // V068: the trailing "Private · No ads" pill text used to sit alone above
         // Privacy policy / Licences. The About body now carries the promise once;
-        // the pill itself is still asserted on the empty library above.
+        // the explicit local-storage statement is asserted on the empty Library above.
         launch { activity ->
             activity.findViewById<View>(R.id.swNavMe).performClick()
             idle()
