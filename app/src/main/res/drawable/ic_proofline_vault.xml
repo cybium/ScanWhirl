@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Proofline: A mounted strongbox door with a dial and left hinges. Authored for ScanWhirl. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="1.8"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M4,5H20V19H4Z M6,8V10 M6,14V16 M15.25,12A3,3 0 1 1 9.25,12A3,3 0 0 1 15.25,12Z M12.25,10.8V12L13.2,12.8 M17,9V15" />
+</vector>

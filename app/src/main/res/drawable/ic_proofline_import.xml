@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Proofline: Incoming arrow above the local inbox. Authored for ScanWhirl. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="1.8"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M12,3V14 M8.5,10.5L12,14L15.5,10.5 M6,11H4L2.8,20H21.2L20,11H18 M3.5,16.5H8.5L10,18H14L15.5,16.5H20.5" />
+</vector>

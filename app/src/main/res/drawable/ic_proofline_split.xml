@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Proofline: One incoming leaf branches into two smaller leaves. Authored for ScanWhirl. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="1.8"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M3,6H7L9,8V18H3Z M7,6V8H9 M9,12H12.2 M12.2,12V6.5H15 M12.2,12V17.5H15 M16,3H19L21,5V10H16Z M16,14H19L21,16V21H16Z" />
+</vector>

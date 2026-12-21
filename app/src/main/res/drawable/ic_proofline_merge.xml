@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Proofline: Two incoming leaves share a line into the one finished leaf. Authored for ScanWhirl. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="1.8"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M3,3H6L8,5V10H3Z M3,14H6L8,16V21H3Z M8,6.5H11.8V12H15 M8,17.5H11.8V12 M15,6H19L21,8V18H15Z M19,6V8H21" />
+</vector>
