@@ -5,6 +5,9 @@ import android.content.res.ColorStateList
 import android.content.res.Configuration
 import android.graphics.Color
 import android.graphics.Typeface
+import android.graphics.drawable.ColorDrawable
+import android.graphics.drawable.RippleDrawable
+import android.graphics.drawable.StateListDrawable
 import android.text.Editable
 import android.text.TextUtils
 import android.text.TextWatcher
@@ -24,6 +27,7 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
+import androidx.core.graphics.ColorUtils
 import androidx.core.view.isVisible
 import androidx.appcompat.app.AppCompatDelegate
 import androidx.lifecycle.lifecycleScope
@@ -420,7 +424,7 @@ class LibraryScreen(
         // right heading; renderSortLabel() ran while docHeading was not yet initialised.
         renderSortLabel()
         quickHeader = quickToolsHeader().apply {
-            // The one band is painted by quickGroup below, behind the heading AND the row.
+            // Keep the header quiet; the All tools and Edit targets paint their own readable surfaces.
             background = android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT)
             layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT)
         }
@@ -2206,9 +2210,10 @@ class LibraryScreen(
             row.addView(allToolsTile(inHeader = true), LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT))
         }
         quickCustomize = SwStyle.text(
-            context, 14f, SwStyle.color(context, R.color.cyan_primary), bold = true
+            context, 14f, SwStyle.color(context, R.color.tok_text_2), bold = true
         ).apply {
             id = R.id.swQuickEdit
+            paintQuickShelfAction()
             text = context.getString(R.string.edit)
             contentDescription = context.getString(R.string.cb_customize_desc)
             minimumHeight = SwStyle.dp(context, 48f)
@@ -2228,10 +2233,33 @@ class LibraryScreen(
         return row
     }
 
+    /** Keep small labels readable over wallpapers without painting another shelf-sized card. */
+    private fun View.paintQuickShelfAction() {
+        val radius = SwStyle.RADIUS_CONTROL_DP
+        background = SwStyle.rounded(
+            context,
+            SwStyle.color(context, R.color.tok_surface),
+            radius,
+            stroke = SwStyle.color(context, R.color.tok_line)
+        )
+        val focus = StateListDrawable().apply {
+            addState(intArrayOf(android.R.attr.state_focused), SwStyle.focusOutline(context, radius))
+            addState(intArrayOf(), ColorDrawable(Color.TRANSPARENT))
+        }
+        foreground = RippleDrawable(
+            ColorStateList.valueOf(ColorUtils.setAlphaComponent(
+                SwStyle.color(context, R.color.tok_text), 30
+            )),
+            focus,
+            SwStyle.rounded(context, Color.WHITE, radius)
+        )
+    }
+
     /** Same catalogue button and accessibility node, laid out inline or as a shelf tile. */
     private fun allToolsTile(inHeader: Boolean = false): View {
         val tile = LinearLayout(context).apply {
             id = R.id.swQuickAll
+            paintQuickShelfAction()
             orientation = if (inHeader) HORIZONTAL else VERTICAL
             gravity = if (inHeader) Gravity.CENTER else Gravity.CENTER_HORIZONTAL
             isClickable = true
@@ -2263,7 +2291,7 @@ class LibraryScreen(
         val plateSize = SwStyle.dp(context, if (inHeader) 16f else 48f)
         tile.addView(plate, LayoutParams(plateSize, plateSize))
         val label = SwStyle.text(
-            context, 13f, SwStyle.color(context, if (inHeader) R.color.cyan_primary else R.color.text_hologram_hi), bold = false
+            context, 13f, SwStyle.color(context, R.color.tok_text_2), bold = false
         ).apply {
             text = context.getString(R.string.home_all_tools).substringBefore('›').trim()
             gravity = Gravity.CENTER
