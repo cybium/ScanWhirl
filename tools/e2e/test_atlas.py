@@ -4,7 +4,7 @@ import struct
 import tempfile
 import types
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, call, patch
 import xml.etree.ElementTree as ET
 import zlib
 from pathlib import Path
@@ -14,6 +14,53 @@ import atlas
 
 def node(bounds="[0,0][100,100]", **attrs):
     return ET.Element("node", {"bounds": bounds, **attrs})
+
+
+class J5SearchInputTest(unittest.TestCase):
+    def hierarchy(self, query, *labels):
+        root = ET.Element("hierarchy")
+        root.append(node(**{"resource-id": "pkg:id/swToolsSearch", "text": query}))
+        for label in labels:
+            root.append(node(**{"resource-id": "pkg:id/swToolLabel", "text": label}))
+        return root
+
+    def context(self, *roots):
+        ctx = Mock()
+        ctx.find.side_effect = atlas.find
+        ctx.hierarchy.side_effect = roots
+        ctx.tap.return_value = True
+        ctx.tap_node.return_value = True
+        return ctx
+
+    def test_j5_retries_verified_query_and_opens_only_the_localized_named_tile(self):
+        from journeys import j5_organize
+        bad = self.hierarchy("कॉर्डर", "Reorder")
+        correct = self.hierarchy("reorder", "Merge", "क्रम बदलें")
+        ctx = self.context(bad, correct)
+        j5_organize._open_reorder_tile(ctx)
+        self.assertEqual(ctx.type_keys.call_args_list, [call("reorder"), call("reorder")])
+        self.assertEqual(ctx.close_ime.call_count, 2)
+        self.assertEqual(ctx.tap.call_args_list, [
+            call(rid="swToolsSearch", timeout=8), call(rid="swToolsClear", timeout=4),
+            call(rid="swToolsSearch", timeout=8),
+        ])
+        ctx.tap_node.assert_called_once_with(correct, correct[-1])
+
+    def test_j5_never_taps_even_a_named_tile_under_a_mangled_query(self):
+        from journeys import j5_organize
+        bad = self.hierarchy("reoder", "Reorder")
+        ctx = self.context(bad, bad)
+        with self.assertRaisesRegex(AssertionError, "Tools query differs"):
+            j5_organize._open_reorder_tile(ctx)
+        ctx.tap_node.assert_not_called()
+
+    def test_j5_never_accepts_a_neighbor_result_for_the_verified_query(self):
+        from journeys import j5_organize
+        wrong_result = self.hierarchy("reorder", "Merge")
+        ctx = self.context(wrong_result, wrong_result)
+        with self.assertRaisesRegex(AssertionError, "Reorder tile missing"):
+            j5_organize._open_reorder_tile(ctx)
+        ctx.tap_node.assert_not_called()
 
 
 class GeometryTest(unittest.TestCase):

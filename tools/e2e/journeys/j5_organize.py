@@ -123,18 +123,48 @@ def _handle(ctx, root, number):
     return _bounds(node) if node is not None else None
 
 
+def _open_reorder_tile(ctx):
+    # The Hindi tool walk restores the normal IME before J5. An injected string
+    # can then be transliterated when the keyboard closes. Verify the actual
+    # visible query before looking at any result, and retry at most once.
+    alias = "reorder"
+    label = r"^(?:Reorder|क्रम बदलें)$"
+
+    def query(root):
+        field = ctx.find(root, rid="swToolsSearch")
+        return (field.get("text") or "").strip().casefold() if field is not None else ""
+
+    observed = ""
+    for attempt in range(2):
+        if attempt and observed and not ctx.tap(rid="swToolsClear", timeout=4):
+            raise AssertionError("J5 could not clear incorrect Tools query %r" % observed)
+        if not ctx.tap(rid="swToolsSearch", timeout=8):
+            raise AssertionError("J5 Tools search missing")
+        ctx.close_ime()
+        ctx.type_keys(alias)
+        root = ctx.hierarchy(force=True)
+        observed = query(root)
+        if observed == alias:
+            break
+    else:
+        raise AssertionError("J5 Tools query differs from %r: %r" % (alias, observed))
+
+    tile = ctx.find(root, rid="swToolLabel", regex=label)
+    if tile is None:
+        ctx.wait_for(rid="swToolLabel", regex=label, timeout=4)
+        root = ctx.hierarchy(force=True)
+        if query(root) != alias:
+            raise AssertionError("J5 Tools query changed before choosing Reorder")
+        tile = ctx.find(root, rid="swToolLabel", regex=label)
+    if tile is None or not ctx.tap_node(root, tile):
+        raise AssertionError("J5 Reorder tile missing or not tappable")
+
+
 def _open_organizer(ctx):
     ctx.launch()
     if not ctx.tap(rid="swNavTools", timeout=12):
         raise AssertionError("J5 Tools tab missing")
-    ctx.tap(rid="swToolsSearch", timeout=8)
-    ctx.type_text("Reorder")
-    ctx.back()
-    root = ctx.hierarchy()
-    tile = ctx.find(root, rid="swToolLabel", regex=r"Reorder|क्रम|व्यवस्थित")
-    if tile is None:
-        raise AssertionError("J5 Reorder tile missing")
-    ctx.tap_node(root, tile)
+    _open_reorder_tile(ctx)
     if ctx.wait_for(rid="docPickerList", timeout=15) is None:
         raise AssertionError("J5 document picker missing")
     # The API 24 picker can focus Search on entry, leaving only enough space
