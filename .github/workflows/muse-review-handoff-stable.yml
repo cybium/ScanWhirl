@@ -1,0 +1,132 @@
+# Exact candidate validation only; independent of normal release evidence.
+name: muse-review-handoff-stable
+on:
+  push:
+    branches: ["review/muse-review-handoff-reader"]
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: muse-review-handoff-stable
+  cancel-in-progress: false
+
+jobs:
+  validate:
+    if: github.repository == 'cybium/ScanWhirl'
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check exact direct-child source and exclusive queue
+        id: preflight
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          historical=6ba924155dcedc5fb51a5fc94ba9895bcc19e573
+          if ! git cat-file -e "$historical^{commit}"; then
+            git fetch --quiet --no-tags origin "$historical"
+          fi
+          python3 -B tools/muse_review_handoff_stable/stable_checks.py preflight
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: true
+      - name: Test and build the clean exact Android source
+        id: product
+        run: |
+          set -euo pipefail
+          git worktree add --detach "$MUSE_STABLE_PRODUCT_WORK" "$MUSE_FEATURE_PRODUCT_SHA"
+          (
+            cd "$MUSE_STABLE_PRODUCT_WORK"
+            test "$(git rev-parse HEAD)" = "$MUSE_FEATURE_PRODUCT_SHA"
+            test -z "$(git status --porcelain)"
+            ./gradlew :app:testDebugUnitTest \
+              --tests com.scanwhirl.app.store.OcrIndexerBackgroundSettlementTest \
+              --tests com.scanwhirl.app.ui.DocumentViewerIndexedReviewHandoffTest \
+              --tests com.scanwhirl.app.ui.DocumentViewerSavedReviewHandoffTest \
+              --tests com.scanwhirl.app.ui.ReaderDockTest \
+              :app:assembleDebug -PtestBuild --no-daemon -q
+          )
+          python3 -B tools/muse_review_handoff_stable/stable_checks.py host-results
+          apk="$MUSE_STABLE_PRODUCT_WORK/app/build/outputs/apk/debug/app-debug.apk"
+          test -s "$apk" && test ! -L "$apk"
+          aapt2="$(find "$ANDROID_SDK_ROOT/build-tools" -name aapt2 -type f | sort -V | tail -n1)"
+          test -n "$aapt2"
+          badging="$("$aapt2" dump badging "$apk")"
+          grep -Eq "^package: name='com\.scanwhirl\.app\.test' " <<< "$badging"
+          grep -Eq "^application-debuggable([[:space:]]|$)" <<< "$badging"
+          sha="$(sha256sum "$apk" | cut -d ' ' -f1)"
+          [[ "$sha" =~ ^[0-9a-f]{64}$ ]]
+          {
+            printf 'MUSE_STABLE_APK=%s\n' "$apk"
+            printf 'MUSE_FEATURE_APK_SHA256=%s\n' "$sha"
+          } >> "$GITHUB_ENV"
+      - name: Stop if another workflow became active
+        id: idle
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -B tools/muse_review_handoff_stable/stable_checks.py idle
+      - name: Enable disposable runner KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: One strict fictional modern Android proof
+        id: native
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: true
+          emulator-boot-timeout: 900
+          emulator-options: >-
+            -no-window -no-audio -no-boot-anim -no-snapshot
+            -gpu swiftshader_indirect -camera-back none -camera-front none
+          script: bash tools/muse_review_handoff_stable/run_probe.sh
+        env:
+          LEG: light
+          API_LEVEL: "35"
+          EXPECT_DP_WIDTH: "411"
+          LEG_SETUP: "true"
+          LEG_TEARDOWN: "true"
+          ATLAS_JOURNEYS: muse_review_handoff
+          ATLAS_MAX_MINUTES: "30"
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: muse-review-handoff-stable-verified-fictional
+          path: ${{ runner.temp }}/muse-handoff-stable-verified/
+          if-no-files-found: error
+          retention-days: 7
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: muse-review-handoff-stable-verified-test-apk
+          path: ${{ runner.temp }}/muse-handoff-stable-product/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 7
+      - name: Classify failure without revealing raw frame or log data
+        if: failure()
+        env:
+          MUSE_PREFLIGHT_OUTCOME: ${{ steps.preflight.outcome }}
+          MUSE_BUILD_OUTCOME: ${{ steps.product.outcome }}
+          MUSE_IDLE_OUTCOME: ${{ steps.idle.outcome }}
+          MUSE_NATIVE_OUTCOME: ${{ steps.native.outcome }}
+        run: python3 -B tools/muse_review_handoff_stable/stable_checks.py failure
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: muse-review-handoff-stable-failure-category
+          path: ${{ runner.temp }}/muse-handoff-stable-failure/failure-category.json
+          if-no-files-found: ignore
+          retention-days: 7
