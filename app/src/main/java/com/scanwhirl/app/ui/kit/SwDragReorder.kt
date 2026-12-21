@@ -45,9 +45,9 @@ import java.util.WeakHashMap
 object SwDragReorder {
 
     /** Routes a handle press to a grid's existing drag controller. */
-    internal fun bindHandle(handle: View, start: () -> Boolean) {
+    internal fun bindHandle(handle: View, start: (MotionEvent) -> Boolean) {
         handle.setOnTouchListener { _, event ->
-            event.actionMasked == MotionEvent.ACTION_DOWN && start()
+            event.actionMasked == MotionEvent.ACTION_DOWN && start(event)
         }
     }
 

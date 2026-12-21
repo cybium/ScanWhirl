@@ -1,6 +1,7 @@
 package com.scanwhirl.app.ui.pagegrid
 
 import android.content.Context
+import android.graphics.Rect
 import android.graphics.Typeface
 import android.os.Build
 import android.util.AttributeSet
@@ -26,6 +27,18 @@ import com.scanwhirl.app.ui.kit.SwStyle
 import com.scanwhirl.app.ui.kit.SwType
 import com.scanwhirl.app.util.ScanFilter
 import java.io.File
+
+/** Prefer an intentional hover inside a card, not a swipe through its border or gutter. */
+internal fun reorderGripInsideCard(
+    x: Float, y: Float, left: Int, top: Int, right: Int, bottom: Int, inset: Int
+): Boolean {
+    val width = right - left
+    val height = bottom - top
+    if (width <= 0 || height <= 0) return false
+    val margin = inset.coerceIn(0, minOf(width, height) / 4)
+    return x >= left + margin && x < right - margin &&
+        y >= top + margin && y < bottom - margin
+}
 
 /**
  * v2 UI: Organize pages grid (owner revision) — the one page grid used by the saved-document
@@ -140,6 +153,8 @@ class PageGridView @JvmOverloads constructor(
     private var dragGroup: List<File> = emptyList()
     private var dragBefore: List<File> = emptyList()
     private var activeHolder: ViewHolder? = null
+    private data class HandleGrab(val holder: ViewHolder, val x: Float, val y: Float)
+    private var handleGrab: HandleGrab? = null
     private var originalElevation = 0f
     private var originalTranslationZ = 0f
     /** Test seam: Robolectric may defer ItemTouchHelper's select callback. */
@@ -151,6 +166,31 @@ class PageGridView @JvmOverloads constructor(
         0
     ) {
         override fun isLongPressDragEnabled(): Boolean = dragEnabled && !handleReorder
+
+        override fun chooseDropTarget(
+            selected: ViewHolder,
+            dropTargets: MutableList<ViewHolder>,
+            curX: Int,
+            curY: Int
+        ): ViewHolder? {
+            val grab = handleGrab
+            if (!handleReorder || grab == null || grab.holder !== selected) {
+                return super.chooseDropTarget(selected, dropTargets, curX, curY)
+            }
+            // With a top grip, a finger can be well inside the target before the
+            // dragged card's leading edge crosses the other card's leading edge.
+            // Anchor the target to what the user grabbed, not to that flush edge.
+            val x = curX + grab.x
+            val y = curY + grab.y
+            if (!dragEnabled || x < 0f || y < 0f || x >= width || y >= height) return null
+            val margin = px(8f).toInt()
+            return dropTargets.firstOrNull { target ->
+                val slot = target.itemView
+                slot.isShown && target.bindingAdapterPosition != NO_POSITION && reorderGripInsideCard(
+                    x, y, slot.left, slot.top, slot.right, slot.bottom, margin
+                )
+            }
+        }
 
         override fun onMove(
             recyclerView: RecyclerView,
@@ -220,6 +260,7 @@ class PageGridView @JvmOverloads constructor(
             val group = dragGroup
             val before = dragBefore
             val anchor = dragAnchor
+            handleGrab = null
             activeHolder = null
             seededDrag = false
             dragFrom = NO_POSITION
@@ -305,6 +346,7 @@ class PageGridView @JvmOverloads constructor(
      * ItemTouchHelper's own selected state. No host drop, no draft entry, no stuck screen.
      */
     fun cancelDrag(): Boolean {
+        handleGrab = null
         val viewHolder = activeHolder ?: return false
         settleLift(viewHolder, animate = false)
         if (dragBefore.isNotEmpty()) {
@@ -560,10 +602,16 @@ class PageGridView @JvmOverloads constructor(
         private val provenance = newProvenanceLabel().apply { tag = "j5-provenance" }
 
         init {
-            SwDragReorder.bindHandle(binding.pageDragHandle) {
-                if (!handleReorder || !dragEnabled || bindingAdapterPosition == NO_POSITION) {
+            SwDragReorder.bindHandle(binding.pageDragHandle) { event ->
+                if (!handleReorder || !dragEnabled || activeHolder != null ||
+                    bindingAdapterPosition == NO_POSITION
+                ) {
                     return@bindHandle false
                 }
+                val handle = binding.pageDragHandle
+                val grabArea = Rect(0, 0, handle.width, handle.height)
+                binding.root.offsetDescendantRectToMyCoords(handle, grabArea)
+                handleGrab = HandleGrab(this, grabArea.left + event.x, grabArea.top + event.y)
                 dragHelper.startDrag(this)
                 true
             }

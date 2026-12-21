@@ -77,6 +77,28 @@ class J5OrganizeIntegrityTest {
         activity.findViewById<View>(android.R.id.content)
             .findViewWithTag<View>("j5-undo")?.isEnabled == true
 
+    @Test fun `top grip reaches the actual target on the dark and compact screens`() {
+        // The recorded dark-profile finger ended inside slot 1, but the
+        // translated top of the dragged card stayed below slot 1's top edge.
+        val translatedLeft = -190
+        val translatedTop = 894
+        val grabOffsetX = 396f
+        val grabOffsetY = 63f
+        val x = translatedLeft + grabOffsetX
+        val y = translatedTop + grabOffsetY
+        assertTrue(translatedTop > 711)
+        assertTrue(reorderGripInsideCard(x, y, 53, 711, 512, 1450, 21))
+        assertFalse(reorderGripInsideCard(x, y, 534, 711, 994, 1450, 21))
+        assertFalse("crossing only the gutter does not move the page",
+            reorderGripInsideCard(520f, y, 53, 711, 512, 1450, 21))
+        assertFalse("a few pixels at the edge do not move the page",
+            reorderGripInsideCard(55f, y, 53, 711, 512, 1450, 21))
+        // The recorded compact horizontal drop lands in the first card's
+        // control band, not its paper. That still belongs to the same slot.
+        assertTrue(reorderGripInsideCard(226f, 540f, 40, 492, 300, 880, 16))
+        assertFalse(reorderGripInsideCard(226f, 540f, 316, 492, 576, 880, 16))
+    }
+
     @Test fun `drag reorder keeps page identity and content`() {
         val id = DocFixtures.saved(repo, app, pages = 3, name = "Admission form")
         val before = actual(id)
