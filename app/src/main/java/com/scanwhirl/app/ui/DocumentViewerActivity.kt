@@ -36,6 +36,7 @@ import com.google.mlkit.vision.documentscanner.GmsDocumentScanningResult
 import com.scanwhirl.app.R
 import com.scanwhirl.app.ScanWhirlApp
 import com.scanwhirl.app.databinding.ActivityDocumentViewerBinding
+import com.scanwhirl.app.model.ContentKind
 import com.scanwhirl.app.model.ScanDocument
 import com.scanwhirl.app.store.DerivedData
 import com.scanwhirl.app.store.DraftStore
@@ -60,6 +61,7 @@ import com.scanwhirl.app.ui.tools.PhotoCropFlowActivity
 import com.scanwhirl.app.util.DownloadSaver
 import com.scanwhirl.app.util.Durable
 import com.scanwhirl.app.util.ImageTools
+import com.scanwhirl.app.util.PdfProtection
 import com.scanwhirl.app.util.Prefs
 import com.scanwhirl.app.util.ProGate
 import com.scanwhirl.app.util.SavedSnackbar
@@ -73,6 +75,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.io.RandomAccessFile
 import java.util.Locale
 import java.util.UUID
 
@@ -93,6 +96,12 @@ class DocumentViewerActivity : BaseActivity(), HomeHost {
     }
     private var document: ScanDocument? = null
     private var docId: String? = null
+
+    /** Display affordance only. All PDF access still belongs to the saved document and reader. */
+    private var reviewHandoffId: String? = null
+    private var readableReviewPdfId: String? = null
+    private var reviewHandoffEpoch = 0L
+    private var openingReviewPdf = false
 
     /** The draft's page list (a replacement file where an edit wrote one, else the base page). */
     private var pages: List<java.io.File> = emptyList()
@@ -354,6 +363,8 @@ class DocumentViewerActivity : BaseActivity(), HomeHost {
         binding.docName.typeface = SwType.extraBold(this)
 
         docId = intent.getStringExtra(EXTRA_DOC_ID)
+        bindReviewHandoffEntry(intent)
+        binding.museViewSavedPdf.setOnClickListener { openSavedReviewPdf() }
         organize = intent.getBooleanExtra(EXTRA_ORGANIZE, false)
         pendingOrganizePage = intent.getStringExtra(EXTRA_ORGANIZE_PAGE)
         // A fresh Organize entry on a source whose arrangement was already published discards
@@ -595,6 +606,7 @@ class DocumentViewerActivity : BaseActivity(), HomeHost {
      */
     internal fun handleIncomingIntent(intent: Intent) {
         setIntent(intent)
+        bindReviewHandoffEntry(intent)
         val incoming = intent.getStringExtra(EXTRA_DOC_ID)
         val adjust = intent.getBooleanExtra(EXTRA_ADJUST, false)
         if (incoming != null && incoming != docId) {
@@ -1095,6 +1107,8 @@ class DocumentViewerActivity : BaseActivity(), HomeHost {
 
     override fun onResume() {
         super.onResume()
+        openingReviewPdf = false
+        updateSavedReviewPdfAction()
         // The Pro word on Sign must follow a purchase made while this screen was away.
         document?.let { doc ->
             binding.docName.text = doc.name
@@ -1108,9 +1122,89 @@ class DocumentViewerActivity : BaseActivity(), HomeHost {
         }
     }
 
+    private fun bindReviewHandoffEntry(entry: Intent) {
+        val id = entry.getStringExtra(EXTRA_DOC_ID)
+        reviewHandoffId = entry.getStringExtra(EXTRA_SAVED_REVIEW_ID)?.takeIf { it == id }
+        reviewHandoffEpoch++
+        readableReviewPdfId = null
+        openingReviewPdf = false
+        updateSavedReviewPdfAction()
+    }
+
+    /** A fresh Review return is not an import, an Organize result, or a draft preview. */
+    private fun reviewHandoffActive(id: String): Boolean =
+        reviewHandoffId == id && docId == id && !freshImport && !organize && !adjustEntry &&
+            !resultShown && !selectMode && !editBusy && !importDiscardInProgress &&
+            draft == null && pendingDeletes.isEmpty() && committingDeletes.isEmpty() &&
+            pendingDownload == null
+
+    private fun updateSavedReviewPdfAction() {
+        val id = readableReviewPdfId
+        val ready = id != null && reviewHandoffActive(id) && document?.id == id
+        binding.museViewSavedPdf.isVisible = ready
+        binding.museViewSavedPdf.isEnabled = ready && !openingReviewPdf
+    }
+
+    /**
+     * Cheap, fail-closed display guard. No renderer, byte digest, draft write, export or fallback
+     * to page images. Inspect only this owned published raster PDF on the caller's I/O worker.
+     */
+    private fun readableReviewPdf(actual: ScanRepository.DraftState, id: String): ScanDocument? {
+        val doc = actual.document ?: return null
+        if (doc.id != id || doc.contentKind != ContentKind.RASTER || doc.isLocked || doc.isVaulted ||
+            actual.draft != null || actual.damage != null) return null
+        return try {
+            val file = doc.authoritativePdf
+            if (!file.isFile || RandomAccessFile(file, "r").use { it.length() } <= 0L ||
+                repo.protectionState(id) != PdfProtection.State.NONE ||
+                ExportAuthorization.quickRefusal(doc, doc.revision, ExportAuthorization.Route.PREVIEW) != null
+            ) null else doc
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private fun openSavedReviewPdf() {
+        val id = readableReviewPdfId ?: return
+        if (openingReviewPdf || !reviewHandoffActive(id) || document?.id != id) return
+        val epoch = reviewHandoffEpoch
+        openingReviewPdf = true
+        updateSavedReviewPdfAction()
+        lifecycleScope.launch {
+            val current = try {
+                withContext(Dispatchers.IO) { readableReviewPdf(repo.draftState(id), id) }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                null
+            }
+            if (epoch != reviewHandoffEpoch || isFinishing || isDestroyed) return@launch
+            if (!reviewHandoffActive(id) || document?.id != id ||
+                !lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)
+            ) {
+                openingReviewPdf = false
+                updateSavedReviewPdfAction()
+                return@launch
+            }
+            if (current == null) {
+                readableReviewPdfId = null
+                openingReviewPdf = false
+                updateSavedReviewPdfAction()
+                toast(R.string.pdf_viewer_failed, Toast.LENGTH_SHORT)
+                return@launch
+            }
+            // The established internal reader resolves the same ID and applies its own window policy.
+            // Keep the tap latched until returning to this screen, even during the launch transition.
+            startActivity(PdfViewerActivity.intent(this@DocumentViewerActivity, current.id, current.name))
+        }
+    }
+
     /** Re-reads the document from disk and refreshes all UI. Returns false if it vanished. */
     internal suspend fun reloadDocument(): Boolean {
         val id = docId ?: return false
+        val handoffEpoch = reviewHandoffEpoch
+        val inspectNewlySavedPdf = reviewHandoffId == id && !freshImport && !organize &&
+            !adjustEntry && !resultShown
         // One pass: the document, its pages and its draft share one manifest read (L5-2).
         val state = withContext(Dispatchers.IO) { repo.draftState(id) }
         val doc = state.document
@@ -1154,7 +1248,13 @@ class DocumentViewerActivity : BaseActivity(), HomeHost {
         }
         binding.docName.text = doc.name
         // v2 UI: 07_reader_dock — the meta line carries the size as well as the page count.
-        docBytes = withContext(Dispatchers.IO) { docSizeBytes(doc) }
+        val (size, reviewPdf) = withContext(Dispatchers.IO) {
+            docSizeBytes(doc) to (if (inspectNewlySavedPdf) readableReviewPdf(state, id) else null)
+        }
+        docBytes = size
+        if (handoffEpoch == reviewHandoffEpoch && docId == id) {
+            readableReviewPdfId = reviewPdf?.id
+        }
         binding.docLockBadge.isVisible = doc.isLocked
         // V2V: the library copy of a protected document is readable on purpose;
         // protection belongs to the exported/shared PDF. Be explicit about it.
@@ -1352,6 +1452,7 @@ class DocumentViewerActivity : BaseActivity(), HomeHost {
         binding.selectionTopBar.isVisible = selectMode
         binding.selectionActionBar.isVisible = selectMode
         binding.bottomDock.isVisible = !selectMode && !organize
+        updateSavedReviewPdfAction()
         binding.draftBar.isVisible = organize || (!selectMode && (draft?.changes ?: 0) > 0)
         binding.selCount.text = resources.getQuantityString(R.plurals.selected_count, count, count)
         binding.btnSelAll.isEnabled = visiblePages.isNotEmpty() && !editBusy
@@ -2904,6 +3005,7 @@ class DocumentViewerActivity : BaseActivity(), HomeHost {
     companion object {
         private const val ACTION_SAVE_PDF = "viewer_save_pdf"
         internal const val EXTRA_DOC_ID = "doc_id"
+        private const val EXTRA_SAVED_REVIEW_ID = "saved_review_doc_id"
         private const val EXTRA_INSERT_PAGES = "insert_pages"
         private const val EXTRA_ORGANIZE = "organize"
     private const val EXTRA_ORGANIZE_PAGE = "organize_page"
@@ -2934,6 +3036,10 @@ class DocumentViewerActivity : BaseActivity(), HomeHost {
 
         fun intent(context: Context, docId: String): Intent =
             Intent(context, DocumentViewerActivity::class.java).putExtra(EXTRA_DOC_ID, docId)
+
+        /** Use only after the ordinary Review transaction returned its committed document. */
+        fun afterReviewSaveIntent(context: Context, docId: String): Intent =
+            intent(context, docId).putExtra(EXTRA_SAVED_REVIEW_ID, docId)
 
         fun organizeIntent(
             context: Context,

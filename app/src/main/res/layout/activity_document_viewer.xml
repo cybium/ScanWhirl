@@ -202,25 +202,60 @@
                     android:visibility="gone" />
             </LinearLayout>
 
-            <!-- The labelled entry into selection ("Select pages"). -->
-            <com.scanwhirl.app.ui.kit.UxgActionTextView
-                android:id="@id/ux130_l4_select_pages"
-                android:layout_width="wrap_content"
+            <LinearLayout
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="4dp"
-                android:background="?attr/selectableItemBackgroundBorderless"
-                android:clickable="true"
-                android:drawableStart="@drawable/ic_sym_check_circle"
-                android:drawablePadding="8dp"
-                android:drawableTint="?attr/swTokAccent"
-                android:focusable="true"
                 android:gravity="center_vertical"
-                android:minHeight="48dp"
-                android:minWidth="48dp"
-                android:text="@string/ux130_l4_select_pages"
-                android:textColor="?attr/swTokAccent"
-                android:textSize="14sp"
-                android:textStyle="bold" />
+                android:orientation="horizontal">
+
+                <!-- The labelled entry into selection ("Select pages"). -->
+                <com.scanwhirl.app.ui.kit.UxgActionTextView
+                    android:id="@id/ux130_l4_select_pages"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:background="?attr/selectableItemBackgroundBorderless"
+                    android:clickable="true"
+                    android:drawableStart="@drawable/ic_sym_check_circle"
+                    android:drawablePadding="8dp"
+                    android:drawableTint="?attr/swTokAccent"
+                    android:focusable="true"
+                    android:gravity="center_vertical"
+                    android:minHeight="48dp"
+                    android:minWidth="48dp"
+                    android:text="@string/ux130_l4_select_pages"
+                    android:textColor="?attr/swTokAccent"
+                    android:textSize="14sp"
+                    android:textStyle="bold" />
+
+                <Space
+                    android:layout_width="0dp"
+                    android:layout_height="0dp"
+                    android:layout_weight="1" />
+
+                <!-- Only the fresh, verified Review handoff turns this action on. -->
+                <com.scanwhirl.app.ui.kit.UxgActionTextView
+                    android:id="@+id/museViewSavedPdf"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="8dp"
+                    android:background="@drawable/bg_vw_chip"
+                    android:clickable="true"
+                    android:drawableStart="@drawable/ic_sw_pdf_file"
+                    android:drawablePadding="6dp"
+                    android:drawableTint="?attr/swTokAccent"
+                    android:focusable="true"
+                    android:foreground="?attr/selectableItemBackground"
+                    android:gravity="center_vertical"
+                    android:minHeight="48dp"
+                    android:minWidth="48dp"
+                    android:paddingHorizontal="10dp"
+                    android:text="@string/muse_view_saved_review_pdf"
+                    android:textColor="?attr/swTokAccent"
+                    android:textSize="14sp"
+                    android:textStyle="bold"
+                    android:visibility="gone" />
+            </LinearLayout>
 
             <TextView
                 android:id="@id/v2v_protected_banner"
