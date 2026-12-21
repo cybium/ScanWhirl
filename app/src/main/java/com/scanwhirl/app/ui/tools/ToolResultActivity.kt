@@ -707,7 +707,8 @@ class ToolResultActivity : BaseActivity() {
             orientation = LinearLayout.VERTICAL
             background = SwStyle.card(this@ToolResultActivity, 16f)
             val pad = SwStyle.dp(this@ToolResultActivity, 16f)
-            setPadding(pad, pad, pad, pad)
+            val top = if (photoProof == PhotoProof.RECEIPT) SwStyle.dp(this@ToolResultActivity, 12f) else pad
+            setPadding(pad, top, pad, pad)
         }
         val nameHead = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -808,7 +809,10 @@ class ToolResultActivity : BaseActivity() {
         ).apply { topMargin = SwStyle.dp(this@ToolResultActivity, 8f) })
         column.addView(nameCard, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-        ).apply { topMargin = SwStyle.dp(this@ToolResultActivity, SwStyle.SPACE_3_DP) })
+        ).apply {
+            topMargin = SwStyle.dp(this@ToolResultActivity,
+                if (photoProof == PhotoProof.RECEIPT) 8f else SwStyle.SPACE_3_DP)
+        })
 
         errorView = SwStyle.text(this, 14f, SwStyle.color(this, R.color.laser_danger), bold = true).apply {
             id = R.id.toolResultError
@@ -1290,10 +1294,21 @@ class ToolResultActivity : BaseActivity() {
     private fun showPreviewSheet() {
         val drawable = preview.drawable ?: return
         val image = ImageView(this).apply {
-            setImageDrawable(drawable)
+            setImageDrawable(drawable.constantState?.newDrawable(resources)?.mutate() ?: drawable)
             scaleType = ImageView.ScaleType.FIT_CENTER
-            adjustViewBounds = true
+            adjustViewBounds = photoProof == PhotoProof.STANDARD
             contentDescription = getString(R.string.tools_result_preview)
+            if (photoProof != PhotoProof.STANDARD) {
+                // The preview view is intentionally larger than either inline paper.
+                // An intrinsic-size ImageView can otherwise shrink a low-resolution JPEG.
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    SwStyle.dp(this@ToolResultActivity, if (photoProof == PhotoProof.RECEIPT) 236f else 414f)
+                )
+                background = SwStyle.rounded(this@ToolResultActivity,
+                    SwStyle.color(this@ToolResultActivity, R.color.tok_preview_backdrop), 12f)
+                clipToOutline = true
+            }
         }
         val sheet = SwSheet.builder(this)
             .setTitle(getString(if (photoProof == PhotoProof.STANDARD)
