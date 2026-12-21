@@ -209,10 +209,11 @@ class PageViewerActivity : BaseActivity() {
 
     /** 1.4.0: the flat dock — Rotate, Crop, Filter, Delete — over the existing handlers. */
     private fun buildDock() {
-        val crop = SwDock.Item(R.drawable.ic_crop, getString(R.string.crop_action)) {
+        val crop = SwDock.Item(R.drawable.ic_proofline_crop, getString(R.string.crop_action)) {
             binding.btnCrop.performClick()
         }
-        val filter = SwDock.Item(R.drawable.ic_filter, getString(R.string.filter_action)) {
+        val filterIcon = if (stagingDir != null) R.drawable.ic_proofline_compare else R.drawable.ic_filter
+        val filter = SwDock.Item(filterIcon, getString(R.string.filter_action)) {
             binding.btnFilter.performClick()
         }
         val actions = listOf(

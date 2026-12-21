@@ -166,7 +166,7 @@
             android:insetBottom="0dp"
             android:minHeight="48dp"
             android:text="@string/review_mode_arrange"
-            app:icon="@drawable/ic_sw_arrange" />
+            app:icon="@drawable/ic_proofline_arrange" />
     </com.google.android.material.button.MaterialButtonToggleGroup>
 
     <FrameLayout

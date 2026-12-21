@@ -1109,12 +1109,12 @@ class ScanReviewActivity : BaseActivity() {
     )
 
     private val reviewFocusActions = listOf(
-        ReviewFocusAction("crop", R.string.crop_action, R.drawable.ic_sw_crop, R.id.btnToolCrop),
+        ReviewFocusAction("crop", R.string.crop_action, R.drawable.ic_proofline_crop, R.id.btnToolCrop),
         ReviewFocusAction("rotate", R.string.review_tool_rotate, R.drawable.ic_sw_rotate, R.id.btnToolRotate),
-        ReviewFocusAction("filter", R.string.filter_action, R.drawable.ic_sw_filter, R.id.btnToolFilter),
-        ReviewFocusAction("add", R.string.review_tool_add, R.drawable.ic_sw_add_page, R.id.btnToolAdd),
+        ReviewFocusAction("filter", R.string.filter_action, R.drawable.ic_proofline_compare, R.id.btnToolFilter),
+        ReviewFocusAction("add", R.string.review_tool_add, R.drawable.ic_proofline_add, R.id.btnToolAdd),
         ReviewFocusAction("delete", R.string.delete, R.drawable.ic_sw_delete, R.id.btnToolDelete, destructive = true),
-        ReviewFocusAction("retake", R.string.vw14_retake, R.drawable.ic_sym_photo_camera, R.id.btnToolRetake)
+        ReviewFocusAction("retake", R.string.vw14_retake, R.drawable.ic_proofline_replace, R.id.btnToolRetake)
     )
 
     private var focusActionsFit = false
