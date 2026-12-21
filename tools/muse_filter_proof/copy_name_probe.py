@@ -66,14 +66,31 @@ def ime_shown(observed):
     return states[0] == "true" or "Visible" in next(iter(windows))
 
 
+def effective_wm_value(observed, field, value_re):
+    # Keep the same exact effective profile as stock, independently of whether Android
+    # reports a value as Physical or Override. An override, if present, always wins.
+    for prefix in (r"Override\s+" + field + r"\s*:\s*",
+                   r"Physical\s+" + field + r"\s*:\s*", ""):
+        values = set(re.findall(r"^[ \t]*" + prefix + "(" + value_re + r")[ \t]*\r?$",
+                                observed, re.MULTILINE | re.IGNORECASE))
+        if values:
+            return next(iter(values)) if len(values) == 1 else None
+    return None
+
+
 def first_paint(ctx):
     if (os.environ.get("GITHUB_ACTIONS") != "true" or os.environ.get("LEG") != "small24" or
-            os.environ.get("ATLAS_JOURNEYS") != "j34_editor" or
-            ctx.adb("shell", "getprop", "ro.kernel.qemu", check=True).strip() != "1" or
-            ctx.adb("shell", "getprop", "ro.build.version.sdk", check=True).strip() != "24" or
-            "Override size: 640x1136" not in ctx.adb("shell", "wm", "size", check=True) or
-            "Override density: 320" not in ctx.adb("shell", "wm", "density", check=True)):
-        raise AssertionError("Synthetic exact hosted Android 24 at 320dp only")
+            os.environ.get("ATLAS_JOURNEYS") != "j34_editor"):
+        raise AssertionError("Synthetic GitHub-hosted Small24 journey only")
+    qemu = ctx.adb("shell", "getprop", "ro.kernel.qemu", check=True).strip()
+    api = ctx.adb("shell", "getprop", "ro.build.version.sdk", check=True).strip()
+    raw_size = ctx.adb("shell", "wm", "size", check=True)
+    raw_density = ctx.adb("shell", "wm", "density", check=True)
+    measured = (effective_wm_value(raw_size, "size", r"\d+x\d+"),
+                effective_wm_value(raw_density, "density", r"\d+"))
+    if qemu != "1" or api != "24" or measured != ("640x1136", "320"):
+        raise AssertionError(f"Wrong effective API24 320dp emulator profile: qemu={qemu!r} "
+                             f"api={api!r} size={raw_size!r} density={raw_density!r}")
     before = ime_shown(ctx.adb("shell", "dumpsys", "input_method", timeout=12, check=True))
     if before:
         raise AssertionError("The keyboard was visible on entry before any naming action")

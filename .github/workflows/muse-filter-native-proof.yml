@@ -56,13 +56,8 @@ jobs:
       max-parallel: 1
       matrix:
         include:
-          - leg: light
-            api: 35
-            arch: x86_64
-            profile: pixel_6
-            journey: scan_review
-            setup: "true"
-            width: "411"
+          # The separate Light proof already passed on the same exact product/APK.
+          # Retry only the unproven compact job, not the app build or official matrix.
           - leg: small24
             api: 24
             arch: x86
@@ -131,4 +126,14 @@ jobs:
           name: muse-filter-native-${{ matrix.leg }}
           path: ${{ runner.temp }}/verified-muse-filter-${{ matrix.leg }}/
           if-no-files-found: error
+          retention-days: 7
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: muse-filter-small24-diagnostic-not-proof
+          path: |
+            ${{ runner.temp }}/muse-filter-native-raw-small24/report.json
+            ${{ runner.temp }}/muse-filter-native-raw-small24/*-copy-name-before-any-edit.png
+            ${{ runner.temp }}/muse-filter-native-raw-small24/*-copy-name-before-any-edit.xml
+          if-no-files-found: ignore
           retention-days: 7
