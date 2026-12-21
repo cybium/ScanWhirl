@@ -2811,13 +2811,11 @@ class LibraryScreen(
         val filtered = cheap.filter { doc ->
             if (terms.isEmpty()) return@filter true
             val normName = SearchMatcher.normalize(doc.name)
+            if (terms.all { SearchMatcher.containsWord(normName, it) }) return@filter true
+            // Protected records match only their already visible name, never tags or OCR.
+            if (!canTag(doc)) return@filter false
             val normTags = SearchMatcher.normalize(doc.tags.joinToString(" "))
-            val nameHit = terms.all { SearchMatcher.containsWord(normName, it) } ||
-                terms.all { SearchMatcher.containsWord(normTags, it) }
-            if (nameHit) return@filter true
-            // UI-W4 privacy: a locked or Vault document is never searched by its OCR;
-            // it stays searchable by its visible name only (no snippet/page evidence).
-            if (doc.isLocked || doc.isVaulted) return@filter false
+            if (terms.all { SearchMatcher.containsWord(normTags, it) }) return@filter true
             val normText = runCatching { textCache.normalized(doc.id) }.getOrDefault("")
             val textHit = terms.all { SearchMatcher.containsWord(normText, it) }
             if (textHit) textHits += doc.id

@@ -140,6 +140,33 @@ class LibrarySelectionTagsRouteTest {
         }
     }
 
+    @Test fun freeSearchFindsOrdinaryTagsAndVisibleLockedTitleButNotLockedTags() {
+        ProGate.setTestOverride(app, false)
+        val ordinary = save("Monthly Statement")
+        val locked = DocFixtures.locked(repo, app, pages = 1)
+        val lockedName = requireNotNull(repo.getDocument(locked)).name
+        repo.addTag(listOf(ordinary), "Compass Orion")
+        repo.addTag(listOf(locked), "Compass Lyra")
+        assertEquals(listOf("Compass Lyra"), repo.getDocument(locked)!!.tags)
+
+        launch { a ->
+            val search = a.findViewById<EditText>(R.id.swHomeSearch)
+            fun matches(query: String): List<String?> {
+                search.setText(query)
+                layoutLibraryTagsWindow(a, a.window.decorView)
+                return cards(a).map { it.doc?.id }
+            }
+
+            assertEquals(setOf(ordinary, locked), matches("").toSet())
+            assertEquals(listOf(ordinary), matches("monthly"))
+            // Both stored tags contain Compass; the locked record must not match it.
+            assertEquals(listOf(ordinary), matches("compass"))
+            assertEquals(listOf(ordinary), matches("compass orion"))
+            assertEquals(listOf(locked), matches(lockedName))
+            assertTrue("a protected-only tag is not discoverable", matches("lyra").isEmpty())
+        }
+    }
+
     @Test fun lockedRecordsDoNotSupplyPicksOrExposeTagMetadataAndMixedEditsAreDisabled() {
         ProGate.setTestOverride(app, true)
         val ordinary = save("Alpha")
