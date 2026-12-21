@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="proofline_continue_page_repair">बदलाव जारी रखें</string>
+    <string name="proofline_page_repair_position">पन्ना %1$d</string>
+    <string name="proofline_continue_page_repair_description">%1$s, %2$s, %3$s</string>
+    <string name="proofline_page_repair_unavailable">यह बदलाव अब उपलब्ध नहीं है।</string>
+</resources>

@@ -38,6 +38,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import com.scanwhirl.app.R
 import com.scanwhirl.app.model.ScanDocument
+import com.scanwhirl.app.store.PageRepairStatus
 import com.scanwhirl.app.store.ScanRepository
 import com.scanwhirl.app.ui.TrashActions
 import com.scanwhirl.app.ui.PdfViewerActivity
@@ -128,6 +129,7 @@ class LibraryScreen(
         fun onCreateIdCard()
         fun onAllTools()
         fun onOpenDoc(doc: ScanDocument)
+        fun onContinuePageRepair(status: PageRepairStatus) = Unit
         fun onShareDoc(doc: ScanDocument)
         fun onMoreDoc(doc: ScanDocument)
         /** Several documents from selection mode. */
@@ -200,6 +202,9 @@ class LibraryScreen(
     private lateinit var selectionDockView: SwDock
     private lateinit var appBarView: View
     private lateinit var searchWrap: View
+    private lateinit var pageRepairView: LibraryPageRepairView
+    private var pageRepairEnabled = false
+    private var recentPageRepair: PageRepairStatus? = null
     private lateinit var selectAllAction: TextView
     /** T32: the scroll hook that keeps the selection bar pinned in the viewport. */
     private var selectionPin: View.OnScrollChangeListener? = null
@@ -325,6 +330,10 @@ class LibraryScreen(
         addView(appBarView)
         searchWrap = searchBox()
         addView(searchWrap)
+        pageRepairView = LibraryPageRepairView(context) { status ->
+            if (offeredPageRepair() == status) callbacks.onContinuePageRepair(status)
+        }
+        addView(pageRepairView)
         noMatchView = SwStyle.text(
             context, 14f, SwStyle.color(context, R.color.text_hologram_mid), bold = true
         ).apply {
@@ -703,6 +712,27 @@ class LibraryScreen(
         renderDocs()
     }
 
+    /** The shell enables this only for its ordinary Library, not Vault, Tools or Pro. */
+    internal fun setPageRepairEnabled(enabled: Boolean) {
+        pageRepairEnabled = enabled
+        if (!enabled) bindRecentPageRepair(null)
+    }
+
+    /** A loaded Library document must still be the real ordinary source of this edit. */
+    internal fun offeredPageRepair(): PageRepairStatus? {
+        if (!pageRepairEnabled || selectionMode || query.isNotBlank() || folder != null || category != null ||
+            (::searchInput.isInitialized && searchInput.hasFocus())
+        ) return null
+        val status = recentPageRepair ?: return null
+        val doc = docs.firstOrNull { it.id == status.docId } ?: return null
+        return status.takeIf { LibraryPageRepairView.matchesDocument(it, doc) }
+    }
+
+    internal fun bindRecentPageRepair(status: PageRepairStatus?) {
+        recentPageRepair = status.takeIf { pageRepairEnabled }
+        if (::pageRepairView.isInitialized) pageRepairView.bind(offeredPageRepair())
+    }
+
     /** PERF 6: observable count of listing requests, for the cold-start budget test. */
     internal var reloadRequests: Int = 0
         private set
@@ -723,6 +753,7 @@ class LibraryScreen(
             return
         }
         loadJob?.cancel()
+        val readRepair = pageRepairEnabled
         loadJob = owner.launch {
             // L1-1: the whole library load (including the per-page stats inside
             // listDocuments) happens off the main thread; the old list stays up.
@@ -739,6 +770,19 @@ class LibraryScreen(
                 renderChips()
                 renderDocs()
             }
+            // Never delay the initial list for a dormant edit. The offer is loaded separately
+            // only for an active, populated Library, and a superseded load cannot rebind it.
+            if (!readRepair || !pageRepairEnabled || fresh.isEmpty()) return@launch
+            val repair = withContext(ioDispatcher) {
+                try {
+                    repo.recentPageRepair()
+                } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    null
+                }
+            }
+            if (isActive && pageRepairEnabled) bindRecentPageRepair(repair)
         }
     }
 
@@ -1444,6 +1488,7 @@ class LibraryScreen(
         val wasSelecting = selectionBar.isVisible
         if (wasSelecting != selectionMode) callbacks.onSelectionMode(selectionMode)
         selectionBar.isVisible = selectionMode
+        if (::pageRepairView.isInitialized) pageRepairView.bind(offeredPageRepair())
         // T32 (phone build 3): the bar was inside the scrolling content, so one
         // scroll left only a 6 px sliver of it on screen, and its bottom sat ~19 dp
         // over the first row although the list reserved 92 dp. The list now
@@ -3152,6 +3197,7 @@ class LibraryScreen(
         // to the "N selected" contextual header (and the flat dock at the bottom).
         if (::appBarView.isInitialized) appBarView.isVisible = !selectionMode
         if (::searchWrap.isInitialized) searchWrap.isVisible = !selectionMode
+        if (::pageRepairView.isInitialized) pageRepairView.bind(offeredPageRepair())
         controlBand.isVisible = !selectionMode && !searching && !firstRun
         filterRow.isVisible = !selectionMode && !searching && (folder != null || category != null)
         if (::quickGroup.isInitialized) {

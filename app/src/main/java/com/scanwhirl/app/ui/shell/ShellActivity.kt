@@ -22,12 +22,14 @@ import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.isVisible
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import com.google.mlkit.vision.documentscanner.GmsDocumentScanningResult
 import com.scanwhirl.app.R
 import com.scanwhirl.app.ScanWhirlApp
 import com.scanwhirl.app.model.ScanDocument
 import com.scanwhirl.app.store.ExportAuthorization
+import com.scanwhirl.app.store.PageRepairStatus
 import com.scanwhirl.app.store.ScanRepository
 import com.scanwhirl.app.tools.CompressFlow
 import com.scanwhirl.app.tools.HomeHost
@@ -40,6 +42,7 @@ import com.scanwhirl.app.ui.DocumentActionsSheet
 import com.scanwhirl.app.ui.DocumentViewerActivity
 import com.scanwhirl.app.ui.ImportSheet
 import com.scanwhirl.app.ui.OcrEditorActivity
+import com.scanwhirl.app.ui.PageViewerActivity
 import com.scanwhirl.app.ui.ProtectionDialogs
 import com.scanwhirl.app.ui.SettingsActivity
 import com.scanwhirl.app.ui.SwDialog
@@ -82,6 +85,8 @@ class ShellActivity : com.scanwhirl.app.ui.BaseActivity(), ToolHost, HomeHost {
     /** 1.4.0 B: the selection dock replaces the nav bar at the bottom of the shell. */
     private lateinit var selectionDockHost: FrameLayout
     private var selectionActive = false
+    private var pageRepairOpenJob: Job? = null
+    private var pageRepairLaunchSent = false
     /** The shell root carries the shipped gradient until an optional wallpaper is ready. */
     private lateinit var shellRoot: LinearLayout
     /** One decode per instance; returning from the background never re-runs it. */
@@ -512,6 +517,8 @@ class ShellActivity : com.scanwhirl.app.ui.BaseActivity(), ToolHost, HomeHost {
         // Cheap once-per-process ownership check: a purchase on another phone / after a reinstall
         // unlocks, and a refund locks Pro again (release builds only).
         com.scanwhirl.app.util.ProBilling.refreshOwned(this)
+        pageRepairLaunchSent = false
+        if (::library.isInitialized) library.setPageRepairEnabled(mayOfferPageRepair())
         // PERF 6: onCreate's showTab already listed the library once on a cold start.
         if (skipFirstResumeReload) {
             skipFirstResumeReload = false
@@ -538,6 +545,8 @@ class ShellActivity : com.scanwhirl.app.ui.BaseActivity(), ToolHost, HomeHost {
     }
 
     override fun onStop() {
+        pageRepairOpenJob?.cancel()
+        if (::library.isInitialized) library.setPageRepairEnabled(false)
         billingUnsub?.invoke()
         billingUnsub = null
         com.scanwhirl.app.util.ProBilling.setEntitlementChangedListener(null)
@@ -769,9 +778,11 @@ class ShellActivity : com.scanwhirl.app.ui.BaseActivity(), ToolHost, HomeHost {
     }
 
     fun showTab(next: Tab) {
+        pageRepairOpenJob?.cancel()
         endShellSelection()
         proOpen = false
         tab = next
+        if (::library.isInitialized) library.setPageRepairEnabled(mayOfferPageRepair())
         val view: View = when (next) {
             Tab.LIBRARY -> {
                 library.reload()
@@ -1029,8 +1040,10 @@ class ShellActivity : com.scanwhirl.app.ui.BaseActivity(), ToolHost, HomeHost {
     // ---- Pro --------------------------------------------------------------
 
     fun showPro() {
+        pageRepairOpenJob?.cancel()
         endShellSelection()
         proOpen = true
+        if (::library.isInitialized) library.setPageRepairEnabled(false)
         val request = ++proRequest
         val proActive = com.scanwhirl.app.util.ProGate.isPro(this)
         val screen = ProScreen(this, object : ProScreen.Callbacks {
@@ -1249,6 +1262,7 @@ class ShellActivity : com.scanwhirl.app.ui.BaseActivity(), ToolHost, HomeHost {
         }
         override fun onAllTools() = showTab(Tab.TOOLS)
         override fun onOpenDoc(doc: ScanDocument) = openDocument(doc.id)
+        override fun onContinuePageRepair(status: PageRepairStatus) = openPageRepair(status)
         override fun onShareDoc(doc: ScanDocument) = shareRow(doc)
         override fun onShareDocs(docs: List<ScanDocument>) = shareDocuments(docs)
         override fun onProRequired() = showPro()
@@ -1368,6 +1382,39 @@ class ShellActivity : com.scanwhirl.app.ui.BaseActivity(), ToolHost, HomeHost {
 
     private fun openDocument(id: String) {
         startActivity(DocumentViewerActivity.intent(this, id))
+    }
+
+    private fun mayOfferPageRepair(): Boolean =
+        tab == Tab.LIBRARY && !proOpen &&
+            (window.attributes.flags and android.view.WindowManager.LayoutParams.FLAG_SECURE) == 0
+
+    private fun openPageRepair(status: PageRepairStatus) {
+        if (!mayOfferPageRepair() || library.offeredPageRepair() != status ||
+            pageRepairLaunchSent || pageRepairOpenJob?.isActive == true
+        ) return
+        pageRepairOpenJob = lifecycleScope.launch {
+            val fresh = withContext(Dispatchers.IO) {
+                try {
+                    repo.pageRepairStatus(status.docId)
+                } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    null
+                }
+            }
+            if (isFinishing || isDestroyed || !lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) ||
+                !mayOfferPageRepair() || library.offeredPageRepair() != status
+            ) return@launch
+            if (fresh == null || fresh != status) {
+                library.bindRecentPageRepair(null)
+                library.reload()
+                Toast.makeText(this@ShellActivity, R.string.proofline_page_repair_unavailable, Toast.LENGTH_SHORT)
+                    .show()
+                return@launch
+            }
+            pageRepairLaunchSent = true
+            startActivity(PageViewerActivity.intent(this@ShellActivity, fresh.docId, fresh.index))
+        }
     }
 
     /**

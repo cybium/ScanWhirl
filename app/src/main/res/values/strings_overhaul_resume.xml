@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <item type="id" name="prooflineContinuePageRepair" />
+    <item type="id" name="prooflinePageRepairName" />
+    <item type="id" name="prooflinePageRepairPosition" />
+    <string name="proofline_continue_page_repair">Continue editing</string>
+    <string name="proofline_page_repair_position">Page %1$d</string>
+    <string name="proofline_continue_page_repair_description">%1$s, %2$s, %3$s</string>
+    <string name="proofline_page_repair_unavailable">That edit is no longer available.</string>
+</resources>
