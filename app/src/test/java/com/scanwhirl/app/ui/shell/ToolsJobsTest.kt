@@ -104,6 +104,24 @@ abstract class ToolsJobsBase {
         return grid.getChildAt(0).width
     }
 
+    /** Search has no grid columns. The tap target spans the whole results container. */
+    private fun fillsSearchRow(result: View): Boolean {
+        val rail = result.parent as? ViewGroup ?: return false
+        return rail.id == R.id.swToolsJobRows &&
+            result.left == rail.paddingLeft && result.right == rail.width - rail.paddingRight
+    }
+
+    private fun enabledTapTargets(view: View): Int {
+        if (!view.isVisible) return 0
+        val local = if (view.isEnabled && view.isClickable) 1 else 0
+        if (view !is ViewGroup) return local
+        return local + (0 until view.childCount).sumOf { enabledTapTargets(view.getChildAt(it)) }
+    }
+
+    private fun hasSingleSearchAction(result: View): Boolean =
+        result.isEnabled && result.isClickable && result.isFocusable &&
+            result.hasOnClickListeners() && enabledTapTargets(result) == 1
+
     // ---- registry: membership is derived, never counted by hand -------------
 
     @Test
@@ -370,26 +388,26 @@ abstract class ToolsJobsBase {
     // ---- search ------------------------------------------------------------
 
     @Test
-    fun `search results are grid tiles with the Pro marker`() {
+    fun `search results are full-width actions with the Pro marker`() {
         toolsTab { activity, body ->
             val search = activity.findViewById<android.widget.EditText>(R.id.swToolsSearch)
             search.setText("word")
             idle()
             layoutRoot(activity)
-            val tiles = ToolsHubScreen.tiles(body)
-            assertTrue("search renders tiles", tiles.isNotEmpty())
-            val word = tiles.firstOrNull { it.tool?.id == "to_word" }
+            val rows = ToolsHubScreen.tiles(body)
+            assertTrue("search renders hits", rows.isNotEmpty())
+            assertNull("results do not use the catalogue grid", ToolsHubScreen.gridColumns(body))
+            val hitIds = rows.map { requireNotNull(it.tool).id }
+            assertEquals("one result per matching tool", hitIds.size, hitIds.toSet().size)
+            val word = rows.firstOrNull { it.tool?.id == "to_word" }
             assertNotNull("To Word is a search hit", word)
             assertTrue("To Word keeps its Pro marker in search", word!!.proTag.isVisible)
             assertEquals("To Word is Pro", app.getString(R.string.badge_pro), word.proTag.text.toString())
-            for (tile in tiles) {
-                assertEquals(
-                    "search tiles fill one grid cell",
-                    cardContentWidth(tile).toDouble(),
-                    tile.width.toDouble(),
-                    1.0
-                )
-                assertTrue("search tiles are 48dp tall", tile.height >= dp(48f))
+            for (row in rows) {
+                assertTrue("the command fills the available parent row", fillsSearchRow(row))
+                assertTrue("the whole command has a 56dp tap target",
+                    minOf(row.width, row.height) >= dp(56f))
+                assertTrue("one live focusable action per result", hasSingleSearchAction(row))
             }
         }
     }
@@ -419,6 +437,8 @@ abstract class ToolsJobsBase {
     @Test
     fun `clearing search brings the seven jobs back with no stale result`() {
         toolsTab { activity, body ->
+            val browseColumns = requireNotNull(ToolsHubScreen.gridColumns(body))
+            assertTrue("browse starts in its multi-column grid", browseColumns > 1)
             val search = activity.findViewById<android.widget.EditText>(R.id.swToolsSearch)
             search.setText("sign")
             idle()
@@ -447,6 +467,8 @@ abstract class ToolsJobsBase {
                 ToolRegistry.jobs().map { app.getString(it.first.title) },
                 jobHeaders(body)
             )
+            assertEquals("clear replaces the search rows with the original browse grid",
+                browseColumns, ToolsHubScreen.gridColumns(body))
             // T1 owner-approved 2026-11-20: no hidden tools, so the whole catalogue returns.
             assertEquals(
                 "no search hit survives: every shipping tool of every job shows",
@@ -497,8 +519,11 @@ abstract class ToolsJobsBase {
                 ) {
                     problems += "${label.text}: clipped (${layout.height}px in ${label.height}px)"
                 }
-                if (tile.width > cardContentWidth(tile) + 1) problems += "${label.text}: cell wider than its column"
-                if (tile.height < dp(48f)) problems += "${label.text}: ${tile.height / density}dp"
+                if (!fillsSearchRow(tile)) problems += "${label.text}: does not fill its result row"
+                if (minOf(tile.width, tile.height) < dp(56f)) {
+                    problems += "${label.text}: ${tile.width / density}x${tile.height / density}dp"
+                }
+                if (!hasSingleSearchAction(tile)) problems += "${label.text}: expected one focusable action"
             }
             // The longest hit must prove it kept the whole word and is not cut anywhere.
             val longest = tiles.maxByOrNull { it.labelView.text.length }
