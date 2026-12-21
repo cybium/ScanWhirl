@@ -397,7 +397,8 @@ class LibraryScreen(
         // The list heading follows the sort. Keeping it as plain text (not a floating chip)
         // means it never covers the first row and keeps the "heading follows sort" intent.
         docHeading = SwStyle.text(
-            context, 15f, SwStyle.color(context, R.color.text_hologram_hi), bold = true
+            context, if (OverhaulShellChrome.hasDeskWidth(context)) 19f else 15f,
+            SwStyle.color(context, R.color.text_hologram_hi), bold = true
         ).apply {
             id = R.id.cbDocHeading
             text = context.getString(R.string.home_recent)
@@ -411,6 +412,17 @@ class LibraryScreen(
             // Plain heading on the gutter (no separate box). The list follows after an 8dp gap.
             background = android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT)
             setPadding(0, SwStyle.dp(context, 8f), 0, SwStyle.dp(context, 2f))
+            androidx.core.view.ViewCompat.setAccessibilityHeading(this, true)
+            if (OverhaulShellChrome.hasDeskWidth(context)) {
+                typeface = SwType.extraBold(context)
+                val edge = android.graphics.drawable.GradientDrawable().apply {
+                    cornerRadius = SwStyle.dp(context, 1f).toFloat()
+                    setColor(OverhaulShellChrome.color(context, R.color.tok_accent))
+                    setBounds(0, 0, SwStyle.dp(context, 3f), SwStyle.dp(context, 18f))
+                }
+                setCompoundDrawablesRelative(edge, null, null, null)
+                compoundDrawablePadding = SwStyle.dp(context, 9f)
+            }
             layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
                 val m = SwStyle.dp(context, 16f)
                 setMargins(m, 0, m, SwStyle.dp(context, 8f))
@@ -454,10 +466,8 @@ class LibraryScreen(
         // A quiet, readable command shelf, not a second set of document-sized cards.
         quickGroup = LinearLayout(context).apply {
             orientation = VERTICAL
-            background = if (compactLibrary()) SwStyle.card(context) else SwStyle.rounded(
-                context, SwStyle.color(context, R.color.tok_surface), radiusDp = 14f,
-                stroke = SwStyle.color(context, R.color.tok_line)
-            )
+            background = if (compactLibrary()) SwStyle.card(context)
+            else OverhaulShellChrome.quietRail(context)
             val side = SwStyle.dp(context, if (compactLibrary()) 8f else 4f)
             setPadding(side, SwStyle.dp(context, 2f), side, SwStyle.dp(context, 4f))
             layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
@@ -497,26 +507,30 @@ class LibraryScreen(
             // button landed on the fold; the illustration and outer paddings give way so the
             // one primary action is whole at first paint.
             val large = resources.configuration.fontScale >= 1.6f
+            val desk = OverhaulShellChrome.hasDeskWidth(context) && resources.configuration.fontScale < 1.25f
             setPadding(
                 SwStyle.dp(context, 24f), SwStyle.dp(context, if (large) 4f else 14f),
                 SwStyle.dp(context, 24f), SwStyle.dp(context, if (large) 4f else 10f)
             )
-            val d = SwStyle.dp(context, if (large) 28f else 44f)
+            val artWidth = SwStyle.dp(context, if (desk) 164f else 44f)
+            val artHeight = SwStyle.dp(context, if (desk) 98f else 44f)
             addView(
                 ImageView(context).apply {
+                    id = R.id.prooflineEmptyAperture
                     isVisible = !large
-                    setImageResource(R.drawable.ic_sym_document_scanner)
-                    imageTintList = ColorStateList.valueOf(
-                        SwStyle.color(context, R.color.text_hologram_dim)
-                    )
+                    setImageResource(if (desk) R.drawable.ill_proofline_scan_aperture else R.drawable.ic_proofline_scan)
+                    imageTintList = OverhaulShellChrome.iconTint(context)
+                    scaleType = ImageView.ScaleType.FIT_CENTER
                     importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
                 },
-                LayoutParams(d, d)
+                LayoutParams(artWidth, artHeight)
             )
             addView(
-                SwStyle.text(context, 18f, SwStyle.color(context, R.color.text_hologram_hi), bold = true).apply {
+                SwStyle.text(context, if (desk) 26f else 18f,
+                    SwStyle.color(context, R.color.text_hologram_hi), bold = true).apply {
                     id = R.id.swEmptyTitle
-                    text = context.getString(R.string.home_empty_title)
+                    text = context.getString(if (desk) R.string.proofline_empty_title else R.string.home_empty_title)
+                    if (desk) typeface = SwType.extraBold(context)
                     gravity = Gravity.CENTER
                     // S1-2: the title stays at every font scale; only the illustration and
                     // the long body give way at 200 %.
@@ -530,7 +544,11 @@ class LibraryScreen(
                     // S1-2: the explanation never disappears. At 200 % it keeps one short
                     // fact instead of three lines that pushed the one CTA onto the fold.
                     text = context.getString(
-                        if (large) R.string.vault_tab_fact_on_phone else R.string.home_empty_body
+                        when {
+                            large -> R.string.vault_tab_fact_on_phone
+                            desk -> R.string.proofline_empty_subtitle
+                            else -> R.string.home_empty_body
+                        }
                     )
                     gravity = Gravity.CENTER
                     setLineSpacing(0f, 1.3f)
@@ -562,10 +580,9 @@ class LibraryScreen(
                     id = R.id.swEmptyScan
                     text = context.getString(R.string.create_scan)
                     gravity = Gravity.CENTER
-                    background = SwStyle.rounded(
-                        context, SwStyle.color(context, R.color.cyan_primary),
-                        radiusDp = SwStyle.PRIMARY_RADIUS_DP
-                    )
+                    background = OverhaulShellChrome.scanEntry(context, SwStyle.PRIMARY_RADIUS_DP)
+                    foreground = SwStyle.pressRipple(context, SwStyle.PRIMARY_RADIUS_DP)
+                    SwStyle.asButton(this)
                     minimumHeight = SwStyle.dp(context, SwStyle.PRIMARY_HEIGHT_DP)
                     maxLines = 2
                     setPadding(
@@ -587,6 +604,8 @@ class LibraryScreen(
                     minimumHeight = SwStyle.dp(context, 48f)
                     isClickable = true
                     isFocusable = true
+                    SwStyle.asButton(this)
+                    foreground = SwStyle.pressRipple(context, 12f)
                     setOnClickListener { callbacks.onCreateImport() }
                 },
                 LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT)
@@ -2309,6 +2328,7 @@ class LibraryScreen(
         tile.asQuick()
         tile.bind(tool)
         if (onHomeShelf && !compactLibrary()) tile.asLibraryCommand()
+        tile.iconView.setImageResource(OverhaulShellChrome.toolGlyph(tool))
         quickLabels[tool.id]?.let { tile.setLabel(context.getString(it)) }
         // A quick label wraps and grows the tile; it is never shrunk or ellipsized (UI_PLAN 0.8).
         tile.labelView.maxLines = if (resources.configuration.fontScale >= 1.6f) 4 else 2
@@ -2944,7 +2964,11 @@ class LibraryScreen(
     }
 
     private fun newCard(doc: ScanDocument): DocCard = DocCard(context).also { card ->
-        if (!compactLibrary()) card.asLibraryRecord()
+        if (OverhaulShellChrome.hasDeskWidth(context)) {
+            card.asLibraryRecord { checked -> OverhaulShellChrome.paperRecord(context, checked) }
+        } else if (!compactLibrary()) {
+            card.asLibraryRecord()
+        }
         bindCard(card, doc)
     }
 
@@ -2953,7 +2977,8 @@ class LibraryScreen(
             newCard(doc),
             LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
                 val m = SwStyle.dp(context, 16f)
-                setMargins(m, 0, m, SwStyle.dp(context, 10f))
+                val gap = if (OverhaulShellChrome.hasDeskWidth(context)) 7f else 10f
+                setMargins(m, 0, m, SwStyle.dp(context, gap))
             }
         )
     }
@@ -3072,18 +3097,9 @@ class LibraryScreen(
             } else {
                 context.getString(R.string.empty_filtered)
             }
-            (emptyView.getChildAt(0) as? ImageView)?.setImageResource(R.drawable.ic_sym_search)
         }
+        // The optical aperture is an empty-library state only, never a search result.
         emptyView.isVisible = docs.isEmpty() && !filtering
-        if (emptyView.isVisible) {
-            (emptyView.getChildAt(0) as? ImageView)?.setImageResource(R.drawable.ic_sym_document_scanner)
-            (emptyView.getChildAt(1) as? TextView)?.text = context.getString(R.string.home_empty_title)
-            (emptyView.getChildAt(2) as? TextView)?.text = context.getString(R.string.home_empty_body)
-            // Design #8: the body sentence never returns at 200 % (it was re-shown here after
-            // the constructor hid it, which put the action back under the disc).
-            (emptyView.getChildAt(2) as? TextView)?.isVisible =
-                resources.configuration.fontScale < 1.6f
-        }
         updateChrome()
         if (!listStaggered && shown.isNotEmpty()) {
             listStaggered = true

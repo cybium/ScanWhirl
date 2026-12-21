@@ -67,7 +67,7 @@ class CreateSheet(
         },
         // VQA V086: a down arrow into a tray reads as import; the old upload arrow read as export.
         // D1: the notice comes before the OS picker on this route (the sheet has just closed).
-        Entry(R.id.swCreateImport, R.drawable.ic_sym_download, R.string.home_create_import) {
+        Entry(R.id.swCreateImport, R.drawable.ic_proofline_import, R.string.home_create_import) {
             ImportRasterNotice.show(context, onContinue = { actions.onImportPdf() })
         }
     )
@@ -107,22 +107,26 @@ class CreateSheet(
         )
         val imports = entries.drop(3)
         val modes = entries.take(3)
+        val desk = OverhaulShellChrome.hasDeskWidth(context) &&
+            context.resources.configuration.fontScale < com.scanwhirl.app.util.FontScaleCap.MAX_FONT_SCALE
         if (context.resources.configuration.fontScale >= com.scanwhirl.app.util.FontScaleCap.MAX_FONT_SCALE) {
             (imports + modes).forEachIndexed { index, entry -> column.addView(row(entry, index)) }
         } else {
+            if (desk) column.addView(sectionLabel(R.string.proofline_create_files))
             column.addView(
                 wideRow(imports),
                 LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-                ).apply { topMargin = SwStyle.dp(context, 8f) }
+                ).apply { topMargin = SwStyle.dp(context, if (desk) 3f else 8f) }
             )
             val divide = View(context).apply {
-                setBackgroundColor(SwStyle.color(context, R.color.tok_line))
+                setBackgroundColor(OverhaulShellChrome.sectionRule(context))
                 importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
             }
             column.addView(divide, LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, SwStyle.dp(context, 1f)
             ).apply { topMargin = SwStyle.dp(context, 12f) })
+            if (desk) column.addView(sectionLabel(R.string.proofline_create_modes))
             column.addView(tileRow(modes))
         }
         // ATLAS-F2 (005): at 200 % the entries made the sheet taller than the screen and the
@@ -168,23 +172,36 @@ class CreateSheet(
         }
     }
 
-    /** The one filled action: the camera scan, styled like the kit's primary. */
+    private fun sectionLabel(label: Int): TextView = SwStyle.text(
+        context, 12.5f, SwStyle.color(context, R.color.tok_text_2), bold = true
+    ).apply {
+        text = context.getString(label)
+        androidx.core.view.ViewCompat.setAccessibilityHeading(this, true)
+        layoutParams = LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply {
+            topMargin = SwStyle.dp(context, 8f)
+            marginStart = SwStyle.dp(context, 2f)
+        }
+    }
+
+    /** One filled route: an explicit camera action, with the same label and launch. */
     private fun scanButton(): TextView =
         SwStyle.text(context, 16f, SwStyle.color(context, R.color.sw_disc_ink), bold = true).apply {
             id = R.id.swCreateScan
             text = context.getString(R.string.create_scan)
             gravity = Gravity.CENTER_VERTICAL or Gravity.START
             typeface = SwType.extraBold(context)
-            minHeight = SwStyle.dp(context, 54f)
+            minHeight = SwStyle.dp(context, if (OverhaulShellChrome.hasDeskWidth(context)) 60f else 54f)
             maxLines = 2
             setPadding(
                 SwStyle.dp(context, 16f), SwStyle.dp(context, 8f),
                 SwStyle.dp(context, 16f), SwStyle.dp(context, 8f)
             )
             val scanner = requireNotNull(androidx.core.content.ContextCompat.getDrawable(
-                context, R.drawable.ic_sym_document_scanner
+                context, R.drawable.ic_proofline_scan
             )).mutate()
-            val glyph = SwStyle.dp(context, 24f)
+            val glyph = SwStyle.dp(context, 27f)
             scanner.setBounds(0, 0, glyph, glyph)
             androidx.core.graphics.drawable.DrawableCompat.setTint(scanner, currentTextColor)
             setCompoundDrawablesRelative(scanner, null, null, null)
@@ -192,9 +209,8 @@ class CreateSheet(
             isClickable = true
             isFocusable = true
             SwStyle.asButton(this)
-            background = SwStyle.rounded(
-                context, SwStyle.color(context, R.color.cyan_primary), radiusDp = 16f
-            )
+            background = OverhaulShellChrome.scanEntry(context, 12f)
+            foreground = SwStyle.pressRipple(context, 12f)
             setOnClickListener {
                 chosen = true
                 dialog?.dismiss()
@@ -222,9 +238,12 @@ class CreateSheet(
                 val h = SwStyle.dp(context, 3f)
                 val v = SwStyle.dp(context, 6f)
                 setPadding(h, v, h, v)
-                background = SwStyle.rounded(
+                background = if (OverhaulShellChrome.hasDeskWidth(context)) {
+                    OverhaulShellChrome.quietRail(context)
+                } else SwStyle.rounded(
                     context, SwStyle.color(context, R.color.tok_surface), radiusDp = 10f
                 )
+                foreground = SwStyle.pressRipple(context, 10f)
                 isClickable = true
                 isFocusable = true
                 contentDescription = describe(entry)
@@ -316,10 +335,13 @@ class CreateSheet(
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             id = entry.id
-            background = SwStyle.rounded(
+            background = if (OverhaulShellChrome.hasDeskWidth(context)) {
+                OverhaulShellChrome.quietRail(context)
+            } else SwStyle.rounded(
                 context, SwStyle.color(context, R.color.tok_surface_2), radiusDp = 12f,
                 stroke = SwStyle.color(context, R.color.tok_line)
             )
+            foreground = SwStyle.pressRipple(context, 10f)
             minimumHeight = SwStyle.dp(context, 48f)
             setPadding(
                 SwStyle.dp(context, 12f), SwStyle.dp(context, 8f),

@@ -659,16 +659,16 @@ class ShellActivity : com.scanwhirl.app.ui.BaseActivity(), ToolHost, HomeHost {
         }
 
         val libraryItem = item(
-            Tab.LIBRARY, R.drawable.ic_sym_folder_filled,
-            R.drawable.ic_sym_folder_open, R.string.shell_nav_library
+            Tab.LIBRARY, R.drawable.ic_proofline_library,
+            R.drawable.ic_proofline_library, R.string.shell_nav_library
         ).apply { id = R.id.swNavLibrary }
         val toolsItem = item(
-            Tab.TOOLS, R.drawable.ic_sym_apps_filled,
-            R.drawable.ic_sym_apps, R.string.shell_nav_tools
+            Tab.TOOLS, R.drawable.ic_proofline_tools,
+            R.drawable.ic_proofline_tools, R.string.shell_nav_tools
         ).apply { id = R.id.swNavTools }
         val vaultItem = item(
-            Tab.VAULT, R.drawable.ic_sym_shield_lock_filled,
-            R.drawable.ic_sym_shield_lock, R.string.shell_nav_vault
+            Tab.VAULT, R.drawable.ic_proofline_vault,
+            R.drawable.ic_proofline_vault, R.string.shell_nav_vault
         ).apply { id = R.id.swNavVault }
         val meItem = item(
             Tab.ME, R.drawable.ic_sym_person_filled,
@@ -704,7 +704,7 @@ class ShellActivity : com.scanwhirl.app.ui.BaseActivity(), ToolHost, HomeHost {
         }
         scanPlate.addView(
             ImageView(ctx).apply {
-                setImageResource(R.drawable.ic_scan_capture)
+                setImageResource(R.drawable.ic_proofline_scan)
                 imageTintList = ColorStateList.valueOf(
                     SwStyle.color(ctx, R.color.tok_on_accent)
                 )
@@ -1012,17 +1012,17 @@ class ShellActivity : com.scanwhirl.app.ui.BaseActivity(), ToolHost, HomeHost {
         }
     }
 
-    /** The nav's selected (filled) and idle (outlined) glyphs. */
+    /** The selected/idle nav roles, with a consistent original glyph for each Proofline destination. */
     private val navIconOn = mapOf(
-        Tab.LIBRARY to R.drawable.ic_sym_folder_filled,
-        Tab.TOOLS to R.drawable.ic_sym_apps_filled,
-        Tab.VAULT to R.drawable.ic_sym_shield_lock_filled,
+        Tab.LIBRARY to R.drawable.ic_proofline_library,
+        Tab.TOOLS to R.drawable.ic_proofline_tools,
+        Tab.VAULT to R.drawable.ic_proofline_vault,
         Tab.ME to R.drawable.ic_sym_person_filled
     )
     private val navIconOff = mapOf(
-        Tab.LIBRARY to R.drawable.ic_sym_folder_open,
-        Tab.TOOLS to R.drawable.ic_sym_apps,
-        Tab.VAULT to R.drawable.ic_sym_shield_lock,
+        Tab.LIBRARY to R.drawable.ic_proofline_library,
+        Tab.TOOLS to R.drawable.ic_proofline_tools,
+        Tab.VAULT to R.drawable.ic_proofline_vault,
         Tab.ME to R.drawable.ic_sym_person
     )
 

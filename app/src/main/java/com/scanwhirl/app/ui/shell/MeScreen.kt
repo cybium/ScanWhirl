@@ -99,6 +99,16 @@ class MeScreen(
         list.addView(proCard, cardParams(top = 4f))
 
         val card = groupCard()
+        if (OverhaulShellChrome.hasDeskWidth(context)) {
+            card.addView(SwStyle.text(
+                context, 13f, SwStyle.color(context, R.color.tok_text_2), bold = true
+            ).apply {
+                text = context.getString(R.string.proofline_me_device)
+                val side = SwStyle.dp(context, 14f)
+                setPadding(side, SwStyle.dp(context, 10f), side, 0)
+                androidx.core.view.ViewCompat.setAccessibilityHeading(this, true)
+            }, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
+        }
         val switchRow = toggleRow(
             R.drawable.ic_sw_save_documents,
             context.getString(R.string.me_also_save_to_documents),
@@ -157,8 +167,9 @@ class MeScreen(
 
     private fun groupCard(): LinearLayout = LinearLayout(context).apply {
         orientation = VERTICAL
-        // One grouped card: flat surface, 16dp radius, one decorative line.
-        background = SwStyle.groupCard(context)
+        // Keep the two real groups; treat them as restrained parts of the desk.
+        background = if (OverhaulShellChrome.hasDeskWidth(context)) OverhaulShellChrome.quietRail(context)
+        else SwStyle.groupCard(context)
     }
 
     private fun divider(): View = View(context).apply {

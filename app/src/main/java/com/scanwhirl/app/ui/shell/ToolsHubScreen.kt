@@ -28,15 +28,9 @@ import com.scanwhirl.app.ui.kit.TrustPill
 import com.scanwhirl.app.ui.kit.launchTool
 
 /**
- * T1 (1.3.0 look, restored): the Tools tab is a horizontal icon grid grouped by job.
- *
- * Each job is one rounded card: a title, a 1dp hairline, then rows of square icon tiles with
- * the label centred under the glyph and a gold PRO pill on the tile's top edge. At 100% the
- * grid is five columns at 412dp and four at 360dp (three on the legacy 320dp leg), shedding
- * columns at the 1.3x cap so every label fits whole at 13sp with `textScaleX = 1`. One column
- * count applies to every card; every column has the same width and the last row stays
- * left-aligned. Tapping a tile takes the one launch path ([ToolHost.launchTool]), so Pro
- * gating is unchanged.
+ * Browse is a ruled index on a modern phone and a contained grid on the compatibility floor.
+ * A job, its rule and real tool targets remain in reading order; word wrap, 48dp targets and the
+ * truthful Pro badge use the same grid contract. Each tool launches through [ToolHost.launchTool].
  *
  * Every tool the catalogue ships appears exactly once: membership comes from
  * [ToolRegistry.jobs], and there is no "Recent tools" card any more (1.3.1's Recent card
@@ -53,6 +47,15 @@ class ToolsHubScreen(
     private lateinit var searchBox: LinearLayout
     val body: LinearLayout
     private val compactCatalogue get() = resources.configuration.screenWidthDp in 1 until 360
+    private val desk get() = OverhaulShellChrome.hasDeskWidth(context)
+    private var packetEntry: (() -> Unit)? = null
+
+    /** The owner supplies a real destination. Null means there is no visible entry at all. */
+    fun setPacketEntry(action: (() -> Unit)?) {
+        if (packetEntry === action) return
+        packetEntry = action
+        render(searchInput.text?.toString().orEmpty())
+    }
 
     init {
         orientation = VERTICAL
@@ -63,6 +66,14 @@ class ToolsHubScreen(
             val pad = SwStyle.dp(context, SwStyle.RAIL_DP)
             setPadding(pad, SwStyle.dp(context, 6f), pad, SwStyle.dp(context, 2f))
             minimumHeight = SwStyle.dp(context, SwStyle.HEADER_HEIGHT_DP)
+        }
+        if (desk) {
+            val size = SwStyle.dp(context, 24f)
+            bar.addView(ImageView(context).apply {
+                setImageResource(R.drawable.ic_proofline_tools)
+                imageTintList = OverhaulShellChrome.iconTint(context)
+                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+            }, LayoutParams(size, size).apply { marginEnd = SwStyle.dp(context, 10f) })
         }
         bar.addView(
             SwStyle.text(context, SwType.TITLE_SP, SwStyle.color(context, R.color.tok_text), bold = true).apply {
@@ -78,7 +89,7 @@ class ToolsHubScreen(
         val box = LinearLayout(context).apply {
             orientation = HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            background = SwStyle.rounded(
+            background = if (desk) OverhaulShellChrome.quietRail(context) else SwStyle.rounded(
                 context,
                 SwStyle.color(context, R.color.tok_surface_2),
                 radiusDp = SwStyle.RADIUS_CONTROL_DP,
@@ -276,8 +287,10 @@ class ToolsHubScreen(
         val card = card()
         // The card remembers its job, so a rebuild keeps its place and tests can find it.
         card.tag = job
-        card.addView(jobHeader(context.getString(job.title)))
+        card.addView(jobHeader(context.getString(job.title), job = job))
         card.addView(headRule())
+        val packet = if (job == ToolJob.ORGANISE) packetEntry else null
+        if (desk && packet != null) card.addView(packetRow(packet))
         val grid = ToolGrid()
         grid.id = R.id.swToolsJobRows
         for (tool in tools) {
@@ -292,7 +305,50 @@ class ToolsHubScreen(
                 setMargins(inset, SwStyle.dp(context, 4f), inset, SwStyle.dp(context, 12f))
             }
         )
+        if (!desk && packet != null) card.addView(packetRow(packet))
         return card
+    }
+
+    private fun packetRow(action: () -> Unit): View = LinearLayout(context).apply {
+        val gutter = SwStyle.dp(context, 12f)
+        val gap = SwStyle.dp(context, 8f)
+        val title = context.getString(R.string.proofline_prepare_packet)
+        val purpose = context.getString(R.string.proofline_prepare_packet_purpose)
+        id = R.id.prooflinePreparePacketAction
+        orientation = HORIZONTAL
+        gravity = Gravity.CENTER_VERTICAL
+        minimumHeight = SwStyle.dp(context, 60f)
+        setPadding(gutter, gap, gutter, gap)
+        layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
+            setMargins(gutter, gap, gutter, gap)
+        }
+        background = SwStyle.rounded(
+            context, OverhaulShellChrome.accentWash(context, R.color.tok_surface, .085f), 10f,
+            stroke = SwStyle.color(context, R.color.tok_accent_line)
+        )
+        foreground = SwStyle.pressRipple(context, 10f)
+        contentDescription = "$title. $purpose"
+        importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
+        isFocusable = true
+        isClickable = true
+        SwStyle.asButton(this)
+        setOnClickListener { if (packetEntry === action && searchInput.text.isNullOrBlank()) action() }
+        addView(ImageView(context).apply {
+            setImageResource(R.drawable.ic_proofline_inspect)
+            imageTintList = OverhaulShellChrome.iconTint(context)
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        }, LayoutParams(SwStyle.dp(context, 28f), SwStyle.dp(context, 28f)))
+        val words = LinearLayout(context).apply {
+            orientation = VERTICAL
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+            addView(SwStyle.text(context, 15f, SwStyle.color(context, R.color.tok_text), bold = true).apply {
+                text = title
+            })
+            addView(SwStyle.text(context, 12f, SwStyle.color(context, R.color.tok_text_2)).apply {
+                text = purpose
+            })
+        }
+        addView(words, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = gutter })
     }
 
     /** Search is a decision list, not a partly empty browse grid. Preserve its job order and IDs. */
@@ -334,6 +390,10 @@ class ToolsHubScreen(
         bind(tool)
         // bind() keeps the one launch path and the original entitlement/Pro badge.
         if (searchResult) asSearchResult(resultPurpose(tool), leadingMatch) else asHubTile()
+        if (desk && !searchResult) {
+            restyleHubWell(OverhaulShellChrome.accentWash(context, R.color.tok_surface, .085f))
+        }
+        iconView.setImageResource(OverhaulShellChrome.toolGlyph(tool))
         // The hub renders READY tools only, so it has no Soon placeholder, even as a hidden node.
         (soonTag.parent as? ViewGroup)?.removeView(soonTag)
         // One focus stop, full tool name + Pro from bind(), not separate icon/label/badge nodes.
@@ -473,14 +533,11 @@ class ToolsHubScreen(
         return card
     }
 
-    /**
-     * 1.3.0 job card: radius 18, tok_surface fill, a 1dp tok_line border and 12dp between
-     * cards. The page gutter is 8dp; the header/divider carry their own 12dp inset so the
-     * grid can use the wider 8dp inset.
-     */
+    /** Modern jobs share the shell's open index; compact jobs keep a stronger group boundary. */
     private fun card(): LinearLayout = LinearLayout(context).apply {
         orientation = VERTICAL
-        background = SwStyle.card(context)
+        // Full-width modern jobs form one ruled index, not a nested stack of outlined cards.
+        background = if (desk) null else SwStyle.card(context)
         setPadding(0, 0, 0, 0)
         val gutter = SwStyle.dp(context, SwStyle.RAIL_DP)
         layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
@@ -488,8 +545,8 @@ class ToolsHubScreen(
         }
     }
 
-    /** 16sp semibold sentence case, one TalkBack heading per job, in a 32dp title band. */
-    private fun jobHeader(title: String, searchResult: Boolean = false): View {
+    /** One real heading per job. The small compound glyph is decoration, not a focus stop. */
+    private fun jobHeader(title: String, searchResult: Boolean = false, job: ToolJob? = null): View {
         val inset = SwStyle.dp(context, 12f)
         val header = LinearLayout(context).apply {
             orientation = HORIZONTAL
@@ -509,13 +566,26 @@ class ToolsHubScreen(
         }
         header.addView(
             SwStyle.text(
-                context, if (searchResult) 13f else 16f,
+                context, if (searchResult) 13f else if (desk) 18f else 16f,
                 SwStyle.color(context, if (searchResult) R.color.tok_text_2 else R.color.tok_text),
                 metadata = searchResult
             ).apply {
-                typeface = SwType.semibold(context)
+                typeface = if (desk && !searchResult) SwType.extraBold(context) else SwType.semibold(context)
                 text = title
                 gravity = Gravity.START or Gravity.CENTER_VERTICAL
+                if (desk && job != null) {
+                    val glyph = OverhaulShellChrome.jobGlyph(job)
+                    val size = SwStyle.dp(context, 19f)
+                    val mark = androidx.core.content.ContextCompat.getDrawable(context, glyph)?.mutate()
+                    if (mark != null) {
+                        mark.setBounds(0, 0, size, size)
+                        androidx.core.graphics.drawable.DrawableCompat.setTint(
+                            mark, OverhaulShellChrome.color(context, R.color.tok_accent)
+                        )
+                        setCompoundDrawablesRelative(mark, null, null, null)
+                        compoundDrawablePadding = SwStyle.dp(context, 8f)
+                    }
+                }
                 androidx.core.view.ViewCompat.setAccessibilityHeading(this, true)
             },
             LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f)
@@ -525,7 +595,8 @@ class ToolsHubScreen(
 
     /** 1dp tok_line divider, 4dp below the title band and inset 12dp. */
     private fun headRule(): View = View(context).apply {
-        setBackgroundColor(SwStyle.color(context, R.color.tok_line))
+        setBackgroundColor(OverhaulShellChrome.sectionRule(context))
+        importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
         val inset = SwStyle.dp(context, 12f)
         layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, SwStyle.dp(context, 1f).coerceAtLeast(1)).apply {
             setMargins(inset, SwStyle.dp(context, 4f), inset, 0)

@@ -73,6 +73,7 @@ class DocCard(context: Context) : LinearLayout(context) {
     private var selectionMode = false
     private var checkedState = false
     private var libraryRecord = false
+    private var libraryFace: ((Boolean) -> android.graphics.drawable.Drawable)? = null
 
     var doc: ScanDocument? = null
         private set
@@ -468,12 +469,13 @@ class DocCard(context: Context) : LinearLayout(context) {
     }
 
     /** Library paper record: plain paper-backed surface, accent only when selected. */
-    fun asLibraryRecord(): DocCard = apply {
+    fun asLibraryRecord(face: ((Boolean) -> android.graphics.drawable.Drawable)? = null): DocCard = apply {
         libraryRecord = true
+        libraryFace = face
         background = recordFace(false)
     }
 
-    private fun recordFace(checked: Boolean) = SwStyle.rounded(
+    private fun recordFace(checked: Boolean) = libraryFace?.invoke(checked) ?: SwStyle.rounded(
         context,
         // Keep selection recognizable by its outline and check, never a competing filled action.
         SwStyle.color(context, R.color.tok_surface),

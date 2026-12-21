@@ -430,6 +430,11 @@ class ToolTile(context: Context) : FrameLayout(context) {
         minimumHeight = SwStyle.dp(context, 48f)
     }
 
+    /** Shell-only paint: leaves label, badge, focus, measured grid and launch unchanged. */
+    internal fun restyleHubWell(fill: Int) {
+        iconBox.background = SwStyle.rounded(context, fill, 9f, stroke = SwStyle.color(context, R.color.tok_line))
+    }
+
     /**
      * Query only: the existing tool becomes one full-width command. The title, original icon,
      * entitlement and bind() launch stay on the same tile; only its layout changes.

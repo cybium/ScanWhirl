@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="proofline_empty_title">Nothing scanned yet</string>
+    <item type="id" name="prooflineEmptyAperture" />
+    <string name="proofline_empty_subtitle">Scans stay on this phone.</string>
+    <string name="proofline_create_files">From this phone</string>
+    <string name="proofline_create_modes">Scan modes</string>
+    <item type="id" name="prooflinePreparePacketAction" />
+    <string name="proofline_prepare_packet">Prepare packet</string>
+    <string name="proofline_prepare_packet_purpose">Choose pages. Check the PDF.</string>
+    <string name="proofline_me_device">On this phone</string>
+</resources>

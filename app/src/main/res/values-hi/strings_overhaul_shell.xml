@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="proofline_empty_title">अभी कोई स्कैन नहीं</string>
+    <string name="proofline_empty_subtitle">स्कैन इसी फ़ोन पर रहते हैं।</string>
+    <string name="proofline_create_files">इस फ़ोन से</string>
+    <string name="proofline_create_modes">स्कैन के तरीके</string>
+    <string name="proofline_prepare_packet">पन्नों का सेट बनाएँ</string>
+    <string name="proofline_prepare_packet_purpose">पन्ने चुनें। PDF जाँचें।</string>
+    <string name="proofline_me_device">इस फ़ोन पर</string>
+</resources>
