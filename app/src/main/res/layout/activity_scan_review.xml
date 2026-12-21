@@ -96,7 +96,7 @@
         android:visibility="gone"
         tools:text="Document saved · Rent agreement" />
 
-    <!-- The category suggestion rail stays (hidden in Arrange). -->
+    <!-- Optional category rail; modern Focus places it below the paper and edit controls. -->
     <LinearLayout
         android:id="@+id/categoryBlock"
         android:layout_width="match_parent"
@@ -292,6 +292,12 @@
                         android:textSize="14sp"
                         android:textStyle="bold" />
                 </LinearLayout>
+
+                <FrameLayout
+                    android:id="@+id/museReviewOptionalMeta"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:visibility="gone" />
             </LinearLayout>
         </ScrollView>
 

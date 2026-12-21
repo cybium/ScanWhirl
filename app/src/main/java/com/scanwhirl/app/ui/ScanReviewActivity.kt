@@ -47,6 +47,7 @@ import com.scanwhirl.app.ui.kit.SwSheet
 import com.scanwhirl.app.ui.kit.SwSheetCommand
 import com.scanwhirl.app.ui.kit.SwSheetCommandGroup
 import com.scanwhirl.app.ui.kit.SwStyle
+import com.scanwhirl.app.ui.kit.SwToolStrip
 import com.scanwhirl.app.ui.pagegrid.PageThumbLoader
 import com.scanwhirl.app.store.SavedCopyPolicy
 import com.scanwhirl.app.store.SavedReviewConflictException
@@ -74,6 +75,7 @@ import java.io.IOException
 import java.util.Locale
 import java.util.concurrent.Executors
 import kotlin.math.abs
+import kotlin.math.ceil
 
 /**
  * Shown after the scanner or a photo import: one review screen with two modes
@@ -81,7 +83,7 @@ import kotlin.math.abs
  *
  *  - FOCUS: one large page with "Page N of M", a numbered filmstrip, swipe or
  *    48dp arrows between pages, and labelled Crop / Rotate / Filter / Add page /
- *    Delete. Tapping the page (or Crop) opens the existing [PageViewerActivity]
+ *    More. Tapping the page (or Crop) opens the existing [PageViewerActivity]
  *    for zoom and crop; Focus comes back to the page that was on screen.
  *  - ARRANGE: the shared [com.scanwhirl.app.ui.pagegrid.PageGridView] with its
  *    2D grip drag, real page numbers, the selected page ringed, and Earlier /
@@ -1062,31 +1064,18 @@ class ScanReviewActivity : BaseActivity() {
         }
         binding.btnToolRetake.setOnClickListener { showRetakeSheet() }
 
-        // 1.4.0: ONE scrolling tool strip (Crop, Rotate, Filter, Add page, Delete, Retake),
-        // each cell driving the same handler as its established button id.
-        val strip = com.scanwhirl.app.ui.kit.SwToolStrip.tools(
+        // The full-width modern workspace privileges the paper and exposes only
+        // complete direct controls. Retake/Delete don't need a half-visible duplicate.
+        // Preserve the scroll rail + its no-drag menu in constrained layouts.
+        focusActionsFit = hasFullReviewToolRow()
+        if (focusActionsFit) placeOptionalCategoriesAfterPaper()
+
+        val strip = SwToolStrip.tools(
             this,
-            listOf(
-                com.scanwhirl.app.ui.kit.SwToolStrip.ToolItem(
-                    R.drawable.ic_sw_crop, getString(R.string.crop_action)
-                ) { binding.btnToolCrop.performClick() },
-                com.scanwhirl.app.ui.kit.SwToolStrip.ToolItem(
-                    R.drawable.ic_sw_rotate, getString(R.string.review_tool_rotate)
-                ) { binding.btnToolRotate.performClick() },
-                com.scanwhirl.app.ui.kit.SwToolStrip.ToolItem(
-                    R.drawable.ic_sw_filter, getString(R.string.filter_action)
-                ) { binding.btnToolFilter.performClick() },
-                com.scanwhirl.app.ui.kit.SwToolStrip.ToolItem(
-                    R.drawable.ic_sw_add_page, getString(R.string.review_tool_add)
-                ) { binding.btnToolAdd.performClick() },
-                com.scanwhirl.app.ui.kit.SwToolStrip.ToolItem(
-                    R.drawable.ic_sw_delete, getString(R.string.delete)
-                ) { binding.btnToolDelete.performClick() },
-                com.scanwhirl.app.ui.kit.SwToolStrip.ToolItem(
-                    R.drawable.ic_sym_photo_camera, getString(R.string.vw14_retake)
-                ) { binding.btnToolRetake.performClick() }
-            ),
-            fadeColor = com.scanwhirl.app.ui.kit.SwStyle.color(this, R.color.rv_bg)
+            (if (focusActionsFit) reviewFocusActions.take(4) else reviewFocusActions).map { action ->
+                SwToolStrip.ToolItem(action.icon, getString(action.label)) { runReviewAction(action) }
+            },
+            fadeColor = SwStyle.color(this, R.color.rv_bg)
         )
         binding.focusTools.addView(
             strip,
@@ -1110,39 +1099,73 @@ class ScanReviewActivity : BaseActivity() {
         }
     }
 
-    /** The same operations in a vertical, no-drag menu (including the end of the strip). */
+    private data class ReviewFocusAction(
+        val key: String,
+        val label: Int,
+        val icon: Int,
+        val button: Int,
+        val destructive: Boolean = false
+    )
+
+    private val reviewFocusActions = listOf(
+        ReviewFocusAction("crop", R.string.crop_action, R.drawable.ic_sw_crop, R.id.btnToolCrop),
+        ReviewFocusAction("rotate", R.string.review_tool_rotate, R.drawable.ic_sw_rotate, R.id.btnToolRotate),
+        ReviewFocusAction("filter", R.string.filter_action, R.drawable.ic_sw_filter, R.id.btnToolFilter),
+        ReviewFocusAction("add", R.string.review_tool_add, R.drawable.ic_sw_add_page, R.id.btnToolAdd),
+        ReviewFocusAction("delete", R.string.delete, R.drawable.ic_sw_delete, R.id.btnToolDelete, destructive = true),
+        ReviewFocusAction("retake", R.string.vw14_retake, R.drawable.ic_sym_photo_camera, R.id.btnToolRetake)
+    )
+
+    private var focusActionsFit = false
+
+    private fun hasFullReviewToolRow(): Boolean {
+        val width = resources.configuration.screenWidthDp
+        if (width < 400) return false
+        val more = binding.museReviewMore
+        val label = ceil(more.paint.measureText(more.text.toString()).toDouble()).toInt()
+        val moreWidth = maxOf(more.minimumWidth, label + more.paddingStart + more.paddingEnd)
+        val railWidth = SwStyle.dp(this, SwStyle.STRIP_CELL_DP) * 4
+        val gapsAndOuterRails = SwStyle.dp(this, 4f) + 2 * SwStyle.dp(this, SwStyle.RAIL_DP)
+        val available = minOf(SwStyle.dp(this, width.toFloat()), resources.displayMetrics.widthPixels)
+        return railWidth + moreWidth + gapsAndOuterRails <= available
+    }
+
+    private fun placeOptionalCategoriesAfterPaper() {
+        val categories = binding.categoryBlock
+        (categories.parent as ViewGroup).removeView(categories)
+        // Focus already supplies the same 16dp horizontal rail.
+        categories.setPaddingRelative(0, categories.paddingTop, 0, categories.paddingBottom)
+        binding.museReviewOptionalMeta.addView(categories, ViewGroup.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ))
+        binding.museReviewOptionalMeta.isVisible = true
+    }
+
+    private fun runReviewAction(action: ReviewFocusAction) {
+        binding.root.findViewById<View>(action.button).performClick()
+    }
+
+    /** More holds only overflow when the direct controls fit, otherwise offers a no-drag route. */
     private fun openFocusToolsMenu() {
         if (refuseWhileBusy() || pages.isEmpty()) return
-        fun command(id: String, label: Int, icon: Int, destructive: Boolean = false) =
-            SwSheetCommand(id, getString(label), icon, destructive = destructive)
+        val commands = if (focusActionsFit) reviewFocusActions.drop(4) else reviewFocusActions
+        val groups = commands.groupBy { it.destructive }.toSortedMap()
+            .values.map { actions ->
+                SwSheetCommandGroup(null, actions.map {
+                    SwSheetCommand(it.key, getString(it.label), it.icon, destructive = it.destructive)
+                })
+            }
         lateinit var menu: SwSheet
         menu = SwSheet.builder(this)
             .setTitle(R.string.kit_more_tools)
-            .setCommands(listOf(
-                SwSheetCommandGroup(null, listOf(
-                    command("crop", R.string.crop_action, R.drawable.ic_sw_crop),
-                    command("rotate", R.string.review_tool_rotate, R.drawable.ic_sw_rotate),
-                    command("filter", R.string.filter_action, R.drawable.ic_sw_filter),
-                    command("add", R.string.review_tool_add, R.drawable.ic_sw_add_page),
-                    command("retake", R.string.vw14_retake, R.drawable.ic_sym_photo_camera)
-                )),
-                SwSheetCommandGroup(null, listOf(
-                    command("delete", R.string.delete, R.drawable.ic_sw_delete, destructive = true)
-                ))
-            )) { id ->
+            .setCommands(groups) { id ->
                 menu.dismiss()
-                when (id) {
-                    "crop" -> binding.btnToolCrop.performClick()
-                    "rotate" -> binding.btnToolRotate.performClick()
-                    "filter" -> binding.btnToolFilter.performClick()
-                    "add" -> binding.btnToolAdd.performClick()
-                    "retake" -> binding.btnToolRetake.performClick()
-                    "delete" -> binding.btnToolDelete.performClick()
-                }
+                commands.firstOrNull { it.key == id }?.let(::runReviewAction)
             }
             .setSecondary(android.R.string.cancel)
             .build()
             .setOnDismissListener { binding.museReviewMore.requestFocus() }
+        if (SecureView.isSecure(window)) menu.secure()
         menu.show()
     }
 

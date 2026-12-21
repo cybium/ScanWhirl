@@ -587,6 +587,96 @@ class ScanReviewFocusArrangeTest {
         }
     }
 
+    @Test(timeout = 30_000)
+    @Config(qualifiers = "en-w411dp-h914dp-420dpi")
+    fun `modern Focus keeps paper and whole controls before optional categories` {
+        modernReviewPrioritizesPaper("en", 1.0f)
+    }
+
+    @Test(timeout = 30_000)
+    @Config(qualifiers = "hi-w411dp-h914dp-420dpi")
+    fun `modern Hindi at 130 percent retains whole edit controls and nonduplicated More` {
+        modernReviewPrioritizesPaper("hi", 1.3f)
+    }
+
+    private fun modernReviewPrioritizesPaper(language: String, textScale: Float) {
+        RuntimeEnvironment.setFontScale(textScale)
+        val dir = stage(2)
+        launch(dir).use { scenario ->
+            scenario.onActivity { a ->
+                val cfg = a.resources.configuration
+                val dp = a.resources.displayMetrics.density
+                assertEquals(language, cfg.locales[0].language)
+                assertEquals(411, cfg.screenWidthDp)
+                val root = a.findViewById<ViewGroup>(android.R.id.content).getChildAt(0) as ViewGroup
+                // Budget separately for two system bars, which the host test doesn't render.
+                layout(root, (cfg.screenWidthDp * dp).toInt(), ((cfg.screenHeightDp - 48) * dp).toInt())
+                val stage = a.findViewById<View>(R.id.focusStage)
+                val viewport = a.findViewById<View>(R.id.focusPanel)
+                val navigation = a.findViewById<View>(R.id.museReviewPageNavigation)
+                val category = a.findViewById<View>(R.id.categoryBlock)
+                val row = a.findViewById<View>(R.id.focusTools)
+                val save = a.findViewById<View>(R.id.btnSavePdf)
+                val more = a.findViewById<View>(R.id.museReviewMore)
+
+                fun rect(v: View): android.graphics.Rect =
+                    android.graphics.Rect(0, 0, v.width, v.height).also {
+                        root.offsetDescendantRectToMyCoords(v, it)
+                    }
+                fun inViewport(v: View, atLeast: Int = 48) {
+                    assertTrue(v.isShown && v.isEnabled && v.isClickable)
+                    assertTrue("Whole target fits above pinned Save", rect(viewport).contains(rect(v)))
+                    assertTrue("Width for ${v.contentDescription}", rect(v).width() >= atLeast * dp)
+                    assertTrue("Height for ${v.contentDescription}", rect(v).height() >= atLeast * dp)
+                }
+
+                assertEquals("The paper starts right inside Focus", rect(viewport).top, rect(stage).top)
+                assertTrue("Paper canvas keeps useful height", stage.height >= 200 * dp)
+                assertTrue("Page navigator sits outside the paper", rect(stage).bottom <= rect(navigation).top)
+                assertTrue("Optional category is after the direct edit controls", rect(row).bottom <= rect(category).top)
+                val rail = row.findViewById<ViewGroup>(R.id.swStripContent)
+                val expected = listOf(R.string.crop_action, R.string.review_tool_rotate,
+                    R.string.filter_action, R.string.review_tool_add)
+                assertEquals(expected.map(a::getString), (0 until rail.childCount).map {
+                    rail.getChildAt(it).contentDescription.toString()
+                })
+                val scrolling = row.findViewById<View>(R.id.swStripScroll)
+                assertFalse("No partly exposed fifth action", scrolling.canScrollHorizontally(1))
+                for (name in expected) {
+                    val cell = focusTool(a, name)
+                    inViewport(cell)
+                    val label = cell.findViewById<TextView>(R.id.swStripLabel)
+                    val lp = checkNotNull(label.layout)
+                    assertEquals(label.text.length, lp.getLineEnd(lp.lineCount - 1))
+                    for (i in 0 until lp.lineCount) assertEquals(0, lp.getEllipsisCount(i))
+                }
+                inViewport(more)
+                assertTrue("56dp Save remains pinned", save.height >= 56 * dp)
+                assertTrue("Save never intersects the preview tool viewport", rect(save).top >= rect(viewport).bottom)
+                assertTrue(rect(save).bottom <= root.height)
+                assertTrue(a.text(R.id.reviewStatus).endsWith(a.getString(R.string.review_status_unsaved)))
+
+                val study = chip(a, CategoryRules.STUDY)
+                assertTrue("Manual category still responds after the move", study.performClick())
+                assertTrue(study.isChecked)
+                assertTrue(a.text(R.id.reviewStatus).contains(study.text))
+                assertTrue(more.performClick())
+                val sheet = requireNotNull(ShadowDialog.getLatestDialog())
+                val overflow = sheet.findViewById<View>(R.id.swSheetCommands)
+                for (gone in listOf("crop", "rotate", "filter", "add")) {
+                    assertTrue("Direct ${gone} is not repeated", overflow.findViewWithTag<View>(gone) == null)
+                }
+                for ((key, resource) in listOf("retake" to R.string.vw14_retake, "delete" to R.string.delete)) {
+                    val command = requireNotNull(overflow.findViewWithTag<View>(key))
+                    assertTrue(command.isShown && command.isClickable)
+                    assertEquals(a.getString(resource), command
+                        .findViewById<TextView>(R.id.swSheetCommandLabel).text.toString())
+                }
+                sheet.findViewById<View>(R.id.swSheetSecondary).performClick()
+            }
+        }
+    }
+
     @Test(timeout = 30_000) fun `at 200 percent text Save stays on screen and every tool keeps a 48dp target`() {
         RuntimeEnvironment.setFontScale(2.0f)
         val dir = stage(5)
