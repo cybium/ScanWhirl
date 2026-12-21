@@ -440,14 +440,14 @@ class ScanReviewFocusArrangeTest {
                 val dialog = ShadowDialog.getLatestDialog()
                 assertFalse(dialog.findViewById<View>(R.id.swSheetPrimary).isEnabled)
                 val presets = dialog.findViewById<ViewGroup>(R.id.museFilterProofChoices)
-                assertTrue(presets.findViewWithTag<View>(ScanFilter.BLACKWHITE.id).performClick())
+                assertTrue(presets.findViewWithTag<View>(ScanFilter.COLOUR.id).performClick())
                 assertTrue(presets.findViewWithTag<View>(ScanFilter.GREY.id).performClick())
             }
             await { ShadowDialog.getLatestDialog().findViewById<View>(R.id.swSheetPrimary).isEnabled }
             val grey = requireNotNull(currentPreview())
             assertEquals("preview must be the second fixture, not the first", 121, grey.width)
             val greySample = sample(grey)
-            assertTrue("the latest Grey selection must not display the superseded binary raster",
+            assertTrue("the latest Grey selection must not display the superseded color raster",
                 android.graphics.Color.red(greySample) in 20..230)
             assertEquals(android.graphics.Color.red(greySample), android.graphics.Color.green(greySample))
             assertEquals(android.graphics.Color.red(greySample), android.graphics.Color.blue(greySample))
