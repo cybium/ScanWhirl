@@ -1,11 +1,15 @@
 package com.scanwhirl.app.ui
 
 import android.app.Application
+import android.graphics.Rect
 import android.os.Looper
 import android.view.ContextThemeWrapper
 import android.view.View
 import android.view.ViewGroup
+import android.widget.RadioButton
+import android.widget.ScrollView
 import android.widget.TextView
+import androidx.appcompat.app.AppCompatDelegate
 import androidx.test.core.app.ApplicationProvider
 import com.scanwhirl.app.R
 import com.scanwhirl.app.ui.kit.SwContrast
@@ -344,6 +348,127 @@ class SwThemeGalleryTest {
                     )
                 }
             }
+    }
+
+    @Test
+    @Config(qualifiers = "en-rUS-w412dp-h840dp-xhdpi")
+    fun modernFirstViewportShowsTheThreeModesOneSampleAndThreePaletteRows() {
+        Prefs.setThemeId(app, SwThemeDef.FOREST.id)
+        val a = launch()
+        layout(a, widthDp = 412, heightDp = 840)
+        val modeBounds = assertModeTargets(a)
+        val sample = a.findViewById<View>(R.id.themeGalleryProof)
+        val sampleBounds = assertEntireView(sample)
+        assertTrue(modeBounds.all { it.bottom <= sampleBounds.top })
+        assertEquals(
+            a.getString(SwThemeDef.FOREST.nameRes),
+            a.findViewById<TextView>(R.id.themeGalleryCurrentName).text.toString()
+        )
+        assertEquals(1, allViews(a.window.decorView).count { it.id == R.id.themeGallerySamplePaper })
+        assertFalse(sample.isClickable)
+        assertTrue(allViews(sample).none { it.isClickable })
+
+        val slate = cards(a.window.decorView)
+        slate.take(6).forEach { assertTrue(assertEntireView(it).top >= sampleBounds.bottom) }
+        val retiredButtons = setOf(
+            a.getString(R.string.theme_gallery_sample_action),
+            a.getString(R.string.theme_gallery_sample_danger)
+        )
+        assertTrue(slate.none { card -> texts(card).any { it in retiredButtons } })
+    }
+
+    @Test
+    @Config(qualifiers = "hi-rIN-w320dp-h568dp-xhdpi")
+    fun compactHindiModeAndSampleStayWholeAndTheLastPaletteIsReachable() {
+        RuntimeEnvironment.setFontScale(2f)
+        Prefs.setThemeId(app, SwThemeDef.AUTO.id)
+        val a = launch()
+        layout(a, widthDp = 320, heightDp = 568)
+        assertEquals("hi", a.resources.configuration.locales[0].language)
+        val proof = a.findViewById<View>(R.id.themeGalleryProof)
+        assertModeTargets(a)
+        assertEntireView(proof)
+        val firstFailures = TextFitRules.problems(proof, "compact Hindi sample")
+        assertTrue(firstFailures.joinToString("\n"), firstFailures.isEmpty())
+        val autoFailures = TextFitRules.problems(card(a, SwThemeDef.AUTO), "compact Hindi Auto")
+        assertTrue(autoFailures.joinToString("\n"), autoFailures.isEmpty())
+        val scroll = a.findViewById<ScrollView>(R.id.themeGalleryScroll)
+        assertTrue(scroll.canScrollVertically(1))
+        scroll.isSmoothScrollingEnabled = false
+        assertTrue(scroll.fullScroll(View.FOCUS_DOWN))
+        idle()
+        assertEntireView(cards(a.window.decorView).last())
+    }
+
+    @Test
+    @Config(qualifiers = "en-rUS-w412dp-h840dp-xhdpi")
+    fun choosingDarkAndThenAPaletteChangesOnlyEachOwnSetting() {
+        val oldDelegate = AppCompatDelegate.getDefaultNightMode()
+        try {
+            Prefs.setThemeId(app, SwThemeDef.FOREST.id)
+            val initial = launch()
+            assertTrue(initial.findViewById<View>(R.id.themeBrightnessDark).performClick())
+            idle()
+            val dark = controller!!.get()
+            assertEquals(Prefs.THEME_DARK, Prefs.themeMode(app))
+            assertEquals(SwThemeDef.FOREST.id, Prefs.themeId(app))
+            assertTrue(dark.findViewById<View>(R.id.themeBrightnessDark).isSelected)
+            assertTrue(card(dark, SwThemeDef.ROSE).performClick())
+            idle()
+            val rose = controller!!.get()
+            assertEquals(SwThemeDef.ROSE.id, Prefs.themeId(app))
+            assertEquals(Prefs.THEME_DARK, Prefs.themeMode(app))
+            assertTrue(rose.findViewById<View>(R.id.themeBrightnessDark).isSelected)
+            assertEquals(rose.getString(SwThemeDef.ROSE.nameRes),
+                rose.findViewById<TextView>(R.id.themeGalleryCurrentName).text.toString())
+        } finally {
+            controller?.close()
+            controller = null
+            AppCompatDelegate.setDefaultNightMode(oldDelegate)
+        }
+    }
+
+    private fun assertModeTargets(a: ThemeGalleryActivity): List<Rect> {
+        val min = (48 * a.resources.displayMetrics.density).toInt()
+        val ids = listOf(R.id.themeBrightnessSystem, R.id.themeBrightnessLight, R.id.themeBrightnessDark)
+        val cells = ids.map { a.findViewById<View>(it) }
+        assertEquals(1, cells.count { it.isSelected })
+        return cells.map { cell ->
+            val visible = assertEntireView(cell)
+            assertTrue(cell.isClickable && cell.isFocusable && cell.width >= min && cell.height >= min)
+            val node = cell.createAccessibilityNodeInfo()
+            assertEquals(RadioButton::class.java.name, node.className)
+            assertTrue(node.isCheckable)
+            assertEquals(cell.isSelected, node.isChecked)
+            visible
+        }
+    }
+
+    private fun assertEntireView(view: View): Rect = Rect().also {
+        assertTrue("visible target ${view.id}", view.getGlobalVisibleRect(it))
+        assertEquals("full visible width for ${view.id}", view.width, it.width())
+        assertEquals("full visible height for ${view.id}", view.height, it.height())
+    }
+
+    @Test
+    @Config(qualifiers = "en-rUS-w412dp-h840dp-xhdpi")
+    fun modernSettingsOpensTheExistingPaletteGalleryFromNearTheAppearanceHeading() {
+        androidx.test.core.app.ActivityScenario.launch(SettingsActivity::class.java).use { scenario ->
+            scenario.onActivity { settings ->
+                val heading = settings.findViewById<View>(R.id.settingsAppearanceHeading)
+                val palette = settings.findViewById<View>(R.id.settingsPaletteCard)
+                val column = heading.parent as ViewGroup
+                assertEquals(column.indexOfChild(heading) + 1, column.indexOfChild(palette))
+                val row = settings.findViewById<View>(R.id.rowThemeGallery)
+                assertTrue(row.isFocusable && row.isClickable)
+                assertTrue(row.contentDescription.toString().startsWith(
+                    settings.getString(R.string.muse_clarity_palette_entry) + ", "
+                ))
+                assertTrue(row.performClick())
+                assertEquals(ThemeGalleryActivity::class.java.name,
+                    shadowOf(settings).nextStartedActivity?.component?.className)
+            }
+        }
     }
 
     // ---- (f) 200% font: no clipped card label ------------------------------

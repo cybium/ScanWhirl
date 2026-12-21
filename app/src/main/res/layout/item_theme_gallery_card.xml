@@ -1,172 +1,122 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Muse-P1 B2 theme gallery card: ONE live mini-mock of a ScanWhirl screen.
-     It is inflated with a LayoutInflater cloned into SwThemeApplier.themed
-     (context, def), so every ?attr/swTok* below resolves to THAT card's def,
-     never to the currently selected theme. The mini-mock controls are a
-     picture, not actions: the switch is not clickable/focusable, the card
-     blocks descendant focus and the WHOLE card is the one target
-     (ThemeGalleryActivity gives it its click and its TalkBack name). -->
+<!-- One target per palette. Its own overlay resolves each swatch and ink. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
-    android:id="@+id/themeCardRoot"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
+    android:orientation="vertical"
+    android:id="@+id/themeCardRoot"
     android:background="@drawable/bg_theme_card_preview"
     android:descendantFocusability="blocksDescendants"
     android:minHeight="48dp"
-    android:orientation="vertical"
-    android:padding="12dp">
+    android:padding="10dp">
 
-    <FrameLayout
-        android:id="@+id/themeCardPreview"
+    <LinearLayout
         android:layout_width="match_parent"
-        android:layout_height="44dp">
+        android:layout_height="20dp"
+        android:orientation="horizontal"
+        android:id="@+id/themeCardPreview"
+        android:background="@drawable/bg_theme_badge"
+        android:clipToOutline="true"
+        android:importantForAccessibility="noHideDescendants">
 
-        <LinearLayout
-            android:layout_width="match_parent"
+        <View
+            android:layout_width="0dp"
             android:layout_height="match_parent"
-            android:importantForAccessibility="no"
-            android:orientation="horizontal">
+            android:layout_weight="2"
+            android:background="?attr/swTokAccent" />
 
-            <View
-                android:layout_width="0dp"
-                android:layout_height="match_parent"
-                android:layout_marginEnd="4dp"
-                android:layout_weight="1"
-                android:background="@drawable/bg_theme_paper_thumb" />
+        <View
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="1"
+            android:background="?attr/swTokAccentSoft" />
 
-            <View
-                android:layout_width="0dp"
-                android:layout_height="match_parent"
-                android:layout_marginEnd="4dp"
-                android:layout_weight="1"
-                android:background="@drawable/bg_theme_paper_thumb" />
+        <View
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="1"
+            android:background="?attr/swTokSurface3" />
 
-            <View
-                android:layout_width="0dp"
-                android:layout_height="match_parent"
-                android:layout_weight="1"
-                android:background="@drawable/bg_theme_paper_thumb" />
-        </LinearLayout>
-
-        <!-- Selection marker: accent ring + check + "Current" (kept INVISIBLE,
-             not GONE, so every card keeps the same height). -->
-        <LinearLayout
-            android:id="@+id/themeCardCurrentPill"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_gravity="bottom|end"
-            android:background="@drawable/bg_theme_badge"
-            android:gravity="center_vertical"
-            android:orientation="horizontal"
-            android:paddingStart="6dp"
-            android:paddingTop="2dp"
-            android:paddingEnd="6dp"
-            android:paddingBottom="2dp"
-            android:visibility="invisible">
-
-            <ImageView
-                android:layout_width="12dp"
-                android:layout_height="12dp"
-                android:importantForAccessibility="no"
-                android:src="@drawable/ic_sym_check"
-                app:tint="?attr/swTokAccent" />
-
-            <TextView
-                android:id="@+id/themeCardCurrent"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginStart="2dp"
-                android:text="@string/theme_gallery_current"
-                android:textColor="?attr/swTokAccent"
-                android:textSize="9sp"
-                android:textStyle="bold" />
-        </LinearLayout>
-    </FrameLayout>
+        <View
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="1"
+            android:background="?attr/swTokText" />
+    </LinearLayout>
 
     <TextView
-        android:id="@+id/themeCardName"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="8dp"
+        android:id="@+id/themeCardName"
+        android:layout_marginTop="6dp"
         android:includeFontPadding="true"
         android:textColor="?attr/swTokText"
         android:textSize="14sp"
         android:textStyle="bold" />
 
     <TextView
-        android:id="@+id/themeCardNameHi"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
+        android:id="@+id/themeCardNameHi"
         android:includeFontPadding="true"
         android:textColor="?attr/swTokText2"
         android:textSize="12sp" />
 
-    <TextView
-        android:id="@+id/themeCardMeta"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="2dp"
-        android:text="@string/theme_gallery_sample_meta"
-        android:textColor="?attr/swTokText3"
-        android:textSize="11sp" />
-
-    <TextView
-        android:id="@+id/themeCardBadge"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="6dp"
-        android:background="@drawable/bg_theme_badge"
-        android:includeFontPadding="true"
-        android:paddingStart="6dp"
-        android:paddingTop="2dp"
-        android:paddingEnd="6dp"
-        android:paddingBottom="2dp"
-        android:textColor="?attr/swTokText2"
-        android:textSize="10sp"
-        android:textStyle="bold" />
-
-    <TextView
-        android:id="@+id/themeCardPrimary"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="8dp"
-        android:background="@drawable/bg_theme_primary"
-        android:gravity="center"
-        android:minHeight="32dp"
-        android:text="@string/theme_gallery_sample_action"
-        android:textColor="?attr/swTokOnAccent"
-        android:textSize="12sp"
-        android:textStyle="bold" />
-
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="8dp"
-        android:orientation="vertical">
-
-        <androidx.appcompat.widget.SwitchCompat
-            android:id="@+id/themeCardSwitch"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:clickable="false"
-            android:focusable="false"
-            android:importantForAccessibility="no" />
+        android:orientation="horizontal"
+        android:id="@+id/themeCardFacts"
+        android:layout_marginTop="4dp"
+        android:baselineAligned="false"
+        android:gravity="center_vertical">
 
         <TextView
-            android:id="@+id/themeCardDanger"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:id="@+id/themeCardBadge"
+            android:layout_weight="1"
+            android:includeFontPadding="true"
+            android:textColor="?attr/swTokText2"
+            android:textSize="11sp" />
+
+        <FrameLayout
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginTop="4dp"
-            android:background="@drawable/bg_theme_danger_chip"
-            android:includeFontPadding="true"
-            android:paddingStart="8dp"
-            android:paddingTop="3dp"
-            android:paddingEnd="8dp"
-            android:paddingBottom="3dp"
-            android:text="@string/theme_gallery_sample_danger"
-            android:textColor="?attr/swTokDanger"
-            android:textSize="11sp"
-            android:textStyle="bold" />
+            android:id="@+id/themeCardStatus">
+
+            <LinearLayout
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal"
+                android:id="@+id/themeCardCurrentPill"
+                android:layout_gravity="end|center_vertical"
+                android:background="@drawable/bg_theme_badge"
+                android:gravity="center_vertical"
+                android:paddingStart="5dp"
+                android:paddingTop="2dp"
+                android:paddingEnd="5dp"
+                android:paddingBottom="2dp"
+                android:visibility="invisible">
+
+                <ImageView
+                    android:layout_width="12dp"
+                    android:layout_height="12dp"
+                    android:importantForAccessibility="no"
+                    android:src="@drawable/ic_sym_check"
+                    app:tint="?attr/swTokAccent" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:id="@+id/themeCardCurrent"
+                    android:layout_marginStart="2dp"
+                    android:text="@string/theme_gallery_current"
+                    android:textColor="?attr/swTokAccent"
+                    android:textSize="10sp"
+                    android:textStyle="bold" />
+            </LinearLayout>
+        </FrameLayout>
     </LinearLayout>
 </LinearLayout>

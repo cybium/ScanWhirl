@@ -5,6 +5,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.view.View
+import android.view.ViewGroup
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
@@ -84,7 +85,8 @@ class SettingsActivity : BaseActivity() {
         // Existing persisted choices; appearance mode is not a display-brightness setting.
         binding.rowTheme.visibility = View.VISIBLE
         binding.rowTheme.setOnClickListener { chooseTheme() }
-        // Muse-P1 B2: the palette gallery is its own screen; brightness stays here.
+        // Mode and palette remain separate actions with separate stored choices.
+        promotePaletteEntry()
         binding.rowThemeGallery.setOnClickListener {
             startActivity(ThemeGalleryActivity.intent(this))
         }
@@ -173,9 +175,23 @@ class SettingsActivity : BaseActivity() {
         }
     }
 
+    // Advance the palette one tap away on modern widths without displacing the
+    // established language and mode rows on narrow first viewports.
+    private fun promotePaletteEntry() {
+        if (resources.configuration.screenWidthDp < 384) return
+        val palette = binding.settingsPaletteCard
+        val column = palette.parent as? ViewGroup ?: return
+        val appearance = column.indexOfChild(binding.settingsAppearanceHeading)
+        if (appearance < 0) return
+        val placement = palette.layoutParams
+        column.removeView(palette)
+        column.addView(palette, appearance + 1, placement)
+    }
+
     private fun makePrimaryPreferencesFocusable() {
         for (row in listOfNotNull(
-            binding.rowTheme, binding.rowLanguage, findViewById<View>(R.id.rowOcrLanguage)
+            binding.rowTheme, binding.rowThemeGallery, binding.rowLanguage,
+            findViewById<View>(R.id.rowOcrLanguage)
         )) {
             SwStyle.asButton(row)
             row.setOnFocusChangeListener { view, focused ->
@@ -551,7 +567,7 @@ class SettingsActivity : BaseActivity() {
         val defName = getString(SwThemeDef.current(this).nameRes)
         binding.subThemeGallery.text = defName
         binding.rowThemeGallery.contentDescription =
-            getString(R.string.settings_theme) + ", " + defName
+            getString(R.string.muse_clarity_palette_entry) + ", " + defName
         binding.subFont.setText(
             when (Prefs.fontStyle(this)) {
                 Prefs.FONT_SERIF -> R.string.font_serif

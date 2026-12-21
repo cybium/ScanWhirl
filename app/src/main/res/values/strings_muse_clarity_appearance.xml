@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="muse_clarity_appearance_title">Appearance</string>
+    <string name="muse_clarity_appearance_mode">Light and dark</string>
+    <string name="muse_clarity_current_palette">Current palette</string>
+    <string name="muse_clarity_palettes">Palettes</string>
+    <string name="muse_clarity_palette_entry">Color palette</string>
+    <string name="muse_clarity_sample_paper_line">Light and shade</string>
+</resources>

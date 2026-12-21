@@ -2,15 +2,15 @@ package com.scanwhirl.app.ui
 
 import android.content.Context
 import android.content.Intent
-import android.content.res.ColorStateList
 import android.os.Bundle
 import android.view.Gravity
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.FrameLayout
-import android.widget.ImageView
 import android.widget.LinearLayout
+import androidx.core.view.ViewCompat
 import androidx.core.view.isVisible
 import com.scanwhirl.app.R
 import com.scanwhirl.app.databinding.ActivityThemeGalleryBinding
@@ -30,14 +30,10 @@ import com.scanwhirl.app.util.Prefs
 /**
  * Muse-P1 B2 (SLOT-step1d): the theme gallery.
  *
- * Every [SwThemeDef] is rendered as a live mini-mock of a ScanWhirl screen,
- * inflated under its OWN overlay ([SwThemeApplier.themed] with an explicit def)
- * - never the currently selected theme - so the grid is a real side-by-side of
- * the whole slate. A curated card carries its honest T1-derived AA badge
- * ([SwContrast]); Auto cannot be statically gated and says "Uses your
- * wallpaper" instead. The brightness axis (System / Light / Dark) stays a
- * separate control on the same screen, sharing Settings' one implementation
- * ([SwBrightness]).
+ * Mode (System, Light, Dark) comes first and shares Settings' [SwBrightness].
+ * The current palette has one fictional document sample. Each [SwThemeDef]
+ * shows its real swatches under its own [SwThemeApplier.themed] overlay, with
+ * its measured [SwContrast] badge or Auto's wallpaper label.
  *
  * Tapping a card persists the def ([Prefs.setThemeId]) and recreates; the
  * recreated screen offers Undo for [UNDO_WINDOW_MS], carrying the previous id
@@ -58,16 +54,19 @@ class ThemeGalleryActivity : BaseActivity() {
         binding.themeGalleryHeaderHost.addView(
             SwHeader.build(
                 this,
-                title = getString(R.string.theme_gallery_title),
-                subtitle = getString(R.string.theme_gallery_subtitle),
+                title = getString(R.string.muse_clarity_appearance_title),
                 onBack = { finish() }
             ),
             android.widget.FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
             )
         )
-        buildGrid()
+        ViewCompat.setAccessibilityHeading(binding.themeModeHeading, true)
+        ViewCompat.setAccessibilityHeading(binding.themePaletteHeading, true)
+        val current = SwThemeDef.current(this)
+        binding.themeGalleryCurrentName.setText(current.nameRes)
         bindBrightness()
+        buildGrid(current)
         // The recreate that applied a theme lands here: offer the undo it carried.
         val undoId = savedInstanceState?.getString(STATE_UNDO_THEME_ID)
         if (undoId != null) {
@@ -85,11 +84,10 @@ class ThemeGalleryActivity : BaseActivity() {
 
     // ---- the 2-up grid ------------------------------------------------------
 
-    private fun buildGrid() {
+    private fun buildGrid(current: SwThemeDef) {
         val grid = binding.themeGalleryGrid
         grid.removeAllViews()
-        val current = SwThemeDef.current(this)
-        val gap = SwStyle.dp(this, 12f)
+        val gap = SwStyle.dp(this, 8f)
         var row: LinearLayout? = null
         SwThemeDef.entries.forEachIndexed { index, def ->
             if (index % 2 == 0) {
@@ -114,8 +112,7 @@ class ThemeGalleryActivity : BaseActivity() {
     }
 
     /**
-     * One preview card under [def]'s own overlay. The mini-mock controls are a
-     * picture; the CARD is the single 48dp+ target with one TalkBack name.
+     * A swatch under [def]'s own overlay. The whole card is the sole target.
      */
     private fun buildCard(def: SwThemeDef, current: SwThemeDef): View {
         val themed = SwThemeApplier.themed(this, def)
@@ -133,6 +130,8 @@ class ThemeGalleryActivity : BaseActivity() {
         card.setOnClickListener {
             if (locked) ProOffer.require(this) else chooseTheme(def)
         }
+        SwStyle.asButton(card)
+        addFocusOutline(card, 16f)
         SwMotion.press(card)
 
         // Bilingual name, per the existing convention: the localized name first,
@@ -153,48 +152,33 @@ class ThemeGalleryActivity : BaseActivity() {
             getString(checkNotNull(SwContrast.badge(this, def)).labelRes)
         }
         cardBinding.themeCardBadge.text = badgeText
+        val selected = def == current
+        // Auto's wallpaper label is the only full phrase. Give it a whole row
+        // so it never has to fit beside Current at narrow widths or large text.
+        if (def.isDynamic) {
+            cardBinding.themeCardFacts.orientation = LinearLayout.VERTICAL
+            cardBinding.themeCardFacts.gravity = Gravity.START
+            cardBinding.themeCardBadge.layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            )
+        }
 
-        // Locked (Pro-only palette): a lock glyph over the preview and the standard
-        // Pro pill, so the card reads as premium without changing the AA fact.
+        // The real Pro label sits by the contrast fact, not over the swatches.
         if (locked) {
-            val pro = SwStyle.proBadge(themed)
-            cardBinding.themeCardPreview.addView(
-                pro,
+            cardBinding.themeCardStatus.addView(
+                SwStyle.proBadge(themed).apply {
+                    importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+                },
                 FrameLayout.LayoutParams(
                     FrameLayout.LayoutParams.WRAP_CONTENT,
                     FrameLayout.LayoutParams.WRAP_CONTENT
-                ).apply { gravity = Gravity.BOTTOM or Gravity.END }
-            )
-            val lock = ImageView(themed).apply {
-                setImageResource(R.drawable.ic_sym_lock_filled)
-                imageTintList = ColorStateList.valueOf(
-                    SwStyle.color(themed, R.color.tok_pro)
-                )
-                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
-            }
-            val lockSize = SwStyle.dp(this, 20f)
-            cardBinding.themeCardPreview.addView(
-                lock,
-                FrameLayout.LayoutParams(lockSize, lockSize).apply { gravity = Gravity.CENTER }
+                ).apply { gravity = Gravity.END or Gravity.CENTER_VERTICAL }
             )
         }
 
-        // The switch is a preview of the OFF state: real thumb/track tokens, and
-        // never a focusable dead control (the card is the one target).
-        cardBinding.themeCardSwitch.apply {
-            isClickable = false
-            isFocusable = false
-            thumbTintList = ColorStateList.valueOf(
-                SwStyle.color(themed, R.color.tok_switch_thumb_off)
-            )
-            trackTintList = ColorStateList.valueOf(
-                SwStyle.color(themed, R.color.tok_switch_track_off)
-            )
-        }
-
-        // Selected: accent ring + check + "Current" (INVISIBLE, not GONE, so the
-        // card keeps one height whether or not it is the current theme).
-        val selected = def == current
+        // Selected: accent ring + check + "Current". Keep the slot reserved so
+        // selecting a palette does not reflow its label while the screen reloads.
+        card.isSelected = selected
         card.setBackgroundResource(
             if (selected) R.drawable.bg_theme_card_selected else R.drawable.bg_theme_card_preview
         )
@@ -254,15 +238,25 @@ class ThemeGalleryActivity : BaseActivity() {
             Prefs.THEME_LIGHT to binding.themeBrightnessLight,
             Prefs.THEME_DARK to binding.themeBrightnessDark
         )
+        for ((value, cell) in cells) {
+            cell.text = getString(SwBrightness.labelRes(value))
+            cell.contentDescription = cell.text
+            cell.isFocusable = true
+            cell.accessibilityDelegate = object : View.AccessibilityDelegate() {
+                override fun onInitializeAccessibilityNodeInfo(host: View, node: AccessibilityNodeInfo) {
+                    super.onInitializeAccessibilityNodeInfo(host, node)
+                    node.className = android.widget.RadioButton::class.java.name
+                    node.isCheckable = true
+                    node.isChecked = host.isSelected
+                }
+            }
+            addFocusOutline(cell, 10f)
+        }
         fun render() {
             val checked = SwBrightness.current(this)
             for ((value, cell) in cells) {
                 val on = value == checked
-                cell.text = getString(SwBrightness.labelRes(value))
-                cell.contentDescription = cell.text
                 cell.isSelected = on
-                cell.isClickable = true
-                cell.isFocusable = true
                 cell.setTextColor(
                     SwStyle.color(this, if (on) R.color.tok_accent else R.color.tok_text_2)
                 )
@@ -276,6 +270,12 @@ class ThemeGalleryActivity : BaseActivity() {
             }
         }
         render()
+    }
+
+    private fun addFocusOutline(view: View, radiusDp: Float) {
+        view.setOnFocusChangeListener { v, focused ->
+            v.foreground = if (focused) SwStyle.focusOutline(v.context, radiusDp) else null
+        }
     }
 
     companion object {

@@ -107,6 +107,7 @@
             </com.google.android.material.card.MaterialCardView>
 
             <TextView
+                android:id="@+id/settingsAppearanceHeading"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:paddingHorizontal="0dp"
@@ -119,7 +120,7 @@
                 android:textSize="12sp"
                 android:textStyle="bold" />
 
-            <!-- Appearance: app mode and typography; custom palette gallery is below. -->
+            <!-- App mode and typography stay in the same card. -->
             <com.google.android.material.card.MaterialCardView
                 style="@style/Widget.ScanWhirl.Card"
                 android:layout_width="match_parent"
@@ -456,11 +457,9 @@
                 </LinearLayout>
             </com.google.android.material.card.MaterialCardView>
 
-            <!-- Muse-P1 B2: the theme palette gallery. Its own card under the same
-                 Appearance heading - the Appearance card's child count is a pinned
-                 contract, so the new row cannot sit inside it. Brightness stays
-                 the row above. -->
+            <!-- A separate palette entry; Settings promotes it on wider phones. -->
             <com.google.android.material.card.MaterialCardView
+                android:id="@+id/settingsPaletteCard"
                 style="@style/Widget.ScanWhirl.Card"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
@@ -506,7 +505,7 @@
                             <TextView
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
-                                android:text="@string/settings_theme"
+                                android:text="@string/muse_clarity_palette_entry"
                                 android:textAppearance="?attr/textAppearanceTitleSmall" />
 
                             <TextView

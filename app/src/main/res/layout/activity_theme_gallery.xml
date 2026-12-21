@@ -1,22 +1,20 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Muse-P1 B2 theme gallery (SLOT-step1d): the standard header (added in
-     ThemeGalleryActivity, like Settings), the 2-up grid of live theme previews
-     (rows are added in code, each card inflated under its own def overlay) and
-     the one brightness axis as a segmented row. -->
+<!-- Separate app mode from color, with just one fictional paper sample. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
-    android:id="@+id/themeGalleryRoot"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:orientation="vertical">
+    android:orientation="vertical"
+    android:id="@+id/themeGalleryRoot">
 
     <FrameLayout
-        android:id="@+id/themeGalleryHeaderHost"
         android:layout_width="match_parent"
-        android:layout_height="wrap_content" />
+        android:layout_height="wrap_content"
+        android:id="@+id/themeGalleryHeaderHost" />
 
     <ScrollView
         android:layout_width="match_parent"
         android:layout_height="0dp"
+        android:id="@+id/themeGalleryScroll"
         android:layout_weight="1"
         android:fillViewport="true">
 
@@ -29,36 +27,28 @@
             android:paddingEnd="16dp"
             android:paddingBottom="24dp">
 
-            <LinearLayout
-                android:id="@+id/themeGalleryGrid"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:orientation="vertical" />
-
             <TextView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:paddingTop="16dp"
-                android:paddingBottom="8dp"
-                android:text="@string/theme_gallery_brightness"
-                android:textAllCaps="true"
-                android:letterSpacing="0.08"
-                android:textColor="?attr/swTokText3"
-                android:textSize="12sp"
+                android:id="@+id/themeModeHeading"
+                android:layout_marginBottom="8dp"
+                android:text="@string/muse_clarity_appearance_mode"
+                android:textColor="?attr/swTokText"
+                android:textSize="16sp"
                 android:textStyle="bold" />
 
             <LinearLayout
-                android:id="@+id/themeBrightnessRow"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:background="@drawable/bg_theme_segment_track"
                 android:orientation="horizontal"
+                android:id="@+id/themeBrightnessRow"
+                android:background="@drawable/bg_theme_segment_track"
                 android:padding="3dp">
 
                 <TextView
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
                     android:id="@+id/themeBrightnessSystem"
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
                     android:layout_weight="1"
                     android:gravity="center"
                     android:minHeight="48dp"
@@ -67,9 +57,9 @@
                     android:textSize="14sp" />
 
                 <TextView
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
                     android:id="@+id/themeBrightnessLight"
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
                     android:layout_weight="1"
                     android:gravity="center"
                     android:minHeight="48dp"
@@ -78,9 +68,9 @@
                     android:textSize="14sp" />
 
                 <TextView
-                    android:id="@+id/themeBrightnessDark"
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
+                    android:id="@+id/themeBrightnessDark"
                     android:layout_weight="1"
                     android:gravity="center"
                     android:minHeight="48dp"
@@ -88,6 +78,98 @@
                     android:paddingEnd="4dp"
                     android:textSize="14sp" />
             </LinearLayout>
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal"
+                android:id="@+id/themeGalleryProof"
+                android:background="@drawable/bg_theme_card_preview"
+                android:layout_marginTop="16dp"
+                android:gravity="center_vertical"
+                android:padding="12dp">
+
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:layout_marginEnd="12dp"
+                    android:layout_weight="1">
+
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="@string/muse_clarity_current_palette"
+                        android:textColor="?attr/swTokText2"
+                        android:textSize="13sp" />
+
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:id="@+id/themeGalleryCurrentName"
+                        android:layout_marginTop="4dp"
+                        android:textColor="?attr/swTokText"
+                        android:textSize="20sp"
+                        android:textStyle="bold" />
+                </LinearLayout>
+
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:layout_weight="1"
+                    android:background="?attr/swTokSurface2"
+                    android:importantForAccessibility="noHideDescendants"
+                    android:padding="6dp">
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="vertical"
+                        android:background="@drawable/bg_theme_paper_thumb"
+                        android:padding="10dp">
+
+                        <View
+                            android:layout_width="22dp"
+                            android:layout_height="3dp"
+                            android:background="?attr/swTokAccent" />
+
+                        <TextView
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:id="@+id/themeGallerySamplePaper"
+                            android:layout_marginTop="4dp"
+                            android:text="@string/theme_gallery_sample_name"
+                            android:textColor="@color/tok_on_paper"
+                            android:textSize="14sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:text="@string/muse_clarity_sample_paper_line"
+                            android:textColor="@color/tok_on_paper"
+                            android:textSize="11sp" />
+                    </LinearLayout>
+                </LinearLayout>
+            </LinearLayout>
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:id="@+id/themePaletteHeading"
+                android:layout_marginTop="16dp"
+                android:layout_marginBottom="8dp"
+                android:text="@string/muse_clarity_palettes"
+                android:textColor="?attr/swTokText"
+                android:textSize="16sp"
+                android:textStyle="bold" />
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:id="@+id/themeGalleryGrid" />
         </LinearLayout>
     </ScrollView>
 </LinearLayout>

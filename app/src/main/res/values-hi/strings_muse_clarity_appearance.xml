@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="muse_clarity_appearance_title">रंग-रूप</string>
+    <string name="muse_clarity_appearance_mode">हल्का और गहरा</string>
+    <string name="muse_clarity_current_palette">चुने हुए रंग</string>
+    <string name="muse_clarity_palettes">रंग</string>
+    <string name="muse_clarity_palette_entry">ऐप के रंग</string>
+    <string name="muse_clarity_sample_paper_line">रोशनी और छाया</string>
+</resources>
