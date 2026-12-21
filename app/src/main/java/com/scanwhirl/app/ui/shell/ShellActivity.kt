@@ -948,6 +948,8 @@ class ShellActivity : com.scanwhirl.app.ui.BaseActivity(), ToolHost, HomeHost {
         fun overlayAllowed(): Boolean =
             view !is ScrollView || view.getChildAt(0) !is LibraryScreen ||
                 resources.configuration.screenWidthDp !in 1 until 360
+        val compactTools = view is ScrollView && view.getChildAt(0) is ToolsHubScreen &&
+            resources.configuration.screenWidthDp in 1 until 360
         val fade = View(this).apply {
             tag = DOCK_FADE
             // Compact Library brings real file badges above the dock; never wash text
@@ -965,7 +967,8 @@ class ShellActivity : com.scanwhirl.app.ui.BaseActivity(), ToolHost, HomeHost {
             fade,
             FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
-                resources.getDimensionPixelSize(R.dimen.sw_space_6)
+                // Keep the scroll cue without painting over a whole tool-label line at 320dp.
+                if (compactTools) SwStyle.dp(this, 8f) else resources.getDimensionPixelSize(R.dimen.sw_space_6)
             ).apply { gravity = Gravity.BOTTOM }
         )
         if (view is ScrollView) {

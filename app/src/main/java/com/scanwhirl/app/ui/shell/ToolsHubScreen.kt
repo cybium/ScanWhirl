@@ -52,6 +52,7 @@ class ToolsHubScreen(
     private lateinit var clearButton: ImageButton
     private lateinit var searchBox: LinearLayout
     val body: LinearLayout
+    private val compactCatalogue get() = resources.configuration.screenWidthDp in 1 until 360
 
     init {
         orientation = VERTICAL
@@ -449,7 +450,7 @@ class ToolsHubScreen(
         setPadding(0, 0, 0, 0)
         val gutter = SwStyle.dp(context, SwStyle.RAIL_DP)
         layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
-            setMargins(gutter, 0, gutter, SwStyle.dp(context, 12f))
+            setMargins(gutter, 0, gutter, SwStyle.dp(context, if (compactCatalogue) 8f else 12f))
         }
     }
 
@@ -459,9 +460,10 @@ class ToolsHubScreen(
         val header = LinearLayout(context).apply {
             orientation = HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            // 12dp top padding + a 32dp minimum title band, then 4dp to the divider below.
-            minimumHeight = SwStyle.dp(context, 44f)
-            setPadding(inset, SwStyle.dp(context, 12f), inset, 0)
+            // On the compatibility floor reclaim ornamental header room, never text or tap size.
+            // A taller translated or enlarged heading can still grow.
+            minimumHeight = SwStyle.dp(context, if (compactCatalogue) 36f else 44f)
+            setPadding(inset, SwStyle.dp(context, if (compactCatalogue) 8f else 12f), inset, 0)
         }
         header.addView(
             SwStyle.text(context, 16f, SwStyle.color(context, R.color.tok_text)).apply {
