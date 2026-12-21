@@ -1,0 +1,41 @@
+{
+  "product_sha": "035a4cf25f03bd5e99a409826e4bc269243776cb",
+  "gate_run": 50877404982,
+  "gate_artifact_id": 17471411623,
+  "gate_job_id": 157045129399,
+  "gate_result_sha256": "d8ffac657b5cfa26cb57672f3a99444d3b7ce7393d702eec49e1c1e6c3f95979",
+  "shard_result_sha256": "d8ffac657b5cfa26cb57672f3a99444d3b7ce7393d702eec49e1c1e6c3f95979",
+  "stock_run": 50879129025,
+  "apk_artifact_id": 17473698684,
+  "apk_job_id": 157061559240,
+  "apk_sha256": "a13ec126933c7fdfc2a1862e7a32fc82a9c04f068a4318cbca00691b24cffb6a",
+  "apk_bytes": 58913639,
+  "stock_w5b_sha256": "6dec68f154b02e7fa7fff0edf5726b83932e7a26e860547ce1d7252e74586c64",
+  "stock_reports": {
+    "light": {
+      "artifact_id": 17476189234,
+      "job_id": 157063999082,
+      "sha256": "04be6ca903dd8d6ef77fb92dbbfbcb80115913df5064b1c613c46165fd574036"
+    },
+    "dark": {
+      "artifact_id": 17477995338,
+      "job_id": 157063998706,
+      "sha256": "04e7be87bf2af5ab7c69741110a1a424f3ab5fc9be817a24d1ccb442fd0086c7"
+    },
+    "hindi": {
+      "artifact_id": 17477627646,
+      "job_id": 157063998941,
+      "sha256": "d05a4408d40b872ca964a3655b494ca70b4f3a4ac84e063c3bc144cc9bda20e0"
+    },
+    "font200": {
+      "artifact_id": 17477716571,
+      "job_id": 157063998812,
+      "sha256": "5f844859f5903dfd6931fdbad515e1091289c6270255f73fa95b74ab9d4c37d3"
+    },
+    "small24": {
+      "artifact_id": 17476293906,
+      "job_id": 157063998838,
+      "sha256": "b2a7c55acac8661be5fcbecd4cd0f2fcbf0c1648b6e929ab7c66780e20460f5d"
+    }
+  }
+}

@@ -1,0 +1,99 @@
+# Exact stock APK supplemental synthetic checks. Never a Gate, Atlas or release lane.
+name: muse-cohort-a-exact-native
+on:
+  push:
+    branches: ["review/muse-cohort-a-exact-native"]
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: scanwhirl-muse-cohort-a-exact-native
+  cancel-in-progress: false
+env:
+  PYTHONDONTWRITEBYTECODE: "1"
+jobs:
+  official-inputs:
+    if: github.repository == 'cybium/ScanWhirl'
+    runs-on: ubuntu-latest
+    timeout-minutes: 14
+    outputs:
+      stock_name: ${{ steps.verify.outputs.stock_name }}
+      stock_bundle: ${{ steps.verify.outputs.stock_bundle }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Authenticate exact official full Gate and five Atlas jobs
+        id: verify
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: python3 -B tools/muse_cohort_a_exact/cohort_inputs.py official
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.verify.outputs.stock_bundle }}
+          path: ${{ runner.temp }}/${{ steps.verify.outputs.stock_name }}/
+          if-no-files-found: error
+          retention-days: 7
+
+  synthetic-android:
+    needs: official-inputs
+    if: github.repository == 'cybium/ScanWhirl'
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        include:
+          - leg: light
+            api: 35
+            arch: x86_64
+            profile: pixel_6
+          - leg: small24
+            api: 24
+            arch: x86
+            profile: Nexus 4
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: ${{ needs.official-inputs.outputs.stock_bundle }}
+          path: ${{ runner.temp }}/${{ needs.official-inputs.outputs.stock_name }}
+      - name: Recheck idle lane, hash all official reports and download the one exact APK
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: python3 -B tools/muse_cohort_a_exact/cohort_inputs.py runner
+      - name: Enable disposable GitHub Android emulator
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Verify actual fictional Android actions and capture original pixels
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ matrix.api }}
+          target: google_apis
+          arch: ${{ matrix.arch }}
+          profile: ${{ matrix.profile }}
+          disable-animations: true
+          emulator-boot-timeout: 900
+          emulator-options: >-
+            -no-window -no-audio -no-boot-anim -no-snapshot
+            -gpu swiftshader_indirect -camera-back none -camera-front none
+          script: bash tools/muse_cohort_a_exact/run_hosted.sh
+        env:
+          LEG: ${{ matrix.leg }}
+          API_LEVEL: ${{ matrix.api }}
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: muse-cohort-a-native-${{ matrix.leg }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/cohort-a-exact/verified/
+          if-no-files-found: error
+          retention-days: 7
