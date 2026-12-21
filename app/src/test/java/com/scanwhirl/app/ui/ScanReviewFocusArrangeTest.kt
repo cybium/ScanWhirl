@@ -589,13 +589,13 @@ class ScanReviewFocusArrangeTest {
 
     @Test(timeout = 30_000)
     @Config(qualifiers = "en-w411dp-h914dp-420dpi")
-    fun `modern Focus keeps paper and whole controls before optional categories` {
+    fun `modern Focus keeps paper and whole controls before optional categories`() {
         modernReviewPrioritizesPaper("en", 1.0f)
     }
 
     @Test(timeout = 30_000)
     @Config(qualifiers = "hi-w411dp-h914dp-420dpi")
-    fun `modern Hindi at 130 percent retains whole edit controls and nonduplicated More` {
+    fun `modern Hindi at 130 percent retains whole edit controls and nonduplicated More`() {
         modernReviewPrioritizesPaper("hi", 1.3f)
     }
 
