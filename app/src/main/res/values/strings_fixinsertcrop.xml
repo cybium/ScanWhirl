@@ -6,4 +6,12 @@
     <string name="fixinsertcrop_crop_hint_none">Couldn\'t find the page edges. Drag the corners to the page.</string>
     <string name="fixinsertcrop_crop_apply">Crop and add</string>
     <string name="fixinsertcrop_crop_failed">Could not open this photo. Pick the photos again.</string>
+    <string name="fixinsertcrop_preparing">Preparing photo…</string>
+    <string name="fixinsertcrop_confirming">Preparing this crop…</string>
+    <string name="fixinsertcrop_next_photo">Next photo</string>
+    <string name="fixinsertcrop_cancel_batch">Cancel adding photos</string>
+    <plurals name="fixinsertcrop_add_photos">
+        <item quantity="one">Add %1$d photo</item>
+        <item quantity="other">Add %1$d photos</item>
+    </plurals>
 </resources>

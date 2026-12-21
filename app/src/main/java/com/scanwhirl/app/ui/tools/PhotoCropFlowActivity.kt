@@ -2,15 +2,19 @@ package com.scanwhirl.app.ui.tools
 
 import android.content.Context
 import android.content.Intent
+import android.content.res.ColorStateList
 import android.graphics.Bitmap
 import android.os.Bundle
 import android.view.Gravity
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ProgressBar
+import android.widget.TextView
 import androidx.activity.OnBackPressedCallback
+import androidx.core.view.ViewCompat
 import androidx.core.view.isVisible
 import androidx.lifecycle.lifecycleScope
 import com.scanwhirl.app.R
@@ -22,6 +26,7 @@ import com.scanwhirl.app.util.BoundedReads
 import com.scanwhirl.app.util.Durable
 import com.scanwhirl.app.util.ImageTools
 import com.scanwhirl.app.util.PhotoAutoCrop
+import com.scanwhirl.app.util.SecureView
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -46,14 +51,17 @@ import java.util.Locale
  */
 class PhotoCropFlowActivity : BaseActivity() {
 
-    private lateinit var root: FrameLayout
+    private lateinit var stage: FrameLayout
     private lateinit var progress: ProgressBar
+    private lateinit var ordinal: TextView
+    private lateinit var status: TextView
+    private lateinit var primarySlot: FrameLayout
+    private lateinit var primary: TextView
 
     private var sources: List<File> = emptyList()
     private var index = 0
     private val outputs = ArrayList<File>()
 
-    private var overlay: FrameLayout? = null
     private var cropView: CropView? = null
     private var bitmap: Bitmap? = null
 
@@ -91,6 +99,7 @@ class PhotoCropFlowActivity : BaseActivity() {
             cancelFlow()
             return
         }
+        SecureView.applyForDocument(this, window, protected = false)
         setContentView(buildRoot())
         onBackPressedDispatcher.addCallback(this, cropBack)
         if (savedInstanceState != null) {
@@ -104,25 +113,142 @@ class PhotoCropFlowActivity : BaseActivity() {
         prepare(index)
     }
 
+    private enum class DeskState { PREPARING, READY, ENCODING }
+
     private fun buildRoot(): View {
-        root = FrameLayout(this).apply {
-            setBackgroundColor(SwStyle.color(this@PhotoCropFlowActivity, R.color.void_abyss))
+        val column = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(18f), dp(12f), dp(18f), dp(16f))
+            setBackgroundColor(ink(R.color.void_abyss))
             applySystemBarsPadding()
         }
+        ordinal = SwStyle.text(this, 22f, ink(R.color.text_hologram_hi), bold = true).apply {
+            id = R.id.photoCropOrdinal
+            ViewCompat.setAccessibilityHeading(this, true)
+        }
+        column.addView(ordinal, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ))
+        status = SwStyle.text(this, 13f, ink(R.color.text_hologram_mid)).apply {
+            id = R.id.photoCropStatus
+            minimumHeight = dp(38f)
+            setPadding(0, dp(4f), 0, dp(6f))
+            accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
+        }
+        column.addView(status, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ))
+
+        // The bitmap changes, not the workspace. The matte consumes crop gestures only
+        // while processing so the visible frame cannot drift after the crop is latched.
+        stage = object : FrameLayout(this) {
+            override fun onInterceptTouchEvent(event: MotionEvent): Boolean =
+                busy || super.onInterceptTouchEvent(event)
+
+            override fun onTouchEvent(event: MotionEvent): Boolean =
+                busy || super.onTouchEvent(event)
+        }.apply {
+            id = R.id.photoCropStage
+            background = SwStyle.rounded(this@PhotoCropFlowActivity, 0xFF000000.toInt(), 14f)
+        }
+        column.addView(stage, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f
+        ))
         progress = ProgressBar(this).apply {
             isIndeterminate = true
+            indeterminateTintList = ColorStateList.valueOf(ink(R.color.cyan_primary))
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
             isVisible = false
-            contentDescription = getString(R.string.fixinsertcrop_crop_title, 1, sources.size)
         }
-        root.addView(
-            progress,
-            FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-                Gravity.CENTER
+        stage.addView(progress, FrameLayout.LayoutParams(dp(36f), dp(36f), Gravity.CENTER))
+
+        val footer = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setBaselineAligned(false)
+        }
+        val cancel = SwStyle.text(this, 15f, ink(R.color.text_hologram_hi), bold = true).apply {
+            id = R.id.photoCropCancel
+            setText(android.R.string.cancel)
+            contentDescription = getString(R.string.fixinsertcrop_cancel_batch)
+            gravity = Gravity.CENTER
+            minimumHeight = dp(48f)
+            minimumWidth = dp(72f)
+            setPadding(dp(12f), dp(5f), dp(12f), dp(5f))
+            background = SwStyle.rounded(
+                this@PhotoCropFlowActivity, ink(R.color.void_abyss), 14f,
+                stroke = 0xFF52686C.toInt()
             )
+            setOnClickListener { cancelFlow() }
+        }
+        markAction(cancel)
+        footer.addView(cancel, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ))
+        primarySlot = FrameLayout(this).apply { minimumHeight = dp(54f) }
+        footer.addView(primarySlot, LinearLayout.LayoutParams(
+            0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f
+        ).apply { marginStart = dp(12f) })
+        column.addView(footer, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { topMargin = dp(12f) })
+        return column
+    }
+
+    private fun dp(size: Float): Int = SwStyle.dp(this, size)
+
+    private fun ink(color: Int): Int = SwStyle.color(this, color)
+
+    private fun markAction(view: View) {
+        SwStyle.asButton(view)
+        view.setOnFocusChangeListener { target, focused ->
+            target.foreground = if (focused) SwStyle.focusOutline(this, 14f) else null
+        }
+    }
+
+    private fun bindDesk(state: DeskState) {
+        ordinal.text = getString(R.string.fixinsertcrop_crop_title, index + 1, sources.size)
+        status.setText(when (state) {
+            DeskState.PREPARING -> R.string.fixinsertcrop_preparing
+            DeskState.ENCODING -> R.string.fixinsertcrop_confirming
+            DeskState.READY -> if (detected) R.string.fixinsertcrop_crop_hint
+                else R.string.fixinsertcrop_crop_hint_none
+        })
+        progress.isVisible = state == DeskState.PREPARING
+
+        val ready = state == DeskState.READY
+        primary.isEnabled = ready
+        primary.isFocusable = ready
+        primary.setTextColor(ink(if (ready) R.color.sw_disc_ink else R.color.text_hologram_mid))
+        primary.background = SwStyle.rounded(
+            this, if (ready) ink(R.color.cyan_primary) else 0xFF233438.toInt(), 14f
         )
-        return root
+        cropView?.apply {
+            isFocusable = ready
+            importantForAccessibility = if (ready) View.IMPORTANT_FOR_ACCESSIBILITY_YES
+                else View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+        }
+    }
+
+    private fun installPrimary() {
+        // An old action reference cannot confirm the next photo, even after it loads.
+        val step = generation
+        primarySlot.removeAllViews()
+        primary = SwStyle.text(this, 16f, ink(R.color.sw_disc_ink), bold = true).apply {
+            id = R.id.toolCropApply
+            text = if (index < sources.lastIndex) getString(R.string.fixinsertcrop_next_photo)
+                else resources.getQuantityString(R.plurals.fixinsertcrop_add_photos, sources.size, sources.size)
+            gravity = Gravity.CENTER
+            minimumHeight = dp(54f)
+            setPadding(dp(10f), dp(5f), dp(10f), dp(5f))
+            setOnClickListener { clicked ->
+                if (clicked === primary && primary.isEnabled && generation == step) applyCrop()
+            }
+        }
+        markAction(primary)
+        primarySlot.addView(primary, FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ))
     }
 
     // ---- one photo at a time ----------------------------------------------
@@ -131,14 +257,15 @@ class PhotoCropFlowActivity : BaseActivity() {
      * Reads, auto-crops and decodes the photo at [index] off the main thread (sampled decode, so a
      * 12 MP gallery photo is never decoded at full size), then shows its corner screen.
      *
-     * D1: the previous photo's screen is torn down *before* this work starts and [busy] stays true
-     * until the new screen is fully shown, so a Confirm tap that lands while the next photo loads
-     * cannot re-encode the old bitmap under the new index.
+     * The previous raster is removed before the new ordinal appears. [busy] stays true
+     * until the new raster is laid into the stage, so a tap cannot confirm an old image.
      */
     private fun prepare(index: Int) {
         val generation = ++generation
-        clearScreen()
-        progress.isVisible = true
+        busy = true
+        clearPhoto()
+        installPrimary()
+        bindDesk(DeskState.PREPARING)
         lifecycleScope.launch {
             val prepared = withContext(Dispatchers.IO) {
                 prepareGate?.invoke(index)
@@ -173,18 +300,17 @@ class PhotoCropFlowActivity : BaseActivity() {
             bitmap = decoded
             currentBytes = prepared.bytes
             detected = prepared.cropped
-            progress.isVisible = false
             showCropScreen()
         }
     }
 
-    /** D1: drops the confirmable screen of the previous photo while the next one is prepared. */
-    private fun clearScreen() {
-        val old = overlay
-        overlay = null
-        cropView?.clearImage()
+    /** Drop the old pixels before announcing a new photo; the paper stage stays mounted. */
+    private fun clearPhoto() {
+        cropView?.let { old ->
+            old.clearImage()
+            stage.removeView(old)
+        }
         cropView = null
-        old?.let { root.removeView(it) }
         bitmap?.takeIf { !it.isRecycled }?.recycle()
         bitmap = null
         currentBytes = null
@@ -193,91 +319,10 @@ class PhotoCropFlowActivity : BaseActivity() {
     private fun showCropScreen() {
         val shown = bitmap ?: return
         val saved = savedRect
-        root.removeView(overlay)
-
-        val screen = FrameLayout(this).apply { isClickable = true }
-        val column = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(
-                SwStyle.dp(this@PhotoCropFlowActivity, 18f), SwStyle.dp(this@PhotoCropFlowActivity, 10f),
-                SwStyle.dp(this@PhotoCropFlowActivity, 18f), SwStyle.dp(this@PhotoCropFlowActivity, 18f)
-            )
-        }
-        val bar = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-        }
-        bar.addView(SwStyle.iconButton(
-            this, R.drawable.ic_sym_arrow_back, SwStyle.color(this, R.color.text_hologram_hi)
-        ).apply {
-            contentDescription = getString(R.string.tools_setup_back)
-            val size = SwStyle.dp(this@PhotoCropFlowActivity, 48f)
-            layoutParams = LinearLayout.LayoutParams(size, size)
-            setOnClickListener { cancelFlow() }
-        })
-        bar.addView(
-            SwStyle.text(this, 20f, SwStyle.color(this, R.color.text_hologram_hi), bold = true).apply {
-                text = getString(R.string.fixinsertcrop_crop_title, index + 1, sources.size)
-            },
-            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
-                marginStart = SwStyle.dp(this@PhotoCropFlowActivity, 10f)
-            }
-        )
-        column.addView(bar)
-        column.addView(SwStyle.text(this, 13f, SwStyle.color(this, R.color.text_hologram_mid)).apply {
-            text = getString(
-                if (detected) R.string.fixinsertcrop_crop_hint
-                else R.string.fixinsertcrop_crop_hint_none
-            )
-            setLineSpacing(0f, 1.25f)
-            setPadding(
-                0, SwStyle.dp(this@PhotoCropFlowActivity, 8f),
-                0, SwStyle.dp(this@PhotoCropFlowActivity, 10f)
-            )
-        })
-
-        // The Passport/ID-card crop surface, unchanged: four corners and four edge handles.
-        val view = CropView(this).apply {
-            id = R.id.toolCropView
-            background = SwStyle.rounded(
-                this@PhotoCropFlowActivity, 0xFF000000.toInt(), radiusDp = 14f
-            )
-        }
-        column.addView(view, LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f
-        ))
-        val apply = SwStyle.text(
-            this, 16f, SwStyle.color(this, R.color.sw_disc_ink), bold = true
-        ).apply {
-            id = R.id.toolCropApply
-            text = getString(R.string.fixinsertcrop_crop_apply)
-            gravity = Gravity.CENTER
-            isClickable = true
-            isFocusable = true
-            background = SwStyle.rounded(
-                this@PhotoCropFlowActivity,
-                SwStyle.color(this@PhotoCropFlowActivity, R.color.cyan_primary),
-                radiusDp = 16f
-            )
-            setOnClickListener { applyCrop() }
-        }
-        column.addView(apply, LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, SwStyle.dp(this@PhotoCropFlowActivity, 54f)
-        ).apply { topMargin = SwStyle.dp(this@PhotoCropFlowActivity, 14f) })
-
-        screen.addView(column, FrameLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
-        ))
-        root.addView(screen, FrameLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
-        ))
-        overlay = screen
+        val view = CropView(this).apply { id = R.id.toolCropView }
         cropView = view
-        progress.bringToFront()
-        // The auto-crop already cut the page out, so the frame starts on its edges; the person
-        // only trims when the detection was slightly off. A frame adjusted before a rotation
-        // comes back exactly as it was left.
         view.setImage(shown)
+        // A prepared photo already has the automatic crop; its frame starts full-size.
         if (saved != null && saved.size == 4) {
             view.setCropRect(
                 android.graphics.RectF(
@@ -286,9 +331,12 @@ class PhotoCropFlowActivity : BaseActivity() {
                 )
             )
         }
+        stage.addView(view, 0, FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
+        ))
         savedRect = null
-        // D1: only now, with the new photo's screen complete, may the next Confirm be accepted.
         busy = false
+        bindDesk(DeskState.READY)
     }
 
     /** Confirms the frame of the current photo and moves on to the next one (or finishes). */
@@ -306,10 +354,8 @@ class PhotoCropFlowActivity : BaseActivity() {
         val width = rect.width().toInt().coerceIn(1, source.width - left)
         val height = rect.height().toInt().coerceIn(1, source.height - top)
         busy = true
-        val token = overlay
         val tokenGeneration = generation
-        progress.bringToFront()
-        progress.isVisible = true
+        bindDesk(DeskState.ENCODING)
         lifecycleScope.launch {
             val encoded = withContext(Dispatchers.IO) {
                 // Always a private copy: a full-frame crop hands back the source bitmap itself,
@@ -327,8 +373,7 @@ class PhotoCropFlowActivity : BaseActivity() {
             }
             // Back/Cancel won, or the flow moved on, while the JPEG was written: nothing is kept
             // from this photo.
-            if (token == null || token !== overlay ||
-                tokenGeneration != this@PhotoCropFlowActivity.generation ||
+            if (view !== cropView || tokenGeneration != this@PhotoCropFlowActivity.generation ||
                 photoIndex != index || isFinishing || isDestroyed
             ) {
                 return@launch
@@ -382,8 +427,7 @@ class PhotoCropFlowActivity : BaseActivity() {
             if (photoIndex + 1 < sources.size) {
                 index = photoIndex + 1
                 savedRect = null
-                // busy stays true: prepare() clears the old screen and only showCropScreen()
-                // makes the next Confirm live again (D1).
+                // prepare() removes the previous raster; the next action enables only after decode.
                 prepare(index)
             } else {
                 finishBatch()

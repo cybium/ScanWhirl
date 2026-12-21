@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <item name="photoCropOrdinal" type="id" />
+    <item name="photoCropStatus" type="id" />
+    <item name="photoCropStage" type="id" />
+    <item name="photoCropCancel" type="id" />
+</resources>

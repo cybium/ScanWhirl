@@ -27,13 +27,17 @@ import com.scanwhirl.app.store.ScanRepository
 import com.scanwhirl.app.ui.kit.SwStyle
 import com.scanwhirl.app.ui.tools.PhotoCropFlowActivity
 import com.scanwhirl.app.util.ImageTools
+import com.scanwhirl.app.util.Prefs
+import com.scanwhirl.app.util.SecureView
 import com.scanwhirl.app.util.SwActivitySession
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Before
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -202,10 +206,14 @@ class InsertPhotosCropFixInsertCropTest {
             "\"$header\" is shown before the confirm",
             waitUntil {
                 activity.findViewById<View>(R.id.toolCropView) != null &&
+                    activity.findViewById<View>(R.id.toolCropApply)?.isEnabled == true &&
                     texts(activity.window.decorView).contains(header)
             }
         )
         assertEquals("the current photo is the one confirmed", index, activity.currentPhotoIndexForTest())
+        val label = if (index < total - 1) activity.getString(R.string.fixinsertcrop_next_photo)
+            else activity.resources.getQuantityString(R.plurals.fixinsertcrop_add_photos, total, total)
+        assertEquals(label, activity.findViewById<TextView>(R.id.toolCropApply).text.toString())
         scenario.onActivity { it.findViewById<View>(R.id.toolCropApply).performClick() }
     }
 
@@ -635,6 +643,98 @@ class InsertPhotosCropFixInsertCropTest {
         assertTrue("a cancelled rotation test keeps no picked copy", waitUntil { insertDirs().isEmpty() })
     }
 
+    @Test(timeout = 30_000)
+    @Config(qualifiers = "en-rUS-w412dp-h840dp-xhdpi")
+    fun `the crop desk keeps one stage and truthful actions while preparing then cancels the batch`() {
+        val target = DocFixtures.saved(repo, app, pages = 1)
+        val first = photoOfPageOnTable(whitePage)
+        val second = photoOfPageOnTable(greenPage)
+        val firstHash = sha256(first.readBytes())
+        val secondHash = sha256(second.readBytes())
+        val writeStarted = CountDownLatch(1)
+        val writeGate = CountDownLatch(1)
+        val nextGate = CountDownLatch(1)
+        PhotoCropFlowActivity.beforeWriteForTest = {
+            writeStarted.countDown()
+            writeGate.await(10, TimeUnit.SECONDS)
+        }
+        PhotoCropFlowActivity.prepareGate = { index ->
+            if (index == 1) nextGate.await(10, TimeUnit.SECONDS)
+        }
+        try {
+            documentViewer(target) { _, viewer ->
+                val cropIntent = openPhotoBatch(viewer, first, second)
+                var crop: PhotoCropFlowActivity? = null
+                launchCrop(cropIntent) { scenario, activity ->
+                    crop = activity
+                    assertTrue(waitUntil { activity.findViewById<View>(R.id.toolCropView) != null })
+                    val stage = activity.findViewById<View>(R.id.photoCropStage)
+                    val cancel = activity.findViewById<View>(R.id.photoCropCancel)
+                    val firstAction = activity.findViewById<TextView>(R.id.toolCropApply)
+                    assertEquals(activity.getString(R.string.fixinsertcrop_next_photo), firstAction.text.toString())
+                    assertTrue(firstAction.isEnabled)
+                    scenario.onActivity { firstAction.performClick() }
+                    assertTrue("first encode reached its write gate", waitUntil { writeStarted.count == 0L })
+                    assertFalse(firstAction.isEnabled)
+                    assertEquals(activity.getString(R.string.fixinsertcrop_confirming),
+                        activity.findViewById<TextView>(R.id.photoCropStatus).text.toString())
+
+                    writeGate.countDown()
+                    assertTrue("next photo is preparing", waitUntil {
+                        activity.currentPhotoIndexForTest() == 1 &&
+                            activity.findViewById<View>(R.id.toolCropView) == null
+                    })
+                    assertSame(stage, activity.findViewById<View>(R.id.photoCropStage))
+                    assertSame(cancel, activity.findViewById<View>(R.id.photoCropCancel))
+                    assertEquals(activity.getString(R.string.fixinsertcrop_crop_title, 2, 2),
+                        activity.findViewById<TextView>(R.id.photoCropOrdinal).text.toString())
+                    assertEquals(activity.getString(R.string.fixinsertcrop_preparing),
+                        activity.findViewById<TextView>(R.id.photoCropStatus).text.toString())
+                    val lastAction = activity.findViewById<TextView>(R.id.toolCropApply)
+                    assertEquals(activity.resources.getQuantityString(R.plurals.fixinsertcrop_add_photos, 2, 2),
+                        lastAction.text.toString())
+                    assertFalse(lastAction.isEnabled)
+                    assertTrue(cancel.isEnabled)
+                    assertNull("one confirmation has not changed the destination", runBlocking { repo.draftOf(target) })
+
+                    scenario.onActivity { cancel.performClick() }
+                    nextGate.countDown()
+                    assertTrue(waitUntil { activity.isFinishing })
+                    assertEquals(Activity.RESULT_CANCELED, shadowOf(activity).resultCode)
+                    assertNull(shadowOf(activity).resultIntent)
+                }
+                deliverCropResult(viewer, cropIntent, requireNotNull(crop))
+            }
+        } finally {
+            writeGate.countDown()
+            nextGate.countDown()
+        }
+        assertTrue("no owned copies after cancellation", waitUntil { insertDirs().isEmpty() })
+        assertNull("the draft stays untouched", runBlocking { repo.draftOf(target) })
+        assertEquals(firstHash, sha256(first.readBytes()))
+        assertEquals(secondHash, sha256(second.readBytes()))
+    }
+
+    @Test(timeout = 30_000)
+    fun `crop respects document screenshot opt in in its own window`() {
+        val wasBlocked = Prefs.blockDocScreenshots(app)
+        try {
+            Prefs.setBlockDocScreenshots(app, true)
+            val target = DocFixtures.saved(repo, app, pages = 1)
+            val photo = photoOfPageOnTable(whitePage)
+            documentViewer(target) { _, viewer ->
+                launchCrop(openPhotoBatch(viewer, photo)) { scenario, activity ->
+                    assertTrue(waitUntil { activity.findViewById<View>(R.id.toolCropView) != null })
+                    assertTrue(SecureView.isSecure(activity.window))
+                    scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
+                    assertTrue(waitUntil { activity.isFinishing })
+                }
+            }
+        } finally {
+            Prefs.setBlockDocScreenshots(app, wasBlocked)
+        }
+    }
+
     // ---- rework after critic: D1 (tap during the next load), D2 (frame during that load) ----
 
     @Test(timeout = 30_000)
@@ -662,10 +762,17 @@ class InsertPhotosCropFixInsertCropTest {
                     "the flow moved on to photo 2",
                     waitUntil { activity.currentPhotoIndexForTest() == 1 }
                 )
-                // The old button is stale: photo 2 is still loading (blocked by the gate) and its
-                // screen is not shown. This tap must not confirm anything.
+                // The first button is stale. The stage is still mounted, but photo 2 is loading
+                // and neither the old action nor the disabled new action may confirm anything.
                 scenario.onActivity { firstScreenApply?.performClick() }
                 gate.countDown()
+                assertTrue("photo 2 is ready", waitUntil {
+                    activity.findViewById<View>(R.id.toolCropApply)?.isEnabled == true
+                })
+                scenario.onActivity { firstScreenApply?.performClick() }
+                assertTrue("the stale first action also cannot confirm the ready second photo",
+                    activity.findViewById<View>(R.id.toolCropApply).isEnabled)
+                assertEquals(1, activity.currentPhotoIndexForTest())
                 confirmPhoto(scenario, activity, 1, 2)
                 assertTrue("the batch finishes", waitUntil { activity.isFinishing })
                 val paths = shadowOf(activity).resultIntent

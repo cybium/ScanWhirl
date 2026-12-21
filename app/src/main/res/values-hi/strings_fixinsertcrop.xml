@@ -5,4 +5,12 @@
     <string name="fixinsertcrop_crop_hint_none">पन्ने के किनारे नहीं मिले। कोनों को पन्ने तक खींचें।</string>
     <string name="fixinsertcrop_crop_apply">काटकर जोड़ें</string>
     <string name="fixinsertcrop_crop_failed">यह फ़ोटो खुल नहीं सकी। फ़ोटो दोबारा चुनें।</string>
+    <string name="fixinsertcrop_preparing">फ़ोटो तैयार हो रही है…</string>
+    <string name="fixinsertcrop_confirming">कटाई तैयार हो रही है…</string>
+    <string name="fixinsertcrop_next_photo">अगली फ़ोटो</string>
+    <string name="fixinsertcrop_cancel_batch">फ़ोटो जोड़ना रद्द करें</string>
+    <plurals name="fixinsertcrop_add_photos">
+        <item quantity="one">%1$d फ़ोटो जोड़ें</item>
+        <item quantity="other">%1$d फ़ोटो जोड़ें</item>
+    </plurals>
 </resources>
