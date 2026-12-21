@@ -78,6 +78,7 @@ class FormReadyActivity : BaseActivity() {
     private lateinit var minField: EditText
     private lateinit var maxField: EditText
     private lateinit var bandErrorView: TextView
+    private lateinit var bandInfoView: TextView
     private lateinit var cleanupBox: CheckBox
     private lateinit var savePresetButton: TextView
     private lateinit var usePresetButton: TextView
@@ -570,11 +571,9 @@ class FormReadyActivity : BaseActivity() {
         }
         column.addView(bandErrorView)
 
-        // J1: the 1024-byte convention is explained on demand, not in a tutorial wall.
-        SwStyle.text(this, 14f, SwStyle.color(this, R.color.f2_action_accent), bold = true).apply {
+        // The actual byte bounds are visible; the arithmetic is available on demand.
+        bandInfoView = SwStyle.text(this, 14f, SwStyle.color(this, R.color.f2_action_accent), bold = true).apply {
             id = R.id.formReadyKbInfo
-            text = getString(R.string.form1_kb_info)
-            contentDescription = getString(R.string.form1_kb_info_title)
             maxLines = Int.MAX_VALUE
             minimumHeight = SwStyle.dp(this@FormReadyActivity, 48f)
             gravity = Gravity.CENTER_VERTICAL
@@ -1200,6 +1199,21 @@ class FormReadyActivity : BaseActivity() {
         updateFraming()
     }
 
+    private fun interpretedByteBounds(min: Int, max: Int): LongRange =
+        (min * FormPresets.BYTES_PER_KB)..(max * FormPresets.DISPLAY_BYTES_PER_KB)
+
+    private fun refreshByteBounds(bandError: String?) {
+        val label = if (bandError != null) {
+            getString(R.string.form1_kb_info_title)
+        } else {
+            val range = interpretedByteBounds(minKb, maxKb)
+            val numbers = java.text.NumberFormat.getIntegerInstance(resources.configuration.locales[0])
+            getString(R.string.form1_byte_limits, numbers.format(range.first), numbers.format(range.last))
+        }
+        bandInfoView.text = label
+        bandInfoView.contentDescription = label
+    }
+
     /** Each broken rule names itself; a decimal is not silently rounded into a zero KB limit. */
     private fun kbError(): String? {
         val minText = minField.text.toString().trim()
@@ -1213,6 +1227,9 @@ class FormReadyActivity : BaseActivity() {
         // A nonpositive maximum is the same broken rule as a maximum below the (at least 1) floor.
         val lower = maxOf(min, 1)
         if (max < lower) return getString(R.string.form1_kb_max_below_min, lower)
+        // Identical displayed KB values can still be an impossible interval because the two
+        // fields have different existing byte conventions. Reject it before any encoding.
+        if (interpretedByteBounds(min, max).isEmpty()) return getString(R.string.form1_byte_limits_no_overlap)
         return null
     }
 
@@ -1502,6 +1519,7 @@ class FormReadyActivity : BaseActivity() {
             bandErrorView.text = bandMessage
             bandErrorView.isVisible = true
         }
+        refreshByteBounds(bandMessage)
         // Critique: the cleanup control and its effect belong to Signature mode only.
         cleanupBox.isVisible = isSignatureMode()
         if (!isSignatureMode() && cleanup) {
@@ -1758,6 +1776,10 @@ class FormReadyActivity : BaseActivity() {
 
     private fun apply() {
         if (busy) return
+        if (kbError() != null) {
+            refresh()
+            return
+        }
         val source = bitmap ?: return
         val rect = cropView.getCropRect()
         if (rect.width() < 1f || rect.height() < 1f) return
@@ -1784,9 +1806,9 @@ class FormReadyActivity : BaseActivity() {
         val dpiNow = dpi
         val minNow = minKb
         val maxNow = maxKb
-        val minBytes = minNow * FormPresets.BYTES_PER_KB
-        // Display KB is decimal; a target maximum of N KB must also be <= N*1000 bytes.
-        val maxBytes = maxNow * FormPresets.DISPLAY_BYTES_PER_KB
+        val acceptedBytes = interpretedByteBounds(minNow, maxNow)
+        val minBytes = acceptedBytes.first
+        val maxBytes = acceptedBytes.last
         val doCleanup = cleanup && isSignatureMode()
 
         busy = true
@@ -1981,7 +2003,7 @@ class FormReadyActivity : BaseActivity() {
             ready = false
             lines += getString(R.string.form1_result_dpi_bad, dpiNow ?: 0, requestedDpi)
         }
-        if (savedBytes !in (min * FormPresets.BYTES_PER_KB)..(max * FormPresets.DISPLAY_BYTES_PER_KB)) {
+        if (savedBytes !in interpretedByteBounds(min, max)) {
             ready = false
             lines += getString(R.string.form1_result_band_bad, sizeText, bandText, dpiNow ?: 0)
         }

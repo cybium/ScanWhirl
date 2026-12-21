@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="muse_actions_more_label">और</string>
+    <string name="muse_actions_start_label">शुरू</string>
+    <string name="form1_byte_limits">%1$s से %2$s बाइट</string>
+    <string name="form1_byte_limits_no_overlap">कोई आकार इन सीमाओं में नहीं है। अधिकतम सीमा बढ़ाएँ।</string>
+</resources>

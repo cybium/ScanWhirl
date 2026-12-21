@@ -640,6 +640,11 @@ class ToolSetupActivity : BaseActivity() {
 
     private fun isMultiSource(): Boolean = tool.id == "merge" || tool.id == "zip"
 
+    private fun imageOutputSuffix(pageCount: Int, imageFormat: ScanRepository.ImageExportFormat): String {
+        val extension = if (imageFormat == ScanRepository.ImageExportFormat.PNG) ".png" else ".jpg"
+        return if (pageCount == 1) extension else "$extension.zip"
+    }
+
     /** The one editable file name for this tool, with its fixed extension and collision note. */
     private fun buildFileNameSection(): View {
         val source = selected.firstOrNull()?.let { id -> docs.firstOrNull { it.id == id } }
@@ -651,7 +656,8 @@ class ToolSetupActivity : BaseActivity() {
         }
         val existing = { docs.map { it.name }.toSet() }
         val suffix = if (toolId == "pdf_to_images") {
-            if (format == ScanRepository.ImageExportFormat.PNG) ".png" else ".jpg"
+            // Until a source is selected, don't promise an image or an archive.
+            source?.let { imageOutputSuffix(it.pageCount, format) }
         } else {
             ToolNaming.suffix(toolId)
         }
@@ -1758,14 +1764,13 @@ class ToolSetupActivity : BaseActivity() {
             "pdf_to_images" -> {
                 val doc = docId?.let { id -> docs.firstOrNull { it.id == id } }
                     ?: return fail(getString(R.string.tools_setup_pick_one))
+                val imageFormat = format
+                val imageQuality = quality
+                val single = doc.pageCount == 1
+                val name = (copyName ?: baseName(doc)) + imageOutputSuffix(doc.pageCount, imageFormat)
                 execute({
-                    val dir = outputDir()
-                    val single = doc.pageCount == 1
-                    val extension = if (format == ScanRepository.ImageExportFormat.PNG) "png" else "jpg"
-                    val base = copyName ?: baseName(doc)
-                    val name = "$base.$extension" + if (!single) ".zip" else ""
-                    val out = File(dir, name)
-                    repo.pdfToImages(doc.id, format, zip = !single, outFile = out, quality = quality)
+                    val out = File(outputDir(), name)
+                    repo.pdfToImages(doc.id, imageFormat, zip = !single, outFile = out, quality = imageQuality)
                     val result = ResultFiles(listOf(out), mimeFor(out))
                     result to captureFiles(result.files)
                 }) { (result, identity) -> openFiles(result.files, result.mime, outputIdentity = identity) }

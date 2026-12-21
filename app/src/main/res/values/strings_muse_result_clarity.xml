@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="muse_actions_more_label">More</string>
+    <string name="muse_actions_start_label">Start</string>
+    <string name="form1_byte_limits">%1$s to %2$s bytes</string>
+    <string name="form1_byte_limits_no_overlap">No size fits. Raise the maximum.</string>
+</resources>

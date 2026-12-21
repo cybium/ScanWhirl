@@ -991,7 +991,7 @@ class ToolResultActivity : BaseActivity() {
         ).apply {
             id = R.id.toolResultMore
             tag = "result-secondary"
-            enableActionPaging()
+            enableActionPaging(wholeActions = true)
         }
         val content0 = strip.findViewById<ViewGroup>(R.id.swStripContent)
         chipIds.forEachIndexed { index, id ->

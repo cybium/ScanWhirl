@@ -81,8 +81,16 @@ class SwToolStrip private constructor(
     private val fade: View
     private val track: FrameLayout
     private val thumb: View
-    private data class ActionPager(val control: LinearLayout, val arrow: ImageView, val position: TextView)
+    private data class ActionPager(
+        val control: LinearLayout,
+        val arrow: ImageView,
+        val cue: TextView,
+        val position: TextView
+    )
     private var pager: ActionPager? = null
+    private var wholeActionPages = false
+    private var wholePageReflowPending = false
+    private var wholePageBeforeReflow: Int? = null
 
     init {
         id = R.id.swToolStrip
@@ -114,6 +122,11 @@ class SwToolStrip private constructor(
                 // visible after measure without receiving its real 48dp bounds.
                 super.onMeasure(widthMeasureSpec, heightMeasureSpec)
                 if (fitPager(measuredWidth)) super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+            }
+
+            override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
+                super.onLayout(changed, left, top, right, bottom)
+                realignWholePagesAfterLayout()
             }
         }
         host.addView(
@@ -226,15 +239,24 @@ class SwToolStrip private constructor(
         post { refresh() }
     }
 
-    /** Result only: a non-destructive alternative to dragging a long action rail. */
-    fun enableActionPaging() {
+    /** Non-destructive navigation. A result can opt into complete, measured action pages. */
+    fun enableActionPaging(wholeActions: Boolean = false) {
         if (kind != Kind.CHIPS || pager != null) return
+        wholeActionPages = wholeActions
         val host = scroller.parent as FrameLayout
         val size = SwStyle.dp(context, SwStyle.TOUCH_MIN_DP)
         val arrow = ImageView(context).apply {
             setImageResource(R.drawable.ic_sym_chevron_right)
             imageTintList = ColorStateList.valueOf(SwStyle.color(context, R.color.tok_accent))
             scaleType = ImageView.ScaleType.FIT_CENTER
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        }
+        val cue = SwStyle.text(context, SwType.CAPTION_SP,
+            SwStyle.color(context, R.color.tok_accent), bold = true, metadata = true).apply {
+            id = R.id.museResultRailCue
+            text = context.getString(R.string.muse_actions_more_label)
+            gravity = Gravity.CENTER
+            maxLines = 1
             importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
         }
         val position = SwStyle.text(context, SwType.CAPTION_SP,
@@ -257,21 +279,32 @@ class SwToolStrip private constructor(
                     else SwStyle.pressRipple(context, 12f)
             }
             SwStyle.asButton(this)
-            val glyph = SwStyle.dp(context, 16f)
-            addView(arrow, LayoutParams(glyph, glyph))
+            if (wholeActionPages) {
+                addView(cue, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
+            } else {
+                val glyph = SwStyle.dp(context, 16f)
+                addView(arrow, LayoutParams(glyph, glyph))
+            }
             addView(position, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
             setOnClickListener {
                 val rtl = scroller.layoutDirection == View.LAYOUT_DIRECTION_RTL
                 val direction = if (rtl) -1 else 1
                 val maxX = railScrollRange()
                 val x = if (scroller.canScrollHorizontally(direction)) {
-                    (scroller.scrollX + direction * pagerStep()).coerceIn(0, maxX)
+                    if (wholeActionPages) {
+                        val step = pagerStep()
+                        val offset = if (rtl) maxX - scroller.scrollX else scroller.scrollX
+                        val next = ((offset.coerceAtLeast(0) / step + 1) * step).coerceAtMost(maxX)
+                        if (rtl) maxX - next else next
+                    } else {
+                        (scroller.scrollX + direction * pagerStep()).coerceIn(0, maxX)
+                    }
                 } else if (rtl) maxX else 0
                 scroller.scrollTo(x, 0)
                 syncPager()
             }
         }
-        pager = ActionPager(button, arrow, position)
+        pager = ActionPager(button, arrow, cue, position)
         host.addView(button, FrameLayout.LayoutParams(size, size, Gravity.END or Gravity.CENTER_VERTICAL))
         host.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> syncPager() }
         post { syncPager() }
@@ -279,12 +312,17 @@ class SwToolStrip private constructor(
 
     private fun railScrollRange(): Int = (content.width - scroller.width).coerceAtLeast(0)
 
-    private fun pagerStep(): Int = (scroller.width - SwStyle.dp(context, 16f)).coerceAtLeast(1)
+    private fun pagerStep(): Int =
+        (scroller.width - if (wholeActionPages) 0 else SwStyle.dp(context, 16f)).coerceAtLeast(1)
 
     private fun fitPager(hostWidth: Int): Boolean {
+        if (pager == null || hostWidth <= 0) return false
+        if (wholeActionPages) return fitWholeActionPages(hostWidth)
+        return reservePagerSpace(content.measuredWidth > hostWidth + 2)
+    }
+
+    private fun reservePagerSpace(overflow: Boolean): Boolean {
         val button = pager?.control ?: return false
-        if (hostWidth <= 0) return false
-        val overflow = content.measuredWidth > hostWidth + 2
         val space = if (overflow) SwStyle.dp(context, SwStyle.TOUCH_MIN_DP) else 0
         var changed = button.isVisible != overflow
         button.isVisible = overflow
@@ -299,6 +337,109 @@ class SwToolStrip private constructor(
         return changed
     }
 
+    /**
+     * Lay out the same chip views in contiguous logical groups. Spaces between groups are
+     * real margins, so no interactive or accessibility node is masked to hide a clipped label.
+     * The scroller still owns physical dragging and focus scrolling; the pager uses group edges.
+     */
+    private fun fitWholeActionPages(hostWidth: Int): Boolean {
+        val gap = SwStyle.dp(context, 8f)
+        val target = SwStyle.dp(context, SwStyle.TOUCH_MIN_DP)
+        val widths = IntArray(content.childCount) { intrinsicChipWidth(content.getChildAt(it) as LinearLayout) }
+        val overflow = widths.isNotEmpty() && widths.sum() + widths.size * gap > hostWidth
+        var changed = reservePagerSpace(overflow)
+        val viewport = (hostWidth - if (overflow) target else 0).coerceAtLeast(1)
+        val endInset = gap.coerceAtMost((viewport - target).coerceAtLeast(0))
+        val budget = (viewport - endInset).coerceAtLeast(1)
+        val assigned = IntArray(widths.size) { i ->
+            if (overflow) widths[i].coerceAtMost(budget) else widths[i]
+        }
+        val after = IntArray(widths.size) { if (it < widths.lastIndex) gap else 0 }
+        var used = 0
+        if (overflow) {
+            assigned.forEachIndexed { i, width ->
+                if (used > 0 && used + gap + width > budget) {
+                    after[i - 1] = viewport - used
+                    used = 0
+                }
+                used += (if (used == 0) 0 else gap) + width
+            }
+        }
+        val tail = if (overflow && used > 0) viewport - used else gap
+        if (content.paddingEnd != tail) {
+            content.setPaddingRelative(0, 0, tail, 0)
+            changed = true
+        }
+        widths.indices.forEach { i ->
+            val cell = content.getChildAt(i)
+            val lp = cell.layoutParams as LayoutParams
+            val width = if (overflow) assigned[i] else LayoutParams.WRAP_CONTENT
+            if (lp.width != width || lp.marginEnd != after[i]) {
+                lp.width = width
+                lp.marginEnd = after[i]
+                cell.layoutParams = lp
+                changed = true
+            }
+            val label = cell.findViewById<TextView>(R.id.swStripLabel)
+            val lines = if (widths[i] > assigned[i]) Int.MAX_VALUE else 1
+            if (label.maxLines != lines) {
+                label.setHorizontallyScrolling(false)
+                label.maxLines = lines
+                changed = true
+            }
+        }
+        if (changed && !wholePageReflowPending) {
+            // While measuring, the last laid-out widths and offset still describe the old groups.
+            val oldRange = railScrollRange()
+            val rtl = scroller.layoutDirection == View.LAYOUT_DIRECTION_RTL
+            val oldOffset = if (rtl) oldRange - scroller.scrollX else scroller.scrollX
+            wholePageBeforeReflow = scroller.width.takeIf { it > 0 }?.let {
+                oldOffset.coerceIn(0, oldRange) / it
+            }
+            wholePageReflowPending = true
+        }
+        return changed
+    }
+
+    private fun realignWholePagesAfterLayout() {
+        if (!wholePageReflowPending || scroller.width <= 0) return
+        wholePageReflowPending = false
+        val oldPage = wholePageBeforeReflow
+        wholePageBeforeReflow = null
+        val rtl = scroller.layoutDirection == View.LAYOUT_DIRECTION_RTL
+        val range = railScrollRange()
+        val actual = if (rtl) range - scroller.scrollX else scroller.scrollX
+        val step = pagerStep()
+        // If a chip itself owns keyboard focus, keep it on screen across the reflow instead.
+        var focused = content.findFocus()
+        while (focused != null && focused !== content && focused.parent !== content) {
+            focused = focused.parent as? View
+        }
+        val focusPage = focused?.takeIf { it.parent === content }?.let {
+            (if (rtl) content.width - it.right else it.left) / step
+        }
+        val page = focusPage ?: oldPage ?: (actual.coerceIn(0, range) / step)
+        val aligned = (page * step).coerceIn(0, range)
+        scroller.scrollTo(if (rtl) range - aligned else aligned, 0)
+        syncPager()
+    }
+
+    private fun intrinsicChipWidth(chip: LinearLayout): Int {
+        var width = chip.paddingStart + chip.paddingEnd
+        for (i in 0 until chip.childCount) {
+            val part = chip.getChildAt(i)
+            if (part.visibility == GONE) continue
+            val p = part.layoutParams as LayoutParams
+            val body = if (p.width >= 0) p.width
+            else if (part is TextView) {
+                kotlin.math.ceil(android.text.Layout.getDesiredWidth(part.text, part.paint).toDouble()).toInt() +
+                    part.compoundPaddingStart + part.compoundPaddingEnd + 2
+            } else part.measuredWidth
+            width += maxOf(body, part.minimumWidth) + p.marginStart + p.marginEnd
+        }
+        return maxOf(chip.minimumWidth, width)
+    }
+
     private fun syncPager() {
         val indicator = pager?.takeIf { it.control.isVisible } ?: return
         val rtl = scroller.layoutDirection == View.LAYOUT_DIRECTION_RTL
@@ -306,6 +447,10 @@ class SwToolStrip private constructor(
         indicator.arrow.scaleX = if (next != rtl) 1f else -1f
         val label = context.getString(if (next) R.string.muse_next_actions else R.string.muse_first_actions)
         if (indicator.control.contentDescription != label) indicator.control.contentDescription = label
+        if (wholeActionPages) {
+            val word = context.getString(if (next) R.string.muse_actions_more_label else R.string.muse_actions_start_label)
+            if (indicator.cue.text != word) indicator.cue.text = word
+        }
 
         val range = railScrollRange()
         if (range == 0) return
@@ -333,7 +478,8 @@ class SwToolStrip private constructor(
         val more = contentWidth > viewport + 2
         val scroll = kotlin.math.abs(scroller.scrollX)
         val atEnd = scroll + viewport >= contentWidth - 2
-        fade.isVisible = more && !atEnd
+        // Whole groups have an explicit navigation control and no art over their labels.
+        fade.isVisible = !wholeActionPages && more && !atEnd
         track.visibility = if (more) VISIBLE else INVISIBLE
         val trackWidth = track.width
         if (trackWidth > 0) {
