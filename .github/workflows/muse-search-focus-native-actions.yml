@@ -1,0 +1,113 @@
+# Exact synthetic UX supplement. Not an official Gate/Atlas or release test.
+name: muse-search-focus-native-actions
+on:
+  push:
+    branches: ["review/muse-search-focus-actions-ime-1d62506"]
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: muse-search-focus-native-actions
+  cancel-in-progress: false
+jobs:
+  native-synthetic:
+    if: github.repository == 'cybium/ScanWhirl'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      MUSE_APK_SHA256: efa39eff2029858ebf04437b82be93d6084f265b6cd69935715479e0c672f200
+      MUSE_PRODUCT_SHA: 1d62506822fe3e9069f072a4b3ab47ea42a00e79
+      MUSE_GATE_RUN: "50739285456"
+      MUSE_STOCK_ATLAS_RUN: "50740414511"
+      MUSE_STOCK_APK_ID: "17411513292"
+      MUSE_BASELINE_RUN: "50703150868"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Require exact product parent and finished official runs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git show -s --format=%P HEAD)" = "$MUSE_PRODUCT_SHA"
+          diff -u <(printf '%s\n' \
+            .github/workflows/muse-search-focus-native-actions.yml \
+            tools/muse_search_focus/README.md \
+            tools/muse_search_focus/native_probe.py \
+            tools/muse_search_focus/search_focus_checks.py) \
+            <(git diff --name-only "$MUSE_PRODUCT_SHA" HEAD | LC_ALL=C sort)
+          for pair in "$MUSE_GATE_RUN:gate" "$MUSE_STOCK_ATLAS_RUN:atlas"; do
+            run_id="${pair%:*}"
+            workflow="${pair#*:}"
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run_id" | jq -e \
+              --arg sha "$MUSE_PRODUCT_SHA" --arg path ".github/workflows/$workflow.yml" \
+              '(.head_sha == $sha) and (.path == $path) and (.status == "completed") and (.conclusion == "success")' >/dev/null
+          done
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$MUSE_STOCK_APK_ID" | jq -e \
+            --arg sha "$MUSE_PRODUCT_SHA" --argjson run "$MUSE_STOCK_ATLAS_RUN" \
+            '.name == "test-apk" and (.expired | not) and .workflow_run.id == $run and .workflow_run.head_sha == $sha' >/dev/null
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$MUSE_BASELINE_RUN" | jq -e \
+            '.head_sha == "54752d7622aaa170d01952901b489a986f98908a" and .status == "completed" and .conclusion == "success"' >/dev/null
+      - name: Isolate all synthetic inputs and outputs in runner temp
+        run: |
+          set -euo pipefail
+          printf 'APK=%s/search-focus-apk/app-debug.apk\n' "$RUNNER_TEMP" >> "$GITHUB_ENV"
+          printf 'MUSE_BASELINE=%s/search-focus-baseline\n' "$RUNNER_TEMP" >> "$GITHUB_ENV"
+          printf 'MUSE_HINDI_STOCK=%s/search-focus-hindi-atlas\n' "$RUNNER_TEMP" >> "$GITHUB_ENV"
+          printf 'OUT=%s/search-focus-native-actions\n' "$RUNNER_TEMP" >> "$GITHUB_ENV"
+      - uses: actions/download-artifact@v4
+        with:
+          artifact-ids: "17411513292"
+          merge-multiple: true
+          run-id: 50740414511
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/search-focus-apk
+      - uses: actions/download-artifact@v4
+        with:
+          name: task-finder-native-actions
+          run-id: 50703150868
+          github-token: ${{ github.token }}
+          path: ${{ env.MUSE_BASELINE }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: atlas-hindi
+          run-id: 50740414511
+          github-token: ${{ github.token }}
+          path: ${{ env.MUSE_HINDI_STOCK }}
+      - name: Verify exact APK and reuse stock Hindi alias evidence
+        run: |
+          set -euo pipefail
+          printf '%s  %s\n' "$MUSE_APK_SHA256" "$APK" | sha256sum -c -
+          test "$(wc -c < "$APK")" -eq 58884791
+          aapt2="$(find "$ANDROID_SDK_ROOT/build-tools" -maxdepth 2 -name aapt2 -type f | sort -V | tail -1)"
+          "$aapt2" dump badging "$APK" > "$RUNNER_TEMP/search-focus-apk-package.txt"
+          grep -q "^package: name='com.scanwhirl.app.test'" "$RUNNER_TEMP/search-focus-apk-package.txt"
+          python3 -B tools/muse_search_focus/native_probe.py --verify-inputs
+      - name: Enable disposable emulator
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Search and use the real bilingual chooser on stock Android 15
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: true
+          emulator-boot-timeout: 900
+          emulator-options: >-
+            -no-window -no-audio -no-boot-anim -no-snapshot
+            -gpu swiftshader_indirect -camera-back none -camera-front none
+          script: python3 -B tools/muse_search_focus/native_probe.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: search-focus-native-actions
+          path: ${{ env.OUT }}/
+          if-no-files-found: warn
+          retention-days: 7
