@@ -2548,7 +2548,7 @@ class DocumentViewerActivity : BaseActivity(), HomeHost {
             finish()
             return
         }
-        if (!organize && draft?.repair != null) {
+        if (!organize && draft?.copyOnly == true) {
             SwSheet.builder(this)
                 .setTitle(R.string.draft_back_title)
                 .setMessage(R.string.proofline_repair_leave_message)
@@ -2733,7 +2733,7 @@ class DocumentViewerActivity : BaseActivity(), HomeHost {
     /** `Draft · N pages · K changes`, visible only while K > 0. */
     private fun updateDraftBar() {
         val changes = draft?.changes ?: 0
-        val repair = !organize && draft?.repair != null
+        val repair = !organize && draft?.copyOnly == true
         binding.draftBar.isVisible = organize || (!selectMode && (changes > 0 || repair))
         if (!organize) {
             binding.btnDraftReplace.isVisible = !repair
@@ -2800,6 +2800,15 @@ class DocumentViewerActivity : BaseActivity(), HomeHost {
      */
     private fun finishEditingThen(continueOn: (ScanDocument) -> Unit) {
         if (document == null) return
+        if (draft?.copyOnly == true) {
+            SwSheet.builder(this)
+                .setTitle(R.string.draft_back_title)
+                .setMessage(R.string.proofline_repair_copy_only)
+                .setPrimary(R.string.draft_save_new) { saveDraftFlow(onSaved = continueOn) }
+                .setSecondary(R.string.draft_keep_editing)
+                .build().show()
+            return
+        }
         SwSheet.builder(this)
             .setTitle(R.string.draft_back_title)
             .setMessage(R.string.dv_finish_editing_msg)
@@ -2839,7 +2848,9 @@ class DocumentViewerActivity : BaseActivity(), HomeHost {
      * new copy instead of closing this screen. The draft bar still just saves and finishes.
      */
     private fun saveDraftFlow(onSaved: ((ScanDocument) -> Unit)? = null) {
-        val repairing = !organize && draft?.repair != null
+        val repairDraft = draft?.takeIf { it.copyOnly }
+        val repairing = !organize && repairDraft != null
+        val pin = repairDraft?.let { d -> d.generation?.let { com.scanwhirl.app.store.PageRepairSavePin(it, d.revision) } }
         if ((organize || repairing) && editBusy) return
         val id = docId ?: return
         val doc = document ?: return
@@ -2863,7 +2874,7 @@ class DocumentViewerActivity : BaseActivity(), HomeHost {
                                 // return to the exact inputs on the SOURCE document; the draft is
                                 // marked published, and a fresh Organize entry discards it.
                                 val published = repo.saveDraftAsNew(id, name,
-                                    if (organize) pages.indices.toList() else null)
+                                    if (organize) pages.indices.toList() else null, repairPin = pin)
                                 if (organize) draftStore.markPublished(id)
                                 published
                             }
@@ -2909,7 +2920,7 @@ class DocumentViewerActivity : BaseActivity(), HomeHost {
      * [onSaved] continues the original output on the published document after the draft is gone.
      */
     private fun replaceFlow(onSaved: ((ScanDocument) -> Unit)? = null) {
-        if (!organize && draft?.repair != null) {
+        if (!organize && draft?.copyOnly == true) {
             saveDraftFlow(onSaved)
             return
         }

@@ -6,7 +6,8 @@ internal data class PageRepairTarget(
     val pageKey: String,
     val index: Int,
     val basePages: String,
-    val draftRevision: Long
+    val draftRevision: Long,
+    val draftGeneration: String? = null
 )
 
 /** A local undo/redo pair is still a draft. It does not imply any saved output. */
@@ -15,5 +16,8 @@ internal data class PageRepairStatus(
     val name: String,
     val pageKey: String,
     val index: Int,
-    val applied: Boolean
+    val applied: Boolean,
+    val operationId: String = ""
 )
+
+internal data class PageRepairSavePin(val generation: String, val revision: Long)

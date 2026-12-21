@@ -3,4 +3,5 @@
     <string name="proofline_repair_leave_message">Save a copy now, or continue this repair later from Library.</string>
     <string name="proofline_repair_continue_later">Continue later</string>
     <string name="proofline_repair_discard_message">Remove the unsaved repair. The original stays.</string>
+    <string name="proofline_repair_copy_only">Save a separate copy to keep the original.</string>
 </resources>

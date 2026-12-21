@@ -2203,7 +2203,9 @@ class ScanRepository(private val context: Context) {
         val draftId: String,
         val draftCreated: Long,
         val replaces: String?,
-        val basePages: String?
+        val basePages: String?,
+        val draftRevision: Long? = null,
+        val draftGeneration: String? = null
     )
 
     /** The base is safely in Trash and the new version is sealed: startup recovery rolls forward. */
@@ -2307,7 +2309,8 @@ class ScanRepository(private val context: Context) {
                         replaces = seal.replaces,
                         pages = pages.map { it.name },
                         pagesSha256 = SaveFormat.pagesDigest(pages),
-                        pdfSha256 = Sha256.of(File(staging, "scan.pdf"))
+                        pdfSha256 = Sha256.of(File(staging, "scan.pdf")),
+                        draftRevision = seal.draftRevision, draftGeneration = seal.draftGeneration
                     )
                 )
                 OpFaults.at("op:sealed")
@@ -4002,7 +4005,10 @@ class ScanRepository(private val context: Context) {
                 val seal = OpStaging.readSeal(dir) ?: return@forEach
                 synchronized(DRAFT_LOCK) {
                     runCatching { drafts.load(seal.draft) }.getOrNull()?.let { draft ->
-                        if (draft.created == seal.draftCreated) drafts.discard(seal.draft)
+                        if (draft.created == seal.draftCreated &&
+                            (seal.draftRevision == null || draft.revision == seal.draftRevision) &&
+                            (seal.draftGeneration == null || draft.generation == seal.draftGeneration)
+                        ) drafts.discard(seal.draft)
                     }
                 }
                 File(dir, OpStaging.SEAL).delete()
@@ -5573,9 +5579,9 @@ class ScanRepository(private val context: Context) {
             val entry = manifest?.entries?.getOrNull(index)
             val base = if (manifest == null) doc.pageFiles.getOrNull(index)?.name else entry?.source
             if (base == null) return@synchronized null
-            val digest = SaveFormat.pagesDigest(doc.pageFiles)
-            if (manifest != null && manifest.basePages != digest) return@synchronized null
-            PageRepairTarget(id, "src:$base", index, digest, manifest?.revision ?: 0L)
+            val digest = cachedRepairDigest(doc) ?: return@synchronized null
+            if (manifest != null && (manifest.basePages != digest || manifest.generation == null)) return@synchronized null
+            PageRepairTarget(id, "src:$base", index, digest, manifest?.revision ?: 0L, manifest?.generation)
         }
     }
 
@@ -5601,8 +5607,8 @@ class ScanRepository(private val context: Context) {
         val repair = draft.repair ?: return null
         val position = draft.entries.indexOfFirst { it.pageId == repair.visible.pageId }
         if (position < 0 || !repair.matches(draft.entries, draft.changes) ||
-            SaveFormat.pagesDigest(doc.pageFiles) != draft.basePages) return null
-        return PageRepairStatus(doc.id, doc.name, repair.pageKey, position, repair.applied)
+            cachedRepairDigest(doc) != draft.basePages) return null
+        return PageRepairStatus(doc.id, doc.name, repair.pageKey, position, repair.applied, repair.operationId)
     }
 
     /** Picker bytes are bounded/decoded before the lock. The target is resolved again before commit. */
@@ -5628,58 +5634,65 @@ class ScanRepository(private val context: Context) {
 
     private fun applyPageRepair(target: PageRepairTarget, jpeg: ByteArray): PageRepairStatus =
         synchronized(DRAFT_LOCK) {
-            val id = target.docId
-            val doc = ordinaryRepairDocument(id) ?: throw DraftStore.DraftStale("Scan unavailable")
-            val draft = draftFor(doc)
-            if (draft.basePages != target.basePages || draft.revision != target.draftRevision ||
-                SaveFormat.pagesDigest(doc.pageFiles) != target.basePages
-            ) throw DraftStore.DraftStale("The selected page changed")
-            val index = draft.entries.indexOfFirst { it.source != null && "src:${it.source}" == target.pageKey }
-            if (index != target.index || index < 0) throw DraftStore.DraftStale("The selected page changed")
-            val before = draft.entries[index]
-            val n = draft.next
-            if (n !in 0 until Int.MAX_VALUE || draft.changes !in 0 until Int.MAX_VALUE)
-                throw DraftStore.DraftStale("Cannot keep a new replacement")
-            val dir = drafts.folderOf(id).apply { mkdirs() }
-            val image = File(dir, "r_$n.jpg")
-            val original = File(dir, "r_$n.orig")
-            // A failed prior attempt might have left these own draft files. Never reuse an
-            // already referenced filename or overwrite a file outside this exact slot.
-            if (image.exists() || original.exists()) throw DraftStore.DraftDamaged("Replacement path already exists")
-            val entry = before.copy(replacement = image.name, replacementOrig = original.name)
-            val repair = DraftStore.Repair(before, entry, draft.changes, applied = true)
-            var mayBePublished = false
-            try {
-                Durable.writeFile(image, jpeg)
-                Durable.writeFile(original, jpeg)
-                carryPageSize(entryFile(id, before), image, derive = true)
-                OpFaults.at("draft:replacement_written")
-                if (ordinaryRepairDocument(id) == null) throw DraftStore.DraftStale("Scan unavailable")
-                mayBePublished = true
-                storeDraft(draft.copy(
-                    updated = System.currentTimeMillis(), changes = repair.changes, next = n + 1,
-                    entries = draft.entries.toMutableList().also { it[index] = entry },
-                    checkpoint = DraftStore.Snapshot(draft.entries, draft.changes, draft.moved, draft.selection),
-                    repair = repair
-                ))
-                PageRepairStatus(id, doc.name, repair.pageKey, index, true)
-            } finally {
-                // Once the atomic manifest publication starts, its reader is the cleanup
-                // authority. Do not delete a page that may already have been published.
-                if (!mayBePublished) {
-                    image.delete()
-                    original.delete()
+            drafts.withRepairMutation {
+                val id = target.docId
+                val doc = ordinaryRepairDocument(id) ?: throw DraftStore.DraftStale("Scan unavailable")
+                val draft = draftFor(doc)
+                if (draft.basePages != target.basePages || draft.revision != target.draftRevision ||
+                    draft.generation != target.draftGeneration ||
+                    SaveFormat.pagesDigest(doc.pageFiles) != target.basePages
+                ) throw DraftStore.DraftStale("The selected page changed")
+                val index = draft.entries.indexOfFirst { it.source != null && "src:${it.source}" == target.pageKey }
+                if (index != target.index || index < 0) throw DraftStore.DraftStale("The selected page changed")
+                val before = draft.entries[index]
+                val n = draft.next
+                if (n !in 0 until Int.MAX_VALUE || draft.changes !in 0 until Int.MAX_VALUE)
+                    throw DraftStore.DraftStale("Cannot keep a new replacement")
+                val dir = drafts.folderOf(id).apply { mkdirs() }
+                val image = File(dir, "r_$n.jpg")
+                val original = File(dir, "r_$n.orig")
+                // A failed prior attempt might have left these own draft files. Never reuse an
+                // already referenced filename or overwrite a file outside this exact slot.
+                if (image.exists() || original.exists()) throw DraftStore.DraftDamaged("Replacement path already exists")
+                val entry = before.copy(replacement = image.name, replacementOrig = original.name)
+                val repair = DraftStore.Repair(before, entry, draft.changes, applied = true,
+                    operationId = UUID.randomUUID().toString())
+                var mayBePublished = false
+                try {
+                    Durable.writeFile(image, jpeg)
+                    Durable.writeFile(original, jpeg)
+                    carryPageSize(entryFile(id, before), image, derive = true)
+                    OpFaults.at("draft:replacement_written")
+                    if (ordinaryRepairDocument(id) == null) throw DraftStore.DraftStale("Scan unavailable")
+                    mayBePublished = true
+                    storeDraft(draft.copy(
+                        updated = System.currentTimeMillis(), changes = repair.changes, next = n + 1,
+                        entries = draft.entries.toMutableList().also { it[index] = entry },
+                        checkpoint = DraftStore.Snapshot(draft.entries, draft.changes, draft.moved, draft.selection),
+                        repair = repair, copyOnly = true
+                    ))
+                    PageRepairStatus(id, doc.name, repair.pageKey, index, true, repair.operationId)
+                } finally {
+                    // Once the atomic manifest publication starts, its reader is the cleanup
+                    // authority. Do not delete a page that may already have been published.
+                    if (!mayBePublished) {
+                        image.delete()
+                        original.delete()
+                    }
                 }
             }
         }
 
-    internal suspend fun setPageRepairApplied(id: String, pageKey: String, applied: Boolean): PageRepairStatus =
+    internal suspend fun setPageRepairApplied(
+        id: String, pageKey: String, applied: Boolean, expectedOperationId: String
+    ): PageRepairStatus =
         withContext(Dispatchers.IO) {
             synchronized(DRAFT_LOCK) {
                 val doc = ordinaryRepairDocument(id) ?: throw DraftStore.DraftStale("Scan unavailable")
                 val draft = drafts.load(id) ?: throw DraftStore.DraftStale("No replacement to restore")
                 val old = draft.repair ?: throw DraftStore.DraftStale("No replacement to restore")
-                if (old.pageKey != pageKey || !old.matches(draft.entries, draft.changes) ||
+                if (old.pageKey != pageKey || old.operationId != expectedOperationId ||
+                    !old.matches(draft.entries, draft.changes) ||
                     SaveFormat.pagesDigest(doc.pageFiles) != draft.basePages
                 ) throw DraftStore.DraftStale("The selected page changed")
                 val index = draft.entries.indexOfFirst { it.pageId == old.visible.pageId }
@@ -5700,7 +5713,7 @@ class ScanRepository(private val context: Context) {
                         history = history, checkpoint = null, repair = next
                     ))
                 }
-                PageRepairStatus(id, doc.name, next.pageKey, index, applied)
+                PageRepairStatus(id, doc.name, next.pageKey, index, applied, next.operationId)
             }
         }
 
@@ -5716,9 +5729,32 @@ class ScanRepository(private val context: Context) {
         val dir = doc.authoritativePdf.parentFile ?: return null
         // Populate only from a positive save transaction. Ordinary derived/signed/redacted
         // copies and unsupported imported digital PDFs do not enter this new route.
-        if (File(dir, SaveFormat.TXN).length() !in 1L..8192L ||
-            SaveFormat.readTxn(dir)?.sourceSha256.isNullOrBlank()) return null
+        if (originalRepairPages(doc) == null) return null
         return doc
+    }
+
+    private fun originalRepairPages(doc: ScanDocument): String? {
+        val dir = doc.authoritativePdf.parentFile ?: return null
+        if (File(dir, SaveFormat.TXN).length() !in 1L..8192L) return null
+        return SaveFormat.readTxn(dir)?.takeIf { txn ->
+            txn.pages == doc.pageCount && !txn.sourceSha256.isNullOrBlank() &&
+                !txn.filtersSha256.isNullOrBlank() && txn.pagesSha256.matches(Regex("[a-f0-9]{64}"))
+        }?.pagesSha256
+    }
+
+    private data class RepairDigest(val revision: Long, val original: String, val verified: String?)
+    // Accessed under DRAFT_LOCK. Presentation must not re-hash a whole scan on every page swipe.
+    // The explicit replacement, Undo/Redo and save recheck the actual bytes at their boundary.
+    private val repairDigests = LinkedHashMap<String, RepairDigest>()
+
+    private fun cachedRepairDigest(doc: ScanDocument): String? {
+        val original = originalRepairPages(doc) ?: return null
+        val old = repairDigests[doc.id]
+        if (old != null && old.revision == doc.revision && old.original == original) return old.verified
+        val verified = SaveFormat.pagesDigest(doc.pageFiles).takeIf { it == original }
+        repairDigests[doc.id] = RepairDigest(doc.revision, original, verified)
+        if (repairDigests.size > 8) repairDigests.remove(repairDigests.keys.first())
+        return verified
     }
 
     /** Deletes one draft (never the base). */
@@ -5736,7 +5772,8 @@ class ScanRepository(private val context: Context) {
     internal suspend fun saveDraftAsNew(
         id: String,
         name: String?,
-        indices: List<Int>? = null
+        indices: List<Int>? = null,
+        repairPin: PageRepairSavePin? = null
     ): ScanDocument = withContext(Dispatchers.IO) {
         val doc = draftEditDoc(id)
         if (indices != null && doc.isVaulted) {
@@ -5753,12 +5790,35 @@ class ScanRepository(private val context: Context) {
             } else {
                 extractedName(doc.name, selected)
             }
-        val seal = if (indices == null) SealSpec(id, draft.created, null, null) else null
-        val copy = buildAndPublish(outName, doc.category, 0, seal = seal) { staging ->
+        if (draft.copyOnly && (ordinaryRepairDocument(id) == null || draft.changes <= 0 ||
+                (indices == null && (repairPin == null || repairPin.generation != draft.generation ||
+                    repairPin.revision != draft.revision)))) {
+            throw DraftStore.DraftStale(context.getString(R.string.draft_stale))
+        }
+        val seal = if (indices == null)
+            SealSpec(id, draft.created, null, null, if (draft.copyOnly) draft.revision else null,
+                if (draft.copyOnly) draft.generation else null) else null
+        val validateRepair: (() -> Unit)? = if (draft.copyOnly) {
+            {
+                val current = ordinaryRepairDocument(id)
+                    ?: throw DraftStore.DraftStale(context.getString(R.string.draft_stale))
+                val latest = drafts.load(id)
+                if (latest == null || latest.revision != draft.revision || latest.created != draft.created ||
+                    latest.generation != draft.generation ||
+                    SaveFormat.pagesDigest(current.pageFiles) != draft.basePages
+                ) throw DraftStore.DraftStale(context.getString(R.string.draft_stale))
+            }
+        } else null
+        val copy = buildAndPublish(outName, doc.category, 0, seal = seal, validatePublish = validateRepair) { staging ->
             stageDraftPages(doc, draft, selected, staging)
         }
         if (indices == null) {
-            synchronized(DRAFT_LOCK) { drafts.discard(id) }
+            synchronized(DRAFT_LOCK) {
+                if (!draft.copyOnly || drafts.load(id)?.let {
+                        it.created == draft.created && it.revision == draft.revision && it.generation == draft.generation
+                    } == true
+                ) drafts.discard(id)
+            }
             File(File(docsDir, copy.id), OpStaging.SEAL).delete()
         }
         copy
@@ -5773,6 +5833,7 @@ class ScanRepository(private val context: Context) {
         val doc = draftEditDoc(id)
         val draft = synchronized(DRAFT_LOCK) { drafts.load(id) }
             ?: throw DraftStore.DraftStale(context.getString(R.string.draft_stale))
+        if (draft.copyOnly) throw IOException(context.getString(R.string.proofline_repair_copy_only))
         require(draft.changes > 0) { "No unsaved page edits" }
         if (SaveFormat.pagesDigest(doc.pageFiles) != draft.basePages) {
             throw DraftStore.DraftStale(context.getString(R.string.draft_stale))

@@ -31,7 +31,9 @@ internal object OpStaging {
         val replaces: String?,
         val pages: List<String>,
         val pagesSha256: String,
-        val pdfSha256: String
+        val pdfSha256: String,
+        val draftRevision: Long? = null,
+        val draftGeneration: String? = null
     )
 
     private val live: MutableSet<String> = java.util.Collections.synchronizedSet(HashSet())
@@ -79,6 +81,8 @@ internal object OpStaging {
             append("token=").append(seal.token).append('\n')
             append("draft=").append(seal.draft).append('\n')
             append("draftCreated=").append(seal.draftCreated).append('\n')
+            seal.draftRevision?.let { append("draftRevision=").append(it).append('\n') }
+            seal.draftGeneration?.let { append("draftGeneration=").append(it).append('\n') }
             append("replaces=").append(seal.replaces ?: "-").append('\n')
             append("pages=").append(seal.pages.joinToString(",")).append('\n')
             append("pagesSha256=").append(seal.pagesSha256).append('\n')
@@ -117,7 +121,11 @@ internal object OpStaging {
         if (pages.isEmpty()) return null
         val pagesSha256 = values["pagesSha256"]?.takeIf { it.length == 64 } ?: return null
         val pdfSha256 = values["pdfSha256"]?.takeIf { it.length == 64 } ?: return null
-        return Seal(token, draft, draftCreated, replaces, pages, pagesSha256, pdfSha256)
+        val draftRevision = values["draftRevision"]?.let { it.toLongOrNull()?.takeIf { n -> n > 0 } ?: return null }
+        val draftGeneration = values["draftGeneration"]?.let {
+            it.takeIf { value -> value.matches(Regex("[A-Za-z0-9_-]{1,64}")) } ?: return null
+        }
+        return Seal(token, draft, draftCreated, replaces, pages, pagesSha256, pdfSha256, draftRevision, draftGeneration)
     }
 
     internal fun resetForTests() = live.clear()

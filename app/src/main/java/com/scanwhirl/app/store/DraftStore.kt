@@ -53,7 +53,9 @@ internal class DraftStore(filesDir: File) {
         val revision: Long = 0,
         /** In-memory baseline; copy() carries it through the repository's raster edits. */
         val checkpoint: Snapshot? = null,
-        val repair: Repair? = null
+        val repair: Repair? = null,
+        val copyOnly: Boolean = false,
+        val generation: String? = null
     )
 
     data class Snapshot(
@@ -64,7 +66,8 @@ internal class DraftStore(filesDir: File) {
     )
 
     /** One reversible photo replacement, tied to its stable base slot, not an index. */
-    data class Repair(val before: Entry, val after: Entry, val previousChanges: Int, val applied: Boolean) {
+    data class Repair(val before: Entry, val after: Entry, val previousChanges: Int, val applied: Boolean,
+                      val operationId: String) {
         val pageKey: String get() = "src:" + requireNotNull(before.source)
         val visible: Entry get() = if (applied) after else before
         val changes: Int get() = previousChanges + if (applied) 1 else 0
@@ -206,7 +209,9 @@ internal class DraftStore(filesDir: File) {
                     before.sourceSha != after.sourceSha || before.pageId != after.pageId ||
                     before == after || after.replacement == null || previous !in 0 until Int.MAX_VALUE
                 ) throw DraftDamaged("Repair page identity")
-                Repair(before, after, previous, json.getBoolean("applied")).also {
+                val operation = json.getString("operationId").takeIf(SAFE_ID::matches)
+                    ?: throw DraftDamaged("Invalid repair operation")
+                Repair(before, after, previous, json.getBoolean("applied"), operation).also {
                     if (!it.matches(entries, changes)) throw DraftDamaged("Repair page state")
                 }
             } catch (_: Exception) {
@@ -215,7 +220,9 @@ internal class DraftStore(filesDir: File) {
         }
         val snapshot = Snapshot(entries, changes, moved, selection)
         val draft = Draft(id, basePages, created, updated, changes, next, entries,
-            moved, selection, history, revision, snapshot, repair)
+            moved, selection, history, revision, snapshot, repair,
+            copyOnly = repair != null || metadata?.optBoolean("copyOnly", false) == true,
+            generation = metadata?.optString("generation")?.takeIf(SAFE_ID::matches))
         prune(id, draft)
         draft
     }
@@ -251,6 +258,9 @@ internal class DraftStore(filesDir: File) {
         }
     }
 
+    /** Serialize replica writes with every reader that can prune unreferenced files. */
+    fun <T> withRepairMutation(block: () -> T): T = synchronized(LOCK) { block() }
+
     /** Writes the manifest atomically (`draft.txt.tmp` + fsync + rename). */
     fun save(draft: Draft) = synchronized(LOCK) {
         // Compare-and-swap also protects the repository's existing load/copy/save callers
@@ -282,8 +292,11 @@ internal class DraftStore(filesDir: File) {
             draft.repair?.takeIf { it.matches(draft.entries, draft.changes) }?.let { repair ->
                 state.put("repair", JSONObject()
                     .put("before", encodeEntry(repair.before)).put("after", encodeEntry(repair.after))
-                    .put("previousChanges", repair.previousChanges).put("applied", repair.applied))
+                    .put("previousChanges", repair.previousChanges).put("applied", repair.applied)
+                    .put("operationId", repair.operationId))
             }
+            state.put("generation", draft.generation ?: UUID.randomUUID().toString())
+            if (draft.copyOnly) state.put("copyOnly", true)
             append("organize=").append(state.toString()).append('\n')
             draft.entries.forEach { entry ->
                 append("p=").append(entry.source ?: "-")
@@ -354,9 +367,13 @@ internal class DraftStore(filesDir: File) {
         if (SaveFormat.pagesDigest(doc.pageFiles) != d.basePages) throw DraftStale("Base changed")
         val previous = d.history.lastOrNull() ?: return@synchronized d
         // Never rewind next: replacement names are never reused, including after Undo.
+        val repair = d.repair?.takeIf { it.applied && it.matches(d.entries, d.changes) }?.let { current ->
+            val undone = current.copy(applied = false)
+            undone.takeIf { it.matches(previous.entries, previous.changes) }
+        }
         save(d.copy(entries = previous.entries, changes = previous.changes, moved = previous.moved,
             selection = previous.selection, history = d.history.dropLast(1), checkpoint = null,
-            updated = System.currentTimeMillis()))
+            updated = System.currentTimeMillis(), repair = repair))
         load(doc.id)
     }
 
