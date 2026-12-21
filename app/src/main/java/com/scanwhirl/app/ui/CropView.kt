@@ -581,6 +581,7 @@ class CropView @JvmOverloads constructor(
     }
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
+        if (!isEnabled) return false
         val bmp = image ?: return false
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {

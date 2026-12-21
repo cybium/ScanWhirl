@@ -5453,19 +5453,22 @@ class ScanRepository(private val context: Context) {
     internal suspend fun draftCrop(
         id: String,
         index: Int,
-        rect: android.graphics.RectF
+        rect: android.graphics.RectF,
+        verifySource: ((File) -> Unit)? = null
     ): DraftStore.Draft = withContext(Dispatchers.IO) {
         synchronized(DRAFT_LOCK) {
             val doc = draftEditDoc(id)
             val draft = draftFor(doc)
             require(index in draft.entries.indices) { "No such page" }
             val entry = draft.entries[index]
+            val source = entryFile(id, entry)
+            verifySource?.invoke(source)
             val n = draft.next
             val dir = drafts.folderOf(id).apply { mkdirs() }
             val jpg = File(dir, "r_$n.jpg")
-            Durable.copyFile(entryFile(id, entry), jpg)
+            Durable.copyFile(source, jpg)
             PageReplace.commit(ImageTools.stageCrop(jpg, rect))
-            carryPageSize(entryFile(id, entry), jpg, derive = true)
+            carryPageSize(source, jpg, derive = true)
             var origName: String? = null
             entryOrig(id, entry)?.let { orig ->
                 val outOrig = File(dir, "r_$n.orig")

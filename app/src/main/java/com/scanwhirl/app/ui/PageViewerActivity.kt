@@ -7,6 +7,7 @@ import android.graphics.RectF
 import android.os.Bundle
 import android.view.WindowManager
 import android.widget.Toast
+import androidx.annotation.StringRes
 import androidx.activity.OnBackPressedCallback
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
@@ -20,11 +21,13 @@ import com.scanwhirl.app.ScanWhirlApp
 import com.scanwhirl.app.databinding.ActivityPageViewerBinding
 import com.scanwhirl.app.databinding.ItemPagerPageBinding
 import com.scanwhirl.app.model.ScanDocument
+import com.scanwhirl.app.store.DraftStore
 import com.scanwhirl.app.ui.kit.SwDock
 import com.scanwhirl.app.ui.kit.SwSheet
 import com.scanwhirl.app.ui.kit.SwStyle
 import com.scanwhirl.app.util.ImageTools
 import com.scanwhirl.app.util.PageOrder
+import com.scanwhirl.app.util.PageReplace
 import com.scanwhirl.app.util.ScanFilter
 import com.scanwhirl.app.util.SecureView
 import androidx.core.view.AccessibilityDelegateCompat
@@ -33,6 +36,7 @@ import androidx.core.view.accessibility.AccessibilityNodeInfoCompat
 import androidx.core.view.doOnNextLayout
 import androidx.core.view.isVisible
 import android.view.View
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -105,12 +109,15 @@ class PageViewerActivity : BaseActivity() {
      */
     private val filterChoice = mutableMapOf<String, ScanFilter>()
 
-    /** Crop overlay state: the page being cropped + its display-size copy. */
-    private var cropPath: String? = null
-    private var cropIndex: Int = -1
-    /** B6: immutable identity of the page being cropped, captured when the overlay opened. */
-    private var cropIdentity: String? = null
+    /** Crop state keeps the identity and observed revision of the displayed source. */
+    private data class CropRevision(val bytes: Long, val modifiedAt: Long)
+    private data class CropSource(val file: File, val identity: String, val revision: CropRevision)
+    private class CropSourceChanged : IllegalStateException()
+    private class CropSourceUnreadable : IllegalStateException()
+    private enum class CropPhase { IDLE, PREPARING, WRITING }
+    private var cropSource: CropSource? = null
     private var cropBitmap: Bitmap? = null
+    private var cropPhase = CropPhase.IDLE
 
     private val fullExecutor = Executors.newSingleThreadExecutor { r ->
         Thread(r, "page-full").apply { isDaemon = true }
@@ -188,14 +195,14 @@ class PageViewerActivity : BaseActivity() {
         binding.btnCrop.setOnClickListener { startCrop() }
         binding.btnFilter.setOnClickListener { filterCurrent() }
         binding.btnDelete.setOnClickListener { deleteCurrent() }
-        binding.btnCancelCrop.setOnClickListener { closeCrop() }
+        binding.btnCancelCrop.setOnClickListener { cancelCrop() }
         binding.btnApplyCrop.setOnClickListener { applyCrop() }
         setupCropPresets()
         buildDock()
         // Back cancels an open crop first; otherwise it leaves the view.
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
-                if (binding.cropOverlay.visibility == android.view.View.VISIBLE) closeCrop()
+                if (binding.cropOverlay.isVisible) cancelCrop()
                 else finish()
             }
         })
@@ -267,6 +274,7 @@ class PageViewerActivity : BaseActivity() {
         // Stop full-page decodes: a thread that outlives the screen would decode into a dead
         // context (and, in tests, into a closed Robolectric class loader).
         binding.cropView.tag = null
+        cropSource = null
         binding.cropView.clearImage()
         cropBitmap?.takeIf { !it.isRecycled }?.recycle()
         cropBitmap = null
@@ -338,6 +346,14 @@ class PageViewerActivity : BaseActivity() {
     private fun identitiesFor(allPages: List<File>): List<String> {
         val id = docId ?: return allPages.map { it.path }
         val entries = kotlinx.coroutines.runBlocking { repo.draftOf(id) }?.entries
+        return identitiesFor(allPages, document, entries)
+    }
+
+    private fun identitiesFor(
+        allPages: List<File>,
+        document: ScanDocument?,
+        entries: List<DraftStore.Entry>?
+    ): List<String> {
         val baseNames = document?.pageFiles?.map { it.name }.orEmpty()
         return allPages.indices.map { i ->
             val e = entries?.getOrNull(i)
@@ -800,15 +816,14 @@ class PageViewerActivity : BaseActivity() {
                 showPageSkipped()
                 return@launch
             }
+            if (binding.cropOverlay.isVisible || isFinishing || isDestroyed) return@launch
             if (livePos !in pages.indices) { showPageSkipped(); return@launch }
-            showCropOverlay(livePos, pages[livePos], identity)
+            showCropOverlay(pages[livePos], identity)
         }
     }
 
-    private fun showCropOverlay(pos: Int, file: File, identity: String) {
-        cropIndex = pos
-        cropPath = file.path
-        cropIdentity = identity
+    private fun showCropOverlay(file: File, identity: String) {
+        cropSource = null
         // Owner QA: only Cancel / Apply belong on screen while cropping; the page toolbar
         // underneath must not keep visible or clickable areas.
         binding.pageEditorWorkspace.isVisible = false
@@ -816,38 +831,40 @@ class PageViewerActivity : BaseActivity() {
         binding.btnClose.isVisible = false
         binding.pageIndicator.isVisible = false
         binding.cropView.clearImage()
-        binding.btnApplyCrop.isEnabled = false
-        binding.museCropStatus.setText(R.string.review_page_loading)
-        binding.museCropStatus.isVisible = true
+        setCropPhase(CropPhase.IDLE)
+        showCropStatus(R.string.review_page_loading)
         binding.cropOverlay.visibility = View.VISIBLE
         // WP-22-7: ID/passport crop presets are free.
         binding.cropPresets.isVisible = true
         binding.chipCropFree.isChecked = true
 
-        // Display-size copy only (max 2048px) — the full-res file is read on Apply.
         val request = Any()
         binding.cropView.tag = request
         fullExecutor.execute {
+            val revision = cropRevision(file)
             val bmp = try {
-                ImageTools.decodeSampled(file.readBytes(), 2048)
+                if (revision == null) null else ImageTools.decodeSampledFile(file, 2048)
             } catch (_: Exception) {
                 null
+            } catch (_: OutOfMemoryError) {
+                null
             }
+            val matches = revision != null && cropRevision(file) == revision
             runOnUiThread {
-                if (binding.cropView.tag === request && binding.cropOverlay.isVisible &&
-                    !isFinishing && !isDestroyed
-                ) {
-                    if (bmp == null) {
-                        binding.museCropStatus.setText(R.string.muse_crop_unreadable)
-                        return@runOnUiThread
-                    }
+                if (!ownsCrop(request)) {
+                    bmp?.recycle()
+                } else if (bmp == null) {
+                    showCropStatus(R.string.muse_crop_unreadable)
+                } else if (!matches || revision == null) {
+                    bmp.recycle()
+                    showCropStatus(R.string.muse_crop_source_changed)
+                } else {
                     cropBitmap?.takeIf { !it.isRecycled }?.recycle()
                     cropBitmap = bmp
+                    cropSource = CropSource(file, identity, revision)
                     binding.cropView.setImage(bmp)
                     binding.museCropStatus.isVisible = false
-                    binding.btnApplyCrop.isEnabled = true
-                } else {
-                    bmp?.recycle()
+                    setCropPhase(CropPhase.IDLE)
                 }
             }
         }
@@ -878,68 +895,144 @@ class PageViewerActivity : BaseActivity() {
         binding.btnClose.isVisible = true
         binding.pageIndicator.isVisible = true
         binding.museCropStatus.isVisible = false
-        binding.btnApplyCrop.isEnabled = false
-        binding.cropView.tag = null // drop any in-flight decode result
+        cropSource = null
+        binding.cropView.tag = null // drop any in-flight decode or preparation result
+        setCropPhase(CropPhase.IDLE)
         binding.cropView.clearImage() // drop the view's reference BEFORE recycling
         cropBitmap?.takeIf { !it.isRecycled }?.recycle()
         cropBitmap = null
-        cropPath = null
-        cropIdentity = null
         cropTool?.requestFocus()
     }
 
+    private fun cropRevision(file: File): CropRevision? = try {
+        if (!file.isFile) null else file.length().takeIf { it > 0L }?.let {
+            CropRevision(it, file.lastModified())
+        }
+    } catch (_: SecurityException) {
+        null
+    }
+
+    private fun ownsCrop(request: Any): Boolean =
+        !isFinishing && !isDestroyed && binding.cropOverlay.isVisible && binding.cropView.tag === request
+
+    private fun showCropStatus(@StringRes status: Int) {
+        binding.museCropStatus.setText(status)
+        binding.museCropStatus.isVisible = true
+    }
+
+    private fun setCropPhase(phase: CropPhase) {
+        cropPhase = phase
+        val editable = phase == CropPhase.IDLE
+        binding.btnApplyCrop.isEnabled = editable && cropSource != null
+        binding.btnCancelCrop.isEnabled = phase != CropPhase.WRITING
+        binding.cropView.isEnabled = editable
+        binding.cropView.isFocusableInTouchMode = editable
+        binding.cropView.isFocusable = editable
+        binding.cropView.importantForAccessibility = if (editable) View.IMPORTANT_FOR_ACCESSIBILITY_YES
+            else View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+        for (index in 0 until binding.chipCropGroup.childCount) {
+            binding.chipCropGroup.getChildAt(index).isEnabled = editable
+        }
+    }
+
+    private fun cancelCrop() {
+        // Cancel only while no edit has started. The short atomic write has no false cancel.
+        if (cropPhase != CropPhase.WRITING) closeCrop()
+    }
+
     private fun applyCrop() {
-        val path = cropPath ?: return closeCrop()
-        // B6: keep the tap-time identity before closeCrop() clears it; Apply re-resolves it
-        // under pageOps in case a delete/reorder landed while the overlay was open.
-        val identity = cropIdentity ?: path
+        if (cropPhase != CropPhase.IDLE || !binding.btnApplyCrop.isEnabled) return
+        val request = binding.cropView.tag ?: return
+        val source = cropSource ?: return
         val bmp = cropBitmap ?: return
         val rect = binding.cropView.getCropRect()
-        if (rect.width() < 1f || rect.height() < 1f) return closeCrop()
-
-        val file = File(path)
-        val size = try {
-            ImageTools.imageSize(file.readBytes())
-        } catch (_: Exception) {
-            null
-        } ?: run {
-            binding.museCropStatus.setText(R.string.muse_crop_unreadable)
-            binding.museCropStatus.isVisible = true
-            binding.btnApplyCrop.isEnabled = false
-            return
-        }
-
-        // Scale the display-copy rectangle onto the full-resolution file.
-        val sx = size.first.toFloat() / bmp.width
-        val sy = size.second.toFloat() / bmp.height
-        val fileRect = RectF(rect.left * sx, rect.top * sy, rect.right * sx, rect.bottom * sy)
+        if (rect.width() < 1f || rect.height() < 1f) return
+        val displayWidth = bmp.width
+        val displayHeight = bmp.height
+        val id = docId
         val dir = stagingDir
-        closeCrop()
 
+        setCropPhase(CropPhase.PREPARING)
+        showCropStatus(R.string.muse_crop_preparing)
         lifecycleScope.launch {
-            pageOps.withLock {
-                try {
+            try {
+                pageOps.withLock {
+                    if (!ownsCrop(request)) return@withLock
+
                     val liveIndex: Int
+                    val liveFile: File
                     if (dir != null) {
-                        liveIndex = pages.indexOfFirst { it.path == identity }
-                        if (liveIndex < 0) { showPageSkipped(); return@withLock }
-                        withContext(Dispatchers.IO) { ImageTools.cropTo(pages[liveIndex], fileRect) }
+                        liveIndex = pages.indexOfFirst { it.path == source.identity }
+                        liveFile = pages.getOrNull(liveIndex) ?: throw CropSourceChanged()
                     } else {
-                        val id = docId ?: return@withLock
-                        liveIndex = resolveIdentityAfterDeleteLocked(id, identity)
-                        if (liveIndex < 0) { showPageSkipped(); return@withLock }
-                        repo.draftCrop(id, liveIndex, fileRect)
+                        val savedId = id ?: throw CropSourceChanged()
+                        // A fresh read without rebinding the hidden pager or blocking on Main.
+                        val state = repo.draftState(savedId)
+                        state.damage?.let { throw it }
+                        val doc = state.document ?: throw CropSourceChanged()
+                        liveIndex = identitiesFor(state.pages, doc, state.draft?.entries)
+                            .indexOf(source.identity)
+                        liveFile = state.pages.getOrNull(liveIndex) ?: throw CropSourceChanged()
                     }
-                    reloadKeepingPage(liveIndex)
-                } catch (e: Exception) {
-                    Toast.makeText(
-                        this@PageViewerActivity,
-                        getString(R.string.page_op_failed, e.message),
-                        Toast.LENGTH_LONG
-                    ).show()
+                    if (!ownsCrop(request)) return@withLock
+
+                    val fileRect = withContext(Dispatchers.IO) {
+                        verifyCropSource(source, liveFile)
+                        cropBoundsProbe?.invoke(liveFile)
+                        val size = PageReplace.bounds(liveFile) ?: throw CropSourceUnreadable()
+                        verifyCropSource(source, liveFile)
+                        val sx = size.first.toFloat() / displayWidth
+                        val sy = size.second.toFloat() / displayHeight
+                        RectF(rect.left * sx, rect.top * sy, rect.right * sx, rect.bottom * sy)
+                    }
+                    if (!ownsCrop(request)) return@withLock // Cancel or a new crop won during IO.
+                    setCropPhase(CropPhase.WRITING)
+                    showCropStatus(R.string.muse_crop_applying)
+                    if (dir != null) {
+                        withContext(Dispatchers.IO) {
+                            verifyCropSource(source, liveFile)
+                            val replacement = ImageTools.stageCrop(liveFile, fileRect)
+                            try {
+                                verifyCropSource(source, liveFile)
+                                PageReplace.commit(replacement)
+                            } finally {
+                                replacement.discard()
+                            }
+                        }
+                    } else {
+                        repo.draftCrop(requireNotNull(id), liveIndex, fileRect) {
+                            verifyCropSource(source, it)
+                        }
+                    }
+                    if (ownsCrop(request)) {
+                        closeCrop()
+                        reloadKeepingPage(liveIndex)
+                    }
                 }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: CropSourceChanged) {
+                cropApplyFailed(request, R.string.muse_crop_source_changed, retry = false)
+            } catch (_: CropSourceUnreadable) {
+                cropApplyFailed(request, R.string.muse_crop_unreadable, retry = false)
+            } catch (_: Exception) {
+                cropApplyFailed(request, R.string.muse_crop_apply_failed, retry = true)
+            } catch (_: OutOfMemoryError) {
+                cropApplyFailed(request, R.string.muse_crop_apply_failed, retry = true)
             }
         }
+    }
+
+    /** Used on IO, including inside the draft's write lock before a replacement is staged. */
+    private fun verifyCropSource(source: CropSource, file: File) {
+        if (source.file != file || source.revision != cropRevision(file)) throw CropSourceChanged()
+    }
+
+    private fun cropApplyFailed(request: Any, @StringRes status: Int, retry: Boolean) {
+        if (!ownsCrop(request)) return
+        if (!retry) cropSource = null
+        setCropPhase(CropPhase.IDLE)
+        showCropStatus(status)
     }
 
     /**
@@ -1141,6 +1234,10 @@ class PageViewerActivity : BaseActivity() {
         private const val DEL_SUFFIX = ".del"
         /** C1: a hidden page that failed to delete is marked, so orphan restore leaves it gone. */
         private const val TOMBSTONE_SUFFIX = ".gone"
+
+        /** Observes the worker just before reading the prospective crop source's bounds. */
+        @androidx.annotation.VisibleForTesting
+        @Volatile internal var cropBoundsProbe: ((File) -> Unit)? = null
 
         /** C1 seam: the staged page's real delete, overridable by tests that force a failure. */
         @androidx.annotation.VisibleForTesting

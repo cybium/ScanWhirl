@@ -9,4 +9,8 @@
     <string name="muse_go">जाएँ</string>
     <string name="muse_crop_unreadable">इस पन्ने को काटने के लिए खोला नहीं जा सका। पन्ना बदला नहीं है।</string>
     <string name="muse_action_group">विकल्पों का समूह %1$d / %2$d</string>
+    <string name="muse_crop_preparing">कटाई तैयार हो रही है…</string>
+    <string name="muse_crop_applying">पन्ना काटा जा रहा है…</string>
+    <string name="muse_crop_source_changed">पन्ना बदल गया है। कटाई फिर से खोलें।</string>
+    <string name="muse_crop_apply_failed">पन्ना काटा नहीं जा सका। फिर कोशिश करें।</string>
 </resources>
