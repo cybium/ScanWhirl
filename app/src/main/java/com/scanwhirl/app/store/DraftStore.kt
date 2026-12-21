@@ -52,7 +52,8 @@ internal class DraftStore(filesDir: File) {
         val history: List<Snapshot> = emptyList(),
         val revision: Long = 0,
         /** In-memory baseline; copy() carries it through the repository's raster edits. */
-        val checkpoint: Snapshot? = null
+        val checkpoint: Snapshot? = null,
+        val repair: Repair? = null
     )
 
     data class Snapshot(
@@ -61,6 +62,16 @@ internal class DraftStore(filesDir: File) {
         val moved: Set<String>,
         val selection: Set<String>
     )
+
+    /** One reversible photo replacement, tied to its stable base slot, not an index. */
+    data class Repair(val before: Entry, val after: Entry, val previousChanges: Int, val applied: Boolean) {
+        val pageKey: String get() = "src:" + requireNotNull(before.source)
+        val visible: Entry get() = if (applied) after else before
+        val changes: Int get() = previousChanges + if (applied) 1 else 0
+
+        fun matches(entries: List<Entry>, changes: Int): Boolean =
+            changes == this.changes && entries.singleOrNull { it.pageId == visible.pageId } == visible
+    }
 
     private fun Draft.snapshot() = Snapshot(entries, changes, moved, selection)
 
@@ -186,12 +197,38 @@ internal class DraftStore(filesDir: File) {
         } catch (e: Exception) {
             throw DraftDamaged("Draft undo state")
         }
+        val repair = metadata?.optJSONObject("repair")?.let { json ->
+            try {
+                val before = decodeEntry(id, json.getJSONObject("before"))
+                val after = decodeEntry(id, json.getJSONObject("after"))
+                val previous = json.getInt("previousChanges")
+                if (before.source == null || before.source != after.source ||
+                    before.sourceSha != after.sourceSha || before.pageId != after.pageId ||
+                    before == after || after.replacement == null || previous !in 0 until Int.MAX_VALUE
+                ) throw DraftDamaged("Repair page identity")
+                Repair(before, after, previous, json.getBoolean("applied")).also {
+                    if (!it.matches(entries, changes)) throw DraftDamaged("Repair page state")
+                }
+            } catch (_: Exception) {
+                throw DraftDamaged("Draft repair state")
+            }
+        }
         val snapshot = Snapshot(entries, changes, moved, selection)
         val draft = Draft(id, basePages, created, updated, changes, next, entries,
-            moved, selection, history, revision, snapshot)
+            moved, selection, history, revision, snapshot, repair)
         prune(id, draft)
         draft
     }
+
+    private fun decodeEntry(id: String, json: JSONObject): Entry =
+        Entry(json.nullable("source"), json.nullable("sha"), json.nullable("replacement"),
+            json.nullable("orig"), json.getString("id")).also { validateEntry(id, it) }
+
+    private fun encodeEntry(e: Entry): JSONObject =
+        JSONObject().put("source", e.source ?: JSONObject.NULL)
+            .put("sha", e.sourceSha ?: JSONObject.NULL)
+            .put("replacement", e.replacement ?: JSONObject.NULL)
+            .put("orig", e.replacementOrig ?: JSONObject.NULL).put("id", e.pageId)
 
     private fun JSONObject.nullable(key: String): String? =
         if (isNull(key)) null else getString(key)
@@ -240,13 +277,13 @@ internal class DraftStore(filesDir: File) {
                     JSONObject().put("changes", s.changes)
                         .put("moved", JSONArray(s.moved.toList()))
                         .put("selection", JSONArray(s.selection.toList()))
-                        .put("entries", JSONArray(s.entries.map { e ->
-                            JSONObject().put("source", e.source ?: JSONObject.NULL)
-                                .put("sha", e.sourceSha ?: JSONObject.NULL)
-                                .put("replacement", e.replacement ?: JSONObject.NULL)
-                                .put("orig", e.replacementOrig ?: JSONObject.NULL).put("id", e.pageId)
-                        }))
+                        .put("entries", JSONArray(s.entries.map(::encodeEntry)))
                 }))
+            draft.repair?.takeIf { it.matches(draft.entries, draft.changes) }?.let { repair ->
+                state.put("repair", JSONObject()
+                    .put("before", encodeEntry(repair.before)).put("after", encodeEntry(repair.after))
+                    .put("previousChanges", repair.previousChanges).put("applied", repair.applied))
+            }
             append("organize=").append(state.toString()).append('\n')
             draft.entries.forEach { entry ->
                 append("p=").append(entry.source ?: "-")
@@ -367,7 +404,8 @@ internal class DraftStore(filesDir: File) {
     }
 
     private fun prune(id: String, draft: Draft) {
-        val referenced = (draft.entries + draft.history.flatMap { it.entries })
+        val repairEntries = draft.repair?.let { listOf(it.before, it.after) }.orEmpty()
+        val referenced = (draft.entries + draft.history.flatMap { it.entries } + repairEntries)
             .flatMap { listOfNotNull(it.replacement, it.replacementOrig) }.toSet()
         folder(id).listFiles { f -> REPLICA_NAME.matches(f.name) || REPLICA_ORIG_NAME.matches(f.name) }
             ?.filter { it.name !in referenced }

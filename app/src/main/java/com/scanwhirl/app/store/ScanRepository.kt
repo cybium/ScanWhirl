@@ -5565,6 +5565,162 @@ class ScanRepository(private val context: Context) {
         }
     }
 
+    /** Resolves a stable ordinary saved scan page before the user opens the photo chooser. */
+    internal suspend fun pageRepairTarget(id: String, index: Int): PageRepairTarget? = withContext(Dispatchers.IO) {
+        synchronized(DRAFT_LOCK) {
+            val doc = ordinaryRepairDocument(id) ?: return@synchronized null
+            val manifest = drafts.load(id)
+            val entry = manifest?.entries?.getOrNull(index)
+            val base = if (manifest == null) doc.pageFiles.getOrNull(index)?.name else entry?.source
+            if (base == null) return@synchronized null
+            val digest = SaveFormat.pagesDigest(doc.pageFiles)
+            if (manifest != null && manifest.basePages != digest) return@synchronized null
+            PageRepairTarget(id, "src:$base", index, digest, manifest?.revision ?: 0L)
+        }
+    }
+
+    internal suspend fun pageRepairStatus(id: String): PageRepairStatus? = withContext(Dispatchers.IO) {
+        synchronized(DRAFT_LOCK) { repairStatus(id) }
+    }
+
+    /** One presentation row at most. Never load this in a visible UI or protected document. */
+    internal suspend fun recentPageRepair(): PageRepairStatus? = withContext(Dispatchers.IO) {
+        synchronized(DRAFT_LOCK) {
+            drafts.ids().sortedByDescending { drafts.folderOf(it).lastModified() }.asSequence()
+                .take(32)
+                .mapNotNull { id ->
+                    try { repairStatus(id) } catch (_: DraftStore.DraftDamaged) { null }
+                }
+                .firstOrNull()
+        }
+    }
+
+    private fun repairStatus(id: String): PageRepairStatus? {
+        val doc = ordinaryRepairDocument(id) ?: return null
+        val draft = drafts.load(id) ?: return null
+        val repair = draft.repair ?: return null
+        val position = draft.entries.indexOfFirst { it.pageId == repair.visible.pageId }
+        if (position < 0 || !repair.matches(draft.entries, draft.changes) ||
+            SaveFormat.pagesDigest(doc.pageFiles) != draft.basePages) return null
+        return PageRepairStatus(doc.id, doc.name, repair.pageKey, position, repair.applied)
+    }
+
+    /** Picker bytes are bounded/decoded before the lock. The target is resolved again before commit. */
+    internal suspend fun replaceDraftPage(target: PageRepairTarget, source: Uri): PageRepairStatus =
+        withContext(Dispatchers.IO) {
+            require(source.scheme == "content") { "Choose a photo using the Android picker" }
+            val input = context.contentResolver.openInputStream(source)?.use(ImageTools::readPageBytes)
+                ?: throw IOException("The replacement could not be read")
+            val jpeg = try {
+                ImageTools.normalizePage(input)
+            } catch (e: Throwable) {
+                input.fill(0)
+                throw e
+            }
+            try {
+                currentCoroutineContext().ensureActive()
+                applyPageRepair(target, jpeg)
+            } finally {
+                if (jpeg !== input) jpeg.fill(0)
+                input.fill(0)
+            }
+        }
+
+    private fun applyPageRepair(target: PageRepairTarget, jpeg: ByteArray): PageRepairStatus =
+        synchronized(DRAFT_LOCK) {
+            val id = target.docId
+            val doc = ordinaryRepairDocument(id) ?: throw DraftStore.DraftStale("Scan unavailable")
+            val draft = draftFor(doc)
+            if (draft.basePages != target.basePages || draft.revision != target.draftRevision ||
+                SaveFormat.pagesDigest(doc.pageFiles) != target.basePages
+            ) throw DraftStore.DraftStale("The selected page changed")
+            val index = draft.entries.indexOfFirst { it.source != null && "src:${it.source}" == target.pageKey }
+            if (index != target.index || index < 0) throw DraftStore.DraftStale("The selected page changed")
+            val before = draft.entries[index]
+            val n = draft.next
+            if (n !in 0 until Int.MAX_VALUE || draft.changes !in 0 until Int.MAX_VALUE)
+                throw DraftStore.DraftStale("Cannot keep a new replacement")
+            val dir = drafts.folderOf(id).apply { mkdirs() }
+            val image = File(dir, "r_$n.jpg")
+            val original = File(dir, "r_$n.orig")
+            // A failed prior attempt might have left these own draft files. Never reuse an
+            // already referenced filename or overwrite a file outside this exact slot.
+            if (image.exists() || original.exists()) throw DraftStore.DraftDamaged("Replacement path already exists")
+            val entry = before.copy(replacement = image.name, replacementOrig = original.name)
+            val repair = DraftStore.Repair(before, entry, draft.changes, applied = true)
+            var mayBePublished = false
+            try {
+                Durable.writeFile(image, jpeg)
+                Durable.writeFile(original, jpeg)
+                carryPageSize(entryFile(id, before), image, derive = true)
+                OpFaults.at("draft:replacement_written")
+                if (ordinaryRepairDocument(id) == null) throw DraftStore.DraftStale("Scan unavailable")
+                mayBePublished = true
+                storeDraft(draft.copy(
+                    updated = System.currentTimeMillis(), changes = repair.changes, next = n + 1,
+                    entries = draft.entries.toMutableList().also { it[index] = entry },
+                    checkpoint = DraftStore.Snapshot(draft.entries, draft.changes, draft.moved, draft.selection),
+                    repair = repair
+                ))
+                PageRepairStatus(id, doc.name, repair.pageKey, index, true)
+            } finally {
+                // Once the atomic manifest publication starts, its reader is the cleanup
+                // authority. Do not delete a page that may already have been published.
+                if (!mayBePublished) {
+                    image.delete()
+                    original.delete()
+                }
+            }
+        }
+
+    internal suspend fun setPageRepairApplied(id: String, pageKey: String, applied: Boolean): PageRepairStatus =
+        withContext(Dispatchers.IO) {
+            synchronized(DRAFT_LOCK) {
+                val doc = ordinaryRepairDocument(id) ?: throw DraftStore.DraftStale("Scan unavailable")
+                val draft = drafts.load(id) ?: throw DraftStore.DraftStale("No replacement to restore")
+                val old = draft.repair ?: throw DraftStore.DraftStale("No replacement to restore")
+                if (old.pageKey != pageKey || !old.matches(draft.entries, draft.changes) ||
+                    SaveFormat.pagesDigest(doc.pageFiles) != draft.basePages
+                ) throw DraftStore.DraftStale("The selected page changed")
+                val index = draft.entries.indexOfFirst { it.pageId == old.visible.pageId }
+                if (index < 0) throw DraftStore.DraftDamaged("The replacement slot is missing")
+                val next = old.copy(applied = applied)
+                if (old.applied != applied) {
+                    val restored = draft.entries.toMutableList().also { it[index] = next.visible }
+                    val history = if (applied) {
+                        draft.history + DraftStore.Snapshot(draft.entries, draft.changes, draft.moved, draft.selection)
+                    } else {
+                        draft.history.lastOrNull()?.let { prior ->
+                            if (prior.entries == restored && prior.changes == next.changes) draft.history.dropLast(1)
+                            else draft.history
+                        } ?: draft.history
+                    }
+                    storeDraft(draft.copy(
+                        entries = restored, changes = next.changes, updated = System.currentTimeMillis(),
+                        history = history, checkpoint = null, repair = next
+                    ))
+                }
+                PageRepairStatus(id, doc.name, next.pageKey, index, applied)
+            }
+        }
+
+    private fun ordinaryRepairDocument(id: String): ScanDocument? {
+        val doc = getDocument(id) ?: return null
+        if (doc.contentKind != ContentKind.RASTER || doc.isLocked || doc.isVaulted ||
+            doc.pageFiles.isEmpty() || doc.pageFiles.size > 200 ||
+            !doc.authoritativePdf.isFile || doc.authoritativePdf.length() <= 0L ||
+            doc.pageFiles.sumOf { it.length() } > 96L * 1024 * 1024 ||
+            protectionState(id) != PdfProtection.State.NONE ||
+            ExportAuthorization.quickRefusal(doc, doc.revision, ExportAuthorization.Route.PREVIEW) != null
+        ) return null
+        val dir = doc.authoritativePdf.parentFile ?: return null
+        // Populate only from a positive save transaction. Ordinary derived/signed/redacted
+        // copies and unsupported imported digital PDFs do not enter this new route.
+        if (File(dir, SaveFormat.TXN).length() !in 1L..8192L ||
+            SaveFormat.readTxn(dir)?.sourceSha256.isNullOrBlank()) return null
+        return doc
+    }
+
     /** Deletes one draft (never the base). */
     internal suspend fun discardDraft(id: String) {
         withContext(Dispatchers.IO) {
