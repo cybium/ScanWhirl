@@ -1,0 +1,107 @@
+# Supplemental raw native evidence; not a replacement for stock Gate or Atlas.
+name: proofline-faultline-native-proof
+on:
+  push:
+    branches: ["review/proofline-faultline-native-r2"]
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: proofline-faultline-native-proof
+  cancel-in-progress: false
+env:
+  PRODUCT_SHA: c493a308ef08c967718602823a02d542df82f3a2
+
+jobs:
+  native:
+    if: github.repository == 'cybium/ScanWhirl'
+    runs-on: ubuntu-latest
+    timeout-minutes: 36
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Verify the two-file overlay and a serial queue
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+          test "$GITHUB_REF" = refs/heads/review/proofline-faultline-native-r2
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git rev-parse HEAD^)" = "$PRODUCT_SHA"
+          diff -u <(printf 'A\t%s\n' .github/workflows/proofline-modern-visual-proof.yml tools/proofline_visual/modern.py) \
+            <(git diff --no-renames --name-status "$PRODUCT_SHA" "$GITHUB_SHA")
+          running=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs?per_page=75" \
+            --jq '.workflow_runs[] | select(.status != "completed") | .id')
+          pending=$(printf '%s\n' "$running" | awk -v own="$GITHUB_RUN_ID" 'NF && $0 != own')
+          test -z "$pending" || { echo "::error::Other GitHub run still active: $pending"; exit 1; }
+          python3 -B -c "import ast; from pathlib import Path; ast.parse(Path('tools/proofline_visual/modern.py').read_text())"
+          git worktree add --detach "$RUNNER_TEMP/proofline-product" "$PRODUCT_SHA"
+          test "$(git -C "$RUNNER_TEMP/proofline-product" rev-parse HEAD)" = "$PRODUCT_SHA"
+          test -z "$(git -C "$RUNNER_TEMP/proofline-product" status --porcelain)"
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: true
+
+      - name: Build and bind exactly one fictional-test APK
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/proofline-product"
+          ./gradlew :app:assembleDebug -PtestBuild --no-daemon -q
+          test "$(git rev-parse HEAD)" = "$PRODUCT_SHA"
+          test -z "$(git status --porcelain)"
+          apk="$PWD/app/build/outputs/apk/debug/app-debug.apk"
+          test -s "$apk"
+          aapt2="$(find "$ANDROID_SDK_ROOT/build-tools" -name aapt2 -type f | sort -V | tail -n1)"
+          "$aapt2" dump badging "$apk" > "$RUNNER_TEMP/proofline-badging.txt"
+          grep -Eq "^package: name='com\.scanwhirl\.app\.test' " "$RUNNER_TEMP/proofline-badging.txt"
+          printf 'APK=%s\nAPK_SHA256=%s\n' "$apk" "$(sha256sum "$apk" | cut -d' ' -f 1)" >> "$GITHUB_ENV"
+
+      - name: Enable disposable runner KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Capture and check one real modern portrait
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: true
+          emulator-boot-timeout: 900
+          emulator-options: >-
+            -no-window -no-audio -no-boot-anim -no-snapshot
+            -gpu swiftshader_indirect -camera-back none -camera-front none
+          script: bash -euo pipefail -c 'mkdir -p "$OUT"; python3 -B "$GITHUB_WORKSPACE/tools/proofline_visual/modern.py" 2>&1 | tee "$OUT/console.log"'
+        env:
+          API_LEVEL: "35"
+          LEG: "light"
+          OUT: ${{ runner.temp }}/proofline-visual-evidence
+          PYTHONPATH: ${{ runner.temp }}/proofline-product/tools/e2e
+
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: proofline-faultline-verified
+          path: ${{ runner.temp }}/proofline-visual-evidence/
+          if-no-files-found: error
+          retention-days: 7
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: proofline-faultline-diagnostic-only
+          path: ${{ runner.temp }}/proofline-visual-evidence/
+          if-no-files-found: ignore
+          retention-days: 7
