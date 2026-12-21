@@ -341,20 +341,22 @@ def f3():
     capture("F3_settings")
     back()
     tap(desc="Library")
-    tap(rid="swLanguageChip", text="हिन्दी")
+    tap(rid="swLanguageChip", text="Language")
     wait(rid="swSheetItems")
-    wait(cls="RadioButton", desc="English")
-    wait(cls="RadioButton", desc="हिन्दी")
+    assert wait(cls="RadioButton", desc="English").get("checked") == "true"
+    assert wait(cls="RadioButton", desc="हिन्दी").get("checked") == "false"
     capture("F3_chooser")
     tap(cls="RadioButton", desc="हिन्दी")
     wait(desc="कागज़ात")
-    wait(rid="swLanguageChip", text="English")
+    wait(rid="swLanguageChip", text="भाषा")
     capture("F3_hindi")
-    tap(rid="swLanguageChip", text="English")
+    tap(rid="swLanguageChip", text="भाषा")
     wait(rid="swSheetItems")
+    assert wait(cls="RadioButton", desc="English").get("checked") == "false"
+    assert wait(cls="RadioButton", desc="हिन्दी").get("checked") == "true"
     tap(cls="RadioButton", desc="English")
     wait(desc="Library")
-    wait(rid="swLanguageChip", text="हिन्दी")
+    wait(rid="swLanguageChip", text="Language")
     capture("F3_english")
     return "Settings distinguishes app/text languages; the labelled chooser switches actual nav EN to HI to EN"
 
