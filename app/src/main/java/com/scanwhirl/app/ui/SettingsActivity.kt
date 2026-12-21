@@ -50,6 +50,7 @@ class SettingsActivity : BaseActivity() {
         super.onCreate(savedInstanceState)
         binding = ActivitySettingsBinding.inflate(layoutInflater)
         setContentView(binding.root)
+        arrangeAppearanceEntry()
         binding.root.applySystemBarsPadding()
         // 1.4.0: the standard header (round back + 22sp/800 title) replaces the old
         // transparent MaterialToolbar. The toolbar is no longer part of the layout.
@@ -165,6 +166,34 @@ class SettingsActivity : BaseActivity() {
         nameRowsForTalkBack()
     }
 
+    private fun arrangeAppearanceEntry() {
+        // Put the palette before typography on the primary phone profile. The
+        // three existing preference rows stay in their original shared group.
+        val palette = binding.settingsPaletteEntry
+        val mode = binding.settingsModeCard
+        val host = palette.parent as? android.view.ViewGroup
+        if (resources.configuration.screenWidthDp >= 400 &&
+            host != null && mode.parent === host
+        ) {
+            val beforeMode = host.indexOfChild(mode)
+            if (host.indexOfChild(palette) > beforeMode) {
+                host.removeView(palette)
+                host.addView(palette, beforeMode)
+            }
+        }
+        fun panel(view: View, fill: Int, emphasized: Boolean = false) {
+            view.background = SwStyle.rounded(
+                this, SwStyle.color(this, fill), 12f,
+                SwStyle.color(this, if (emphasized) R.color.tok_boundary else R.color.tok_line)
+            )
+        }
+        panel(binding.settingsLanguagePanel, R.color.tok_surface)
+        panel(binding.settingsModePanel, R.color.tok_surface)
+        panel(binding.settingsPalettePanel, R.color.tok_surface_2, emphasized = true)
+        androidx.core.view.ViewCompat.setAccessibilityHeading(binding.settingsLanguageHeading, true)
+        androidx.core.view.ViewCompat.setAccessibilityHeading(binding.settingsAppearanceHeading, true)
+    }
+
     /** Resolve ?attr/... to a style before setTextAppearance; the raw attr id is not a style. */
     private fun applyThemedTextAppearance(view: android.widget.TextView, attr: Int) {
         val value = android.util.TypedValue()
@@ -175,7 +204,8 @@ class SettingsActivity : BaseActivity() {
 
     private fun makePrimaryPreferencesFocusable() {
         for (row in listOfNotNull(
-            binding.rowTheme, binding.rowLanguage, findViewById<View>(R.id.rowOcrLanguage)
+            binding.rowTheme, binding.rowThemeGallery, binding.rowLanguage,
+            findViewById<View>(R.id.rowOcrLanguage)
         )) {
             SwStyle.asButton(row)
             row.setOnFocusChangeListener { view, focused ->
@@ -231,7 +261,7 @@ class SettingsActivity : BaseActivity() {
             id = R.id.rowOcrLanguage
             orientation = android.widget.LinearLayout.HORIZONTAL
             gravity = android.view.Gravity.CENTER_VERTICAL
-            setPadding(pad, pad, pad, pad)
+            setPadding(pad, (12 * density).toInt(), pad, (12 * density).toInt())
             minimumHeight = SwStyle.dp(this@SettingsActivity, SwStyle.TOUCH_MIN_DP)
             isClickable = true
             isFocusable = true

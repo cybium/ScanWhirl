@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="proofline_appearance_title">रंग-रूप</string>
+    <string name="proofline_theme_sample">नमूना पन्ना</string>
+    <string name="proofline_theme_palettes">रंग योजनाएँ</string>
+    <string name="proofline_settings_palette">रंग योजना</string>
+</resources>

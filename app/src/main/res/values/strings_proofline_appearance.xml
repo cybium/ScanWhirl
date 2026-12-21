@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="proofline_appearance_title">Appearance</string>
+    <string name="proofline_theme_sample">Sample page</string>
+    <string name="proofline_theme_palettes">Palettes</string>
+    <string name="proofline_settings_palette">Color palette</string>
+</resources>

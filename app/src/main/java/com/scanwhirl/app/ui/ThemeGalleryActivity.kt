@@ -3,14 +3,15 @@ package com.scanwhirl.app.ui
 import android.content.Context
 import android.content.Intent
 import android.content.res.ColorStateList
+import android.graphics.drawable.RippleDrawable
 import android.os.Bundle
 import android.view.Gravity
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
-import android.widget.FrameLayout
-import android.widget.ImageView
 import android.widget.LinearLayout
+import androidx.core.graphics.ColorUtils
+import androidx.core.view.ViewCompat
 import androidx.core.view.isVisible
 import com.scanwhirl.app.R
 import com.scanwhirl.app.databinding.ActivityThemeGalleryBinding
@@ -27,22 +28,7 @@ import com.scanwhirl.app.ui.kit.SwThemeApplier
 import com.scanwhirl.app.ui.kit.SwThemeDef
 import com.scanwhirl.app.util.Prefs
 
-/**
- * Muse-P1 B2 (SLOT-step1d): the theme gallery.
- *
- * Every [SwThemeDef] is rendered as a live mini-mock of a ScanWhirl screen,
- * inflated under its OWN overlay ([SwThemeApplier.themed] with an explicit def)
- * - never the currently selected theme - so the grid is a real side-by-side of
- * the whole slate. A curated card carries its honest T1-derived AA badge
- * ([SwContrast]); Auto cannot be statically gated and says "Uses your
- * wallpaper" instead. The brightness axis (System / Light / Dark) stays a
- * separate control on the same screen, sharing Settings' one implementation
- * ([SwBrightness]).
- *
- * Tapping a card persists the def ([Prefs.setThemeId]) and recreates; the
- * recreated screen offers Undo for [UNDO_WINDOW_MS], carrying the previous id
- * through the saved state so the window survives the recreate it caused.
- */
+/** A real appearance picker: mode, one fictional paper sample and a compact palette list. */
 class ThemeGalleryActivity : BaseActivity() {
 
     private lateinit var binding: ActivityThemeGalleryBinding
@@ -58,21 +44,25 @@ class ThemeGalleryActivity : BaseActivity() {
         binding.themeGalleryHeaderHost.addView(
             SwHeader.build(
                 this,
-                title = getString(R.string.theme_gallery_title),
-                subtitle = getString(R.string.theme_gallery_subtitle),
+                title = getString(R.string.proofline_appearance_title),
                 onBack = { finish() }
             ),
             android.widget.FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
             )
         )
-        buildGrid()
+        ViewCompat.setAccessibilityHeading(binding.themeModeLabel, true)
+        ViewCompat.setAccessibilityHeading(binding.themePaletteHeading, true)
         bindBrightness()
+        buildGrid()
         // The recreate that applied a theme lands here: offer the undo it carried.
         val undoId = savedInstanceState?.getString(STATE_UNDO_THEME_ID)
         if (undoId != null) {
             binding.themeGalleryRoot.post {
-                if (!isFinishing && !isDestroyed) showUndo(undoId)
+                if (!isFinishing && !isDestroyed) {
+                    binding.themeProofPreview.settleAfterApply()
+                    showUndo(undoId)
+                }
             }
         }
     }
@@ -113,102 +103,64 @@ class ThemeGalleryActivity : BaseActivity() {
         }
     }
 
-    /**
-     * One preview card under [def]'s own overlay. The mini-mock controls are a
-     * picture; the CARD is the single 48dp+ target with one TalkBack name.
-     */
+    /** Real palette selector: swatches, title and honest state. No nested actions. */
     private fun buildCard(def: SwThemeDef, current: SwThemeDef): View {
         val themed = SwThemeApplier.themed(this, def)
-        val inflater = LayoutInflater.from(themed)
         val cardBinding = ItemThemeGalleryCardBinding.inflate(
-            inflater, binding.themeGalleryGrid, false
+            LayoutInflater.from(themed), binding.themeGalleryGrid, false
         )
         val card = cardBinding.root
         card.tag = def.id
-        card.isClickable = true
-        card.isFocusable = true
-        // Gold Leaf is a Pro palette: Free users get a locked card that opens the
-        // Pro offer instead of applying it (the applier refuses it as well).
+        val selected = def == current
         val locked = !def.allowedFor(this)
+        card.isSelected = selected
+        card.isFocusable = true
+        SwStyle.asButton(card)
+        // Gold Leaf still uses the canonical offer and is rechecked on selection.
         card.setOnClickListener {
             if (locked) ProOffer.require(this) else chooseTheme(def)
         }
         SwMotion.press(card)
+        card.background = RippleDrawable(
+            ColorStateList.valueOf(ColorUtils.setAlphaComponent(SwStyle.color(themed, R.color.tok_accent), 34)),
+            SwStyle.rounded(
+                themed,
+                SwStyle.color(themed, R.color.tok_surface),
+                12f,
+                SwStyle.color(themed, if (selected) R.color.tok_accent else R.color.tok_line),
+                if (selected) 2f else 1f
+            ),
+            null
+        )
+        card.setOnFocusChangeListener { view, focused ->
+            view.foreground = if (focused) SwStyle.focusOutline(themed, 12f) else null
+        }
 
-        // Bilingual name, per the existing convention: the localized name first,
-        // then the Hindi label only when it says something the first line doesn't
-        // (in a Hindi UI the two are the same string - show it once).
         val primaryName = getString(def.nameRes)
         val hindiName = getString(def.hindiNameRes)
         cardBinding.themeCardName.text = primaryName
         cardBinding.themeCardNameHi.text = hindiName
         cardBinding.themeCardNameHi.isVisible = hindiName != primaryName
 
-        // Badge: curated defs show their measured level (never hidden, only
-        // downgraded); Auto names the wallpaper because dynamic colour cannot be
-        // statically gated (PHASE1 §7 T5).
+        // Retain measured AA on curated palettes and honest wallpaper labels on Auto.
         val badgeText = if (def.isDynamic) {
             getString(R.string.theme_gallery_auto_wallpaper)
         } else {
             getString(checkNotNull(SwContrast.badge(this, def)).labelRes)
         }
         cardBinding.themeCardBadge.text = badgeText
-
-        // Locked (Pro-only palette): a lock glyph over the preview and the standard
-        // Pro pill, so the card reads as premium without changing the AA fact.
-        if (locked) {
-            val pro = SwStyle.proBadge(themed)
-            cardBinding.themeCardPreview.addView(
-                pro,
-                FrameLayout.LayoutParams(
-                    FrameLayout.LayoutParams.WRAP_CONTENT,
-                    FrameLayout.LayoutParams.WRAP_CONTENT
-                ).apply { gravity = Gravity.BOTTOM or Gravity.END }
-            )
-            val lock = ImageView(themed).apply {
-                setImageResource(R.drawable.ic_sym_lock_filled)
-                imageTintList = ColorStateList.valueOf(
-                    SwStyle.color(themed, R.color.tok_pro)
-                )
-                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
-            }
-            val lockSize = SwStyle.dp(this, 20f)
-            cardBinding.themeCardPreview.addView(
-                lock,
-                FrameLayout.LayoutParams(lockSize, lockSize).apply { gravity = Gravity.CENTER }
-            )
-        }
-
-        // The switch is a preview of the OFF state: real thumb/track tokens, and
-        // never a focusable dead control (the card is the one target).
-        cardBinding.themeCardSwitch.apply {
-            isClickable = false
-            isFocusable = false
-            thumbTintList = ColorStateList.valueOf(
-                SwStyle.color(themed, R.color.tok_switch_thumb_off)
-            )
-            trackTintList = ColorStateList.valueOf(
-                SwStyle.color(themed, R.color.tok_switch_track_off)
-            )
-        }
-
-        // Selected: accent ring + check + "Current" (INVISIBLE, not GONE, so the
-        // card keeps one height whether or not it is the current theme).
-        val selected = def == current
-        card.setBackgroundResource(
-            if (selected) R.drawable.bg_theme_card_selected else R.drawable.bg_theme_card_preview
-        )
         cardBinding.themeCardCurrentPill.visibility =
             if (selected) View.VISIBLE else View.INVISIBLE
+        cardBinding.themeCardLocked.isVisible = locked
+        cardBinding.themeCardLockLabel.isVisible = locked
 
-        val spoken = buildList {
+        card.contentDescription = buildList {
             add(primaryName)
             if (hindiName != primaryName) add(hindiName)
             add(badgeText)
             if (locked) add(getString(R.string.badge_pro))
             if (selected) add(getString(R.string.theme_gallery_current))
-        }
-        card.contentDescription = spoken.joinToString(", ")
+        }.joinToString(", ")
         return card
     }
 
@@ -263,6 +215,10 @@ class ThemeGalleryActivity : BaseActivity() {
                 cell.isSelected = on
                 cell.isClickable = true
                 cell.isFocusable = true
+                SwStyle.asButton(cell)
+                cell.setOnFocusChangeListener { view, focused ->
+                    view.foreground = if (focused) SwStyle.focusOutline(this, 8f) else null
+                }
                 cell.setTextColor(
                     SwStyle.color(this, if (on) R.color.tok_accent else R.color.tok_text_2)
                 )

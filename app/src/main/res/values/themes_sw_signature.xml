@@ -1,9 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Signature theme overlays (PHASE1 §2 def 1): every themed swTok* attr set
-     once, to exactly today's token values, so Signature renders pixel-identical
-     after the SwStyle.color resolver migration. Pinned attrs stay unset by
-     design (they resolve from the raw @color resource in every theme).
-     values-night/colors_tokens.xml remains the pre-setTheme window fallback.
+<!-- The Proofline Signature family supplies light and night counterparts to the
+     same semantic surface, ink, action and feedback roles. Literal document ink and
+     paper and the pre-setTheme fallback remain untouched.
 
      Parent is the Theme.ScanWhirl shell, not Base.Theme.ScanWhirl: these styles
      are applied to activities at runtime (SwThemeApplier.setTheme), and the shell

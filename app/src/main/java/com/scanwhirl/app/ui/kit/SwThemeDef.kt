@@ -18,8 +18,8 @@ import com.scanwhirl.app.util.ProGate
  *
  * Every curated def ships its own light/night palette pair
  * (`colors_sw_<name>.xml` + `themes_sw_<name>.xml`) gated by the T1 token-pair
- * contrast gate (SwThemeContrastTest). Signature stays the frozen regression
- * baseline and Auto keeps the Signature pair as its dynamic base; Auto is never
+ * contrast gate (SwThemeContrastTest). The persisted Signature id stays the
+ * default and Auto keeps the Signature pair as its dynamic base; Auto is never
  * statically contrast-gated (R3 §6 T5).
  */
 enum class SwThemeDef(

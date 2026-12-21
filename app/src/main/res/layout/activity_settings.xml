@@ -24,16 +24,15 @@
             android:paddingBottom="24dp">
 
             <TextView
+                android:id="@+id/settingsLanguageHeading"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:paddingHorizontal="0dp"
                 android:paddingTop="8dp"
                 android:paddingBottom="4dp"
                 android:text="@string/settings_language_section"
-                android:textAllCaps="true"
-                android:letterSpacing="0.08"
-                android:textColor="?attr/swTokText3"
-                android:textSize="12sp"
+                android:textColor="?attr/swTokText"
+                android:textSize="18sp"
                 android:textStyle="bold" />
 
             <!-- Language: menus first; text-reading language is added below in code. -->
@@ -48,6 +47,7 @@
                 app:strokeWidth="0dp">
 
                 <LinearLayout
+                    android:id="@+id/settingsLanguagePanel"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:background="@drawable/bg_ot14_card"
@@ -63,7 +63,10 @@
                         android:focusable="true"
                         android:gravity="center_vertical"
                         android:orientation="horizontal"
-                        android:padding="16dp">
+                        android:paddingStart="16dp"
+                        android:paddingEnd="16dp"
+                        android:paddingTop="12dp"
+                        android:paddingBottom="12dp">
 
                         <ImageView
         android:importantForAccessibility="no"
@@ -107,20 +110,20 @@
             </com.google.android.material.card.MaterialCardView>
 
             <TextView
+                android:id="@+id/settingsAppearanceHeading"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:paddingHorizontal="0dp"
-                android:paddingTop="20dp"
+                android:paddingTop="12dp"
                 android:paddingBottom="8dp"
                 android:text="@string/settings_appearance"
-                android:textAllCaps="true"
-                android:letterSpacing="0.08"
-                android:textColor="?attr/swTokText3"
-                android:textSize="12sp"
+                android:textColor="?attr/swTokText"
+                android:textSize="18sp"
                 android:textStyle="bold" />
 
-            <!-- Appearance: app mode and typography; custom palette gallery is below. -->
+            <!-- Appearance: app mode and typography share this panel on all sizes. -->
             <com.google.android.material.card.MaterialCardView
+                android:id="@+id/settingsModeCard"
                 style="@style/Widget.ScanWhirl.Card"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
@@ -131,6 +134,7 @@
                 app:strokeWidth="0dp">
 
                 <LinearLayout
+                    android:id="@+id/settingsModePanel"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:background="@drawable/bg_ot14_card"
@@ -146,7 +150,10 @@
                         android:focusable="true"
                         android:gravity="center_vertical"
                         android:orientation="horizontal"
-                        android:padding="16dp">
+                        android:paddingStart="16dp"
+                        android:paddingEnd="16dp"
+                        android:paddingTop="12dp"
+                        android:paddingBottom="12dp">
 
                         <ImageView
         android:importantForAccessibility="no"
@@ -203,7 +210,10 @@
                         android:focusable="true"
                         android:gravity="center_vertical"
                         android:orientation="horizontal"
-                        android:padding="16dp">
+                        android:paddingStart="16dp"
+                        android:paddingEnd="16dp"
+                        android:paddingTop="12dp"
+                        android:paddingBottom="12dp">
 
                         <ImageView
         android:importantForAccessibility="no"
@@ -265,7 +275,10 @@
                         android:focusable="true"
                         android:gravity="center_vertical"
                         android:orientation="horizontal"
-                        android:padding="16dp">
+                        android:paddingStart="16dp"
+                        android:paddingEnd="16dp"
+                        android:paddingTop="12dp"
+                        android:paddingBottom="12dp">
 
                         <ImageView
                             android:importantForAccessibility="no"
@@ -349,7 +362,10 @@
                         android:focusable="true"
                         android:gravity="center_vertical"
                         android:orientation="horizontal"
-                        android:padding="16dp">
+                        android:paddingStart="16dp"
+                        android:paddingEnd="16dp"
+                        android:paddingTop="12dp"
+                        android:paddingBottom="12dp">
 
                         <ImageView
         android:importantForAccessibility="no"
@@ -413,7 +429,10 @@
                         android:focusable="true"
                         android:gravity="center_vertical"
                         android:orientation="horizontal"
-                        android:padding="16dp">
+                        android:paddingStart="16dp"
+                        android:paddingEnd="16dp"
+                        android:paddingTop="12dp"
+                        android:paddingBottom="12dp">
 
                         <ImageView
         android:importantForAccessibility="no"
@@ -461,6 +480,7 @@
                  contract, so the new row cannot sit inside it. Brightness stays
                  the row above. -->
             <com.google.android.material.card.MaterialCardView
+                android:id="@+id/settingsPaletteEntry"
                 style="@style/Widget.ScanWhirl.Card"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
@@ -471,6 +491,7 @@
                 app:strokeWidth="0dp">
 
                 <LinearLayout
+                    android:id="@+id/settingsPalettePanel"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:background="@drawable/bg_ot14_card"
@@ -480,7 +501,7 @@
                         android:id="@+id/rowThemeGallery"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:minHeight="48dp"
+                        android:minHeight="56dp"
                         android:background="?attr/selectableItemBackground"
                         android:clickable="true"
                         android:focusable="true"
@@ -488,14 +509,11 @@
                         android:orientation="horizontal"
                         android:padding="16dp">
 
-                        <ImageView
-                            android:importantForAccessibility="no"
-                            android:layout_width="24dp"
+                        <com.scanwhirl.app.ui.kit.SwThemeSwatchView
+                            android:layout_width="48dp"
                             android:layout_height="24dp"
-                            android:layout_marginEnd="14dp"
-                            android:importantForAutofill="no"
-                            android:src="@drawable/ic_sym_grid_view"
-                            app:tint="@color/cyan_primary" />
+                            android:layout_marginEnd="12dp"
+                            android:importantForAccessibility="no" />
 
                         <LinearLayout
                             android:layout_width="0dp"
@@ -506,7 +524,7 @@
                             <TextView
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
-                                android:text="@string/settings_theme"
+                                android:text="@string/proofline_settings_palette"
                                 android:textAppearance="?attr/textAppearanceTitleSmall" />
 
                             <TextView
