@@ -2171,13 +2171,13 @@ class DocumentViewerActivity : BaseActivity(), HomeHost {
                     val index = visiblePages.indexOfFirst { it.name == name }
                     if (index >= 0) binding.pageList.scrollToPage(index)
                 }
-                if (organize) showEditUndo(R.string.j5_added)
                 val receipt = if (revealPhotoBatch) R.plurals.muse_add_photos_draft_receipt else R.plurals.insert_done
-                Toast.makeText(
-                    this@DocumentViewerActivity,
-                    resources.getQuantityString(receipt, files.size, files.size),
-                    Toast.LENGTH_SHORT
-                ).show()
+                val message = resources.getQuantityString(receipt, files.size, files.size)
+                if (organize) showEditUndo(if (revealPhotoBatch) message else getString(R.string.j5_added))
+                // Organize already shows the photo count with Undo; announce the receipt once.
+                if (!organize || !revealPhotoBatch) {
+                    Toast.makeText(this@DocumentViewerActivity, message, Toast.LENGTH_SHORT).show()
+                }
             } catch (e: Exception) {
                 Toast.makeText(
                     this@DocumentViewerActivity,

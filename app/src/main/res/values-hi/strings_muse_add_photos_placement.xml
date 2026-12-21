@@ -4,7 +4,7 @@
         <item quantity="one">%1$d फ़ोटो। चुनें कहाँ जोड़नी है।</item>
         <item quantity="other">%1$d फ़ोटो। चुनें कहाँ जोड़नी हैं।</item>
     </plurals>
-    <string name="muse_add_photos_pick_page">1 से %1$d के बीच कोई पन्ना चुनें।</string>
+    <string name="muse_add_photos_pick_page">पन्ने का नंबर डालें: 1 से %1$d तक।</string>
     <plurals name="muse_add_photos_draft_receipt">
         <item quantity="one">मसौदे में %1$d फ़ोटो जोड़ी गई।</item>
         <item quantity="other">मसौदे में %1$d फ़ोटो जोड़ी गईं।</item>

@@ -104,8 +104,14 @@ class PhotoCropFlowActivity : BaseActivity() {
         onBackPressedDispatcher.addCallback(this, cropBack)
         if (savedInstanceState != null) {
             index = savedInstanceState.getInt(KEY_INDEX, 0).coerceIn(0, sources.lastIndex)
-            outputs += savedInstanceState.getStringArrayList(KEY_OUTPUTS).orEmpty()
-                .map(::File).filter { it.isFile }
+            val restored = savedInstanceState.getStringArrayList(KEY_OUTPUTS).orEmpty().map(::File)
+            if (!isConfirmedPrefix(restored, index)) {
+                // Cache eviction can remove the confirmed page but leave the picked source.
+                // A later photo must never result in an incomplete "finished" batch.
+                fail()
+                return
+            }
+            outputs += restored
             // D2: only the frame drawn on this photo is restored (never the previous photo's).
             savedRect = savedInstanceState.getFloatArray(KEY_RECT)
                 ?.takeIf { savedInstanceState.getInt(KEY_RECT_INDEX, -1) == index }
@@ -416,7 +422,7 @@ class PhotoCropFlowActivity : BaseActivity() {
                 fail()
                 return@launch
             }
-            val file = File(dir, String.format(Locale.ROOT, "cropped_%03d.jpg", photoIndex))
+            val file = cropOutput(dir, photoIndex)
             // Live generation only: publish atomically (rename replaces on the same folder).
             if (!temp.renameTo(file) || !file.isFile) {
                 temp.delete()
@@ -435,8 +441,22 @@ class PhotoCropFlowActivity : BaseActivity() {
         }
     }
 
+    private fun cropOutput(dir: File, position: Int): File =
+        File(dir, String.format(Locale.ROOT, "cropped_%03d.jpg", position))
+
+    private fun isConfirmedPrefix(files: List<File>, count: Int): Boolean {
+        val folder = sources.firstOrNull()?.parentFile ?: return false
+        return files.size == count && files.withIndex().all { (position, file) ->
+            file == cropOutput(folder, position) && file.isFile && file.length() > 0L
+        }
+    }
+
     /** Every photo is confirmed: the picked copies go, the confirmed crops go back to the caller. */
     private fun finishBatch() {
+        if (!isConfirmedPrefix(outputs, sources.size)) {
+            fail()
+            return
+        }
         keepOutputs = true
         sources.forEach { runCatching { it.delete() } }
         val result = Intent().putStringArrayListExtra(

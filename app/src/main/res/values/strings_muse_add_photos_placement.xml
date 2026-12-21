@@ -4,7 +4,7 @@
         <item quantity="one">%1$d photo. Choose where to add it.</item>
         <item quantity="other">%1$d photos. Choose where to add them.</item>
     </plurals>
-    <string name="muse_add_photos_pick_page">Choose a page from 1 to %1$d.</string>
+    <string name="muse_add_photos_pick_page">Enter a page number from 1 to %1$d.</string>
     <plurals name="muse_add_photos_draft_receipt">
         <item quantity="one">%1$d photo added to the draft.</item>
         <item quantity="other">%1$d photos added to the draft.</item>

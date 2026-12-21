@@ -1158,4 +1158,45 @@ class InsertPhotosCropFixInsertCropTest {
         }
         assertNull("nothing is inserted", runBlocking { repo.draftOf(target) })
     }
+
+    @Test(timeout = 35_000)
+    fun `restoring a batch without its first confirmed crop cancels without inserting`() {
+        val target = DocFixtures.saved(repo, app, pages = 1)
+        val first = photoOfPageOnTable(whitePage)
+        val second = photoOfPageOnTable(whitePage)
+        documentViewer(target) { _, viewer ->
+            val cropIntent = openPhotoBatch(viewer, first, second)
+            val controller = org.robolectric.Robolectric
+                .buildActivity(PhotoCropFlowActivity::class.java, cropIntent)
+                .setup()
+            try {
+                val current = controller.get()
+                assertTrue(waitUntil {
+                    current.findViewById<View>(R.id.toolCropView) != null &&
+                        current.findViewById<View>(R.id.toolCropApply).isEnabled
+                })
+                assertTrue(current.findViewById<View>(R.id.toolCropApply).performClick())
+                val batch = insertDirs().single()
+                val confirmed = File(batch, "cropped_000.jpg")
+                assertTrue(waitUntil {
+                    confirmed.isFile &&
+                        current.findViewById<TextView>(R.id.photoCropOrdinal).text.toString() ==
+                        app.getString(R.string.fixinsertcrop_crop_title, 2, 2)
+                })
+                assertTrue("only a synthetic confirmed copy is removed", confirmed.delete())
+                assertTrue("picked copy is still present", File(batch, "page_000.jpg").isFile)
+                controller.recreate()
+                val restored = controller.get()
+                assertTrue(waitUntil { restored.isFinishing })
+                assertEquals(Activity.RESULT_CANCELED, shadowOf(restored).resultCode)
+                assertEquals(app.getString(R.string.fixinsertcrop_crop_failed),
+                    org.robolectric.shadows.ShadowToast.getTextOfLatestToast())
+                assertTrue(waitUntil { insertDirs().isEmpty() })
+            } finally {
+                controller.pause().stop().destroy()
+            }
+        }
+        assertNull("incomplete photos never enter the draft", runBlocking { repo.draftOf(target) })
+    }
+
 }
