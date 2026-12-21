@@ -265,7 +265,8 @@ class LibraryOrganisationTest {
 
             cards(activity).first().performLongClick()
             idle()
-            activity.findViewById<View>(R.id.swSelTags).performClick()
+            val more = openLibrarySelectionMore(activity)
+            assertTrue(findLibrarySelectionTags(activity, more).performClick())
             idle()
             assertTrue(
                 "Tags stay Pro",

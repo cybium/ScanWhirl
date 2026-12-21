@@ -7,4 +7,5 @@
     <string name="l1lib_move_partial">Could not move all documents. %1$d of %2$d moved.</string>
     <!-- #2: visible while every meta.txt is read on the IO thread. -->
     <string name="l1lib_tags_loading">Loading tags…</string>
+    <string name="library_tags_selection_changed">The selected documents are no longer available for tagging.</string>
 </resources>

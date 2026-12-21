@@ -1320,9 +1320,6 @@ class LibraryScreen(
         }
         val chosen = { docs.filter { it.id in selected } }
         hiddenChip(R.id.swSelMove, R.drawable.ic_sym_folder_open, R.string.sel_move) { showMoveSheet() }
-        hiddenChip(R.id.swSelTags, R.drawable.ic_sym_badge, R.string.sel_tags) {
-            requirePro { showTagsSheet() }
-        }
         hiddenChip(R.id.swSelShare, R.drawable.ic_sym_share, R.string.sel_share) {
             val picked = chosen()
             if (picked.isNotEmpty()) callbacks.onShareDocs(picked)
@@ -1343,10 +1340,6 @@ class LibraryScreen(
         hiddenChip(
             R.id.swSelDelete, R.drawable.ic_sym_delete, R.string.ux130_l1_move_to_trash
         ) { confirmDeleteSelection() }
-        // The More chip keeps its id in the tree; the flat dock's "More" slot owns the action.
-        hiddenChip(R.id.cbSelMore, R.drawable.ic_sym_more_horiz, R.string.cb_more_actions) {
-            showSelectionMoreSheet({ renameSelection() }, { confirmDeleteSelection() })
-        }
         bar.addView(overflow)
         selectionBar = bar
         return bar
@@ -1374,9 +1367,12 @@ class LibraryScreen(
                     ) { confirmDeleteSelection() },
                     SwDock.Item(
                         R.drawable.ic_sym_more_horiz, context.getString(R.string.rs_more)
-                    ) { showSelectionMoreSheet({ renameSelection() }, { confirmDeleteSelection() }) }
+                    ) { showSelectionMoreSheet() }
                 )
-            )
+            ).apply {
+                // The existing locator belongs on the real dock button, not a GONE delegate.
+                actionTarget(4)?.id = R.id.cbSelMore
+            }
         }
         return selectionDockView
     }
@@ -1469,37 +1465,29 @@ class LibraryScreen(
         pinSelectionBar()
     }
 
-    /**
-     * V018/S3 + kit C4 (adopted): More opens the shared commands sheet. The groups keep the
-     * round-4 grammar - a neutral Share/Rename group and one destructive Move to Trash group -
-     * rendered by [com.scanwhirl.app.ui.kit.SwSheet.setCommands] instead of hand-built rows.
-     */
-    private fun showSelectionMoreSheet(
-        rename: () -> Unit,
-        trash: () -> Unit,
-        share: (() -> Unit)? = null
-    ) {
-        val neutral = buildList {
-            share?.let {
-                add(
-                    com.scanwhirl.app.ui.kit.SwSheetCommand(
-                        "share", context.getString(R.string.sel_share),
-                        R.drawable.ic_sym_share
-                    )
-                )
-            }
-            add(
-                com.scanwhirl.app.ui.kit.SwSheetCommand(
-                    "rename", context.getString(R.string.sel_rename),
-                    R.drawable.ic_sym_drive_file_rename
-                )
-            )
-        }
-        SwSheet.builder(context)
-            .setTitle(context.getString(R.string.cb_more_actions))
+    /** The visible selection dock opens the shared More sheet. */
+    private fun showSelectionMoreSheet() {
+        val chosen = selected.toSet()
+        val ids = chosen.toList()
+        val canEditTags = ids.isNotEmpty() && docs.count { it.id in chosen && canTag(it) } == ids.size
+        lateinit var sheet: SwSheet
+        sheet = SwSheet.builder(context)
+            .setTitle(R.string.cb_more_actions)
             .setCommands(
                 listOf(
-                    com.scanwhirl.app.ui.kit.SwSheetCommandGroup(null, neutral),
+                    com.scanwhirl.app.ui.kit.SwSheetCommandGroup(
+                        null,
+                        listOf(
+                            com.scanwhirl.app.ui.kit.SwSheetCommand(
+                                "tags", context.getString(R.string.sel_tags),
+                                R.drawable.ic_sym_badge, enabled = canEditTags
+                            ),
+                            com.scanwhirl.app.ui.kit.SwSheetCommand(
+                                "rename", context.getString(R.string.sel_rename),
+                                R.drawable.ic_sym_drive_file_rename
+                            )
+                        )
+                    ),
                     com.scanwhirl.app.ui.kit.SwSheetCommandGroup(
                         null,
                         listOf(
@@ -1512,13 +1500,16 @@ class LibraryScreen(
                 )
             ) { id ->
                 when (id) {
-                    "share" -> share?.invoke()
-                    "rename" -> rename()
-                    "trash" -> trash()
+                    "tags" -> {
+                        sheet.dismiss()
+                        requirePro { showTagsSheet(ids) }
+                    }
+                    "rename" -> renameSelection()
+                    "trash" -> confirmDeleteSelection()
                 }
             }
             .build()
-            .show()
+        sheet.show()
     }
 
     /**
@@ -1671,55 +1662,86 @@ class LibraryScreen(
             .show()
     }
 
-    /**
-     * L1lib #2: listTags() reads every document's meta.txt, so it must not run on the main
-     * thread. Open the sheet immediately with a visible loading line, load tags on the IO
-     * dispatcher, then fill the options on main. Under Robolectric the dispatcher is
-     * immediate, so existing tag tests still see options after one `idle()`.
-     */
-    private fun showTagsSheet() {
-        val ids = selected.toList()
-        val chosen = docs.filter { it.id in selected }
-        val common = chosen.map { it.tags.map { t -> t.lowercase(Locale.getDefault()) }.toSet() }
-            .reduceOrNull { a, b -> a intersect b } ?: emptySet()
+    private fun canTag(doc: ScanDocument): Boolean = !doc.isLocked && !doc.isVaulted
 
+    /**
+     * The normal Library supplies tag picks, never the Vault or protected records.
+     * Re-read on IO: the More sheet captured IDs, not permission to edit a stale selection.
+     */
+    private fun showTagsSheet(ids: List<String>) {
         val sheet = SwSheet.builder(context)
             .setTitle(R.string.tags_title)
             .setMessage(R.string.l1lib_tags_loading)
             .setPrimary(R.string.tags_new) { newTagSheet(ids) }
             .setSecondary(R.string.tags_done) { reload() }
             .build()
+            .setPrimaryEnabled(false)
         sheet.show()
 
-        fun populate(allTags: List<String>) {
-            val labels = if (allTags.isEmpty()) listOf(context.getString(R.string.tags_empty)) else allTags
-            val checked = BooleanArray(labels.size) { i ->
-                labels[i].lowercase(Locale.getDefault()) in common && allTags.isNotEmpty()
+        data class TagChoices(val names: List<String>, val checked: BooleanArray)
+
+        fun populate(choices: TagChoices?) {
+            if (choices == null) {
+                sheet.messageView.setText(R.string.library_tags_selection_changed)
+                return
             }
-            if (labels.isEmpty()) return
+            sheet.setPrimaryEnabled(true)
+            if (choices.names.isEmpty()) {
+                sheet.messageView.setText(R.string.tags_empty)
+                return
+            }
             sheet.messageView.isVisible = false
-            sheet.setOptions(labels, multiChecked = checked) { which, isChecked ->
-                if (allTags.isEmpty()) return@setOptions
-                val tag = allTags[which]
-                if (isChecked) {
-                    ioWrite({ repo.addTag(ids, tag) }, after = { reload() })
-                } else {
-                    ioWrite({ ids.forEach { repo.removeTag(it, tag) } }, after = { reload() })
+            sheet.setOptions(choices.names, multiChecked = choices.checked) { which, isChecked ->
+                val tag = choices.names[which]
+                writeTags(ids) {
+                    if (isChecked) repo.addTag(ids, tag)
+                    else ids.forEach { repo.removeTag(it, tag) }
                 }
             }
         }
 
+        val locale = resources.configuration.locales[0]
+        val selectedIds = ids.toSet()
+        fun readOrdinaryTags(): TagChoices? = runCatching {
+            val ordinary = repo.listDocuments().filter(::canTag)
+            val chosen = ordinary.filter { it.id in selectedIds }
+            if (chosen.isEmpty() || chosen.size != selectedIds.size) return@runCatching null
+            val tags = mutableListOf<String>()
+            for (doc in ordinary) for (tag in doc.tags) {
+                if (tags.none { it.equals(tag, ignoreCase = true) }) tags += tag
+            }
+            tags.sortBy { it.lowercase(locale) }
+            TagChoices(tags, BooleanArray(tags.size) { i ->
+                chosen.all { doc -> doc.tags.any { it.equals(tags[i], ignoreCase = true) } }
+            })
+        }.getOrNull()
+
         val owner = (context as? androidx.lifecycle.LifecycleOwner)?.lifecycleScope
         if (owner == null) {
-            populate(runCatching { repo.listTags() }.getOrDefault(emptyList()))
+            populate(readOrdinaryTags())
             return
         }
         owner.launch {
-            val allTags = withContext(ioDispatcher) {
-                runCatching { repo.listTags() }.getOrDefault(emptyList())
-            }
-            if (isActive) populate(allTags)
+            val ordinary = withContext(ioDispatcher) { readOrdinaryTags() }
+            if (isActive) populate(ordinary)
         }
+    }
+
+    private fun writeTags(ids: List<String>, change: () -> Unit) {
+        ioWrite(
+            block = {
+                val stillEligible = ProGate.isPro(context) && ids.isNotEmpty() &&
+                    ids.all { id -> repo.getDocument(id)?.let(::canTag) == true }
+                if (stillEligible) change()
+                stillEligible
+            },
+            after = { changed ->
+                if (!changed) Toast.makeText(
+                    context, R.string.library_tags_selection_changed, Toast.LENGTH_LONG
+                ).show()
+                reload()
+            }
+        )
     }
 
     private fun newTagSheet(ids: List<String>) {
@@ -1730,7 +1752,7 @@ class LibraryScreen(
             .build()
         sheet.setPrimary(R.string.tags_add) {
             val tag = sheet.inputView?.text?.toString().orEmpty()
-            ioWrite({ repo.addTag(ids, tag) }, after = { reload() })
+            writeTags(ids) { repo.addTag(ids, tag) }
         }
         sheet.show()
     }
@@ -3222,7 +3244,11 @@ class LibraryScreen(
         val pages = resources.getQuantityString(
             com.scanwhirl.app.R.plurals.pages, doc.pageCount, doc.pageCount
         ).replace(' ', '\u00A0')
-        val tags = if (doc.tags.isEmpty()) "" else " · " + doc.tags.take(2).joinToString(" ") { "#$it" }
+        val tags = if (canTag(doc) && doc.tags.isNotEmpty()) {
+            val extra = doc.tags.size - 1
+            val count = if (extra > 0) "\u00A0+$extra" else ""
+            " · #${doc.tags.first()}$count"
+        } else ""
         // V025/S3: keep each fact's number and unit together (NBSP inside pages/size) but never
         // glue two facts together — that made "142 KB · Today" one unbreakable token, which the
         // line breaker then split inside "Today" at 200 % on a 320 dp phone.

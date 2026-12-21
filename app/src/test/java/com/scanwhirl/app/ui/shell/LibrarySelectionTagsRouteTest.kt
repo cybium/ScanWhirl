@@ -1,0 +1,275 @@
+package com.scanwhirl.app.ui.shell
+
+import android.app.Application
+import android.app.Dialog
+import android.graphics.Rect
+import android.os.Looper
+import android.view.View
+import android.view.ViewGroup
+import android.widget.EditText
+import android.widget.TextView
+import androidx.test.core.app.ActivityScenario
+import androidx.test.core.app.ApplicationProvider
+import com.scanwhirl.app.R
+import com.scanwhirl.app.store.DocFixtures
+import com.scanwhirl.app.store.ScanRepository
+import com.scanwhirl.app.ui.kit.DocCard
+import com.scanwhirl.app.ui.kit.SwSheetActionRow
+import com.scanwhirl.app.util.Prefs
+import com.scanwhirl.app.util.ProGate
+import com.scanwhirl.app.util.ResetDialogShadowsRule
+import kotlinx.coroutines.Dispatchers
+import org.junit.After
+import org.junit.Assert.*
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import org.robolectric.shadows.ShadowDialog
+
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [35], qualifiers = "en-w411dp-h820dp-xhdpi")
+class LibrarySelectionTagsRouteTest {
+    @get:Rule val resetDialogShadows = ResetDialogShadowsRule()
+
+    private val oldIo = LibraryScreen.ioDispatcher
+    private lateinit var app: Application
+    private lateinit var repo: ScanRepository
+
+    @Before fun setup() {
+        app = ApplicationProvider.getApplicationContext()
+        repo = ScanRepository(app)
+        Prefs.setIndexBackfillDone(app, true)
+        ProGate.setPro(app, false)
+        LibraryScreen.ioDispatcher = Dispatchers.Unconfined
+    }
+
+    @After fun teardown() {
+        ProGate.setTestOverride(app, null)
+        LibraryScreen.ioDispatcher = oldIo
+    }
+
+    @Test fun freeCanReadExistingTagsButActualSelectionActionStillOpensProWithoutWriting() {
+        ProGate.setTestOverride(app, false)
+        val first = save("Alpha")
+        val second = save("Beta")
+        repo.addTag(listOf(first), "archive")
+        val firstBefore = sourceFiles(first)
+        val secondBefore = sourceFiles(second)
+
+        launch { a ->
+            val search = a.findViewById<EditText>(R.id.swHomeSearch)
+            search.setText("archive")
+            layoutLibraryTagsWindow(a, a.window.decorView)
+            assertEquals(listOf(first), cards(a).map { it.doc?.id })
+            search.setText("")
+            layoutLibraryTagsWindow(a, a.window.decorView)
+            assertEquals(2, cards(a).size)
+
+            select(a, first, second)
+            val menu = openLibrarySelectionMore(a)
+            assertTrue(findLibrarySelectionTags(a, menu).performClick())
+            layoutLibraryTagsWindow(a, a.window.decorView)
+            assertFalse("the previous command sheet must not cover Pro", menu.isShowing)
+            assertTrue(a.findViewById<View>(R.id.swProScreen).isShown)
+            assertEquals(listOf("archive"), repo.getDocument(first)!!.tags)
+            assertTrue(repo.getDocument(second)!!.tags.isEmpty())
+            assertSources(first, firstBefore)
+            assertSources(second, secondBefore)
+        }
+    }
+
+    @Test fun proActualTagsActionPersistsTwoSelectedFilesWithoutTouchingAThird() {
+        ProGate.setTestOverride(app, true)
+        val first = save("Alpha")
+        val second = save("Beta")
+        val other = save("Gamma")
+        repo.setFolder(listOf(first), "Bills")
+        repo.addTag(listOf(first), "tax")
+        repo.addTag(listOf(first), "verified")
+        val firstBefore = sourceFiles(first)
+        val secondBefore = sourceFiles(second)
+        val otherBefore = sourceFiles(other)
+
+        launch { a ->
+            select(a, first, second)
+            val editor = openTags(a)
+            assertFalse("tag on only one selected file is not checked on both", picked(editor, "tax").isSelected)
+            assertTrue(editor.findViewById<View>(R.id.swSheetPrimary).performClick())
+            val newTag = requireNotNull(ShadowDialog.getLatestDialog())
+            assertEquals(a.getString(R.string.tags_new), dialogTitle(newTag))
+            newTag.findViewById<EditText>(R.id.swSheetInput).setText("filed")
+            assertTrue(newTag.findViewById<View>(R.id.swSheetPrimary).performClick())
+            layoutLibraryTagsWindow(a, a.window.decorView)
+            assertEquals(listOf("tax", "verified", "filed"), repo.getDocument(first)!!.tags)
+            assertEquals(listOf("filed"), repo.getDocument(second)!!.tags)
+            assertTrue(repo.getDocument(other)!!.tags.isEmpty())
+        }
+
+        launch { a ->
+            val saved = card(a, first)
+            val noTags = card(a, other)
+            assertEquals("Alpha", saved.nameView.text.toString())
+            assertFullLibraryTagsTarget(a, saved.moreButton)
+            assertEquals(noTags.height, saved.height)
+            assertTrue(saved.metaView.text.toString().endsWith("#tax\u00A0+2"))
+            assertFalse(noTags.metaView.text.contains('#'))
+            val metaLayout = requireNotNull(saved.metaView.layout)
+            assertEquals(1, metaLayout.lineCount)
+            assertEquals("the actual tag and exact count both fit in this modern test", 0,
+                metaLayout.getEllipsisCount(0))
+
+            select(a, first, second)
+            val editor = openTags(a)
+            assertTrue("common tag reopens checked after relaunch", picked(editor, "filed").isSelected)
+            assertTrue(picked(editor, "filed").performClick())
+            shadowOf(Looper.getMainLooper()).idle()
+            val fresh = ScanRepository(app)
+            assertEquals(listOf("tax", "verified"), fresh.getDocument(first)!!.tags)
+            assertEquals("Bills", fresh.getDocument(first)!!.folder)
+            assertTrue(fresh.getDocument(second)!!.tags.isEmpty())
+            assertTrue(fresh.getDocument(other)!!.tags.isEmpty())
+            assertSources(first, firstBefore)
+            assertSources(second, secondBefore)
+            assertSources(other, otherBefore)
+        }
+    }
+
+    @Test fun lockedRecordsDoNotSupplyPicksOrExposeTagMetadataAndMixedEditsAreDisabled() {
+        ProGate.setTestOverride(app, true)
+        val ordinary = save("Alpha")
+        val locked = DocFixtures.locked(repo, app, pages = 1)
+        repo.addTag(listOf(ordinary), "public")
+        repo.addTag(listOf(locked), "protected-fixture-tag")
+        launch { a ->
+            assertFalse(card(a, locked).metaView.text.contains("protected-fixture-tag"))
+            assertFalse(card(a, locked).contentDescription.toString().contains("protected-fixture-tag"))
+            select(a, ordinary)
+            val editor = openTags(a)
+            val items = editor.findViewById<ViewGroup>(R.id.swSheetItems)
+            assertEquals(listOf("public"), (0 until items.childCount).map {
+                items.getChildAt(it).contentDescription.toString()
+            })
+            assertTrue(editor.findViewById<View>(R.id.swSheetSecondary).performClick())
+            layoutLibraryTagsWindow(a, a.window.decorView)
+            assertTrue(card(a, locked).performClick())
+            val menu = openLibrarySelectionMore(a)
+            val tags = findLibrarySelectionTags(a, menu)
+            assertFalse(tags.isEnabled)
+            assertFalse(tags.isClickable)
+            assertEquals(listOf("public"), repo.getDocument(ordinary)!!.tags)
+            assertEquals(listOf("protected-fixture-tag"), repo.getDocument(locked)!!.tags)
+        }
+    }
+
+    private fun save(name: String) = DocFixtures.saved(repo, app, pages = 1, name = name)
+
+    private fun sourceFiles(id: String): List<ByteArray> {
+        val document = requireNotNull(repo.getDocument(id))
+        return (listOf(requireNotNull(document.authoritativePdf)) + document.pageFiles).map { it.readBytes() }
+    }
+
+    private fun assertSources(id: String, original: List<ByteArray>) {
+        val actual = sourceFiles(id)
+        assertEquals(original.size, actual.size)
+        for (i in original.indices) assertArrayEquals(original[i], actual[i])
+    }
+
+    private fun launch(action: (ShellActivity) -> Unit) {
+        ActivityScenario.launch(ShellActivity::class.java).use { scenario ->
+            scenario.onActivity { a ->
+                layoutLibraryTagsWindow(a, a.window.decorView)
+                action(a)
+            }
+        }
+    }
+
+    private fun cards(a: ShellActivity): List<DocCard> {
+        val list = a.findViewById<ViewGroup>(R.id.swDocList)
+        return (0 until list.childCount).map { list.getChildAt(it) as DocCard }
+    }
+
+    private fun card(a: ShellActivity, id: String) = cards(a).single { it.doc?.id == id }
+
+    private fun select(a: ShellActivity, first: String, second: String? = null) {
+        assertTrue(card(a, first).performLongClick())
+        layoutLibraryTagsWindow(a, a.window.decorView)
+        if (second != null) assertTrue(card(a, second).performClick())
+        layoutLibraryTagsWindow(a, a.window.decorView)
+        val count = if (second == null) 1 else 2
+        assertEquals(a.resources.getQuantityString(R.plurals.sel_count, count, count),
+            a.findViewById<TextView>(R.id.swSelCount).text.toString())
+    }
+
+    private fun openTags(a: ShellActivity): Dialog {
+        val menu = openLibrarySelectionMore(a)
+        assertTrue(findLibrarySelectionTags(a, menu).performClick())
+        shadowOf(Looper.getMainLooper()).idle()
+        assertFalse(menu.isShowing)
+        val editor = requireNotNull(ShadowDialog.getLatestDialog())
+        assertEquals(a.getString(R.string.tags_title), dialogTitle(editor))
+        return editor
+    }
+
+    private fun picked(editor: Dialog, label: String): View {
+        val items = editor.findViewById<ViewGroup>(R.id.swSheetItems)
+        return (0 until items.childCount).map(items::getChildAt).single {
+            it.contentDescription == label
+        }
+    }
+
+    private fun dialogTitle(dialog: Dialog) =
+        dialog.findViewById<TextView>(R.id.swSheetTitle).text.toString()
+}
+
+/** Drive the live visible 48dp+ dock action, never its former hidden delegate. */
+internal fun openLibrarySelectionMore(a: ShellActivity): Dialog {
+    layoutLibraryTagsWindow(a, a.window.decorView)
+    val more = a.findViewById<View>(R.id.cbSelMore)
+    assertEquals(a.getString(R.string.rs_more), more.contentDescription)
+    assertTrue(more.isEnabled && more.isClickable)
+    assertFullLibraryTagsTarget(a, more)
+    assertTrue(more.performClick())
+    shadowOf(Looper.getMainLooper()).idle()
+    val menu = requireNotNull(ShadowDialog.getLatestDialog())
+    assertTrue(menu.isShowing)
+    assertEquals(a.getString(R.string.cb_more_actions),
+        menu.findViewById<TextView>(R.id.swSheetTitle).text.toString())
+    return menu
+}
+
+internal fun findLibrarySelectionTags(a: ShellActivity, menu: Dialog): SwSheetActionRow {
+    layoutLibraryTagsWindow(a, requireNotNull(menu.window).decorView)
+    val parent = menu.findViewById<ViewGroup>(R.id.swSheetCommands)
+    val tags = (0 until parent.childCount).map(parent::getChildAt).filterIsInstance<SwSheetActionRow>()
+        .single { it.labelView.text == a.getString(R.string.sel_tags) }
+    assertFullLibraryTagsTarget(a, tags)
+    assertTrue("complete localized command label", tags.labelView.isShown)
+    return tags
+}
+
+private fun assertFullLibraryTagsTarget(a: ShellActivity, view: View) {
+    val bounds = Rect()
+    val min = kotlin.math.ceil(48 * a.resources.displayMetrics.density).toInt()
+    assertTrue("target is attached and visibly inside its real parent", view.isShown &&
+        view.getGlobalVisibleRect(bounds))
+    assertEquals(view.width, bounds.width())
+    assertEquals(view.height, bounds.height())
+    assertTrue("whole 48dp minimum target: $bounds", bounds.width() >= min && bounds.height() >= min)
+}
+
+internal fun layoutLibraryTagsWindow(a: ShellActivity, root: View) {
+    val dm = a.resources.displayMetrics
+    val w = View.MeasureSpec.makeMeasureSpec(dm.widthPixels, View.MeasureSpec.EXACTLY)
+    val h = View.MeasureSpec.makeMeasureSpec(dm.heightPixels, View.MeasureSpec.EXACTLY)
+    repeat(3) {
+        shadowOf(Looper.getMainLooper()).idle()
+        root.measure(w, h)
+        root.layout(0, 0, dm.widthPixels, dm.heightPixels)
+    }
+}

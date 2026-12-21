@@ -35,8 +35,8 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicReference
 
 /**
- * L1lib defect #2: the Tags sheet calls repo.listTags(), which reads every meta.txt.
- * It must run off the main thread and show a loading state until the tags arrive.
+ * L1lib defect #2: the Tags sheet uses fresh ordinary Library metadata, loaded off
+ * the main thread with a visible loading state until those tags arrive.
  * Fictional fixtures only.
  */
 @RunWith(RobolectricTestRunner::class)
@@ -61,7 +61,7 @@ class LibraryTagsOffMainTest {
 
     @After
     fun tearDown() {
-        ScanRepository.listTagsProbe = null
+        ScanRepository.readProbe = null
         ProGate.setTestOverride(app, null)
         Prefs.setLocaleTag(app, "")
         LibraryScreen.ioDispatcher = kotlinx.coroutines.Dispatchers.Unconfined
@@ -88,18 +88,14 @@ class LibraryTagsOffMainTest {
     @Test
     fun `tags load off the main thread and the sheet shows a loading state`() {
         ProGate.setTestOverride(app, true)
-        DocFixtures.saved(repo, app, pages = 1, name = "Tagged")
+        val id = DocFixtures.saved(repo, app, pages = 1, name = "Tagged")
+        repo.addTag(listOf(id), "archive")
 
         val ioThread = Executors.newSingleThreadExecutor { r -> Thread(r, "l1lib-io") }
         val io = ioThread.asCoroutineDispatcher()
         val thread = AtomicReference<String>()
         val entered = CountDownLatch(1)
         val release = CountDownLatch(1)
-        ScanRepository.listTagsProbe = { name ->
-            thread.set(name)
-            entered.countDown()
-            release.await(10, TimeUnit.SECONDS)
-        }
         LibraryScreen.ioDispatcher = io
 
         try {
@@ -108,9 +104,17 @@ class LibraryTagsOffMainTest {
                     waitFor("the card renders") { cards(activity).isNotEmpty() }
                     cards(activity).first().performLongClick()
                     idle()
-                    activity.findViewById<View>(R.id.swSelTags).performClick()
+                    val menu = openLibrarySelectionMore(activity)
+                    val tags = findLibrarySelectionTags(activity, menu)
+                    // Probe only the fresh read launched by the real command, not initial Library loading.
+                    ScanRepository.readProbe = { name ->
+                        thread.set(name)
+                        entered.countDown()
+                        release.await(10, TimeUnit.SECONDS)
+                    }
+                    assertTrue(tags.performClick())
 
-                    assertTrue("listTags was asked for", entered.await(5, TimeUnit.SECONDS))
+                    assertTrue("fresh Library tags were requested", entered.await(5, TimeUnit.SECONDS))
                     val dialog = ShadowDialog.getLatestDialog()
                     assertNotNull("the Tags sheet opened", dialog)
                     val message = dialog!!.findViewById<TextView>(R.id.swSheetMessage)
@@ -123,7 +127,8 @@ class LibraryTagsOffMainTest {
 
                     release.countDown()
                     waitFor("tag options appear after loading") {
-                        dialog.findViewById<ViewGroup>(R.id.swSheetItems) != null
+                        dialog.findViewById<ViewGroup>(R.id.swSheetItems)?.getChildAt(0)
+                            ?.contentDescription == "archive"
                     }
                     assertNotEquals(
                         "listTags did not run on the main thread",
@@ -134,7 +139,7 @@ class LibraryTagsOffMainTest {
             }
         } finally {
             release.countDown()
-            ScanRepository.listTagsProbe = null
+            ScanRepository.readProbe = null
             ioThread.shutdownNow()
         }
     }
