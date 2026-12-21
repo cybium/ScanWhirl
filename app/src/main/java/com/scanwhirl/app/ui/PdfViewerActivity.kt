@@ -1,5 +1,6 @@
 package com.scanwhirl.app.ui
 
+import com.scanwhirl.app.ui.SavedReviewPdfTrace.Event as HandoffEvent
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
@@ -100,6 +101,7 @@ class PdfViewerActivity : BaseActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (intent.hasExtra(EXTRA_REVIEW_REVISION)) SavedReviewPdfTrace.emit(HandoffEvent.READER_ENTRY)
         binding = ActivityPdfViewerBinding.inflate(layoutInflater)
         setContentView(binding.root)
         binding.root.applySystemBarsPadding()
@@ -225,8 +227,10 @@ class PdfViewerActivity : BaseActivity() {
                 val doc = repository.getDocument(docId)
                 val protection = repository.protectionState(docId)
                 if (!matchesReviewReceipt(doc, protection)) {
+                    SavedReviewPdfTrace.emit(HandoffEvent.READER_INITIAL_REFUSED)
                     return@withContext LoadedDocument(doc, false, null, null, null, false, reviewChanged = true)
                 }
+                if (intent.hasExtra(EXTRA_REVIEW_REVISION)) SavedReviewPdfTrace.emit(HandoffEvent.READER_INITIAL_READY)
                 val unknownPassword = protection == com.scanwhirl.app.util.PdfProtection.State.UNKNOWN_PASSWORD
                 val needsPreview = doc != null &&
                     (doc.isLocked || unknownPassword) && doc.pageFiles.isNotEmpty()
@@ -545,6 +549,7 @@ class PdfViewerActivity : BaseActivity() {
                 if (doc == null) throw NoPdfException(R.string.doc_not_found)
                 val protection = repo.protectionState(docId)
                 if (!matchesReviewReceipt(doc, protection)) {
+                    SavedReviewPdfTrace.emit(HandoffEvent.READER_FINAL_REFUSED)
                     throw NoPdfException(R.string.muse_saved_review_updated)
                 }
                 docPageKeys = doc.pageFiles.map { it.name }
@@ -562,7 +567,11 @@ class PdfViewerActivity : BaseActivity() {
                     doc.pdfFile
                 }
                 if (!file.exists() || file.length() == 0L) throw NoPdfException(R.string.pdf_missing)
-                ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY)
+                ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY).also {
+                    if (intent.hasExtra(EXTRA_REVIEW_REVISION)) {
+                        SavedReviewPdfTrace.emit(HandoffEvent.READER_DESCRIPTOR_OPEN)
+                    }
+                }
             }
             path != null -> {
                 // C2 item 1: EXTRA_PATH is caller-supplied. Only a file that canonically lives
@@ -598,8 +607,10 @@ class PdfViewerActivity : BaseActivity() {
         renderer = pagesFactory(fd)
         pageCount = renderer?.pageCount ?: 0
         if (pageCount <= 0) throw IllegalStateException("Empty PDF")
+        if (intent.hasExtra(EXTRA_REVIEW_REVISION)) SavedReviewPdfTrace.emit(HandoffEvent.READER_RENDERER_OPEN)
         true
     } catch (e: NoPdfException) {
+        if (intent.hasExtra(EXTRA_REVIEW_REVISION)) SavedReviewPdfTrace.emit(HandoffEvent.READER_OPEN_REFUSED)
         Toast.makeText(this, e.messageRes, Toast.LENGTH_LONG).show()
         try {
             renderer?.close()
@@ -615,6 +626,7 @@ class PdfViewerActivity : BaseActivity() {
         tempPdf = null
         false
     } catch (e: Exception) {
+        if (intent.hasExtra(EXTRA_REVIEW_REVISION)) SavedReviewPdfTrace.emit(HandoffEvent.READER_OPEN_FAILED)
         Toast.makeText(this, R.string.pdf_viewer_failed, Toast.LENGTH_LONG).show()
         try {
             renderer?.close()

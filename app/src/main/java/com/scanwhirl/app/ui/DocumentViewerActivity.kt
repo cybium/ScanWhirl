@@ -1,5 +1,6 @@
 package com.scanwhirl.app.ui
 
+import com.scanwhirl.app.ui.SavedReviewPdfTrace.Event as HandoffEvent
 import android.Manifest
 import android.content.Context
 import android.content.Intent
@@ -366,6 +367,14 @@ class DocumentViewerActivity : BaseActivity(), HomeHost {
 
         docId = intent.getStringExtra(EXTRA_DOC_ID)
         bindReviewHandoffEntry(intent)
+        if (SavedReviewPdfTrace.enabled) binding.museViewSavedPdf.setOnTouchListener { _, event ->
+            when (event.actionMasked) {
+                android.view.MotionEvent.ACTION_DOWN -> SavedReviewPdfTrace.emit(HandoffEvent.TOUCH_DOWN)
+                android.view.MotionEvent.ACTION_UP -> SavedReviewPdfTrace.emit(HandoffEvent.TOUCH_UP)
+                android.view.MotionEvent.ACTION_CANCEL -> SavedReviewPdfTrace.emit(HandoffEvent.TOUCH_CANCEL)
+            }
+            false
+        }
         binding.museViewSavedPdf.setOnClickListener { openSavedReviewPdf() }
         organize = intent.getBooleanExtra(EXTRA_ORGANIZE, false)
         pendingOrganizePage = intent.getStringExtra(EXTRA_ORGANIZE_PAGE)
@@ -1107,6 +1116,32 @@ class DocumentViewerActivity : BaseActivity(), HomeHost {
         super.onDestroy()
     }
 
+    private var tracingReviewPdfGesture = false
+
+    override fun dispatchTouchEvent(event: android.view.MotionEvent): Boolean {
+        if (SavedReviewPdfTrace.enabled && ::binding.isInitialized) {
+            when (event.actionMasked) {
+                android.view.MotionEvent.ACTION_DOWN -> {
+                    val target = binding.museViewSavedPdf
+                    val origin = IntArray(2)
+                    target.getLocationOnScreen(origin)
+                    tracingReviewPdfGesture = target.isShown && target.isEnabled &&
+                        event.rawX >= origin[0] && event.rawX < origin[0] + target.width &&
+                        event.rawY >= origin[1] && event.rawY < origin[1] + target.height
+                    if (tracingReviewPdfGesture) SavedReviewPdfTrace.emit(HandoffEvent.WINDOW_DOWN)
+                }
+                android.view.MotionEvent.ACTION_UP, android.view.MotionEvent.ACTION_CANCEL -> {
+                    if (tracingReviewPdfGesture) SavedReviewPdfTrace.emit(
+                        if (event.actionMasked == android.view.MotionEvent.ACTION_UP) HandoffEvent.WINDOW_UP
+                        else HandoffEvent.WINDOW_CANCEL
+                    )
+                    tracingReviewPdfGesture = false
+                }
+            }
+        }
+        return super.dispatchTouchEvent(event)
+    }
+
     override fun onResume() {
         super.onResume()
         if (reviewPdfLaunched) {
@@ -1155,18 +1190,39 @@ class DocumentViewerActivity : BaseActivity(), HomeHost {
      * Cheap, fail-closed display guard. No renderer, byte digest, draft write, export or fallback
      * to page images. Inspect only this owned published raster PDF on the caller's I/O worker.
      */
-    private fun readableReviewPdf(actual: ScanRepository.DraftState, id: String): ScanDocument? {
-        val doc = actual.document ?: return null
-        if (doc.id != id || doc.contentKind != ContentKind.RASTER || doc.isLocked || doc.isVaulted ||
-            actual.draft != null || actual.damage != null) return null
+    private fun readableReviewPdf(
+        actual: ScanRepository.DraftState,
+        id: String,
+        traceClick: Boolean = false
+    ): ScanDocument? {
+        fun refused(event: HandoffEvent): ScanDocument? {
+            if (traceClick) SavedReviewPdfTrace.emit(event)
+            return null
+        }
+
+        val doc = actual.document ?: return refused(HandoffEvent.CLICK_MISSING)
+        if (doc.id != id || doc.contentKind != ContentKind.RASTER || actual.draft != null ||
+            actual.damage != null) return refused(HandoffEvent.CLICK_INELIGIBLE)
+        if (doc.isLocked || doc.isVaulted) return refused(HandoffEvent.CLICK_PROTECTED)
         return try {
             val file = doc.authoritativePdf
-            if (!file.isFile || RandomAccessFile(file, "r").use { it.length() } <= 0L ||
-                repo.protectionState(id) != PdfProtection.State.NONE ||
-                ExportAuthorization.quickRefusal(doc, doc.revision, ExportAuthorization.Route.PREVIEW) != null
-            ) null else doc
+            if (!file.isFile || RandomAccessFile(file, "r").use { it.length() } <= 0L) {
+                return refused(HandoffEvent.CLICK_FILE_UNAVAILABLE)
+            }
+            if (repo.protectionState(id) != PdfProtection.State.NONE) {
+                return refused(HandoffEvent.CLICK_PROTECTED)
+            }
+            val decision = ExportAuthorization.quickRefusal(doc, doc.revision, ExportAuthorization.Route.PREVIEW)
+            if (decision != null) {
+                return refused(
+                    if (decision.reason == ExportAuthorization.Refusal.STALE_REVISION) HandoffEvent.CLICK_AUTH_STALE
+                    else HandoffEvent.CLICK_AUTH_REFUSED
+                )
+            }
+            if (traceClick) SavedReviewPdfTrace.emit(HandoffEvent.CLICK_AUTH_READY)
+            doc
         } catch (_: Exception) {
-            null
+            refused(HandoffEvent.CLICK_READ_FAILED)
         }
     }
 
@@ -1174,29 +1230,56 @@ class DocumentViewerActivity : BaseActivity(), HomeHost {
         document?.let { it.id == proof.id && it.revision == proof.revision } == true
 
     private fun openSavedReviewPdf() {
-        val proof = readyReviewPdf ?: return
+        SavedReviewPdfTrace.emit(HandoffEvent.CLICK)
+        val proof = readyReviewPdf ?: run {
+            SavedReviewPdfTrace.emit(HandoffEvent.CLICK_NO_PROOF)
+            return
+        }
         val id = proof.id
-        if (openingReviewPdf || !reviewHandoffActive(id) || !displayedRevisionIs(proof)) return
+        val refused = when {
+            openingReviewPdf -> HandoffEvent.CLICK_BUSY
+            !reviewHandoffActive(id) -> HandoffEvent.CLICK_INACTIVE
+            !displayedRevisionIs(proof) -> HandoffEvent.CLICK_DISPLAY_CHANGED
+            else -> null
+        }
+        if (refused != null) {
+            SavedReviewPdfTrace.emit(refused)
+            return
+        }
+        SavedReviewPdfTrace.emit(HandoffEvent.CLICK_CHECKING)
         val epoch = reviewHandoffEpoch
         openingReviewPdf = true
         updateSavedReviewPdfAction()
         lifecycleScope.launch {
             val current = try {
-                withContext(Dispatchers.IO) { readableReviewPdf(repo.draftState(id), id) }
+                withContext(Dispatchers.IO) { readableReviewPdf(repo.draftState(id), id, traceClick = true) }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
+                SavedReviewPdfTrace.emit(HandoffEvent.CLICK_READ_FAILED)
                 null
             }
-            if (epoch != reviewHandoffEpoch || isFinishing || isDestroyed) return@launch
-            if (!reviewHandoffActive(id) || !displayedRevisionIs(proof) ||
-                !lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)
-            ) {
+            if (epoch != reviewHandoffEpoch || isFinishing || isDestroyed) {
+                SavedReviewPdfTrace.emit(HandoffEvent.CLICK_HOST_CHANGED)
+                return@launch
+            }
+            val changed = when {
+                !reviewHandoffActive(id) -> HandoffEvent.CLICK_INACTIVE_AFTER_CHECK
+                !displayedRevisionIs(proof) -> HandoffEvent.CLICK_DISPLAY_CHANGED_AFTER_CHECK
+                !lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED) ->
+                    HandoffEvent.CLICK_NOT_RESUMED
+                else -> null
+            }
+            if (changed != null) {
+                SavedReviewPdfTrace.emit(changed)
                 openingReviewPdf = false
                 updateSavedReviewPdfAction()
                 return@launch
             }
             if (current == null || current.revision != proof.revision) {
+                SavedReviewPdfTrace.emit(
+                    if (current == null) HandoffEvent.CLICK_CHECK_REFUSED else HandoffEvent.CLICK_REVISION_MOVED
+                )
                 readyReviewPdf = null
                 openingReviewPdf = false
                 updateSavedReviewPdfAction()
@@ -1212,6 +1295,7 @@ class DocumentViewerActivity : BaseActivity(), HomeHost {
             // The reader verifies this same published revision again. Existing Reader routes
             // continue to have their own behavior; this one cannot fall back to page images.
             reviewPdfLaunched = true
+            SavedReviewPdfTrace.emit(HandoffEvent.LAUNCH)
             startActivity(PdfViewerActivity.reviewSavedPdfIntent(
                 this@DocumentViewerActivity, current.id, current.name, proof.revision
             ))
