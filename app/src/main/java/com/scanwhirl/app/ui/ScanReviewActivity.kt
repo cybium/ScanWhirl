@@ -1903,10 +1903,16 @@ class ScanReviewActivity : BaseActivity() {
                 Toast.makeText(this@ScanReviewActivity, message, Toast.LENGTH_LONG).show()
                 // M06: back on Home, the new document is scrolled into view.
                 com.scanwhirl.app.ui.home.HomeReveal.request(doc.id)
+                // Register background indexing before the viewer can snapshot this saved PDF.
+                // A queue failure cannot undo a committed document or block its viewer.
+                try {
+                    ScanWhirlApp.from(this@ScanReviewActivity).indexer.enqueue(doc.id)
+                } catch (_: Exception) {
+                    // The saved document remains available; pending OCR can resume later.
+                } catch (_: OutOfMemoryError) {
+                    // Do not turn background OCR scheduling into a failed save on low memory.
+                }
                 startActivity(DocumentViewerActivity.afterReviewSaveIntent(this@ScanReviewActivity, doc.id))
-                // Index the pages for text search in the background (Free, survives screen close).
-                // Indexing failure can never invalidate the saved PDF.
-                ScanWhirlApp.from(this@ScanReviewActivity).indexer.enqueue(doc.id)
                 finish()
             } catch (e: CancellationException) {
                 // Not a failed save: the transaction already cleaned up (or had committed).

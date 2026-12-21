@@ -9,6 +9,7 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -67,6 +68,8 @@ class OcrIndexer(
     private val rerun = mutableSetOf<String>()
     /** All queue bookkeeping uses this lock; never held across recognition or suspension. */
     private val queueLock = Any()
+    /** Lock-protected ticks wake waiters without copying the process queue. */
+    private val backgroundQueueVersion = MutableStateFlow(0L)
     /** Serializes indexing passes, not queue state. */
     private val mutex = Mutex()
 
@@ -89,13 +92,36 @@ class OcrIndexer(
             store.markPending(docId)
             if (!autoRun) return
             if (docId in inFlight) {
-                rerun.add(docId)
+                if (rerun.add(docId)) signalBackgroundQueueChange()
             } else if (enqueued.add(docId)) {
                 // UNLIMITED: publishing is synchronous and cannot be cancelled between
                 // adding the set entry and delivering its work item.
-                if (channel.trySend(docId).isFailure) enqueued.remove(docId)
+                if (channel.trySend(docId).isFailure) {
+                    enqueued.remove(docId)
+                } else {
+                    signalBackgroundQueueChange()
+                }
             }
         }
+    }
+
+    /** Process-local background work only, including the completion callback and any requeue. */
+    internal fun isBackgroundIndexQueued(docId: String): Boolean = synchronized(queueLock) {
+        docId in enqueued || docId in inFlight || docId in rerun
+    }
+
+    /**
+     * Waits for this document's currently observed background work to settle, not for success.
+     * Does not consult the durable retry marker or wait for manual indexing; a future independent
+     * enqueue may still occur after return. The caller owns cancellation and any timeout.
+     */
+    internal suspend fun awaitBackgroundIndexSettled(docId: String) {
+        backgroundQueueVersion.first { !isBackgroundIndexQueued(docId) }
+    }
+
+    /** Call under [queueLock], once the aggregate bookkeeping is consistent. */
+    private fun signalBackgroundQueueChange() {
+        backgroundQueueVersion.value += 1L
     }
 
     /**
@@ -362,14 +388,20 @@ class OcrIndexer(
             } finally {
                 synchronized(queueLock) {
                     inFlight.remove(docId)
-                    if (rerun.remove(docId)) {
-                        // This request may refer to a newer page revision than the pass
-                        // just completed. A resume-safe follow-up never re-recognizes
-                        // already stored pages.
-                        store.markPending(docId)
-                        if (enqueued.add(docId) && channel.trySend(docId).isFailure) {
-                            enqueued.remove(docId)
+                    try {
+                        if (rerun.remove(docId)) {
+                            // This request may refer to a newer page revision than the pass
+                            // just completed. A resume-safe follow-up never re-recognizes
+                            // already stored pages.
+                            store.markPending(docId)
+                            if (enqueued.add(docId) && channel.trySend(docId).isFailure) {
+                                enqueued.remove(docId)
+                            }
                         }
+                    } finally {
+                        // indexNow includes afterIndexed. Signal only after moving a rerun
+                        // under the same lock so a waiter cannot see a false idle gap.
+                        signalBackgroundQueueChange()
                     }
                 }
             }
