@@ -1338,6 +1338,7 @@ class ScanReviewActivity : BaseActivity() {
         val revisionTime = file.lastModified()
         val revisionSize = file.length()
         val target = if (resources.configuration.screenWidthDp < 360) 760 else 1024
+        val returnFocus = currentFocus
         lateinit var proof: ReviewFilterProof
         proof = ReviewFilterProof(
             host = this,
@@ -1369,6 +1370,7 @@ class ScanReviewActivity : BaseActivity() {
             },
             finished = {
                 if (filterProof === proof) filterProof = null
+                if (!isFinishing && !isDestroyed && returnFocus?.isShown == true) returnFocus.requestFocus()
             }
         )
         filterProof = proof

@@ -19,6 +19,7 @@ import com.scanwhirl.app.R
 import com.scanwhirl.app.ui.kit.SwSheet
 import com.scanwhirl.app.ui.kit.SwStyle
 import com.scanwhirl.app.ui.kit.SwType
+import com.scanwhirl.app.util.Prefs
 import com.scanwhirl.app.util.ScanFilter
 import com.scanwhirl.app.util.SecureView
 import java.util.concurrent.Executor
@@ -118,7 +119,7 @@ internal class ReviewFilterProof(
                 dispose()
                 finished()
             }
-        if (SecureView.isSecure(host.window)) sheet.secure()
+        if (SecureView.isSecure(host.window) || Prefs.blockDocScreenshots(host)) sheet.secure()
         update()
         sheet.show()
         showSelection()
