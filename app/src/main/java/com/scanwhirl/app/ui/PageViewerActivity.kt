@@ -114,6 +114,8 @@ class PageViewerActivity : BaseActivity() {
      * filter is already baked into the replacement file, so this is display state only.
      */
     private val filterChoice = mutableMapOf<String, ScanFilter>()
+    /** Repair changes which pixels are shown; the preset of restored pixels is not guaranteed. */
+    private val unknownRepairFilters = mutableSetOf<String>()
 
     /** Crop overlay state: the page being cropped + its display-size copy. */
     private var cropPath: String? = null
@@ -316,6 +318,7 @@ class PageViewerActivity : BaseActivity() {
 
     /** PVR: restores the saved-document filter choices across a recreation. */
     private fun restoreFilterChoices(saved: Bundle) {
+        saved.getStringArray(KEY_UNKNOWN_REPAIR_FILTERS)?.let { unknownRepairFilters.addAll(it) }
         val ids = saved.getStringArray(KEY_FILTER_KEYS) ?: return
         val names = saved.getStringArray(KEY_FILTER_VALUES) ?: return
         filterChoice.clear()
@@ -331,6 +334,7 @@ class PageViewerActivity : BaseActivity() {
         outState.putString(KEY_VISIBLE_PAGE, pageKey(position))
         outState.putStringArray(KEY_FILTER_KEYS, filterChoice.keys.toTypedArray())
         outState.putStringArray(KEY_FILTER_VALUES, filterChoice.values.map { it.name }.toTypedArray())
+        outState.putStringArray(KEY_UNKNOWN_REPAIR_FILTERS, unknownRepairFilters.toTypedArray())
     }
 
     /**
@@ -339,6 +343,20 @@ class PageViewerActivity : BaseActivity() {
      */
     private fun dropFilterChoice(identity: String) {
         filterChoice.remove(identity)
+        unknownRepairFilters.remove(identity)
+    }
+
+    private suspend fun repairFilterIsUnknown(id: String, key: String): Boolean {
+        if (key in unknownRepairFilters) return true
+        if (!canProbeRepair()) return false
+        // A freshly reopened editor has no local preset information for a repaired page.
+        return try {
+            withContext(Dispatchers.IO) { repo.pageRepairStatus(id)?.pageKey == key }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            false // Do not change unrelated filter choices when repair status is unavailable.
+        }
     }
 
     /** Re-reads the current page list (minus pending deletes) into the pager. */
@@ -730,7 +748,7 @@ class PageViewerActivity : BaseActivity() {
             pageKey(position) != status.pageKey || status.index != position || status.docId != docId
         ) return
         runRepairEdit(status.docId, status.pageKey) {
-            repo.setPageRepairApplied(status.docId, status.pageKey, !status.applied)
+            repo.setPageRepairApplied(status.docId, status.pageKey, !status.applied, status.operationId)
         }
     }
 
@@ -750,6 +768,8 @@ class PageViewerActivity : BaseActivity() {
                     }
                     val result = withContext(Dispatchers.IO) { edit() }
                     check(result.docId == id && result.pageKey == key)
+                    filterChoice.remove(key)
+                    unknownRepairFilters.add(key)
                     reloadKeepingPage(result.index)
                 }
                 repairSession.refreshPaper = false
@@ -821,7 +841,8 @@ class PageViewerActivity : BaseActivity() {
                 // delete remaps the order before the filter lands, the result is dropped instead
                 // of landing on the neighbour that shifted into this slot.
                 val targetIdentity = pageIds[livePos]
-                val checked = filters.indexOf(selectedFilter(livePos))
+                val checked = if (repairFilterIsUnknown(id, targetIdentity)) -1
+                    else filters.indexOf(filterChoice[targetIdentity] ?: ScanFilter.ORIGINAL)
                 com.scanwhirl.app.ui.kit.SwSheet.builder(this@PageViewerActivity)
                     .setTitle(R.string.filter_title)
                     .setOptions(filters.map { getString(it.labelRes) }, checked) { which, _ ->
@@ -905,6 +926,7 @@ class PageViewerActivity : BaseActivity() {
                     repo.draftFilter(id, liveIndex, filter)
                     // Still under the lock: no delete can have shifted the page in between.
                     filterChoice[identity] = filter
+                    unknownRepairFilters.remove(identity)
                     reloadKeepingPage(liveIndex)
                 } catch (e: Exception) {
                     Toast.makeText(
@@ -1357,6 +1379,7 @@ class PageViewerActivity : BaseActivity() {
         private const val KEY_VISIBLE_POSITION = "pvr_visible_page_position"
         private const val KEY_FILTER_KEYS = "pvr_filter_keys"
         private const val KEY_FILTER_VALUES = "pvr_filter_values"
+        private const val KEY_UNKNOWN_REPAIR_FILTERS = "pvr_unknown_repair_filters"
 
         fun intent(context: Context, docId: String, pageIndex: Int): Intent =
             Intent(context, PageViewerActivity::class.java)

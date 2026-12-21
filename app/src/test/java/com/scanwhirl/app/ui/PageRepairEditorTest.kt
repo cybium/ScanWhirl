@@ -4,6 +4,7 @@ import android.app.Activity
 import android.content.Intent
 import android.os.Looper
 import android.view.View
+import android.view.ViewGroup
 import android.widget.EditText
 import android.widget.TextView
 import androidx.core.content.FileProvider
@@ -89,12 +90,16 @@ class PageRepairEditorTest {
                 assertDraft(id, originalPages, false)
                 flow.recreate()
                 awaitShown(flow, R.id.museTogglePageRepair, R.string.muse_page_repair_redo)
+                assertFilterSelectionCount(flow, 0)
                 flow.onActivity { a ->
                     assertEquals("2 / 3", a.findViewById<TextView>(R.id.pageIndicator).text.toString())
                     assertTrue(a.findViewById<View>(R.id.museTogglePageRepair).performClick())
                 }
                 awaitShown(flow, R.id.museTogglePageRepair, R.string.muse_page_repair_undo)
                 assertDraft(id, originalPages, true)
+                assertFilterSelectionCount(flow, 0)
+                flow.onActivity { a -> jump(a, "3") }
+                assertFilterSelectionCount(flow, 1)
             }
             assertArrayEquals(originalPdf, original.pdfFile.readBytes())
             original.pageFiles.forEachIndexed { i, page -> assertArrayEquals(originalPages[i], page.readBytes()) }
@@ -153,6 +158,21 @@ class PageRepairEditorTest {
             }
             shown
         })
+    }
+
+    private fun assertFilterSelectionCount(flow: ActivityScenario<PageViewerActivity>, selected: Int) {
+        flow.onActivity { a -> assertTrue(a.findViewById<View>(R.id.btnFilter).performClick()) }
+        assertTrue(await {
+            val sheet = ShadowDialog.getLatestDialog()
+            sheet?.isShowing == true && sheet.findViewById<ViewGroup>(R.id.swSheetItems) != null
+        })
+        flow.onActivity {
+            val sheet = requireNotNull(ShadowDialog.getLatestDialog())
+            val rows = requireNotNull(sheet.findViewById<ViewGroup>(R.id.swSheetItems))
+            assertTrue(rows.childCount > 1)
+            assertEquals(selected, (0 until rows.childCount).count { rows.getChildAt(it).isSelected })
+            sheet.dismiss()
+        }
     }
 
     private fun await(condition: () -> Boolean): Boolean {
