@@ -69,11 +69,14 @@ import com.scanwhirl.app.util.ShareUtils
 import com.scanwhirl.app.util.StatusLine
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
 import java.io.RandomAccessFile
 import java.util.Locale
@@ -99,6 +102,16 @@ class DocumentViewerActivity : BaseActivity(), HomeHost {
 
     /** Display affordance only. All PDF access still belongs to the saved document and reader. */
     private data class ReviewPdf(val id: String, val revision: Long)
+    private sealed interface ReviewPdfProbe {
+        data class Ready(val document: ScanDocument) : ReviewPdfProbe
+        data object Stale : ReviewPdfProbe
+        data object WaitingForIndex : ReviewPdfProbe
+        data object Unavailable : ReviewPdfProbe
+    }
+    private data class ReviewPdfLoad(val state: ScanRepository.DraftState, val pdf: ReviewPdfProbe?)
+    private var reviewIndexWait: Job? = null
+    private var reviewIndexGraceExpired = false
+    private var reviewLoadGeneration = 0L
     private var reviewHandoffId: String? = null
     private var readyReviewPdf: ReviewPdf? = null
     private var reviewHandoffEpoch = 0L
@@ -1131,6 +1144,9 @@ class DocumentViewerActivity : BaseActivity(), HomeHost {
         val id = entry.getStringExtra(EXTRA_DOC_ID)
         reviewHandoffId = entry.getStringExtra(EXTRA_SAVED_REVIEW_ID)?.takeIf { it == id }
         reviewHandoffEpoch++
+        reviewIndexWait?.cancel()
+        reviewIndexWait = null
+        reviewIndexGraceExpired = false
         readyReviewPdf = null
         openingReviewPdf = false
         reviewPdfLaunched = false
@@ -1155,19 +1171,72 @@ class DocumentViewerActivity : BaseActivity(), HomeHost {
      * Cheap, fail-closed display guard. No renderer, byte digest, draft write, export or fallback
      * to page images. Inspect only this owned published raster PDF on the caller's I/O worker.
      */
-    private fun readableReviewPdf(actual: ScanRepository.DraftState, id: String): ScanDocument? {
-        val doc = actual.document ?: return null
+    private fun probeSavedReviewPdf(actual: ScanRepository.DraftState, id: String): ReviewPdfProbe {
+        val doc = actual.document ?: return ReviewPdfProbe.Unavailable
         if (doc.id != id || doc.contentKind != ContentKind.RASTER || doc.isLocked || doc.isVaulted ||
-            actual.draft != null || actual.damage != null) return null
+            actual.draft != null || actual.damage != null) return ReviewPdfProbe.Unavailable
         return try {
             val file = doc.authoritativePdf
             if (!file.isFile || RandomAccessFile(file, "r").use { it.length() } <= 0L ||
-                repo.protectionState(id) != PdfProtection.State.NONE ||
-                ExportAuthorization.quickRefusal(doc, doc.revision, ExportAuthorization.Route.PREVIEW) != null
-            ) null else doc
+                repo.protectionState(id) != PdfProtection.State.NONE
+            ) return ReviewPdfProbe.Unavailable
+            when (ExportAuthorization.quickRefusal(doc, doc.revision, ExportAuthorization.Route.PREVIEW)?.reason) {
+                null -> ReviewPdfProbe.Ready(doc)
+                ExportAuthorization.Refusal.STALE_REVISION -> ReviewPdfProbe.Stale
+                else -> ReviewPdfProbe.Unavailable
+            }
         } catch (_: Exception) {
-            null
+            ReviewPdfProbe.Unavailable
         }
+    }
+
+    private suspend fun loadSavedReview(id: String, allowWhileIndexing: Boolean): ReviewPdfLoad {
+        val indexer = ScanWhirlApp.from(this).indexer
+        // Snapshot after observing the queue. A snapshot read while the background rewrite
+        // could run is never used to turn on the shortcut during this short grace window.
+        repeat(REVIEW_SNAPSHOT_ATTEMPTS) { attempt ->
+            val waiting = !allowWhileIndexing && indexer.isBackgroundIndexQueued(id)
+            val snapshot = repo.draftState(id)
+            val probed = if (waiting || (!allowWhileIndexing && indexer.isBackgroundIndexQueued(id))) {
+                ReviewPdfProbe.WaitingForIndex
+            } else {
+                probeSavedReviewPdf(snapshot, id)
+            }
+            if (probed !== ReviewPdfProbe.Stale || attempt == REVIEW_SNAPSHOT_ATTEMPTS - 1) {
+                return ReviewPdfLoad(snapshot, probed)
+            }
+        }
+        error("A Review snapshot attempt is required")
+    }
+
+    /**
+     * Let a just-queued, short searchable PDF update settle before showing View PDF.
+     * Large scans/queues must not withhold this existing action indefinitely: after the
+     * grace period we recheck normally, and still rebind when the known work finishes.
+     */
+    private fun watchSavedReviewIndex(id: String, epoch: Long) {
+        if (reviewIndexWait?.isActive == true || isFinishing || isDestroyed) return
+        val indexer = ScanWhirlApp.from(this).indexer
+        reviewIndexWait = lifecycleScope.launch(start = CoroutineStart.LAZY) {
+            fun sameWorkspace() = epoch == reviewHandoffEpoch && docId == id && !isFinishing && !isDestroyed
+            val settled = withTimeoutOrNull(REVIEW_INDEX_GRACE_MS) {
+                indexer.awaitBackgroundIndexSettled(id)
+                true
+            } == true
+            if (!sameWorkspace()) return@launch
+            if (!settled) {
+                reviewIndexGraceExpired = true
+                reloadDocument()
+                indexer.awaitBackgroundIndexSettled(id)
+            }
+            if (!sameWorkspace()) return@launch
+            reviewIndexGraceExpired = false
+            // Clear the current job before rebinding. If a new job arrives during the
+            // new read, that distinct queued rewrite must be observed as well.
+            reviewIndexWait = null
+            reloadDocument()
+        }
+        reviewIndexWait?.start()
     }
 
     private fun displayedRevisionIs(proof: ReviewPdf): Boolean =
@@ -1182,11 +1251,11 @@ class DocumentViewerActivity : BaseActivity(), HomeHost {
         updateSavedReviewPdfAction()
         lifecycleScope.launch {
             val current = try {
-                withContext(Dispatchers.IO) { readableReviewPdf(repo.draftState(id), id) }
+                withContext(Dispatchers.IO) { probeSavedReviewPdf(repo.draftState(id), id) }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
-                null
+                ReviewPdfProbe.Unavailable
             }
             if (epoch != reviewHandoffEpoch || isFinishing || isDestroyed) return@launch
             if (!reviewHandoffActive(id) || !displayedRevisionIs(proof) ||
@@ -1196,11 +1265,12 @@ class DocumentViewerActivity : BaseActivity(), HomeHost {
                 updateSavedReviewPdfAction()
                 return@launch
             }
-            if (current == null || current.revision != proof.revision) {
+            val ready = (current as? ReviewPdfProbe.Ready)?.document
+            if (ready == null || ready.revision != proof.revision) {
                 readyReviewPdf = null
                 openingReviewPdf = false
                 updateSavedReviewPdfAction()
-                if (current == null) toast(R.string.pdf_viewer_failed, Toast.LENGTH_SHORT)
+                if (current === ReviewPdfProbe.Unavailable) toast(R.string.pdf_viewer_failed, Toast.LENGTH_SHORT)
                 else {
                     // OCR or another edit may have changed the published revision.
                     // Refresh the visible facts instead of opening a stale receipt.
@@ -1213,7 +1283,7 @@ class DocumentViewerActivity : BaseActivity(), HomeHost {
             // continue to have their own behavior; this one cannot fall back to page images.
             reviewPdfLaunched = true
             startActivity(PdfViewerActivity.reviewSavedPdfIntent(
-                this@DocumentViewerActivity, current.id, current.name, proof.revision
+                this@DocumentViewerActivity, ready.id, ready.name, proof.revision
             ))
         }
     }
@@ -1225,7 +1295,16 @@ class DocumentViewerActivity : BaseActivity(), HomeHost {
         val inspectNewlySavedPdf = reviewHandoffId == id && !freshImport && !organize &&
             !adjustEntry && !resultShown
         // One pass: the document, its pages and its draft share one manifest read (L5-2).
-        val state = withContext(Dispatchers.IO) { repo.draftState(id) }
+        val loadGeneration = if (inspectNewlySavedPdf) ++reviewLoadGeneration else null
+        val allowWhileIndexing = reviewIndexGraceExpired
+        fun sameReviewLoad() = loadGeneration == null || (handoffEpoch == reviewHandoffEpoch &&
+            docId == id && loadGeneration == reviewLoadGeneration && !isFinishing && !isDestroyed)
+        val loaded = withContext(Dispatchers.IO) {
+            if (inspectNewlySavedPdf) loadSavedReview(id, allowWhileIndexing)
+            else ReviewPdfLoad(repo.draftState(id), null)
+        }
+        if (!sameReviewLoad()) return false
+        val state = loaded.state
         val doc = state.document
         if (doc == null) {
             // A failed Library lookup does not authorize deletion: the document may be in Trash
@@ -1268,12 +1347,16 @@ class DocumentViewerActivity : BaseActivity(), HomeHost {
         }
         binding.docName.text = doc.name
         // v2 UI: 07_reader_dock — the meta line carries the size as well as the page count.
-        val (size, reviewPdf) = withContext(Dispatchers.IO) {
-            docSizeBytes(doc) to (if (inspectNewlySavedPdf) readableReviewPdf(state, id) else null)
-        }
+        val size = withContext(Dispatchers.IO) { docSizeBytes(doc) }
+        if (!sameReviewLoad()) return false
         docBytes = size
+        val watchQueuedIndex = inspectNewlySavedPdf &&
+            (loaded.pdf === ReviewPdfProbe.WaitingForIndex ||
+                ScanWhirlApp.from(this).indexer.isBackgroundIndexQueued(id))
         if (handoffEpoch == reviewHandoffEpoch && docId == id) {
-            readyReviewPdf = reviewPdf?.let { ReviewPdf(it.id, it.revision) }
+            val ready = (loaded.pdf as? ReviewPdfProbe.Ready)?.document
+            readyReviewPdf = if (watchQueuedIndex && !allowWhileIndexing) null
+            else ready?.let { ReviewPdf(it.id, it.revision) }
         }
         binding.docLockBadge.isVisible = doc.isLocked
         // V2V: the library copy of a protected document is readable on purpose;
@@ -1294,6 +1377,7 @@ class DocumentViewerActivity : BaseActivity(), HomeHost {
         applyActionAvailability(doc)
         binding.btnShare.isVisible = doc.pdfFile.exists() || doc.pageFiles.isNotEmpty()
         updateUndoAvailability()
+        if (watchQueuedIndex) watchSavedReviewIndex(id, handoffEpoch)
         return true
     }
 
@@ -3024,6 +3108,8 @@ class DocumentViewerActivity : BaseActivity(), HomeHost {
 
     companion object {
         private const val ACTION_SAVE_PDF = "viewer_save_pdf"
+        private const val REVIEW_INDEX_GRACE_MS = 4_000L
+        private const val REVIEW_SNAPSHOT_ATTEMPTS = 3
         internal const val EXTRA_DOC_ID = "doc_id"
         private const val EXTRA_SAVED_REVIEW_ID = "saved_review_doc_id"
         private const val EXTRA_INSERT_PAGES = "insert_pages"
