@@ -1,35 +1,87 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- An unprinted sheet registers against a fixed optical gate. For the empty start only. -->
+<!-- Empty-only Proofline cover. Fixed print neutrals; the two outside inks follow the chosen theme. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:width="112dp"
-    android:height="112dp"
-    android:viewportWidth="112"
-    android:viewportHeight="112">
+    android:width="280dp"
+    android:height="110dp"
+    android:viewportWidth="280"
+    android:viewportHeight="110">
+    <!-- Off-register swatches. The exposed right wedge is the only halftone surface. -->
     <path
-        android:fillColor="#FFFFFFFF"
-        android:fillAlpha="0.12"
-        android:pathData="M31,18H65L82,35V94H31Z" />
+        android:fillColor="?attr/swTokAccent"
+        android:pathData="M5,38L83,9H130L99,27L62,86L33,102H12L29,76H5Z" />
+    <path
+        android:fillColor="?attr/swTokPro"
+        android:pathData="M174,18H272L258,36H277L255,82L210,101H172L197,55Z" />
+    <group>
+        <clip-path android:pathData="M213,20H270L255,36H275L253,80L218,94L231,70L209,46Z" />
+        <path
+            android:fillColor="?attr/swTokOnAccent"
+            android:fillAlpha="0.72"
+            android:pathData="M213,24a.8,.8 0 1,0 1.6,0a.8,.8 0 1,0 -1.6,0Z M219,24a.8,.8 0 1,0 1.6,0a.8,.8 0 1,0 -1.6,0Z M225,24a.8,.8 0 1,0 1.6,0a.8,.8 0 1,0 -1.6,0Z M231,24a.8,.8 0 1,0 1.6,0a.8,.8 0 1,0 -1.6,0Z M237,24a.8,.8 0 1,0 1.6,0a.8,.8 0 1,0 -1.6,0Z M243,24a.8,.8 0 1,0 1.6,0a.8,.8 0 1,0 -1.6,0Z
+                M249,24a.8,.8 0 1,0 1.6,0a.8,.8 0 1,0 -1.6,0Z M255,24a.8,.8 0 1,0 1.6,0a.8,.8 0 1,0 -1.6,0Z M261,24a.8,.8 0 1,0 1.6,0a.8,.8 0 1,0 -1.6,0Z M267,24a.8,.8 0 1,0 1.6,0a.8,.8 0 1,0 -1.6,0Z M216,30a.8,.8 0 1,0 1.6,0a.8,.8 0 1,0 -1.6,0Z M222,30a.8,.8 0 1,0 1.6,0a.8,.8 0 1,0 -1.6,0Z
+                M228,30a.8,.8 0 1,0 1.6,0a.8,.8 0 1,0 -1.6,0Z M234,30a.8,.8 0 1,0 1.6,0a.8,.8 0 1,0 -1.6,0Z M240,30a.8,.8 0 1,0 1.6,0a.8,.8 0 1,0 -1.6,0Z M246,30a.8,.8 0 1,0 1.6,0a.8,.8 0 1,0 -1.6,0Z M252,30a.8,.8 0 1,0 1.6,0a.8,.8 0 1,0 -1.6,0Z M258,30a.8,.8 0 1,0 1.6,0a.8,.8 0 1,0 -1.6,0Z
+                M264,30a.8,.8 0 1,0 1.6,0a.8,.8 0 1,0 -1.6,0Z M270,30a.8,.8 0 1,0 1.6,0a.8,.8 0 1,0 -1.6,0Z M213,36a.8,.8 0 1,0 1.6,0a.8,.8 0 1,0 -1.6,0Z M219,36a.8,.8 0 1,0 1.6,0a.8,.8 0 1,0 -1.6,0Z M225,36a.8,.8 0 1,0 1.6,0a.8,.8 0 1,0 -1.6,0Z M231,36a.8,.8 0 1,0 1.6,0a.8,.8 0 1,0 -1.6,0Z
+                M237,36a.8,.8 0 1,0 1.6,0a.8,.8 0 1,0 -1.6,0Z M243,36a.8,.8 0 1,0 1.6,0a.8,.8 0 1,0 -1.6,0Z M249,36a.8,.8 0 1,0 1.6,0a.8,.8 0 1,0 -1.6,0Z M255,36a.8,.8 0 1,0 1.6,0a.8,.8 0 1,0 -1.6,0Z M261,36a.8,.8 0 1,0 1.6,0a.8,.8 0 1,0 -1.6,0Z M267,36a.8,.8 0 1,0 1.6,0a.8,.8 0 1,0 -1.6,0Z
+                M216,42a1.1,1.1 0 1,0 2.2,0a1.1,1.1 0 1,0 -2.2,0Z M222,42a1.1,1.1 0 1,0 2.2,0a1.1,1.1 0 1,0 -2.2,0Z M228,42a1.1,1.1 0 1,0 2.2,0a1.1,1.1 0 1,0 -2.2,0Z M234,42a1.1,1.1 0 1,0 2.2,0a1.1,1.1 0 1,0 -2.2,0Z M240,42a1.1,1.1 0 1,0 2.2,0a1.1,1.1 0 1,0 -2.2,0Z M246,42a1.1,1.1 0 1,0 2.2,0a1.1,1.1 0 1,0 -2.2,0Z
+                M252,42a1.1,1.1 0 1,0 2.2,0a1.1,1.1 0 1,0 -2.2,0Z M258,42a1.1,1.1 0 1,0 2.2,0a1.1,1.1 0 1,0 -2.2,0Z M264,42a1.1,1.1 0 1,0 2.2,0a1.1,1.1 0 1,0 -2.2,0Z M270,42a1.1,1.1 0 1,0 2.2,0a1.1,1.1 0 1,0 -2.2,0Z M213,48a1.1,1.1 0 1,0 2.2,0a1.1,1.1 0 1,0 -2.2,0Z M219,48a1.1,1.1 0 1,0 2.2,0a1.1,1.1 0 1,0 -2.2,0Z
+                M225,48a1.1,1.1 0 1,0 2.2,0a1.1,1.1 0 1,0 -2.2,0Z M231,48a1.1,1.1 0 1,0 2.2,0a1.1,1.1 0 1,0 -2.2,0Z M237,48a1.1,1.1 0 1,0 2.2,0a1.1,1.1 0 1,0 -2.2,0Z M243,48a1.1,1.1 0 1,0 2.2,0a1.1,1.1 0 1,0 -2.2,0Z M249,48a1.1,1.1 0 1,0 2.2,0a1.1,1.1 0 1,0 -2.2,0Z M255,48a1.1,1.1 0 1,0 2.2,0a1.1,1.1 0 1,0 -2.2,0Z
+                M261,48a1.1,1.1 0 1,0 2.2,0a1.1,1.1 0 1,0 -2.2,0Z M267,48a1.1,1.1 0 1,0 2.2,0a1.1,1.1 0 1,0 -2.2,0Z M216,54a1.1,1.1 0 1,0 2.2,0a1.1,1.1 0 1,0 -2.2,0Z M222,54a1.1,1.1 0 1,0 2.2,0a1.1,1.1 0 1,0 -2.2,0Z M228,54a1.1,1.1 0 1,0 2.2,0a1.1,1.1 0 1,0 -2.2,0Z M234,54a1.1,1.1 0 1,0 2.2,0a1.1,1.1 0 1,0 -2.2,0Z
+                M240,54a1.1,1.1 0 1,0 2.2,0a1.1,1.1 0 1,0 -2.2,0Z M246,54a1.1,1.1 0 1,0 2.2,0a1.1,1.1 0 1,0 -2.2,0Z M252,54a1.1,1.1 0 1,0 2.2,0a1.1,1.1 0 1,0 -2.2,0Z M258,54a1.1,1.1 0 1,0 2.2,0a1.1,1.1 0 1,0 -2.2,0Z M264,54a1.1,1.1 0 1,0 2.2,0a1.1,1.1 0 1,0 -2.2,0Z M270,54a1.1,1.1 0 1,0 2.2,0a1.1,1.1 0 1,0 -2.2,0Z
+                M213,60a1.1,1.1 0 1,0 2.2,0a1.1,1.1 0 1,0 -2.2,0Z M219,60a1.1,1.1 0 1,0 2.2,0a1.1,1.1 0 1,0 -2.2,0Z M225,60a1.1,1.1 0 1,0 2.2,0a1.1,1.1 0 1,0 -2.2,0Z M231,60a1.1,1.1 0 1,0 2.2,0a1.1,1.1 0 1,0 -2.2,0Z M237,60a1.1,1.1 0 1,0 2.2,0a1.1,1.1 0 1,0 -2.2,0Z M243,60a1.1,1.1 0 1,0 2.2,0a1.1,1.1 0 1,0 -2.2,0Z
+                M249,60a1.1,1.1 0 1,0 2.2,0a1.1,1.1 0 1,0 -2.2,0Z M255,60a1.1,1.1 0 1,0 2.2,0a1.1,1.1 0 1,0 -2.2,0Z M261,60a1.1,1.1 0 1,0 2.2,0a1.1,1.1 0 1,0 -2.2,0Z M267,60a1.1,1.1 0 1,0 2.2,0a1.1,1.1 0 1,0 -2.2,0Z M216,66a1.1,1.1 0 1,0 2.2,0a1.1,1.1 0 1,0 -2.2,0Z M222,66a1.1,1.1 0 1,0 2.2,0a1.1,1.1 0 1,0 -2.2,0Z
+                M228,66a1.1,1.1 0 1,0 2.2,0a1.1,1.1 0 1,0 -2.2,0Z M234,66a1.1,1.1 0 1,0 2.2,0a1.1,1.1 0 1,0 -2.2,0Z M240,66a1.1,1.1 0 1,0 2.2,0a1.1,1.1 0 1,0 -2.2,0Z M246,66a1.1,1.1 0 1,0 2.2,0a1.1,1.1 0 1,0 -2.2,0Z M252,66a1.1,1.1 0 1,0 2.2,0a1.1,1.1 0 1,0 -2.2,0Z M258,66a1.1,1.1 0 1,0 2.2,0a1.1,1.1 0 1,0 -2.2,0Z
+                M264,66a1.1,1.1 0 1,0 2.2,0a1.1,1.1 0 1,0 -2.2,0Z M270,66a1.1,1.1 0 1,0 2.2,0a1.1,1.1 0 1,0 -2.2,0Z M213,72a1.1,1.1 0 1,0 2.2,0a1.1,1.1 0 1,0 -2.2,0Z M219,72a1.1,1.1 0 1,0 2.2,0a1.1,1.1 0 1,0 -2.2,0Z M225,72a1.1,1.1 0 1,0 2.2,0a1.1,1.1 0 1,0 -2.2,0Z M231,72a1.1,1.1 0 1,0 2.2,0a1.1,1.1 0 1,0 -2.2,0Z
+                M237,72a1.1,1.1 0 1,0 2.2,0a1.1,1.1 0 1,0 -2.2,0Z M243,72a1.1,1.1 0 1,0 2.2,0a1.1,1.1 0 1,0 -2.2,0Z M249,72a1.1,1.1 0 1,0 2.2,0a1.1,1.1 0 1,0 -2.2,0Z M255,72a1.1,1.1 0 1,0 2.2,0a1.1,1.1 0 1,0 -2.2,0Z M261,72a1.1,1.1 0 1,0 2.2,0a1.1,1.1 0 1,0 -2.2,0Z M267,72a1.1,1.1 0 1,0 2.2,0a1.1,1.1 0 1,0 -2.2,0Z
+                M216,78a1.1,1.1 0 1,0 2.2,0a1.1,1.1 0 1,0 -2.2,0Z M222,78a1.1,1.1 0 1,0 2.2,0a1.1,1.1 0 1,0 -2.2,0Z M228,78a1.1,1.1 0 1,0 2.2,0a1.1,1.1 0 1,0 -2.2,0Z M234,78a1.1,1.1 0 1,0 2.2,0a1.1,1.1 0 1,0 -2.2,0Z M240,78a1.1,1.1 0 1,0 2.2,0a1.1,1.1 0 1,0 -2.2,0Z M246,78a1.1,1.1 0 1,0 2.2,0a1.1,1.1 0 1,0 -2.2,0Z
+                M252,78a1.1,1.1 0 1,0 2.2,0a1.1,1.1 0 1,0 -2.2,0Z M258,78a1.1,1.1 0 1,0 2.2,0a1.1,1.1 0 1,0 -2.2,0Z M264,78a1.1,1.1 0 1,0 2.2,0a1.1,1.1 0 1,0 -2.2,0Z M270,78a1.1,1.1 0 1,0 2.2,0a1.1,1.1 0 1,0 -2.2,0Z" />
+    </group>
+
+    <!-- Deep cut plate and its machined lip. The open paper remains the highest contrast. -->
+    <path
+        android:fillColor="@color/tok_nav_bar_dark"
+        android:fillAlpha="0.29"
+        android:pathData="M43,20H217L249,44L219,103H42L15,76Z" />
+    <path
+        android:fillColor="@color/tok_nav_bar_dark"
+        android:pathData="M38,15H216L244,37L213,96H38L11,69Z" />
+    <path
+        android:fillColor="@color/tok_preview_backdrop"
+        android:strokeColor="?attr/swTokText2"
+        android:strokeAlpha="0.54"
+        android:strokeWidth="0.8"
+        android:pathData="M50,21H205L227,40L202,89H48L23,67Z" />
+    <path
+        android:fillColor="?attr/swTokAccent"
+        android:pathData="M39,15H107L96,21H35Z M207,89H218L213,96H190Z" />
     <path
         android:fillColor="#00000000"
-        android:strokeColor="#FFFFFFFF"
-        android:strokeAlpha="0.30"
-        android:strokeWidth="1.8"
-        android:strokeLineCap="round"
-        android:strokeLineJoin="round"
-        android:pathData="M18,26V42 M18,70V86 M94,26V42 M94,70V86 M26,15H39 M73,15H86 M26,97H39 M73,97H86 M41,101H71" />
+        android:strokeColor="?attr/swTokAccent"
+        android:strokeAlpha="0.84"
+        android:strokeWidth="1.7"
+        android:pathData="M72,45V36H83 M83,75H72V66 M197,36H208V45 M208,66V75H197" />
+
+    <!-- Blank warm paper and a folded edge, no user data, text or fake progress. -->
+    <group android:pivotX="137" android:pivotY="55" android:rotation="-12">
+        <path
+            android:fillColor="@color/tok_nav_bar_dark"
+            android:fillAlpha="0.65"
+            android:pathData="M108,18H157L175,36V95H108Z" />
+        <path
+            android:fillColor="#FFF6E5"
+            android:pathData="M103,14H151L169,32V90H103Z" />
+        <path
+            android:fillColor="#DBC9AE"
+            android:pathData="M151,14V32H169Z" />
+        <path
+            android:fillColor="?attr/swTokAccent"
+            android:pathData="M114,40H130V43H114Z" />
+        <path
+            android:fillColor="@color/tok_on_paper"
+            android:fillAlpha="0.71"
+            android:pathData="M114,50H152V52H114Z M114,57H154V59H114Z M114,64H142V66H114Z" />
+    </group>
     <path
-        android:fillColor="#00000000"
-        android:strokeColor="#FFFFFFFF"
-        android:strokeAlpha="0.74"
-        android:strokeWidth="2.4"
-        android:strokeLineCap="round"
-        android:strokeLineJoin="round"
-        android:pathData="M31,18H65L82,35V94H31Z M65,18V35H82" />
-    <path
-        android:fillColor="#00000000"
-        android:strokeColor="#FFFFFFFF"
-        android:strokeWidth="2.4"
-        android:strokeLineCap="round"
-        android:strokeLineJoin="round"
-        android:pathData="M46,51V46H51 M61,46H66V51 M66,61V66H61 M51,66H46V61 M56,54V58 M54,56H58" />
+        android:fillColor="@color/tok_on_scrim"
+        android:fillAlpha="0.61"
+        android:pathData="M37,82H56L60,85H41Z M213,27L216,29L214,32L211,30Z" />
 </vector>

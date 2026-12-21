@@ -88,6 +88,9 @@ class OverhaulShellTest {
         val artwork = requireNotNull(empty.findViewById<ImageView>(R.id.prooflineEmptyAperture))
         assertEquals(View.VISIBLE, empty.visibility)
         assertTrue(artwork.width >= SwStyle.dp(app, 120f) && artwork.height >= SwStyle.dp(app, 80f))
+        assertTrue("the modern cover uses a wide frame without adding vertical bulk",
+            artwork.width >= SwStyle.dp(app, 270f) && artwork.height <= SwStyle.dp(app, 112f))
+        assertNull("a global tint would flatten the paper and both palette inks", artwork.imageTintList)
         assertEquals(View.IMPORTANT_FOR_ACCESSIBILITY_NO, artwork.importantForAccessibility)
         assertEquals(app.getString(R.string.proofline_empty_title),
             empty.findViewById<TextView>(R.id.swEmptyTitle).text.toString())

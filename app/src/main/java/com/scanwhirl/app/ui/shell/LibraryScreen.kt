@@ -518,17 +518,23 @@ class LibraryScreen(
             val large = resources.configuration.fontScale >= 1.6f
             val desk = OverhaulShellChrome.hasDeskWidth(context) && resources.configuration.fontScale < 1.25f
             setPadding(
-                SwStyle.dp(context, 24f), SwStyle.dp(context, if (large) 4f else 14f),
+                SwStyle.dp(context, 24f), SwStyle.dp(context, when {
+                    large -> 4f
+                    desk -> 10f
+                    else -> 14f
+                }),
                 SwStyle.dp(context, 24f), SwStyle.dp(context, if (large) 4f else 10f)
             )
-            val artWidth = SwStyle.dp(context, if (desk) 164f else 44f)
-            val artHeight = SwStyle.dp(context, if (desk) 98f else 44f)
+            val artWidth = SwStyle.dp(context, if (desk) 280f else 44f)
+            val artHeight = SwStyle.dp(context, if (desk) 110f else 44f)
             addView(
                 ImageView(context).apply {
                     id = R.id.prooflineEmptyAperture
                     isVisible = !large
                     setImageResource(if (desk) R.drawable.ill_proofline_scan_aperture else R.drawable.ic_proofline_scan)
-                    imageTintList = OverhaulShellChrome.iconTint(context)
+                    // The wide cover resolves two palette inks and fixed paper independently.
+                    // Keep the established single-color binding for the compact glyph only.
+                    if (!desk) imageTintList = OverhaulShellChrome.iconTint(context)
                     scaleType = ImageView.ScaleType.FIT_CENTER
                     importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
                 },
@@ -545,7 +551,11 @@ class LibraryScreen(
                     // the long body give way at 200 %.
                 },
                 LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT)
-                    .apply { topMargin = SwStyle.dp(context, if (large) 12f else 14f) }
+                    .apply { topMargin = SwStyle.dp(context, when {
+                        desk -> 10f
+                        large -> 12f
+                        else -> 14f
+                    }) }
             )
             addView(
                 SwStyle.text(context, 13.5f, SwStyle.color(context, R.color.text_hologram_mid)).apply {
@@ -603,7 +613,7 @@ class LibraryScreen(
                     setOnClickListener { callbacks.onScan() }
                 },
                 LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT)
-                    .apply { topMargin = SwStyle.dp(context, 18f) }
+                    .apply { topMargin = SwStyle.dp(context, if (desk) 14f else 18f) }
             )
             addView(
                 SwStyle.text(context, 14f, SwStyle.color(context, R.color.cyan_primary), bold = true).apply {
