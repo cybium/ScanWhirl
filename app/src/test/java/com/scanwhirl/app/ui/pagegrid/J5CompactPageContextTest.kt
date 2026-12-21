@@ -66,6 +66,19 @@ class J5CompactPageContextTest {
                 assertEquals(restingDrag.width, firstFoldGrip.width())
                 assertTrue("Arrange opens with a complete grip before the paper",
                     firstFoldGrip.bottom <= visible(restingPaper).top)
+                val restingProvenance = restingCard.findViewWithTag<TextView>("j5-provenance")
+                assertEquals(a.getString(R.string.j5_was_page, 2), restingProvenance.text.toString())
+                val firstFoldReceipt = assertFullLabel(restingProvenance)
+                assertSame(restingDrag.parent, restingProvenance.parent)
+                assertTrue("the post-drop receipt is completely visible off the paper",
+                    firstFoldReceipt.bottom <= visible(restingPaper).top)
+                assertTrue("the post-drop receipt does not cover the full-size drag target",
+                    !Rect.intersects(firstFoldReceipt, firstFoldGrip))
+                val untouched = requireNotNull(grid.findViewHolderForAdapterPosition(1)).itemView
+                assertEquals(View.GONE, untouched.findViewWithTag<TextView>("j5-provenance").visibility)
+                assertEquals("the compact receipt does not shift a single paper in the row",
+                    visible(restingPaper).top,
+                    visible(untouched.findViewById<View>(R.id.pageThumb)).top)
 
                 // This is the first selected layout, not a label brought into view by scrolling.
                 a.toggleSelected(0)
@@ -135,6 +148,9 @@ class J5CompactPageContextTest {
                 val restoredPaper = restored.findViewById<View>(R.id.pageThumb)
                 assertTrue("leave selection restores the normal footer",
                     atY(restoredPaper) + restoredPaper.height <= atY(restoredOrdinal))
+                val restoredProvenance = restored.findViewWithTag<TextView>("j5-provenance")
+                assertEquals(a.getString(R.string.j5_was_page, 2), restoredProvenance.text.toString())
+                assertTrue(assertFullLabel(restoredProvenance).bottom <= visible(restoredPaper).top)
                 assertTrue("no source page bytes changed", source.zip(before).all { (file, bytes) ->
                     bytes.contentEquals(file.readBytes())
                 })

@@ -611,10 +611,7 @@ class PageGridView @JvmOverloads constructor(
             // S2 acceptance: the provenance baseline sat on the card's rounded bottom edge and
             // its descenders were cut in every leg, worst at 2.0. A real bottom inset keeps the
             // whole label inside the card (the text node's bottom is now 8dp above the card).
-            column.addView(provenance, LinearLayout.LayoutParams(
-                LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
-                bottomMargin = px(8f).toInt()
-            })
+            column.addView(provenance, provenanceColumnParams())
             // R-19: the 3:4 paper box is owned by AspectRatioLayout, exactly as in 1.3.0.
             // A self-referential "cap the artwork to the current cell" listener used to
             // shrink the page on every layout pass until only the number rows were left
@@ -646,10 +643,15 @@ class PageGridView @JvmOverloads constructor(
                 SwStyle.color(context, if (selected) R.color.tok_on_accent else R.color.tok_text_2))
         }
 
+        private fun provenanceColumnParams() = LinearLayout.LayoutParams(
+            LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT
+        ).apply { bottomMargin = px(8f).toInt() }
+
         private fun placePageContext() {
             val beforePaper = checkboxesVisible || handleReorder || leadWithPageContext
-            // Keep the ordinary ordinal footer on the 320dp Arrange viewport.
-            // A real drag grip stays above the ink and visible on entry.
+            // Keep the ordinary ordinal footer on compact Arrange. The moved-card
+            // receipt shares the existing band with the grip so neither falls beneath
+            // the compact viewport. Unmoved cards do not gain another text row.
             val compactDragOnly = handleReorder && !checkboxesVisible &&
                 context.resources.configuration.screenWidthDp in 1..320
             val sharesBand = !compactDragOnly
@@ -661,16 +663,18 @@ class PageGridView @JvmOverloads constructor(
             provenance.minimumHeight = if (contextLeads) compactProvenanceLineHeight else 0
             val band = binding.pageControlBand
             (binding.pageNum.parent as ViewGroup).removeView(binding.pageNum)
+            (provenance.parent as ViewGroup).removeView(provenance)
             column.removeView(band)
-            column.removeView(provenance)
             if (controlsLead) column.addView(band, 0) else column.addView(band)
             if (ordinalSharesBand) {
                 band.addView(binding.pageNum, 1, LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
+                if (contextLeads) column.addView(provenance, 1, provenanceColumnParams())
+                else column.addView(provenance, provenanceColumnParams())
             } else {
+                band.addView(provenance, 1, LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
                 column.addView(binding.pageNum, LinearLayout.LayoutParams(
                     LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
             }
-            if (contextLeads) column.addView(provenance, 1) else column.addView(provenance)
         }
 
         fun bindLabels(file: File, index: Int) {
