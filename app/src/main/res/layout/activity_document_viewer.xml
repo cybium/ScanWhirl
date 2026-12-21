@@ -205,7 +205,6 @@
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="4dp"
                 android:gravity="center_vertical"
                 android:orientation="horizontal">
 
@@ -214,6 +213,7 @@
                     android:id="@id/ux130_l4_select_pages"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
+                    android:layout_marginTop="4dp"
                     android:background="?attr/selectableItemBackgroundBorderless"
                     android:clickable="true"
                     android:drawableStart="@drawable/ic_sym_check_circle"
@@ -239,6 +239,7 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_marginStart="8dp"
+                    android:layout_marginTop="4dp"
                     android:background="@drawable/bg_vw_chip"
                     android:clickable="true"
                     android:drawableStart="@drawable/ic_sw_pdf_file"

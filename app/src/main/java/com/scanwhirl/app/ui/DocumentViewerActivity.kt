@@ -98,10 +98,12 @@ class DocumentViewerActivity : BaseActivity(), HomeHost {
     private var docId: String? = null
 
     /** Display affordance only. All PDF access still belongs to the saved document and reader. */
+    private data class ReviewPdf(val id: String, val revision: Long)
     private var reviewHandoffId: String? = null
-    private var readableReviewPdfId: String? = null
+    private var readyReviewPdf: ReviewPdf? = null
     private var reviewHandoffEpoch = 0L
     private var openingReviewPdf = false
+    private var reviewPdfLaunched = false
 
     /** The draft's page list (a replacement file where an edit wrote one, else the base page). */
     private var pages: List<java.io.File> = emptyList()
@@ -1107,7 +1109,10 @@ class DocumentViewerActivity : BaseActivity(), HomeHost {
 
     override fun onResume() {
         super.onResume()
-        openingReviewPdf = false
+        if (reviewPdfLaunched) {
+            reviewPdfLaunched = false
+            openingReviewPdf = false
+        }
         updateSavedReviewPdfAction()
         // The Pro word on Sign must follow a purchase made while this screen was away.
         document?.let { doc ->
@@ -1126,8 +1131,9 @@ class DocumentViewerActivity : BaseActivity(), HomeHost {
         val id = entry.getStringExtra(EXTRA_DOC_ID)
         reviewHandoffId = entry.getStringExtra(EXTRA_SAVED_REVIEW_ID)?.takeIf { it == id }
         reviewHandoffEpoch++
-        readableReviewPdfId = null
+        readyReviewPdf = null
         openingReviewPdf = false
+        reviewPdfLaunched = false
         updateSavedReviewPdfAction()
     }
 
@@ -1139,8 +1145,8 @@ class DocumentViewerActivity : BaseActivity(), HomeHost {
             pendingDownload == null
 
     private fun updateSavedReviewPdfAction() {
-        val id = readableReviewPdfId
-        val ready = id != null && reviewHandoffActive(id) && document?.id == id
+        val proof = readyReviewPdf
+        val ready = proof != null && reviewHandoffActive(proof.id) && displayedRevisionIs(proof)
         binding.museViewSavedPdf.isVisible = ready
         binding.museViewSavedPdf.isEnabled = ready && !openingReviewPdf
     }
@@ -1164,9 +1170,13 @@ class DocumentViewerActivity : BaseActivity(), HomeHost {
         }
     }
 
+    private fun displayedRevisionIs(proof: ReviewPdf): Boolean =
+        document?.let { it.id == proof.id && it.revision == proof.revision } == true
+
     private fun openSavedReviewPdf() {
-        val id = readableReviewPdfId ?: return
-        if (openingReviewPdf || !reviewHandoffActive(id) || document?.id != id) return
+        val proof = readyReviewPdf ?: return
+        val id = proof.id
+        if (openingReviewPdf || !reviewHandoffActive(id) || !displayedRevisionIs(proof)) return
         val epoch = reviewHandoffEpoch
         openingReviewPdf = true
         updateSavedReviewPdfAction()
@@ -1179,23 +1189,32 @@ class DocumentViewerActivity : BaseActivity(), HomeHost {
                 null
             }
             if (epoch != reviewHandoffEpoch || isFinishing || isDestroyed) return@launch
-            if (!reviewHandoffActive(id) || document?.id != id ||
+            if (!reviewHandoffActive(id) || !displayedRevisionIs(proof) ||
                 !lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)
             ) {
                 openingReviewPdf = false
                 updateSavedReviewPdfAction()
                 return@launch
             }
-            if (current == null) {
-                readableReviewPdfId = null
+            if (current == null || current.revision != proof.revision) {
+                readyReviewPdf = null
                 openingReviewPdf = false
                 updateSavedReviewPdfAction()
-                toast(R.string.pdf_viewer_failed, Toast.LENGTH_SHORT)
+                if (current == null) toast(R.string.pdf_viewer_failed, Toast.LENGTH_SHORT)
+                else {
+                    // OCR or another edit may have changed the published revision.
+                    // Refresh the visible facts instead of opening a stale receipt.
+                    toast(R.string.muse_saved_review_updated, Toast.LENGTH_SHORT)
+                    reloadDocument()
+                }
                 return@launch
             }
-            // The established internal reader resolves the same ID and applies its own window policy.
-            // Keep the tap latched until returning to this screen, even during the launch transition.
-            startActivity(PdfViewerActivity.intent(this@DocumentViewerActivity, current.id, current.name))
+            // The reader verifies this same published revision again. Existing Reader routes
+            // continue to have their own behavior; this one cannot fall back to page images.
+            reviewPdfLaunched = true
+            startActivity(PdfViewerActivity.reviewSavedPdfIntent(
+                this@DocumentViewerActivity, current.id, current.name, proof.revision
+            ))
         }
     }
 
@@ -1216,6 +1235,7 @@ class DocumentViewerActivity : BaseActivity(), HomeHost {
             return false
         }
         document = doc
+        updateSavedReviewPdfAction()
         // #7 (audit): protecting/vaulting a document revokes its drafts and thumbnails.
         if (doc.isLocked || doc.isVaulted) {
             // #7: a protect/Vault transition invalidates CACHES only. The user's saved OCR
@@ -1253,7 +1273,7 @@ class DocumentViewerActivity : BaseActivity(), HomeHost {
         }
         docBytes = size
         if (handoffEpoch == reviewHandoffEpoch && docId == id) {
-            readableReviewPdfId = reviewPdf?.id
+            readyReviewPdf = reviewPdf?.let { ReviewPdf(it.id, it.revision) }
         }
         binding.docLockBadge.isVisible = doc.isLocked
         // V2V: the library copy of a protected document is readable on purpose;

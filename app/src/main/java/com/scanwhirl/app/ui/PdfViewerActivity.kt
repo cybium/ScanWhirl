@@ -223,8 +223,11 @@ class PdfViewerActivity : BaseActivity() {
                 val docId = requireNotNull(intent.getStringExtra(EXTRA_DOC_ID))
                 val repository = (application as ScanWhirlApp).repository
                 val doc = repository.getDocument(docId)
-                val unknownPassword =
-                    repository.protectionState(docId) == com.scanwhirl.app.util.PdfProtection.State.UNKNOWN_PASSWORD
+                val protection = repository.protectionState(docId)
+                if (!matchesReviewReceipt(doc, protection)) {
+                    return@withContext LoadedDocument(doc, false, null, null, null, false, reviewChanged = true)
+                }
+                val unknownPassword = protection == com.scanwhirl.app.util.PdfProtection.State.UNKNOWN_PASSWORD
                 val needsPreview = doc != null &&
                     (doc.isLocked || unknownPassword) && doc.pageFiles.isNotEmpty()
                 var target: File? = null
@@ -241,6 +244,11 @@ class PdfViewerActivity : BaseActivity() {
                 LoadedDocument(doc, needsPreview, target, stamp, fingerprint, cached)
             }
             if (isFinishing || isDestroyed) return@launch
+            if (load.reviewChanged) {
+                Toast.makeText(this@PdfViewerActivity, R.string.muse_saved_review_updated, Toast.LENGTH_SHORT).show()
+                finish()
+                return@launch
+            }
             if (!load.needsPreview || load.cached) {
                 afterOpen(savedInstanceState)
                 return@launch
@@ -272,8 +280,19 @@ class PdfViewerActivity : BaseActivity() {
         val target: File?,
         val stamp: File?,
         val fingerprint: String?,
-        val cached: Boolean
+        val cached: Boolean,
+        val reviewChanged: Boolean = false
     )
+
+    private fun matchesReviewReceipt(
+        doc: com.scanwhirl.app.model.ScanDocument?,
+        protection: com.scanwhirl.app.util.PdfProtection.State
+    ): Boolean {
+        if (!intent.hasExtra(EXTRA_REVIEW_REVISION)) return true
+        return doc != null && doc.revision == intent.getLongExtra(EXTRA_REVIEW_REVISION, Long.MIN_VALUE) &&
+            doc.contentKind == com.scanwhirl.app.model.ContentKind.RASTER &&
+            !doc.isLocked && !doc.isVaulted && protection == com.scanwhirl.app.util.PdfProtection.State.NONE
+    }
 
     private fun afterOpen(savedInstanceState: Bundle?) {
         if (!checkVaultSession()) return
@@ -520,15 +539,19 @@ class PdfViewerActivity : BaseActivity() {
 
         val fd = when {
             docId != null -> {
-                val doc = (application as ScanWhirlApp).repository.getDocument(docId)
+                val repo = (application as ScanWhirlApp).repository
+                val doc = repo.getDocument(docId)
                 title = doc?.name ?: title
                 if (doc == null) throw NoPdfException(R.string.doc_not_found)
+                val protection = repo.protectionState(docId)
+                if (!matchesReviewReceipt(doc, protection)) {
+                    throw NoPdfException(R.string.muse_saved_review_updated)
+                }
                 docPageKeys = doc.pageFiles.map { it.name }
                 privateDoc = doc.isVaulted || doc.isLocked
                 // PM-3.1c: an encrypted PDF with no lock record (unknown password) cannot be rendered
                 // either, so it is previewed from its pages exactly like a locked one.
-                val unknownPassword = (application as ScanWhirlApp).repository.protectionState(docId) ==
-                    com.scanwhirl.app.util.PdfProtection.State.UNKNOWN_PASSWORD
+                val unknownPassword = protection == com.scanwhirl.app.util.PdfProtection.State.UNKNOWN_PASSWORD
                 val file = if ((doc.isLocked || unknownPassword) && doc.pageFiles.isNotEmpty()) {
                     // C01: startOpen built (or reused) this cache copy off the main thread; the
                     // descriptor itself is cheap. A missing preview is an error, never a rebuild here.
@@ -1095,6 +1118,7 @@ class PdfViewerActivity : BaseActivity() {
         private const val EXTRA_DOC_ID = "doc_id"
         private const val EXTRA_PATH = "pdf_path"
         private const val EXTRA_TITLE = "pdf_title"
+        private const val EXTRA_REVIEW_REVISION = "pdf_review_revision"
 
         /**
          * Review H4: set only by the Vault when it opens a decrypted private copy. It forces
@@ -1197,6 +1221,10 @@ class PdfViewerActivity : BaseActivity() {
             Intent(context, PdfViewerActivity::class.java)
                 .putExtra(EXTRA_DOC_ID, docId)
                 .putExtra(EXTRA_TITLE, title)
+
+        /** The saved Review action opens this revision only, never a raster fallback preview. */
+        internal fun reviewSavedPdfIntent(context: Context, docId: String, title: String, revision: Long): Intent =
+            intent(context, docId, title).putExtra(EXTRA_REVIEW_REVISION, revision)
 
         /**
          * A saved scan opened at [pageIndex] (0-based, current order), which must still

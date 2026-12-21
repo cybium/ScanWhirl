@@ -20,10 +20,13 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import org.robolectric.shadows.ShadowToast
 
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -80,11 +83,13 @@ class DocumentViewerSavedReviewHandoffTest {
                     shadowOf(a).peekNextStartedActivity() != null
                 }
                 val actual = requireNotNull(shadowOf(a).nextStartedActivity)
-                val expected = PdfViewerActivity.intent(a, id, doc.name)
+                val expected = PdfViewerActivity.reviewSavedPdfIntent(a, id, doc.name, doc.revision)
                 assertEquals(expected.component, actual.component)
                 assertEquals(id, actual.getStringExtra("doc_id"))
                 assertEquals(doc.name, actual.getStringExtra("pdf_title"))
                 assertEquals(expected.extras?.keySet(), actual.extras?.keySet())
+                assertTrue(actual.hasExtra("pdf_review_revision"))
+                assertEquals(doc.revision, actual.getLongExtra("pdf_review_revision", Long.MIN_VALUE))
                 assertNull(actual.data)
                 assertNull(actual.clipData)
                 assertFalse("one tap remains latched during reader launch", open.isEnabled)
@@ -92,6 +97,102 @@ class DocumentViewerSavedReviewHandoffTest {
         }
         assertEquals(before, repo.listDocuments().map { it.id }.toSet())
         assertArrayEquals(bytes, requireNotNull(repo.getDocument(id)).authoritativePdf.readBytes())
+    }
+
+    @Test(timeout = 30_000)
+    @Config(qualifiers = "hi-w320dp-h568dp-xhdpi")
+    fun eligibleHindiHandoffKeepsBothCompleteTargetsAtTheExistingFontCap() {
+        RuntimeEnvironment.setFontScale(1.3f)
+        try {
+            val id = saved("Fictional Hindi layout")
+            ActivityScenario.launch<DocumentViewerActivity>(
+                DocumentViewerActivity.afterReviewSaveIntent(app, id)
+            ).use { s ->
+                s.onActivity { a ->
+                    assertEquals("hi", a.resources.configuration.locales[0].language)
+                    await("eligible Hindi action is positively shown") { action(a).isShown && action(a).isEnabled }
+                    val content = a.findViewById<ViewGroup>(android.R.id.content).getChildAt(0)
+                    val density = a.resources.displayMetrics.density
+                    val w = (320 * density).toInt()
+                    val h = (496 * density).toInt()
+                    content.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY),
+                        View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.EXACTLY))
+                    content.layout(0, 0, w, h)
+                    val open = action(a)
+                    val select = a.findViewById<TextView>(R.id.ux130_l4_select_pages)
+                    val row = open.parent as View
+                    assertEquals("PDF \u0926\u0947\u0916\u0947\u0902", open.text.toString())
+                    assertTrue(select.isShown && select.isClickable && select.right <= open.left)
+                    for (v in listOf(open, select)) {
+                        assertTrue(v.width >= 48 * density && v.height >= 48 * density)
+                        assertTrue(v.right <= row.width && v.bottom <= row.height)
+                        val label = checkNotNull(v.layout)
+                        assertEquals(v.text.length, label.getLineEnd(label.lineCount - 1))
+                        for (line in 0 until label.lineCount) assertEquals(0, label.getEllipsisCount(line))
+                    }
+                }
+            }
+        } finally {
+            RuntimeEnvironment.setFontScale(1.0f)
+        }
+    }
+
+    @Test(timeout = 30_000)
+    fun newerSameIdPdfDoesNotOpenUsingTheOlderDisplayedRevision() {
+        val id = saved("Fictional updated PDF")
+        ActivityScenario.launch<DocumentViewerActivity>(
+            DocumentViewerActivity.afterReviewSaveIntent(app, id)
+        ).use { s ->
+            s.onActivity { a ->
+                await("initial revision is visible") { action(a).isShown && action(a).isEnabled }
+                val before = requireNotNull(repo.getDocument(id))
+                val newerStamp = maxOf(System.currentTimeMillis(), before.revision) + 10_000L
+                assertTrue(before.authoritativePdf.setLastModified(newerStamp))
+                val after = requireNotNull(repo.getDocument(id))
+                assertTrue("The same document now has a newer revision", after.revision > before.revision)
+                assertTrue(action(a).performClick())
+                await("the newer revision is rebound on the visible workspace") { action(a).isShown && action(a).isEnabled }
+                assertNull("stale tap did not open the reader", shadowOf(a).peekNextStartedActivity())
+                assertTrue(action(a).performClick())
+                await("a new deliberate tap opens the refreshed revision") { shadowOf(a).peekNextStartedActivity() != null }
+                val opened = requireNotNull(shadowOf(a).nextStartedActivity)
+                assertEquals(id, opened.getStringExtra("doc_id"))
+                assertEquals(after.revision, opened.getLongExtra("pdf_review_revision", Long.MIN_VALUE))
+            }
+        }
+    }
+
+    @Test(timeout = 30_000)
+    fun readerRefusesAnOldReviewRevisionBeforeBuildingOrRenderingAnyPreview() {
+        val id = saved("Fictional changed on handoff")
+        val current = requireNotNull(repo.getDocument(id))
+        val originalFactory = PdfViewerActivity.pagesFactory
+        val originalBuilder = PdfViewerActivity.previewBuilder
+        var rendererOpens = 0
+        val fallbackBuilds = java.util.concurrent.atomic.AtomicInteger()
+        try {
+            PdfViewerActivity.pagesFactory = {
+                rendererOpens++
+                error("An old review revision cannot be rendered")
+            }
+            PdfViewerActivity.previewBuilder = { _, _ ->
+                fallbackBuilds.incrementAndGet()
+                error("A guarded Review entry cannot build a fallback preview")
+            }
+            val intent = PdfViewerActivity.reviewSavedPdfIntent(app, id, current.name, current.revision - 1)
+            val controller = Robolectric.buildActivity(PdfViewerActivity::class.java, intent).setup()
+            try {
+                await("Reader independently refused the old revision") { controller.get().isFinishing }
+                assertEquals(app.getString(R.string.muse_saved_review_updated), ShadowToast.getTextOfLatestToast())
+                assertEquals(0, rendererOpens)
+                assertEquals(0, fallbackBuilds.get())
+            } finally {
+                controller.pause().stop().destroy()
+            }
+        } finally {
+            PdfViewerActivity.pagesFactory = originalFactory
+            PdfViewerActivity.previewBuilder = originalBuilder
+        }
     }
 
     @Test(timeout = 30_000)

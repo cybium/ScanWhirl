@@ -1,4 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="muse_view_saved_review_pdf">View PDF</string>
+    <string name="muse_saved_review_updated">PDF updated. Try opening it again.</string>
 </resources>

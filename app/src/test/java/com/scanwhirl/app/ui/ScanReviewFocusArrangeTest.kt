@@ -607,6 +607,7 @@ class ScanReviewFocusArrangeTest {
                 val cfg = a.resources.configuration
                 val dp = a.resources.displayMetrics.density
                 assertEquals(language, cfg.locales[0].language)
+                assertEquals(textScale, cfg.fontScale, 0.01f)
                 assertEquals(411, cfg.screenWidthDp)
                 val root = a.findViewById<ViewGroup>(android.R.id.content).getChildAt(0) as ViewGroup
                 // Budget separately for two system bars, which the host test doesn't render.
