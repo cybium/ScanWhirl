@@ -1,5 +1,6 @@
 package com.scanwhirl.app.ui.shell
 
+import android.app.Activity
 import android.app.Application
 import android.content.Context
 import android.content.ContextWrapper
@@ -9,8 +10,6 @@ import android.os.LocaleList
 import android.view.View
 import android.view.ViewGroup
 import android.widget.TextView
-import androidx.core.view.ViewCompat
-import androidx.core.view.accessibility.AccessibilityNodeInfoCompat
 import androidx.test.core.app.ApplicationProvider
 import com.scanwhirl.app.R
 import com.scanwhirl.app.ui.kit.SwTool
@@ -27,6 +26,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
@@ -46,51 +46,58 @@ class MuseToolsSearchFocusTest {
 
     @Test
     fun `ranked aadhaar rows occupy the rail and ID dispatch still opens the real route`() {
-        val host = RecordingHost(app)
-        val hub = ToolsHubScreen(host, host)
-        val width = dp(host, 412)
-        layout(hub, width)
-        val browseJobs = jobs(hub)
-        assertEquals(ToolRegistry.jobs().map { it.first }, browseJobs)
-        val firstBrowse = requireNotNull(ToolsHubScreen.tiles(hub.body).firstOrNull())
-        assertTrue("the original browse is still a grid", firstBrowse.width < width / 2)
-        assertTrue(requireNotNull(ToolsHubScreen.gridColumns(hub.body)) > 1)
+        Robolectric.buildActivity(Activity::class.java).setup().use { controller ->
+            val host = RecordingHost(app)
+            val hub = ToolsHubScreen(host, host)
+            // A detached View delegates the label but cannot populate normal window-node flags.
+            controller.get().setContentView(hub)
+            val width = dp(host, 412)
+            layout(hub, width)
+            val browseJobs = jobs(hub)
+            assertEquals(ToolRegistry.jobs().map { it.first }, browseJobs)
+            val firstBrowse = requireNotNull(ToolsHubScreen.tiles(hub.body).firstOrNull())
+            assertTrue("the original browse is still a grid", firstBrowse.width < width / 2)
+            assertTrue(requireNotNull(ToolsHubScreen.gridColumns(hub.body)) > 1)
 
-        hub.searchInput.setText("aadhaar")
-        layout(hub, width)
-        val rows = ToolsHubScreen.tiles(hub.body)
-        assertEquals(listOf("id_card", "redact"), rows.map { it.tool?.id })
-        assertEquals(listOf(ToolJob.NEW, ToolJob.PRIVATE), jobs(hub))
-        assertNull("only search switches off the grid", ToolsHubScreen.gridColumns(hub.body))
-        assertTrue("two relevant choices should not take up two browse cards",
-            hub.body.height <= dp(host, 220))
-        val idCard = rows.first()
-        val hide = rows.last()
-        assertEquals(SwType.bold(host), idCard.labelView.typeface)
-        assertEquals(SwType.semibold(host), hide.labelView.typeface)
-        for ((row, purpose) in listOf(
-            idCard to R.string.tools_search_purpose_id_card,
-            hide to R.string.tools_search_purpose_hide_info
-        )) {
-            assertAction(row, width)
-            assertEquals(row.labelView, row.findViewById<TextView>(R.id.swToolLabel))
-            assertTrue(row.contentDescription.toString().startsWith(row.labelView.text.toString()))
-            assertTrue(row.contentDescription.toString().endsWith(host.getString(purpose)))
-            val info = AccessibilityNodeInfoCompat.obtain()
-            ViewCompat.onInitializeAccessibilityNodeInfo(row, info)
-            assertEquals("android.widget.Button", info.className?.toString())
-            assertTrue(info.isClickable)
-            info.recycle()
+            hub.searchInput.setText("aadhaar")
+            layout(hub, width)
+            val rows = ToolsHubScreen.tiles(hub.body)
+            assertEquals(listOf("id_card", "redact"), rows.map { it.tool?.id })
+            assertEquals(listOf(ToolJob.NEW, ToolJob.PRIVATE), jobs(hub))
+            assertNull("only search switches off the grid", ToolsHubScreen.gridColumns(hub.body))
+            assertTrue("two relevant choices should not take up two browse cards",
+                hub.body.height <= dp(host, 220))
+            val idCard = rows.first()
+            val hide = rows.last()
+            assertEquals(SwType.bold(host), idCard.labelView.typeface)
+            assertEquals(SwType.semibold(host), hide.labelView.typeface)
+            for ((row, purpose) in listOf(
+                idCard to R.string.tools_search_purpose_id_card,
+                hide to R.string.tools_search_purpose_hide_info
+            )) {
+                assertAction(row, width)
+                assertEquals(row.labelView, row.findViewById<TextView>(R.id.swToolLabel))
+                assertTrue(row.contentDescription.toString().startsWith(row.labelView.text.toString()))
+                assertTrue(row.contentDescription.toString().endsWith(host.getString(purpose)))
+                assertTrue("the result is attached to the activity window", row.isAttachedToWindow)
+                val info = requireNotNull(row.createAccessibilityNodeInfo())
+                try {
+                    assertEquals("android.widget.Button", info.className?.toString())
+                    assertTrue("the attached framework node exposes click", info.isClickable)
+                } finally {
+                    info.recycle()
+                }
+            }
+            assertTrue(idCard.performClick())
+            assertEquals(IdCardActivity::class.java.name, host.opens.single().component?.className)
+
+            hub.findViewById<View>(R.id.swToolsClear).performClick()
+            layout(hub, width)
+            assertEquals("", hub.searchInput.text.toString())
+            assertEquals(browseJobs, jobs(hub))
+            assertTrue(requireNotNull(ToolsHubScreen.gridColumns(hub.body)) > 1)
+            assertEquals(firstBrowse.width, ToolsHubScreen.tiles(hub.body).first().width)
         }
-        assertTrue(idCard.performClick())
-        assertEquals(IdCardActivity::class.java.name, host.opens.single().component?.className)
-
-        hub.findViewById<View>(R.id.swToolsClear).performClick()
-        layout(hub, width)
-        assertEquals("", hub.searchInput.text.toString())
-        assertEquals(browseJobs, jobs(hub))
-        assertTrue(requireNotNull(ToolsHubScreen.gridColumns(hub.body)) > 1)
-        assertEquals(firstBrowse.width, ToolsHubScreen.tiles(hub.body).first().width)
     }
 
     @Test
