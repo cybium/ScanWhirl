@@ -236,7 +236,20 @@ class MuseCompactLibraryTest {
             val illustration = a.findViewById<ImageView>(R.id.swLibraryEmptyAperture)
             onFirstScreen(a, illustration)
             assertEquals(View.IMPORTANT_FOR_ACCESSIBILITY_NO, illustration.importantForAccessibility)
-            assertTrue("an actual multi-stroke illustration is painted", paintedBounds(illustration).width() > illustration.height)
+            assertNotNull("the artwork is bound on the API 24 first screen", illustration.drawable)
+        }
+    }
+
+    // Robolectric 4.14.1's native VectorDrawable starts at Android O; the API 24
+    // case covers compact layout and action roles, not host raster pixels.
+    @Test @Config(sdk = [35], qualifiers = "en-w320dp-h568dp-xhdpi")
+    fun compactEmptyLibraryPaintsTheOriginalAperture() {
+        launch { a ->
+            val illustration = a.findViewById<ImageView>(R.id.swLibraryEmptyAperture)
+            onFirstScreen(a, illustration)
+            assertEquals(View.IMPORTANT_FOR_ACCESSIBILITY_NO, illustration.importantForAccessibility)
+            val ink = paintedBounds(illustration)
+            assertTrue("actual illustration ink spans beyond the view height: $ink", ink.width() > illustration.height)
         }
     }
 }
