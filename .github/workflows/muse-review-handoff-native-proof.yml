@@ -1,0 +1,134 @@
+# Narrow test-only lane; never modifies or replaces the official Gate or Atlas.
+name: muse-review-handoff-native-proof
+on:
+  push:
+    branches: ["review/muse-review-handoff-actions-c1cd923-order"]
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: muse-review-handoff-native-proof
+  cancel-in-progress: false
+
+jobs:
+  preflight:
+    if: github.repository == 'cybium/ScanWhirl'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs:
+      stock_artifact_ids: ${{ steps.exact.outputs.stock_artifact_ids }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify exact source, serial queue, and authenticated official runs
+        id: exact
+        run: python3 -B tools/muse_review_handoff_proof/proof_checks.py preflight
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - uses: actions/download-artifact@v4
+        with:
+          artifact-ids: "17425753204"
+          merge-multiple: true
+          run-id: 50772085544
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/muse-official-gate
+      - uses: actions/download-artifact@v4
+        with:
+          artifact-ids: ${{ steps.exact.outputs.stock_artifact_ids }}
+          merge-multiple: false
+          run-id: 50773596083
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/muse-official-atlas
+      - name: Require exact full numerical Gate and all 390 stock Atlas states
+        run: python3 -B tools/muse_review_handoff_proof/proof_checks.py stock
+        env:
+          MUSE_STOCK_ARTIFACT_IDS: ${{ steps.exact.outputs.stock_artifact_ids }}
+
+  native:
+    needs: preflight
+    runs-on: ubuntu-latest
+    timeout-minutes: 48
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        include:
+          - leg: light
+            api: 35
+            arch: x86_64
+            profile: pixel_6
+            width: "411"
+            setup: "true"
+            teardown: "true"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          artifact-ids: "17424609197"
+          merge-multiple: true
+          run-id: 50773596083
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/muse-existing-test-apk
+      - name: Rehash the stock APK and require its real test package
+        run: |
+          set -euo pipefail
+          dir="$RUNNER_TEMP/muse-existing-test-apk"
+          python3 -B tools/muse_review_handoff_proof/proof_checks.py apk "$dir"
+          aapt2="$(find "$ANDROID_SDK_ROOT/build-tools" -name aapt2 -type f | sort -V | tail -n1)"
+          test -n "$aapt2"
+          "$aapt2" dump badging "$dir/app-debug.apk" > "$RUNNER_TEMP/muse-review-handoff-badging.txt"
+          grep -Eq "^package: name='com\.scanwhirl\.app\.test' " "$RUNNER_TEMP/muse-review-handoff-badging.txt"
+      - name: Leave other heavy workflows untouched
+        run: python3 -B tools/muse_review_handoff_proof/proof_checks.py idle
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - name: Enable disposable runner KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Exact synthetic Android product proof (${{ matrix.leg }})
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ matrix.api }}
+          target: google_apis
+          arch: ${{ matrix.arch }}
+          profile: ${{ matrix.profile }}
+          disable-animations: true
+          emulator-boot-timeout: 900
+          emulator-options: >-
+            -no-window -no-audio -no-boot-anim -no-snapshot
+            -gpu swiftshader_indirect -camera-back none -camera-front none
+          script: bash tools/muse_review_handoff_proof/run_probe.sh
+        env:
+          LEG: ${{ matrix.leg }}
+          API_LEVEL: ${{ matrix.api }}
+          LEG_SETUP: ${{ matrix.setup }}
+          LEG_TEARDOWN: ${{ matrix.teardown }}
+          EXPECT_DP_WIDTH: ${{ matrix.width }}
+          ATLAS_JOURNEYS: muse_review_handoff
+          MUSE_STOCK_ARTIFACT_IDS: ${{ needs.preflight.outputs.stock_artifact_ids }}
+          ATLAS_MAX_MINUTES: "30"
+          MUSE_FEATURE_PRODUCT_SHA: c1cd92373b7e4a5a7382d7ca38aa68998e206314
+          MUSE_FEATURE_APK_SHA256: 4d506b0da21d1ea061e37a1bc08aa9c81bb657ac156ea2b1ea380550ad797379
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: muse-review-handoff-native-verified-${{ matrix.leg }}
+          path: ${{ runner.temp }}/muse-review-handoff-verified-${{ matrix.leg }}/
+          if-no-files-found: error
+          retention-days: 7
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: muse-review-handoff-native-diagnostic-${{ matrix.leg }}
+          path: ${{ runner.temp }}/muse-review-handoff-diagnostic-${{ matrix.leg }}/
+          if-no-files-found: ignore
+          retention-days: 7
