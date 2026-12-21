@@ -634,7 +634,12 @@ class ScanReviewActivity : BaseActivity() {
             return
         }
         if (snapshot() != initialSnapshot) structureChanged = true
+        val previousFilters = filters.toMap()
         loadFilters()
+        // Edit can change the saved preset without ever modifying a staged JPEG.
+        if (filters.any { (page, filter) -> previousFilters[page]?.let { it != filter } == true }) {
+            filtersEdited = true
+        }
         selected.retainAll(pages.map { it.path }.toSet())
         // Back from the viewer: Focus returns to the page that was on screen there.
         returnedPageName?.let { name ->

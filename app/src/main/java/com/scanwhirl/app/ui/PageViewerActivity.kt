@@ -643,6 +643,9 @@ class PageViewerActivity : BaseActivity() {
     private fun filterStagedPage(dir: File, file: File, position: Int) {
         if (stagingFilterProof != null || pageOps.isLocked || binding.cropOverlay.isVisible) return
         val previous = previewFilterFor(file)
+        val metadata = File(dir, FILTERS_FILE)
+        fun metadataVersion(): String? = metadata.takeIf { it.exists() }?.readText()
+        val previousMetadata = runCatching { metadataVersion() }.getOrElse { return }
         val revisionTime = file.lastModified()
         val revisionSize = file.length()
         val target = if (resources.configuration.screenWidthDp < 360) 760 else 1024
@@ -658,7 +661,8 @@ class PageViewerActivity : BaseActivity() {
                     stagingDir == dir && pages.getOrNull(currentPosition()) == file &&
                     !binding.cropOverlay.isVisible && file.isFile &&
                     file.lastModified() == revisionTime && file.length() == revisionSize &&
-                    previewFilterFor(file) == previous
+                    previewFilterFor(file) == previous &&
+                    runCatching { metadataVersion() == previousMetadata }.getOrDefault(false)
             },
             apply = { filter ->
                 stagingFilters[file.path] = filter

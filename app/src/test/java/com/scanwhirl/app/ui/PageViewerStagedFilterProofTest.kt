@@ -115,13 +115,33 @@ class PageViewerStagedFilterProofTest {
         }
     }
 
+    @Test(timeout = 30_000)
+    fun anotherPagesUpdatedMetadataIsNotOverwrittenByAStalePreview() = withStage { dir, _ ->
+        ActivityScenario.launch<PageViewerActivity>(
+            PageViewerActivity.stagingIntent(app, dir.path, 1)
+        ).use { scenario ->
+            scenario.onActivity { a ->
+                assertTrue(a.findViewById<View>(R.id.btnFilter).performClick())
+            }
+            val dialog = sheet()
+            assertTrue(preset(dialog, ScanFilter.GREY).performClick())
+            eventually("valid selection before another page metadata changes") { primary(dialog).isEnabled }
+            val metadata = dir.resolve("filters.txt")
+            val newer = "page_001.jpg=colour"
+            metadata.writeText(newer)
+            assertTrue(primary(dialog).performClick())
+            assertFalse(dialog.isShowing)
+            assertEquals(newer, metadata.readText())
+        }
+    }
+
     private fun sheet(): Dialog = requireNotNull(ShadowDialog.getLatestDialog()).also {
         assertTrue(it.isShowing)
         requireNotNull(it.findViewById<View>(R.id.museFilterProofChoices))
     }
 
     private fun preset(dialog: Dialog, filter: ScanFilter): View =
-        requireNotNull(dialog.findViewById<View>(R.id.museFilterProofChoices).findViewWithTag(filter.id))
+        requireNotNull(dialog.findViewById<View>(R.id.museFilterProofChoices).findViewWithTag<View>(filter.id))
 
     private fun primary(dialog: Dialog): View = requireNotNull(dialog.findViewById(R.id.swSheetPrimary))
 
