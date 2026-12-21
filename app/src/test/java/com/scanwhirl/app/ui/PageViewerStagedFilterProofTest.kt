@@ -135,6 +135,41 @@ class PageViewerStagedFilterProofTest {
         }
     }
 
+    @Test(timeout = 30_000)
+    fun applyingToTheNextPageRetainsThePresetOfAPageStillAvailableForUndo() = withStage { dir, pages ->
+        val metadata = dir.resolve("filters.txt")
+        metadata.writeText("page_001.jpg=colour")
+        ActivityScenario.launch<PageViewerActivity>(
+            PageViewerActivity.stagingIntent(app, dir.path, 0)
+        ).use { scenario ->
+            scenario.onActivity { a ->
+                assertTrue(a.findViewById<View>(R.id.btnDelete).performClick())
+            }
+            var twoPages = false
+            eventually("first page hidden but available for Undo") {
+                scenario.onActivity { a ->
+                    twoPages = a.findViewById<TextView>(R.id.pageIndicator).text.toString() == "1 / 2"
+                }
+                twoPages && !pages.first().exists() && dir.listFiles().orEmpty().any {
+                    it.name.startsWith("page_001.jpg.")
+                }
+            }
+            scenario.onActivity { a ->
+                assertTrue(a.findViewById<View>(R.id.btnFilter).performClick())
+            }
+            val dialog = sheet()
+            assertTrue(preset(dialog, ScanFilter.GREY).performClick())
+            eventually("only the remaining first page is being inspected") {
+                primary(dialog).isEnabled && raster(dialog)?.width == 181
+            }
+            assertTrue(primary(dialog).performClick())
+            val lines = metadata.readLines().toSet()
+            assertTrue("the Undo page keeps its prior look", "page_001.jpg=colour" in lines)
+            assertTrue("the filtered page keeps its own identity", "page_002.jpg=grey" in lines)
+            assertTrue("the untouched neighbour is unchanged", "page_003.jpg=original" in lines)
+        }
+    }
+
     private fun sheet(): Dialog = requireNotNull(ShadowDialog.getLatestDialog()).also {
         assertTrue(it.isShowing)
         requireNotNull(it.findViewById<View>(R.id.museFilterProofChoices))

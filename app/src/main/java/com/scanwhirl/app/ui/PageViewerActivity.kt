@@ -413,26 +413,31 @@ class PageViewerActivity : BaseActivity() {
             }
     }
 
-    /** Reads filters.txt; pages without an entry default to Enhance (review's default). */
+    private fun stagingFilterEntries(metadata: String?): Map<String, ScanFilter> =
+        metadata?.lineSequence()?.mapNotNull { line ->
+            val parts = line.split('=', limit = 2)
+            if (parts.size == 2) parts[0] to ScanFilter.fromId(parts[1]) else null
+        }?.toMap().orEmpty()
+
+    /** Missing metadata for a page means Original, just as in Scan Review. */
     private fun loadStagingFilters(dir: File) {
-        val fromFile = File(dir, FILTERS_FILE).takeIf { it.exists() }
-            ?.readText()?.lineSequence()
-            ?.mapNotNull { line ->
-                val parts = line.split('=', limit = 2)
-                if (parts.size == 2) parts[0] to ScanFilter.fromId(parts[1]) else null
-            }?.toMap()
-            ?: emptyMap()
+        val fromFile = stagingFilterEntries(File(dir, FILTERS_FILE).takeIf { it.exists() }?.readText())
         stagingFilters.clear()
         pages.forEach { stagingFilters[it.path] = fromFile[it.name] ?: ScanFilter.ORIGINAL }
     }
 
-    /** Writes the whole staging filter map so the review screen sees the choice. */
-    private fun writeStagingFilters(dir: File) {
-        File(dir, FILTERS_FILE).writeText(
-            pages.joinToString("\n") {
-                "${it.name}=${stagingFilters[it.path]?.id ?: ScanFilter.ORIGINAL.id}"
-            }
-        )
+    /** Apply one look without discarding a preset for a page still covered by Delete Undo. */
+    private fun writeStagingFilters(dir: File, previousMetadata: String?) {
+        val active = pages.associateTo(linkedMapOf()) { page ->
+            page.name to (stagingFilters[page.path] ?: ScanFilter.ORIGINAL)
+        }
+        pendingDelete?.let { pending ->
+            val name = File(pending.path).name
+            stagingFilterEntries(previousMetadata)[name]?.let { active.putIfAbsent(name, it) }
+        }
+        File(dir, FILTERS_FILE).writeText(active.entries.joinToString("\n") { (name, filter) ->
+            "$name=${filter.id}"
+        })
     }
 
     /** Index of the page currently snapped on screen, or -1. */
@@ -666,7 +671,7 @@ class PageViewerActivity : BaseActivity() {
             },
             apply = { filter ->
                 stagingFilters[file.path] = filter
-                writeStagingFilters(dir)
+                writeStagingFilters(dir, previousMetadata)
                 reloadKeepingPage(position)
             },
             finished = {
