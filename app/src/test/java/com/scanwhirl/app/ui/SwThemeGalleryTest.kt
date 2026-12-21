@@ -378,6 +378,34 @@ class SwThemeGalleryTest {
     }
 
     @Test
+    @Config(qualifiers = "en-rUS-w320dp-h568dp-xhdpi")
+    fun compactWrappedModeStaysInsideTheTrackWithoutLosingItsTouchTarget() {
+        RuntimeEnvironment.setFontScale(2f)
+        val a = launch()
+        layout(a, widthDp = 320, heightDp = 568)
+        assertEquals("en", a.resources.configuration.locales[0].language)
+        assertEquals(1.3f, a.resources.configuration.fontScale, 0.01f)
+
+        val track = a.findViewById<android.widget.LinearLayout>(R.id.themeBrightnessRow)
+        val system = a.findViewById<TextView>(R.id.themeBrightnessSystem)
+        assertEquals(a.getString(R.string.theme_system), system.text.toString())
+        assertFalse("Center the measured cells, not their text baselines", track.isBaselineAligned)
+        assertTrue("Exercise the wrapped System label", system.layout.lineCount >= 2)
+        val trackBounds = assertEntireView(track)
+        val cells = assertModeTargets(a)
+        for (cell in cells) {
+            assertTrue("Whole mode respects the track's vertical padding",
+                cell.top >= trackBounds.top + track.paddingTop &&
+                    cell.bottom <= trackBounds.bottom - track.paddingBottom)
+        }
+        cells.zipWithNext().forEach { (left, right) ->
+            assertTrue("Modes do not cover each other", left.right <= right.left)
+        }
+        val failures = TextFitRules.problems(track, "compact English Appearance modes")
+        assertTrue(failures.joinToString("\n"), failures.isEmpty())
+    }
+
+    @Test
     @Config(qualifiers = "hi-rIN-w320dp-h568dp-xhdpi")
     fun compactHindiModeAndSampleStayWholeAndTheLastPaletteIsReachable() {
         RuntimeEnvironment.setFontScale(2f)

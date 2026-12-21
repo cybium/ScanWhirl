@@ -42,6 +42,8 @@
                 android:layout_height="wrap_content"
                 android:orientation="horizontal"
                 android:id="@+id/themeBrightnessRow"
+                android:baselineAligned="false"
+                android:gravity="center_vertical"
                 android:background="@drawable/bg_theme_segment_track"
                 android:padding="3dp">
 
