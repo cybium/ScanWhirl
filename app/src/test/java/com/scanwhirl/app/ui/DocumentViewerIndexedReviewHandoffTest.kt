@@ -1,6 +1,11 @@
 package com.scanwhirl.app.ui
 
+import android.graphics.Bitmap
 import android.os.Looper
+import android.view.View
+import android.widget.EditText
+import android.widget.LinearLayout
+import androidx.recyclerview.widget.RecyclerView
 import android.widget.TextView
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
@@ -28,6 +33,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import org.robolectric.shadows.ShadowDialog
 
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -101,6 +107,73 @@ class DocumentViewerIndexedReviewHandoffTest {
             allowPublish.complete(Unit)
             app.indexer = previous
             scope.cancel()
+        }
+    }
+
+    @Test(timeout = 30_000)
+    fun openingPagesKeepsTheDisplayedPageWhenTheSecondShortPageCrossesTheMidpoint() {
+        val app = ApplicationProvider.getApplicationContext<ScanWhirlApp>()
+        val id = DocFixtures.saved(app.repository, app, pages = 2, name = "Two landscape pages")
+        val doc = requireNotNull(app.repository.getDocument(id))
+        val originalFactory = PdfViewerActivity.pagesFactory
+        // Test the real Reader/deck binding, not native PDF pixels.
+        PdfViewerActivity.pagesFactory = {
+            object : PdfViewerActivity.PdfPages {
+                override val pageCount = 2
+                override fun render(index: Int, maxDim: Int): Bitmap =
+                    Bitmap.createBitmap(160, 120, Bitmap.Config.ARGB_8888)
+                override fun close() = Unit
+            }
+        }
+        try {
+            ActivityScenario.launch<PdfViewerActivity>(
+                PdfViewerActivity.reviewSavedPdfIntent(app, id, doc.name, doc.revision)
+            ).use { scenario ->
+                scenario.onActivity { reader ->
+                    val root = reader.findViewById<View>(android.R.id.content)
+                    val pager = reader.findViewById<RecyclerView>(R.id.pdfPager)
+                    val indicator = reader.findViewById<TextView>(R.id.pdfPageIndicator)
+                    val metrics = reader.resources.displayMetrics
+                    fun measure() {
+                        val width = (411 * metrics.density).toInt()
+                        val height = (936 * metrics.density).toInt()
+                        root.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
+                            View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY))
+                        root.layout(0, 0, width, height)
+                    }
+                    await("page 2 lies under the viewport midpoint") {
+                        measure()
+                        val loaded = (0..1).all { pos ->
+                            pager.findViewHolderForAdapterPosition(pos)?.itemView
+                                ?.findViewById<android.widget.ImageView>(R.id.pageImage)?.drawable != null
+                        }
+                        loaded && pager.findChildViewUnder(pager.width / 2f, pager.height / 2f)
+                            ?.let(pager::getChildAdapterPosition) == 1
+                    }
+                    val pages = reader.findViewById<View>(R.id.readerDockPages)
+                    // Go to page changes the displayed ordinal immediately. Open Pages in
+                    // that event turn so its geometric midpoint still lies on the other page.
+                    assertTrue(indicator.performClick())
+                    val dialog = requireNotNull(ShadowDialog.getLatestDialog())
+                    requireNotNull(dialog.findViewById<EditText>(R.id.swSheetInput)).setText("1")
+                    requireNotNull(dialog.findViewById<View>(R.id.swSheetPrimary)).performClick()
+                    assertEquals("1 / 2", indicator.text.toString())
+                    assertEquals(1, pager.findChildViewUnder(pager.width / 2f, pager.height / 2f)
+                        ?.let(pager::getChildAdapterPosition))
+                    assertTrue(pages.performClick())
+                    val thumbnails = reader.findViewById<LinearLayout>(R.id.readerStripPages)
+                    assertEquals(2, thumbnails.childCount)
+                    assertEquals("1 / 2", thumbnails.getChildAt(0).contentDescription)
+                    assertTrue("the deck selects the visible page already named by the badge",
+                        thumbnails.getChildAt(0).isSelected)
+                    assertFalse(thumbnails.getChildAt(1).isSelected)
+                    measure()
+                    assertEquals("1 / 2", indicator.text.toString())
+                    assertTrue(thumbnails.getChildAt(0).isSelected)
+                }
+            }
+        } finally {
+            PdfViewerActivity.pagesFactory = originalFactory
         }
     }
 }

@@ -77,6 +77,7 @@ class PdfViewerActivity : BaseActivity() {
     private var dock: SwDock? = null
     private lateinit var pageDeck: ReaderPageDeck
     private var pageAtDeckReflow: Int? = null
+    private var displayedPageIndex = 0
 
     /** v2 reader dock: the saved scan (when opened from the library) and its PDF. */
     private var dockDoc: com.scanwhirl.app.model.ScanDocument? = null
@@ -650,6 +651,7 @@ class PdfViewerActivity : BaseActivity() {
     }
 
     private fun showCurrentPage(index: Int) {
+        displayedPageIndex = index
         val indicator = binding.pdfPageIndicator
         val position = getString(R.string.page_indicator, index + 1, pageCount)
         if (indicator.text != position) {
@@ -903,8 +905,19 @@ class PdfViewerActivity : BaseActivity() {
 
     private fun toggleStrip() {
         if (!checkVaultSession() || pageCount <= 0) return
-        val page = visiblePage() ?: 0
+        // Opening an index is not a page turn. Short paper can leave two sheets
+        // visible; a fresh midpoint sample can disagree with the ordinal already
+        // shown, even before the strip changes the height of the viewport.
+        val pager = binding.pdfPager
+        val manager = pager.layoutManager as? LinearLayoutManager
+        val displayed = displayedPageIndex.coerceIn(0, pageCount - 1)
+        val sheet = manager?.findViewByPosition(displayed)
+        val shown = manager != null && sheet != null &&
+            manager.getDecoratedBottom(sheet) > pager.paddingTop &&
+            manager.getDecoratedTop(sheet) < pager.height - pager.paddingBottom
+        val page = if (shown) displayed else visiblePage() ?: displayed
         pageAtDeckReflow = page
+        showCurrentPage(page)
         pageDeck.toggle(pageCount, page)
     }
 
