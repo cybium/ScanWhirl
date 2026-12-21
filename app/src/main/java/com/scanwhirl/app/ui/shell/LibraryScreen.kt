@@ -532,6 +532,7 @@ class LibraryScreen(
             addView(
                 SwStyle.text(context, 13.5f, SwStyle.color(context, R.color.text_hologram_mid)).apply {
                     id = R.id.swEmptyTrust
+                    isVisible = !large
                     text = context.getString(R.string.library_empty_local_note)
                     gravity = Gravity.CENTER
                     setLineSpacing(0f, 1.15f)
@@ -3089,18 +3090,10 @@ class LibraryScreen(
             } else {
                 context.getString(R.string.empty_filtered)
             }
-            (emptyView.getChildAt(0) as? ImageView)?.setImageResource(R.drawable.ic_sym_search)
         }
+        // Search has its own empty-result text. Library's empty state has fixed artwork
+        // and disclosure; loading/searching must not replace them by positional child.
         emptyView.isVisible = docs.isEmpty() && !filtering
-        if (emptyView.isVisible) {
-            (emptyView.getChildAt(0) as? ImageView)?.setImageResource(R.drawable.ic_sym_document_scanner)
-            (emptyView.getChildAt(1) as? TextView)?.text = context.getString(R.string.home_empty_title)
-            (emptyView.getChildAt(2) as? TextView)?.text = context.getString(R.string.home_empty_body)
-            // Design #8: the body sentence never returns at 200 % (it was re-shown here after
-            // the constructor hid it, which put the action back under the disc).
-            (emptyView.getChildAt(2) as? TextView)?.isVisible =
-                resources.configuration.fontScale < 1.6f
-        }
         updateChrome()
         if (!listStaggered && shown.isNotEmpty()) {
             listStaggered = true
