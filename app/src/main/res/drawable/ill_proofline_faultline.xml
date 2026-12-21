@@ -1,0 +1,72 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Faultline cover art. The terrain inks are literal pigments, shared by light and dark. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="280dp"
+    android:height="110dp"
+    android:viewportWidth="280"
+    android:viewportHeight="110">
+
+    <!-- Two immense plates: separate outer scales, joined only at the slipped edge. -->
+    <path
+        android:fillColor="#232143"
+        android:pathData="M6,78L25,52L21,42L58,34L84,21L101,25L125,13L166,27L152,46L157,53L136,69L143,78L120,91L131,100L95,107L49,103L36,97H14Z" />
+    <path
+        android:fillColor="#383B75"
+        android:pathData="M5,71L25,46L19,36L58,28L82,14L101,19L124,8L164,23L146,39L154,46L130,62L139,72L115,84L127,95L94,102L48,96L35,90H13Z" />
+    <path
+        android:fillColor="#6265A0"
+        android:pathData="M19,36L58,28L82,14L101,19L124,8L151,18L113,27L95,40L65,44Z" />
+    <path
+        android:fillColor="#494983"
+        android:pathData="M25,46L65,44L95,40L113,27L109,54L85,72L50,75L35,90H13L5,71Z" />
+    <path
+        android:fillColor="#292852"
+        android:pathData="M48,96L64,84L96,81L113,67L109,54L135,31L146,39L154,46L130,62L139,72L115,84L127,95L94,102Z" />
+    <path
+        android:fillColor="#9A95CA"
+        android:fillAlpha="0.54"
+        android:pathData="M19,36L58,28L82,14L101,19L124,8L151,18L123,11L102,22L82,17L59,31Z" />
+
+    <path
+        android:fillColor="#52252D"
+        android:pathData="M178,27L195,28L221,13L239,20L265,15L275,36L267,48L276,64L264,83L270,91L244,105L217,101L202,107L168,102L150,106L134,99L122,91L144,78L138,70L160,53L153,46Z" />
+    <path
+        android:fillColor="#A04438"
+        android:pathData="M174,22L191,24L219,9L240,15L262,9L275,29L266,42L276,57L263,77L269,86L244,99L216,95L202,103L168,97L149,101L134,94L122,87L146,73L137,64L160,47L151,41Z" />
+    <path
+        android:fillColor="#CE6650"
+        android:pathData="M174,22L191,24L219,9L240,15L262,9L271,24L245,29L223,25L199,39L173,38L151,41Z" />
+    <path
+        android:fillColor="#8A3636"
+        android:pathData="M276,57L263,77L269,86L244,99L216,95L202,103L168,97L149,101L134,94L122,87L146,73L165,71L190,64L213,76L237,68L254,50Z" />
+    <path
+        android:fillColor="#E98B65"
+        android:fillAlpha="0.64"
+        android:pathData="M191,24L219,9L240,15L262,9L271,24L260,13L239,19L219,13Z" />
+
+    <!-- A single hard seam with no lights, effects or marks across the document. -->
+    <path
+        android:fillColor="#FFBF54"
+        android:pathData="M164,23L174,22L151,41L160,47L137,64L146,73L122,87L134,94L127,96L115,84L139,72L130,62L154,46L146,39Z" />
+    <path
+        android:fillColor="#FFE0A1"
+        android:pathData="M164,23L174,22L151,41L160,47L137,64L134,63L156,47L148,41Z M139,72L146,73L122,87L134,94L129,95L119,86Z" />
+
+    <!-- One clear, blank sheet in the foreground, not part of either terrain plate. -->
+    <group android:pivotX="135" android:pivotY="55" android:rotation="-11">
+        <path
+            android:fillColor="#13131D"
+            android:fillAlpha="0.73"
+            android:pathData="M106,15H153L176,38V99H106Z" />
+        <path
+            android:fillColor="#FFF3DA"
+            android:pathData="M101,11H150L169,30V93H101Z" />
+        <path
+            android:fillColor="#D8BE93"
+            android:pathData="M150,11V30H169Z M101,90H169V93H101Z" />
+        <path
+            android:fillColor="#A08D72"
+            android:fillAlpha="0.58"
+            android:pathData="M112,44H145V45H112Z M112,51H153V52H112Z M112,58H142V59H112Z" />
+    </group>
+</vector>
