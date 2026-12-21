@@ -7,6 +7,8 @@ import android.app.Application
 import android.content.Intent
 import android.os.Looper
 import android.view.View
+import android.view.WindowManager
+import android.widget.EditText
 import android.widget.TextView
 import androidx.test.core.app.ApplicationProvider
 import com.scanwhirl.app.R
@@ -168,6 +170,21 @@ class G3EditorFixesTest {
         idle()
         confirmBurnInWarning()
         J34TestFlow.completeReview()
+        val nameSheet = requireNotNull(ShadowDialog.getLatestDialog())
+        val mode = requireNotNull(nameSheet.window).attributes.softInputMode
+        assertEquals(
+            "the prefilled name must not trigger the keyboard on entry",
+            WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN,
+            mode and WindowManager.LayoutParams.SOFT_INPUT_MASK_STATE
+        )
+        assertEquals(
+            "an explicitly opened keyboard must still resize the dialog",
+            WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE,
+            mode and WindowManager.LayoutParams.SOFT_INPUT_MASK_ADJUST
+        )
+        val nameField = nameSheet.findViewById<EditText>(R.id.swNameInput)
+        assertTrue("the user can still edit the proposed name",
+            nameField.isEnabled && nameField.isFocusableInTouchMode && nameField.text.isNotBlank())
         J34TestFlow.confirmName()
         assertTrue("the persistent receipt still appears", waitFor("receipt") { receiptShowing() })
         assertFalse("the redaction outcome keeps the screen open", screen.isFinishing)

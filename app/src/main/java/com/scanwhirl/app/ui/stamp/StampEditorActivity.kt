@@ -16,6 +16,7 @@ import android.os.SystemClock
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
+import android.view.WindowManager
 import android.view.inputmethod.InputMethodManager
 import android.widget.Button
 import android.widget.CheckBox
@@ -1724,6 +1725,15 @@ class StampEditorActivity : BaseActivity() {
         val sheet = SwSheet.builder(this).setTitle(R.string.j34_name_title)
             .setMessage(R.string.j34_original_unchanged)
             .setContent(field).setPrimary(R.string.stamp_save_copy).build()
+        // A useful default name is ready. Do not open or inherit the IME on window
+        // focus, where it can cover Save on shorter screens. Tapping the field still
+        // starts editing, with the shared sheet's resize behavior unchanged.
+        sheet.window?.let { window ->
+            window.setSoftInputMode(
+                (window.attributes.softInputMode and WindowManager.LayoutParams.SOFT_INPUT_MASK_STATE.inv()) or
+                    WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN
+            )
+        }
         sheet.keepOpenOnPrimary()
         sheet.primaryButton.setOnClickListener {
             val typed = field.getName()
