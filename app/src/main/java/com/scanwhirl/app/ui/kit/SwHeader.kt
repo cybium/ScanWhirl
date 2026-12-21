@@ -141,6 +141,40 @@ class SwHeader(context: Context) : LinearLayout(context) {
         textColumn.addView(control, 1, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT))
     }
 
+    /**
+     * Reading layout: the filename owns the width beside Back. Page navigation and
+     * labelled actions use a second measured band; neither can squeeze the title
+     * or sit on the document. Only readers opt in, before the first layout.
+     */
+    fun placeReadingControls(control: View): SwHeader = apply {
+        (control.parent as? ViewGroup)?.removeView(control)
+        val back = findViewById<View>(R.id.swHeaderBack)
+        back?.let { removeView(it) }
+        removeView(textColumn)
+        removeView(actionsRow)
+        orientation = VERTICAL
+        gravity = Gravity.START
+        val titleLine = LinearLayout(context).apply {
+            orientation = HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL or Gravity.START
+            back?.let {
+                addView(it, it.layoutParams)
+            }
+            addView(textColumn, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
+        }
+        addView(titleLine, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
+        val controls = LinearLayout(context).apply {
+            orientation = HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL or Gravity.START
+            minimumHeight = SwStyle.dp(context, SwStyle.TOUCH_MIN_DP)
+            addView(control, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT))
+            addView(View(context).apply { importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO },
+                LayoutParams(0, 1, 1f))
+            addView(actionsRow, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT))
+        }
+        addView(controls, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
+    }
+
     /** Enables/disables one action pill; the word stays visible at 0.4 alpha. */
     fun setActionEnabled(index: Int, enabled: Boolean): SwHeader = apply {
         val view = actionViews.getOrNull(index) ?: return@apply

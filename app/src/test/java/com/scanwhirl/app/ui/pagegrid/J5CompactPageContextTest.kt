@@ -57,8 +57,15 @@ class J5CompactPageContextTest {
                 layOut(a)
                 assertEquals(FontScaleCap.apply(font), a.resources.configuration.fontScale, 0.001f)
                 val restingCard = requireNotNull(grid.findViewHolderForAdapterPosition(0)).itemView
-                val originalPaperHeight = restingCard.findViewById<View>(R.id.pageThumb).height
+                val restingPaper = restingCard.findViewById<View>(R.id.pageThumb)
+                val originalPaperHeight = restingPaper.height
                 assertTrue(originalPaperHeight > 0)
+                val restingDrag = restingCard.findViewById<View>(R.id.pageDragHandle)
+                val firstFoldGrip = visible(restingDrag)
+                assertEquals(restingDrag.height, firstFoldGrip.height())
+                assertEquals(restingDrag.width, firstFoldGrip.width())
+                assertTrue("Arrange opens with a complete grip before the paper",
+                    firstFoldGrip.bottom <= visible(restingPaper).top)
 
                 // This is the first selected layout, not a label brought into view by scrolling.
                 a.toggleSelected(0)
@@ -98,6 +105,15 @@ class J5CompactPageContextTest {
                 assertEquals(check.height, checkBounds.height())
                 assertTrue(checkBounds.height() >= a.dpForTest(48) && checkBounds.width() >= a.dpForTest(48))
                 assertTrue(drag.height >= a.dpForTest(48) && drag.width >= a.dpForTest(48))
+                assertTrue("selected control does not cover any fitted paper pixels",
+                    !Rect.intersects(checkBounds, paperBounds))
+                val initialDrag = visible(drag)
+                assertEquals(drag.height, initialDrag.height())
+                assertEquals(drag.width, initialDrag.width())
+                assertTrue("reordering is not a control over the photograph",
+                    !Rect.intersects(initialDrag, paperBounds))
+                assertTrue("Select and Reorder have their own targets",
+                    !Rect.intersects(checkBounds, initialDrag))
                 val save = a.findViewById<View>(R.id.btnDraftSave)
                 assertEquals(save.height, visible(save).height())
                 assertTrue(grid.canScrollVertically(1))
@@ -122,6 +138,42 @@ class J5CompactPageContextTest {
                 assertTrue("no source page bytes changed", source.zip(before).all { (file, bytes) ->
                     bytes.contentEquals(file.readBytes())
                 })
+            }
+        }
+    }
+
+    @Test
+    fun ordinarySelectionTogglesTheSamePageOutsideItsPaper() {
+        val repo = ScanRepository(app)
+        val id = DocFixtures.saved(repo, app, pages = 3, name = "Ordinary selection")
+        val before = requireNotNull(repo.getDocument(id)).pageFiles.map { it.readBytes() }
+        ActivityScenario.launch<DocumentViewerActivity>(
+            DocumentViewerActivity.intent(app, id)
+        ).use { scenario ->
+            scenario.onActivity { a ->
+                val grid = a.findViewById<PageGridView>(R.id.pageList)
+                waitFor { grid.pageCount() == 3 }
+                val key = requireNotNull(grid.pageAt(0))
+                assertTrue(a.findViewById<View>(R.id.ux130_l4_select_pages).performClick())
+                layOut(a)
+                fun tile() = requireNotNull(grid.findViewHolderForAdapterPosition(0)).itemView
+                val check = tile().findViewById<View>(R.id.checkSelectTouch)
+                assertEquals(a.getString(R.string.a11y_select_page_of, 1, 3), check.contentDescription)
+                val target = visible(check)
+                assertTrue(target.width() >= a.dpForTest(48) && target.height() >= a.dpForTest(48))
+                assertTrue(!Rect.intersects(target, visible(tile().findViewById(R.id.pageThumb))))
+                assertTrue(check.performClick())
+                layOut(a)
+                val checked = tile().findViewById<View>(R.id.checkSelectTouch)
+                assertTrue(tile().isSelected)
+                assertTrue(checked.isSelected)
+                assertEquals(a.getString(R.string.muse_deselect_page_of, 1, 3), checked.contentDescription)
+                assertTrue(checked.performClick())
+                layOut(a)
+                assertTrue(!tile().isSelected)
+                assertEquals(key, grid.pageAt(0))
+                val now = requireNotNull(repo.getDocument(id)).pageFiles
+                assertTrue(now.zip(before).all { (page, bytes) -> bytes.contentEquals(page.readBytes()) })
             }
         }
     }

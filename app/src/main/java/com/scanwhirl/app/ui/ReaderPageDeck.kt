@@ -203,7 +203,7 @@ internal class ReaderPageDeck(
 
         override fun onDraw(canvas: Canvas) {
             if (width <= 0 || height <= 0) return
-            val weight = if (isSelected || isFocused) outline else thin
+            val weight = if (isSelected) outline else thin
             val inset = weight / 2f
             brush.style = Paint.Style.FILL
             brush.color = if (isSelected) fill else bg
@@ -211,11 +211,31 @@ internal class ReaderPageDeck(
             super.onDraw(canvas)
             brush.style = Paint.Style.STROKE
             brush.strokeWidth = weight
-            brush.color = if (isSelected || isFocused) accent else edge
+            brush.color = if (isSelected) accent else edge
             canvas.drawRoundRect(inset, inset, width - inset, height - inset, radius, radius, brush)
             caption.color = text
             val middle = height - captionHeight / 2f
             canvas.drawText(number, width / 2f, middle - (caption.ascent() + caption.descent()) / 2f, caption)
+            if (isSelected) {
+                // A real shape marks the current page, not just a colored border/fill.
+                // Its small caption-gutter position never touches the thumbnail or numeral.
+                val start = SwStyle.dp(context, 12f).toFloat()
+                val x = if (layoutDirection == View.LAYOUT_DIRECTION_RTL) width - start else start
+                val step = SwStyle.dp(context, 3f).toFloat()
+                brush.color = text
+                brush.strokeWidth = outline
+                brush.strokeCap = Paint.Cap.ROUND
+                canvas.drawLine(x - step, middle, x, middle + step, brush)
+                canvas.drawLine(x, middle + step, x + step * 1.35f, middle - step, brush)
+                brush.strokeCap = Paint.Cap.BUTT
+            }
+            if (isFocused) {
+                // An inset focus ring is independent of the outer current-page outline.
+                val inner = SwStyle.dp(context, 3f).toFloat()
+                brush.color = text
+                brush.strokeWidth = thin
+                canvas.drawRoundRect(inner, inner, width - inner, height - inner, radius, radius, brush)
+            }
         }
     }
 

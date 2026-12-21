@@ -2,9 +2,8 @@
 <!-- test25 Phase 5B: glass card face + page identity. The card's background drawable is set in
      code (PageGridView.VH) because MaterialCardView silently drops XML android:background.
 
-     v2 UI: 07_reader_dock — the page number is a quiet label UNDER the paper, centred, never a
-     chip drawn over the page image (owner check 2026-11-18). Selection and drag are untouched:
-     the tick is still a 48 dp wrapper in the paper's top-right corner. -->
+     Selection, page number and rearrange controls live in one measured identity band.
+     The full-size targets never touch the fitted thumbnail or masquerade as ink. -->
 <com.google.android.material.card.MaterialCardView xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
@@ -47,13 +46,23 @@
                 android:importantForAccessibility="no"
                 android:visibility="gone" />
 
+        </com.scanwhirl.app.ui.pagegrid.AspectRatioLayout>
+
+        <LinearLayout
+            android:id="@+id/pageControlBand"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:baselineAligned="false"
+            android:gravity="center_vertical|end"
+            android:orientation="horizontal">
+
             <!-- Round selection check: visible only in selection mode (owner revision).
                  The 48dp wrapper is the touch target; the 28dp circle is the visual. -->
             <FrameLayout
                 android:id="@+id/checkSelectTouch"
                 android:layout_width="48dp"
                 android:layout_height="48dp"
-                android:layout_gravity="top|end"
+                android:layout_gravity="center_vertical"
                 android:clickable="true"
                 android:contentDescription="@string/review_select_page"
                 android:focusable="true"
@@ -73,6 +82,18 @@
                     app:tint="#FFFFFFFF" />
             </FrameLayout>
 
+            <TextView
+                android:id="@+id/pageNum"
+                android:layout_width="0dp"
+                android:layout_weight="1"
+                android:layout_height="wrap_content"
+                android:fontFeatureSettings="tnum"
+                android:gravity="center"
+                android:paddingTop="4dp"
+                android:paddingBottom="6dp"
+                android:textColor="@color/v3_text_primary"
+                android:textSize="14sp" />
+
             <!-- 1.4.0: the one drag handle. Reordering starts here (SwDragReorder), never
                  from a long press elsewhere, so tapping a page still selects it. The 48 dp
                  wrapper is the touch target; the 40 dp circle is the visible face. -->
@@ -80,7 +101,7 @@
                 android:id="@+id/pageDragHandle"
                 android:layout_width="48dp"
                 android:layout_height="48dp"
-                android:layout_gravity="bottom|end"
+                android:layout_gravity="center_vertical"
                 android:clickable="true"
                 android:contentDescription="@string/kit_drag_handle"
                 android:focusable="true"
@@ -97,17 +118,6 @@
                     android:src="@drawable/ic_drag_handle"
                     app:tint="?attr/swTokText2" />
             </FrameLayout>
-        </com.scanwhirl.app.ui.pagegrid.AspectRatioLayout>
-
-        <TextView
-            android:id="@+id/pageNum"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:fontFeatureSettings="tnum"
-            android:gravity="center"
-            android:paddingTop="4dp"
-            android:paddingBottom="6dp"
-            android:textColor="@color/v3_text_primary"
-            android:textSize="14sp" />
+        </LinearLayout>
     </LinearLayout>
 </com.google.android.material.card.MaterialCardView>

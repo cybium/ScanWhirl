@@ -96,9 +96,6 @@ class PageGridView @JvmOverloads constructor(
             gridAdapter.notifyDataSetChanged()
         }
 
-    /** Opt-in for Organize's explicit select/deselect accessibility wording. */
-    var describeSelectionToggle: Boolean = false
-
     /** Only compact Organize selection promotes the visual order labels ahead of the paper. */
     var leadWithPageContext: Boolean = false
         set(value) {
@@ -555,8 +552,10 @@ class PageGridView @JvmOverloads constructor(
     private inner class VH(private val binding: ItemPageGridBinding) :
         RecyclerView.ViewHolder(binding.root) {
 
-        private val column = binding.pageNum.parent as LinearLayout
+        private val column = binding.pageControlBand.parent as LinearLayout
         private var contextLeads = false
+        private var controlsLead = false
+        private var ordinalSharesBand = true
 
         private val provenance = newProvenanceLabel().apply { tag = "j5-provenance" }
 
@@ -568,9 +567,47 @@ class PageGridView @JvmOverloads constructor(
                 dragHelper.startDrag(this)
                 true
             }
-            // 1.3.0: the number strip is directly under the paper and the selection check
-            // sits on the paper's top-right corner (item_page_grid.xml). One card, one
-            // width, one outline; the number never shares the check's row.
+            // Keep full hit targets and a visible, centered ordinal in one band off the paper.
+            listOf(binding.checkSelectTouch, binding.pageDragHandle).forEach { action ->
+                action.setOnFocusChangeListener { v, focused ->
+                    v.foreground = if (focused) SwStyle.focusOutline(context, 9f)
+                        else SwStyle.pressRipple(context, 9f)
+                }
+                action.foreground = SwStyle.pressRipple(context, 9f)
+            }
+            SwStyle.asButton(binding.checkSelectTouch)
+            // Keep physical drag and true accessibility moves on the same stable card.
+            // This handle is not a dead Activate button; the card also offers non-drag moves.
+            binding.pageDragHandle.isFocusable = false
+            ViewCompat.setAccessibilityDelegate(binding.pageDragHandle, object : AccessibilityDelegateCompat() {
+                override fun onInitializeAccessibilityNodeInfo(host: View, info: AccessibilityNodeInfoCompat) {
+                    super.onInitializeAccessibilityNodeInfo(host, info)
+                    info.isClickable = false
+                    info.removeAction(AccessibilityNodeInfoCompat.AccessibilityActionCompat.ACTION_CLICK)
+                    val pos = bindingAdapterPosition
+                    if (!dragEnabled || !handleReorder || pos == NO_POSITION) return
+                    if (pos > 0) info.addAction(AccessibilityNodeInfoCompat.AccessibilityActionCompat(
+                        R.id.a11y_move_up, context.getString(R.string.j5_move_earlier, pos + 1)))
+                    if (pos < gridAdapter.itemCount - 1) info.addAction(
+                        AccessibilityNodeInfoCompat.AccessibilityActionCompat(
+                            R.id.a11y_move_down, context.getString(R.string.j5_move_later, pos + 1)))
+                }
+
+                override fun performAccessibilityAction(host: View, action: Int, args: android.os.Bundle?): Boolean {
+                    val pos = bindingAdapterPosition
+                    if (dragEnabled && handleReorder && pos != NO_POSITION) {
+                        if (action == R.id.a11y_move_up && pos > 0) {
+                            moveBy(pos, pos - 1)
+                            return true
+                        }
+                        if (action == R.id.a11y_move_down && pos < gridAdapter.itemCount - 1) {
+                            moveBy(pos, pos + 1)
+                            return true
+                        }
+                    }
+                    return super.performAccessibilityAction(host, action, args)
+                }
+            })
             // S2 acceptance: the provenance baseline sat on the card's rounded bottom edge and
             // its descenders were cut in every leg, worst at 2.0. A real bottom inset keeps the
             // whole label inside the card (the text node's bottom is now 8dp above the card).
@@ -594,8 +631,8 @@ class PageGridView @JvmOverloads constructor(
         }
 
         /**
-         * N3: the check overlays arbitrary page art. Give it an opaque circular face and a
-         * texture-independent ring: neutral `tok_surface` + `tok_text_2` when unchecked, the
+         * Give the check a reliably readable circular face and outline on either theme:
+         * neutral `tok_surface` + `tok_text_2` when unchecked, the
          * existing `tok_accent`/`tok_on_accent` pair when checked. Both pairs are >=3:1 in
          * either theme, so a green photo cannot swallow the mark.
          */
@@ -609,27 +646,37 @@ class PageGridView @JvmOverloads constructor(
                 SwStyle.color(context, if (selected) R.color.tok_on_accent else R.color.tok_text_2))
         }
 
-        private fun placePageContext(beforePaper: Boolean) {
-            if (contextLeads == beforePaper) return
-            contextLeads = beforePaper
-            provenance.minimumHeight = if (beforePaper) compactProvenanceLineHeight else 0
-            // Move, rather than duplicate, the visible ordinal and provenance. Do not
-            // change the 3:4 canvas, check or handle. Never draw labels over the document.
-            column.removeView(binding.pageNum)
+        private fun placePageContext() {
+            val beforePaper = checkboxesVisible || handleReorder || leadWithPageContext
+            // Keep the ordinary ordinal footer on the 320dp Arrange viewport.
+            // A real drag grip stays above the ink and visible on entry.
+            val compactDragOnly = handleReorder && !checkboxesVisible &&
+                context.resources.configuration.screenWidthDp in 1..320
+            val sharesBand = !compactDragOnly
+            if (contextLeads == leadWithPageContext && controlsLead == beforePaper &&
+                ordinalSharesBand == sharesBand) return
+            contextLeads = leadWithPageContext
+            controlsLead = beforePaper
+            ordinalSharesBand = sharesBand
+            provenance.minimumHeight = if (contextLeads) compactProvenanceLineHeight else 0
+            val band = binding.pageControlBand
+            (binding.pageNum.parent as ViewGroup).removeView(binding.pageNum)
+            column.removeView(band)
             column.removeView(provenance)
-            if (beforePaper) {
-                column.addView(binding.pageNum, 0)
-                column.addView(provenance, 1)
+            if (controlsLead) column.addView(band, 0) else column.addView(band)
+            if (ordinalSharesBand) {
+                band.addView(binding.pageNum, 1, LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
             } else {
-                column.addView(binding.pageNum)
-                column.addView(provenance)
+                column.addView(binding.pageNum, LinearLayout.LayoutParams(
+                    LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
             }
+            if (contextLeads) column.addView(provenance, 1) else column.addView(provenance)
         }
 
         fun bindLabels(file: File, index: Int) {
             val selected = checkedAt(index)
             paintCheck(selected)
-            placePageContext(leadWithPageContext)
+            placePageContext()
             binding.pageNum.text = (index + 1).toString()
             val was = provenanceFor(file, index)
             provenance.text = was?.let { context.getString(R.string.j5_was_page, it) }
@@ -645,14 +692,18 @@ class PageGridView @JvmOverloads constructor(
                 index + 1, gridAdapter.itemCount) +
                 (was?.let { ", " + context.getString(R.string.j5_original_page, it) } ?: "")
             binding.checkSelectTouch.contentDescription = context.getString(
-                if (describeSelectionToggle && checkboxesVisible && selected) R.string.muse_deselect_page_of
+                if (checkboxesVisible && selected) R.string.muse_deselect_page_of
                 else R.string.a11y_select_page_of, index + 1, gridAdapter.itemCount)
             binding.root.isSelected = selected
             binding.root.alpha = 1f
-            binding.checkSelectTouch.isVisible = checkboxesVisible
-            binding.checkSelect.isVisible = checkboxesVisible
+            // Retain symmetric slots when just one control is present, so moving into
+            // or out of selection never shifts the ordinal sideways. No empty band in Browse.
+            val missingControl = if (ordinalSharesBand && (checkboxesVisible || handleReorder))
+                INVISIBLE else GONE
+            binding.checkSelectTouch.visibility = if (checkboxesVisible) VISIBLE else missingControl
+            binding.checkSelectTouch.isSelected = checkboxesVisible && selected
             binding.checkSelect.imageAlpha = if (selected) 255 else 0
-            binding.pageDragHandle.isVisible = handleReorder
+            binding.pageDragHandle.visibility = if (handleReorder) VISIBLE else missingControl
             binding.pageDragHandle.contentDescription =
                 context.getString(R.string.vw14_drag_page, index + 1)
         }
@@ -691,11 +742,7 @@ class PageGridView @JvmOverloads constructor(
                 revision = pageRevision
             )
 
-            // The round check exists only in selection mode; it is not a drag handle.
-            // INVISIBLE (not GONE) so the 48dp slot keeps the page number centred in both modes.
-            binding.checkSelectTouch.visibility = if (checkboxesVisible) View.VISIBLE else View.INVISIBLE
-            binding.checkSelect.isVisible = checkboxesVisible
-            binding.checkSelect.imageAlpha = if (selected) 255 else 0
+            // Keep checkbox and drag independent. bindLabels controls visibility and position.
             binding.checkSelectTouch.setOnClickListener {
                 val pos = bindingAdapterPosition
                 if (pos != NO_POSITION) onCheckToggle?.invoke(pos)
@@ -730,7 +777,7 @@ class PageGridView @JvmOverloads constructor(
                         info.addAction(
                             AccessibilityNodeInfoCompat.AccessibilityActionCompat(
                                 R.id.ux130_l4_a11y_select_page,
-                                context.getString(if (describeSelectionToggle && checkboxesVisible && checkedAt(pos))
+                                context.getString(if (checkboxesVisible && checkedAt(pos))
                                     R.string.muse_deselect_page else R.string.ux130_l4_select_page)
                             )
                         )

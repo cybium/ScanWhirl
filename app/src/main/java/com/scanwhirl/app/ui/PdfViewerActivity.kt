@@ -118,8 +118,8 @@ class PdfViewerActivity : BaseActivity() {
             binding.pdfPager.setBackgroundColor(android.graphics.Color.TRANSPARENT)
         }
 
-        // 1.4.0: the standard kit header — round back, document title, "N pages" and the
-        // labelled Find action (never an icon-only menu item).
+        // Give real filenames their own line(s), with stable Go to page and Find below.
+        // All three remain outside the document viewport.
         val head = SwHeader.build(
             this,
             title = "",
@@ -137,7 +137,7 @@ class PdfViewerActivity : BaseActivity() {
                 android.view.ViewGroup.LayoutParams.WRAP_CONTENT
             )
         )
-        header = head.placeTitleControl(binding.pdfPageIndicator)
+        header = head.placeReadingControls(binding.pdfPageIndicator)
         val indicator = binding.pdfPageIndicator
         val size = SwStyle.dp(this, 16f)
         val chevron = requireNotNull(ContextCompat.getDrawable(this, R.drawable.ic_chevron_down)).mutate()

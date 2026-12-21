@@ -150,6 +150,49 @@ class ReaderDockTest {
     }
 
     @Test
+    fun `reader title and actions have independent measured rows at phone widths`() {
+        val name = "atlas-qa-fixture - merged"
+        val id = DocFixtures.saved(repo, app, pages = 2, name = name)
+        open(id, name) { a ->
+            val root = a.findViewById<View>(android.R.id.content)
+            val header = a.findViewById<View>(R.id.swHeader)
+            val title = header.findViewById<TextView>(R.id.swHeaderTitle)
+            val back = header.findViewById<View>(R.id.swHeaderBack)
+            val find = header.findViewById<View>(R.id.swHeaderAction)
+            val go = a.findViewById<View>(R.id.pdfPageIndicator)
+            val pager = a.findViewById<View>(R.id.pdfPager)
+            val dp = a.resources.displayMetrics.density
+            fun box(v: View) = IntArray(2).also(v::getLocationInWindow).let {
+                android.graphics.Rect(it[0], it[1], it[0] + v.width, it[1] + v.height)
+            }
+            for (width in listOf(411, 320)) {
+                measure(root, (width * dp).toInt(), (744 * dp).toInt())
+                assertEquals(name, title.text.toString())
+                assertEquals(name, title.contentDescription?.toString())
+                assertTrue("ordinary truncated names do not become lost doc IDs", title.lineCount in 1..2)
+                if (width == 411) {
+                    assertEquals("the original modern wrapped filename fits a whole line", 1, title.lineCount)
+                    assertEquals(0, title.layout.getEllipsisCount(0))
+                }
+                val head = box(header)
+                val named = box(title)
+                val openPage = box(go)
+                val findAction = box(find)
+                assertTrue("the entire live title is above both controls",
+                    named.bottom <= minOf(openPage.top, findAction.top))
+                assertTrue("both targets are measured inside the visible header",
+                    head.contains(openPage) && head.contains(findAction))
+                assertTrue(!android.graphics.Rect.intersects(box(back), named))
+                assertTrue(!android.graphics.Rect.intersects(openPage, findAction))
+                for (target in listOf(back, find, go)) {
+                    assertTrue(target.width >= (48 * dp).toInt() && target.height >= (48 * dp).toInt())
+                    assertTrue("header work never covers page ink", box(target).bottom <= box(pager).top)
+                }
+            }
+        }
+    }
+
+    @Test
     fun `opening Pages at a paper boundary does not turn the page`() {
         val id = DocFixtures.saved(repo, app, pages = 2, name = "Fictional boundary")
         open(id, "Fictional boundary") { a ->

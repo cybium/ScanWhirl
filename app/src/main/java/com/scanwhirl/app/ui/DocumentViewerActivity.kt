@@ -816,7 +816,6 @@ class DocumentViewerActivity : BaseActivity(), HomeHost {
         // The real order control: a drag handle on every tile (SwDragReorder), never the
         // retired Earlier/Later buttons.
         binding.pageList.handleReorder = true
-        binding.pageList.describeSelectionToggle = true
         syncOrganizeGridBottomInset()
     }
 
