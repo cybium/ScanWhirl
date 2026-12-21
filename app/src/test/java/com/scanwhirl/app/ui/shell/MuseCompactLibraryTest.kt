@@ -1,11 +1,14 @@
 package com.scanwhirl.app.ui.shell
 
 import android.app.Application
+import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.graphics.Rect
 import android.os.Looper
 import android.view.View
 import android.view.ViewGroup
 import android.widget.HorizontalScrollView
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.test.core.app.ActivityScenario
@@ -133,7 +136,12 @@ class MuseCompactLibraryTest {
     }
 
     @Test @Config(sdk = [35], qualifiers = "en-w411dp-h820dp-xhdpi")
-    fun modernLibraryKeepsDefaultCommandsAndARealFileAboveTheDock() {
+    fun modernLibraryKeepsDefaultCommandsAndARealFileAboveTheDock() = proveModernLibrary()
+
+    @Test @Config(sdk = [35], qualifiers = "hi-rIN-w411dp-h820dp-xhdpi")
+    fun modernHindiLibraryKeepsPurposefulCommandsAndARealFileAboveTheDock() = proveModernLibrary()
+
+    private fun proveModernLibrary() {
         val id = DocFixtures.saved(ScanRepository(app), app, pages = 2, name = "Filed receipt")
         launch(411, 740) { a ->
             val shelf = a.findViewById<HorizontalScrollView>(R.id.swQuickRow)
@@ -147,6 +155,12 @@ class MuseCompactLibraryTest {
             for (cell in cells) {
                 onFirstScreen(a, cell)
                 assertTrue(cell.width >= 48 * density && cell.height >= 48 * density)
+                onFirstScreen(a, cell.labelView)
+                val glyph = cell.iconView
+                onFirstScreen(a, glyph)
+                val paper = paintedBounds(glyph)
+                assertTrue("the command artwork is substantial without growing its shelf: ${cell.tool!!.id}, $paper",
+                    paper.width() >= 24 * density && paper.height() >= 24 * density)
             }
             onFirstScreen(a, a.findViewById(R.id.swQuickAll))
             onFirstScreen(a, a.findViewById(R.id.swQuickEdit))
@@ -154,7 +168,15 @@ class MuseCompactLibraryTest {
             val card = a.findViewById<ViewGroup>(R.id.swDocList).getChildAt(0)
             assertEquals("Filed receipt", card.findViewById<TextView>(R.id.swDocName).text.toString())
             onFirstScreen(a, card)
-            onFirstScreen(a, card.findViewById(R.id.swDocMore))
+            val more = card.findViewById<View>(R.id.swDocMore)
+            onFirstScreen(a, more)
+            assertTrue("More remains a full target", more.width >= 48 * density && more.height >= 48 * density)
+            val search = Rect().also {
+                assertTrue(a.findViewById<View>(R.id.swHomeSearch).getGlobalVisibleRect(it))
+            }
+            val firstPaper = Rect().also { assertTrue(card.getGlobalVisibleRect(it)) }
+            assertTrue("move paper up; measured old gap was 184dp, now ${(firstPaper.top - search.bottom) / density}dp",
+                firstPaper.top - search.bottom <= 181 * density)
             assertTrue(card.performClick())
             val intent = requireNotNull(shadowOf(a).nextStartedActivity)
             assertEquals(id, intent.getStringExtra(DocumentViewerActivity.EXTRA_DOC_ID))
@@ -186,12 +208,35 @@ class MuseCompactLibraryTest {
         }
     }
 
+    private fun paintedBounds(icon: ImageView): Rect {
+        val bitmap = Bitmap.createBitmap(icon.width, icon.height, Bitmap.Config.ARGB_8888)
+        val coverage = Rect()
+        try {
+            icon.draw(Canvas(bitmap))
+            for (y in 0 until bitmap.height) {
+                for (x in 0 until bitmap.width) {
+                    if ((bitmap.getPixel(x, y) ushr 24) >= 64) coverage.union(x, y, x + 1, y + 1)
+                }
+            }
+            return coverage
+        } finally {
+            bitmap.recycle()
+        }
+    }
+
     @Test fun emptyLibraryKeepsScanAndImportInsteadOfQuickTools() {
         launch { a ->
             assertTrue(a.findViewById<View>(R.id.swHomeEmpty).isShown)
             assertFalse(a.findViewById<View>(R.id.swQuickRow).isShown)
             onFirstScreen(a, a.findViewById(R.id.swEmptyScan))
             onFirstScreen(a, a.findViewById(R.id.swEmptyImport))
+            val note = a.findViewById<TextView>(R.id.swEmptyTrust)
+            assertEquals(a.getString(R.string.library_empty_local_note), note.text.toString())
+            onFirstScreen(a, note)
+            val illustration = a.findViewById<ImageView>(R.id.swLibraryEmptyAperture)
+            onFirstScreen(a, illustration)
+            assertEquals(View.IMPORTANT_FOR_ACCESSIBILITY_NO, illustration.importantForAccessibility)
+            assertTrue("an actual multi-stroke illustration is painted", paintedBounds(illustration).width() > illustration.height)
         }
     }
 }
