@@ -126,8 +126,13 @@ def stock_reports():
     folder = tmp / "official-gate"
     verdict = (folder / "gate-result.txt").read_text(encoding="utf-8").strip()
     shard = (folder / "shard-result.txt").read_text(encoding="utf-8").strip()
-    m = re.fullmatch(r"GATE PASS tests=(\d+) failures=0 skipped=0 lint=\[0 errors[^\n]*\]", verdict)
-    require(verdict == shard and m and int(m.group(1)) >= 3800, "Full numerical Gate did not pass")
+    # The stock Gate artifact contains shard evidence followed by its one authoritative verdict.
+    lines = verdict.splitlines()
+    m = re.fullmatch(r"GATE PASS tests=(\d+) failures=0 skipped=0 lint=\[0 errors[^\n]*\]",
+                     lines[-1] if lines else "")
+    verdict_lines = [row for row in lines if re.match(r"^(?:GATE|TARGETED) (?:PASS|FAIL) ", row)]
+    require(verdict == shard and m and len(verdict_lines) == 1 and int(m.group(1)) >= 3800,
+            "Full numerical Gate did not pass")
     report_path = tmp / "official-atlas/small24/report.json"
     report = json.loads(report_path.read_text(encoding="utf-8"))
     prov = report["provenance"]
