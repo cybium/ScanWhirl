@@ -384,15 +384,25 @@ class ScanReviewFocusArrangeTest {
 
     @Test(timeout = 30_000) fun `Filter in Focus is stored for that page and survives a relaunch`() {
         val dir = stage(2)
+        val staged = PendingScans.pages(dir).associateWith(File::readBytes)
+        val optionsFile = File(dir, "filters.txt")
+        val before = optionsFile.takeIf(File::exists)?.readBytes()
         launch(dir).use { scenario ->
             scenario.onActivity { a ->
                 a.showPage(1)
                 assertTrue(focusTool(a, R.string.filter_action).performClick())
-                // v2 UI: 08_text_ocr — the filter list is a SwSheet list.
-                ShadowDialog.getLatestDialog()
-                    .findViewById<ViewGroup>(R.id.swSheetItems)
-                    .getChildAt(ScanFilter.BLACKWHITE.ordinal).performClick()
-                assertTrue(File(dir, "filters.txt").readText().contains("page_001.jpg=${ScanFilter.BLACKWHITE.id}"))
+                val dialog = ShadowDialog.getLatestDialog()
+                assertEquals("Page 2 filter", dialog.findViewById<TextView>(R.id.swSheetTitle).text.toString())
+                val choices = dialog.findViewById<ViewGroup>(R.id.museFilterProofChoices)
+                assertTrue(choices.findViewWithTag<View>(ScanFilter.BLACKWHITE.id).performClick())
+                assertTrue("preview selection never changes staging",
+                    before.contentEquals(optionsFile.takeIf(File::exists)?.readBytes()))
+            }
+            await { ShadowDialog.getLatestDialog().findViewById<View>(R.id.swSheetPrimary).isEnabled }
+            scenario.onActivity { a ->
+                assertTrue(ShadowDialog.getLatestDialog().findViewById<View>(R.id.swSheetPrimary).performClick())
+                assertTrue(optionsFile.readText().contains("page_001.jpg=${ScanFilter.BLACKWHITE.id}"))
+                staged.forEach { (file, bytes) -> assertTrue(bytes.contentEquals(file.readBytes())) }
                 assertTrue(a.text(R.id.reviewStatus).endsWith("Edited · not saved"))
             }
             scenario.recreate()
@@ -410,6 +420,78 @@ class ScanReviewFocusArrangeTest {
                 assertEquals(ScanFilter.BLACKWHITE, grid.filterFor(File(dir, "page_001.jpg")))
                 assertEquals(ScanFilter.ORIGINAL, grid.filterFor(File(dir, "page_000.jpg")))
             }
+        }
+    }
+
+    @Test(timeout = 30_000) fun `Filter proof compares real pixels on the same page and cancel writes nothing`() {
+        val dir = stage(2)
+        val source = PendingScans.pages(dir).associateWith(File::readBytes)
+        val optionsFile = File(dir, "filters.txt")
+        val optionsBefore = optionsFile.takeIf(File::exists)?.readBytes()
+        fun currentPreview(): android.graphics.Bitmap? =
+            (ShadowDialog.getLatestDialog().findViewById<android.widget.ImageView>(R.id.museFilterProofImage)
+                .drawable as? android.graphics.drawable.BitmapDrawable)?.bitmap
+        fun sample(b: android.graphics.Bitmap): Int = b.getPixel(b.width / 4, b.height / 4)
+
+        launch(dir).use { scenario ->
+            scenario.onActivity { a ->
+                a.showPage(1)
+                assertTrue(focusTool(a, R.string.filter_action).performClick())
+                val dialog = ShadowDialog.getLatestDialog()
+                assertFalse(dialog.findViewById<View>(R.id.swSheetPrimary).isEnabled)
+                assertTrue(dialog.findViewById<ViewGroup>(R.id.museFilterProofChoices)
+                    .findViewWithTag<View>(ScanFilter.GREY.id).performClick())
+            }
+            await { ShadowDialog.getLatestDialog().findViewById<View>(R.id.swSheetPrimary).isEnabled }
+            val grey = requireNotNull(currentPreview())
+            assertEquals("preview must be the second fixture, not the first", 121, grey.width)
+            val greySample = sample(grey)
+            assertEquals(android.graphics.Color.red(greySample), android.graphics.Color.green(greySample))
+            assertEquals(android.graphics.Color.red(greySample), android.graphics.Color.blue(greySample))
+            scenario.onActivity {
+                assertTrue(ShadowDialog.getLatestDialog().findViewById<View>(R.id.museFilterProofCompare).performClick())
+            }
+            await { currentPreview() != null }
+            val original = requireNotNull(currentPreview())
+            assertFalse("Apply cannot commit a different preview while comparing original",
+                ShadowDialog.getLatestDialog().findViewById<View>(R.id.swSheetPrimary).isEnabled)
+            assertEquals(grey.width, original.width)
+            assertEquals(grey.height, original.height)
+            assertTrue("actual fixture source is red, not the already filtered raster",
+                android.graphics.Color.red(sample(original)) > android.graphics.Color.green(sample(original)) + 40)
+            scenario.onActivity {
+                val dialog = ShadowDialog.getLatestDialog()
+                assertTrue(dialog.findViewById<View>(R.id.museFilterProofCompare).performClick())
+                assertEquals("same cached filtered pixels after comparison", greySample, sample(requireNotNull(currentPreview())))
+                assertTrue(dialog.findViewById<View>(R.id.swSheetSecondary).performClick())
+            }
+            await { !ShadowDialog.getLatestDialog().isShowing }
+            scenario.onActivity { a ->
+                assertEquals(1, a.currentIndex)
+                assertEquals("Save 2 pages", a.text(R.id.btnSavePdf))
+                assertTrue(a.text(R.id.reviewStatus).endsWith("Not saved yet"))
+            }
+        }
+        source.forEach { (file, bytes) -> assertTrue("staged JPEG was touched", bytes.contentEquals(file.readBytes())) }
+        assertTrue("Cancel must not create or change filters.txt",
+            optionsBefore.contentEquals(optionsFile.takeIf(File::exists)?.readBytes()))
+    }
+
+    @Test(timeout = 30_000) fun `Filter proof respects the ordinary document capture policy`() {
+        val dir = stage(1)
+        val previous = com.scanwhirl.app.util.Prefs.blockDocScreenshots(app)
+        try {
+            com.scanwhirl.app.util.Prefs.setBlockDocScreenshots(app, true)
+            launch(dir).use { scenario ->
+                scenario.onActivity { a ->
+                    assertTrue(com.scanwhirl.app.util.SecureView.isSecure(a.window))
+                    assertTrue(focusTool(a, R.string.filter_action).performClick())
+                    assertTrue("the proof owns a separate window with the same policy",
+                        com.scanwhirl.app.util.SecureView.isSecure(ShadowDialog.getLatestDialog().window))
+                }
+            }
+        } finally {
+            com.scanwhirl.app.util.Prefs.setBlockDocScreenshots(app, previous)
         }
     }
 

@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="muse_filter_proof_title">Page %1$d filter</string>
+    <string name="muse_filter_proof_apply">Apply filter</string>
+    <string name="muse_filter_proof_original">Original</string>
+    <string name="muse_filter_proof_show_original">Show original</string>
+    <string name="muse_filter_proof_show_filter">Show filter</string>
+    <string name="muse_filter_proof_shown">Preview: %1$s</string>
+    <item name="museFilterProofImage" type="id" />
+    <item name="museFilterProofCompare" type="id" />
+    <item name="museFilterProofChoices" type="id" />
+</resources>

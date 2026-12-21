@@ -64,6 +64,7 @@ import com.scanwhirl.app.util.PageReplace
 import com.scanwhirl.app.util.Prefs
 import com.scanwhirl.app.util.ProGate
 import com.scanwhirl.app.util.ScanFilter
+import com.scanwhirl.app.util.SecureView
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -168,6 +169,7 @@ class ScanReviewActivity : BaseActivity() {
         private set
 
     private var applyingMode = false
+    private var filterProof: ReviewFilterProof? = null
 
     /** Page name reported by the viewer on return; resolved against the fresh list on reload. */
     private var returnedPageName: String? = null
@@ -293,6 +295,7 @@ class ScanReviewActivity : BaseActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        SecureView.applyForDocument(this, window, protected = false)
         binding = ActivityScanReviewBinding.inflate(layoutInflater)
         setContentView(binding.root)
         binding.root.applySystemBarsPadding()
@@ -411,6 +414,8 @@ class ScanReviewActivity : BaseActivity() {
     }
 
     override fun onDestroy() {
+        filterProof?.close()
+        filterProof = null
         ownFocusExecutor.shutdown()
         reviewStateHandler.removeCallbacks(persistReviewStateTask)
         if (!saved) {
@@ -1324,29 +1329,36 @@ class ScanReviewActivity : BaseActivity() {
         return filtered
     }
 
-    /** Filter sheet for the current page; the choice lives in filters.txt like the viewer's. */
+    /** Filter proof stays read-only; only Apply updates the existing per-page staging choice. */
     private fun chooseFilterForCurrent() {
         val file = pages.getOrNull(currentIndex) ?: return
-        if (refuseWhileBusy()) return
-        val all = ScanFilter.uiFilters
+        if (refuseWhileBusy() || filterProof != null) return
         val index = currentIndex
-        com.scanwhirl.app.ui.kit.SwSheet.builder(this)
-            .setTitle(R.string.filter_title)
-            .setOptions(
-                all.map { getString(it.labelRes) },
-                all.indexOf(filters[file.path] ?: ScanFilter.ORIGINAL)
-            ) { which, _ ->
-                val chosen = all[which]
-                val previous = filters[file.path] ?: ScanFilter.ORIGINAL
+        val previous = filters[file.path] ?: ScanFilter.ORIGINAL
+        val revisionTime = file.lastModified()
+        val revisionSize = file.length()
+        val target = if (resources.configuration.screenWidthDp < 360) 760 else 1024
+        lateinit var proof: ReviewFilterProof
+        proof = ReviewFilterProof(
+            host = this,
+            pageNumber = index + 1,
+            initial = previous,
+            worker = focusExecutor,
+            decode = { filter -> decodeFocus(file, target, filter) },
+            sourceIsCurrent = {
+                !isFinishing && !isDestroyed && !pageOpBusy && !saving && !saved &&
+                    pages.getOrNull(currentIndex) == file && file.isFile &&
+                    file.lastModified() == revisionTime && file.length() == revisionSize &&
+                    (filters[file.path] ?: ScanFilter.ORIGINAL) == previous
+            },
+            apply = { chosen ->
                 val wasEdited = filtersEdited
-                if (chosen == previous || !file.exists()) return@setOptions
                 filters[file.path] = chosen
                 filtersEdited = true
                 writeFilters()
                 binding.pageGrid.refresh()
                 renderPages()
-                // L2-03: a filter is reversible. Undo restores the prior choice and
-                // writes filters.txt, so the restored value survives recreation.
+                // The staged pixels stay intact. Undo restores the same filter metadata.
                 snack(getString(R.string.review_filter_set, index + 1, getString(chosen.labelRes))) {
                     filters[file.path] = previous
                     filtersEdited = wasEdited
@@ -1354,10 +1366,13 @@ class ScanReviewActivity : BaseActivity() {
                     binding.pageGrid.refresh()
                     renderPages()
                 }
+            },
+            finished = {
+                if (filterProof === proof) filterProof = null
             }
-            .setSecondary(android.R.string.cancel)
-            .build()
-            .show()
+        )
+        filterProof = proof
+        proof.show()
     }
 
     /** Rewrites filters.txt; entries for pages hidden by a pending delete are kept for Undo. */

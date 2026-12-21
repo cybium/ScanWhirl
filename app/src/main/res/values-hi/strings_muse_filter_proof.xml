@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="muse_filter_proof_title">पन्ना %1$d का रंग-रूप</string>
+    <string name="muse_filter_proof_apply">रंग-रूप लागू करें</string>
+    <string name="muse_filter_proof_original">मूल</string>
+    <string name="muse_filter_proof_show_original">मूल दिखाएँ</string>
+    <string name="muse_filter_proof_show_filter">बदला रंग-रूप दिखाएँ</string>
+    <string name="muse_filter_proof_shown">झलक: %1$s</string>
+</resources>

@@ -1,0 +1,11 @@
+# Scan Review filter proof
+
+Focus used to open a list of filter names and immediately record the tapped filter. Someone trying to read faint print needed to apply and undo multiple looks before deciding. The new sheet shows the selected working page at one fixed framing, makes an original/filtered comparison explicit, and records a filter only on Apply. The staged JPEGs, current page identity, Save pages route, and existing Undo handler are retained. This is a sampled preview, not a claim of identical full-resolution export pixels.
+
+## Exact verification
+
+1. Prove this candidate in ordinary Gate and the unchanged five-leg Atlas serially. Keep all required states and the 3,800-test floor.
+2. On a stock 411dp phone profile, import a clearly fictional color card, open Filter from Review, and select Grey. Hold the output receipt and staging unmodified. Check that the preview shows its actual distinct printed page and a gray swatch where the same attached original shows color. Switch Original and back: same position, no different claimed filter can be applied while Original is shown. Capture the real PNG and XML at both endpoints. Check all actionable targets and labels in English and Hindi. Confirm the 320dp result also scrolls to the lowest preset while the pinned actions stay reachable. Include system 200%/effective app cap evidence, not a claim of true 200% rendering.
+3. Cancel with Grey selected, and check same source and unsaved state, no page or filter writes. Reopen, select a different filter and Apply; verify still the same page and precise filter identity. Undo restores the original mode. Optional save check uses only a synthetic document, verifies named PDF and distinct page outcome, and does not use actual user records.
+4. With screenshot blocking enabled, assert window flags for Review and this sheet from a focused test. Do not bypass protection or request a screenshot from that run. Source-callback, process recreation, and low memory tests are distinct from a real phone review.
+5. Compare on the actual target handset before claiming speed or interaction preference. Digital in-app profiles are not user-study evidence. No release or device install from this branch.
