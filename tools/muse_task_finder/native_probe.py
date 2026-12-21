@@ -96,14 +96,51 @@ def checked_shot(f, tag, **want):
     return root
 
 
+def home(f, lang):
+    visible_nav = f.strings(lang)["shell_nav_library"]
+    alternate = "English" if lang == "hi" else "हिन्दी"
+    f.wait(timeout=40, rid="swNavLibrary", desc=visible_nav)
+    return f.wait(rid="swLanguageChip", text=alternate)
+
+
+def restart_home(f, lang):
+    # Determine language from the real app window, never localized shell-command output.
+    f.adb("shell", "am", "force-stop", f.PKG)
+    f.adb("shell", "am", "start", "-W", "-f", "0x10008000", "-n",
+          f"{f.PKG}/com.scanwhirl.app.ui.shell.ShellActivityCyan")
+    home(f, lang)
+
+
+def choose_language(f, from_lang, to_lang, chooser_shot=None):
+    expected = "English" if to_lang == "en" else "हिन्दी"
+    switch = home(f, from_lang)
+    x1, y1, x2, y2 = f.bounds(switch)
+    assert switch.get("enabled") == switch.get("clickable") == "true"
+    assert min(x2 - x1, y2 - y1) >= 125
+    f.tap(rid="swLanguageChip", text=expected)
+    f.wait(rid="swSheetItems")
+    for label in ("English", "हिन्दी"):
+        row = f.wait(cls="RadioButton", desc=label)
+        assert row.get("enabled") == row.get("clickable") == "true"
+    if chooser_shot:
+        checked_shot(f, chooser_shot, cls="RadioButton", desc=expected)
+    f.tap(cls="RadioButton", desc=expected)
+    home(f, to_lang)
+
+
 def proof(f, digest):
     OUT.mkdir(parents=True, exist_ok=True)
     f.adb("logcat", "-c")
     try:
         installed = f.adb("install", "-r", APK)
         assert "Success" in installed
-        # Existing native EN -> HI -> EN route, not stale or unrelated legacy flows.
-        f.f3()
+        # A fresh emulator app defaults to English; validate real navigation and switch labels.
+        # The initializer may suggest a locale, but it is never a substitute for user taps.
+        f.adb("shell", "cmd", "locale", "set-app-locales", f.PKG, "--locales", "en")
+        restart_home(f, "en")
+        choose_language(f, "en", "hi", "00-real-language-chooser")
+        checked_shot(f, "01-hindi-active", rid="swLanguageChip", text="English")
+        choose_language(f, "hi", "en")
         checked_shot(f, "01-english-restored", rid="swLanguageChip", text="हिन्दी")
         f.tap(desc="Tools")
         query(f, "aadhaar")
@@ -118,7 +155,7 @@ def proof(f, digest):
         checked_shot(f, "03-real-id-front-choice", rid="swSheetTitle", text=choice)
         # No capture or gallery action is taken. Restart the same test app via its shell.
         for term in ("split", "extract"):
-            f.locale()
+            restart_home(f, "en")
             f.tap(desc="Tools")
             query(f, term)
             root = checked_shot(f, "04-" + term + "-names-the-same-tool", rid="swToolsSearch", text=term)
@@ -137,7 +174,8 @@ def proof(f, digest):
             separate = f.find_within(modes, cls="RadioButton", desc=radio_separate)
             assert one.get("checked") == "true" and separate.get("checked") == "false"
             assert f.find(root, rid="toolSetupRun").get("enabled") == "false", "Empty input can commit"
-        f.locale("hi")
+        restart_home(f, "en")
+        choose_language(f, "en", "hi")
         f.tap(rid="swNavTools")
         query(f, "split")
         root = checked_shot(f, "06-hindi-page-action", rid="swToolsSearch", text="split")
@@ -157,8 +195,18 @@ def proof(f, digest):
             "no_id_capture_no_created_file": True, "merge_evidence": False,
             "sha256": captures,
         }, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    except (AssertionError, subprocess.SubprocessError):
+        # Disposable test emulator only. Preserve the observed boundary but never mark it a pass.
+        try:
+            f.capture("99-synthetic-proof-stopped")
+        except Exception as exc:
+            print("Synthetic boundary capture unavailable: " + type(exc).__name__)
+        raise
     finally:
-        f.adb("shell", "am", "force-stop", f.PKG)
+        try:
+            f.adb("shell", "am", "force-stop", f.PKG)
+        except Exception as exc:
+            print("Synthetic cleanup could not be confirmed: " + type(exc).__name__)
 
 
 if __name__ == "__main__":
