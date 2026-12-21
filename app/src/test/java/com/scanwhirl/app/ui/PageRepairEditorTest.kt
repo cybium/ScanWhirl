@@ -7,12 +7,12 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.EditText
 import android.widget.TextView
-import androidx.core.content.FileProvider
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import com.scanwhirl.app.R
 import com.scanwhirl.app.ScanWhirlApp
 import com.scanwhirl.app.store.DocFixtures
+import com.scanwhirl.app.store.RepairPhotoFixture
 import com.scanwhirl.app.util.ImportFixtures
 import com.scanwhirl.app.util.PageReplace
 import com.scanwhirl.app.util.ResetDialogShadowsRule
@@ -26,8 +26,7 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowDialog
-import java.io.File
-import java.util.UUID
+import java.util.concurrent.TimeUnit
 
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -43,12 +42,10 @@ class PageRepairEditorTest {
         val original = requireNotNull(repo.getDocument(id))
         val originalPages = original.pageFiles.map { it.readBytes() }
         val originalPdf = original.pdfFile.readBytes()
-        val directory = File(app.cacheDir, "documents").apply { mkdirs() }
-        val picked = File(directory, "fictional-repair-${UUID.randomUUID()}.jpg").apply {
-            writeBytes(ImportFixtures.image(width = 172, height = 228))
-        }
+        requireNotNull(runBlocking { repo.pageRepairTarget(id, 1) }) { "Saved fixture must be repairable" }
+        val picked = RepairPhotoFixture(app, width = 172, height = 228)
         try {
-            val photo = FileProvider.getUriForFile(app, "${app.packageName}.fileprovider", picked)
+            val photo = picked.uri
             ActivityScenario.launch<PageViewerActivity>(PageViewerActivity.intent(app, id, 1)).use { flow ->
                 awaitShown(flow, R.id.museReplacePage)
                 flow.onActivity { a ->
@@ -103,12 +100,13 @@ class PageRepairEditorTest {
             }
             assertArrayEquals(originalPdf, original.pdfFile.readBytes())
             original.pageFiles.forEachIndexed { i, page -> assertArrayEquals(originalPages[i], page.readBytes()) }
-        } finally { picked.delete() }
+        } finally { picked.close() }
     }
 
     @Test(timeout = 30_000)
     fun canceledPickerDoesNotEditAndStagedPageNeverOffersReplacement() {
         val id = DocFixtures.saved(repo, app, name = "Fictional canceled repair")
+        requireNotNull(runBlocking { repo.pageRepairTarget(id, 1) }) { "Saved fixture must be repairable" }
         ActivityScenario.launch<PageViewerActivity>(PageViewerActivity.intent(app, id, 1)).use { flow ->
             awaitShown(flow, R.id.museReplacePage)
             flow.onActivity { a ->
@@ -178,7 +176,9 @@ class PageRepairEditorTest {
     private fun await(condition: () -> Boolean): Boolean {
         val deadline = System.currentTimeMillis() + 12_000
         do {
-            shadowOf(Looper.getMainLooper()).idle()
+            // The editor coalesces page changes with a delayed main-thread authority lookup.
+            // Paused Robolectric must advance virtual time, not just drain already-due work.
+            shadowOf(Looper.getMainLooper()).idleFor(100, TimeUnit.MILLISECONDS)
             if (condition()) return true
             Thread.sleep(20)
         } while (System.currentTimeMillis() < deadline)

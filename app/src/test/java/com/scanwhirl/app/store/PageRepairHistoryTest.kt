@@ -1,8 +1,8 @@
 package com.scanwhirl.app.store
 
 import android.app.Application
+import android.content.Context
 import android.net.Uri
-import androidx.core.content.FileProvider
 import androidx.test.core.app.ApplicationProvider
 import com.scanwhirl.app.util.ImportFixtures
 import com.scanwhirl.app.util.PdfVerifier
@@ -12,8 +12,9 @@ import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
-import java.io.File
+import java.io.FileNotFoundException
 import java.util.UUID
 
 @RunWith(RobolectricTestRunner::class)
@@ -22,12 +23,7 @@ class PageRepairHistoryTest {
     private val app: Application = ApplicationProvider.getApplicationContext()
     private val repo = ScanRepository(app)
 
-    private fun clearerPhoto(): Pair<File, Uri> {
-        val folder = File(app.cacheDir, "documents").apply { mkdirs() }
-        val fake = File(folder, "repair-proof-${UUID.randomUUID()}.jpg")
-        fake.writeBytes(ImportFixtures.image(width = 393, height = 302))
-        return fake to FileProvider.getUriForFile(app, "${app.packageName}.fileprovider", fake)
-    }
+    private fun clearerPhoto() = RepairPhotoFixture(app, width = 393, height = 302)
 
     @Test(timeout = 30_000)
     fun oneReplacementCanBeUndoneRedoneAndResumedBeforeASeparateExactCopy() = runBlocking {
@@ -36,7 +32,8 @@ class PageRepairHistoryTest {
         val beforePages = original.pageFiles.map { Sha256.of(it) }
         val beforePdf = Sha256.of(original.authoritativePdf)
         val beforeIds = repo.listDocuments().map { it.id }.toSet()
-        val (photo, token) = clearerPhoto()
+        val photo = clearerPhoto()
+        val token = photo.uri
         try {
             val plan = requireNotNull(repo.pageRepairTarget(id, 3))
             val replaced = repo.replaceDraftPage(plan, token)
@@ -69,7 +66,7 @@ class PageRepairHistoryTest {
             assertEquals(beforeIds + output.id, fresh.listDocuments().map { it.id }.toSet())
             assertNull(fresh.pageRepairStatus(id))
         } finally {
-            photo.delete()
+            photo.close()
         }
     }
 
@@ -77,7 +74,8 @@ class PageRepairHistoryTest {
     fun pickerReturnCannotReplaceAReorderedPageAndAnotherEditClosesOldRedo() = runBlocking {
         val id = DocFixtures.saved(repo, app, pages = 4, name = "Fictional worksheet")
         val before = requireNotNull(repo.getDocument(id)).pageFiles.map { Sha256.of(it) }
-        val (photo, token) = clearerPhoto()
+        val photo = clearerPhoto()
+        val token = photo.uri
         try {
             val oldPicker = requireNotNull(repo.pageRepairTarget(id, 1))
             repo.draftMove(id, 0, 2)
@@ -110,7 +108,7 @@ class PageRepairHistoryTest {
             } catch (_: java.io.IOException) { }
             assertEquals(before, requireNotNull(repo.getDocument(id)).pageFiles.map { Sha256.of(it) })
         } finally {
-            photo.delete()
+            photo.close()
         }
     }
 
@@ -122,5 +120,22 @@ class PageRepairHistoryTest {
         assertNull(repo.pageRepairStatus(locked))
         assertNull(repo.pageRepairTarget(unproven.id, 0))
         assertNull(repo.recentPageRepair())
+    }
+}
+
+/** Fictional gallery source that exercises ContentResolver and the actual JPEG decoder. */
+internal class RepairPhotoFixture(context: Context, width: Int, height: Int) : AutoCloseable {
+    val uri: Uri = Uri.parse("content://scanwhirl.test.repair/${UUID.randomUUID()}.jpg")
+    private val resolver = shadowOf(context.contentResolver)
+
+    init {
+        val jpeg = ImportFixtures.image(width = width, height = height)
+        // History can reopen the same URI after a rejected edit. Each provider open gets a fresh stream.
+        resolver.registerInputStreamSupplier(uri) { jpeg.inputStream() }
+    }
+
+    override fun close() {
+        // The shadow has no per-URI unregister. Replace only this fixture's supplier and release its bytes.
+        resolver.registerInputStreamSupplier(uri) { throw FileNotFoundException("Fictional repair fixture is closed") }
     }
 }
