@@ -581,7 +581,7 @@ class SettingsActivity : BaseActivity() {
         val defName = getString(SwThemeDef.current(this).nameRes)
         binding.subThemeGallery.text = defName
         binding.rowThemeGallery.contentDescription =
-            getString(R.string.settings_theme) + ", " + defName
+            getString(R.string.proofline_settings_palette) + ", " + defName
         binding.subFont.setText(
             when (Prefs.fontStyle(this)) {
                 Prefs.FONT_SERIF -> R.string.font_serif
