@@ -26,6 +26,7 @@ import com.scanwhirl.app.ui.kit.SwStyle
 import com.scanwhirl.app.util.ImageTools
 import com.scanwhirl.app.util.PageOrder
 import com.scanwhirl.app.util.ScanFilter
+import com.scanwhirl.app.util.SecureView
 import androidx.core.view.AccessibilityDelegateCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.accessibility.AccessibilityNodeInfoCompat
@@ -117,6 +118,8 @@ class PageViewerActivity : BaseActivity() {
 
     private val pagerAdapter = PagerAdapter()
     private var cropTool: View? = null
+    private var filterTool: View? = null
+    private var stagingFilterProof: ReviewFilterProof? = null
     private lateinit var snapHelper: PagerSnapHelper
 
     /** L2-03: named, explicit actions share the existing image geometry. */
@@ -162,8 +165,12 @@ class PageViewerActivity : BaseActivity() {
         // SECURITY_JUDGE 1.3.0: FLAG_SECURE is per-window, so a page tap from a
         // protected document needs the same document policy resolved here before
         // any preview is drawn. No other page-viewer behaviour changes.
-        com.scanwhirl.app.util.SecureView.applyForDocumentId(this, window, docId)
-        intent.getStringExtra(EXTRA_STAGING)?.let { stagingDir = File(it) }
+        SecureView.applyForDocumentId(this, window, docId)
+        intent.getStringExtra(EXTRA_STAGING)?.let {
+            stagingDir = File(it)
+            // This preview is still a document window, although it has no Library ID yet.
+            SecureView.applyForDocument(this, window, protected = false)
+        }
         savedInstanceState?.let(::restoreFilterChoices)
         if (!reload()) return
 
@@ -205,20 +212,22 @@ class PageViewerActivity : BaseActivity() {
         val crop = SwDock.Item(R.drawable.ic_crop, getString(R.string.crop_action)) {
             binding.btnCrop.performClick()
         }
+        val filter = SwDock.Item(R.drawable.ic_filter, getString(R.string.filter_action)) {
+            binding.btnFilter.performClick()
+        }
         val actions = listOf(
             SwDock.Item(R.drawable.ic_rotate, getString(R.string.action_rotate)) {
                 binding.btnRotateRight.performClick()
             },
             crop,
-            SwDock.Item(R.drawable.ic_filter, getString(R.string.filter_action)) {
-                binding.btnFilter.performClick()
-            },
+            filter,
             SwDock.Item(R.drawable.ic_delete, getString(R.string.delete), danger = true) {
                 binding.btnDelete.performClick()
             }
         )
         val bar = SwDock.build(this, actions)
         cropTool = bar.actionTarget(actions.indexOf(crop))
+        filterTool = bar.actionTarget(actions.indexOf(filter))
         binding.pageDock.addView(
             bar,
             android.widget.FrameLayout.LayoutParams(
@@ -248,6 +257,9 @@ class PageViewerActivity : BaseActivity() {
     }
 
     override fun onDestroy() {
+        val proof = stagingFilterProof
+        stagingFilterProof = null
+        proof?.close()
         // Leaving the screen makes any pending delete permanent. A rotation / dark-mode / font
         // change only recreates the screen: hunt H5-5 - committing then deleted the page for good
         // inside its Undo window. The page simply stays (same guard as DocumentViewerActivity).
@@ -588,18 +600,7 @@ class PageViewerActivity : BaseActivity() {
         val filters = ScanFilter.uiFilters
         val dir = stagingDir
         if (dir != null) {
-            // Staging: the choice is virtual, persisted for the review screen.
-            val checked = filters.indexOf(stagingFilters[file.path] ?: ScanFilter.ORIGINAL)
-            com.scanwhirl.app.ui.kit.SwSheet.builder(this)
-                .setTitle(R.string.filter_title)
-                .setOptions(filters.map { getString(it.labelRes) }, checked) { which, _ ->
-                    stagingFilters[file.path] = filters[which]
-                    writeStagingFilters(dir)
-                    reloadKeepingPage(pos)
-                }
-                .setSecondary(android.R.string.cancel)
-                .build()
-                .show()
+            filterStagedPage(dir, file, pos)
             return
         }
         val id = docId ?: return
@@ -631,6 +632,48 @@ class PageViewerActivity : BaseActivity() {
                 ).show()
             }
         }
+    }
+
+    /**
+     * The same visual decision as Scan Review, against the current staged page. A preset only
+     * changes what is shown. Apply keeps the existing filters.txt write and never changes JPEGs.
+     * Saved-document filters remain separate: their active file can have a baked look and is
+     * not necessarily the source the repository would use for the next adjustment.
+     */
+    private fun filterStagedPage(dir: File, file: File, position: Int) {
+        if (stagingFilterProof != null || pageOps.isLocked || binding.cropOverlay.isVisible) return
+        val previous = previewFilterFor(file)
+        val revisionTime = file.lastModified()
+        val revisionSize = file.length()
+        val target = if (resources.configuration.screenWidthDp < 360) 760 else 1024
+        lateinit var proof: ReviewFilterProof
+        proof = ReviewFilterProof(
+            host = this,
+            pageNumber = position + 1,
+            initial = previous,
+            worker = fullExecutor,
+            decode = { filter -> ReviewFilterProof.decodePage(file, target, filter) },
+            sourceIsCurrent = {
+                !isFinishing && !isDestroyed && !pageOps.isLocked &&
+                    stagingDir == dir && pages.getOrNull(currentPosition()) == file &&
+                    !binding.cropOverlay.isVisible && file.isFile &&
+                    file.lastModified() == revisionTime && file.length() == revisionSize &&
+                    previewFilterFor(file) == previous
+            },
+            apply = { filter ->
+                stagingFilters[file.path] = filter
+                writeStagingFilters(dir)
+                reloadKeepingPage(position)
+            },
+            finished = {
+                if (stagingFilterProof === proof) {
+                    stagingFilterProof = null
+                    if (!isFinishing && !isDestroyed) filterTool?.requestFocus()
+                }
+            }
+        )
+        stagingFilterProof = proof
+        proof.show()
     }
 
     /**

@@ -1285,7 +1285,7 @@ class ScanReviewActivity : BaseActivity() {
         try {
             focusExecutor.execute {
                 val shown: Bitmap? = try {
-                    decodeFocus(file, target, filter)
+                    ReviewFilterProof.decodePage(file, target, filter)
                 } catch (_: Throwable) {
                     null // unreadable or out of memory: say so, never crash Review
                 }
@@ -1312,23 +1312,6 @@ class ScanReviewActivity : BaseActivity() {
         return longest.coerceIn(800, 1600)
     }
 
-    private fun decodeFocus(file: File, target: Int, filter: ScanFilter): Bitmap? {
-        var bmp = ImageTools.decodeThumb(file, target) ?: return null
-        val longest = maxOf(bmp.width, bmp.height)
-        if (longest > target * 5 / 4) {
-            val k = target.toFloat() / longest
-            val scaled = Bitmap.createScaledBitmap(
-                bmp, (bmp.width * k).toInt().coerceAtLeast(1), (bmp.height * k).toInt().coerceAtLeast(1), true
-            )
-            if (scaled !== bmp) bmp.recycle()
-            bmp = scaled
-        }
-        if (filter == ScanFilter.ORIGINAL) return bmp
-        val filtered = filter.applyTo(bmp)
-        if (filtered !== bmp) bmp.recycle()
-        return filtered
-    }
-
     /** Filter proof stays read-only; only Apply updates the existing per-page staging choice. */
     private fun chooseFilterForCurrent() {
         val file = pages.getOrNull(currentIndex) ?: return
@@ -1345,7 +1328,7 @@ class ScanReviewActivity : BaseActivity() {
             pageNumber = index + 1,
             initial = previous,
             worker = focusExecutor,
-            decode = { filter -> decodeFocus(file, target, filter) },
+            decode = { filter -> ReviewFilterProof.decodePage(file, target, filter) },
             sourceIsCurrent = {
                 !isFinishing && !isDestroyed && !pageOpBusy && !saving && !saved &&
                     pages.getOrNull(currentIndex) == file && file.isFile &&

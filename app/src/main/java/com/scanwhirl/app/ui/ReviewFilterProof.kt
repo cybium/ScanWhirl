@@ -19,9 +19,11 @@ import com.scanwhirl.app.R
 import com.scanwhirl.app.ui.kit.SwSheet
 import com.scanwhirl.app.ui.kit.SwStyle
 import com.scanwhirl.app.ui.kit.SwType
+import com.scanwhirl.app.util.ImageTools
 import com.scanwhirl.app.util.Prefs
 import com.scanwhirl.app.util.ScanFilter
 import com.scanwhirl.app.util.SecureView
+import java.io.File
 import java.util.concurrent.Executor
 import java.util.concurrent.RejectedExecutionException
 
@@ -36,6 +38,26 @@ internal class ReviewFilterProof(
     private val apply: (ScanFilter) -> Unit,
     private val finished: () -> Unit
 ) {
+    companion object {
+        /** Decode one bounded raster from the actual unfiltered staging source. */
+        fun decodePage(file: File, target: Int, filter: ScanFilter): Bitmap? {
+            var bmp = ImageTools.decodeThumb(file, target) ?: return null
+            val longest = maxOf(bmp.width, bmp.height)
+            if (longest > target * 5 / 4) {
+                val k = target.toFloat() / longest
+                val scaled = Bitmap.createScaledBitmap(
+                    bmp, (bmp.width * k).toInt().coerceAtLeast(1), (bmp.height * k).toInt().coerceAtLeast(1), true
+                )
+                if (scaled !== bmp) bmp.recycle()
+                bmp = scaled
+            }
+            if (filter == ScanFilter.ORIGINAL) return bmp
+            val filtered = filter.applyTo(bmp)
+            if (filtered !== bmp) bmp.recycle()
+            return filtered
+        }
+    }
+
     private val match = ViewGroup.LayoutParams.MATCH_PARENT
     private val wrap = ViewGroup.LayoutParams.WRAP_CONTENT
     private fun dp(value: Float) = SwStyle.dp(host, value)
