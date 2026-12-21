@@ -150,7 +150,8 @@
     <string name="btn_ocr_text">OCR</string>
     <string name="btn_settings">सेटिंग</string>
     <string name="btn_unlock_pdf">PDF का ताला खोलें</string>
-    <string name="btn_vault_hide">तिजोरी में छिपाएँ</string>
+    <string name="doc_actions_vault_info">तिजोरी की जानकारी</string>
+    <string name="doc_actions_vault_info_body">यह फ़ाइल कागज़ात में ही रहेगी। उपलब्ध विकल्पों के लिए तिजोरी टैब देखें।</string>
     <string name="btn_vault_unhide">तिजोरी से निकालें</string>
     <string name="cat_label_forms">फ़ॉर्म</string>
     <string name="cat_label_ids">पहचान पत्र</string>

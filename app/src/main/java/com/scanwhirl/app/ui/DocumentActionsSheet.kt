@@ -376,9 +376,9 @@ object DocumentActionsSheet {
         ))
         rows.addView(row(
             activity = activity,
-            icon = R.drawable.ic_sym_shield_lock,
+            icon = if (doc.isVaulted) R.drawable.ic_sym_shield_lock else R.drawable.ic_sym_info,
             label = activity.getString(
-                if (doc.isVaulted) R.string.btn_vault_unhide else R.string.btn_vault_hide
+                if (doc.isVaulted) R.string.btn_vault_unhide else R.string.doc_actions_vault_info
             ),
             labelViewId = R.id.labelVault,
             key = "vault",
@@ -392,9 +392,11 @@ object DocumentActionsSheet {
                         Toast.makeText(activity, R.string.vault_moved_out, Toast.LENGTH_SHORT).show()
                         onChange()
                     } else {
-                        // New Vault additions wait for encrypted Private (WP-14).
-                        Toast.makeText(
-                            activity, R.string.vault_new_unavailable, Toast.LENGTH_LONG
+                        // This is guidance, not a move, a Vault handoff, or a file action.
+                        SwSheet.note(
+                            activity,
+                            activity.getString(R.string.doc_actions_vault_info),
+                            activity.getString(R.string.doc_actions_vault_info_body)
                         ).show()
                     }
                 }

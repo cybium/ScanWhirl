@@ -186,7 +186,7 @@
             android:layout_height="wrap_content"
             android:layout_weight="1"
             android:letterSpacing="0.02"
-            android:text="@string/btn_vault_hide"
+            android:text="@string/doc_actions_vault_info"
             android:textColor="@color/text_hologram_hi"
             android:textSize="15sp" />
 

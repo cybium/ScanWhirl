@@ -274,7 +274,8 @@
     <string name="btn_unlock_pdf">Unlock PDF</string>
     <string name="btn_lock_unlock">Lock / Unlock</string>
     <string name="btn_ocr_text">OCR</string>
-    <string name="btn_vault_hide">Hide in Vault</string>
+    <string name="doc_actions_vault_info">Vault info</string>
+    <string name="doc_actions_vault_info_body">This file stays in Library. See the Vault tab for available options.</string>
     <string name="btn_vault_unhide">Remove from Vault</string>
     <string name="badge_locked">Locked</string>
     <string name="badge_searchable">Searchable</string>

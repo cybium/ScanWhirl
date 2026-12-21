@@ -8,6 +8,8 @@ import android.net.Uri
 import android.view.View
 import android.view.ViewGroup
 import android.widget.EditText
+import android.widget.ImageView
+import android.widget.TextView
 import androidx.appcompat.app.AlertDialog
 import androidx.core.view.isVisible
 import androidx.recyclerview.widget.RecyclerView
@@ -18,9 +20,11 @@ import com.scanwhirl.app.store.ScanRepository
 import com.scanwhirl.app.util.ProGate
 import com.scanwhirl.app.util.Prefs
 import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -66,6 +70,7 @@ class LiveMoreSheetFreeTest {
         repo = ScanRepository(app)
         ProGate.setPro(app, false)
         ProGate.setTestOverride(app, false) // forced Free
+        Prefs.setIndexBackfillDone(app, true)
         ShadowToast.reset()
     }
 
@@ -125,45 +130,100 @@ class LiveMoreSheetFreeTest {
     fun `free user can remove an existing vaulted doc and sees no Pro badge`() {
         val id = seedDoc("Vaulted doc")
         repo.setVaulted(id, true)
+        val before = requireNotNull(repo.getDocument(id)).authoritativePdf.readBytes()
+        assertTrue(before.isNotEmpty())
         withMoreSheet(id) { activity, sheet ->
             assertFalse("really Free", ProGate.isPro(activity))
             assertFalse("no misleading Pro badge on vault row",
                 sheet.findViewById<View>(R.id.pillVault).isVisible)
             assertEquals(activity.getString(R.string.btn_vault_unhide),
-                sheet.findViewById<android.widget.TextView>(R.id.labelVault).text.toString())
-            sheet.findViewById<View>(R.id.rowMoreVault).performClick()
+                sheet.findViewById<TextView>(R.id.labelVault).text.toString())
+            val remove = sheet.findViewById<ViewGroup>(R.id.rowMoreVault)
+            assertEquals(R.drawable.ic_sym_shield_lock,
+                shadowOf((remove.getChildAt(0) as ImageView).drawable).createdFromResId)
+            assertTrue(remove.performClick())
+            idle()
             assertFalse("no Pro-panel redirect on remove", proPanelShown())
+            assertFalse("legacy removal does not open guidance",
+                ShadowDialog.getShownDialogs().any { d ->
+                    d.isShowing && d.findViewById<TextView>(R.id.swSheetTitle)?.text?.toString() ==
+                        activity.getString(R.string.doc_actions_vault_info)
+                })
             assertEquals(activity.getString(R.string.vault_moved_out), latestToast())
         }
         val after = repo.getDocument(id)
         assertNotNull("document and its files intact", after)
         assertFalse("doc restored out of the vault", after!!.isVaulted)
-        assertTrue("PDF intact", after.pdfFile.length() > 0)
+        assertArrayEquals("legacy removal leaves the PDF intact", before, after.authoritativePdf.readBytes())
     }
 
     @Test(timeout = 60_000)
-    fun `free user cannot add a doc to the vault and is not sent to the Pro panel`() {
-        val id = seedDoc("Plain doc")
-        withMoreSheet(id) { _, sheet ->
-            assertFalse(sheet.findViewById<View>(R.id.pillVault).isVisible)
-            sheet.findViewById<View>(R.id.rowMoreVault).performClick()
+    fun `free user opens real Vault info without moving the document or reaching Pro`() {
+        assertOrdinaryVaultGuidance(pro = false)
+    }
+
+    @Test(timeout = 60_000)
+    fun `pro user opens the same Vault info without moving the document`() {
+        assertOrdinaryVaultGuidance(pro = true)
+    }
+
+    private fun assertOrdinaryVaultGuidance(pro: Boolean) {
+        ProGate.setTestOverride(app, pro)
+        val id = seedDoc("Fictional Vault guidance")
+        val beforeDoc = requireNotNull(repo.getDocument(id))
+        val beforePdf = beforeDoc.authoritativePdf.readBytes()
+        assertTrue(beforePdf.isNotEmpty())
+        val beforeIds = repo.listDocuments().map { it.id }.toSet()
+        assertTrue(id in beforeIds)
+
+        withMoreSheet(id) { activity, actions ->
+            assertEquals(pro, ProGate.isPro(activity))
+            val label = activity.getString(R.string.doc_actions_vault_info)
+            val row = actions.findViewById<ViewGroup>(R.id.rowMoreVault)
+            assertTrue(row.isEnabled && row.isClickable && row.isFocusable)
+            assertEquals(label, actions.findViewById<TextView>(R.id.labelVault).text.toString())
+            assertEquals(label, row.contentDescription.toString())
+            assertEquals(R.drawable.ic_sym_info,
+                shadowOf((row.getChildAt(0) as ImageView).drawable).createdFromResId)
+            assertFalse(actions.findViewById<View>(R.id.pillVault).isVisible)
+            shadowOf(activity).clearNextStartedActivities()
+            ShadowToast.reset()
+
+            assertTrue(row.performClick())
+            idle()
+            val info = requireNotNull(ShadowDialog.getLatestDialog())
+            assertNotSame("guidance has its own persistent sheet", actions, info)
+            assertFalse("actions sheet no longer covers the guidance", actions.isShowing)
+            assertTrue(info.isShowing)
+            assertEquals(label, info.findViewById<TextView>(R.id.swSheetTitle).text.toString())
+            assertEquals(activity.getString(R.string.doc_actions_vault_info_body),
+                info.findViewById<TextView>(R.id.swSheetMessage).text.toString())
             assertFalse("no Pro-panel redirect", proPanelShown())
-            assertEquals(app.getString(R.string.vault_new_unavailable), latestToast())
+            assertNull("no Vault or other activity launch", shadowOf(activity).nextStartedActivity)
+            assertNull("no old unavailable toast instead of guidance", latestToast())
+            val done = info.findViewById<TextView>(R.id.swSheetPrimary)
+            assertEquals("the accessible visible dismiss action", activity.getString(R.string.sheet_got_it),
+                done.text.toString())
+            assertTrue(done.isShown && done.isEnabled && done.performClick())
+            idle()
+            assertFalse(info.isShowing)
+            assertFalse("the same viewer stays open", activity.isFinishing)
+            assertEquals(id, activity.intent.getStringExtra(DocumentViewerActivity.EXTRA_DOC_ID))
+            assertEquals(beforeDoc.name, activity.findViewById<TextView>(R.id.docName).text.toString())
+            assertNull("still no navigation after dismissal", shadowOf(activity).nextStartedActivity)
         }
-        assertFalse("doc was not vaulted", repo.getDocument(id)!!.isVaulted)
+
+        val afterDoc = requireNotNull(repo.getDocument(id))
+        assertEquals(beforeDoc.id, afterDoc.id)
+        assertEquals(beforeDoc.name, afterDoc.name)
+        assertEquals(beforeDoc.pageFiles, afterDoc.pageFiles)
+        assertFalse("ordinary document stays in Library", afterDoc.isVaulted)
+        assertEquals("the ordinary Library gains or loses no documents", beforeIds,
+            repo.listDocuments().map { it.id }.toSet())
+        assertArrayEquals("guidance never writes this PDF", beforePdf, afterDoc.authoritativePdf.readBytes())
     }
 
-    @Test(timeout = 60_000)
-    fun `pro user cannot add a doc to the vault either`() {
-        ProGate.setTestOverride(app, true)
-        val id = seedDoc("Plain doc")
-        withMoreSheet(id) { _, sheet ->
-            sheet.findViewById<View>(R.id.rowMoreVault).performClick()
-            assertEquals(app.getString(R.string.vault_new_unavailable), latestToast())
-            assertFalse(proPanelShown())
-        }
-        assertFalse(repo.getDocument(id)!!.isVaulted)
-    }
+    private fun idle() = shadowOf(android.os.Looper.getMainLooper()).idle()
 
     @Test(timeout = 60_000)
     fun `free user can unlock an existing locked PDF from More and sees no Pro badge`() {

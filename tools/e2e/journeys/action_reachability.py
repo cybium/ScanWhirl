@@ -1,7 +1,7 @@
-"""Journey plugin: the half-drawn "Hide in Vault" row is really reachable.
+"""Journey plugin: the Vault info row is really reachable.
 
 Route: Library > the imported fixture's card > Document actions sheet > scroll
-until Hide in Vault and its target are wholly visible. No row is tapped and the
+until Vault info and its target are wholly visible. No row is tapped and the
 Vault never opens.
 """
 
@@ -13,7 +13,7 @@ NEEDS_FIXTURE = True
 FIXTURE = "atlas-qa-fixture"
 ROW_ID = "rowMoreVault"
 LABEL_ID = "labelVault"
-LABEL = "Hide in Vault"
+LABEL = "Vault info"
 MIN_TARGET_DP = 48.0
 MAX_SCROLLS = 8
 

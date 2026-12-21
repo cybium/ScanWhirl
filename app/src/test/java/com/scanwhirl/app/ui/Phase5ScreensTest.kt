@@ -589,7 +589,7 @@ class Phase5ScreensTest {
                 // Labels follow the document state (unlocked, unvaulted here).
                 assertEquals(activity.getString(R.string.menu_protect_pdf),
                     sheet.findViewById<TextView>(R.id.labelLock).text.toString())
-                assertEquals(activity.getString(R.string.btn_vault_hide),
+                assertEquals(activity.getString(R.string.doc_actions_vault_info),
                     sheet.findViewById<TextView>(R.id.labelVault).text.toString())
                 sheet.dismiss()
             }
