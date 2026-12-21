@@ -33,7 +33,8 @@ import org.robolectric.annotation.GraphicsMode
  *
  * The grid is five columns at 360dp and at 412dp, partly filled rows included; the cell is
  * `(card inner - 8dp grid inset * 2 - 4dp gaps) / 5` (62.4dp at 360, 72.8dp at 412). The icon
- * well is 48x48dp with a 22dp accent glyph; the label is 13sp medium, two lines at most, 8dp
+ * well is 48x48dp with a 22dp accent glyph (32dp for four familiar Library commands);
+ * the label is 13sp medium, two lines at most, 8dp
  * under the well. Every tool appears exactly once, every cell is one accessible button, and
  * TalkBack order is row by row.
  */
@@ -127,8 +128,8 @@ abstract class T2ToolsGridBase {
                                 0.6f
                             )
                             assertEquals(
-                                "the glyph is 22dp",
-                                22f,
+                                "${tool.id} width matches its specific glyph slot",
+                                if (tool.id in setOf("merge", "compress", "sign", "protect")) 32f else 22f,
                                 tile.iconView.width / dm.density,
                                 0.6f
                             )

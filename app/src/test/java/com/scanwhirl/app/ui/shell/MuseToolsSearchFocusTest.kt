@@ -6,9 +6,13 @@ import android.content.Context
 import android.content.ContextWrapper
 import android.content.Intent
 import android.content.res.Configuration
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Rect
 import android.os.LocaleList
 import android.view.View
 import android.view.ViewGroup
+import android.widget.ImageView
 import android.widget.TextView
 import androidx.test.core.app.ApplicationProvider
 import com.scanwhirl.app.R
@@ -19,8 +23,10 @@ import com.scanwhirl.app.ui.kit.ToolJob
 import com.scanwhirl.app.ui.kit.ToolRegistry
 import com.scanwhirl.app.ui.kit.ToolTile
 import com.scanwhirl.app.ui.tools.IdCardActivity
+import com.scanwhirl.app.ui.tools.ToolSetupActivity
 import com.scanwhirl.app.util.ProGate
 import org.junit.After
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -146,6 +152,111 @@ class MuseToolsSearchFocusTest {
         assertTrue(sign.performClick())
         assertEquals(listOf("sign"), host.gated)
         assertTrue(host.opens.isEmpty())
+    }
+
+    @Test
+    fun `only the four familiar commands share recognizable artwork across the grid and search`() {
+        ProGate.setTestOverride(app, false)
+        val host = RecordingHost(app)
+        val hub = ToolsHubScreen(host, host)
+        val width = dp(host, 412)
+        val familiar = linkedMapOf(
+            "merge" to R.drawable.ic_library_quick_merge,
+            "compress" to R.drawable.ic_library_quick_compress,
+            "sign" to R.drawable.ic_library_quick_sign,
+            "protect" to R.drawable.ic_library_quick_protect
+        )
+        layout(hub, width)
+        val browse = ToolsHubScreen.tiles(hub.body)
+        val browseMasks = mutableMapOf<String, IntArray>()
+        for ((id, art) in familiar) {
+            val row = browse.single { it.tool?.id == id }
+            assertEquals(dp(host, 48), row.iconBox.width)
+            assertEquals(dp(host, 48), row.iconBox.height)
+            assertTrue("the whole tool remains its target", row.isClickable && row.isFocusable)
+            browseMasks[id] = assertArtwork(row, art, glyphDp = 32)
+            if (row.proTag.visibility == View.VISIBLE) {
+                val pixels = Rect(0, 0, row.iconView.width, row.iconView.height)
+                row.offsetDescendantRectToMyCoords(row.iconView, pixels)
+                val badge = Rect(0, 0, row.proTag.width, row.proTag.height)
+                row.offsetDescendantRectToMyCoords(row.proTag, badge)
+                assertTrue("the Pro label stays fully above the familiar glyph", badge.bottom <= pixels.top)
+            }
+        }
+        assertEquals("four distinct silhouettes, not one icon reused for four commands",
+            familiar.size, browseMasks.values.map { it.contentHashCode() }.distinct().size)
+        val split = browse.single { it.tool?.id == "pages_by_range" }
+        assertArtwork(split, R.drawable.ic_sw_split_extract, glyphDp = 22)
+        assertWhole(split.labelView)
+
+        for ((id, art) in familiar) {
+            hub.searchInput.setText(id)
+            layout(hub, width)
+            val hit = ToolsHubScreen.tiles(hub.body).single { it.tool?.id == id }
+            assertAction(hit, width)
+            assertEquals(dp(host, 40), hit.iconBox.width)
+            assertEquals(dp(host, 40), hit.iconBox.height)
+            assertArrayEquals("the same familiar drawing in browse and search",
+                browseMasks.getValue(id), assertArtwork(hit, art, glyphDp = 32))
+            assertEquals(host.getString(requireNotNull(hit.tool).title), hit.labelView.text.toString())
+            when (id) {
+                "merge", "compress" -> {
+                    assertTrue(hit.performClick())
+                    val intent = host.opens.last()
+                    assertEquals(ToolSetupActivity::class.java.name, intent.component?.className)
+                    assertEquals(id, ToolSetupActivity.toolIdOf(intent))
+                }
+                "sign" -> {
+                    assertTrue(hit.performClick())
+                    assertEquals(listOf("sign"), host.gated)
+                    assertEquals("the art adds no route around Pro", 2, host.opens.size)
+                }
+            }
+        }
+
+        hub.searchInput.setText("extract")
+        layout(hub, width)
+        val ordinary = ToolsHubScreen.tiles(hub.body).single { it.tool?.id == "pages_by_range" }
+        assertAction(ordinary, width)
+        assertArtwork(ordinary, R.drawable.ic_sw_split_extract, glyphDp = 24)
+        assertWhole(ordinary.labelView)
+    }
+
+    private fun assertArtwork(row: ToolTile, res: Int, glyphDp: Int): IntArray {
+        val icon = row.iconView
+        val width = dp(row.context, glyphDp)
+        assertEquals("glyph width for ${row.tool?.id}", width, icon.width)
+        assertEquals("glyph height for ${row.tool?.id}", width, icon.height)
+        assertEquals(View.IMPORTANT_FOR_ACCESSIBILITY_NO, icon.importantForAccessibility)
+        val sample = ImageView(row.context).apply {
+            scaleType = ImageView.ScaleType.CENTER_INSIDE
+            setImageResource(res)
+            imageTintList = icon.imageTintList
+            val bound = View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY)
+            measure(bound, bound)
+            layout(0, 0, width, width)
+        }
+        val pixels = raster(icon)
+        assertArrayEquals("actual tool keeps the intended drawing", raster(sample), pixels)
+        val ink = Rect()
+        for (y in 0 until width) for (x in 0 until width) {
+            if ((pixels[y * width + x] ushr 24) >= 64) ink.union(x, y, x + 1, y + 1)
+        }
+        val floor = dp(row.context, if (glyphDp == 32) 24 else 12)
+        assertTrue("the art isn't a tiny or empty mark: $ink", ink.width() >= floor && ink.height() >= floor)
+        return pixels
+    }
+
+    private fun raster(icon: ImageView): IntArray {
+        val w = icon.width
+        val h = icon.height
+        val bitmap = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        try {
+            icon.draw(Canvas(bitmap))
+            return IntArray(w * h).also { bitmap.getPixels(it, 0, w, 0, 0, w, h) }
+        } finally {
+            bitmap.recycle()
+        }
     }
 
     private fun jobs(hub: ToolsHubScreen) =

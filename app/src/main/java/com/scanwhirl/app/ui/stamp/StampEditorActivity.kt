@@ -520,7 +520,7 @@ class StampEditorActivity : BaseActivity() {
             )
         }
         return listOf(
-            item(R.id.toolSignature, R.drawable.ic_sym_signature, R.string.ed14_sign, placed) { pickSignature() },
+            item(R.id.toolSignature, R.drawable.ic_library_quick_sign, R.string.ed14_sign, placed) { pickSignature() },
             item(R.id.toolText, R.drawable.ic_sym_text_fields, R.string.stamp_tool_text, false) { promptText() },
             item(R.id.toolDraw, R.drawable.ic_sym_draw, R.string.stamp_tool_draw,
                 canvasTool == StampCanvasView.Tool.DRAW) {

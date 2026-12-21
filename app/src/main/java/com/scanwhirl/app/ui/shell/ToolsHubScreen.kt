@@ -10,6 +10,7 @@ import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.widget.EditText
+import android.widget.FrameLayout
 import android.widget.ImageButton
 import android.widget.ImageView
 import android.widget.LinearLayout
@@ -334,6 +335,7 @@ class ToolsHubScreen(
         bind(tool)
         // bind() keeps the one launch path and the original entitlement/Pro badge.
         if (searchResult) asSearchResult(resultPurpose(tool), leadingMatch) else asHubTile()
+        bindFamiliarArtwork(this, tool.id)
         // The hub renders READY tools only, so it has no Soon placeholder, even as a hidden node.
         (soonTag.parent as? ViewGroup)?.removeView(soonTag)
         // One focus stop, full tool name + Pro from bind(), not separate icon/label/badge nodes.
@@ -346,6 +348,29 @@ class ToolsHubScreen(
             ) {
                 super.onInitializeAccessibilityNodeInfo(host, info)
                 info.className = android.widget.Button::class.java.name
+            }
+        }
+    }
+
+    /** Reuse the four Library marks inside existing wells, without growing a row or hit box. */
+    private fun bindFamiliarArtwork(tile: ToolTile, toolId: String) {
+        val artwork = when (toolId) {
+            "merge" -> R.drawable.ic_library_quick_merge
+            "compress" -> R.drawable.ic_library_quick_compress
+            "sign" -> R.drawable.ic_library_quick_sign
+            "protect" -> R.drawable.ic_library_quick_protect
+            else -> return
+        }
+        val size = SwStyle.dp(context, 32f)
+        tile.iconView.setImageResource(artwork)
+        // setImageResource keeps ToolTile's theme tint. The parent always stays 48dp in
+        // the catalogue and 40dp in a search, so neither layout gets taller.
+        tile.iconView.layoutParams = (tile.iconView.layoutParams as FrameLayout.LayoutParams).apply {
+            width = size
+            height = size
+            // A visible overhanging Pro pill needs a little clearance at rounded densities.
+            if (tile.proTag.parent === tile.iconSlot && tile.proTag.isVisible) {
+                topMargin = SwStyle.dp(context, 2f)
             }
         }
     }

@@ -5,6 +5,7 @@ import org.junit.Rule
 import android.app.Application
 import android.content.Intent
 import android.widget.EditText
+import android.widget.ImageView
 import android.widget.TextView
 import androidx.test.core.app.ApplicationProvider
 import com.scanwhirl.app.R
@@ -22,6 +23,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowDialog
@@ -83,6 +85,12 @@ class StampEditorActivityTest {
             assertTrue("tool $toolId must be enabled", button.isEnabled)
             assertTrue("tool $toolId must do something", button.hasOnClickListeners())
         }
+
+        val sign = screen.findViewById<android.view.View>(R.id.toolSignature)
+        val signIcon = sign.findViewById<ImageView>(R.id.swStripIcon)
+        assertEquals(R.drawable.ic_library_quick_sign, shadowOf(signIcon.drawable).createdFromResId)
+        assertEquals(screen.getString(R.string.ed14_sign),
+            sign.findViewById<TextView>(R.id.swStripLabel).text.toString())
 
         screen.findViewById<android.view.View>(R.id.toolDraw).performClick()
         assertEquals(StampCanvasView.Tool.DRAW, screen.findViewById<StampCanvasView>(R.id.canvas).tool)
