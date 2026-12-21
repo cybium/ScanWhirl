@@ -20,6 +20,9 @@ class SwThemeProofView @JvmOverloads constructor(
     defStyleAttr: Int = 0
 ) : View(context, attrs, defStyleAttr) {
     private val ink = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val faultlineArt = if (SwThemeDef.current(context) == SwThemeDef.FAULTLINE) {
+        context.getDrawable(R.drawable.ill_proofline_faultline)?.mutate()
+    } else null
     private val platen = SwStyle.color(context, R.color.tok_canvas)
     private val outline = SwStyle.color(context, R.color.tok_boundary)
     private val accent = SwStyle.color(context, R.color.tok_accent)
@@ -45,6 +48,19 @@ class SwThemeProofView @JvmOverloads constructor(
         canvas.drawRoundRect(0f, 0f, w, h, corner, corner, ink)
         ink.color = platen
         canvas.drawRoundRect(edge, edge, w - edge, h - edge, corner - edge, corner - edge, ink)
+
+        // A fictional paper panel only. The editor uses a plain contrasting matte.
+        faultlineArt?.let { art ->
+            val aw = (w - 2 * edge).toInt().coerceAtMost(((h - 2 * edge) * 280f / 110f).toInt())
+            if (aw > 0) {
+                val ah = (aw * 110f / 280f).toInt()
+                val x = (width - aw) / 2
+                val y = (height - ah) / 2
+                art.setBounds(x, y, x + aw, y + ah)
+                art.draw(canvas)
+                return
+            }
+        }
 
         val stockW = (h * 0.69f).coerceAtMost(w * 0.51f)
         val stockH = h * 0.75f

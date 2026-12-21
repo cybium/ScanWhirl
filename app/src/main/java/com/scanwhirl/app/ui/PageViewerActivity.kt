@@ -30,6 +30,7 @@ import com.scanwhirl.app.store.PageRepairTarget
 import com.scanwhirl.app.ui.kit.SwDock
 import com.scanwhirl.app.ui.kit.SwSheet
 import com.scanwhirl.app.ui.kit.SwStyle
+import com.scanwhirl.app.ui.kit.SwThemeDef
 import com.scanwhirl.app.util.ImageTools
 import com.scanwhirl.app.util.PageOrder
 import com.scanwhirl.app.util.ScanFilter
@@ -186,6 +187,10 @@ class PageViewerActivity : BaseActivity() {
         binding = ActivityPageViewerBinding.inflate(layoutInflater)
         setContentView(binding.root)
         binding.root.applySystemBarsPadding()
+        if (SwThemeDef.current(this) == SwThemeDef.FAULTLINE) {
+            // Colour the viewport behind the page. Never paint an effect over document pixels.
+            binding.pager.setBackgroundColor(SwStyle.color(this, R.color.tok_canvas))
+        }
 
         binding.pager.layoutManager =
             LinearLayoutManager(this, LinearLayoutManager.HORIZONTAL, false)

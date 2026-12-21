@@ -25,4 +25,6 @@
     <string name="theme_def_amoled_hi" translatable="false">AMOLED ब्लैक</string>
     <string name="theme_def_auto">Auto</string>
     <string name="theme_def_auto_hi" translatable="false">ऑटो</string>
+    <string name="theme_def_faultline">Faultline</string>
+    <string name="theme_def_faultline_hi">भू-दरार</string>
 </resources>

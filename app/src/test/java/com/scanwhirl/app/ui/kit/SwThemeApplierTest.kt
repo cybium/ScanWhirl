@@ -161,12 +161,12 @@ class SwThemeApplierTest {
     fun everyDefHasBothStyles() {
         assertEquals(
             listOf(
-                "signature", "midnight", "graphite", "sepia", "forest",
+                "signature", "faultline", "midnight", "graphite", "sepia", "forest",
                 "amber", "rose", "arctic", "amoled", "auto"
             ),
             SwThemeDef.entries.map { it.id }
         )
-        assertEquals("ids are unique", 10, SwThemeDef.entries.map { it.id }.toSet().size)
+        assertEquals("ids are unique", 11, SwThemeDef.entries.map { it.id }.toSet().size)
         for (def in SwThemeDef.entries) {
             assertNotEquals("${def.id} light style", 0, def.lightStyleRes)
             assertNotEquals("${def.id} night style", 0, def.nightStyleRes)

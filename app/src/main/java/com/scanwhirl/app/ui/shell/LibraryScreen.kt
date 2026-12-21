@@ -48,6 +48,7 @@ import com.scanwhirl.app.ui.kit.SwChip
 import com.scanwhirl.app.ui.kit.SwDock
 import com.scanwhirl.app.ui.kit.SwSheet
 import com.scanwhirl.app.ui.kit.SwStyle
+import com.scanwhirl.app.ui.kit.SwThemeDef
 import com.scanwhirl.app.ui.kit.SwTool
 import com.scanwhirl.app.ui.kit.SwType
 import com.scanwhirl.app.ui.kit.ToolHost
@@ -531,7 +532,11 @@ class LibraryScreen(
                 ImageView(context).apply {
                     id = R.id.prooflineEmptyAperture
                     isVisible = !large
-                    setImageResource(if (desk) R.drawable.ill_proofline_scan_aperture else R.drawable.ic_proofline_scan)
+                    setImageResource(when {
+                        !desk -> R.drawable.ic_proofline_scan
+                        SwThemeDef.current(context) == SwThemeDef.FAULTLINE -> R.drawable.ill_proofline_faultline
+                        else -> R.drawable.ill_proofline_scan_aperture
+                    })
                     // The wide cover resolves two palette inks and fixed paper independently.
                     // Keep the established single-color binding for the compact glyph only.
                     if (!desk) imageTintList = OverhaulShellChrome.iconTint(context)

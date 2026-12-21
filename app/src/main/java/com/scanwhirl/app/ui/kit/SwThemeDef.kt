@@ -50,6 +50,12 @@ enum class SwThemeDef(
         R.style.Theme_ScanWhirl_Signature, R.style.Theme_ScanWhirl_Signature_Night,
         SIGNATURE_PREVIEW_SEEDS
     ),
+    FAULTLINE(
+        "faultline",
+        R.string.theme_def_faultline, R.string.theme_def_faultline_hi,
+        R.style.Theme_ScanWhirl_Faultline, R.style.Theme_ScanWhirl_Faultline_Night,
+        FAULTLINE_PREVIEW_SEEDS
+    ),
     MIDNIGHT(
         "midnight",
         R.string.theme_def_midnight, R.string.theme_def_midnight_hi,
@@ -129,6 +135,13 @@ private val SIGNATURE_PREVIEW_SEEDS = listOf(
     R.color.signature_theme_light_tok_accent,
     R.color.signature_theme_light_tok_bg,
     R.color.signature_theme_light_tok_surface
+)
+
+/** Faultline preview seeds (light accent / background / surface). */
+private val FAULTLINE_PREVIEW_SEEDS = listOf(
+    R.color.faultline_theme_light_tok_accent,
+    R.color.faultline_theme_light_tok_bg,
+    R.color.faultline_theme_light_tok_surface
 )
 
 /** Midnight Ink preview seeds (light accent / background / surface). */

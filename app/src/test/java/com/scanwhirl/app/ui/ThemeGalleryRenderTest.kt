@@ -111,10 +111,10 @@ class ThemeGalleryRenderTest {
 
     @Test
     fun `every theme renders through the stored pref at 360dp`() {
-        // The 8 other curated defs, light member (their night member is the
+        // The 9 other curated defs, light member (their night member is the
         // AMOLED leg below; every card still shows its own night palette there).
         val others = SwThemeDef.entries.filter { !it.isDynamic && it != SwThemeDef.SIGNATURE }
-        assertTrue("the slate has 8 curated defs besides Signature", others.size == 8)
+        assertTrue("the slate has 9 curated defs besides Signature", others.size == 9)
         for (def in others) {
             render(
                 Leg(
@@ -148,7 +148,7 @@ class ThemeGalleryRenderTest {
             )
         )
         assertNoProblems()
-        assertTrue("10 theme frames were written", captures == 10)
+        assertTrue("11 theme frames were written", captures == 11)
     }
 
     @Test

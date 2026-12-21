@@ -90,7 +90,7 @@ class SwThemeContrastTest {
         assertEquals(R.style.Theme_ScanWhirl_Signature, SwThemeDef.AUTO.lightStyleRes)
         assertEquals(
             "the gated slate is every curated def (Signature included)",
-            9, gatedDefs().size
+            10, gatedDefs().size
         )
     }
 
