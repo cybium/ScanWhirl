@@ -1723,12 +1723,7 @@ class LibraryScreen(
                             }
                             TagWrite.CAPACITY -> {
                                 populate(choices)
-                                sheet.messageView.accessibilityLiveRegion =
-                                    View.ACCESSIBILITY_LIVE_REGION_POLITE
-                                sheet.messageView.isVisible = true
-                                sheet.messageView.text = context.getString(
-                                    R.string.library_tags_capacity, LibraryMeta.MAX_TAGS
-                                )
+                                showTagCapacity()
                             }
                             TagWrite.UNAVAILABLE, TagWrite.FAILED -> sheet.dismiss()
                         }
@@ -1773,8 +1768,10 @@ class LibraryScreen(
     private enum class TagWrite { APPLIED, CAPACITY, UNAVAILABLE, FAILED }
 
     private fun showTagCapacity() {
-        Toast.makeText(context, context.getString(R.string.library_tags_capacity, LibraryMeta.MAX_TAGS),
-            Toast.LENGTH_LONG).show()
+        // The option list may be scrolled past its message. Keep its position and
+        // require a readable acknowledgment rather than putting the refusal above it.
+        SwSheet.note(context, context.getString(R.string.tags_title),
+            context.getString(R.string.library_tags_capacity, LibraryMeta.MAX_TAGS)).show()
     }
 
     private fun writeTags(ids: List<String>, tag: String, add: Boolean, onResult: (TagWrite) -> Unit) {

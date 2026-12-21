@@ -31,7 +31,6 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowDialog
-import org.robolectric.shadows.ShadowToast
 
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -192,9 +191,9 @@ class LibrarySelectionTagsRouteTest {
             val restored = picked(editor, "accepted")
             assertFalse("an add that was refused is not checked", restored.isSelected)
             assertFalse(restored.createAccessibilityNodeInfo().isChecked)
-            val message = editor.findViewById<TextView>(R.id.swSheetMessage)
-            assertTrue(message.isShown)
-            assertEquals(limit, message.text.toString())
+            acknowledgeCapacity(a, limit, editor)
+            assertTrue("the user can return to the same tag list", editor.isShowing)
+            assertFalse(picked(editor, "accepted").createAccessibilityNodeInfo().isChecked)
             assertEquals(maxTags, repo.getDocument(full)!!.tags)
             assertEquals(listOf("applicant"), repo.getDocument(room)!!.tags)
             assertEquals(listOf("accepted"), repo.getDocument(outside)!!.tags)
@@ -204,7 +203,7 @@ class LibrarySelectionTagsRouteTest {
             newTag.findViewById<EditText>(R.id.swSheetInput).setText("new tag")
             assertTrue(newTag.findViewById<View>(R.id.swSheetPrimary).performClick())
             shadowOf(Looper.getMainLooper()).idle()
-            assertEquals(limit, ShadowToast.getTextOfLatestToast().toString())
+            acknowledgeCapacity(a, limit, newTag)
             assertEquals(maxTags, repo.getDocument(full)!!.tags)
             assertEquals(listOf("applicant"), repo.getDocument(room)!!.tags)
         }
@@ -235,6 +234,23 @@ class LibrarySelectionTagsRouteTest {
             assertEquals(listOf("public"), repo.getDocument(ordinary)!!.tags)
             assertEquals(listOf("protected-fixture-tag"), repo.getDocument(locked)!!.tags)
         }
+    }
+
+    private fun acknowledgeCapacity(a: ShellActivity, text: String, previous: Dialog) {
+        val notice = requireNotNull(ShadowDialog.getLatestDialog())
+        assertNotSame("a scrolled option list cannot hide the capacity receipt", previous, notice)
+        assertTrue(notice.isShowing)
+        layoutLibraryTagsWindow(a, requireNotNull(notice.window).decorView)
+        val message = notice.findViewById<TextView>(R.id.swSheetMessage)
+        val bounds = Rect()
+        assertTrue(message.isShown && message.getGlobalVisibleRect(bounds))
+        assertEquals(message.height, bounds.height())
+        assertEquals(text, message.text.toString())
+        val done = notice.findViewById<View>(R.id.swSheetPrimary)
+        assertFullLibraryTagsTarget(a, done)
+        assertTrue(done.performClick())
+        shadowOf(Looper.getMainLooper()).idle()
+        assertFalse(notice.isShowing)
     }
 
     private fun save(name: String) = DocFixtures.saved(repo, app, pages = 1, name = name)
