@@ -183,9 +183,15 @@ class PageCropApplyWorkerTest {
 
     private fun openCrop(scenario: ActivityScenario<PageViewerActivity>) {
         scenario.onActivity { a ->
-            val dock = a.findViewById<SwDock>(R.id.pageDock)
-            val action = requireNotNull(dock.actionTarget(1))
-            assertTrue(action.isShown && action.isEnabled && action.performClick())
+            val host = a.findViewById<View>(R.id.pageDock)
+            val dock = requireNotNull(host.findViewById<SwDock>(R.id.swDock))
+            val label = a.getString(R.string.crop_action)
+            val action = generateSequence(0) { it + 1 }
+                .map(dock::actionTarget)
+                .takeWhile { it != null }
+                .filterNotNull()
+                .single { it.contentDescription?.toString() == label }
+            assertTrue(action.isShown && action.isClickable && action.isEnabled && action.performClick())
         }
         awaitActivity(scenario, "the live Crop surface decoded the requested page") { a ->
             a.findViewById<View>(R.id.cropOverlay).isShown &&
