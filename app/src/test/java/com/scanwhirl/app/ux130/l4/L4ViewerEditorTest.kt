@@ -123,48 +123,59 @@ class L4ViewerEditorTest {
             val grid = activity.findViewById<PageGridView>(R.id.pageList)
             assertTrue("the grid has all three pages", pollUntil { grid.pageCount() == 3 })
             grid.refresh()
-            grid.onLongPress?.invoke(0)
             idle()
             val adapter = requireNotNull(grid.adapter) { "the grid has an adapter" }
             // Prefer a genuinely attached tile. Robolectric does not always run RecyclerView's
-            // layout pass during ActivityController.setup(), so fall back to a real ViewHolder
-            // created and bound by the production adapter, giving it the binding position the
-            // accessibility delegate reads. No production class is modified.
-            val holder = grid.findViewHolderForAdapterPosition(0) ?: adapter.createViewHolder(grid, 0).also { h ->
-                adapter.bindViewHolder(h, 0)
-                val vh = androidx.recyclerview.widget.RecyclerView.ViewHolder::class.java
-                vh.getDeclaredField("mOwnerRecyclerView").apply { isAccessible = true }.set(h, grid)
-                vh.getDeclaredField("mBindingAdapter").apply { isAccessible = true }.set(h, adapter)
-                vh.getDeclaredField("mPosition").apply { isAccessible = true }.set(h, 0)
+            // layout during setup, so fall back to a holder bound by the production adapter.
+            fun pageOne(): View {
+                val holder = grid.findViewHolderForAdapterPosition(0)
+                    ?: adapter.createViewHolder(grid, 0).also { h ->
+                        adapter.bindViewHolder(h, 0)
+                        val vh = androidx.recyclerview.widget.RecyclerView.ViewHolder::class.java
+                        vh.getDeclaredField("mOwnerRecyclerView").apply { isAccessible = true }.set(h, grid)
+                        vh.getDeclaredField("mBindingAdapter").apply { isAccessible = true }.set(h, adapter)
+                        vh.getDeclaredField("mPosition").apply { isAccessible = true }.set(h, 0)
+                    }
+                return holder.itemView
             }
-            val tile = holder.itemView
+            fun actions(tile: View): List<AccessibilityNodeInfoCompat.AccessibilityActionCompat> {
+                val info = AccessibilityNodeInfoCompat.obtain()
+                ViewCompat.onInitializeAccessibilityNodeInfo(tile, info)
+                return info.actionList
+            }
+            val toggleId = R.id.ux130_l4_a11y_select_page
+            fun assertToggle(tile: View, text: Int) {
+                val action = actions(tile).singleOrNull { it.id == toggleId }
+                assertNotNull("the tile exposes exactly one page selection action", action)
+                assertEquals(activity.getString(text), action!!.label?.toString())
+            }
 
-            val info = AccessibilityNodeInfoCompat.obtain()
-            ViewCompat.onInitializeAccessibilityNodeInfo(tile, info)
-            val actions = info.actionList
-            val select = actions.firstOrNull { it.id == R.id.ux130_l4_a11y_select_page }
-            assertNotNull("page tiles must expose a 'Select page' accessibility action", select)
-            assertEquals(
-                "the action must carry the spoken label",
-                activity.getString(R.string.ux130_l4_select_page),
-                select!!.label?.toString()
-            )
+            assertFalse(grid.checkboxesVisible)
+            assertToggle(pageOne(), R.string.ux130_l4_select_page)
+            assertNotNull("the long-press selection route must remain", grid.onLongPress)
+            grid.onLongPress?.invoke(0)
+            idle()
+
+            val selected = pageOne()
+            assertTrue("checkboxes are visible while selecting", grid.checkboxesVisible)
+            assertToggle(selected, R.string.muse_deselect_page)
             assertTrue(
                 "the long-press/drag accessibility twin must remain",
-                R.id.a11y_move_down in actions.map { it.id }
+                R.id.a11y_move_down in actions(selected).map { it.id }
             )
-            assertNotNull("the long-press selection route must remain", grid.onLongPress)
-
-            // Long-press had selected this one page; actuating the a11y action toggles it off,
-            // which leaves selection mode. That proves the delegate really handles the action.
-            assertTrue("checkboxes are visible while selecting", grid.checkboxesVisible)
-            assertTrue(
-                "the Select page action is actuable",
-                tile.performAccessibilityAction(R.id.ux130_l4_a11y_select_page, null)
-            )
+            assertTrue("Deselect really toggles the last page off",
+                selected.performAccessibilityAction(toggleId, null))
             idle()
-            assertFalse("actuating the action toggles the last page off", grid.checkboxesVisible)
+            assertFalse(grid.checkboxesVisible)
             assertEquals(View.GONE, activity.findViewById<View>(R.id.selectionTopBar).visibility)
+
+            val unselected = pageOne()
+            assertToggle(unselected, R.string.ux130_l4_select_page)
+            assertTrue("Select really turns selection on",
+                unselected.performAccessibilityAction(toggleId, null))
+            idle()
+            assertEquals(View.VISIBLE, activity.findViewById<View>(R.id.selectionTopBar).visibility)
+            assertToggle(pageOne(), R.string.muse_deselect_page)
         }
     }
 

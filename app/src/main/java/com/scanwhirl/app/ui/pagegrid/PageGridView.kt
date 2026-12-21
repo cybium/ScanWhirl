@@ -702,6 +702,8 @@ class PageGridView @JvmOverloads constructor(
                 INVISIBLE else GONE
             binding.checkSelectTouch.visibility = if (checkboxesVisible) VISIBLE else missingControl
             binding.checkSelectTouch.isSelected = checkboxesVisible && selected
+            // Keep the decorative check hidden too, independent of a reserved parent slot.
+            binding.checkSelect.isVisible = checkboxesVisible
             binding.checkSelect.imageAlpha = if (selected) 255 else 0
             binding.pageDragHandle.visibility = if (handleReorder) VISIBLE else missingControl
             binding.pageDragHandle.contentDescription =
