@@ -140,7 +140,7 @@
                             android:id="@+id/themeGallerySamplePaper"
                             android:layout_marginTop="4dp"
                             android:text="@string/theme_gallery_sample_name"
-                            android:textColor="@color/tok_on_paper"
+                            android:textColor="?attr/swTokOnPaper"
                             android:textSize="14sp"
                             android:textStyle="bold" />
 
@@ -148,7 +148,7 @@
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:text="@string/muse_clarity_sample_paper_line"
-                            android:textColor="@color/tok_on_paper"
+                            android:textColor="?attr/swTokOnPaper"
                             android:textSize="11sp" />
                     </LinearLayout>
                 </LinearLayout>
