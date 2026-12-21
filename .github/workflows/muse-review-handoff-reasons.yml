@@ -1,0 +1,98 @@
+# Supplemental synthetic native diagnosis only. No release, Gate, or Atlas substitute.
+name: muse-review-handoff-reasons
+on:
+  push:
+    branches: ["review/muse-review-handoff-reasons-c1cd923"]
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: muse-review-handoff-reasons
+  cancel-in-progress: false
+
+jobs:
+  diagnostic:
+    if: github.repository == 'cybium/ScanWhirl'
+    runs-on: ubuntu-latest
+    timeout-minutes: 55
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Require exact test-only source and an idle repository queue
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          python3 -B tools/muse_review_handoff_reasons/reasons_checks.py preflight
+          freeze=6ba924155dcedc5fb51a5fc94ba9895bcc19e573
+          if ! git cat-file -e "$freeze^{commit}"; then
+            git fetch --quiet --no-tags origin "$freeze"
+          fi
+          test "$(git rev-parse "$freeze:tools/muse_review_handoff_proof/muse_review_handoff.py")" = \
+            3bc7fd06249442116c8c9ae543003f50009042bb
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: true
+      - name: Build only the exact debug TEST_BUILD APK
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          ./gradlew :app:assembleDebug -PtestBuild --no-daemon -q
+          apk="$GITHUB_WORKSPACE/app/build/outputs/apk/debug/app-debug.apk"
+          test -f "$apk" && test ! -L "$apk"
+          aapt2="$(find "$ANDROID_SDK_ROOT/build-tools" -name aapt2 -type f | sort -V | tail -n1)"
+          test -n "$aapt2"
+          badging="$("$aapt2" dump badging "$apk")"
+          grep -Eq "^package: name='com\.scanwhirl\.app\.test' " <<< "$badging"
+          digest="$(sha256sum "$apk" | cut -d ' ' -f1)"
+          [[ "$digest" =~ ^[0-9a-f]{64}$ ]]
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          {
+            printf 'MUSE_REASONS_APK=%s\n' "$apk"
+            printf 'MUSE_FEATURE_PRODUCT_SHA=%s\n' "$GITHUB_SHA"
+            printf 'MUSE_FEATURE_APK_SHA256=%s\n' "$digest"
+          } >> "$GITHUB_ENV"
+      - name: Do not overlap another heavy repository run
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -B tools/muse_review_handoff_reasons/reasons_checks.py idle
+      - name: Enable disposable runner KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: One stock-profile fictional native handoff diagnosis
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: true
+          emulator-boot-timeout: 900
+          emulator-options: >-
+            -no-window -no-audio -no-boot-anim -no-snapshot
+            -gpu swiftshader_indirect -camera-back none -camera-front none
+          script: bash tools/muse_review_handoff_reasons/run_probe.sh
+        env:
+          LEG: light
+          API_LEVEL: "35"
+          EXPECT_DP_WIDTH: "411"
+          LEG_SETUP: "true"
+          LEG_TEARDOWN: "true"
+          ATLAS_JOURNEYS: muse_review_handoff_reasons
+          ATLAS_MAX_MINUTES: "30"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: muse-review-handoff-reasons-diagnostic-only
+          path: ${{ runner.temp }}/muse-review-handoff-reasons-public/handoff-reasons.json
+          if-no-files-found: ignore
+          retention-days: 7
