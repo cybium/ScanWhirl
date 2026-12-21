@@ -179,6 +179,10 @@ class InsertPhotosCropFixInsertCropTest {
             "the insert position is asked first",
             waitUntil { sheetTitle() == app.getString(R.string.insert_position_title) }
         )
+        val position = checkNotNull(ShadowDialog.getLatestDialog())
+        assertEquals(viewer.resources.getQuantityString(
+            R.plurals.muse_add_photos_placement, photos.size, photos.size),
+            position.findViewById<TextView>(R.id.swSheetMessage).text.toString())
         clickSheetOption(2) // "At the end"
         var started: Intent? = null
         assertTrue("the corner crop screen opens for the batch", waitUntil {

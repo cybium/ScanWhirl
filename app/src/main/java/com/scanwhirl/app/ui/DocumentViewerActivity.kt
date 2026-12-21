@@ -289,7 +289,7 @@ class DocumentViewerActivity : BaseActivity(), HomeHost {
                 // A8: a picked gallery photo is not a scan. The position is asked here (as
                 // for camera/PDF inserts) but the pages are cropped and confirmed per photo
                 // first; only then does the draft change.
-                askInsertPosition(files, ::startPhotoCrop, onAbandon = {
+                askInsertPosition(files, ::startPhotoCrop, photoBatch = true, onAbandon = {
                     deleteBatch(batch.dir)
                     if (pendingPhotoBatch === batch) pendingPhotoBatch = null
                 })
@@ -340,7 +340,7 @@ class DocumentViewerActivity : BaseActivity(), HomeHost {
                 batch?.dir?.deleteRecursively()
                 return@registerForActivityResult
             }
-            insertFiles(cropped, position)
+            insertFiles(cropped, position, revealPhotoBatch = true)
         }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -2041,6 +2041,7 @@ class DocumentViewerActivity : BaseActivity(), HomeHost {
     private fun askInsertPosition(
         files: List<File>,
         onReady: (List<File>, Int) -> Unit = { ready, position -> insertFiles(ready, position) },
+        photoBatch: Boolean = false,
         onAbandon: (() -> Unit)? = null
     ) {
         if (files.isEmpty()) {
@@ -2061,11 +2062,16 @@ class DocumentViewerActivity : BaseActivity(), HomeHost {
         var movedOn = false
         val sheet = SwSheet.builder(this)
             .setTitle(R.string.insert_position_title)
+            .apply {
+                if (photoBatch) setMessage(resources.getQuantityString(
+                    R.plurals.muse_add_photos_placement, files.size, files.size
+                ))
+            }
             .setOptions(options) { which, _ ->
                 movedOn = true
                 when (which) {
                     0 -> onReady(files, 0)
-                    1 -> promptInsertAfterPage(files, onReady, onAbandon)
+                    1 -> promptInsertAfterPage(files, onReady, onAbandon, photoBatch)
                     else -> onReady(files, visiblePages.size)
                 }
             }
@@ -2078,11 +2084,18 @@ class DocumentViewerActivity : BaseActivity(), HomeHost {
     private fun promptInsertAfterPage(
         files: List<File>,
         onReady: (List<File>, Int) -> Unit,
-        onAbandon: (() -> Unit)? = null
+        onAbandon: (() -> Unit)? = null,
+        photoBatch: Boolean = false
     ) {
         val max = visiblePages.size
         val sheet = SwSheet.builder(this)
             .setTitle(R.string.insert_after_page)
+            .apply {
+                if (photoBatch) {
+                    setMessage(getString(R.string.muse_add_photos_pick_page, max))
+                    setSecondary(android.R.string.cancel)
+                }
+            }
             .setInput(
                 hint = getString(R.string.insert_page_hint),
                 inputType = android.text.InputType.TYPE_CLASS_NUMBER
@@ -2124,7 +2137,7 @@ class DocumentViewerActivity : BaseActivity(), HomeHost {
     }
 
     /** Test seam and the one writer: copied pages enter the draft at [position]. */
-    internal fun insertFiles(files: List<File>, position: Int) {
+    internal fun insertFiles(files: List<File>, position: Int, revealPhotoBatch: Boolean = false) {
         if (organize && editBusy) {
             files.firstOrNull()?.parentFile?.takeIf { it.name.startsWith("insert_") }
                 ?.deleteRecursively()
@@ -2142,17 +2155,27 @@ class DocumentViewerActivity : BaseActivity(), HomeHost {
         val tempDir = files.firstOrNull()?.parentFile?.takeIf { it.name.startsWith("insert_") }
         lifecycleScope.launch {
             try {
-                withContext(Dispatchers.IO) {
+                val firstInserted = withContext(Dispatchers.IO) {
                     val doc = repo.getDocument(id)
                     val before = if (organize && doc != null) draftStore.prepareOrganize(doc, chosen) else null
-                    repo.draftInsertPages(id, files, position)
+                    val updated = repo.draftInsertPages(id, files, position)
                     if (doc != null && before != null) draftStore.finishOrganizeBatch(doc, before)
+                    if (revealPhotoBatch) {
+                        val slot = position.coerceIn(0, (updated.entries.size - files.size).coerceAtLeast(0))
+                        updated.entries.getOrNull(slot)?.replacement
+                    } else null
                 }
-                reloadDocument()
+                val shown = reloadDocument()
+                if (revealPhotoBatch && !shown) return@launch
+                firstInserted?.let { name ->
+                    val index = visiblePages.indexOfFirst { it.name == name }
+                    if (index >= 0) binding.pageList.scrollToPage(index)
+                }
                 if (organize) showEditUndo(R.string.j5_added)
+                val receipt = if (revealPhotoBatch) R.plurals.muse_add_photos_draft_receipt else R.plurals.insert_done
                 Toast.makeText(
                     this@DocumentViewerActivity,
-                    resources.getQuantityString(R.plurals.insert_done, files.size, files.size),
+                    resources.getQuantityString(receipt, files.size, files.size),
                     Toast.LENGTH_SHORT
                 ).show()
             } catch (e: Exception) {
