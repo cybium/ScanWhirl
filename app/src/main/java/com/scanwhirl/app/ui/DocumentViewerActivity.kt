@@ -2548,6 +2548,18 @@ class DocumentViewerActivity : BaseActivity(), HomeHost {
             finish()
             return
         }
+        if (!organize && draft?.repair != null) {
+            SwSheet.builder(this)
+                .setTitle(R.string.draft_back_title)
+                .setMessage(R.string.proofline_repair_leave_message)
+                .setPrimary(R.string.draft_save_new) { saveDraftFlow() }
+                .setSecondary(R.string.proofline_repair_continue_later) { finish() }
+                .setOptions(listOf(getString(R.string.draft_keep_editing), getString(R.string.draft_discard))) { which, _ ->
+                    if (which == 1) discardFlow()
+                }
+                .build().show()
+            return
+        }
         SwSheet.builder(this)
             .setTitle(R.string.draft_back_title)
             .setMessage(R.string.draft_back_msg)
@@ -2721,7 +2733,13 @@ class DocumentViewerActivity : BaseActivity(), HomeHost {
     /** `Draft · N pages · K changes`, visible only while K > 0. */
     private fun updateDraftBar() {
         val changes = draft?.changes ?: 0
-        binding.draftBar.isVisible = organize || (!selectMode && changes > 0)
+        val repair = !organize && draft?.repair != null
+        binding.draftBar.isVisible = organize || (!selectMode && (changes > 0 || repair))
+        if (!organize) {
+            binding.btnDraftReplace.isVisible = !repair
+            binding.btnDraftSave.isEnabled = !repair || changes > 0
+            binding.btnDraftSave.alpha = if (binding.btnDraftSave.isEnabled) 1f else 0.45f
+        }
         if (organize) {
             findViewById<View>(R.id.btnDraftSave)?.let { save ->
                 save.isEnabled = changes > 0 && !editBusy && !resultShown
@@ -2821,7 +2839,8 @@ class DocumentViewerActivity : BaseActivity(), HomeHost {
      * new copy instead of closing this screen. The draft bar still just saves and finishes.
      */
     private fun saveDraftFlow(onSaved: ((ScanDocument) -> Unit)? = null) {
-        if (organize && editBusy) return
+        val repairing = !organize && draft?.repair != null
+        if ((organize || repairing) && editBusy) return
         val id = docId ?: return
         val doc = document ?: return
         lifecycleScope.launch {
@@ -2830,8 +2849,9 @@ class DocumentViewerActivity : BaseActivity(), HomeHost {
                 val initial = if (organize) organizeName ?: getString(R.string.j5_organized_name, doc.name)
                     else getString(R.string.draft_edited_name, doc.name)
                 promptDraftName(initial) { name ->
-                    if (organize) {
-                        organizeName = name
+                    if ((organize || repairing) && editBusy) return@promptDraftName
+                    if (organize || repairing) {
+                        if (organize) organizeName = name
                         editBusy = true
                         updateSelectionUi()
                     }
@@ -2853,7 +2873,10 @@ class DocumentViewerActivity : BaseActivity(), HomeHost {
                                 Toast.LENGTH_LONG
                             ).show()
                             if (onSaved == null) {
-                                if (organize) showOrganizeResult(copy, summary) else finish()
+                                if (organize) showOrganizeResult(copy, summary) else {
+                                    if (repairing) startActivity(afterReviewSaveIntent(this@DocumentViewerActivity, copy.id))
+                                    finish()
+                                }
                             } else {
                                 reloadDocument()
                                 continueAfterSave(onSaved, copy)
@@ -2886,6 +2909,10 @@ class DocumentViewerActivity : BaseActivity(), HomeHost {
      * [onSaved] continues the original output on the published document after the draft is gone.
      */
     private fun replaceFlow(onSaved: ((ScanDocument) -> Unit)? = null) {
+        if (!organize && draft?.repair != null) {
+            saveDraftFlow(onSaved)
+            return
+        }
         val id = docId ?: return
         val doc = document ?: return
         SwSheet.builder(this)
@@ -2918,10 +2945,11 @@ class DocumentViewerActivity : BaseActivity(), HomeHost {
     /** Discard from the bar: confirm first, then drop only the draft. */
     private fun discardFlow() {
         val changes = draft?.changes ?: 0
-        if (changes == 0) return
+        if (changes == 0 && draft?.repair == null) return
         SwSheet.builder(this)
             .setTitle(R.string.draft_discard)
-            .setMessage(getString(R.string.draft_discard_msg, changes))
+            .setMessage(if (draft?.repair != null) getString(R.string.proofline_repair_discard_message)
+                else getString(R.string.draft_discard_msg, changes))
             .setPrimary(R.string.draft_discard) {
                 lifecycleScope.launch {
                     withContext(Dispatchers.IO) { repo.discardDraft(docId ?: return@withContext) }

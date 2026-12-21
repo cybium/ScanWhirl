@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="proofline_repair_leave_message">Save a copy now, or continue this repair later from Library.</string>
+    <string name="proofline_repair_continue_later">Continue later</string>
+    <string name="proofline_repair_discard_message">Remove the unsaved repair. The original stays.</string>
+</resources>

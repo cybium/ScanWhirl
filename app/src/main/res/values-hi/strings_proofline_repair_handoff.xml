@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="proofline_repair_leave_message">अभी प्रति सहेजें या लाइब्रेरी से बाद में संपादन जारी रखें।</string>
+    <string name="proofline_repair_continue_later">बाद में जारी रखें</string>
+    <string name="proofline_repair_discard_message">बिना सहेजा बदलाव हटाएँ। मूल दस्तावेज़ रहेगा।</string>
+</resources>
