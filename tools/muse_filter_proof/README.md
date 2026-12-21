@@ -1,0 +1,21 @@
+# Supplemental native Scan Review controls proof
+
+English synthetic evidence only. This branch does not alter product code, official Gate, Atlas, selection thresholds, or release criteria. Use a stock-built hosted test APK, never a release APK, a local Android device, or personal files.
+
+## Pin before considering the supplemental run
+
+1. Wait for the authoritative full Gate and the full unchanged stock Atlas to finish successfully on the exact product SHA. Do not overlap workflows.
+2. Confirm the public stock Atlas run ID, unique unexpired `test-apk` artifact ID, and APK SHA-256 independently from its build receipt and its exact stock report. Fill the remaining nulls in `pins.json`. Never substitute a coincidentally green look or different build. The script fails closed while a pin is missing.
+3. Place only this package's files on a dedicated review branch descended from the pinned product commit. The workflow is push-triggered on its explicit review branch. Do not push to start it unless the product lead authorizes one serial run. For a successor product commit, update the full candidate, intended review branch in the pins and workflow filter, Gate / Atlas / APK pins, then revalidate both overlay anchors. No merge or release.
+
+The job checks the repository, source ancestors and exact allowlisted additions, CI statuses, full numerical gate receipt, stock unmodified 320dp report, APK artifact identity, SHA-256, and test application ID. It starts only a GitHub-hosted emulator. The supplemental probes are inserted into two disposable exact-source checkouts; all official selectors, taps and required states are retained. Only the verified synthetic pairs and their evidence manifest are uploaded.
+
+## What a passing supplement proves
+
+- API 35 English at approximately 411dp: app-owned Filter and Grey controls open a real staged fictional photo. Original and Grey have the same visible picture rectangle. At least 18 of 25 original interior samples are chromatic; the same 25 Grey points contain a real middle tone and have at most 3 RGB levels of per-point chroma, with exact sample equality after restoring Grey. The selected radio remains Grey when viewing Original; Apply is disabled in Original. Native Cancel restores the same unsaved review. Separate native Apply produces observed Edited status, and actual snackbar Undo restores the same unsaved review. Screenshot XML must expose 48dp Comparison/Cancel and 56dp Apply. The proof is about a generated color fixture, not necessarily the exact blue phase of a previous build.
+- API 24 English at 320dp: the first stable observation of the already-prefilled fictional `atlas-qa-fixture - hidden` naming modal is captured before any interaction with that modal. Its name input and enabled 56dp Save target are visible in the native logical hierarchy, and the [API 24 platform dump](https://raw.githubusercontent.com/aosp-mirror/platform_frameworks_base/android-7.0.0_r1/services/core/java/com/android/server/InputMethodManagerService.java) reports both `mInputShown=false` and no `Visible` IME-window bit immediately before and after capture. The unchanged stock Save and Keep original actions then reach the matched real fictional receipt and three-page result. Screenshots retain their actual size, which need not equal the logical hierarchy coordinate space on the compact emulator.
+- The manifest publishes exact product / test APK / official run / supplemental commit IDs and hashes of each raw PNG/XML pair plus the observations. Review the images independently before sharing. The supplemental result is not merge or release evidence.
+
+## What it does not prove
+
+No real camera or physical Infinix test; no Hindi, TalkBack, 200% text claim, manual edit/keyboard behavior, absolute first rendered frame, exact pixels of the full document, byte-level source immutability or redaction correctness, or Share/Open. The maintained Gate owns source-data and Undo persistence assertions; Atlas owns its standard outcomes. On absence or ambiguity of an IME field, target, screenshot, fixture, or stock provenance the supplement fails rather than inferring a pass. A green retry of an older build is not proof of this candidate's IME mitigation.

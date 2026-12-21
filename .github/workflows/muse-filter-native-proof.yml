@@ -1,0 +1,134 @@
+# Supplemental synthetic app proof. Not part of the official Gate or Atlas.
+name: muse-filter-native-proof
+on:
+  push:
+    branches: ["review/muse-filter-native-84a813f"]
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: muse-filter-native-proof
+  cancel-in-progress: false
+
+jobs:
+  preflight:
+    if: github.repository == 'cybium/ScanWhirl'
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    outputs:
+      product: ${{ steps.pins.outputs.product }}
+      atlas_run: ${{ steps.pins.outputs.atlas_run }}
+      apk_sha: ${{ steps.pins.outputs.apk_sha }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check reviewed source and exact existing green CI
+        id: pins
+        run: python3 tools/muse_filter_proof/provenance.py validate
+        env:
+          READ_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: gate-result
+          run-id: ${{ steps.pins.outputs.gate_run }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          path: ${{ runner.temp }}/official-gate
+      - uses: actions/download-artifact@v4
+        with:
+          name: atlas-small24
+          run-id: ${{ steps.pins.outputs.atlas_run }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          path: ${{ runner.temp }}/official-atlas
+      - name: Require the unchanged full Gate and stock Android report
+        run: python3 tools/muse_filter_proof/provenance.py official
+
+  native:
+    needs: preflight
+    runs-on: ubuntu-latest
+    timeout-minutes: 48
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        include:
+          - leg: light
+            api: 35
+            arch: x86_64
+            profile: pixel_6
+            journey: scan_review
+            setup: "true"
+            width: "411"
+          - leg: small24
+            api: 24
+            arch: x86
+            profile: Nexus 4
+            journey: j34_editor
+            setup: "adb shell wm size 640x1136; adb shell wm density 320"
+            width: "320"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: test-apk
+          run-id: ${{ needs.preflight.outputs.atlas_run }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          path: verified-existing-test-apk
+      - name: Verify published debug test APK package and exact bytes
+        run: |
+          set -euo pipefail
+          apk=verified-existing-test-apk/app-debug.apk
+          test -s "$apk"
+          printf '%s  %s\n' "$MUSE_FILTER_APK_SHA256" "$apk" | sha256sum -c -
+          aapt="$(find "$ANDROID_SDK_ROOT/build-tools" -name aapt2 -type f | sort -V | tail -n1)"
+          "$aapt" dump badging "$apk" > "$RUNNER_TEMP/muse-apk-badging.txt"
+          grep -q "^package: name='com.scanwhirl.app.test'" "$RUNNER_TEMP/muse-apk-badging.txt"
+          grep -Fxq "$MUSE_FILTER_APK_SHA256  app/build/outputs/apk/debug/app-debug.apk" \
+            verified-existing-test-apk/apk-sha256.txt
+        env:
+          MUSE_FILTER_APK_SHA256: ${{ needs.preflight.outputs.apk_sha }}
+      - name: Confirm the supplemental run is still the only active workflow
+        run: python3 tools/muse_filter_proof/provenance.py idle
+        env:
+          READ_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: Enable disposable runner KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Native synthetic proof (${{ matrix.leg }})
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ matrix.api }}
+          target: google_apis
+          arch: ${{ matrix.arch }}
+          profile: ${{ matrix.profile }}
+          disable-animations: true
+          emulator-boot-timeout: 900
+          emulator-options: >-
+            -no-window -no-audio -no-boot-anim -no-snapshot
+            -gpu swiftshader_indirect -camera-back none -camera-front none
+          script: bash tools/muse_filter_proof/run_probe.sh
+        env:
+          LEG: ${{ matrix.leg }}
+          API_LEVEL: ${{ matrix.api }}
+          ATLAS_JOURNEYS: ${{ matrix.journey }}
+          LEG_SETUP: ${{ matrix.setup }}
+          EXPECT_DP_WIDTH: ${{ matrix.width }}
+          ATLAS_MAX_MINUTES: "25"
+          MUSE_FILTER_EXPECTED_SHA: ${{ needs.preflight.outputs.product }}
+          MUSE_FILTER_APK_SHA256: ${{ needs.preflight.outputs.apk_sha }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: muse-filter-native-${{ matrix.leg }}
+          path: ${{ runner.temp }}/verified-muse-filter-${{ matrix.leg }}/
+          if-no-files-found: error
+          retention-days: 7

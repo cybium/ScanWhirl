@@ -1,0 +1,10 @@
+{
+    "repository":  "cybium/ScanWhirl",
+    "product_branch":  "redesign/muse-scan-filter-proof",
+    "review_branch":  "review/muse-filter-native-84a813f",
+    "product_sha":  "84a813f219631e23fcb15daa024e1df56a6555f2",
+    "gate_run_id":  50727106485,
+    "atlas_run_id":  50728130338,
+    "apk_artifact_id":  17407542123,
+    "apk_sha256":  "edf2eb2183af591d1302b32df3981d4f9f00ee4c683725bd29105692aa2a35a6"
+}
