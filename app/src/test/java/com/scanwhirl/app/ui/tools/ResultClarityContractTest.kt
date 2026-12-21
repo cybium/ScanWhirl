@@ -90,21 +90,28 @@ class ResultClarityContractTest {
             val position = pager.findViewById<TextView>(R.id.museResultRailPosition)
             for (width in listOf(320f, 411f)) {
                 rail.scrollTo(0, 0)
-                repeat(4) {
-                    strip.measure(
-                        View.MeasureSpec.makeMeasureSpec(SwStyle.dp(a, width), View.MeasureSpec.EXACTLY),
-                        View.MeasureSpec.makeMeasureSpec(SwStyle.dp(a, 160f), View.MeasureSpec.AT_MOST)
-                    )
+                val widthSpec = View.MeasureSpec.makeMeasureSpec(SwStyle.dp(a, width), View.MeasureSpec.EXACTLY)
+                val heightSpec = View.MeasureSpec.makeMeasureSpec(SwStyle.dp(a, 160f), View.MeasureSpec.AT_MOST)
+                fun measureFrame() {
+                    strip.measure(widthSpec, heightSpec)
                     strip.layout(0, 0, strip.measuredWidth, strip.measuredHeight)
+                }
+                repeat(4) {
+                    measureFrame()
                     strip.refresh()
                 }
+                // Refresh lays out the next pager text on Android's next frame.
+                // Give both live labels that traversal at the same width and height constraints.
+                cue.requestLayout()
+                position.requestLayout()
+                measureFrame()
                 val hit = SwStyle.dp(a, 48f)
                 assertEquals("horizontal page geometry is not narrowed", strip.width - hit, rail.width)
                 assertEquals(hit, pager.width)
                 assertTrue(pager.height >= hit && pager.isFocusable)
                 assertTrue("the two labels do not overlap", cue.bottom <= position.top)
                 for (label in listOf(cue, position)) {
-                    val textLayout = checkNotNull(label.layout)
+                    val textLayout = checkNotNull(label.layout) { "No measured layout for " + a.resources.getResourceEntryName(label.id) + ": " + label.text }
                     assertEquals(label.text.length, textLayout.getLineEnd(textLayout.lineCount - 1))
                     assertTrue("full line height for ${label.text}",
                         textLayout.height + label.totalPaddingTop + label.totalPaddingBottom <= label.height)
