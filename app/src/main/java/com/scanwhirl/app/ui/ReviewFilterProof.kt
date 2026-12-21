@@ -28,7 +28,7 @@ import java.util.concurrent.RejectedExecutionException
 /** A read-only inspection of one staged page until the owner explicitly applies the chosen look. */
 internal class ReviewFilterProof(
     private val host: Activity,
-    pageNumber: Int,
+    private val pageNumber: Int,
     private val initial: ScanFilter,
     private val worker: Executor,
     private val decode: (ScanFilter) -> Bitmap?,
