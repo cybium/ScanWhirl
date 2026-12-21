@@ -445,7 +445,7 @@ class ToolTile(context: Context) : FrameLayout(context) {
         (soonTag.parent as? ViewGroup)?.removeView(soonTag)
         inner.orientation = LinearLayout.HORIZONTAL
         inner.gravity = Gravity.CENTER_VERTICAL
-        inner.setPaddingRelative(dp(12f), dp(8f), dp(10f), dp(8f))
+        inner.setPaddingRelative(dp(12f), dp(8f), dp(12f), dp(8f))
         inner.addView(iconSlot, LinearLayout.LayoutParams(well, well))
         iconBox.layoutParams = FrameLayout.LayoutParams(well, well, Gravity.CENTER)
         iconBox.background = SwStyle.rounded(
@@ -457,7 +457,7 @@ class ToolTile(context: Context) : FrameLayout(context) {
 
         val words = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
         labelView.gravity = Gravity.START
-        labelView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
+        labelView.setTextSize(TypedValue.COMPLEX_UNIT_SP, SwType.BODY_SP)
         labelView.typeface = if (leadingMatch) SwType.bold(context) else SwType.semibold(context)
         labelView.setTextColor(SwStyle.color(context, R.color.tok_text))
         labelView.maxLines = Int.MAX_VALUE
@@ -473,7 +473,7 @@ class ToolTile(context: Context) : FrameLayout(context) {
                 },
                 LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-                ).apply { topMargin = dp(2f) }
+                ).apply { topMargin = dp(4f) }
             )
             // The whole row remains one accessible button. Keep the canonical title first.
             contentDescription = "${contentDescription}, $purpose"
@@ -483,7 +483,7 @@ class ToolTile(context: Context) : FrameLayout(context) {
         ).apply { marginStart = dp(12f) })
         inner.addView(proTag, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
-        ).apply { marginStart = dp(6f) })
+        ).apply { marginStart = dp(8f) })
         inner.addView(ImageView(context).apply {
             setImageResource(R.drawable.ic_sym_chevron_right)
             imageTintList = ColorStateList.valueOf(SwStyle.color(context, R.color.tok_text_2))

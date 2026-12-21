@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="tools_search_purpose_id_card">आगे और पीछे के हिस्से स्कैन करें</string>
+    <string name="tools_search_purpose_id_card">एक या दोनों तरफ़ स्कैन करें</string>
     <string name="tools_search_purpose_hide_info">नई प्रति में जानकारी छिपाएँ</string>
     <string name="tools_search_purpose_split_extract">चुने हुए पन्नों से PDF बनाएँ</string>
 </resources>
