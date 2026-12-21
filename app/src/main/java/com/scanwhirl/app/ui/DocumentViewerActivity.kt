@@ -2941,11 +2941,15 @@ class DocumentViewerActivity : BaseActivity(), HomeHost {
                                 if (organize) draftStore.markPublished(id)
                                 published
                             }
-                            Toast.makeText(
-                                this@DocumentViewerActivity,
-                                getString(R.string.draft_saved_new, copy.name),
-                                Toast.LENGTH_LONG
-                            ).show()
+                            // Organize's Result already shows the exact saved copy. A long toast
+                            // from this Activity would cover its pinned Share on compact screens.
+                            if (!organize || onSaved != null) {
+                                Toast.makeText(
+                                    this@DocumentViewerActivity,
+                                    getString(R.string.draft_saved_new, copy.name),
+                                    Toast.LENGTH_LONG
+                                ).show()
+                            }
                             if (onSaved == null) {
                                 if (organize) showOrganizeResult(copy, summary) else finish()
                             } else {

@@ -359,6 +359,7 @@ class J5OrganizeIntegrityTest {
                     a.findViewById<View>(R.id.btnDraftSave).isEnabled }
                 a.findViewById<View>(R.id.btnDraftSave).performClick()
                 waitFor { org.robolectric.shadows.ShadowDialog.getLatestDialog()?.isShowing == true }
+                org.robolectric.shadows.ShadowToast.reset()
                 org.robolectric.shadows.ShadowDialog.getLatestDialog()
                     .findViewById<View>(R.id.swSheetPrimary).performClick()
             }
@@ -370,6 +371,8 @@ class J5OrganizeIntegrityTest {
         }
         assertNotNull("the save opens the shared result", resultIntent)
         assertEquals(ToolResultActivity::class.java.name, resultIntent!!.component?.className)
+        assertNull("no duplicate toast can cover the Result dock",
+            org.robolectric.shadows.ShadowToast.getTextOfLatestToast())
     }
 
     @Test fun `a vaulted document with a residual draft cannot publish or extract`() {
