@@ -66,6 +66,55 @@
             android:overScrollMode="never"
             android:scrollbars="none" />
 
+        <!-- A verified replacement belongs to this paper, never the image pixels. -->
+        <LinearLayout
+            android:id="@+id/musePageRepairBar"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:background="?attr/swTokBg"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingHorizontal="16dp"
+            android:visibility="gone">
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/museReplacePage"
+                style="@style/Widget.Material3.Button.TextButton"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:minWidth="48dp"
+                android:minHeight="48dp"
+                android:text="@string/muse_page_repair_replace"
+                android:textColor="?attr/swTokText"
+                app:icon="@drawable/ic_proofline_replace"
+                app:iconTint="?attr/swTokText" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/museTogglePageRepair"
+                style="@style/Widget.Material3.Button.TextButton"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:minWidth="48dp"
+                android:minHeight="48dp"
+                android:textColor="?attr/swTokText"
+                android:visibility="gone" />
+
+            <Space
+                android:layout_width="0dp"
+                android:layout_height="0dp"
+                android:layout_weight="1" />
+
+            <TextView
+                android:id="@+id/musePageRepairNotSaved"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:accessibilityLiveRegion="polite"
+                android:text="@string/muse_page_repair_not_saved"
+                android:textColor="?attr/swTokText2"
+                android:textSize="14sp"
+                android:visibility="gone" />
+        </LinearLayout>
+
         <!-- The flat kit dock remains bound to the existing actions. -->
         <FrameLayout
             android:id="@+id/pageDock"

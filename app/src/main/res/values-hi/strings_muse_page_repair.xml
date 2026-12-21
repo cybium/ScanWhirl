@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="muse_page_repair_replace">पन्ना बदलें</string>
+    <string name="muse_page_repair_undo">बदलाव वापस लें</string>
+    <string name="muse_page_repair_redo">बदलाव फिर करें</string>
+    <string name="muse_page_repair_not_saved">अभी सहेजा नहीं गया</string>
+    <string name="muse_page_repair_no_picker">फ़ोटो चुनने की सुविधा उपलब्ध नहीं है।</string>
+    <string name="muse_page_repair_failed">यह पन्ना नहीं बदल सका। फिर से कोशिश करें।</string>
+    <string name="muse_page_repair_working">पन्ना बदल रहा है…</string>
+</resources>

@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="muse_page_repair_replace">Replace page</string>
+    <string name="muse_page_repair_undo">Undo replacement</string>
+    <string name="muse_page_repair_redo">Redo replacement</string>
+    <string name="muse_page_repair_not_saved">Not saved yet</string>
+    <string name="muse_page_repair_no_picker">No photo picker is available.</string>
+    <string name="muse_page_repair_failed">Could not update this page. Try again.</string>
+    <string name="muse_page_repair_working">Updating page…</string>
+</resources>

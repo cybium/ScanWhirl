@@ -4,12 +4,16 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.RectF
+import android.net.Uri
 import android.os.Bundle
 import android.view.WindowManager
 import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.PagerSnapHelper
@@ -19,7 +23,10 @@ import com.scanwhirl.app.R
 import com.scanwhirl.app.ScanWhirlApp
 import com.scanwhirl.app.databinding.ActivityPageViewerBinding
 import com.scanwhirl.app.databinding.ItemPagerPageBinding
+import com.scanwhirl.app.model.ContentKind
 import com.scanwhirl.app.model.ScanDocument
+import com.scanwhirl.app.store.PageRepairStatus
+import com.scanwhirl.app.store.PageRepairTarget
 import com.scanwhirl.app.ui.kit.SwDock
 import com.scanwhirl.app.ui.kit.SwSheet
 import com.scanwhirl.app.ui.kit.SwStyle
@@ -33,9 +40,12 @@ import androidx.core.view.accessibility.AccessibilityNodeInfoCompat
 import androidx.core.view.doOnNextLayout
 import androidx.core.view.isVisible
 import android.view.View
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -122,6 +132,33 @@ class PageViewerActivity : BaseActivity() {
     private var stagingFilterProof: ReviewFilterProof? = null
     private lateinit var snapHelper: PagerSnapHelper
 
+    /** Memory only: an in-flight picker can survive rotation, but not process death. */
+    internal class RepairPickerSession : ViewModel() {
+        var target: PageRepairTarget? = null
+        var refreshPaper = false
+    }
+
+    private val repairSession by lazy { ViewModelProvider(this)[RepairPickerSession::class.java] }
+    private var repairLookup: Job? = null
+    private var repairKey: Pair<String, Int>? = null
+    private var repairTarget: PageRepairTarget? = null
+    private var repairStatus: PageRepairStatus? = null
+    private var repairBusy = false
+    private var resumedRepairOnce = false
+    private val pickRepairPhoto = registerForActivityResult(ActivityResultContracts.GetContent()) { photo ->
+        val session = repairSession
+        val target = session.target
+        session.target = null // Consume once, even on cancellation.
+        if (photo == null) {
+            refreshRepairAuthority(force = true)
+        } else if (target == null || target.docId != docId || !canProbeRepair()) {
+            showPageSkipped()
+            refreshRepairAuthority(force = true)
+        } else {
+            runRepairEdit(target.docId, target.pageKey) { repo.replaceDraftPage(target, photo) }
+        }
+    }
+
     /** L2-03: named, explicit actions share the existing image geometry. */
     private val zoomAccessibility = object : AccessibilityDelegateCompat() {
         override fun onInitializeAccessibilityNodeInfo(host: View, info: AccessibilityNodeInfoCompat) {
@@ -192,6 +229,8 @@ class PageViewerActivity : BaseActivity() {
         binding.btnApplyCrop.setOnClickListener { applyCrop() }
         setupCropPresets()
         buildDock()
+        binding.museReplacePage.setOnClickListener { openRepairPhotoPicker() }
+        binding.museTogglePageRepair.setOnClickListener { togglePageRepair() }
         // Back cancels an open crop first; otherwise it leaves the view.
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
@@ -309,6 +348,7 @@ class PageViewerActivity : BaseActivity() {
     }
 
     private fun reloadSaved(): Boolean {
+        invalidateRepairAuthority()
         val id = docId ?: run { finish(); return false }
         val doc = repo.getDocument(id)
         if (doc == null) {
@@ -510,6 +550,7 @@ class PageViewerActivity : BaseActivity() {
             if (choice) SwStyle.asButton(indicator)
             else ViewCompat.setAccessibilityDelegate(indicator, null)
         }
+        refreshRepairAuthority()
     }
 
     private fun decorateHeader() {
@@ -565,6 +606,164 @@ class PageViewerActivity : BaseActivity() {
         // The dialog has a separate window. Keep the activity's established policy.
         if (window.attributes.flags and WindowManager.LayoutParams.FLAG_SECURE != 0) sheet.secure()
         sheet.show()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (!::binding.isInitialized || !canProbeRepair()) return
+        val recheck = resumedRepairOnce
+        resumedRepairOnce = true
+        if (repairSession.refreshPaper && !repairBusy) {
+            repairBusy = true
+            lifecycleScope.launch {
+                // A previous instance may have completed an IO operation just as it rotated.
+                pageOps.withLock {
+                    val keep = currentPosition().takeIf { it in pages.indices } ?: currentPos
+                    reloadKeepingPage(keep)
+                    repairSession.refreshPaper = false
+                }
+                repairBusy = false
+                refreshRepairAuthority(force = true)
+            }
+        } else {
+            refreshRepairAuthority(force = recheck)
+        }
+    }
+
+    private fun canProbeRepair(): Boolean {
+        val doc = document ?: return false
+        return stagingDir == null && !isFinishing && !isDestroyed && doc.id == docId &&
+            !doc.isLocked && !doc.isVaulted && doc.contentKind == ContentKind.RASTER &&
+            pendingDelete == null && committingDeletes.isEmpty()
+    }
+
+    private fun invalidateRepairAuthority() {
+        repairLookup?.cancel()
+        repairLookup = null
+        repairKey = null
+        repairTarget = null
+        repairStatus = null
+    }
+
+    /** The repository decides whether the exact visible slot can be repaired. */
+    private fun refreshRepairAuthority(force: Boolean = false) {
+        if (!::binding.isInitialized) return
+        val id = docId
+        val index = currentPos
+        val key = pageKey(index)
+        if (id == null || key == null || !canProbeRepair()) {
+            invalidateRepairAuthority()
+            showRepairActions()
+            return
+        }
+        if (repairBusy || repairSession.target != null) {
+            showRepairActions()
+            return
+        }
+        if (!force && repairKey == (key to index)) return
+        invalidateRepairAuthority()
+        repairKey = key to index
+        showRepairActions()
+        repairLookup = lifecycleScope.launch {
+            try {
+                // A rapid series of page jumps should verify only its last settled paper.
+                delay(64)
+                val (target, status) = withContext(Dispatchers.IO) {
+                    val previous = repo.pageRepairStatus(id)
+                    // Replacement is a single reversible edit, not a stack of versions.
+                    val next = if (previous == null) repo.pageRepairTarget(id, index) else null
+                    next to previous
+                }
+                if (repairKey != (key to index) || !canProbeRepair()) return@launch
+                repairTarget = target?.takeIf { it.docId == id && it.pageKey == key && it.index == index }
+                repairStatus = status?.takeIf { it.docId == id && it.pageKey == key && it.index == index }
+                showRepairActions()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // Lookup failure means there is no safe action to expose, not a new document state.
+            }
+        }
+    }
+
+    private fun showRepairActions() {
+        val target = repairTarget
+        val status = repairStatus
+        val allowed = canProbeRepair()
+        val canAct = allowed && !repairBusy && repairSession.target == null
+        binding.musePageRepairBar.isVisible = allowed && (target != null || status != null || repairBusy)
+        binding.museReplacePage.isVisible = allowed && target != null && status == null
+        binding.museReplacePage.isEnabled = canAct && target != null
+        binding.museTogglePageRepair.isVisible = allowed && status != null
+        binding.museTogglePageRepair.isEnabled = canAct && status != null
+        if (status != null) binding.museTogglePageRepair.setText(
+            if (status.applied) R.string.muse_page_repair_undo else R.string.muse_page_repair_redo
+        )
+        binding.musePageRepairNotSaved.setText(
+            if (repairBusy) R.string.muse_page_repair_working else R.string.muse_page_repair_not_saved
+        )
+        binding.musePageRepairNotSaved.isVisible = allowed && (repairBusy || status?.applied == true)
+    }
+
+    private fun openRepairPhotoPicker() {
+        val target = repairTarget ?: return
+        val position = currentPosition().takeIf { it in pages.indices } ?: currentPos
+        if (!canProbeRepair() || repairBusy || repairSession.target != null ||
+            pageKey(position) != target.pageKey || target.index != position || target.docId != docId
+        ) return
+        // Never consult the pager when the picker result comes back; this token is the choice.
+        repairSession.target = target
+        showRepairActions()
+        try {
+            pickRepairPhoto.launch("image/*")
+        } catch (_: RuntimeException) {
+            repairSession.target = null
+            showRepairActions()
+            Toast.makeText(this, R.string.muse_page_repair_no_picker, Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private fun togglePageRepair() {
+        val status = repairStatus ?: return
+        val position = currentPosition().takeIf { it in pages.indices } ?: currentPos
+        if (!canProbeRepair() || repairBusy || repairSession.target != null ||
+            pageKey(position) != status.pageKey || status.index != position || status.docId != docId
+        ) return
+        runRepairEdit(status.docId, status.pageKey) {
+            repo.setPageRepairApplied(status.docId, status.pageKey, !status.applied)
+        }
+    }
+
+    private fun runRepairEdit(id: String, key: String, edit: suspend () -> PageRepairStatus) {
+        if (repairBusy || id != docId || !canProbeRepair()) return
+        repairBusy = true
+        repairSession.refreshPaper = true
+        repairLookup?.cancel()
+        showRepairActions()
+        lifecycleScope.launch {
+            try {
+                pageOps.withLock {
+                    // Neither an old picker result nor a pending deletion may redirect an edit.
+                    if (!canProbeRepair() || key !in pageIds) {
+                        showPageSkipped()
+                        return@withLock
+                    }
+                    val result = withContext(Dispatchers.IO) { edit() }
+                    check(result.docId == id && result.pageKey == key)
+                    reloadKeepingPage(result.index)
+                }
+                repairSession.refreshPaper = false
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                reloadKeepingPage(currentPos)
+                repairSession.refreshPaper = false
+                Toast.makeText(this@PageViewerActivity, R.string.muse_page_repair_failed, Toast.LENGTH_SHORT).show()
+            } finally {
+                repairBusy = false
+                if (!isFinishing && !isDestroyed) refreshRepairAuthority(force = true)
+            }
+        }
     }
 
     private fun rotateCurrent(clockwise: Boolean) {
