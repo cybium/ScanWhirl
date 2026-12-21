@@ -270,6 +270,7 @@ class SwToolStrip private constructor(
             id = R.id.museResultRailPager
             orientation = VERTICAL
             gravity = Gravity.CENTER
+            minimumHeight = size
             isVisible = false
             background = SwStyle.rounded(context, SwStyle.color(context, R.color.tok_surface_2),
                 12f, SwStyle.color(context, R.color.tok_hairline_functional))
@@ -305,7 +306,11 @@ class SwToolStrip private constructor(
             }
         }
         pager = ActionPager(button, arrow, cue, position)
-        host.addView(button, FrameLayout.LayoutParams(size, size, Gravity.END or Gravity.CENTER_VERTICAL))
+        // Results show two real lines. Let both set the height at the existing font size;
+        // a fixed 48dp cuts the lower line's Hindi font metrics on compact screens.
+        // Keep the 48dp width so rail page boundaries and swipe thresholds do not move.
+        val height = if (wholeActionPages) LayoutParams.WRAP_CONTENT else size
+        host.addView(button, FrameLayout.LayoutParams(size, height, Gravity.END or Gravity.CENTER_VERTICAL))
         host.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> syncPager() }
         post { syncPager() }
     }

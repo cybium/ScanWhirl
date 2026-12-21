@@ -99,10 +99,17 @@ class ResultClarityContractTest {
                     strip.refresh()
                 }
                 val hit = SwStyle.dp(a, 48f)
-                assertTrue(pager.width >= hit && pager.height >= hit && pager.isFocusable)
-                val cueLayout = checkNotNull(cue.layout)
-                assertEquals(cue.text.length, cueLayout.getLineEnd(cueLayout.lineCount - 1))
-                assertTrue(cue.top >= 0 && cue.bottom <= pager.height)
+                assertEquals("horizontal page geometry is not narrowed", strip.width - hit, rail.width)
+                assertEquals(hit, pager.width)
+                assertTrue(pager.height >= hit && pager.isFocusable)
+                assertTrue("the two labels do not overlap", cue.bottom <= position.top)
+                for (label in listOf(cue, position)) {
+                    val textLayout = checkNotNull(label.layout)
+                    assertEquals(label.text.length, textLayout.getLineEnd(textLayout.lineCount - 1))
+                    assertTrue("full line height for ${label.text}",
+                        textLayout.height + label.totalPaddingTop + label.totalPaddingBottom <= label.height)
+                    assertTrue(label.top >= 0 && label.bottom <= pager.height)
+                }
                 assertEquals(if (hindi) "और" else "More", cue.text.toString())
                 assertEquals(8, content.childCount)
                 val seen = linkedSetOf<Int>()
