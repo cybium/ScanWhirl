@@ -16,7 +16,6 @@ jobs:
     timeout-minutes: 28
     env:
       APK: ${{ github.workspace }}/verified-task-finder-apk/app-debug.apk
-      OUT: ${{ runner.temp }}/task-finder-native-actions
       MUSE_APK_SHA256: 3093c212072ac70a9799a4aa9d5e3473b9e0fb2bcd4260792eaa819690d199ce
     steps:
       - uses: actions/checkout@v4
@@ -33,9 +32,10 @@ jobs:
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          test "$(git rev-parse HEAD^)" = c3e820c62194274086f61805ceee027244d57645
+          product='c3e820c62194274086f61805ceee027244d57645'
+          git merge-base --is-ancestor "$product" HEAD
           printf '%s  %s\n' "$MUSE_APK_SHA256" "$APK" | sha256sum -c -
-          diffset="$(git diff --name-only HEAD^ HEAD)"
+          diffset="$(git diff --name-only "$product" HEAD)"
           test "$(grep -c . <<< "$diffset")" -eq 2
           if grep -Ev '^(\.github/workflows/muse-task-finder-native-actions\.yml|tools/muse_task_finder/native_probe\.py)$' <<< "$diffset"; then
             echo "Only supplemental orchestration allowed"
@@ -63,6 +63,8 @@ jobs:
             -no-window -no-audio -no-boot-anim -no-snapshot
             -gpu swiftshader_indirect -camera-back none -camera-front none
           script: python3 tools/muse_task_finder/native_probe.py
+        env:
+          OUT: ${{ runner.temp }}/task-finder-native-actions
       - uses: actions/upload-artifact@v4
         if: always()
         with:
