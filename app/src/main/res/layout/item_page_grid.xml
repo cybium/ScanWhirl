@@ -3,8 +3,7 @@
      code (PageGridView.VH) because MaterialCardView silently drops XML android:background.
 
      v2 UI: 07_reader_dock — the page number is a quiet label UNDER the paper, centred, never a
-     chip drawn over the page image (owner check 2026-11-18). Selection and drag are untouched:
-     the tick is still a 48 dp wrapper in the paper's top-right corner. -->
+     chip drawn over the page image (owner check 2026-11-18). A separate rail keeps the full 48 dp selection and move targets off the ink. -->
 <com.google.android.material.card.MaterialCardView xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
@@ -21,6 +20,79 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:orientation="vertical">
+
+        <!-- The selection and grip rail owns its own space, outside the image viewport. -->
+        <LinearLayout
+            android:id="@+id/prooflineActionBand"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:background="?attr/swTokSurface2"
+            android:orientation="vertical"
+            android:visibility="gone">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <!-- Round selection check: visible only in selection mode (owner revision).
+                     The 48dp wrapper is the touch target; the 28dp circle is the visual. -->
+                <FrameLayout
+                    android:id="@+id/checkSelectTouch"
+                    android:layout_width="48dp"
+                    android:layout_height="48dp"
+                    android:clickable="true"
+                    android:contentDescription="@string/review_select_page"
+                    android:focusable="true"
+                    android:visibility="gone">
+
+                    <ImageView
+                        android:id="@+id/checkSelect"
+                        android:layout_width="28dp"
+                        android:layout_height="28dp"
+                        android:layout_gravity="center"
+                        android:background="@drawable/bg_page_check"
+                        android:contentDescription="@null"
+                        android:importantForAccessibility="no"
+                        android:padding="5dp"
+                        android:scaleType="centerInside"
+                        android:src="@drawable/ic_sw_check"
+                        app:tint="#FFFFFFFF" />
+                </FrameLayout>
+
+                <LinearLayout
+                    android:id="@+id/prooflineIndexSlot"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:orientation="vertical" />
+
+                <!-- 1.4.0: the one drag handle. Reordering starts here (SwDragReorder), never
+                     from a long press elsewhere, so tapping a page still selects it. The 48 dp
+                     wrapper is the touch target; the 40 dp circle is the visible face. -->
+                <FrameLayout
+                    android:id="@+id/pageDragHandle"
+                    android:layout_width="48dp"
+                    android:layout_height="48dp"
+                    android:clickable="true"
+                    android:contentDescription="@string/kit_drag_handle"
+                    android:focusable="true"
+                    android:visibility="gone">
+
+                    <ImageView
+                        android:layout_width="40dp"
+                        android:layout_height="40dp"
+                        android:layout_gravity="center"
+                        android:background="@drawable/bg_vw_drag_handle"
+                        android:importantForAccessibility="no"
+                        android:padding="8dp"
+                        android:scaleType="centerInside"
+                        android:src="@drawable/ic_drag_handle"
+                        app:tint="?attr/swTokText2" />
+                </FrameLayout>
+            </LinearLayout>
+        </LinearLayout>
 
         <!-- Council §4 / UI_100 §G1.10: a page cell is the dark sw_canvas with an
              8dp inset and a 1dp page edge. fitCenter + pad keeps the white sheet
@@ -47,67 +119,24 @@
                 android:importantForAccessibility="no"
                 android:visibility="gone" />
 
-            <!-- Round selection check: visible only in selection mode (owner revision).
-                 The 48dp wrapper is the touch target; the 28dp circle is the visual. -->
-            <FrameLayout
-                android:id="@+id/checkSelectTouch"
-                android:layout_width="48dp"
-                android:layout_height="48dp"
-                android:layout_gravity="top|end"
-                android:clickable="true"
-                android:contentDescription="@string/review_select_page"
-                android:focusable="true"
-                android:visibility="gone">
-
-                <ImageView
-                    android:id="@+id/checkSelect"
-                    android:layout_width="28dp"
-                    android:layout_height="28dp"
-                    android:layout_gravity="center"
-                    android:background="@drawable/bg_page_check"
-                    android:contentDescription="@null"
-                    android:importantForAccessibility="no"
-                    android:padding="5dp"
-                    android:scaleType="centerInside"
-                    android:src="@drawable/ic_sw_check"
-                    app:tint="#FFFFFFFF" />
-            </FrameLayout>
-
-            <!-- 1.4.0: the one drag handle. Reordering starts here (SwDragReorder), never
-                 from a long press elsewhere, so tapping a page still selects it. The 48 dp
-                 wrapper is the touch target; the 40 dp circle is the visible face. -->
-            <FrameLayout
-                android:id="@+id/pageDragHandle"
-                android:layout_width="48dp"
-                android:layout_height="48dp"
-                android:layout_gravity="bottom|end"
-                android:clickable="true"
-                android:contentDescription="@string/kit_drag_handle"
-                android:focusable="true"
-                android:visibility="gone">
-
-                <ImageView
-                    android:layout_width="40dp"
-                    android:layout_height="40dp"
-                    android:layout_gravity="center"
-                    android:background="@drawable/bg_vw_drag_handle"
-                    android:importantForAccessibility="no"
-                    android:padding="8dp"
-                    android:scaleType="centerInside"
-                    android:src="@drawable/ic_drag_handle"
-                    app:tint="?attr/swTokText2" />
-            </FrameLayout>
         </com.scanwhirl.app.ui.pagegrid.AspectRatioLayout>
 
-        <TextView
-            android:id="@+id/pageNum"
+        <LinearLayout
+            android:id="@+id/prooflineFooter"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:fontFeatureSettings="tnum"
-            android:gravity="center"
-            android:paddingTop="4dp"
-            android:paddingBottom="6dp"
-            android:textColor="@color/v3_text_primary"
-            android:textSize="14sp" />
+            android:orientation="vertical">
+
+            <TextView
+                android:id="@+id/pageNum"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:fontFeatureSettings="tnum"
+                android:gravity="center"
+                android:paddingTop="4dp"
+                android:paddingBottom="6dp"
+                android:textColor="@color/v3_text_primary"
+                android:textSize="14sp" />
+        </LinearLayout>
     </LinearLayout>
 </com.google.android.material.card.MaterialCardView>

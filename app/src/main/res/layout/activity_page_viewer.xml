@@ -46,6 +46,7 @@
 
             <TextView
                 android:id="@+id/pageIndicator"
+                android:fontFeatureSettings="tnum"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:gravity="center"
@@ -121,18 +122,39 @@
         android:background="@color/sw_cc_canvas"
         android:visibility="gone">
 
-        <TextView
-            android:id="@+id/museCropHeading"
+        <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:background="?attr/swTokBg"
             android:gravity="center_vertical"
-            android:minHeight="48dp"
-            android:paddingHorizontal="16dp"
-            android:text="@string/crop_action"
-            android:textColor="?attr/swTokText"
-            android:textSize="20sp"
-            android:textStyle="bold" />
+            android:orientation="horizontal"
+            android:paddingHorizontal="16dp">
+
+            <TextView
+                android:id="@+id/museCropHeading"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:gravity="center_vertical"
+                android:minHeight="48dp"
+                android:text="@string/crop_action"
+                android:textColor="?attr/swTokText"
+                android:textSize="20sp"
+                android:textStyle="bold" />
+
+            <!-- Page identity is in the task bar, not across the editable crop. -->
+            <TextView
+                android:id="@+id/prooflineCropOrdinal"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="12dp"
+                android:fontFeatureSettings="tnum"
+                android:gravity="center_vertical"
+                android:minHeight="48dp"
+                android:textColor="?attr/swTokText2"
+                android:textSize="14sp"
+                android:textStyle="bold" />
+        </LinearLayout>
 
         <FrameLayout
             android:layout_width="match_parent"

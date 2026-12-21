@@ -555,7 +555,7 @@ class PageGridView @JvmOverloads constructor(
     private inner class VH(private val binding: ItemPageGridBinding) :
         RecyclerView.ViewHolder(binding.root) {
 
-        private val column = binding.pageNum.parent as LinearLayout
+        private val footer get() = binding.prooflineFooter
         private var contextLeads = false
 
         private val provenance = newProvenanceLabel().apply { tag = "j5-provenance" }
@@ -568,13 +568,8 @@ class PageGridView @JvmOverloads constructor(
                 dragHelper.startDrag(this)
                 true
             }
-            // 1.3.0: the number strip is directly under the paper and the selection check
-            // sits on the paper's top-right corner (item_page_grid.xml). One card, one
-            // width, one outline; the number never shares the check's row.
-            // S2 acceptance: the provenance baseline sat on the card's rounded bottom edge and
-            // its descenders were cut in every leg, worst at 2.0. A real bottom inset keeps the
-            // whole label inside the card (the text node's bottom is now 8dp above the card).
-            column.addView(provenance, LinearLayout.LayoutParams(
+            // Ordinal and provenance are real page context, not text painted onto the preview.
+            footer.addView(provenance, LinearLayout.LayoutParams(
                 LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
                 bottomMargin = px(8f).toInt()
             })
@@ -594,10 +589,8 @@ class PageGridView @JvmOverloads constructor(
         }
 
         /**
-         * N3: the check overlays arbitrary page art. Give it an opaque circular face and a
-         * texture-independent ring: neutral `tok_surface` + `tok_text_2` when unchecked, the
-         * existing `tok_accent`/`tok_on_accent` pair when checked. Both pairs are >=3:1 in
-         * either theme, so a green photo cannot swallow the mark.
+         * Keep a distinct ring in the off-paper control band:
+         * neutral surface and ink when unchecked, accent and on-accent when checked.
          */
         private fun paintCheck(selected: Boolean) {
             val face = if (selected) R.color.tok_accent else R.color.tok_surface
@@ -613,23 +606,28 @@ class PageGridView @JvmOverloads constructor(
             if (contextLeads == beforePaper) return
             contextLeads = beforePaper
             provenance.minimumHeight = if (beforePaper) compactProvenanceLineHeight else 0
-            // Move, rather than duplicate, the visible ordinal and provenance. Do not
-            // change the 3:4 canvas, check or handle. Never draw labels over the document.
-            column.removeView(binding.pageNum)
-            column.removeView(provenance)
-            if (beforePaper) {
-                column.addView(binding.pageNum, 0)
-                column.addView(provenance, 1)
-            } else {
-                column.addView(binding.pageNum)
-                column.addView(provenance)
+            // Move the same real nodes. Previous position keeps the full row width so
+            // a Hindi caption never has to fit between two 48dp controls.
+            (binding.pageNum.parent as LinearLayout).removeView(binding.pageNum)
+            (provenance.parent as LinearLayout).removeView(provenance)
+            val numberHost = if (beforePaper) binding.prooflineIndexSlot else footer
+            val provenanceHost = if (beforePaper) binding.prooflineActionBand else footer
+            numberHost.addView(binding.pageNum)
+            provenanceHost.addView(provenance)
+            (provenance.layoutParams as? LinearLayout.LayoutParams)?.let { params ->
+                // The rounded resting footer needs a little more clearance than the leading band.
+                params.bottomMargin = px(if (beforePaper) 4f else 8f).toInt()
+                provenance.layoutParams = params
             }
         }
 
         fun bindLabels(file: File, index: Int) {
             val selected = checkedAt(index)
             paintCheck(selected)
-            placePageContext(leadWithPageContext)
+            val hasControls = checkboxesVisible || handleReorder
+            val wideWorkspace = context.resources.configuration.screenWidthDp >= 360
+            placePageContext(hasControls && (leadWithPageContext || (handleReorder && wideWorkspace)))
+            binding.prooflineActionBand.isVisible = hasControls
             binding.pageNum.text = (index + 1).toString()
             val was = provenanceFor(file, index)
             provenance.text = was?.let { context.getString(R.string.j5_was_page, it) }
@@ -649,10 +647,18 @@ class PageGridView @JvmOverloads constructor(
                 else R.string.a11y_select_page_of, index + 1, gridAdapter.itemCount)
             binding.root.isSelected = selected
             binding.root.alpha = 1f
-            binding.checkSelectTouch.isVisible = checkboxesVisible
+            binding.checkSelectTouch.visibility = when {
+                checkboxesVisible -> VISIBLE
+                handleReorder -> INVISIBLE
+                else -> GONE
+            }
             binding.checkSelect.isVisible = checkboxesVisible
             binding.checkSelect.imageAlpha = if (selected) 255 else 0
-            binding.pageDragHandle.isVisible = handleReorder
+            binding.pageDragHandle.visibility = when {
+                handleReorder -> VISIBLE
+                checkboxesVisible -> INVISIBLE
+                else -> GONE
+            }
             binding.pageDragHandle.contentDescription =
                 context.getString(R.string.vw14_drag_page, index + 1)
         }
@@ -691,11 +697,7 @@ class PageGridView @JvmOverloads constructor(
                 revision = pageRevision
             )
 
-            // The round check exists only in selection mode; it is not a drag handle.
-            // INVISIBLE (not GONE) so the 48dp slot keeps the page number centred in both modes.
-            binding.checkSelectTouch.visibility = if (checkboxesVisible) View.VISIBLE else View.INVISIBLE
-            binding.checkSelect.isVisible = checkboxesVisible
-            binding.checkSelect.imageAlpha = if (selected) 255 else 0
+            // The explicit 48dp check continues to call the host's selection action.
             binding.checkSelectTouch.setOnClickListener {
                 val pos = bindingAdapterPosition
                 if (pos != NO_POSITION) onCheckToggle?.invoke(pos)

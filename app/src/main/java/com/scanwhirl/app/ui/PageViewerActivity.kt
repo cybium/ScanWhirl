@@ -523,7 +523,8 @@ class PageViewerActivity : BaseActivity() {
         binding.btnClose.imageTintList = android.content.res.ColorStateList.valueOf(ink)
         decorateHeaderFocus(binding.btnClose, 999f)
         val indicator = binding.pageIndicator
-        indicator.background = SwStyle.rounded(this, surface, 12f, line)
+        val stage = SwStyle.color(this, R.color.sw_cc_canvas)
+        indicator.background = SwStyle.rounded(this, stage, 10f, line)
         indicator.setOnClickListener { promptPageNumber() }
         decorateHeaderFocus(indicator, 12f)
         renderIndicator()
@@ -809,6 +810,8 @@ class PageViewerActivity : BaseActivity() {
         cropIndex = pos
         cropPath = file.path
         cropIdentity = identity
+        binding.prooflineCropOrdinal.text = getString(R.string.page_indicator, pos + 1, pages.size)
+        binding.prooflineCropOrdinal.contentDescription = getString(R.string.kit_page_of, pos + 1, pages.size)
         // Owner QA: only Cancel / Apply belong on screen while cropping; the page toolbar
         // underneath must not keep visible or clickable areas.
         binding.pageEditorWorkspace.isVisible = false
@@ -1070,6 +1073,10 @@ class PageViewerActivity : BaseActivity() {
 
     private inner class PagerVH(private val binding: ItemPagerPageBinding) :
         RecyclerView.ViewHolder(binding.root) {
+
+        init {
+            binding.root.background = ProoflinePaperFrame(binding.root.context)
+        }
 
         /**
          * Decodes a display-size copy (max 2048px, never the raw multi-MB

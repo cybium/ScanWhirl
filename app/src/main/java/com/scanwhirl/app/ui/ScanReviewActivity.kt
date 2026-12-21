@@ -300,6 +300,7 @@ class ScanReviewActivity : BaseActivity() {
         SecureView.applyForDocument(this, window, protected = false)
         binding = ActivityScanReviewBinding.inflate(layoutInflater)
         setContentView(binding.root)
+        binding.focusStage.background = ProoflinePaperFrame(this)
         binding.root.applySystemBarsPadding()
         onBackPressedDispatcher.addCallback(this, backCallback)
 
