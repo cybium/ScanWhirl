@@ -141,6 +141,7 @@ class PageCropApplyWorkerTest {
         val id = DocFixtures.saved(repo, app, pages = 3, name = "Fictional reordered crop")
         val stored = requireNotNull(repo.getDocument(id))
         val original = stored.pageFiles.map(File::readBytes)
+        val pdf = stored.authoritativePdf.readBytes()
         val entered = CountDownLatch(1)
         val unblock = CountDownLatch(1)
 
@@ -156,7 +157,12 @@ class PageCropApplyWorkerTest {
                     entered.count == 0L
                 }
                 // Another editor moves page 2 into slot 3 after this screen resolved slot 2.
-                val reordered = runBlocking { repo.draftMove(id, 1, 2) }
+                val reorderedOnDisk = runBlocking {
+                    repo.draftMove(id, 1, 2)
+                    // The save increments the on-disk revision and reload derives its
+                    // checkpoint. Snapshot both before allowing the queued crop to resume.
+                    requireNotNull(repo.draftOf(id))
+                }
                 unblock.countDown()
                 awaitActivity(scenario, "a stale index produces a visible failure, not a crop") { a ->
                     val status = a.findViewById<TextView>(R.id.museCropStatus)
@@ -164,10 +170,12 @@ class PageCropApplyWorkerTest {
                         !a.findViewById<View>(R.id.btnApplyCrop).isEnabled &&
                         a.findViewById<View>(R.id.btnCancelCrop).isEnabled
                 }
-                assertEquals(reordered, runBlocking { repo.draftOf(id) })
+                assertEquals("the stale crop must leave the entire saved reorder unchanged",
+                    reorderedOnDisk, runBlocking { repo.draftOf(id) })
                 assertEquals(listOf(stored.pageFiles[0], stored.pageFiles[2], stored.pageFiles[1]),
                     runBlocking { repo.draftPages(id) })
                 assertOriginals(stored.pageFiles, original)
+                assertArrayEquals(pdf, stored.authoritativePdf.readBytes())
                 scenario.onActivity { a ->
                     assertTrue(a.findViewById<View>(R.id.btnCancelCrop).performClick())
                 }
