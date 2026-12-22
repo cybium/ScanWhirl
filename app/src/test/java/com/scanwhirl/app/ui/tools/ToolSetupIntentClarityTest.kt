@@ -5,6 +5,7 @@ import android.graphics.Rect
 import android.os.Looper
 import android.view.View
 import android.view.ViewGroup
+import android.view.ViewParent
 import android.widget.EditText
 import android.widget.TextView
 import androidx.test.core.app.ActivityScenario
@@ -12,6 +13,7 @@ import androidx.test.core.app.ApplicationProvider
 import com.scanwhirl.app.R
 import com.scanwhirl.app.store.DocFixtures
 import com.scanwhirl.app.store.ScanRepository
+import com.scanwhirl.app.ui.kit.SwNameField
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -68,6 +70,12 @@ class ToolSetupIntentClarityTest {
                 assertTrue(levels.none { it.isSelected })
                 assertEquals(View.GONE, error.visibility)
                 assertTrue(run.isEnabled)
+                target.setText("103 KB")
+                assertEquals("103 KB", target.text.toString())
+                assertTrue(size.isSelected && run.isEnabled)
+                assertTrue(levels.none { it.isSelected })
+                assertTrue(listOf(R.id.v2t_quick_20, R.id.v2t_quick_50, R.id.v2t_quick_100,
+                    R.id.v2t_quick_200).all { !a.findViewById<View>(it).isSelected })
 
                 target.setText("not a size")
                 assertFalse(size.isSelected)
@@ -117,7 +125,15 @@ class ToolSetupIntentClarityTest {
                 assertTrue(name.getGlobalVisibleRect(nameAt))
                 assertTrue(action.getGlobalVisibleRect(actionAt))
                 assertEquals(name.height, nameAt.height())
-                assertTrue(nameAt.bottom <= actionAt.top)
+                var ancestor: ViewParent? = name.parent
+                while (ancestor is View && ancestor !is SwNameField) ancestor = ancestor.parent
+                val suffix = requireNotNull((ancestor as? SwNameField)?.suffixView)
+                val suffixAt = Rect()
+                assertEquals(".pdf", suffix.text.toString())
+                assertTrue(suffix.getGlobalVisibleRect(suffixAt))
+                assertEquals(suffix.height, suffixAt.height())
+                assertEquals(suffix.width, suffixAt.width())
+                assertTrue(nameAt.bottom <= actionAt.top && suffixAt.bottom <= actionAt.top)
                 val nameLoc = IntArray(2)
                 val optsLoc = IntArray(2)
                 name.getLocationOnScreen(nameLoc)
@@ -130,7 +146,7 @@ class ToolSetupIntentClarityTest {
 
     @Test(timeout = 60_000)
     fun displayedRangeExampleIsValidForActualSource() {
-        for ((pageCount, valid) in mapOf(1 to "1", 3 to "1, 3", 8 to "1, 8")) {
+        for ((pageCount, valid) in mapOf(1 to "1", 2 to "1-2", 3 to "1, 3", 8 to "1, 8")) {
             val sourceName = "Workshop $pageCount"
             val docId = DocFixtures.saved(repo, app, pages = pageCount, name = sourceName)
             val before = repo.listDocuments().map { it.id }.toSet()

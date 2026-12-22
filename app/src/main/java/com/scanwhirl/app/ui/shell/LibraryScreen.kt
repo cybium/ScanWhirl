@@ -2989,6 +2989,8 @@ class LibraryScreen(
         append(doc.revision).append('\u0000')
         append(doc.isLocked).append('\u0000')
         append(doc.isVaulted).append('\u0000')
+        // A cached unchecked card changes its role and hides More when selection opens too.
+        append(selectionMode).append('\u0000')
         append(selectionMode && doc.id in selected).append('\u0000')
         append(doc.id == revealId).append('\u0000')
         rowEvidence[doc.id]?.let {

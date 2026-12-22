@@ -85,6 +85,47 @@ class LibrarySelectionTagsRouteTest {
         }
     }
 
+    @Test fun reusedUncheckedRowsAlsoEnterAndLeaveSelectionMode() {
+        val first = save("Alpha")
+        val second = save("Beta")
+        val third = save("Gamma")
+        launch { a ->
+            val originalRows = listOf(first, second, third).associateWith { card(a, it) }
+            fun checkRole(id: String, active: Boolean, checked: Boolean = false) {
+                val row = card(a, id)
+                assertSame("selection rebinds instead of replacing the document row", originalRows[id], row)
+                val semantics = row.createAccessibilityNodeInfo()
+                assertEquals(active, semantics.isCheckable)
+                if (active) {
+                    assertEquals("android.widget.CheckBox", semantics.className.toString())
+                    assertEquals(checked, semantics.isChecked)
+                } else {
+                    assertNotEquals("android.widget.CheckBox", semantics.className.toString())
+                }
+                assertEquals(if (active) View.GONE else View.VISIBLE, row.moreButton.visibility)
+                assertEquals(if (active && checked) View.VISIBLE else View.GONE,
+                    row.findViewById<View>(R.id.swDocSelected).visibility)
+            }
+
+            for (id in originalRows.keys) checkRole(id, false)
+            select(a, first)
+            checkRole(first, true, true)
+            checkRole(second, true)
+            checkRole(third, true)
+
+            assertTrue(card(a, second).performClick())
+            layoutLibraryTagsWindow(a, a.window.decorView)
+            checkRole(first, true, true)
+            checkRole(second, true, true)
+            checkRole(third, true)
+
+            assertTrue(a.findViewById<View>(R.id.swSelDone).performClick())
+            layoutLibraryTagsWindow(a, a.window.decorView)
+            for (id in originalRows.keys) checkRole(id, false)
+        }
+        assertEquals(setOf(first, second, third), repo.listDocuments().map { it.id }.toSet())
+    }
+
     @Test fun proActualTagsActionPersistsTwoSelectedFilesWithoutTouchingAThird() {
         ProGate.setTestOverride(app, true)
         val first = save("Alpha")
