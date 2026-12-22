@@ -473,6 +473,55 @@ class DocumentActionsSheetTest {
         controller.pause().stop().destroy()
     }
 
+    private fun assertTallLibraryActions(language: String) {
+        val id = DocFixtures.saved(repo, app, pages = 3, name = "Fictional library guide")
+        ActivityScenario.launch(ShellActivity::class.java).use { scenario ->
+            scenario.onActivity { activity ->
+                assertEquals(language, activity.resources.configuration.locales[0].language)
+                DocumentActionsSheet.show(activity, id)
+                idle()
+                val dialog = requireNotNull(ShadowDialog.getLatestDialog())
+                val decor = dialog.window!!.decorView
+                val rows = decor.findViewWithTag<View>("docActions:rows")
+                val density = activity.resources.displayMetrics.density
+                fun dp(n: Int) = (density * n).toInt()
+                decor.measure(
+                    View.MeasureSpec.makeMeasureSpec(dp(411), View.MeasureSpec.EXACTLY),
+                    View.MeasureSpec.makeMeasureSpec(dp(914), View.MeasureSpec.EXACTLY)
+                )
+                decor.layout(0, 0, decor.measuredWidth, decor.measuredHeight)
+                idle()
+                fun whole(view: View, height: Int) {
+                    val rect = android.graphics.Rect()
+                    assertTrue(view.getGlobalVisibleRect(rect))
+                    assertEquals(view.height, rect.height())
+                    assertEquals(view.width, rect.width())
+                    assertTrue(view.width >= dp(48) && view.height >= dp(height))
+                }
+                whole(dialog.findViewById<View>(R.id.swSheetClose), 48)
+                val vault = dialog.findViewById<View>(R.id.rowMoreVault)
+                whole(vault, 52)
+                val node = vault.createAccessibilityNodeInfo()
+                assertTrue(node.isEnabled && node.isClickable)
+                assertTrue(!node.contentDescription.isNullOrBlank())
+                var parent = rows.parent
+                while (parent != null && parent !is androidx.core.widget.NestedScrollView) parent = parent.parent
+                val scroll = requireNotNull(parent as? androidx.core.widget.NestedScrollView)
+                assertTrue("the lower action group is visibly scrollable", scroll.canScrollVertically(1))
+                scroll.scrollTo(0, rows.height)
+                whole(dialog.findViewById<View>(R.id.rowMoreDelete), 52)
+            }
+        }
+    }
+
+    @Test @Config(qualifiers = "en-w411dp-h914dp-xhdpi")
+    fun `tall English Library actions show the full Vault info control`() =
+        assertTallLibraryActions("en")
+
+    @Test @Config(qualifiers = "hi-w411dp-h914dp-xhdpi")
+    fun `tall Hindi Library actions show the full Vault info control`() =
+        assertTallLibraryActions("hi")
+
     /** D1: the new page-count badge must stay whole at font 2.0 on a 320 dp phone. */
     @Test(timeout = 30_000)
     fun `the page-count badge is not clipped at font 2 on 320dp`() {

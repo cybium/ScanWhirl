@@ -166,6 +166,9 @@ object DocumentActionsSheet {
         val finishEditing: () -> Unit = onFinishEditing ?: {
             activity.startActivity(DocumentViewerActivity.intent(activity, doc.id))
         }
+        val config = activity.resources.configuration
+        val tallOrdinaryLibrary = includeDockActions && !doc.isLocked && !doc.isVaulted &&
+            config.screenWidthDp >= 400 && config.screenHeightDp >= 800
         val host = SheetHost(activity, onChange)
         val rows = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
@@ -176,7 +179,7 @@ object DocumentActionsSheet {
             // V092: the last destructive row clears the sheet's fixed close row.
             setPadding(0, 0, 0, SwStyle.dp(activity, 16f))
         }
-        rows.addView(header(activity, doc))
+        rows.addView(header(activity, doc, compactInsets = tallOrdinaryLibrary))
 
         var sheet: SwSheet? = null
         fun dismissThen(action: Action, run: () -> Unit) {
@@ -426,6 +429,17 @@ object DocumentActionsSheet {
             }
         ))
 
+        if (tallOrdinaryLibrary) {
+            for (index in 0 until rows.childCount) {
+                val child = rows.getChildAt(index)
+                if (child is LinearLayout && child.tag.toString().startsWith(TAG_PREFIX) &&
+                    child.tag != TAG_PREFIX + "header"
+                ) {
+                    // Lower the floor, not the height: larger localized labels can still wrap.
+                    child.minimumHeight = SwStyle.dp(activity, 52f)
+                }
+            }
+        }
         val built = SwSheet.builder(activity)
             // V3: the one named "Document actions" header, and X-only dismissal.
             .setTitle(R.string.v3_actions_title)
@@ -435,18 +449,29 @@ object DocumentActionsSheet {
             .build()
         sheet = built
         built.show()
+        if (tallOrdinaryLibrary) rows.post {
+            var ancestor = rows.parent
+            while (ancestor != null && ancestor !is androidx.core.widget.NestedScrollView) {
+                ancestor = ancestor.parent
+            }
+            // Use the native non-obscuring scroll thumb on the existing viewport.
+            (ancestor as? androidx.core.widget.NestedScrollView)?.apply {
+                isVerticalScrollBarEnabled = true
+                isScrollbarFadingEnabled = false
+            }
+        }
     }
 
     // ------------------------------------------------------------------ header
 
     /** The bound document's own thumbnail and name: the sheet can never be about another doc. */
-    private fun header(activity: AppCompatActivity, doc: ScanDocument): View {
+    private fun header(activity: AppCompatActivity, doc: ScanDocument, compactInsets: Boolean): View {
         val d = activity.resources.displayMetrics.density
         val dp = { v: Float -> (v * d).toInt() }
         val header = LinearLayout(activity).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(16f), dp(6f), dp(16f), dp(12f))
+            setPadding(dp(16f), dp(6f), dp(16f), dp(if (compactInsets) 6f else 12f))
         }
         val thumbSize = dp(48f)
         val stack = FrameLayout(activity).apply {
