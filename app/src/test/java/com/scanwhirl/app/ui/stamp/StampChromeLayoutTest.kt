@@ -174,8 +174,16 @@ class StampChromeLayoutTest {
         assertTrue("the footer does not overlap Delete", savePos[1] >= footerPos[1] + delete.height)
     }
 
-    private fun assertWholeSignToolPages(width: Int, expectedAtFirst: Int) {
+    private fun assertWholeSignToolPages(
+        width: Int,
+        expectedAtFirst: Int,
+        language: String,
+        effectiveFontScale: Float = 1f
+    ) {
         val activity = editor(width, 800, StampEditorActivity.TOOL_SIGN)
+        val configuration = activity.resources.configuration
+        assertEquals(language, configuration.locales[0].language)
+        assertEquals(effectiveFontScale, configuration.fontScale, 0.001f)
         val scroll = activity.findViewById<HorizontalScrollView>(R.id.swStripScroll)
         val contents = activity.findViewById<LinearLayout>(R.id.swStripContent)
         val pager = activity.findViewById<View>(R.id.stampToolRailPager)
@@ -183,6 +191,9 @@ class StampChromeLayoutTest {
         val canvas = activity.findViewById<StampCanvasView>(R.id.canvas)
         val markIds = List(contents.childCount) { contents.getChildAt(it).id }
         val allGroups = (markIds.size + expectedAtFirst - 1) / expectedAtFirst
+        val moreAction = activity.findViewById<View>(R.id.toolMore)
+        val moreLabel = activity.getString(R.string.j34_more)
+        assertEquals(moreLabel, moreAction.contentDescription.toString())
         fun assertGroup(group: Int) {
             val x = scroll.scrollX
             val end = x + scroll.width
@@ -192,6 +203,25 @@ class StampChromeLayoutTest {
                 active.all { it.left >= x && it.right <= end && it.width == dp(72) })
             assertEquals(markIds.drop((group - 1) * expectedAtFirst).take(expectedAtFirst),
                 active.map { it.id })
+            for (cell in active) {
+                val label = cell.findViewById<TextView>(R.id.swStripLabel)
+                val laidOut = requireNotNull(label.layout) { "missing layout for " + label.text }
+                assertTrue("one or two lines for " + label.text, laidOut.lineCount in 1..2)
+                assertEquals("full text for " + label.text, label.text.length,
+                    laidOut.getLineEnd(laidOut.lineCount - 1))
+                for (line in 0 until laidOut.lineCount) assertEquals(0, laidOut.getEllipsisCount(line))
+                assertTrue("label height fits for " + label.text,
+                    laidOut.height <= label.height - label.totalPaddingTop - label.totalPaddingBottom)
+                val bounds = android.graphics.Rect()
+                assertTrue("complete label bounds visible for " + label.text,
+                    label.getGlobalVisibleRect(bounds) &&
+                        bounds.width() == label.width && bounds.height() == label.height)
+            }
+            val expectedPager = activity.getString(
+                if (group < allGroups) R.string.stamp_next_tool_group else R.string.stamp_first_tool_group
+            )
+            assertEquals(expectedPager, pager.contentDescription.toString())
+            assertTrue("navigation is not the separate More action", expectedPager != moreLabel)
             assertEquals(activity.getString(R.string.page_indicator, group, allGroups),
                 position.text.toString())
             assertEquals(activity.getString(R.string.stamp_tool_group_position, group, allGroups),
@@ -249,11 +279,21 @@ class StampChromeLayoutTest {
 
     @Test @Config(qualifiers = "en-w412dp-h800dp-xhdpi")
     fun `Sign pager shows four whole tools and reaches real Watermark and More`() =
-        assertWholeSignToolPages(412, 4)
+        assertWholeSignToolPages(412, 4, language = "en")
 
     @Test @Config(qualifiers = "hi-w320dp-h800dp-xhdpi")
     fun `Sign pager shows three whole tools at the compact floor`() =
-        assertWholeSignToolPages(320, 3)
+        assertWholeSignToolPages(320, 3, language = "hi")
+
+    @Test @Config(qualifiers = "hi-w412dp-h800dp-xhdpi")
+    fun `Sign pager lays out all Hindi labels at the effective 130 percent cap`() {
+        org.robolectric.RuntimeEnvironment.setFontScale(1.3f)
+        try {
+            assertWholeSignToolPages(412, 4, language = "hi", effectiveFontScale = 1.3f)
+        } finally {
+            org.robolectric.RuntimeEnvironment.setFontScale(1f)
+        }
+    }
 
     @Test @Config(qualifiers = "w360dp-h800dp-xhdpi")
     fun `Sign title rail and footer fit at 360 dp`() = assertSignChrome(360)
