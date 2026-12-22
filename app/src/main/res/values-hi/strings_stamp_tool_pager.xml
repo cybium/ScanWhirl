@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="stamp_next_tool_group">चिह्न लगाने के अगले औज़ार</string>
+    <string name="stamp_first_tool_group">चिह्न लगाने के पहले औज़ार</string>
+    <string name="stamp_tool_group_position">औज़ार समूह %2$d में से %1$d</string>
+</resources>

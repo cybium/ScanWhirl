@@ -133,7 +133,10 @@ class StampChromeLayoutTest {
         val row = activity.findViewById<LinearLayout>(R.id.stampToolRow)
         val scroll = row.findViewById<HorizontalScrollView>(R.id.swStripScroll)
         assertNull(row.background)
-        assertEquals(dp(widthDp - 32), scroll.width)
+        val toolPager = requireNotNull(row.findViewById<View>(R.id.stampToolRailPager))
+        assertEquals("full original rail width is split between viewport and pager",
+            dp(widthDp - 32), scroll.width + toolPager.width)
+        assertEquals("the pager owns its own 48dp, not an overlay", dp(48), toolPager.width)
         assertEquals(View.VISIBLE, row.findViewById<View>(R.id.swStripTrack).visibility)
         assertTrue(scroll.canScrollHorizontally(1))
         fun assertVisible(id: Int) {
@@ -170,6 +173,87 @@ class StampChromeLayoutTest {
         save.getLocationInWindow(savePos)
         assertTrue("the footer does not overlap Delete", savePos[1] >= footerPos[1] + delete.height)
     }
+
+    private fun assertWholeSignToolPages(width: Int, expectedAtFirst: Int) {
+        val activity = editor(width, 800, StampEditorActivity.TOOL_SIGN)
+        val scroll = activity.findViewById<HorizontalScrollView>(R.id.swStripScroll)
+        val contents = activity.findViewById<LinearLayout>(R.id.swStripContent)
+        val pager = activity.findViewById<View>(R.id.stampToolRailPager)
+        val position = activity.findViewById<TextView>(R.id.stampToolRailPosition)
+        val canvas = activity.findViewById<StampCanvasView>(R.id.canvas)
+        val markIds = List(contents.childCount) { contents.getChildAt(it).id }
+        val allGroups = (markIds.size + expectedAtFirst - 1) / expectedAtFirst
+        fun assertGroup(group: Int) {
+            val x = scroll.scrollX
+            val end = x + scroll.width
+            val active = List(contents.childCount) { contents.getChildAt(it) }
+                .filter { it.right > x && it.left < end }
+            assertTrue("each intersecting action is completely inside the viewport",
+                active.all { it.left >= x && it.right <= end && it.width == dp(72) })
+            assertEquals(markIds.drop((group - 1) * expectedAtFirst).take(expectedAtFirst),
+                active.map { it.id })
+            assertEquals(activity.getString(R.string.page_indicator, group, allGroups),
+                position.text.toString())
+            assertEquals(activity.getString(R.string.stamp_tool_group_position, group, allGroups),
+                androidx.core.view.ViewCompat.getStateDescription(pager).toString())
+        }
+        assertEquals(11, markIds.size)
+        assertTrue(pager.width >= dp(48) && pager.height >= dp(48))
+        assertTrue("the scroll fade never paints over these tools",
+            activity.findViewById<View>(R.id.swStripFade).visibility != View.VISIBLE)
+        assertGroup(1)
+
+        val draw = activity.findViewById<View>(R.id.toolDraw)
+        assertTrue(draw.requestFocusFromTouch())
+        assertTrue(draw.performClick())
+        layout(activity, width, 800)
+        assertTrue("the real Draw action stays the same focused view on repaint",
+            draw === activity.findViewById<View>(R.id.toolDraw) && draw.isFocused && draw.isSelected)
+
+        assertTrue("the independent pager receives keyboard focus", pager.requestFocusFromTouch())
+        val before = activity.editor.marks().toList()
+        val page = activity.editor.currentPage
+        val armed = canvas.tool
+        val undo = activity.findViewById<View>(R.id.undo)
+        val save = activity.findViewById<View>(R.id.saveCopy)
+        val undoEnabled = undo.isEnabled
+        val saveEnabled = save.isEnabled
+        assertTrue(save.height >= dp(56))
+        for (group in 2..allGroups) {
+            assertTrue(pager.performClick())
+            assertGroup(group)
+            if (R.id.toolWatermark in markIds.drop((group - 1) * expectedAtFirst).take(expectedAtFirst)) {
+                assertTrue(activity.findViewById<View>(R.id.toolWatermark).performClick())
+                val sheet = requireNotNull(org.robolectric.shadows.ShadowDialog.getLatestDialog())
+                assertEquals(activity.getString(R.string.stamp_watermark_title),
+                    sheet.findViewById<TextView>(R.id.swSheetTitle).text.toString())
+                assertTrue(sheet.findViewById<View>(R.id.swSheetSecondary).performClick())
+                assertGroup(group)
+            }
+        }
+        assertEquals(activity.getString(R.string.stamp_first_tool_group), pager.contentDescription)
+        assertTrue(activity.findViewById<View>(R.id.toolMore).performClick())
+        val more = requireNotNull(org.robolectric.shadows.ShadowDialog.getLatestDialog())
+        assertEquals(activity.getString(R.string.j34_more),
+            more.findViewById<TextView>(R.id.swSheetTitle).text.toString())
+        assertTrue(more.findViewById<View>(R.id.swSheetClose).performClick())
+        assertGroup(allGroups)
+        assertTrue(pager.performClick())
+        assertGroup(1)
+        assertEquals(before, activity.editor.marks().toList())
+        assertEquals(page, activity.editor.currentPage)
+        assertEquals(armed, canvas.tool)
+        assertEquals(undoEnabled, undo.isEnabled)
+        assertEquals(saveEnabled, save.isEnabled)
+    }
+
+    @Test @Config(qualifiers = "en-w412dp-h800dp-xhdpi")
+    fun `Sign pager shows four whole tools and reaches real Watermark and More`() =
+        assertWholeSignToolPages(412, 4)
+
+    @Test @Config(qualifiers = "hi-w320dp-h800dp-xhdpi")
+    fun `Sign pager shows three whole tools at the compact floor`() =
+        assertWholeSignToolPages(320, 3)
 
     @Test @Config(qualifiers = "w360dp-h800dp-xhdpi")
     fun `Sign title rail and footer fit at 360 dp`() = assertSignChrome(360)

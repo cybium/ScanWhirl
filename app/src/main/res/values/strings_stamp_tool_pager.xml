@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <item name="stampToolRailPager" type="id" />
+    <item name="stampToolRailPosition" type="id" />
+    <string name="stamp_next_tool_group">Next marking tools</string>
+    <string name="stamp_first_tool_group">First marking tools</string>
+    <string name="stamp_tool_group_position">Tool group %1$d of %2$d</string>
+</resources>

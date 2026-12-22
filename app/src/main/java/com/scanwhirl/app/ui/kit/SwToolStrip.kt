@@ -89,6 +89,8 @@ class SwToolStrip private constructor(
     )
     private var pager: ActionPager? = null
     private var wholeActionPages = false
+    private var wholeToolPages = false
+    private var boundTools = emptyList<ToolItem>()
     private var wholePageReflowPending = false
     private var wholePageBeforeReflow: Int? = null
 
@@ -212,6 +214,18 @@ class SwToolStrip private constructor(
     /** Rebinds the strip with a fresh list of tool cells, keeping the scroll position. */
     fun updateTools(items: List<ToolItem>): SwToolStrip = apply {
         if (kind != Kind.TOOLS) return@apply
+        // Stamp updates selection/availability while editing. Keeping the existing action
+        // views avoids losing the focused cell or moving to a different group on each repaint.
+        val sameTools = wholeToolPages && items.size == boundTools.size && items.indices.all { i ->
+            val old = boundTools[i]
+            val new = items[i]
+            old.icon == new.icon && old.label == new.label && old.pro == new.pro
+        }
+        boundTools = items.toList()
+        if (sameTools) {
+            items.forEachIndexed { i, item -> paintExistingTool(content.getChildAt(i), item) }
+            return@apply
+        }
         content.removeAllViews()
         items.forEach { item ->
             content.addView(
@@ -243,6 +257,17 @@ class SwToolStrip private constructor(
     fun enableActionPaging(wholeActions: Boolean = false) {
         if (kind != Kind.CHIPS || pager != null) return
         wholeActionPages = wholeActions
+        attachPager()
+    }
+
+    /** Sign uses fixed-width whole tool groups; ordinary tool strips remain swipe-only. */
+    fun enableWholeToolPaging() {
+        if (kind != Kind.TOOLS || pager != null) return
+        wholeToolPages = true
+        attachPager()
+    }
+
+    private fun attachPager() {
         val host = scroller.parent as FrameLayout
         val size = SwStyle.dp(context, SwStyle.TOUCH_MIN_DP)
         val arrow = ImageView(context).apply {
@@ -261,13 +286,13 @@ class SwToolStrip private constructor(
         }
         val position = SwStyle.text(context, SwType.CAPTION_SP,
             SwStyle.color(context, R.color.tok_text), bold = true, metadata = true).apply {
-            id = R.id.museResultRailPosition
+            id = if (wholeToolPages) R.id.stampToolRailPosition else R.id.museResultRailPosition
             gravity = Gravity.CENTER
             maxLines = 1
             importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
         }
         val button = LinearLayout(context).apply {
-            id = R.id.museResultRailPager
+            id = if (wholeToolPages) R.id.stampToolRailPager else R.id.museResultRailPager
             orientation = VERTICAL
             gravity = Gravity.CENTER
             minimumHeight = size
@@ -292,7 +317,7 @@ class SwToolStrip private constructor(
                 val direction = if (rtl) -1 else 1
                 val maxX = railScrollRange()
                 val x = if (scroller.canScrollHorizontally(direction)) {
-                    if (wholeActionPages) {
+                    if (wholeActionPages || wholeToolPages) {
                         val step = pagerStep()
                         val offset = if (rtl) maxX - scroller.scrollX else scroller.scrollX
                         val next = ((offset.coerceAtLeast(0) / step + 1) * step).coerceAtMost(maxX)
@@ -318,11 +343,13 @@ class SwToolStrip private constructor(
     private fun railScrollRange(): Int = (content.width - scroller.width).coerceAtLeast(0)
 
     private fun pagerStep(): Int =
-        (scroller.width - if (wholeActionPages) 0 else SwStyle.dp(context, 16f)).coerceAtLeast(1)
+        (scroller.width - if (wholeActionPages || wholeToolPages) 0 else SwStyle.dp(context, 16f))
+            .coerceAtLeast(1)
 
     private fun fitPager(hostWidth: Int): Boolean {
         if (pager == null || hostWidth <= 0) return false
         if (wholeActionPages) return fitWholeActionPages(hostWidth)
+        if (wholeToolPages) return fitWholeToolPages(hostWidth)
         return reservePagerSpace(content.measuredWidth > hostWidth + 2)
     }
 
@@ -406,6 +433,50 @@ class SwToolStrip private constructor(
         return changed
     }
 
+    /**
+     * Keep real 72dp tool cells. Empty space at each group edge is a layout margin, not
+     * a mask over the next button. Direct swipe and keyboard scrolling still work; only
+     * the explicit pager promises navigation to group boundaries.
+     */
+    private fun fitWholeToolPages(hostWidth: Int): Boolean {
+        val cellWidth = SwStyle.dp(context, SwStyle.STRIP_CELL_DP)
+        val target = SwStyle.dp(context, SwStyle.TOUCH_MIN_DP)
+        val count = content.childCount
+        val overflow = count * cellWidth > hostWidth
+        var changed = reservePagerSpace(overflow)
+        val viewport = (hostWidth - if (overflow) target else 0).coerceAtLeast(1)
+        val perGroup = (viewport / cellWidth).coerceAtLeast(1)
+        val tail = if (overflow) {
+            (viewport - ((count - 1) % perGroup + 1) * cellWidth).coerceAtLeast(0)
+        } else 0
+        if (content.paddingEnd != tail) {
+            content.setPaddingRelative(0, 0, tail, 0)
+            changed = true
+        }
+        for (i in 0 until count) {
+            val cell = content.getChildAt(i)
+            val params = cell.layoutParams as LayoutParams
+            val after = if (overflow && i < count - 1 && (i + 1) % perGroup == 0) {
+                (viewport - perGroup * cellWidth).coerceAtLeast(0)
+            } else 0
+            if (params.marginEnd != after) {
+                params.marginEnd = after
+                cell.layoutParams = params
+                changed = true
+            }
+        }
+        if (changed && !wholePageReflowPending) {
+            val oldRange = railScrollRange()
+            val rtl = scroller.layoutDirection == View.LAYOUT_DIRECTION_RTL
+            val offset = if (rtl) oldRange - scroller.scrollX else scroller.scrollX
+            wholePageBeforeReflow = scroller.width.takeIf { it > 0 }?.let {
+                offset.coerceIn(0, oldRange) / it
+            }
+            wholePageReflowPending = true
+        }
+        return changed
+    }
+
     private fun realignWholePagesAfterLayout() {
         if (!wholePageReflowPending || scroller.width <= 0) return
         wholePageReflowPending = false
@@ -450,7 +521,11 @@ class SwToolStrip private constructor(
         val rtl = scroller.layoutDirection == View.LAYOUT_DIRECTION_RTL
         val next = scroller.canScrollHorizontally(if (rtl) -1 else 1)
         indicator.arrow.scaleX = if (next != rtl) 1f else -1f
-        val label = context.getString(if (next) R.string.muse_next_actions else R.string.muse_first_actions)
+        val label = context.getString(
+            if (wholeToolPages) {
+                if (next) R.string.stamp_next_tool_group else R.string.stamp_first_tool_group
+            } else if (next) R.string.muse_next_actions else R.string.muse_first_actions
+        )
         if (indicator.control.contentDescription != label) indicator.control.contentDescription = label
         if (wholeActionPages) {
             val word = context.getString(if (next) R.string.muse_actions_more_label else R.string.muse_actions_start_label)
@@ -469,7 +544,11 @@ class SwToolStrip private constructor(
         if (indicator.position.text != position) {
             indicator.position.text = position
             ViewCompat.setStateDescription(indicator.control,
-                context.getString(R.string.muse_action_group, group, groupCount))
+                context.getString(
+                    if (wholeToolPages) R.string.stamp_tool_group_position else R.string.muse_action_group,
+                    group, groupCount
+                )
+            )
         }
     }
 
@@ -484,7 +563,7 @@ class SwToolStrip private constructor(
         val scroll = kotlin.math.abs(scroller.scrollX)
         val atEnd = scroll + viewport >= contentWidth - 2
         // Whole groups have an explicit navigation control and no art over their labels.
-        fade.isVisible = !wholeActionPages && more && !atEnd
+        fade.isVisible = !wholeActionPages && !wholeToolPages && more && !atEnd
         track.visibility = if (more) VISIBLE else INVISIBLE
         val trackWidth = track.width
         if (trackWidth > 0) {
@@ -603,6 +682,21 @@ class SwToolStrip private constructor(
         }
         column.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
         return frame
+    }
+
+    private fun paintExistingTool(cell: View, item: ToolItem) {
+        val accent = SwStyle.color(context, R.color.tok_accent)
+        cell.isEnabled = item.enabled
+        cell.isSelected = item.selected
+        cell.alpha = if (item.enabled) 1f else 0.4f
+        cell.setOnClickListener { if (cell.isEnabled) item.onClick() }
+        cell.isClickable = item.enabled
+        cell.findViewById<View>(R.id.swStripPlate).background = if (item.selected) {
+            SwStyle.rounded(context, SwStyle.color(context, R.color.tok_accent_soft), 14f)
+        } else null
+        cell.findViewById<TextView>(R.id.swStripLabel).setTextColor(
+            if (item.selected) accent else SwStyle.color(context, R.color.tok_text_2)
+        )
     }
 
     private fun chipCell(item: ChipItem): View {

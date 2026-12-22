@@ -560,6 +560,7 @@ class StampEditorActivity : BaseActivity() {
     private fun buildToolStrip() {
         val specs = toolSpecs()
         val strip = SwToolStrip.tools(this, specs.map { toToolItem(it, enabled = true) })
+        if (!hideJourney) strip.enableWholeToolPaging()
         binding.stampToolRow.removeAllViews()
         binding.stampToolRow.addView(
             strip,
