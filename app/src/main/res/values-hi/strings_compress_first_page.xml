@@ -1,4 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="cc_compress_loading">पहला पन्ना खुल रहा है…</string>
+    <string name="cc_show_original">मूल देखें</string>
+    <string name="cc_show_compressed">छोटी PDF देखें</string>
 </resources>

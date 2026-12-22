@@ -69,9 +69,9 @@ abstract class CompareViewBase {
         assertTrue("compare decoded and rendered", done.await(20, TimeUnit.SECONDS))
     }
 
-    private fun jpeg(name: String, w: Int, h: Int): File {
+    private fun jpeg(name: String, w: Int, h: Int, color: Int = Color.WHITE): File {
         val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
-        bmp.eraseColor(Color.WHITE)
+        bmp.eraseColor(color)
         val out = ByteArrayOutputStream()
         bmp.compress(Bitmap.CompressFormat.JPEG, 90, out)
         bmp.recycle()
@@ -82,8 +82,8 @@ abstract class CompareViewBase {
 
     @Test
     fun `Compress compares only authorized first page assets in the same frame`() {
-        val before = jpeg("original", 120, 180)
-        val after = jpeg("compressed", 120, 180)
+        val before = jpeg("original", 120, 180, Color.RED)
+        val after = jpeg("compressed", 120, 180, Color.BLUE)
         val view = CompareView(app)
         val allowed = java.util.concurrent.atomic.AtomicBoolean(true)
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
@@ -101,19 +101,27 @@ abstract class CompareViewBase {
                 }
             }
             val frame = view.compareFrame()
-            val original = view.findViewById<View>(R.id.ccCompressOriginal)
-            val compressed = view.findViewById<View>(R.id.ccCompressOutput)
-            assertTrue(compressed.isSelected && original.isEnabled)
-            complete { original.performClick() }
-            assertTrue(original.isSelected && compressed.isEnabled)
+            val switch = view.findViewById<android.widget.TextView>(R.id.ccCompressSwitch)
+            fun isRed(): Boolean {
+                val pixel = requireNotNull(view.displayedBitmap()).getPixel(60, 90)
+                return Color.red(pixel) > Color.blue(pixel)
+            }
+            assertFalse(isRed())
+            assertEquals(app.getString(R.string.cc_show_original), switch.text.toString())
+            complete { switch.performClick() }
+            assertTrue(isRed())
+            assertEquals(app.getString(R.string.cc_show_compressed), switch.text.toString())
             assertTrue(frame === view.compareFrame())
-            complete { compressed.performClick() }
-            assertTrue(compressed.isSelected)
+            complete { switch.performClick() }
+            assertFalse(isRed())
+            val decoded = mutableListOf<String>()
+            view.decodeProbe = { decoded += it }
             allowed.set(false)
-            complete { original.performClick() }
-            assertEquals(View.GONE, (original.parent as View).visibility)
+            complete { switch.performClick() }
+            assertEquals(listOf(after.path), decoded)
+            assertEquals(View.GONE, switch.visibility)
             assertEquals(app.getString(R.string.rs_after_label), view.captionText())
-            assertNotNull(view.displayedBitmap())
+            assertFalse(isRed())
         } finally {
             scope.coroutineContext[kotlinx.coroutines.Job]?.cancel()
             view.onDetachedFromWindow()

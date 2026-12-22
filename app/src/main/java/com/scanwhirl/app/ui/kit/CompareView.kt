@@ -74,9 +74,11 @@ class CompareView @JvmOverloads constructor(
     defStyleAttr: Int = 0
 ) : LinearLayout(context, attrs, defStyleAttr) {
 
-    private val switchRow = LinearLayout(context).apply { visibility = GONE }
-    private val originalControl = switchButton(R.id.ccCompressOriginal, R.string.cc_before)
-    private val compressedControl = switchButton(R.id.ccCompressOutput, R.string.rs_after_label)
+    private val compressSwitch = switchButton(R.id.ccCompressSwitch, R.string.cc_show_original).apply {
+        visibility = GONE
+    }
+    private var compressLoading = false
+    private var compressShowingAfter = true
 
     private fun switchButton(id: Int, title: Int) =
         SwStyle.quietAction(context, SwStyle.text(context, 14f,
@@ -159,9 +161,9 @@ class CompareView @JvmOverloads constructor(
         }
         addView(outcomeView, LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
 
-        switchRow.addView(originalControl, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
-        switchRow.addView(compressedControl, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
-        addView(switchRow, LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        addView(compressSwitch,
+            LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+
         beforeLabel = newLabel(R.string.rs_before_size_label).apply { id = R.id.ccBeforeTab }
         addView(beforeLabel, LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
 
@@ -362,9 +364,10 @@ class CompareView @JvmOverloads constructor(
         afterCrop = null
 
         this.model = model
-        switchRow.visibility = GONE
-        originalControl.setOnClickListener(null)
-        compressedControl.setOnClickListener(null)
+        compressSwitch.visibility = GONE
+        compressSwitch.setOnClickListener(null)
+        compressLoading = false
+        compressShowingAfter = true
         outcomeView.text = model.outcome
         pageChip.text = model.pageLabel
         pageChip.visibility =
@@ -382,8 +385,11 @@ class CompareView @JvmOverloads constructor(
                     ViewGroup.LayoutParams.MATCH_PARENT, SwStyle.dp(context, 208f)
                 ).apply { topMargin = SwStyle.dp(context, 4f) }
                 fun choose(after: Boolean) = bindCompressSide(model, scope, mainDispatcher, canDecode, after)
-                originalControl.setOnClickListener { if (it.isEnabled && this.model === model) choose(false) }
-                compressedControl.setOnClickListener { if (it.isEnabled && this.model === model) choose(true) }
+                compressSwitch.setOnClickListener {
+                    if (!compressLoading && it.visibility == VISIBLE && this.model === model) {
+                        choose(!compressShowingAfter)
+                    }
+                }
                 choose(true)
                 return
             }
@@ -485,8 +491,7 @@ class CompareView @JvmOverloads constructor(
         decodeJob?.cancel()
         releaseBitmaps()
         afterImage.visibility = INVISIBLE
-        originalControl.isEnabled = false
-        compressedControl.isEnabled = false
+        compressLoading = true
         // Never show cached pixels after a tap. Both real assets are checked again; only
         // the side ultimately displayed transfers ownership to the view.
         afterLabel.setText(R.string.cc_compress_loading)
@@ -499,7 +504,10 @@ class CompareView @JvmOverloads constructor(
                     fun read(pane: ComparePane): Bitmap? {
                         val path = pane.imagePath ?: return null
                         return runCatching {
-                            if (!canDecode(path)) null else ImageTools.decodeSampledFile(File(path), 1200)
+                            if (!canDecode(path)) null else {
+                                decodeProbe?.invoke(path)
+                                ImageTools.decodeSampledFile(File(path), 1200)
+                            }
                         }.getOrNull()
                     }
                     original = read(bound.before)
@@ -524,11 +532,12 @@ class CompareView @JvmOverloads constructor(
                 val label = if (after) R.string.rs_after_label else R.string.cc_before
                 afterLabel.setText(label)
                 afterImage.contentDescription = afterLabel.text
-                switchRow.visibility = if (both) VISIBLE else GONE
-                originalControl.isSelected = both && !after
-                compressedControl.isSelected = both && after
-                originalControl.isEnabled = both && after
-                compressedControl.isEnabled = both && !after
+                compressShowingAfter = after
+                compressLoading = false
+                compressSwitch.setText(if (after) R.string.cc_show_original else R.string.cc_show_compressed)
+                compressSwitch.visibility = if (both) VISIBLE else GONE
+                afterFrame.visibility = if (chosen == null) GONE else VISIBLE
+                afterLabel.visibility = if (chosen == null) GONE else VISIBLE
                 detail.setText(if (chosen == null) R.string.cc_no_after_image else R.string.cc_no_before_image)
                 detail.visibility = if (both) GONE else VISIBLE
                 onDecodeComplete?.invoke()

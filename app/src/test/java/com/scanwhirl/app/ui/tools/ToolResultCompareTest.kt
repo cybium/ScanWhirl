@@ -189,7 +189,7 @@ class ToolResultCompareHiTest : ToolResultCompareBase() {
             scenario.onActivity { activity ->
                 idle()
                 val view = compare(activity)
-                assertTrue(view.findViewById<android.widget.TextView>(R.id.ccCompressOriginal).text.contains("पहले"))
+                assertEquals(View.GONE, view.beforeButton().visibility)
                 assertTrue(view.captionText().contains("बाद में"))
             }
         }
