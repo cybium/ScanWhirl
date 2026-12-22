@@ -1,0 +1,41 @@
+{
+  "product_sha": "4c69dc662dfbd1e3c549b7ed84def7aa76940ac8",
+  "gate_run": 50966932157,
+  "gate_attempt": 1,
+  "gate_job_id": 157346418438,
+  "lint_job_id": 157342727008,
+  "stock_run": 50968283125,
+  "stock_attempt": 1,
+  "apk_artifact_id": 17508419966,
+  "apk_job_id": 157347139414,
+  "apk_bytes": 58955879,
+  "apk_sha256": "cbd6868687f555131328b3a926ba5d0810fdece2ddb6805ef982ebc730596c9c",
+  "apk_archive_sha256": "7b49be2a31f269797f27b41acf150c02e6028ed3730a3c5a3717cfdee6e52be5",
+  "official_profiles": [
+    {
+      "profile": "light",
+      "required": 85,
+      "report_sha256": "fd2a00ea4fd2e89025b40e7ef1a81c95d22fc222637d80159313d930d4bdd2b7"
+    },
+    {
+      "profile": "dark",
+      "required": 75,
+      "report_sha256": "b9d2df2c3ede04cc84f827075d7b562fdc97fec6d768a574743a212cdc45e298"
+    },
+    {
+      "profile": "hindi",
+      "required": 76,
+      "report_sha256": "01faa2520d7f2bb26b261ba776cf51aeea248f4a133fe6c096b7541936f47c3d"
+    },
+    {
+      "profile": "font200",
+      "required": 77,
+      "report_sha256": "2930fef96a77547338fca7e204728d1bafa685ecb80e8bca094f29d25fd9a4e9"
+    },
+    {
+      "profile": "small24",
+      "required": 77,
+      "report_sha256": "137c439988a6fc788e9ac0bfadbaa16057a8b88eb6557fd1adfddf531d4c1a15"
+    }
+  ]
+}
