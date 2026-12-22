@@ -15,6 +15,7 @@ import com.scanwhirl.app.ui.shell.ShellActivity
 import com.scanwhirl.app.util.Prefs
 import com.scanwhirl.app.util.ProGate
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -68,7 +69,7 @@ class L1QuickToolsAccessTest {
     }
 
     @Test(timeout = 30_000)
-    fun `the quick editor exposes named move up and down buttons with boundary no-ops`() {
+    fun `the quick editor exposes named move up and down buttons with disabled boundaries`() {
         // Council §7: OLD advertised uxL1MoveEarlier/Later accessibility actions on tiles.
         // NEW uses visible, labelled ▲/▼ buttons. The intent is unchanged: reordering is
         // available by name, boundary presses are no-ops, and changes stay in the draft
@@ -89,11 +90,18 @@ class L1QuickToolsAccessTest {
             val before = Prefs.quickTools(app)
             val editor = openEditor(activity)
             var content = editor.findViewById<ViewGroup>(R.id.swSheetContent)
-            // Boundary no-ops: first cannot move up, last cannot move down.
-            button(content, R.id.cbQuickUp, before.first()).performClick()
+            // The actual boundary targets cannot move or advertise a click.
+            val firstUp = button(content, R.id.cbQuickUp, before.first())
+            assertFalse("first Up is visibly unavailable", firstUp.isEnabled)
+            assertTrue("disabled boundary differs visually", firstUp.alpha < 1f)
+            assertFalse("disabled boundary has no click action", firstUp.performClick())
+            assertTrue(button(content, R.id.cbQuickDown, before.first()).isEnabled)
             idle()
             content = editor.findViewById<ViewGroup>(R.id.swSheetContent)
-            button(content, R.id.cbQuickDown, before.last()).performClick()
+            val lastDown = button(content, R.id.cbQuickDown, before.last())
+            assertFalse("last Down is unavailable", lastDown.isEnabled)
+            assertFalse("disabled boundary has no click action", lastDown.performClick())
+            assertTrue(button(content, R.id.cbQuickUp, before.last()).isEnabled)
             idle()
             editor.findViewById<View>(R.id.swSheetPrimary).performClick()
             idle()

@@ -2563,40 +2563,78 @@ class LibraryScreen(
             id = R.id.cbQuickEditorList
             orientation = VERTICAL
         }
-        val scroll = ScrollView(context).apply {
+        // Crop only the scroll viewport, not a check box, on the settled first frame.
+        // On narrow or very short windows retain all available height.
+        val scroll = object : ScrollView(context) {
+            override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+                super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+                if (resources.configuration.screenWidthDp < 400) return
+                val limit = measuredHeight - paddingTop - paddingBottom
+                val rows = content.childCount
+                var bottom = 0
+                var whole = 0
+                for (index in 0 until rows) {
+                    val item = content.getChildAt(index)
+                    val margins = item.layoutParams as MarginLayoutParams
+                    bottom += item.measuredHeight + margins.topMargin + margins.bottomMargin
+                    if (bottom > limit) break
+                    whole = bottom
+                }
+                if (whole >= SwStyle.dp(context, 144f) && whole < limit && bottom > limit) {
+                    super.onMeasure(
+                        widthMeasureSpec,
+                        View.MeasureSpec.makeMeasureSpec(
+                            whole + paddingTop + paddingBottom, View.MeasureSpec.EXACTLY
+                        )
+                    )
+                }
+            }
+        }.apply {
             layoutParams = LayoutParams(
                 LayoutParams.MATCH_PARENT,
                 (context.resources.displayMetrics.heightPixels * 0.5f).toInt()
             )
+            isScrollbarFadingEnabled = false
+            isVerticalScrollBarEnabled = true
             addView(content, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
         }
-        fun moveButton(tool: SwTool, up: Boolean): View = SwStyle.text(
-            context, 18f, SwStyle.color(context, R.color.cyan_primary), bold = true
-        ).apply {
+        fun moveButton(tool: SwTool, index: Int, up: Boolean): View = ImageButton(context).apply {
             id = if (up) R.id.cbQuickUp else R.id.cbQuickDown
-            // Council §7: literal ▲ / ▼ controls, no drag and no new icon asset.
-            text = if (up) "▲" else "▼"
+            val step = if (up) -1 else 1
+            val allowed = index + step in draft.indices
+            setImageResource(if (up) R.drawable.ic_chevron_up else R.drawable.ic_chevron_down)
+            imageTintList = ColorStateList.valueOf(
+                SwStyle.color(context, if (allowed) R.color.cyan_primary else R.color.text_hologram_dim)
+            )
+            alpha = if (allowed) 1f else 0.55f
+            background = android.util.TypedValue().let { value ->
+                if (context.theme.resolveAttribute(android.R.attr.selectableItemBackground, value, true)
+                    && value.resourceId != 0
+                ) androidx.appcompat.content.res.AppCompatResources.getDrawable(context, value.resourceId)
+                else null
+            }
             contentDescription = context.getString(
                 if (up) R.string.cb_move_up else R.string.cb_move_down,
                 context.getString(tool.title)
             )
-            minimumHeight = SwStyle.dp(context, 48f)
-            minimumWidth = SwStyle.dp(context, 48f)
-            gravity = Gravity.CENTER
-            isClickable = true
-            isFocusable = true
-            setPadding(
-                SwStyle.dp(context, 10f), SwStyle.dp(context, 10f),
-                SwStyle.dp(context, 10f), SwStyle.dp(context, 10f)
-            )
+            isEnabled = allowed
+            isFocusable = allowed
+            scaleType = android.widget.ImageView.ScaleType.CENTER
             tag = tool.id
-            setOnClickListener {
+            if (allowed) setOnClickListener {
                 val at = draft.indexOf(tool.id)
-                if (at >= 0) moveQuickTool(tool.id, if (up) at - 1 else at + 1)
+                if (at >= 0 && at + step in draft.indices) moveQuickTool(tool.id, at + step)
             }
         }
+        var remake = 0
         fun rebuildEditor() {
+            val seq = ++remake
+            val previousFocus = content.findFocus()
+            val focusedId = previousFocus?.id
+            val focusedTool = previousFocus?.tag
+            val previousScroll = scroll.scrollY
             content.removeAllViews()
+            var nextFocus: View? = null
             content.addView(
                 SwStyle.text(context, 13f, SwStyle.color(context, R.color.cyan_dim)).apply {
                     id = R.id.cbQuickHint
@@ -2611,7 +2649,21 @@ class LibraryScreen(
             // SH2: the cap is already in the single instruction line; a second cyan
             // "up to 6" statement repeated it and pushed the first row off a short sheet.
             val atLimit = draft.size >= QUICK_CAP
-            for (tool in ToolRegistry.all.filter { it.status == ToolStatus.READY }) {
+            val catalogue = ToolRegistry.all.filter { it.status == ToolStatus.READY }.distinctBy { it.id }
+            val byId = catalogue.associateBy { it.id }
+            val chosen = draft.distinct().mapNotNull(byId::get)
+            val addable = catalogue.filterNot { it.id in draft }
+            for ((index, tool) in (chosen + addable).withIndex()) {
+                if (index == chosen.size && index > 0) {
+                    content.addView(View(context).apply {
+                        setBackgroundColor(SwStyle.color(context, R.color.text_hologram_dim))
+                        alpha = 0.24f
+                        importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+                    }, LayoutParams(LayoutParams.MATCH_PARENT, SwStyle.dp(context, 1f)).apply {
+                        topMargin = SwStyle.dp(context, 8f)
+                        bottomMargin = SwStyle.dp(context, 8f)
+                    })
+                }
                 val checked = tool.id in draft
                 val row = LinearLayout(context).apply {
                     orientation = HORIZONTAL
@@ -2642,8 +2694,21 @@ class LibraryScreen(
                 }
                 row.addView(box, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
                 if (checked) {
-                    row.addView(moveButton(tool, up = true))
-                    row.addView(moveButton(tool, up = false))
+                    val draftIndex = draft.indexOf(tool.id)
+                    val up = moveButton(tool, draftIndex, up = true)
+                    val down = moveButton(tool, draftIndex, up = false)
+                    val target = SwStyle.dp(context, 48f)
+                    row.addView(up, LayoutParams(target, target))
+                    row.addView(down, LayoutParams(target, target))
+                    if (focusedTool == tool.id) {
+                        nextFocus = when (focusedId) {
+                            up.id -> if (up.isEnabled) up else if (down.isEnabled) down else box
+                            down.id -> if (down.isEnabled) down else if (up.isEnabled) up else box
+                            else -> box
+                        }
+                    }
+                } else if (focusedTool == tool.id && box.isEnabled) {
+                    nextFocus = box
                 }
                 content.addView(
                     row,
@@ -2673,6 +2738,16 @@ class LibraryScreen(
                 LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT)
                     .apply { topMargin = SwStyle.dp(context, 12f) }
             )
+            if (focusedId == R.id.cbQuickReset) nextFocus = content.findViewById(R.id.cbQuickReset)
+            scroll.post {
+                if (seq != remake || !scroll.isAttachedToWindow) return@post
+                scroll.scrollTo(0, previousScroll)
+                nextFocus?.let { focus ->
+                    if (focus.requestFocus()) focus.requestRectangleOnScreen(
+                        android.graphics.Rect(0, 0, focus.width, focus.height), true
+                    )
+                }
+            }
         }
         rebuildQuickEditor = { rebuildEditor() }
         rebuildEditor()

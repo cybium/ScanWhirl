@@ -294,8 +294,23 @@ abstract class U4QuickToolsBase {
             scenario.onActivity { activity ->
                 idle()
                 openEditor(activity)
+                fun displayedOrder() = checkboxes().takeWhile { it.isChecked }.map { it.tag as String }
+                assertEquals(beforeReorder, displayedOrder())
+                val allIds = checkboxes().map { it.tag }
+                assertEquals("no duplicate add or selected row", allIds.size, allIds.distinct().size)
+                val expected = listOf(beforeReorder[1], beforeReorder[0]) + beforeReorder.drop(2)
                 button(R.id.cbQuickUp, beforeReorder[1]).performClick()
                 idle()
+                assertEquals("the moved draft is displayed immediately", expected, displayedOrder())
+                assertEquals("not persisted before Save", beforeReorder, Prefs.quickTools(app))
+                ShadowDialog.getLatestDialog()!!.findViewById<View>(R.id.swSheetClose).performClick()
+                idle()
+                assertEquals("close discards the reordered draft", beforeReorder, Prefs.quickTools(app))
+                openEditor(activity)
+                assertEquals(beforeReorder, displayedOrder())
+                button(R.id.cbQuickUp, beforeReorder[1]).performClick()
+                idle()
+                assertEquals(expected, displayedOrder())
                 ShadowDialog.getLatestDialog()!!.findViewById<View>(R.id.swSheetPrimary).performClick()
                 idle()
             }
@@ -447,6 +462,15 @@ abstract class U4QuickToolsBase {
                 openEditor(activity)
                 assertTrue("the editor content scrolls instead of clipping",
                     allChildren(sheetContent()).any { it is ScrollView })
+                val editor = ShadowDialog.getLatestDialog()!!
+                val save = editor.findViewById<View>(R.id.swSheetPrimary)
+                assertTrue("Save keeps a 56dp target", save.height >= 56 * density - 1)
+                val scroll = allChildren(sheetContent()).filterIsInstance<ScrollView>().single()
+                val scrollPos = IntArray(2)
+                val savePos = IntArray(2)
+                scroll.getLocationOnScreen(scrollPos)
+                save.getLocationOnScreen(savePos)
+                assertTrue("Save starts outside the list viewport", scrollPos[1] + scroll.height <= savePos[1])
                 val problems = mutableListOf<String>()
                 for (box in checkboxes()) {
                     val l = box.layout ?: continue
