@@ -42,6 +42,62 @@ abstract class ToolResultCompareBase {
     protected fun compare(activity: ToolResultActivity): CompareView =
         activity.findViewById(R.id.ccCompare)
 
+    private fun assertCompressFinishGeometry(width: Int, height: Int) {
+        val original = DocFixtures.saved(repo, app, pages = 1, name = "Fictional assignment")
+        val output = DocFixtures.saved(repo, app, pages = 1, name = "Fictional assignment compressed")
+        val nominalBefore = repo.getDocument(original)!!.pdfFile.length() + 100_000L
+        ActivityScenario.launch<ToolResultActivity>(
+            ToolResultActivity.intent(app, "compress", docIds = listOf(output),
+                beforeBytes = nominalBefore, receiptSourceId = original)
+        ).use { scenario ->
+            scenario.onActivity { activity ->
+                val compare = compare(activity)
+                val control = compare.findViewById<View>(R.id.ccCompressSwitch)
+                val deadline = System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos(10)
+                while (control.visibility != View.VISIBLE && System.nanoTime() < deadline) {
+                    idle()
+                    Thread.sleep(20)
+                }
+                assertEquals("real fixture comparison is available", View.VISIBLE, control.visibility)
+                val density = activity.resources.displayMetrics.density
+                fun dp(value: Int) = (value * density).toInt()
+                val root = activity.window.decorView
+                root.measure(
+                    View.MeasureSpec.makeMeasureSpec(dp(width), View.MeasureSpec.EXACTLY),
+                    View.MeasureSpec.makeMeasureSpec(dp(height), View.MeasureSpec.EXACTLY)
+                )
+                root.layout(0, 0, root.measuredWidth, root.measuredHeight)
+                fun whole(view: View, target: Int) {
+                    val rect = android.graphics.Rect()
+                    assertTrue(view.getGlobalVisibleRect(rect))
+                    assertEquals(view.width, rect.width())
+                    assertEquals(view.height, rect.height())
+                    assertTrue(rect.width() >= dp(48) && rect.height() >= dp(target))
+                }
+                whole(control, 48)
+                whole(activity.findViewById<View>(R.id.toolResultShare), 56)
+                val receipt = activity.findViewById<TextView>(R.id.toolResultName)
+                assertTrue(receipt.text.contains("Fictional assignment compressed"))
+                assertTrue(control.top >= dp(8))
+                assertEquals(dp(208), compare.compareFrame().height)
+                assertEquals("no synthetic white background around the actual raster",
+                    null, compare.pageFrameView().background)
+                assertNotNull("an actual decoded page remains available", compare.displayedBitmap())
+                if (width >= 400) whole(compare.pageImageView(), 48)
+            }
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w320dp-h496dp-xhdpi")
+    fun `compact Compress keeps a full proof switch above the Share footer`() =
+        assertCompressFinishGeometry(320, 496)
+
+    @Test
+    @Config(qualifiers = "w412dp-h800dp-xhdpi")
+    fun `modern Compress separates the switch from the frame and shows the actual paper`() =
+        assertCompressFinishGeometry(412, 800)
+
     @Test
     fun `compress derives before and after sizes from the real documents`() {
         val source = DocFixtures.saved(repo, app, pages = 1, name = "Source")

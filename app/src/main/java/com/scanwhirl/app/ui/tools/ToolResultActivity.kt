@@ -707,8 +707,14 @@ class ToolResultActivity : BaseActivity() {
             orientation = LinearLayout.VERTICAL
             background = SwStyle.card(this@ToolResultActivity, 16f)
             val pad = SwStyle.dp(this@ToolResultActivity, 16f)
-            val top = if (photoProof == PhotoProof.RECEIPT) SwStyle.dp(this@ToolResultActivity, 12f) else pad
-            setPadding(pad, top, pad, pad)
+            val compactCompress = isCompressResult && !alreadyCompact && screen.screenWidthDp in 1..359
+            val top = when {
+                compactCompress -> SwStyle.dp(this@ToolResultActivity, 6f)
+                photoProof == PhotoProof.RECEIPT -> SwStyle.dp(this@ToolResultActivity, 12f)
+                else -> pad
+            }
+            val bottom = if (compactCompress) top else pad
+            setPadding(pad, top, pad, bottom)
         }
         val nameHead = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -939,7 +945,8 @@ class ToolResultActivity : BaseActivity() {
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 if (photoProof == PhotoProof.LARGE) ViewGroup.LayoutParams.WRAP_CONTENT
                 else SwStyle.dp(this@ToolResultActivity, PREVIEW_COMPACT_DP)
-            ).apply { topMargin = SwStyle.dp(this@ToolResultActivity, 16f) })
+            ).apply { topMargin = SwStyle.dp(this@ToolResultActivity,
+                if (isCompressResult && screen.screenWidthDp in 1..359) 12f else 16f) })
         }
 
         // 4. Pinned: ONE primary "Share" + ONE scrolling chip strip. Every 1.3.1 action is here;

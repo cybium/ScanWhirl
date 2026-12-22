@@ -162,7 +162,9 @@ class CompareView @JvmOverloads constructor(
         addView(outcomeView, LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
 
         addView(compressSwitch,
-            LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+            LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                topMargin = SwStyle.dp(context, 8f)
+            })
 
         beforeLabel = newLabel(R.string.rs_before_size_label).apply { id = R.id.ccBeforeTab }
         addView(beforeLabel, LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
@@ -368,6 +370,10 @@ class CompareView @JvmOverloads constructor(
         compressSwitch.setOnClickListener(null)
         compressLoading = false
         compressShowingAfter = true
+        // A fitted Compress bitmap defines the paper edge; the stable stage is matte.
+        // Keep the legacy paper drawable for Resize and the marking preview.
+        afterPageFrame.background = if (model.mode == CompareMode.COMPRESS_FIRST_PAGE) null
+            else newPageFrame().background
         outcomeView.text = model.outcome
         pageChip.text = model.pageLabel
         pageChip.visibility =
