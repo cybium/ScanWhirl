@@ -9,11 +9,13 @@ import android.view.View
 import android.view.ViewGroup
 import android.view.ViewParent
 import android.widget.EditText
+import android.widget.HorizontalScrollView
 import android.widget.ScrollView
 import android.widget.TextView
 import androidx.core.content.ContextCompat
 import androidx.test.core.app.ApplicationProvider
 import com.scanwhirl.app.R
+import com.scanwhirl.app.ui.kit.SwToolStrip
 import com.scanwhirl.app.ui.tools.form.FormReadyActivity
 import com.scanwhirl.app.util.FormPresets
 import com.scanwhirl.app.util.FormUnit
@@ -193,23 +195,70 @@ class FormF2UiCritiqueTest {
     }
 
     @Test(timeout = 30_000)
-    fun `preset buttons have an eight dp gap between them`() {
+    fun `every settled preset group preserves eight dp gaps and whole ordered choices`() {
         val c = controller()
         try {
             val a = c.get()
-            idle()
-            val root = a.findViewById<ViewGroup>(android.R.id.content).getChildAt(0) as ViewGroup
+            val root = a.findViewById<ViewGroup>(android.R.id.content).getChildAt(0)
+            val strip = a.findViewById<SwToolStrip>(R.id.swToolStrip)
+            val rail = strip.findViewById<HorizontalScrollView>(R.id.swStripScroll)
+            val row = rail.findViewById<ViewGroup>(R.id.swStripContent)
+            val pager = strip.findViewById<View>(R.id.museResultRailPager)
             val density = a.resources.displayMetrics.density
-            root.measure(
-                View.MeasureSpec.makeMeasureSpec((360f * density).toInt(), View.MeasureSpec.EXACTLY),
-                View.MeasureSpec.makeMeasureSpec((800f * density).toInt(), View.MeasureSpec.EXACTLY)
+            val gapPx = 8f * density
+            val orderedIds = listOf(
+                R.id.formReadyPresetPhoto, R.id.formReadyPresetSignature, R.id.formReadyPresetThumb,
+                R.id.formReadyPresetDeclaration, R.id.formReadyPresetPassport, R.id.formReadyPresetCustom
             )
-            root.layout(0, 0, root.measuredWidth, root.measuredHeight)
-            val row = a.findViewById<ViewGroup>(R.id.swStripContent)
-            assertEquals(6, row.childCount)
-            for (index in 1 until row.childCount) {
-                val gap = row.getChildAt(index).left - row.getChildAt(index - 1).right
-                assertTrue("preset $index gap $gap px, expected ${8f * density}", abs(gap - 8f * density) <= 1f)
+            for ((widthDp, paged) in listOf(1280 to false, 360 to true)) {
+                val width = (widthDp * density).toInt()
+                val height = (800f * density).toInt()
+                repeat(4) {
+                    idle()
+                    root.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
+                        View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY))
+                    root.layout(0, 0, width, height)
+                    strip.refresh()
+                }
+                assertEquals("all six physical controls, no duplicates or replacements", orderedIds,
+                    (0 until row.childCount).map { row.getChildAt(it).id })
+                assertEquals("paging mode at $widthDp dp", paged, pager.isShown)
+                assertEquals("initial group starts at the first choice", 0, rail.scrollX)
+                val seen = mutableListOf<Int>()
+                var checkedGaps = 0
+                var examinedGroups = 0
+                for (step in orderedIds.indices) {
+                    val left = rail.scrollX
+                    val right = left + rail.width
+                    val intersecting = (0 until row.childCount).map(row::getChildAt)
+                        .filter { it.left < right && it.right > left }
+                    assertTrue("no empty settled group", intersecting.isNotEmpty())
+                    assertEquals("the first choice aligns to the group start, not arbitrary whitespace",
+                        left, intersecting.first().left)
+                    for (chip in intersecting) {
+                        assertTrue("whole preset ${chip.id} within the settled group",
+                            chip.left >= left && chip.right <= right && chip.width > 0)
+                    }
+                    for ((previous, next) in intersecting.zipWithNext()) {
+                        val gap = next.left - previous.right
+                        assertTrue("preset ${next.id} gap $gap px, expected $gapPx",
+                            abs(gap - gapPx) <= 1f)
+                        checkedGaps++
+                    }
+                    seen.addAll(intersecting.map { it.id })
+                    examinedGroups++
+                    if (!rail.canScrollHorizontally(1)) break
+                    assertTrue("the real pager advances", pager.performClick())
+                    assertEquals("page groups advance by exactly one viewport", right, rail.scrollX)
+                }
+                assertFalse("must check the terminal settled group", rail.canScrollHorizontally(1))
+                assertEquals("each preset appears whole once, in order", orderedIds, seen)
+                if (paged) {
+                    assertTrue("checks actual group boundaries", examinedGroups > 1)
+                    assertTrue("non-vacuous exact within-page spacing", checkedGaps > 0)
+                } else {
+                    assertEquals("the original five adjacent gaps when all presets fit", 5, checkedGaps)
+                }
             }
         } finally {
             c.pause().stop().destroy()
