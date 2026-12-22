@@ -385,7 +385,7 @@
         <item quantity="one">%d चुना</item>
         <item quantity="other">%d चुने</item>
     </plurals>
-    <string name="settings_auto_copy_to_documents_summary">अनुमत नई PDF की अतिरिक्त प्रति Documents में</string>
+    <string name="settings_auto_copy_to_documents_summary">PDF की प्रति: Documents</string>
     <string name="settings_auto_enhance">स्कैन अपने आप बेहतर करें</string>
     <string name="settings_auto_enhance_summary">स्कैन साफ़ करता है। बंद पर वैसा ही।</string>
     <string name="settings_searchable_pdf">खोजने लायक PDF</string>

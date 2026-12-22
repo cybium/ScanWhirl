@@ -238,11 +238,11 @@ class W5dSettingsCopyTest {
                 .contains("Documents"))
         assertTrue("no raw path remains on screen",
             !en.getString(R.string.settings_auto_copy_to_documents_summary).contains("/ScanWhirl"))
-        assertEquals("the summary identifies extra eligible new PDFs, not the only saved copy",
-            "Extra copies of eligible new PDFs in Documents",
+        assertEquals("the shared row names the PDF copy and its destination",
+            "PDF copies: Documents",
             en.getString(R.string.settings_auto_copy_to_documents_summary))
-        assertEquals("Hindi explains the additional eligible copy too",
-            "अनुमत नई PDF की अतिरिक्त प्रति Documents में",
+        assertEquals("the Hindi row names the PDF copy and its destination",
+            "PDF की प्रति: Documents",
             hi.getString(R.string.settings_auto_copy_to_documents_summary))
     }
 
