@@ -167,12 +167,11 @@
     <!-- VQA V049/V050/V051: पुराने नाम परोक्ष रखे गए हैं; बिना सेटअप कोई सुरक्षा दावा नहीं। -->
     <string name="vault_tab_encrypted">आपकी फ़ाइलों के लिए निजी जगह</string>
     <string name="vault_tab_open">तिजोरी खोलें</string>
-    <string name="vault_tab_note_not_setup">आपकी फ़ाइलों के लिए निजी जगह</string>
+    <string name="vault_tab_note_not_setup">तिजोरी में सिर्फ़ आपकी चुनी हुई फ़ाइलें जाएँगी।</string>
     <string name="vault_tab_note_locked">इस फ़ोन पर ताला लगा है</string>
     <string name="vault_tab_note_unlocked">इस फ़ोन पर खुली है</string>
     <string name="vault_tab_setup">तिजोरी बनाएँ</string>
     <string name="vault_tab_unlock">ताला खोलें</string>
-    <string name="vault_tab_fact_empty">अभी कुछ छिपाया नहीं गया</string>
     <string name="vault_tab_fact_on_phone">फ़ाइलें इसी फ़ोन पर रहती हैं</string>
 
     <string name="sheet_cancel">रद्द करें</string>

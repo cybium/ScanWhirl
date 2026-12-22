@@ -3,8 +3,10 @@ package com.scanwhirl.app.ui.shell
 import android.content.Context
 import android.content.res.ColorStateList
 import android.view.Gravity
+import android.view.View
 import android.widget.ImageView
 import android.widget.LinearLayout
+import androidx.core.view.isVisible
 import com.scanwhirl.app.R
 import com.scanwhirl.app.ui.kit.SwStyle
 import com.scanwhirl.app.ui.kit.SwType
@@ -26,8 +28,8 @@ class VaultScreen(
     private lateinit var statusView: android.widget.TextView
     private lateinit var noteView: android.widget.TextView
     private lateinit var actionView: android.widget.TextView
-    private lateinit var factView: android.widget.TextView
-    private lateinit var relockRow: android.widget.LinearLayout
+    private lateinit var configuredFacts: LinearLayout
+    private lateinit var configuredSpacer: View
 
     private enum class State { NOT_SET_UP, LOCKED, UNLOCKED }
 
@@ -67,12 +69,11 @@ class VaultScreen(
                 State.UNLOCKED -> R.string.vault_tab_open
             }
         )
-        factView.text = context.getString(
-            if (state == State.NOT_SET_UP) R.string.vault_tab_fact_empty
-            else R.string.vault_tab_fact_on_phone
-        )
-        relockRow.visibility = if (state == State.NOT_SET_UP) android.view.View.GONE
-        else android.view.View.VISIBLE
+        val configured = state != State.NOT_SET_UP
+        // Before setup the choice, status and action form one group. The second
+        // fact card and the bottom-pinned action belong to configured states.
+        configuredFacts.isVisible = configured
+        configuredSpacer.isVisible = configured
     }
 
     /**
@@ -168,7 +169,7 @@ class VaultScreen(
         // U1: the rows share the emblem card's centred rhythm (they used to start hard left)
         // and centre their content in the row, so a 48dp row no longer leaves a void under
         // one short line.
-        fun factRow(icon: Int, initial: Int): Pair<android.widget.LinearLayout, android.widget.TextView> {
+        fun factRow(icon: Int, label: Int): LinearLayout {
             val row = LinearLayout(context).apply {
                 orientation = HORIZONTAL
                 gravity = Gravity.CENTER
@@ -184,34 +185,29 @@ class VaultScreen(
                     .apply { marginEnd = SwStyle.dp(context, 10f) }
             )
             val text = SwStyle.text(context, 13.5f, SwStyle.color(context, R.color.text_hologram_mid)).apply {
-                setText(initial)
+                setText(label)
                 gravity = Gravity.CENTER
                 hyphenationFrequency = android.text.Layout.HYPHENATION_FREQUENCY_NONE
             }
             row.addView(text, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT))
-            return row to text
+            return row
         }
 
-        val facts = LinearLayout(context).apply {
+        configuredFacts = LinearLayout(context).apply {
             orientation = VERTICAL
+            isVisible = false
             background = SwStyle.card(context)
             val pad = SwStyle.dp(context, 16f)
             setPadding(pad, pad, pad, pad)
         }
-        val (firstRow, firstText) = factRow(
-            R.drawable.ic_sym_shield_lock, R.string.vault_tab_fact_empty
-        )
-        factView = firstText
-        facts.addView(firstRow)
-        val (relock, _) = factRow(R.drawable.ic_sym_lock, R.string.vault_tab_relock)
-        relockRow = relock
-        facts.addView(
-            relockRow,
+        configuredFacts.addView(factRow(R.drawable.ic_sym_shield_lock, R.string.vault_tab_fact_on_phone))
+        configuredFacts.addView(
+            factRow(R.drawable.ic_sym_lock, R.string.vault_tab_relock),
             LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT)
                 .apply { topMargin = SwStyle.dp(context, 8f) }
         )
         addView(
-            facts,
+            configuredFacts,
             LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT)
                 .apply { topMargin = SwStyle.dp(context, 12f) }
         )
@@ -229,21 +225,17 @@ class VaultScreen(
             isFocusable = true
             setOnClickListener { context.startActivity(com.scanwhirl.app.ui.vault.VaultActivity.intent(context)) }
         }
-        // U1: the page is stretched to the viewport (the shell's ScrollView is fillViewport),
-        // so the spare height goes to this spacer and the CTA ends up at the bottom of the page
-        // instead of leaving ~40% dead space under it. On a short screen the weight is 0 and the
-        // page scrolls exactly as before.
-        addView(
-            android.view.View(context),
-            LayoutParams(LayoutParams.MATCH_PARENT, 0, 1f)
-        )
+        // Keep the existing dock-relative placement for Unlock and Open. Setup
+        // uses the same action without a weighted gap above it.
+        configuredSpacer = View(context).apply { isVisible = false }
+        addView(configuredSpacer, LayoutParams(LayoutParams.MATCH_PARENT, 0, 1f))
         addView(
             action,
             LayoutParams(
                 LayoutParams.MATCH_PARENT, SwStyle.dp(context, SwStyle.PRIMARY_HEIGHT_DP)
             ).apply {
                 topMargin = SwStyle.dp(context, 18f)
-                // The spacer above already pins it to the page bottom; keep it off the dock.
+                // Keep the configured-state action clear of the dock.
                 bottomMargin = SwStyle.dp(context, 8f)
             }
         )
