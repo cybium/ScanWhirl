@@ -410,6 +410,33 @@ abstract class U4QuickToolsBase {
     }
 
     @Test(timeout = 60_000)
+    fun `removing a focused tool at the legacy cap keeps adjacent keyboard focus`() {
+        val old = ToolRegistry.all.filter { it.status == ToolStatus.READY }.map { it.id }.distinct().take(7)
+        assertEquals(7, old.size)
+        Prefs.setQuickTools(app, old)
+        ActivityScenario.launch(ShellActivity::class.java).use { scenario ->
+            scenario.onActivity { activity ->
+                idle()
+                openEditor(activity)
+                val removed = checkboxes().first { it.tag == old[2] }
+                assertTrue("establish explicit keyboard focus", removed.requestFocusFromTouch())
+                assertTrue(removed.isFocused)
+                removed.performClick()
+                idle()
+                val boxes = checkboxes()
+                val releasedSlot = boxes.single { it.tag == old[2] }
+                assertFalse(releasedSlot.isChecked)
+                assertFalse("six still selected, so this catalogue row is disabled", releasedSlot.isEnabled)
+                assertEquals(old.filterIndexed { index, _ -> index != 2 },
+                    boxes.filter { it.isChecked }.map { it.tag })
+                val next = boxes.single { it.tag == old[3] }
+                assertTrue("focus is restored to the enabled tool in the departed slot", next.isFocused)
+                assertEquals("unsaved legacy selection is unchanged", old, Prefs.quickTools(app))
+            }
+        }
+    }
+
+    @Test(timeout = 60_000)
     fun `pro is not spoken for a pro tool when the person has pro`() {
         val proId = ToolRegistry.all.first { it.pro && it.status == ToolStatus.READY }.id
         Prefs.setQuickTools(app, listOf(proId))

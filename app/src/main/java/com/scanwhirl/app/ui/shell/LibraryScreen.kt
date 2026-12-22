@@ -2633,8 +2633,11 @@ class LibraryScreen(
             val focusedId = previousFocus?.id
             val focusedTool = previousFocus?.tag
             val previousScroll = scroll.scrollY
+            val oldRow = previousFocus?.parent as? View
+            val oldIndex = oldRow?.let(content::indexOfChild) ?: -1
             content.removeAllViews()
             var nextFocus: View? = null
+            val selectedBoxes = mutableListOf<CheckBox>()
             content.addView(
                 SwStyle.text(context, 13f, SwStyle.color(context, R.color.cyan_dim)).apply {
                     id = R.id.cbQuickHint
@@ -2693,6 +2696,7 @@ class LibraryScreen(
                     tag = tool.id
                 }
                 row.addView(box, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
+                if (checked && box.isEnabled) selectedBoxes += box
                 if (checked) {
                     val draftIndex = draft.indexOf(tool.id)
                     val up = moveButton(tool, draftIndex, up = true)
@@ -2739,6 +2743,14 @@ class LibraryScreen(
                     .apply { topMargin = SwStyle.dp(context, 12f) }
             )
             if (focusedId == R.id.cbQuickReset) nextFocus = content.findViewById(R.id.cbQuickReset)
+            // At the limit the removed tool is now disabled. Keep keyboard focus on the
+            // next selected tool at that slot, or the previous one when removing the last.
+            // Child zero is the instruction line.
+            if (nextFocus == null && focusedId == R.id.cbQuickCheck && oldIndex >= 1 &&
+                selectedBoxes.isNotEmpty()
+            ) {
+                nextFocus = selectedBoxes[(oldIndex - 1).coerceAtMost(selectedBoxes.lastIndex)]
+            }
             scroll.post {
                 if (seq != remake || !scroll.isAttachedToWindow) return@post
                 scroll.scrollTo(0, previousScroll)
