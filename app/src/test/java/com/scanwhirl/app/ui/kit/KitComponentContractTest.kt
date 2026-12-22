@@ -246,7 +246,7 @@ class KitComponentContractTest {
                 assertFalse(counter.hasOnClickListeners())
                 assertEquals(
                     "android.widget.TextView",
-                    counter.createAccessibilityNodeInfo().className.toString()
+                    node(counter).className?.toString()
                 )
             }
         }
@@ -259,7 +259,7 @@ class KitComponentContractTest {
             assertTrue(counter.isClickable)
             assertTrue(counter.isFocusable)
             assertTrue(counter.hasOnClickListeners())
-            assertEquals("android.widget.Button", counter.createAccessibilityNodeInfo().className.toString())
+            assertEquals("android.widget.Button", node(counter).className?.toString())
             assertEquals(
                 "Page 3 of 6, " + activity.getString(R.string.kit_page_jump),
                 counter.contentDescription.toString()
