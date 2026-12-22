@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tools_batch_clear_all">Clear all</string>
+    <string name="tools_batch_select_shown">Select shown</string>
+    <string name="tools_batch_clear_shown">Clear shown</string>
+</resources>

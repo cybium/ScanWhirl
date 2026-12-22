@@ -5,6 +5,7 @@ import org.junit.Rule
 import android.app.Application
 import android.os.Looper
 import android.view.View
+import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.test.core.app.ActivityScenario
@@ -18,6 +19,8 @@ import com.scanwhirl.app.ui.shell.ShellActivity
 import com.scanwhirl.app.util.ProGate
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -139,6 +142,111 @@ class BatchUiTest {
             }
         }
     }
+
+    private fun assertFilteredSelection(language: String, fontScale: Float) {
+        org.robolectric.RuntimeEnvironment.setFontScale(fontScale)
+        try {
+            val matchingIds = listOf("Visible Alpha", "Visible Beta").map { name ->
+                DocFixtures.saved(repo, app, pages = 1, name = name)
+            }.toSet()
+            repeat(5) { DocFixtures.saved(repo, app, pages = 1, name = "Unmatched " + it) }
+            val original = repo.listDocuments().single { it.name == "One" }.id
+            ActivityScenario.launch<BatchActivity>(BatchActivity.intent(app, emptyList())).use { scenario ->
+                scenario.onActivity { activity ->
+                    val body = activity.findViewById<LinearLayout>(R.id.batchList)
+                    val counter = activity.findViewById<TextView>(R.id.batchCount)
+                    val all = activity.findViewById<TextView>(R.id.batchSelectAll)
+                    val go = activity.findViewById<View>(R.id.batchContinue)
+                    assertTrue("library and search finish loading", waitUntil {
+                        body.childCount == 9 && activity.findViewById<EditText>(R.id.batchSearch) != null
+                    })
+                    val config = activity.resources.configuration
+                    assertEquals(language, config.locales[0].language)
+                    assertEquals(fontScale, config.fontScale, 0.001f)
+                    val density = activity.resources.displayMetrics.density
+                    fun layout() {
+                        val decor = activity.window.decorView
+                        decor.measure(View.MeasureSpec.makeMeasureSpec((412 * density).toInt(), View.MeasureSpec.EXACTLY),
+                            View.MeasureSpec.makeMeasureSpec((880 * density).toInt(), View.MeasureSpec.EXACTLY))
+                        decor.layout(0, 0, decor.measuredWidth, decor.measuredHeight)
+                    }
+                    fun row(id: String) = (0 until body.childCount).map(body::getChildAt).single { it.tag == id }
+                    fun state(view: View, checked: Boolean) {
+                        val node = view.createAccessibilityNodeInfo()
+                        assertTrue(node.isCheckable && node.isClickable)
+                        assertEquals("android.widget.CheckBox", node.className.toString())
+                        assertEquals(checked, node.isChecked)
+                        assertTrue(!node.contentDescription.isNullOrBlank())
+                    }
+                    fun command(res: Int, enabled: Boolean = true) {
+                        layout()
+                        assertEquals(activity.getString(res), all.text.toString())
+                        assertEquals(enabled, all.isEnabled)
+                        assertEquals(enabled, all.isClickable)
+                        assertTrue(all.width >= 48 * density && all.height >= 48 * density)
+                        val text = requireNotNull(all.layout)
+                        assertEquals(all.text.length, text.getLineEnd(text.lineCount - 1))
+                        assertTrue(text.height <= all.height - all.totalPaddingTop - all.totalPaddingBottom)
+                        for (line in 0 until text.lineCount) assertEquals(0, text.getEllipsisCount(line))
+                    }
+                    fun count(n: Int) {
+                        assertEquals(activity.getString(R.string.tools_batch_count, n, 9), counter.text.toString())
+                        assertEquals(n > 0, go.isEnabled)
+                    }
+                    command(R.string.tools_batch_select_all)
+                    count(0)
+                    val hidden = row(original)
+                    state(hidden, false)
+                    assertTrue(hidden.performClick())
+                    assertSame("one bound row retains identity across its check toggle", hidden, row(original))
+                    state(hidden, true)
+                    count(1)
+                    val search = activity.findViewById<EditText>(R.id.batchSearch)
+                    search.setText("Visible")
+                    command(R.string.tools_batch_select_shown)
+                    val matching = (0 until body.childCount).map(body::getChildAt)
+                    assertEquals(matchingIds, matching.map { it.tag }.toSet())
+                    assertTrue(matching[0].bottom <= matching[1].top)
+                    matching.forEach { state(it, false) }
+                    assertTrue(all.performClick())
+                    command(R.string.tools_batch_clear_shown)
+                    matching.forEach {
+                        assertSame(it, row(it.tag as String))
+                        state(it, true)
+                    }
+                    count(3)
+                    search.setText("no-match-synthetic")
+                    command(R.string.tools_batch_select_shown, enabled = false)
+                    count(3)
+                    search.setText("Visible")
+                    command(R.string.tools_batch_clear_shown)
+                    assertTrue(all.performClick())
+                    command(R.string.tools_batch_select_shown)
+                    matchingIds.forEach { state(row(it), false) }
+                    count(1)
+                    search.setText("")
+                    state(row(original), true)
+                    command(R.string.tools_batch_select_all)
+                    assertTrue(all.performClick())
+                    command(R.string.tools_batch_clear_all)
+                    count(9)
+                    assertTrue(all.performClick())
+                    command(R.string.tools_batch_select_all)
+                    count(0)
+                }
+            }
+        } finally {
+            org.robolectric.RuntimeEnvironment.setFontScale(1f)
+        }
+    }
+
+    @Test @Config(qualifiers = "en-w412dp-h880dp-xhdpi")
+    fun `filtered selection preserves hidden checks and reports the current command`() =
+        assertFilteredSelection(language = "en", fontScale = 1f)
+
+    @Test @Config(qualifiers = "hi-w412dp-h880dp-xhdpi")
+    fun `Hindi filtered commands and targets stay whole at the effective text cap`() =
+        assertFilteredSelection(language = "hi", fontScale = 1.3f)
 
     @Test
     fun `the library launcher opens the batch with the selected ids`() {

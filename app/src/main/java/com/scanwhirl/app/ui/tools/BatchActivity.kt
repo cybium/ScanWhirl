@@ -22,6 +22,9 @@ import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.view.AccessibilityDelegateCompat
+import androidx.core.view.ViewCompat
+import androidx.core.view.accessibility.AccessibilityNodeInfoCompat
 import androidx.core.view.isVisible
 import androidx.lifecycle.lifecycleScope
 import com.scanwhirl.app.R
@@ -67,6 +70,9 @@ class BatchActivity : BaseActivity() {
 
     private lateinit var listHost: LinearLayout
     private lateinit var countLabel: TextView
+    private lateinit var selectShown: TextView
+    private data class ChoiceRow(val view: View, val mark: ImageView, var checked: Boolean? = null)
+    private val shownRows = linkedMapOf<String, ChoiceRow>()
     private lateinit var continueButton: TextView
     private lateinit var errorView: TextView
 
@@ -192,16 +198,19 @@ class BatchActivity : BaseActivity() {
             id = R.id.batchCount
         }
         toolsRow.addView(countLabel, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        val selectAll = SwStyle.text(this, 14f, SwStyle.color(this, R.color.tok_accent), bold = true).apply {
+        selectShown = SwStyle.text(this, 14f, SwStyle.color(this, R.color.tok_accent), bold = true).apply {
             id = R.id.batchSelectAll
-            text = getString(R.string.tools_batch_select_all)
             minimumHeight = SwStyle.dp(this@BatchActivity, SwStyle.TOUCH_MIN_DP)
-            gravity = Gravity.CENTER_VERTICAL
-            isClickable = true
-            isFocusable = true
-            setOnClickListener { toggleAll() }
+            minimumWidth = minimumHeight
+            gravity = Gravity.END or Gravity.CENTER_VERTICAL
+            val pad = SwStyle.dp(this@BatchActivity, 8f)
+            setPadding(pad, 0, pad, 0)
+            includeFontPadding = com.scanwhirl.app.util.AppLanguage.showingHindi(this@BatchActivity)
+            setOnClickListener { toggleShown() }
         }
-        toolsRow.addView(selectAll)
+        markChooserFocus(selectShown, 12f)
+        SwStyle.asButton(selectShown)
+        toolsRow.addView(selectShown, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         body.addView(toolsRow)
 
         listHost = LinearLayout(this).apply {
@@ -285,6 +294,7 @@ class BatchActivity : BaseActivity() {
 
     private fun renderList() {
         listHost.removeAllViews()
+        shownRows.clear()
         val shown = docs.filter { query.isBlank() || it.name.contains(query, ignoreCase = true) }
         if (shown.isEmpty()) {
             listHost.addView(SwStyle.text(this, 14f, SwStyle.color(this, R.color.text_hologram_dim)).apply {
@@ -300,7 +310,8 @@ class BatchActivity : BaseActivity() {
                 imageTintList = android.content.res.ColorStateList.valueOf(
                     SwStyle.color(this@BatchActivity, R.color.cyan_primary)
                 )
-                visibility = if (doc.id in selected) View.VISIBLE else View.INVISIBLE
+                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+                visibility = View.INVISIBLE
                 layoutParams = LinearLayout.LayoutParams(
                     SwStyle.dp(this@BatchActivity, 22f), SwStyle.dp(this@BatchActivity, 22f)
                 ).apply { marginEnd = SwStyle.dp(this@BatchActivity, 12f) }
@@ -312,38 +323,47 @@ class BatchActivity : BaseActivity() {
                 tag = doc.id
                 isClickable = true
                 isFocusable = true
-                background = if (doc.id in selected) {
-                    SwStyle.gradient(
-                        this@BatchActivity,
-                        SwStyle.color(this@BatchActivity, R.color.glass_surface_raised),
-                        SwStyle.color(this@BatchActivity, R.color.glass_surface),
-                        16f,
-                        SwStyle.color(this@BatchActivity, R.color.cyan_primary)
-                    )
-                } else {
-                    SwStyle.card(this@BatchActivity, 16f)
-                }
+                minimumHeight = SwStyle.dp(this@BatchActivity, SwStyle.TOUCH_MIN_DP)
+                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
                 val pad = SwStyle.dp(this@BatchActivity, 14f)
                 setPadding(pad, pad, pad, pad)
-                setOnClickListener { toggle(doc.id) }
+                setOnClickListener { clicked ->
+                    if (shownRows[doc.id]?.view === clicked) toggle(doc.id)
+                }
             }
+            val meta = resources.getQuantityString(
+                R.plurals.tools_setup_doc_meta, doc.pageCount, doc.pageCount,
+                StatusLine.formatBytes(doc.pdfFile.length())
+            )
+            row.contentDescription = doc.name + ", " + meta +
+                if (doc.isLocked) ", " + getString(R.string.badge_locked) else ""
+            markChooserFocus(row, 16f)
+            ViewCompat.setAccessibilityDelegate(row, object : AccessibilityDelegateCompat() {
+                override fun onInitializeAccessibilityNodeInfo(host: View, info: AccessibilityNodeInfoCompat) {
+                    super.onInitializeAccessibilityNodeInfo(host, info)
+                    info.className = android.widget.CheckBox::class.java.name
+                    info.isCheckable = true
+                    info.isChecked = doc.id in selected
+                }
+            })
             row.addView(check)
-            val textColumn = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+            val textColumn = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+            }
             textColumn.addView(SwStyle.text(this, 15f, SwStyle.color(this, R.color.text_hologram_hi), bold = true).apply {
                 this.text = doc.name
                 maxLines = 1
                 ellipsize = android.text.TextUtils.TruncateAt.END
             })
             textColumn.addView(SwStyle.text(this, 12f, SwStyle.color(this, R.color.text_hologram_dim)).apply {
-                this.text = resources.getQuantityString(
-                    R.plurals.tools_setup_doc_meta, doc.pageCount, doc.pageCount,
-                    StatusLine.formatBytes(doc.pdfFile.length())
-                )
+                this.text = meta
             })
             row.addView(textColumn, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
             if (doc.isLocked) {
                 row.addView(ImageView(this).apply {
                     setImageResource(R.drawable.ic_sym_lock)
+                    importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
                     imageTintList = android.content.res.ColorStateList.valueOf(
                         SwStyle.color(this@BatchActivity, R.color.gold_pro_primary)
                     )
@@ -351,6 +371,7 @@ class BatchActivity : BaseActivity() {
                     SwStyle.dp(this@BatchActivity, 18f), SwStyle.dp(this@BatchActivity, 18f)
                 ))
             }
+            shownRows[doc.id] = ChoiceRow(row, check)
             listHost.addView(row, LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
             ).apply { bottomMargin = SwStyle.dp(this@BatchActivity, 8f) })
@@ -358,26 +379,63 @@ class BatchActivity : BaseActivity() {
         updateCount()
     }
 
-    private fun toggle(id: String) {
-        if (id in selected) selected.remove(id) else selected += id
-        renderList()
+    private fun markChooserFocus(view: View, radius: Float) {
+        view.setOnFocusChangeListener { target, focused ->
+            target.foreground = if (focused) SwStyle.focusOutline(this, radius) else null
+        }
     }
 
-    private fun toggleAll() {
-        val shown = docs.filter { query.isBlank() || it.name.contains(query, ignoreCase = true) }
-        if (shown.all { it.id in selected }) {
-            shown.forEach { selected.remove(it.id) }
-        } else {
-            shown.forEach { selected += it.id }
-        }
-        renderList()
+    private fun toggle(id: String) {
+        if (id in selected) selected.remove(id) else selected += id
+        updateCount()
+    }
+
+    private fun toggleShown() {
+        val shown = shownRows.keys
+        if (shown.isEmpty()) return
+        if (shown.all { it in selected }) selected.removeAll(shown)
+        else selected.addAll(shown)
+        updateCount()
     }
 
     private fun updateCount() {
         if (!::countLabel.isInitialized) return
-        countLabel.text = getString(R.string.tools_batch_count, selected.size, docs.size)
-        continueButton.isEnabled = selected.isNotEmpty()
-        continueButton.alpha = if (selected.isNotEmpty()) 1f else 0.5f
+        val shown = shownRows.keys
+        val canToggle = shown.isNotEmpty()
+        val clear = canToggle && shown.all { it in selected }
+        selectShown.setText(when {
+            query.isBlank() && clear -> R.string.tools_batch_clear_all
+            query.isBlank() -> R.string.tools_batch_select_all
+            clear -> R.string.tools_batch_clear_shown
+            else -> R.string.tools_batch_select_shown
+        })
+        selectShown.isEnabled = canToggle
+        selectShown.isClickable = canToggle
+        selectShown.isFocusable = canToggle
+        selectShown.alpha = if (canToggle) 1f else 0.5f
+        for ((id, row) in shownRows) {
+            val checked = id in selected
+            if (row.checked == checked) continue
+            val changed = row.checked != null
+            row.checked = checked
+            row.mark.visibility = if (checked) View.VISIBLE else View.INVISIBLE
+            row.view.background = if (checked) {
+                SwStyle.gradient(
+                    this,
+                    SwStyle.color(this, R.color.glass_surface_raised),
+                    SwStyle.color(this, R.color.glass_surface),
+                    16f,
+                    SwStyle.color(this, R.color.cyan_primary)
+                )
+            } else SwStyle.card(this, 16f)
+            if (changed) row.view.sendAccessibilityEvent(
+                android.view.accessibility.AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED
+            )
+        }
+        val validCount = docs.count { it.id in selected }
+        countLabel.text = getString(R.string.tools_batch_count, validCount, docs.size)
+        continueButton.isEnabled = validCount > 0
+        continueButton.alpha = if (validCount > 0) 1f else 0.5f
     }
 
     // ---- actions ----------------------------------------------------------

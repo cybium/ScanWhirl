@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tools_batch_clear_all">सभी का चयन हटाएँ</string>
+    <string name="tools_batch_select_shown">दिख रहे दस्तावेज़ चुनें</string>
+    <string name="tools_batch_clear_shown">दिख रहे दस्तावेज़ों का चयन हटाएँ</string>
+</resources>
