@@ -1,0 +1,84 @@
+# Supplemental proof only. The product APK, full Gate, and official Atlas are unchanged.
+name: muse-result-proof-controls-native
+on:
+  push:
+    branches: ["review/muse-result-proof-controls-native"]
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: muse-result-proof-controls-native
+  cancel-in-progress: false
+jobs:
+  witness:
+    if: github.repository == 'cybium/ScanWhirl'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      RESULT_PROOF_PRODUCT_SHA: "a94d0e4cb0a29371879b84a300470ddba33be4ef"
+      RESULT_PROOF_STOCK_RUN: "51138071945"
+      RESULT_PROOF_APK_SHA256: "a500c08c07253afb621f6755e3f1fa6ec502acd9d84a8f737dbc8bda3abae1e7"
+      RESULT_PROOF_APK_BYTES: "58980712"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Verify evidence-only commit and terminal official APK provenance
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REF" = refs/heads/review/muse-result-proof-controls-native
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git rev-parse HEAD^)" = "$RESULT_PROOF_PRODUCT_SHA"
+          diff -u <(printf '%s\n' '.github/workflows/muse-result-proof-controls-native.yml' 'tools/muse_result_proof_native/batch_fixture_stage.py' 'tools/muse_result_proof_native/ocr_witness.py' 'tools/muse_result_proof_native/result_proof_controls.py' 'tools/muse_result_proof_native/result_proof_overlay.py' 'tools/muse_result_proof_native/run_result_proof_witness.sh') <(git diff --name-only HEAD^ HEAD)
+          gh api "repos/cybium/ScanWhirl/actions/runs/$RESULT_PROOF_STOCK_RUN" --jq \
+            '[.head_sha,.name,.conclusion,.run_attempt] | @tsv' >"$RUNNER_TEMP/exact-official-status"
+          diff -u <(printf '%s\tatlas\tsuccess\t1\n' "$RESULT_PROOF_PRODUCT_SHA") "$RUNNER_TEMP/exact-official-status"
+          gh api "repos/cybium/ScanWhirl/actions/runs/$RESULT_PROOF_STOCK_RUN/artifacts" --jq \
+            '.artifacts[] | select(.name=="test-apk" and .expired==false) | .id' >"$RUNNER_TEMP/exact-official-artifact"
+          diff -u <(printf '17580664750\n') "$RUNNER_TEMP/exact-official-artifact"
+      - uses: actions/download-artifact@v4
+        with:
+          name: test-apk
+          run-id: 51138071945
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          path: ${{ runner.temp }}/result-controls-official-apk
+      - name: Validate unchanged APK and original checksum
+        run: |
+          set -euo pipefail
+          diff -u <(printf '%s\n' apk-sha256.txt app-debug.apk) <(ls -1 $RUNNER_TEMP/result-controls-official-apk)
+          diff -w -u <(printf '%s  %s\n' "$RESULT_PROOF_APK_SHA256" app/build/outputs/apk/debug/app-debug.apk) $RUNNER_TEMP/result-controls-official-apk/apk-sha256.txt
+          printf '%s  %s\n' "$RESULT_PROOF_APK_SHA256" $RUNNER_TEMP/result-controls-official-apk/app-debug.apk | sha256sum -c
+      - name: Enable disposable hosted Android emulator
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Verify actual fictional OCR, Batch and Compress actions
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: true
+          emulator-boot-timeout: 900
+          emulator-options: >-
+            -no-window -no-audio -no-boot-anim -no-snapshot
+            -gpu swiftshader_indirect -camera-back none -camera-front none
+          script: bash tools/muse_result_proof_native/run_result_proof_witness.sh
+        env:
+          LEG: light
+          API_LEVEL: "35"
+          ATLAS_JOURNEYS: result_proof_native
+          LEG_SETUP: "true"
+          EXPECT_DP_WIDTH: "411.43"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: result-controls-native-light
+          path: ${{ runner.temp }}/result-controls-verified/
+          if-no-files-found: error
+          retention-days: 7
