@@ -988,7 +988,7 @@ class ToolResultActivity : BaseActivity() {
         }
         if (docIds.size == 1 && toolId != "compress") {
             chipItems += com.scanwhirl.app.ui.kit.SwToolStrip.ChipItem(
-                R.drawable.ic_sym_compress, getString(R.string.tl14_compress_this_copy),
+                R.drawable.ic_library_quick_compress, getString(R.string.tl14_compress_this_copy),
                 enabled = canChain
             ) { chainCompress() }
             chipIds += R.id.v2t_compress_copy

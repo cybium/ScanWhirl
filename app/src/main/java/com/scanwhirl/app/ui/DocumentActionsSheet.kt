@@ -301,7 +301,7 @@ object DocumentActionsSheet {
         }
         rows.addView(row(
             activity = activity,
-            icon = R.drawable.ic_sym_compress,
+            icon = R.drawable.ic_library_quick_compress,
             label = activity.getString(R.string.tool_compress),
             key = "compress",
             id = R.id.rowMoreCompress,
@@ -313,7 +313,7 @@ object DocumentActionsSheet {
         ))
         rows.addView(row(
             activity = activity,
-            icon = R.drawable.ic_sym_signature,
+            icon = R.drawable.ic_library_quick_sign,
             label = activity.getString(R.string.tool_sign),
             key = "sign",
             enabled = !protected,

@@ -179,7 +179,7 @@ object ToolRegistry {
         // Optimize (3) — FORM1 is Free (PRO_PLAN.md does not list it, so it never moves behind Pro).
         // Plain-language aliases, EN + HI (B4): "make smaller" / "reduce size" and
         // "छोटा करें" / "आकार घटाएँ" all land here, not only the jargon word "compress".
-        ready("compress", ToolGroup.OPTIMIZE, R.string.tool_compress, R.drawable.ic_sym_compress,
+        ready("compress", ToolGroup.OPTIMIZE, R.string.tool_compress, R.drawable.ic_library_quick_compress,
             "compress smaller size reduce mb make smaller reduce size छोटा छोटा करें आकार घटाएँ", launch = { host, tool -> ToolLaunch.start(host, tool.id) }),
         ready("resize", ToolGroup.OPTIMIZE, R.string.tool_resize, R.drawable.ic_sym_aspect_ratio, "resize dimensions pixels"),
         // The tile value lives in lane N's strings; strings_form1.xml (lane F) keeps the
@@ -218,7 +218,7 @@ object ToolRegistry {
         ),
 
         // Edit & sign (8) — L5: built in ui/stamp; a document is picked, then the editor opens armed.
-        ready("sign", ToolGroup.EDIT, R.string.tool_sign, R.drawable.ic_sym_signature,
+        ready("sign", ToolGroup.EDIT, R.string.tool_sign, R.drawable.ic_library_quick_sign,
             "sign signature ink signature हस्ताक्षर हस्ताक्षर करें", pro = true).copy(
             launch = { host, tool -> (host as? android.app.Activity)?.let { com.scanwhirl.app.ui.stamp.StampToolLauncher.open(it, "sign") } ?: host.comingSoon(tool) }
         ),

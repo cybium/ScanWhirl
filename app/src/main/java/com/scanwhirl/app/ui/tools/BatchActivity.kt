@@ -483,7 +483,7 @@ class BatchActivity : BaseActivity() {
                 ViewGroup.LayoutParams.MATCH_PARENT, SwStyle.dp(this@BatchActivity, 52f)
             ))
         }
-        action(R.id.batchActionCompress, R.drawable.ic_sym_compress, R.string.tool_compress) { showCompressOptions() }
+        action(R.id.batchActionCompress, R.drawable.ic_library_quick_compress, R.string.tool_compress) { showCompressOptions() }
         action(R.id.batchActionExport, R.drawable.ic_sym_download, R.string.tools_batch_export_pdf) {
             start(ScanRepository.BatchAction.ExportPdf)
         }

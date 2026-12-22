@@ -725,7 +725,7 @@ class PdfViewerActivity : BaseActivity() {
                 openTextScreen()
             },
             SwDock.Item(
-                R.drawable.ic_sym_signature,
+                R.drawable.ic_library_quick_sign,
                 getString(R.string.tool_sign),
                 pro = !com.scanwhirl.app.util.ProGate.isPro(this)
             ) {

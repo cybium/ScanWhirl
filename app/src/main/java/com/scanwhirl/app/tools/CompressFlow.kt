@@ -439,7 +439,7 @@ class CompressFlow(
             ))
         }
         applyMode()
-        sheet.setPrimaryStayOpen(R.string.compress_action, iconRes = R.drawable.ic_sym_compress) { submit() }
+        sheet.setPrimaryStayOpen(R.string.compress_action, iconRes = R.drawable.ic_library_quick_compress) { submit() }
         sheet.show()
         startEstimate(
             session,
