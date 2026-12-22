@@ -72,10 +72,13 @@ class ResultClarityContractTest {
             val firstY = save.bottom - SwStyle.dp(activity, 9f).toFloat()
             val lastY = firstY - SwStyle.dp(activity, 30f)
             assertTrue(lastY > save.top && firstY < save.bottom && x < rail.width)
+            val host = rail.parent as ViewGroup
             var down = 1_000L
             fun event(action: Int, dx: Float, y: Float, elapsed: Long) {
-                val motion = MotionEvent.obtain(down, down + elapsed, action, x + dx, y, 0)
-                try { rail.dispatchTouchEvent(motion) } finally { motion.recycle() }
+                val motion = MotionEvent.obtain(
+                    down, down + elapsed, action, rail.left + x + dx, rail.top + y, 0
+                )
+                try { host.dispatchTouchEvent(motion) } finally { motion.recycle() }
             }
             event(MotionEvent.ACTION_DOWN, 0f, firstY, 0)
             event(MotionEvent.ACTION_MOVE, 0f, lastY, 32)

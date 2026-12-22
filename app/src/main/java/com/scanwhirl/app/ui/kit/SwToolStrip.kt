@@ -106,12 +106,25 @@ class SwToolStrip private constructor(
             gravity = Gravity.CENTER_VERTICAL
             if (kind == Kind.CHIPS) setPadding(0, 0, SwStyle.dp(context, 8f), 0)
         }
-        scroller = object : HorizontalScrollView(context) {
+        scroller = HorizontalScrollView(context).apply {
+            id = R.id.swStripScroll
+            isHorizontalScrollBarEnabled = false
+            overScrollMode = OVER_SCROLL_NEVER
+            isFillViewport = false
+            addView(
+                content,
+                FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
+                )
+            )
+        }
+
+        val host = object : FrameLayout(context) {
             private val slop = ViewConfiguration.get(context).scaledTouchSlop
             private var initialX = 0f
             private var initialY = 0f
-            // 0 undecided, 1 horizontal, 2 rejected vertical.
-            private var direction = 0
+            // -1 outside the rail, 0 undecided, 1 horizontal, 2 rejected vertical.
+            private var direction = -1
 
             override fun dispatchTouchEvent(event: MotionEvent): Boolean {
                 if (!wholeActionPages) return super.dispatchTouchEvent(event)
@@ -119,7 +132,9 @@ class SwToolStrip private constructor(
                 if (action == MotionEvent.ACTION_DOWN) {
                     initialX = event.x
                     initialY = event.y
-                    direction = 0
+                    // Only the scroll viewport owns this gesture, not the adjacent pager.
+                    direction = if (scroller.isVisible && initialX >= scroller.left && initialX < scroller.right &&
+                        initialY >= scroller.top && initialY < scroller.bottom) 0 else -1
                 }
                 if (direction == 2) return true
                 if (direction == 0 && (action == MotionEvent.ACTION_MOVE || action == MotionEvent.ACTION_UP)) {
@@ -141,20 +156,7 @@ class SwToolStrip private constructor(
                 }
                 return super.dispatchTouchEvent(event)
             }
-        }.apply {
-            id = R.id.swStripScroll
-            isHorizontalScrollBarEnabled = false
-            overScrollMode = OVER_SCROLL_NEVER
-            isFillViewport = false
-            addView(
-                content,
-                FrameLayout.LayoutParams(
-                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
-                )
-            )
-        }
 
-        val host = object : FrameLayout(context) {
             override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
                 // Read the intrinsic strip width from the first pass, then measure
                 // the chosen shape before layout. A GONE pager must never become
