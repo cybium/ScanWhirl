@@ -298,7 +298,9 @@ class BatchActivity : BaseActivity() {
         val shown = docs.filter { query.isBlank() || it.name.contains(query, ignoreCase = true) }
         if (shown.isEmpty()) {
             listHost.addView(SwStyle.text(this, 14f, SwStyle.color(this, R.color.text_hologram_dim)).apply {
-                text = getString(R.string.tools_setup_no_docs)
+                // An empty search is not an empty Library.
+                text = getString(if (query.isBlank()) R.string.tools_setup_no_docs
+                    else R.string.w6_picker_no_match_title)
                 setPadding(0, SwStyle.dp(this@BatchActivity, 16f), 0, 0)
             })
             updateCount()

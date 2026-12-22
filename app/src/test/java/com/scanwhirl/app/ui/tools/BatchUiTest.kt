@@ -217,6 +217,9 @@ class BatchUiTest {
                     count(3)
                     search.setText("no-match-synthetic")
                     command(R.string.tools_batch_select_shown, enabled = false)
+                    assertEquals("filter miss is not an empty Library", 1, body.childCount)
+                    assertEquals(activity.getString(R.string.w6_picker_no_match_title),
+                        (body.getChildAt(0) as TextView).text.toString())
                     count(3)
                     search.setText("Visible")
                     command(R.string.tools_batch_clear_shown)
