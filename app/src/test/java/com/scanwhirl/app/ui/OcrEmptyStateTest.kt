@@ -177,53 +177,55 @@ class OcrEmptyStateTest {
         }
     }
 
-    @Test @Config(qualifiers = "w411dp-h845dp-xhdpi")
-    fun `modern three page rail keeps whole direct page targets in both locales`() {
-        val language = com.scanwhirl.app.util.AppLanguage
-        val old = language.currentTag(app)
-        try {
-            for (tag in listOf(language.ENGLISH, language.HINDI)) {
-                language.apply(app, tag)
-                val id = DocFixtures.saved(repo, app, pages = 3, name = "Fictional OCR fixture")
-                launch(id) { a ->
-                    assertEquals(tag == language.HINDI, language.showingHindi(a))
-                    assertEquals(1f, a.resources.configuration.fontScale, 0.001f)
-                    val root = a.findViewById<android.view.ViewGroup>(android.R.id.content).getChildAt(0)
-                    val dm = a.resources.displayMetrics
-                    repeat(2) {
-                        root.measure(View.MeasureSpec.makeMeasureSpec(dm.widthPixels, View.MeasureSpec.EXACTLY),
-                            View.MeasureSpec.makeMeasureSpec(dm.heightPixels, View.MeasureSpec.EXACTLY))
-                        root.layout(0, 0, dm.widthPixels, dm.heightPixels)
-                    }
-                    val rail = a.findViewById<android.widget.HorizontalScrollView>(R.id.pageTabsScroll)
-                    val group = a.findViewById<com.google.android.material.chip.ChipGroup>(R.id.pageTabs)
-                    val chips = (0 until group.childCount).map {
-                        group.getChildAt(it) as com.google.android.material.chip.Chip
-                    }
-                    assertEquals(3, chips.size)
-                    val target = (48 * dm.density).toInt()
-                    for ((index, chip) in chips.withIndex()) {
-                        assertEquals(chips.first().top, chip.top)
-                        assertTrue(chip.width >= target && chip.height >= target)
-                        assertTrue(chip.left >= rail.scrollX && chip.right <= rail.scrollX + rail.width)
-                        val full = a.getString(R.string.ocr_page_label_unread, index + 1)
-                        assertEquals(full, chip.contentDescription.toString())
-                        assertTrue(chip.text.toString() in listOf(full, "${index + 1} !"))
-                    }
-                    assertTrue(chips.first().isChecked)
-                    assertTrue(chips.last().performClick())
-                    assertTrue(chips.last().isChecked)
-                    assertFalse(chips.first().isChecked)
-                    val indicator = a.findViewById<TextView>(R.id.ocrPageIndicator)
-                    assertEquals(a.getString(R.string.ocr_w5_page_of, 3, 3), indicator.text.toString())
-                    assertTrue(a.findViewById<View>(R.id.ocrModePage).performClick())
-                    assertTrue(chips.last().isChecked)
-                    assertEquals(a.getString(R.string.ocr_w5_page_of, 3, 3), indicator.text.toString())
-                }
+    private fun assertModernWholePageRail(expectedLanguage: String) {
+        val id = DocFixtures.saved(repo, app, pages = 3, name = "Fictional OCR fixture")
+        launch(id) { a ->
+            assertEquals("the fixture must use real Activity resource localization",
+                expectedLanguage, a.resources.configuration.locales[0].language)
+            assertEquals("the modeled screen is the modern 411dp profile",
+                411, a.resources.configuration.screenWidthDp)
+            assertEquals(1f, a.resources.configuration.fontScale, 0.001f)
+            val root = a.findViewById<android.view.ViewGroup>(android.R.id.content).getChildAt(0)
+            val dm = a.resources.displayMetrics
+            repeat(2) {
+                root.measure(View.MeasureSpec.makeMeasureSpec(dm.widthPixels, View.MeasureSpec.EXACTLY),
+                    View.MeasureSpec.makeMeasureSpec(dm.heightPixels, View.MeasureSpec.EXACTLY))
+                root.layout(0, 0, dm.widthPixels, dm.heightPixels)
             }
-        } finally {
-            language.apply(app, old)
+            val rail = a.findViewById<android.widget.HorizontalScrollView>(R.id.pageTabsScroll)
+            val group = a.findViewById<com.google.android.material.chip.ChipGroup>(R.id.pageTabs)
+            val chips = (0 until group.childCount).map {
+                group.getChildAt(it) as com.google.android.material.chip.Chip
+            }
+            assertEquals(3, chips.size)
+            val target = (48 * dm.density).toInt()
+            for ((index, chip) in chips.withIndex()) {
+                assertEquals(chips.first().top, chip.top)
+                assertTrue(chip.width >= target && chip.height >= target)
+                assertTrue(chip.left >= rail.scrollX && chip.right <= rail.scrollX + rail.width)
+                val full = a.getString(R.string.ocr_page_label_unread, index + 1)
+                assertEquals(full, chip.contentDescription.toString())
+                assertTrue(chip.text.toString() in listOf(full, "${index + 1} !"))
+            }
+            assertTrue(chips.first().isChecked)
+            assertTrue(chips.last().performClick())
+            assertTrue(chips.last().isChecked)
+            assertFalse(chips.first().isChecked)
+            val indicator = a.findViewById<TextView>(R.id.ocrPageIndicator)
+            assertEquals(a.getString(R.string.ocr_w5_page_of, 3, 3), indicator.text.toString())
+            assertTrue(a.findViewById<View>(R.id.ocrModePage).performClick())
+            assertTrue(chips.last().isChecked)
+            assertEquals(a.getString(R.string.ocr_w5_page_of, 3, 3), indicator.text.toString())
         }
     }
+
+    @Test @Config(qualifiers = "en-w411dp-h845dp-xhdpi")
+    fun `modern three page rail keeps whole direct English targets`() =
+        assertModernWholePageRail("en")
+
+    @Test @Config(qualifiers = "hi-w411dp-h845dp-xhdpi")
+    fun `modern three page rail keeps whole direct Hindi targets`() =
+        assertModernWholePageRail("hi")
+
 
 }
