@@ -1,0 +1,97 @@
+{
+  "product_sha": "2b900fb84a4e6d607dd666eddfba70f1ca24ccc8",
+  "stock_run": 50928094898,
+  "stock_attempt": 1,
+  "apk_job_id": 157213236500,
+  "apk_artifact_id": 17491363532,
+  "apk_archive_sha256": "a9bb162c5cb97e107a8ab3f4bfbf5505bd7fed14658467724d099b1a08b5fa72",
+  "apk_bytes": 58938767,
+  "apk_sha256": "9a7c17dcc84098b3546561cc34955d7cb5c876ef42ecbbc9f02cf1c2b1b4cb6f",
+  "gate_run": 50917654554,
+  "gate_attempt": 2,
+  "gate_job_id": 157200760525,
+  "gate_artifact_id": 17489754865,
+  "gate_result_sha256": "5c9bc0e034b639230286d940369615639149b7b738d30b2e86226f0661cd27eb",
+  "shard_result_sha256": "5c9bc0e034b639230286d940369615639149b7b738d30b2e86226f0661cd27eb",
+  "lint_job_id": 157196810421,
+  "lint_artifact_id": 17491152695,
+  "official_profiles": [
+    {
+      "profile": "small24",
+      "api": "24",
+      "dp": 320.0,
+      "required": 77,
+      "hashes": 152,
+      "report_sha256": "423fd9f08ab79903f8375e468dbe934428257ed24c7109edcd5db0574762a287",
+      "archive_sha256": "c5707757c7f25a6d9468e669a4ffd752976d2e2a58cd29ccc6d5b815151384d8",
+      "artifact": 17494793040,
+      "anrs": []
+    },
+    {
+      "profile": "light",
+      "api": "35",
+      "dp": 411.4,
+      "required": 85,
+      "hashes": 168,
+      "report_sha256": "c64d6bf854cd4ca907e8639a6d9b87c7294eb47c5a18e0efd8dcdf5c2755175e",
+      "archive_sha256": "420abd7d30981a3265b67d455d3a1e5883cb1650f69bb01c25ceffddf68ea6ed",
+      "artifact": 17494159044,
+      "anrs": [
+        {
+          "leg": "light",
+          "api": "35",
+          "app": "Pixel Launcher",
+          "title": "Pixel Launcher isn't responding",
+          "step": "light-theme",
+          "screen": "startup",
+          "area": "startup",
+          "evidence": "anr-01.txt"
+        }
+      ]
+    },
+    {
+      "profile": "dark",
+      "api": "35",
+      "dp": 411.4,
+      "required": 75,
+      "hashes": 148,
+      "report_sha256": "aa54c98b201d7c73b78d0ed059553c32bbfc0186613d2d67813e4c8a19e2e1c5",
+      "archive_sha256": "ff1016e8e85ee20ead91bb8e7e35edbe24f767ee008bf65de949b22120def875",
+      "artifact": 17496340446,
+      "anrs": [
+        {
+          "leg": "dark",
+          "api": "35",
+          "app": "Pixel Launcher",
+          "title": "Pixel Launcher isn't responding",
+          "step": "fixture",
+          "screen": "startup",
+          "area": "startup",
+          "evidence": "anr-01.txt"
+        }
+      ]
+    },
+    {
+      "profile": "hindi",
+      "api": "35",
+      "dp": 411.4,
+      "required": 76,
+      "hashes": 150,
+      "report_sha256": "df9600745fe526e6908fbf7933bf3c771e20a413816aa5d29d79b929cd16a5bc",
+      "archive_sha256": "8ee5180e381953fb41285c3fbd3722801a32b6b30f3ac25d957bd0e2036b2b93",
+      "artifact": 17496330049,
+      "anrs": []
+    },
+    {
+      "profile": "font200",
+      "api": "35",
+      "dp": 411.4,
+      "required": 77,
+      "hashes": 152,
+      "report_sha256": "4ebb7c2b418b375f3890d21cb756dd70f92f9e6e2d05ba119a9756271283579f",
+      "archive_sha256": "59bcaf564ae9180ee89f66208f0837c75104f67a89e0e4a1aa6f010769c69173",
+      "artifact": 17496175478,
+      "anrs": []
+    }
+  ]
+}
