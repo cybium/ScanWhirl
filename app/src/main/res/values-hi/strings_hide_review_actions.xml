@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="hide_review_affected_step">जाँचने के लिए %2$d में से %1$d</string>
+</resources>

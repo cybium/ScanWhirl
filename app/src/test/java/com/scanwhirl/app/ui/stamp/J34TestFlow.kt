@@ -5,7 +5,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.CheckBox
 import android.widget.EditText
-import android.widget.TextView
+import org.junit.Assert.assertEquals
 import com.scanwhirl.app.R
 import org.junit.Assert.assertTrue
 import org.robolectric.Shadows.shadowOf
@@ -29,9 +29,8 @@ internal object J34TestFlow {
     fun completeReview() {
         val dialog = requireNotNull(ShadowDialog.getLatestDialog())
         val root = dialog.window!!.decorView
-        val next = all(root).filterIsInstance<TextView>().first {
-            it.text.toString() == it.context.getString(R.string.stamp_next_page)
-        }
+        val next = requireNotNull(root.findViewById<View>(R.id.hideReviewNext))
+        assertEquals(next.context.getString(R.string.stamp_next_page), next.contentDescription)
         // A page counts only after its rendered Hidden frame was presented for inspection.
         drawReview()
         shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(700))

@@ -131,9 +131,30 @@ class ReviewReachabilityTest {
         // The acknowledgement sits inside the scroll after the pager; the commit is pinned outside.
         assertTrue("the acknowledgement scrolls with the body", isInside(check, viewport))
         assertFalse("the commit is pinned below the scroll", isInside(save, viewport))
-        val next = J34TestFlow.all(root).filterIsInstance<TextView>()
-            .first { it.text.toString() == app.getString(R.string.stamp_next_page) }
+        val next = requireNotNull(root.findViewById<View>(R.id.hideReviewNext))
+        assertEquals(app.getString(R.string.stamp_next_page), next.contentDescription)
         val pager = next.parent as View
+        val zoomIn = requireNotNull(root.findViewById<View>(R.id.hideReviewZoomIn))
+        val zoomOut = requireNotNull(root.findViewById<View>(R.id.hideReviewZoomOut))
+        val previous = requireNotNull(root.findViewById<View>(R.id.hideReviewPrevious))
+        val step = root.findViewById<TextView>(R.id.hideReviewStep)
+        val touch = (48f * root.resources.displayMetrics.density + .5f).toInt()
+        listOf(previous, next, zoomOut, zoomIn).forEach {
+            assertTrue("true minimum hit area", it.width >= touch && it.height >= touch)
+            assertTrue("keyboard target", it.isFocusable)
+            assertEquals("named button", "android.widget.Button", it.createAccessibilityNodeInfo().className)
+        }
+        assertEquals(app.getString(R.string.stamp_prev_page), previous.contentDescription)
+        assertEquals(app.getString(R.string.j34_zoom_out), zoomOut.contentDescription)
+        assertEquals(app.getString(R.string.j34_zoom_in), zoomIn.contentDescription)
+        assertEquals(app.getString(R.string.hide_review_affected_step, 1, 1), step.text.toString())
+        assertFalse(previous.isEnabled)
+        assertFalse(next.isEnabled)
+        assertTrue("each zoom key has its own target", zoomOut.right < zoomIn.left)
+        zoomIn.performClick()
+        assertEquals(1.5f, preview.zoom, .01f)
+        zoomOut.performClick()
+        assertEquals(1f, preview.zoom, .01f)
         assertTrue("the acknowledgement follows the page pager", check.top >= pager.bottom)
 
         // Disabled is visible, not hidden.

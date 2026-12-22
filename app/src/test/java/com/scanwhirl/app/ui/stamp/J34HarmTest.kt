@@ -130,13 +130,27 @@ class J34HarmTest {
         fun preview() = J34TestFlow.all(root).first { it.tag == "review-page" } as StampCanvasView
         assertEquals("page 1 shows exactly the captured box",
             captured.first { it.pageIndex == 0 }.marks, preview().marks)
-        val next = J34TestFlow.all(root).filterIsInstance<TextView>()
-            .first { it.text.toString() == s.getString(R.string.stamp_next_page) }
+        val next = requireNotNull(root.findViewById<View>(R.id.hideReviewNext))
+        val previous = requireNotNull(root.findViewById<View>(R.id.hideReviewPrevious))
+        val step = root.findViewById<TextView>(R.id.hideReviewStep)
+        assertEquals(s.getString(R.string.stamp_next_page), next.contentDescription)
+        assertEquals(s.getString(R.string.stamp_prev_page), previous.contentDescription)
+        assertFalse(previous.isEnabled)
+        assertTrue(next.isEnabled)
+        assertEquals(s.getString(R.string.hide_review_affected_step, 1, 2), step.text.toString())
         next.performClick()
+        assertFalse(next.isEnabled)
+        assertTrue(previous.isEnabled)
+        assertEquals(s.getString(R.string.hide_review_affected_step, 2, 2), step.text.toString())
         assertEquals("page 3 shows its own captured box, not page 1's",
             captured.first { it.pageIndex == 2 }.marks, preview().marks)
         assertEquals(3, preview().pageNumber)
         assertNotEquals(captured.first { it.pageIndex == 0 }.marks, preview().marks)
+        previous.performClick()
+        assertEquals(1, preview().pageNumber)
+        assertFalse(previous.isEnabled)
+        assertTrue(next.isEnabled)
+        assertEquals(captured.first { it.pageIndex == 0 }.marks, preview().marks)
     }
 
     @Test fun `review states the hidden areas are removed for good`() {

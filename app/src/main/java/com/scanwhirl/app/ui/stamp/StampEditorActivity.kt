@@ -1474,6 +1474,44 @@ class StampEditorActivity : BaseActivity() {
         nameSheet()
     }
 
+    private fun reviewActionSize(): LinearLayout.LayoutParams {
+        val hit = dp(SwStyle.TOUCH_MIN_DP)
+        return LinearLayout.LayoutParams(hit, hit)
+    }
+
+    // A meaningful symbol with the same spoken label; the visible shape and input target differ.
+    private fun reviewGlyph(
+        idRes: Int, labelRes: Int, iconRes: Int, directional: Boolean = false, run: () -> Unit
+    ): ImageView = ImageView(this).apply {
+        id = idRes
+        contentDescription = getString(labelRes)
+        val glyph = androidx.appcompat.content.res.AppCompatResources.getDrawable(context, iconRes)?.mutate()
+        if (directional) glyph?.isAutoMirrored = true
+        setImageDrawable(glyph)
+        setPadding(dp(12f), dp(12f), dp(12f), dp(12f))
+        scaleType = ImageView.ScaleType.FIT_CENTER
+        imageTintList = ColorStateList(
+            arrayOf(intArrayOf(-android.R.attr.state_enabled), intArrayOf()),
+            intArrayOf(SwStyle.color(context, R.color.tok_text_3), SwStyle.color(context, R.color.tok_text))
+        )
+        background = android.graphics.drawable.StateListDrawable().apply {
+            addState(intArrayOf(-android.R.attr.state_enabled), SwStyle.rounded(
+                context, SwStyle.color(context, R.color.tok_surface), 16f,
+                stroke = SwStyle.color(context, R.color.tok_line)))
+            addState(intArrayOf(), SwStyle.rounded(
+                context, SwStyle.color(context, R.color.tok_surface_2), 16f,
+                stroke = SwStyle.color(context, R.color.tok_hairline_functional)))
+        }
+        isFocusable = true
+        importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
+        SwStyle.asButton(this)
+        foreground = SwStyle.pressRipple(context, 16f)
+        setOnFocusChangeListener { view, focused ->
+            view.foreground = if (focused) SwStyle.focusOutline(context, 16f) else SwStyle.pressRipple(context, 16f)
+        }
+        setOnClickListener { if (isEnabled && !saving) run() }
+    }
+
     internal fun openReview() {
         binding.canvas.cancelActiveGesture()
         val edits = editor.edits()
@@ -1566,26 +1604,37 @@ class StampEditorActivity : BaseActivity() {
             tag = "review-permanence"
             setPadding(0, dp(4f), 0, dp(4f))
         })
-        // Zoom controls are the accessible/atlas-observable twin of the pinch on the page; they sit
-        // above the page so the effect is visible without scrolling.
+        // Lens controls belong to the fixed 48 dp row outside the document.
+        // The canvas still owns clamping and gestures; never fake a separate zoom state here.
         val zoomRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
-            addView(action(R.string.j34_zoom_out) { preview.setZoom(preview.zoom / 1.5f) },
-                LinearLayout.LayoutParams(0, dp(SwStyle.TOUCH_MIN_DP), 1f))
-            addView(action(R.string.j34_zoom_in) { preview.setZoom(preview.zoom * 1.5f) },
-                LinearLayout.LayoutParams(0, dp(SwStyle.TOUCH_MIN_DP), 1f)
-                    .apply { marginStart = dp(SwStyle.SPACE_2_DP) })
+            gravity = Gravity.END
+            addView(reviewGlyph(R.id.hideReviewZoomOut, R.string.j34_zoom_out, R.drawable.ic_sw_lens_minus) {
+                preview.setZoom(preview.zoom / 1.5f)
+            }, reviewActionSize())
+            addView(reviewGlyph(R.id.hideReviewZoomIn, R.string.j34_zoom_in, R.drawable.ic_sw_lens_plus) {
+                preview.setZoom(preview.zoom * 1.5f)
+            }, reviewActionSize().apply { marginStart = dp(SwStyle.SPACE_2_DP) })
         }
         content.addView(zoomRow)
         content.addView(previewHost)
-        val prev = action(R.string.stamp_prev_page) { }
-        val next = action(R.string.stamp_next_page) { }
-        // One shared affected-page pager row, not two stacked outlines.
+        val prev = reviewGlyph(R.id.hideReviewPrevious, R.string.stamp_prev_page, R.drawable.ic_sw_earlier,
+            directional = true) { }
+        val next = reviewGlyph(R.id.hideReviewNext, R.string.stamp_next_page, R.drawable.ic_sw_later,
+            directional = true) { }
+        val pagerStep = SwStyle.text(this, SwType.SMALL_SP, SwStyle.color(this, R.color.tok_text_2)).apply {
+            id = R.id.hideReviewStep
+            gravity = Gravity.CENTER
+            setPadding(dp(SwStyle.SPACE_2_DP), 0, dp(SwStyle.SPACE_2_DP), 0)
+            // The full localized mode status already announces both the document page and affected step.
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        }
         content.addView(LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
-            addView(prev, LinearLayout.LayoutParams(0, dp(SwStyle.TOUCH_MIN_DP), 1f))
-            addView(next, LinearLayout.LayoutParams(0, dp(SwStyle.TOUCH_MIN_DP), 1f)
-                .apply { marginStart = dp(SwStyle.SPACE_2_DP) })
+            gravity = Gravity.CENTER_VERTICAL
+            addView(prev, reviewActionSize())
+            addView(pagerStep, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            addView(next, reviewActionSize())
         })
         content.addView(check)
         // ST2: hand SwSheet a bare, normally intercepting viewport instead of a measured frame
@@ -1671,6 +1720,7 @@ class StampEditorActivity : BaseActivity() {
             preview.originalReview = !gate.hidden
             status.text = getString(if (gate.hidden) R.string.j34_review_hidden_page else R.string.j34_review_original_page,
                 page + 1, cursor + 1, affected.size)
+            pagerStep.text = getString(R.string.hide_review_affected_step, cursor + 1, affected.size)
             hidden.isSelected = gate.hidden
             original.isSelected = !gate.hidden
             hidden.background = if (gate.hidden) activeMode else idleHidden

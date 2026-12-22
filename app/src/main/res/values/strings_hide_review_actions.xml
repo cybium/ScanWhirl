@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="hide_review_affected_step">%1$d of %2$d to check</string>
+</resources>

@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <item name="hideReviewZoomOut" type="id" />
+    <item name="hideReviewZoomIn" type="id" />
+    <item name="hideReviewPrevious" type="id" />
+    <item name="hideReviewNext" type="id" />
+    <item name="hideReviewStep" type="id" />
+</resources>

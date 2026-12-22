@@ -88,13 +88,21 @@ def scroll_body(ctx):
     return bool(node is not None and ctx.scroll_node(node))
 
 
-def reach(ctx, regex, up=True, tries=10):
+def reach(ctx, regex, up=True, tries=10, artwork_id=None):
     """Tap a sheet control, scrolling the sheet body (the smallest scroller) until visible."""
     for _ in range(tries):
         root = ctx.hierarchy()
         if root is None:
             return False
-        node = ctx.find(root, regex=regex)
+        if artwork_id is None:
+            node = ctx.find(root, regex=regex)
+        else:
+            # These four review glyphs have no visible words. Keep the same exact
+            # localized action check against the spoken name, with a stable owner ID.
+            node = ctx.find(root, rid=artwork_id)
+            if node is not None and (node.get("clickable") != "true" or node.get("enabled") != "true"
+                                     or re.fullmatch(regex, node.get("content-desc", ""), re.I) is None):
+                node = None
         if node is not None:
             b = _b(node)
             w, h = _screen(root)
@@ -223,17 +231,17 @@ def hide(ctx):
         raise AssertionError("review missing")
     ctx.capture("journeys", "j34-review-hidden", ["Hide", "Review", "Hidden"],
                 state="j34-review-hidden")
-    if reach(ctx, ZOOM_IN):
+    if reach(ctx, ZOOM_IN, artwork_id="hideReviewZoomIn"):
         ctx.capture("journeys", "j34-review-zoomed", ["Hide", "Review", "Zoomed"],
                     state="j34-review-zoomed")
         # Back to 1x so an empty-page drag scrolls the sheet body instead of panning.
-        reach(ctx, ZOOM_OUT)
+        reach(ctx, ZOOM_OUT, artwork_id="hideReviewZoomOut")
     # Capture both modes before scrolling down: the pager only scrolls forward.
     reach(ctx, ORIGINAL, up=False)
     ctx.capture("journeys", "j34-review-original", ["Hide", "Review", "Original"],
                 state="j34-review-original")
     reach(ctx, HIDDEN, up=False)
-    reach(ctx, NEXT_PAGE, up=True)
+    reach(ctx, NEXT_PAGE, up=True, artwork_id="hideReviewNext")
     if not reach(ctx, CHECKED, up=True):
         raise AssertionError("acknowledgement unreachable")
     ctx.capture("journeys", "j34-review-ack", ["Hide", "Review", "Checked"],
