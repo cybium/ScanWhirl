@@ -500,6 +500,7 @@ class DocumentActionsSheetTest {
                 }
                 whole(dialog.findViewById<View>(R.id.swSheetClose), 48)
                 val vault = dialog.findViewById<View>(R.id.rowMoreVault)
+                assertEquals("use the tall ordinary Library row minimum", dp(52), vault.minimumHeight)
                 whole(vault, 52)
                 val node = vault.createAccessibilityNodeInfo()
                 assertTrue(node.isEnabled && node.isClickable)
@@ -507,7 +508,9 @@ class DocumentActionsSheetTest {
                 var parent = rows.parent
                 while (parent != null && parent !is androidx.core.widget.NestedScrollView) parent = parent.parent
                 val scroll = requireNotNull(parent as? androidx.core.widget.NestedScrollView)
-                assertTrue("the lower action group is visibly scrollable", scroll.canScrollVertically(1))
+                assertTrue("the initial view keeps its scroll cue",
+                    scroll.isVerticalScrollBarEnabled && !scroll.isScrollbarFadingEnabled)
+                assertTrue("the lower action group is scrollable", scroll.canScrollVertically(1))
                 scroll.scrollTo(0, rows.height)
                 whole(dialog.findViewById<View>(R.id.rowMoreDelete), 52)
             }
