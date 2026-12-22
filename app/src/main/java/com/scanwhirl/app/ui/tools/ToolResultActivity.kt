@@ -1776,8 +1776,17 @@ class ToolResultActivity : BaseActivity() {
         }
         view.visibility = View.VISIBLE
         view.bind(model, lifecycleScope, canDecode = { path ->
-            // Re-resolve ownership and protection on IO immediately before each decode.
-            (docIds + listOfNotNull(receiptSourceId)).any { id ->
+            // Compress binds each side to its specific owned first page and revision.
+            if (model.mode == CompareMode.COMPRESS_FIRST_PAGE) {
+                listOf(model.before, model.after).filter { it.imagePath == path }.let { matches ->
+                    matches.size == 1 && matches.all { pane ->
+                        pane.sourceId?.let { repo.getDocument(it) }?.let { doc ->
+                            doc.revision == pane.sourceRevision && !doc.isLocked && !doc.isVaulted &&
+                                doc.pageFiles.firstOrNull()?.canonicalPath == File(path).canonicalPath
+                        } == true
+                    }
+                }
+            } else (docIds + listOfNotNull(receiptSourceId)).any { id ->
                 repo.getDocument(id)?.let { doc ->
                     !doc.isLocked && !doc.isVaulted &&
                         doc.pageFiles.any { it.canonicalPath == File(path).canonicalPath }
@@ -1843,16 +1852,18 @@ class ToolResultActivity : BaseActivity() {
             outcome = summary.text.toString(),
             before = ComparePane(
                 imagePath = beforeImage,
+                sourceId = source?.id, sourceRevision = source?.revision,
                 caption = before?.let { keepUnits(StatusLine.formatBytes(it)) } ?: getString(R.string.cc_no_numbers),
                 emptyText = if (beforeImage == null) getString(R.string.cc_no_before_image) else null
             ),
             after = ComparePane(
                 imagePath = afterImage,
+                sourceId = output?.id, sourceRevision = output?.revision,
                 caption = after?.let { keepUnits(StatusLine.formatBytes(it)) } ?: getString(R.string.cc_no_numbers),
                 emptyText = if (afterImage == null) getString(R.string.cc_no_after_image) else null
             ),
             pageLabel = getString(R.string.cc_page, 1),
-            mode = CompareMode.ZOOM_STACKED
+            mode = CompareMode.COMPRESS_FIRST_PAGE
         )
     }
 

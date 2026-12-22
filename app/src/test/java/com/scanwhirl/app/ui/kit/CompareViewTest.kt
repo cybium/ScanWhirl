@@ -81,6 +81,48 @@ abstract class CompareViewBase {
     }
 
     @Test
+    fun `Compress compares only authorized first page assets in the same frame`() {
+        val before = jpeg("original", 120, 180)
+        val after = jpeg("compressed", 120, 180)
+        val view = CompareView(app)
+        val allowed = java.util.concurrent.atomic.AtomicBoolean(true)
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        fun complete(action: () -> Unit) {
+            val done = CountDownLatch(1)
+            view.onDecodeComplete = { done.countDown() }
+            action()
+            assertTrue(done.await(20, TimeUnit.SECONDS))
+        }
+        try {
+            complete {
+                view.bind(model(beforePath = before.path, afterPath = after.path,
+                    mode = CompareMode.COMPRESS_FIRST_PAGE), scope, Dispatchers.Unconfined) {
+                    it == after.path || allowed.get()
+                }
+            }
+            val frame = view.compareFrame()
+            val original = view.findViewById<View>(R.id.ccCompressOriginal)
+            val compressed = view.findViewById<View>(R.id.ccCompressOutput)
+            assertTrue(compressed.isSelected && original.isEnabled)
+            complete { original.performClick() }
+            assertTrue(original.isSelected && compressed.isEnabled)
+            assertTrue(frame === view.compareFrame())
+            complete { compressed.performClick() }
+            assertTrue(compressed.isSelected)
+            allowed.set(false)
+            complete { original.performClick() }
+            assertEquals(View.GONE, (original.parent as View).visibility)
+            assertEquals(app.getString(R.string.rs_after_label), view.captionText())
+            assertNotNull(view.displayedBitmap())
+        } finally {
+            scope.coroutineContext[kotlinx.coroutines.Job]?.cancel()
+            view.onDetachedFromWindow()
+            before.delete()
+            after.delete()
+        }
+    }
+
+    @Test
     fun `before and after are both visible as full width stacked labels`() {
         val view = CompareView(app)
         bindAndWait(view, model())

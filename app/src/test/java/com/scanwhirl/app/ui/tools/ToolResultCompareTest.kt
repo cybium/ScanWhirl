@@ -67,8 +67,10 @@ abstract class ToolResultCompareBase {
                     .replace(" ", "\u00A0")
                 val hero = activity.findViewById<android.widget.TextView>(R.id.toolResultSummary).text.toString()
                 assertTrue(hero.contains(beforeShown) && hero.contains(afterShown))
-                assertEquals(app.getString(R.string.cc_before), view.beforeCaptionText())
-                assertEquals(app.getString(R.string.rs_after_label), view.captionText())
+                assertEquals("Compress no longer shows the original as a stacked pane",
+                    View.GONE, view.beforeButton().visibility)
+                assertEquals("the single preview has its own visible heading",
+                    View.VISIBLE, view.afterButton().visibility)
                 assertNotNull("identity-guarded Undo still present", activity.findViewById<View>(R.id.toolResultUndo))
             }
         }
@@ -187,7 +189,7 @@ class ToolResultCompareHiTest : ToolResultCompareBase() {
             scenario.onActivity { activity ->
                 idle()
                 val view = compare(activity)
-                assertTrue(view.beforeCaptionText().contains("पहले"))
+                assertTrue(view.findViewById<android.widget.TextView>(R.id.ccCompressOriginal).text.contains("पहले"))
                 assertTrue(view.captionText().contains("बाद में"))
             }
         }

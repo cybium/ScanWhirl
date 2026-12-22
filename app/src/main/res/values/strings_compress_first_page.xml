@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <item name="ccCompressOriginal" type="id"/>
+    <item name="ccCompressOutput" type="id"/>
+    <string name="cc_compress_loading">Loading first page…</string>
+</resources>
