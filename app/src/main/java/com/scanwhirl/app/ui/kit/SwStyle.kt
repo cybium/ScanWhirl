@@ -30,6 +30,8 @@ object SwStyle {
     /** W5a: the one space scale (frontend-v09/core/tokens.css `--sp1`..`--sp6`). */
     const val SPACE_1_DP = 4f
     const val SPACE_2_DP = 8f
+    /** Visible separation for independently painted siblings, not segmented choices or nav. */
+    const val INDEPENDENT_ACTION_GAP_DP = SPACE_2_DP
     const val SPACE_3_DP = 12f
     const val SPACE_4_DP = 16f
     const val SPACE_5_DP = 20f

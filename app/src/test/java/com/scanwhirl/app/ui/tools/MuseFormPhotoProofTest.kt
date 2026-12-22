@@ -72,12 +72,56 @@ class MuseFormPhotoProofTest {
                 assertTrue("recognizable photo area, not a sliver", photo.height >= SwStyle.dp(activity, 64f))
                 assertTrue("whole photo target is available without scrolling", viewport.contains(bounds(root, proof)))
                 assertTrue("photo and receipt are side by side", bounds(root, receipt).right <= bounds(root, proof).left)
-                val details = activity.findViewById<View>(R.id.rsMoreNote)
-                val rename = activity.findViewById<View>(R.id.toolResultRename)
+                val details = activity.findViewById<TextView>(R.id.rsMoreNote)
+                val rename = activity.findViewById<TextView>(R.id.toolResultRename)
                 for (action in listOf(details, rename)) {
-                    assertTrue(action.isClickable && action.height >= SwStyle.dp(activity, 48f))
+                    assertTrue(action.isClickable && action.isFocusable && action.height >= SwStyle.dp(activity, 48f))
+                    assertTrue(action.width >= SwStyle.dp(activity, 48f))
                     assertTrue(viewport.contains(bounds(root, action)))
+                    assertTrue("the glyph belongs beside its own label",
+                        action.compoundDrawablesRelative[0] != null && action.compoundDrawablesRelative[2] == null)
                 }
+                assertTrue("independent detail and rename actions have a full gutter",
+                    bounds(root, rename).left - bounds(root, details).right >=
+                        SwStyle.dp(activity, SwStyle.INDEPENDENT_ACTION_GAP_DP))
+                val rail = activity.findViewById<View>(R.id.toolResultMore)
+                assertEquals("rail begins at the Share inset", bounds(root, share).left, bounds(root, rail).left)
+                assertEquals("rail ends at the Share inset", bounds(root, share).right, bounds(root, rail).right)
+                val pager = rail.findViewById<View>(R.id.museResultRailPager)
+                val scroller = rail.findViewById<android.widget.HorizontalScrollView>(R.id.swStripScroll)
+                val finalAction = rail.findViewById<View>(R.id.toolResultUndo)
+                val start = scroller.scrollX
+                var advance = 0
+                while (scroller.canScrollHorizontally(1) && advance < 12) {
+                    val before = scroller.scrollX
+                    assertTrue("the pager, not a file action, advances", pager.performClick())
+                    assertTrue(scroller.scrollX > before)
+                    advance++
+                }
+                assertTrue(advance > 0 && !scroller.canScrollHorizontally(1))
+                val edge = Rect()
+                val terminal = Rect()
+                assertTrue(scroller.getGlobalVisibleRect(edge) && finalAction.getGlobalVisibleRect(terminal))
+                assertTrue("the final action fits wholly in the inset rail",
+                    edge.contains(terminal) && terminal.width() == finalAction.width &&
+                        terminal.height() == finalAction.height)
+                assertTrue(pager.performClick())
+                assertEquals("page wrap sends no action and returns to start", start, scroller.scrollX)
+                assertTrue(details.performClick())
+                val detailsSheet = requireNotNull(ShadowDialog.getLatestDialog())
+                assertEquals(activity.getString(R.string.rs_details_title),
+                    detailsSheet.findViewById<TextView>(R.id.swSheetTitle).text.toString())
+                detailsSheet.dismiss()
+                assertTrue(rename.performClick())
+                val renameSheet = requireNotNull(ShadowDialog.getLatestDialog())
+                assertEquals(activity.getString(R.string.rename),
+                    renameSheet.findViewById<TextView>(R.id.swSheetTitle).text.toString())
+                val proposed = renameSheet.findViewById<android.widget.EditText>(R.id.swNameInput)
+                assertEquals(file.nameWithoutExtension, proposed.text.toString())
+                proposed.setText("fictional name that must not be applied")
+                assertTrue(renameSheet.findViewById<View>(R.id.swSheetSecondary).performClick())
+                assertEquals("cancel the actual edit, not only the sheet", unsaved, receipt.text.toString())
+                assertArrayEquals(original, file.readBytes())
                 assertTrue(share.isClickable && share.height >= SwStyle.dp(activity, 56f))
                 assertTrue(viewport.bottom <= bounds(root, share).top)
                 assertTrue(SecureView.isSecure(activity.window))

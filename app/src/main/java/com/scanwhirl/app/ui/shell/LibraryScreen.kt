@@ -2297,7 +2297,8 @@ class LibraryScreen(
             },
             LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f)
         )
-        if (catalogueInQuickHeader()) {
+        val catalogueInHeader = catalogueInQuickHeader()
+        if (catalogueInHeader) {
             row.addView(allToolsTile(inHeader = true), LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT))
         }
         quickCustomize = SwStyle.text(
@@ -2305,8 +2306,15 @@ class LibraryScreen(
         ).apply {
             id = R.id.swQuickEdit
             paintQuickShelfAction()
-            text = context.getString(R.string.edit)
+            text = context.getString(R.string.cb_customize)
             contentDescription = context.getString(R.string.cb_customize_desc)
+            val glyph = androidx.appcompat.content.res.AppCompatResources
+                .getDrawable(context, R.drawable.ic_sym_tune)?.mutate()
+            val size = SwStyle.dp(context, 18f)
+            glyph?.setBounds(0, 0, size, size)
+            glyph?.setTint(currentTextColor)
+            setCompoundDrawablesRelative(glyph, null, null, null)
+            compoundDrawablePadding = SwStyle.dp(context, SwStyle.SPACE_2_DP)
             minimumHeight = SwStyle.dp(context, 48f)
             minimumWidth = SwStyle.dp(context, 48f)
             gravity = Gravity.CENTER
@@ -2320,7 +2328,9 @@ class LibraryScreen(
             SwStyle.asButton(this)
             setOnClickListener { showQuickEditor() }
         }
-        row.addView(quickCustomize, LayoutParams(LayoutParams.WRAP_CONTENT, SwStyle.dp(context, 48f)))
+        row.addView(quickCustomize, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT).apply {
+            if (catalogueInHeader) marginStart = SwStyle.dp(context, SwStyle.INDEPENDENT_ACTION_GAP_DP)
+        })
         return row
     }
 

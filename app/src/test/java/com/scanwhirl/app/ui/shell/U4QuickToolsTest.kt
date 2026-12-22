@@ -141,7 +141,7 @@ abstract class U4QuickToolsBase {
     )
 
     @Test(timeout = 60_000)
-    fun `defaults visible with title All tools tile and Edit button`() {
+    fun `defaults visible with title and distinct All tools and Customize buttons`() {
         ActivityScenario.launch(ShellActivity::class.java).use { scenario ->
             scenario.onActivity { activity ->
                 idle()
@@ -152,7 +152,9 @@ abstract class U4QuickToolsBase {
                 val allLabel = all.getChildAt(1) as TextView
                 assertEquals(if (hi) "सभी काम" else "All tools", allLabel.text.toString())
                 val customize = activity.findViewById<TextView>(R.id.swQuickEdit)
-                assertEquals(activity.getString(R.string.edit), customize.text.toString())
+                assertEquals(activity.getString(R.string.cb_customize), customize.text.toString())
+                assertNotNull("customization uses its own recognizable glyph", customize.compoundDrawablesRelative[0])
+                assertTrue("customization retains one focusable button", customize.isClickable && customize.isFocusable)
                 assertEquals(
                     if (hi) "झटपट काम बदलें" else "Customize quick tools",
                     customize.contentDescription.toString()

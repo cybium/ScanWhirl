@@ -83,6 +83,30 @@ class MuseCompactLibraryTest {
         assertTrue("first-screen content must clear the real dock: $box vs $dock", box.bottom <= dock.top)
     }
 
+    private fun proveIndependentShelfActions(a: ShellActivity) {
+        val catalogue = a.findViewById<View>(R.id.swQuickAll)
+        val customize = a.findViewById<TextView>(R.id.swQuickEdit)
+        onFirstScreen(a, catalogue)
+        onFirstScreen(a, customize)
+        assertEquals("exact inline row", catalogue.parent, customize.parent)
+        val heading = (customize.parent as ViewGroup).getChildAt(0) as TextView
+        onFirstScreen(a, heading)
+        val layout = requireNotNull(heading.layout)
+        assertTrue("the extra action gap does not hide the Quick tools heading",
+            layout.lineCount > 0 && layout.getLineEnd(layout.lineCount - 1) == heading.text.length)
+        val first = Rect()
+        val second = Rect()
+        assertTrue(catalogue.getGlobalVisibleRect(first) && customize.getGlobalVisibleRect(second))
+        val min = com.scanwhirl.app.ui.kit.SwStyle.dp(a, 48f)
+        assertTrue(catalogue.isClickable && catalogue.isFocusable && first.width() >= min && first.height() >= min)
+        assertTrue(customize.isClickable && customize.isFocusable && second.width() >= min && second.height() >= min)
+        val gap = maxOf(second.left - first.right, first.left - second.right)
+        assertTrue("the independent outlines do not touch: $first, $second",
+            gap >= com.scanwhirl.app.ui.kit.SwStyle.dp(a, com.scanwhirl.app.ui.kit.SwStyle.INDEPENDENT_ACTION_GAP_DP))
+        assertEquals(a.getString(R.string.cb_customize), customize.text.toString())
+        assertEquals(a.getString(R.string.cb_customize_desc), customize.contentDescription.toString())
+    }
+
     private fun proveDocumentFirst() {
         val name = if (app.resources.configuration.locales[0].language == "hi") "रसीद 42" else "Receipt 42"
         val id = DocFixtures.saved(ScanRepository(app), app, pages = 1, name = name)
@@ -96,8 +120,7 @@ class MuseCompactLibraryTest {
             val cells = (0 until strip.childCount).map { strip.getChildAt(it) as ToolTile }
             assertEquals(Prefs.DEFAULT_QUICK_TOOLS, cells.map { it.tool!!.id })
             cells.forEach { onFirstScreen(a, it) }
-            onFirstScreen(a, a.findViewById(R.id.swQuickEdit))
-            onFirstScreen(a, a.findViewById(R.id.swQuickAll))
+            proveIndependentShelfActions(a)
             assertTrue(card.performClick())
             val opened = shadowOf(a).nextStartedActivity
             assertNotNull("open the visible item's real viewer", opened)
@@ -162,8 +185,7 @@ class MuseCompactLibraryTest {
                 assertTrue("the command artwork is substantial without growing its shelf: ${cell.tool!!.id}, $paper",
                     paper.width() >= 24 * density && paper.height() >= 24 * density)
             }
-            onFirstScreen(a, a.findViewById(R.id.swQuickAll))
-            onFirstScreen(a, a.findViewById(R.id.swQuickEdit))
+            proveIndependentShelfActions(a)
 
             val card = a.findViewById<ViewGroup>(R.id.swDocList).getChildAt(0)
             assertEquals("Filed receipt", card.findViewById<TextView>(R.id.swDocName).text.toString())

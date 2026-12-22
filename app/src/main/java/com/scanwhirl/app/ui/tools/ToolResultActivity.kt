@@ -763,6 +763,14 @@ class ToolResultActivity : BaseActivity() {
             text = getString(R.string.rename)
             gravity = Gravity.CENTER
             minimumHeight = SwStyle.dp(this@ToolResultActivity, SwStyle.TOUCH_MIN_DP)
+            minimumWidth = SwStyle.dp(this@ToolResultActivity, SwStyle.TOUCH_MIN_DP)
+            val glyph = androidx.appcompat.content.res.AppCompatResources
+                .getDrawable(context, R.drawable.ic_sym_drive_file_rename)?.mutate()
+            val size = SwStyle.dp(context, 18f)
+            glyph?.setBounds(0, 0, size, size)
+            glyph?.setTint(currentTextColor)
+            setCompoundDrawablesRelative(glyph, null, null, null)
+            compoundDrawablePadding = SwStyle.dp(context, SwStyle.SPACE_2_DP)
             setPadding(
                 SwStyle.dp(this@ToolResultActivity, 12f), 0,
                 SwStyle.dp(this@ToolResultActivity, 12f), 0
@@ -773,11 +781,20 @@ class ToolResultActivity : BaseActivity() {
             )
             isClickable = true
             isFocusable = true
+            SwStyle.asButton(this)
+            foreground = SwStyle.pressRipple(context, 12f)
+            setOnFocusChangeListener { v, focused ->
+                v.foreground = if (focused) SwStyle.focusOutline(context, 12f)
+                    else SwStyle.pressRipple(context, 12f)
+            }
             setOnClickListener { openRenameSheet() }
         }
         nameHead.addView(rename, LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.WRAP_CONTENT, SwStyle.dp(this@ToolResultActivity, SwStyle.TOUCH_MIN_DP)
-        ))
+            ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply {
+            // Only Details is an independent neighbor. A static File name label needs no gutter.
+            if (inlineDetails) marginStart = SwStyle.dp(this@ToolResultActivity, SwStyle.INDEPENDENT_ACTION_GAP_DP)
+        })
         nameCard.addView(nameHead, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
         ))
@@ -1015,7 +1032,12 @@ class ToolResultActivity : BaseActivity() {
             ?.let { com.scanwhirl.app.ui.tools.ToolNaming.chipLabel(it) }
         bottomBar.addView(strip, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-        ).apply { topMargin = SwStyle.dp(this@ToolResultActivity, 4f) })
+        ).apply {
+            topMargin = SwStyle.dp(this@ToolResultActivity, 4f)
+            val inset = SwStyle.dp(this@ToolResultActivity, SwStyle.RAIL_DP)
+            marginStart = inset
+            marginEnd = inset
+        })
         root.addView(bottomBar, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
         ))
@@ -1270,8 +1292,10 @@ class ToolResultActivity : BaseActivity() {
                     .getDrawable(this, R.drawable.ic_sym_info)?.mutate()
                 val size = SwStyle.dp(this, SwStyle.SPACE_6_DP)
                 d?.setBounds(0, 0, size, size)
-                d?.setTint(SwStyle.color(this, R.color.sw_text_secondary))
-                view.setCompoundDrawablesRelative(null, null, d, null)
+                d?.setTint(view.currentTextColor)
+                // Keep the info mark next to Details. A trailing mark on a weighted view
+                // reads as part of the separate Rename action on narrower screens.
+                view.setCompoundDrawablesRelative(d, null, null, null)
                 view.compoundDrawablePadding = SwStyle.dp(this, SwStyle.SPACE_2_DP)
                 view.contentDescription = getString(R.string.rs_details_title)
                 view.isClickable = true
