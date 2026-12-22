@@ -278,6 +278,9 @@ class OcrEditorActivity : BaseActivity() {
         }
 
         setupToolbar()
+        binding.pageTabsScroll.addOnLayoutChangeListener { _, left, _, right, _, oldLeft, _, oldRight, _ ->
+            if (right - left != oldRight - oldLeft) fitShortPageRail()
+        }
         setupPageTabs()
         setupEditText()
         setupActionBar()
@@ -726,7 +729,25 @@ class OcrEditorActivity : BaseActivity() {
         }
     }
 
+    private var fullShortRailWidth = 0
+
+    private fun fitShortPageRail() {
+        if (fullShortRailWidth <= 0) return
+        val rail = binding.pageTabsScroll
+        val width = rail.width - rail.paddingLeft - rail.paddingRight
+        val compact = width > 0 && fullShortRailWidth > width
+        for (index in 0 until chipGroup.childCount) {
+            val chip = chipGroup.getChildAt(index) as Chip
+            val key = chip.tag as String
+            val label = if (compact) {
+                pageNumberOf(key).toString() + if (key in unreadKeys) " !" else ""
+            } else chip.contentDescription
+            if (chip.text != label) chip.text = label
+        }
+    }
+
     private fun setupPageTabs() {
+        fullShortRailWidth = 0
         chipGroup = binding.pageTabs
         chipGroup.removeAllViews()
         chipGroup.isSingleSelection = true
@@ -779,6 +800,19 @@ class OcrEditorActivity : BaseActivity() {
                 setOnClickListener { showPage(key) }
             }
             chipGroup.addView(chip)
+        }
+
+        // Keep the one-tap rail. Only shorten a three-page modern rail whose actual
+        // localized chips exceed its viewport; other lengths keep their existing scroll.
+        if (!compact && resources.configuration.screenWidthDp >= 400 && chipGroup.childCount == 3) {
+            val free = View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
+            fullShortRailWidth = chipGroup.paddingLeft + chipGroup.paddingRight + 2 * gap
+            for (index in 0 until chipGroup.childCount) {
+                val chip = chipGroup.getChildAt(index)
+                chip.measure(free, free)
+                fullShortRailWidth += chip.measuredWidth
+            }
+            fitShortPageRail()
         }
     }
 
