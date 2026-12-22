@@ -6,8 +6,10 @@ import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.InsetDrawable
 import android.view.Gravity
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
+import android.view.ViewConfiguration
 import android.widget.FrameLayout
 import android.widget.HorizontalScrollView
 import android.widget.ImageView
@@ -104,7 +106,42 @@ class SwToolStrip private constructor(
             gravity = Gravity.CENTER_VERTICAL
             if (kind == Kind.CHIPS) setPadding(0, 0, SwStyle.dp(context, 8f), 0)
         }
-        scroller = HorizontalScrollView(context).apply {
+        scroller = object : HorizontalScrollView(context) {
+            private val slop = ViewConfiguration.get(context).scaledTouchSlop
+            private var initialX = 0f
+            private var initialY = 0f
+            // 0 undecided, 1 horizontal, 2 rejected vertical.
+            private var direction = 0
+
+            override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+                if (!wholeActionPages) return super.dispatchTouchEvent(event)
+                val action = event.actionMasked
+                if (action == MotionEvent.ACTION_DOWN) {
+                    initialX = event.x
+                    initialY = event.y
+                    direction = 0
+                }
+                if (direction == 2) return true
+                if (direction == 0 && (action == MotionEvent.ACTION_MOVE || action == MotionEvent.ACTION_UP)) {
+                    val dx = kotlin.math.abs(event.x - initialX)
+                    val dy = kotlin.math.abs(event.y - initialY)
+                    if (dy > slop && dy > dx) {
+                        direction = 2
+                        // Deliver cancellation even if both endpoints still lie in the same chip.
+                        val cancel = MotionEvent.obtain(event)
+                        try {
+                            cancel.action = MotionEvent.ACTION_CANCEL
+                            super.dispatchTouchEvent(cancel)
+                        } finally {
+                            cancel.recycle()
+                        }
+                        return true
+                    }
+                    if (dx > slop) direction = 1
+                }
+                return super.dispatchTouchEvent(event)
+            }
+        }.apply {
             id = R.id.swStripScroll
             isHorizontalScrollBarEnabled = false
             overScrollMode = OVER_SCROLL_NEVER

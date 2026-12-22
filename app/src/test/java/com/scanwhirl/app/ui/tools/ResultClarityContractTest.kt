@@ -4,6 +4,7 @@ import android.app.Activity
 import android.app.Application
 import android.graphics.Bitmap
 import android.os.Looper
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.widget.EditText
@@ -44,6 +45,61 @@ class ResultClarityContractTest {
             Thread.sleep(20)
         }
         assertTrue(description, condition())
+    }
+
+    @Test
+    fun wholeActionRailRejectsContainedVerticalDragButAcceptsTapAndHorizontalScroll() {
+        val controller = Robolectric.buildActivity(Activity::class.java).setup()
+        try {
+            val activity = controller.get()
+            var saves = 0
+            val strip = SwToolStrip.chips(activity, listOf(
+                SwToolStrip.ChipItem(R.drawable.ic_sym_folder_open,
+                    activity.getString(R.string.tl14_save_to_documents)) { saves++ },
+                SwToolStrip.ChipItem(null, activity.getString(R.string.tools_result_choose_location)),
+                SwToolStrip.ChipItem(null, activity.getString(R.string.tl14_remove_copy))
+            )).apply { enableActionPaging(wholeActions = true) }
+            activity.setContentView(strip)
+            strip.measure(
+                View.MeasureSpec.makeMeasureSpec(SwStyle.dp(activity, 320f), View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(SwStyle.dp(activity, 160f), View.MeasureSpec.AT_MOST)
+            )
+            strip.layout(0, 0, strip.measuredWidth, strip.measuredHeight)
+            val rail = strip.findViewById<HorizontalScrollView>(R.id.swStripScroll)
+            val save = strip.findViewById<ViewGroup>(R.id.swStripContent).getChildAt(0)
+            assertTrue(rail.canScrollHorizontally(1))
+            val x = (save.left + save.right) / 2f
+            val firstY = save.bottom - SwStyle.dp(activity, 9f).toFloat()
+            val lastY = firstY - SwStyle.dp(activity, 30f)
+            assertTrue(lastY > save.top && firstY < save.bottom && x < rail.width)
+            var down = 1_000L
+            fun event(action: Int, dx: Float, y: Float, elapsed: Long) {
+                val motion = MotionEvent.obtain(down, down + elapsed, action, x + dx, y, 0)
+                try { rail.dispatchTouchEvent(motion) } finally { motion.recycle() }
+            }
+            event(MotionEvent.ACTION_DOWN, 0f, firstY, 0)
+            event(MotionEvent.ACTION_MOVE, 0f, lastY, 32)
+            event(MotionEvent.ACTION_UP, 0f, lastY, 64)
+            shadowOf(Looper.getMainLooper()).idle()
+            assertEquals("a contained vertical drag never activates Save", 0, saves)
+
+            down += 100
+            event(MotionEvent.ACTION_DOWN, 0f, firstY, 0)
+            event(MotionEvent.ACTION_UP, 0f, firstY, 40)
+            shadowOf(Looper.getMainLooper()).idle()
+            assertEquals("a stationary tap remains a real Save click", 1, saves)
+
+            down += 100
+            event(MotionEvent.ACTION_DOWN, 0f, firstY, 0)
+            event(MotionEvent.ACTION_MOVE, -SwStyle.dp(activity, 20f).toFloat(), firstY, 24)
+            event(MotionEvent.ACTION_MOVE, -SwStyle.dp(activity, 48f).toFloat(), firstY, 48)
+            assertTrue("the scroller still receives an ordinary horizontal drag", rail.scrollX > 0)
+            event(MotionEvent.ACTION_UP, -SwStyle.dp(activity, 48f).toFloat(), firstY, 72)
+            shadowOf(Looper.getMainLooper()).idle()
+            assertEquals("horizontal drag does not activate Save either", 1, saves)
+        } finally {
+            controller.pause().stop().destroy()
+        }
     }
 
     @Test
