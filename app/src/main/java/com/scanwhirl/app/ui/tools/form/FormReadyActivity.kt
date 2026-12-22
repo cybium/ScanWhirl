@@ -359,7 +359,11 @@ class FormReadyActivity : BaseActivity() {
         )
         val presetStrip = com.scanwhirl.app.ui.kit.SwToolStrip.chips(
             this, emptyList(), SwStyle.color(this, R.color.void_abyss)
-        )
+        ).apply {
+            // Offer complete measured groups, including the last preset, without
+            // making a horizontal swipe the only route or invoking a preset.
+            enableActionPaging(wholeActions = true)
+        }
         fun paintPresetStrip() {
             presetStrip.updateChips(
                 presets.map { (_, preset, labelRes) ->
