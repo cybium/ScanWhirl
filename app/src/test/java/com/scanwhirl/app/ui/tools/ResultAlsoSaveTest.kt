@@ -166,6 +166,30 @@ class ResultAlsoSaveTest {
         }
     }
 
+    @Test(timeout = 60_000)
+    fun `Documents confirmation is anchored above the complete result footer`() {
+        val id = DocFixtures.saved(repo, app, pages = 1, name = "Fictional worksheet")
+        ActivityScenario.launch<ToolResultActivity>(
+            ToolResultActivity.intent(app, "split", docIds = listOf(id))
+        ).use { scenario ->
+            scenario.onActivity { activity ->
+                val footer = requireNotNull(activity.findViewById<ViewGroup>(R.id.rsBottomBar))
+                assertTrue(footer.findViewById<View>(R.id.toolResultShare).isShown)
+                assertTrue(footer.findViewById<View>(R.id.toolResultAlsoSave).isShown)
+                val root = footer.parent as View
+                val confirmation = com.scanwhirl.app.util.SavedSnackbar.show(
+                    root, "Fictional worksheet.pdf", onOpen = {}, onUndo = {}
+                )
+                try {
+                    assertTrue("Anchor above Share and the rail, not over either", confirmation.anchorView === footer)
+                    assertTrue("Keep the anchor in sync with footer relayout", confirmation.isAnchorViewLayoutListenerEnabled)
+                } finally {
+                    confirmation.dismiss()
+                }
+            }
+        }
+    }
+
     // ---- 3. Undo removes only its own copy --------------------------------
 
     @Test(timeout = 60_000)

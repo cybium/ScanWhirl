@@ -48,10 +48,17 @@ object SavedSnackbar {
         val snackbar = Snackbar.make(root, "", Snackbar.LENGTH_LONG).setDuration(ACTION_DURATION_MS)
         // v2 UI: 01_home_A — never cover the dock: anchor the result above it and
         // let the full file name wrap on two lines.
-        val dock = root.findViewById<View>(R.id.readerDockRoot)
+        val resultFooter = root.findViewById<View>(R.id.rsBottomBar)
+        val dock = resultFooter ?: root.findViewById<View>(R.id.readerDockRoot)
             ?: (root.findViewById<View>(R.id.btnShare)?.parent as? View)
         if (dock != null) snackbar.setAnchorView(dock)
         val layout = snackbar.view
+        if (resultFooter != null) {
+            // A save receipt must not replace or cover Share or the result action rail.
+            snackbar.setAnchorViewLayoutListenerEnabled(true)
+            // The custom card supplies the surface, not Material's contrasting outer slab.
+            layout.background = null
+        }
         val stockText = layout.findViewById<View>(com.google.android.material.R.id.snackbar_text)
         stockText?.visibility = View.GONE
         // H1/H2: hiding only the stock message left its 48 dp row as dead space above our
@@ -72,12 +79,16 @@ object SavedSnackbar {
                 custom.setPadding(custom.paddingLeft, custom.paddingTop, custom.paddingRight, wanted)
             }
         }
-        ViewCompat.setOnApplyWindowInsetsListener(layout) { _, insets ->
-            applyBottomInset(insets.getInsets(WindowInsetsCompat.Type.systemBars()).bottom)
-            insets
-        }
-        ViewCompat.getRootWindowInsets(root)?.let {
-            applyBottomInset(it.getInsets(WindowInsetsCompat.Type.systemBars()).bottom)
+        // The result footer is itself above the navigation area. Let Material update the
+        // anchored margins there; extra bottom padding is only for the older placements.
+        if (resultFooter == null) {
+            ViewCompat.setOnApplyWindowInsetsListener(layout) { _, insets ->
+                applyBottomInset(insets.getInsets(WindowInsetsCompat.Type.systemBars()).bottom)
+                insets
+            }
+            ViewCompat.getRootWindowInsets(root)?.let {
+                applyBottomInset(it.getInsets(WindowInsetsCompat.Type.systemBars()).bottom)
+            }
         }
         custom.findViewById<TextView>(R.id.snackMessage).text = message
         custom.findViewById<View>(R.id.snackOpen).setOnClickListener {
