@@ -3,4 +3,7 @@
     <string name="stamp_next_tool_group">चिह्न लगाने के अगले औज़ार</string>
     <string name="stamp_first_tool_group">चिह्न लगाने के पहले औज़ार</string>
     <string name="stamp_tool_group_position">औज़ार समूह %2$d में से %1$d</string>
+    <string name="stamp_sign_rail_draw">लकीरें बनाएँ</string>
+    <string name="stamp_sign_rail_watermark">हल्की छाप</string>
+    <string name="stamp_sign_rail_page_numbers">पन्ना नंबर</string>
 </resources>

@@ -194,6 +194,17 @@ class StampChromeLayoutTest {
         val moreAction = activity.findViewById<View>(R.id.toolMore)
         val moreLabel = activity.getString(R.string.j34_more)
         assertEquals(moreLabel, moreAction.contentDescription.toString())
+        val shortAndSpoken = listOf(
+            Triple(R.id.toolDraw, R.string.stamp_sign_rail_draw, R.string.stamp_tool_draw),
+            Triple(R.id.toolWatermark, R.string.stamp_sign_rail_watermark, R.string.stamp_tool_watermark),
+            Triple(R.id.toolPageNumbers, R.string.stamp_sign_rail_page_numbers, R.string.stamp_tool_page_numbers)
+        )
+        for ((id, short, spoken) in shortAndSpoken) {
+            val cell = activity.findViewById<View>(id)
+            assertEquals(activity.getString(short),
+                cell.findViewById<TextView>(R.id.swStripLabel).text.toString())
+            assertEquals(activity.getString(spoken), cell.contentDescription.toString())
+        }
         fun assertGroup(group: Int) {
             val x = scroll.scrollX
             val end = x + scroll.width
@@ -257,7 +268,13 @@ class StampChromeLayoutTest {
                 val sheet = requireNotNull(org.robolectric.shadows.ShadowDialog.getLatestDialog())
                 assertEquals(activity.getString(R.string.stamp_watermark_title),
                     sheet.findViewById<TextView>(R.id.swSheetTitle).text.toString())
-                assertTrue(sheet.findViewById<View>(R.id.swSheetSecondary).performClick())
+                // The real text prompt only has Add and a header Close, not a secondary action.
+                assertTrue(sheet.isShowing)
+                val close = sheet.findViewById<View>(R.id.swSheetClose)
+                assertTrue(close.isShown && close.isEnabled && close.isClickable)
+                assertTrue(close.performClick())
+                org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+                assertFalse("dismissal closed the real Watermark prompt", sheet.isShowing)
                 assertGroup(group)
             }
         }

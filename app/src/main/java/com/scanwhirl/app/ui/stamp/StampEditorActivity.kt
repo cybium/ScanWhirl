@@ -547,10 +547,18 @@ class StampEditorActivity : BaseActivity() {
         )
     }
 
+    /** Short painted names for the fixed Sign cells; the original spoken name stays on the action. */
+    private fun railLabelRes(spec: ToolSpec): Int = when (spec.id) {
+        R.id.toolDraw -> R.string.stamp_sign_rail_draw
+        R.id.toolWatermark -> R.string.stamp_sign_rail_watermark
+        R.id.toolPageNumbers -> R.string.stamp_sign_rail_page_numbers
+        else -> spec.label
+    }
+
     private fun toToolItem(spec: ToolSpec, enabled: Boolean): SwToolStrip.ToolItem =
         SwToolStrip.ToolItem(
             icon = spec.icon,
-            label = getString(spec.label),
+            label = getString(railLabelRes(spec)),
             selected = spec.selected,
             enabled = enabled,
             onClick = spec.action
@@ -575,7 +583,12 @@ class StampEditorActivity : BaseActivity() {
     /** Every tool cell keeps the 1.3.1 id the screen tests find. */
     private fun applyToolIds(specs: List<ToolSpec>) {
         val content = toolStrip?.findViewById<LinearLayout>(R.id.swStripContent) ?: return
-        specs.forEachIndexed { index, spec -> content.getChildAt(index)?.id = spec.id }
+        specs.forEachIndexed { index, spec ->
+            content.getChildAt(index)?.let { cell ->
+                cell.id = spec.id
+                if (railLabelRes(spec) != spec.label) cell.contentDescription = getString(spec.label)
+            }
+        }
     }
 
     /** The armed tool's plate is repainted on every state change (selection, undo, save). */
