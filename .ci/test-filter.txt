@@ -1,0 +1,1 @@
+com.scanwhirl.app.ui.tools.ToolSetupIntentClarityTest,com.scanwhirl.app.ui.tools.ToolSetupPickerUiTest,com.scanwhirl.app.ui.tools.ToolSetupRecreateTest,com.scanwhirl.app.ui.tools.ToolSetupNameCoTest,com.scanwhirl.app.ui.tools.DesignFix6UiTest,com.scanwhirl.app.v2t.V2t_T2_QuickTargetsTest,com.scanwhirl.app.wc.WordBudgetGateTest
