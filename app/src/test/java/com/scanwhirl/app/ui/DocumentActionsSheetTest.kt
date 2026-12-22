@@ -491,6 +491,22 @@ class DocumentActionsSheetTest {
                 )
                 decor.layout(0, 0, decor.measuredWidth, decor.measuredHeight)
                 idle()
+                var parent = rows.parent
+                while (parent != null && parent !is androidx.core.widget.NestedScrollView) parent = parent.parent
+                val scroll = requireNotNull(parent as? androidx.core.widget.NestedScrollView)
+                // Match the archived 411dp Android viewport (793.5dp), independently of
+                // whether Robolectric supplies the dialog and system-bar inset chain.
+                val bodyHeight = dp(794)
+                val bodyWidth = scroll.measuredWidth
+                val left = scroll.left
+                val top = scroll.top
+                assertTrue(bodyWidth >= dp(48))
+                scroll.measure(
+                    View.MeasureSpec.makeMeasureSpec(bodyWidth, View.MeasureSpec.EXACTLY),
+                    View.MeasureSpec.makeMeasureSpec(bodyHeight, View.MeasureSpec.EXACTLY)
+                )
+                scroll.layout(left, top, left + bodyWidth, top + bodyHeight)
+                assertEquals(bodyHeight, scroll.height)
                 fun whole(view: View, height: Int) {
                     val rect = android.graphics.Rect()
                     assertTrue(view.getGlobalVisibleRect(rect))
@@ -505,9 +521,6 @@ class DocumentActionsSheetTest {
                 val node = vault.createAccessibilityNodeInfo()
                 assertTrue(node.isEnabled && node.isClickable)
                 assertTrue(!node.contentDescription.isNullOrBlank())
-                var parent = rows.parent
-                while (parent != null && parent !is androidx.core.widget.NestedScrollView) parent = parent.parent
-                val scroll = requireNotNull(parent as? androidx.core.widget.NestedScrollView)
                 assertTrue("the initial view keeps its scroll cue",
                     scroll.isVerticalScrollBarEnabled && !scroll.isScrollbarFadingEnabled)
                 assertTrue("the lower action group is scrollable", scroll.canScrollVertically(1))
