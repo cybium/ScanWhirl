@@ -235,19 +235,24 @@ class KitComponentContractTest {
     fun c3CounterIsTextUnlessThereIsARealOptionalJumpAction() {
         val activity = activity()
         val pager = SwPagePager(activity).apply { bind(1, 6) }
+        // Framework nodes populate their default roles only after the views attach to a window.
+        activity.setContentView(pager)
+        org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
         val counters = listOf(
             pager.counterView,
             pager.findViewById<android.widget.TextView>(R.id.swPagerCounterStacked)
         )
+        assertTrue("both counter variants have a real window", counters.all { it.isAttachedToWindow })
+        val clickAction = AccessibilityNodeInfoCompat.AccessibilityActionCompat.ACTION_CLICK.id
         fun passive() {
             for (counter in counters) {
                 assertFalse("a text counter is not an action", counter.isClickable)
                 assertFalse(counter.isFocusable)
                 assertFalse(counter.hasOnClickListeners())
-                assertEquals(
-                    "android.widget.TextView",
-                    node(counter).className?.toString()
-                )
+                val info = node(counter)
+                assertEquals("android.widget.TextView", info.className?.toString())
+                assertFalse(info.isClickable)
+                assertFalse(info.actionList.any { it.id == clickAction })
             }
         }
         passive()
@@ -259,7 +264,10 @@ class KitComponentContractTest {
             assertTrue(counter.isClickable)
             assertTrue(counter.isFocusable)
             assertTrue(counter.hasOnClickListeners())
-            assertEquals("android.widget.Button", node(counter).className?.toString())
+            val info = node(counter)
+            assertEquals("android.widget.Button", info.className?.toString())
+            assertTrue(info.isClickable)
+            assertTrue(info.actionList.any { it.id == clickAction })
             assertEquals(
                 "Page 3 of 6, " + activity.getString(R.string.kit_page_jump),
                 counter.contentDescription.toString()
