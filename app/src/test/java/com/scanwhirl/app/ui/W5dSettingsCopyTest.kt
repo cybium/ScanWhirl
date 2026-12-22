@@ -239,7 +239,7 @@ class W5dSettingsCopyTest {
         assertTrue("no raw path remains on screen",
             !en.getString(R.string.settings_auto_copy_to_documents_summary).contains("/ScanWhirl"))
         assertEquals("the shared row names the PDF copy and its destination",
-            "PDF copies: Documents",
+            "PDFs: Documents",
             en.getString(R.string.settings_auto_copy_to_documents_summary))
         assertEquals("the Hindi row names the PDF copy and its destination",
             "PDF की प्रति: Documents",
