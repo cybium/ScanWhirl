@@ -1,0 +1,91 @@
+# Proof only. Use the exact original stock test APK; never build or release it here.
+name: muse-result-finish-save-native
+on:
+  push:
+    branches: ["review/muse-result-finish-save-native"]
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: muse-result-finish-save-native
+  cancel-in-progress: false
+jobs:
+  witness:
+    if: github.repository == 'cybium/ScanWhirl'
+    runs-on: ubuntu-latest
+    timeout-minutes: 34
+    env:
+      RESULT_SAVE_PRODUCT_SHA: "ff5a02d5e164e42670c6d6f2e78daac4e59ab125"
+      RESULT_SAVE_STOCK: "51172039608"
+      RESULT_SAVE_APK_SHA256: "a6da7e14439eb3d92b6672e2feb274f5c4f3467669a84e1a302d3fddac636d68"
+      RESULT_SAVE_APK_BYTES: "58980712"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Verify exact evidence-only commit and official test APK source
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REF" = refs/heads/review/muse-result-finish-save-native
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git rev-parse HEAD^)" = "$RESULT_SAVE_PRODUCT_SHA"
+          git diff --check HEAD^ HEAD
+          diff -u <(printf '%s\n' '.github/workflows/muse-result-finish-save-native.yml' 'tools/muse_result_save_native/result_proof_controls.py' 'tools/muse_result_save_native/result_save_overlay.py' 'tools/muse_result_save_native/result_save_witness.py' 'tools/muse_result_save_native/run_result_save_witness.sh') <(git diff --name-only HEAD^ HEAD)
+          sha256sum -c <<'PINS'
+          14fcbd94734441dbf6b5de1193f93e8aad87f46a42a56bd6976fc70322c241c9  tools/muse_result_save_native/result_proof_controls.py
+          9a3d365b506e42de28be686de6588a5061af4af133ce50c3885d59b3bcdf9111  tools/muse_result_save_native/result_save_witness.py
+          PINS
+          gh api "repos/cybium/ScanWhirl/actions/runs/51165624608" --jq '[.head_sha,.name,.conclusion,.run_attempt] | @tsv' >"$RUNNER_TEMP/result-save-full"
+          diff -u <(printf '%s\tgate\tsuccess\t2\n' "$RESULT_SAVE_PRODUCT_SHA") "$RUNNER_TEMP/result-save-full"
+          gh api "repos/cybium/ScanWhirl/actions/runs/$RESULT_SAVE_STOCK" --jq '[.head_sha,.name,.conclusion,.run_attempt] | @tsv' >"$RUNNER_TEMP/result-save-stock"
+          diff -u <(printf '%s\tatlas\tsuccess\t1\n' "$RESULT_SAVE_PRODUCT_SHA") "$RUNNER_TEMP/result-save-stock"
+          gh api "repos/cybium/ScanWhirl/actions/runs/$RESULT_SAVE_STOCK/artifacts" --jq '.artifacts[] | select(.name=="test-apk" and .expired==false) | [.id,.digest] | @tsv' >"$RUNNER_TEMP/result-save-artifact"
+          diff -u <(printf '17594203264\tsha256:09e1270e81e5974162ae24ff6f72a38124279671ac668b359958dfdc60215a80\n') "$RUNNER_TEMP/result-save-artifact"
+      - uses: actions/download-artifact@v4
+        with:
+          name: test-apk
+          run-id: 51172039608
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          path: ${{ runner.temp }}/result-save-official-apk
+      - name: Verify unchanged APK and its original companion checksum
+        run: |
+          set -euo pipefail
+          readonly input="$RUNNER_TEMP/result-save-official-apk"
+          diff -u <(printf '%s\n' apk-sha256.txt app-debug.apk) <(ls -1 "$input")
+          diff -w -u <(printf '%s  %s\n' "$RESULT_SAVE_APK_SHA256" app/build/outputs/apk/debug/app-debug.apk) "$input/apk-sha256.txt"
+          printf '%s  %s\n' "$RESULT_SAVE_APK_SHA256" "$input/app-debug.apk" | sha256sum -c
+          test "$(wc -c <"$input/app-debug.apk")" -eq "$RESULT_SAVE_APK_BYTES"
+      - name: Enable disposable hosted emulator
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Verify fictional Android Save and Undo
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: true
+          emulator-boot-timeout: 900
+          emulator-options: >-
+            -no-window -no-audio -no-boot-anim -no-snapshot
+            -gpu swiftshader_indirect -camera-back none -camera-front none
+          script: bash tools/muse_result_save_native/run_result_save_witness.sh
+        env:
+          LEG: light
+          API_LEVEL: "35"
+          ATLAS_JOURNEYS: result_save_native
+          LEG_SETUP: "true"
+          EXPECT_DP_WIDTH: "411.43"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: result-finish-save-native-light
+          path: ${{ runner.temp }}/result-save-verified/
+          if-no-files-found: error
+          retention-days: 7
