@@ -394,6 +394,15 @@ class ToolSetupActivity : BaseActivity() {
         // The standard header already carries the tool name and its one-line purpose.
         column.addView(sectionLabel(getString(R.string.tools_pick_choose_doc)))
         column.addView(documentSource())
+        // Compress keeps its only editable name with the source rather than
+        // after both compression sections, where the fixed footer could clip it.
+        val compressNameAboveOptions = toolId == "compress" && nameFieldVisible()
+        fun addNameSection() {
+            column.addView(buildFileNameSection(), LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = gapDp(GROUP_GAP_DP) })
+        }
+        if (compressNameAboveOptions) addNameSection()
         // R2: the merged Pages screen names its two outcomes in place of the generic
         // "Options" label, so the choice adds no scroll height (the field keeps its proven
         // position above the pinned Continue).
@@ -417,11 +426,7 @@ class ToolSetupActivity : BaseActivity() {
         column.addView(optionsHost, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
         ).apply { if (isRangeTool()) topMargin = gapDp(GROUP_GAP_DP) })
-        if (nameFieldVisible()) {
-            column.addView(buildFileNameSection(), LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply { topMargin = gapDp(GROUP_GAP_DP) })
-        }
+        if (nameFieldVisible() && !compressNameAboveOptions) addNameSection()
         column.addView(bottomSpacer, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, spacerHeight()
         ))
@@ -462,6 +467,7 @@ class ToolSetupActivity : BaseActivity() {
         // A name is mandatory wherever the screen offers an editable name field: an erased field
         // must never silently fall back to an auto-generated name.
         if (nameFieldVisible() && nameText.isBlank()) return false
+        if (tool.id == "compress" && compressionTargetError() != null) return false
         if (isRangeTool()) {
             val doc = selected.firstOrNull()?.let { id -> docs.firstOrNull { it.id == id } }
                 ?: return false
@@ -905,7 +911,7 @@ class ToolSetupActivity : BaseActivity() {
         // R2: both outcomes are named in [rangeModeRow] above. Here the range field keeps
         // the exact shape the real-phone overlap fix proved.
         optionsHost.addView(
-            field(R.string.tools_setup_ranges_hint, R.id.toolSetupRanges, rangesText) { rangesText = it }
+            field(R.string.tool_intent_page_numbers, R.id.toolSetupRanges, rangesText) { rangesText = it }
         )
         val preview = SwStyle.text(this, 14f, SwStyle.color(this, R.color.text_hologram_hi)).apply {
             id = R.id.toolSetupRangePreview
@@ -926,7 +932,14 @@ class ToolSetupActivity : BaseActivity() {
             return
         }
         if (rangesText.isBlank()) {
-            preview.text = getString(R.string.tools_setup_ranges_example)
+            // An example always refers to pages the selected file actually has.
+            val example = when (doc.pageCount) {
+                1 -> "1"
+                2 -> "1-2"
+                else -> "1, " + doc.pageCount
+            }
+            preview.text = if (doc.pageCount > 0) getString(R.string.tool_intent_ranges_example, example)
+                else getString(R.string.tools_setup_pick_one)
             preview.setTextColor(SwStyle.color(this, R.color.text_hologram_dim))
             applyRunEnabled()
             return
@@ -1115,17 +1128,49 @@ class ToolSetupActivity : BaseActivity() {
             ).apply { bottomMargin = SwStyle.dp(this@ToolSetupActivity, 8f) })
         }
         optionsHost.addView(stack)
-        // L3-03: an explicit aim label; the field's own judged hint stays unchanged so
-        // existing parity and fit checks still describe the same field.
-        optionsHost.addView(
-            SwStyle.text(this, 16f, SwStyle.color(this, R.color.text_hologram_hi), bold = true).apply {
-                text = getString(CompressionPresentation.aimForSize)
-                maxLines = Int.MAX_VALUE
-            },
-            LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply { topMargin = gapDp(LABEL_GAP_DP) }
-        )
+        // Valid size and quality preset are mutually exclusive. The paired check
+        // makes active size visible without adding a redundant mode picker.
+        val sizeLabel = SwStyle.text(this, 16f, SwStyle.color(this, R.color.text_hologram_hi), bold = true).apply {
+            id = R.id.toolIntentSizeLabel
+            text = getString(CompressionPresentation.aimForSize)
+            maxLines = Int.MAX_VALUE
+        }
+        val sizeCheck = ImageView(this).apply {
+            setImageResource(R.drawable.ic_sym_check)
+            imageTintList = android.content.res.ColorStateList.valueOf(
+                SwStyle.color(this@ToolSetupActivity, R.color.cyan_primary)
+            )
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+            visibility = View.INVISIBLE
+        }
+        val sizeHeading = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            addView(sizeLabel, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            addView(sizeCheck, LinearLayout.LayoutParams(SwStyle.dp(this@ToolSetupActivity, 20f),
+                SwStyle.dp(this@ToolSetupActivity, 20f)))
+        }
+        optionsHost.addView(sizeHeading, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { topMargin = gapDp(LABEL_GAP_DP) })
+        val targetError = SwStyle.text(this, 13f, SwStyle.color(this, R.color.tok_danger)).apply {
+            id = R.id.toolIntentSizeError
+            visibility = View.GONE
+            maxLines = Int.MAX_VALUE
+            accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
+        }
+        fun paintTarget() {
+            val parsed = parseCompressionTarget()
+            val active = parsed is CompressTarget.Result.Bytes
+            sizeLabel.isSelected = active
+            sizeCheck.visibility = if (active) View.VISIBLE else View.INVISIBLE
+            val error = compressionTargetError(parsed)
+            targetError.isVisible = error != null
+            val message = error?.let { getString(it) }.orEmpty()
+            if (targetError.text.toString() != message) targetError.text = message
+            paintLevels()
+            applyRunEnabled()
+        }
         // V2T T2: the same free decimal-KB chips as the Compress sheet, in ONE strip row.
         // A typed target always wins; the selected chip is exposed through its selected paint.
         var suppressChip = false
@@ -1175,6 +1220,7 @@ class ToolSetupActivity : BaseActivity() {
             inputType = InputType.TYPE_CLASS_TEXT
         ) { text ->
             targetText = text
+            paintTarget()
             if (!suppressChip) {
                 val match = CompressionPresentation.quickTargetKb.firstOrNull { kb ->
                     text.equals(getString(CompressionPresentation.quickTargetLabel(kb)), true)
@@ -1184,24 +1230,36 @@ class ToolSetupActivity : BaseActivity() {
         }, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
         ).apply { topMargin = gapDp(LABEL_GAP_DP) })
+        optionsHost.addView(targetError, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { topMargin = gapDp(4f) })
         paintQuick(
             CompressionPresentation.quickTargetKb.firstOrNull { kb ->
                 targetText.equals(getString(CompressionPresentation.quickTargetLabel(kb)), true)
             }
         )
-        paintLevels()
+        paintTarget()
         startEstimate()
         // A re-render (selection change, onResume) rebuilds the size labels: show the estimates
         // that are already known instead of waiting for a job that is skipped.
         updateEstimateLines()
     }
 
+    private fun parseCompressionTarget() = CompressTarget.parse(targetText.trim())
+
+    private fun compressionTargetError(parsed: CompressTarget.Result = parseCompressionTarget()): Int? =
+        when (parsed) {
+            CompressTarget.Result.Blank, is CompressTarget.Result.Bytes -> null
+            CompressTarget.Result.TooLarge -> R.string.compress_target_too_large
+            else -> R.string.tools_setup_bad_target
+        }
+
     private data class CompressLevel(val titleRes: Int, val index: Int, val id: Int)
 
     /** The selected level: soft cyan fill, cyan border and a check, never colour alone. */
     private fun paintLevels() {
         levelRows.forEachIndexed { index, row ->
-            val on = index == level
+            val on = targetText.isBlank() && index == level
             row.isSelected = on
             row.background = if (on) {
                 SwStyle.rounded(
@@ -1723,9 +1781,8 @@ class ToolSetupActivity : BaseActivity() {
             "compress" -> {
                 val doc = docId?.let { id -> docs.firstOrNull { it.id == id } }
                     ?: return fail(getString(R.string.tools_setup_pick_one))
-                val size = targetText.trim()
-                val targetBytes = when (val parsed = if (size.isEmpty()) null else CompressTarget.parse(size)) {
-                    null, CompressTarget.Result.Blank -> null
+                val targetBytes = when (val parsed = parseCompressionTarget()) {
+                    CompressTarget.Result.Blank -> null
                     is CompressTarget.Result.Bytes -> parsed.value
                     // H3-7: name the ceiling instead of silently chasing a saturated 2 GiB.
                     CompressTarget.Result.TooLarge ->

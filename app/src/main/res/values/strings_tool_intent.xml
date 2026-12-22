@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tool_intent_page_numbers">Page numbers</string>
+    <string name="tool_intent_ranges_example">Example: %1$s</string>
+    <item type="id" name="toolIntentSizeLabel" />
+    <item type="id" name="toolIntentSizeError" />
+</resources>
