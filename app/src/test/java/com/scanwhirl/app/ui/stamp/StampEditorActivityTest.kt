@@ -59,13 +59,17 @@ class StampEditorActivityTest {
         val screen = activity(id)
 
         assertEquals(2, screen.editor.pageCount)
-        assertEquals("1 / 2", screen.findViewById<TextView>(R.id.pageIndicator).text.toString())
+        val counter = screen.findViewById<TextView>(R.id.pageIndicator)
+        assertEquals("1 / 2", counter.text.toString())
+        assertEquals(screen.getString(R.string.kit_page_of, 1, 2), counter.contentDescription.toString())
+        assertFalse("Stamp's count is not a Go to page button", counter.isClickable)
         assertTrue(screen.findViewById<android.view.View>(R.id.nextPage).isEnabled)
         assertFalse(screen.findViewById<android.view.View>(R.id.prevPage).isEnabled)
 
         screen.findViewById<android.view.View>(R.id.nextPage).performClick()
         assertEquals(1, screen.editor.currentPage)
-        assertEquals("2 / 2", screen.findViewById<TextView>(R.id.pageIndicator).text.toString())
+        assertEquals("2 / 2", counter.text.toString())
+        assertFalse(counter.isClickable)
 
         screen.findViewById<android.view.View>(R.id.prevPage).performClick()
         assertEquals(0, screen.editor.currentPage)

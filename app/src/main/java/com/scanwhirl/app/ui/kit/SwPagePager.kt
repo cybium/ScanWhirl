@@ -10,6 +10,7 @@ import android.widget.FrameLayout
 import android.widget.ImageButton
 import android.widget.LinearLayout
 import android.widget.TextView
+import androidx.core.view.ViewCompat
 import androidx.core.view.isVisible
 import com.scanwhirl.app.R
 
@@ -62,6 +63,7 @@ class SwPagePager @JvmOverloads constructor(
 
     private var stackedMode = false
     private var customCounter = false
+    private var spokenCounter: CharSequence = ""
 
     init {
         id = R.id.swPagePager
@@ -151,9 +153,8 @@ class SwPagePager @JvmOverloads constructor(
         customCounter = false
         counterView.text = context.getString(R.string.kit_page_counter, page, pageCount)
         counterStacked.text = counterView.text
-        val spoken = context.getString(R.string.kit_page_of, page, pageCount)
-        counterView.contentDescription = spoken
-        counterStacked.contentDescription = spoken
+        spokenCounter = context.getString(R.string.kit_page_of, page, pageCount)
+        updateCounterDescription()
         setArrowEnabled(previousButton, page > 1, 180f)
         setArrowEnabled(stackedPrevious, page > 1, 180f)
         setArrowEnabled(nextButton, page < pageCount, 0f)
@@ -178,8 +179,7 @@ class SwPagePager @JvmOverloads constructor(
         customCounter = true
         counterView.text = visible
         counterStacked.text = visible
-        counterView.contentDescription = spoken
-        counterStacked.contentDescription = spoken
+        spokenCounter = spoken
         isVisible = true
         configureCounterAction()
         requestLayout()
@@ -207,9 +207,10 @@ class SwPagePager @JvmOverloads constructor(
         val jump = onJump
         val action = jump != null
         for (counter in listOf(counterView, counterStacked)) {
+            // Android sets the clickable flag even for a null listener. Set it last.
+            counter.setOnClickListener(jump?.let { callback -> View.OnClickListener { callback() } })
             counter.isClickable = action
             counter.isFocusable = action
-            counter.setOnClickListener(if (action) View.OnClickListener { jump?.invoke() } else null)
             counter.background = if (action) {
                 SwStyle.selectableRow(context, radiusDp = 8f)
             } else {
@@ -218,14 +219,22 @@ class SwPagePager @JvmOverloads constructor(
             if (action) {
                 counter.minHeight = SwStyle.dp(context, 48f)
                 SwStyle.asButton(counter)
-                val text = counter.text?.toString().orEmpty()
-                counter.contentDescription = if (text.isBlank()) {
-                    context.getString(R.string.kit_page_jump)
-                } else {
-                    "$text, ${context.getString(R.string.kit_page_jump)}"
-                }
+            } else {
+                ViewCompat.setAccessibilityDelegate(counter, null)
             }
         }
+        updateCounterDescription()
+    }
+
+    private fun updateCounterDescription() {
+        val description = if (onJump == null) {
+            spokenCounter
+        } else {
+            val label = context.getString(R.string.kit_page_jump)
+            if (spokenCounter.isBlank()) label else "$spokenCounter, $label"
+        }
+        counterView.contentDescription = description
+        counterStacked.contentDescription = description
     }
 
     override fun onMeasure(widthSpec: Int, heightSpec: Int) {

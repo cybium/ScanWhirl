@@ -232,6 +232,52 @@ class KitComponentContractTest {
     }
 
     @Test
+    fun c3CounterIsTextUnlessThereIsARealOptionalJumpAction() {
+        val activity = activity()
+        val pager = SwPagePager(activity).apply { bind(1, 6) }
+        val counters = listOf(
+            pager.counterView,
+            pager.findViewById<android.widget.TextView>(R.id.swPagerCounterStacked)
+        )
+        fun passive() {
+            for (counter in counters) {
+                assertFalse("a text counter is not an action", counter.isClickable)
+                assertFalse(counter.isFocusable)
+                assertFalse(counter.hasOnClickListeners())
+                assertEquals(
+                    "android.widget.TextView",
+                    counter.createAccessibilityNodeInfo().className.toString()
+                )
+            }
+        }
+        passive()
+
+        var jumps = 0
+        pager.onJump = { jumps++ }
+        pager.bind(3, 6)
+        for (counter in counters) {
+            assertTrue(counter.isClickable)
+            assertTrue(counter.isFocusable)
+            assertTrue(counter.hasOnClickListeners())
+            assertEquals("android.widget.Button", counter.createAccessibilityNodeInfo().className.toString())
+            assertEquals(
+                "Page 3 of 6, " + activity.getString(R.string.kit_page_jump),
+                counter.contentDescription.toString()
+            )
+            assertTrue(counter.performClick())
+        }
+        assertEquals(2, jumps)
+
+        pager.onJump = null
+        passive()
+        for (counter in counters) {
+            assertEquals("Page 3 of 6", counter.contentDescription.toString())
+            assertFalse(counter.performClick())
+        }
+        assertEquals(2, jumps)
+    }
+
+    @Test
     fun c3LongLocalizedCounterStacksAboveTheSameArrows() {
         val activity = activity("hi-rIN-w320dp-h800dp-notnight-xhdpi", 2f)
         val pager = SwPagePager(activity).apply {
