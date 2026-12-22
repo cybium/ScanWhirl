@@ -179,7 +179,7 @@ object DocumentActionsSheet {
             // V092: the last destructive row clears the sheet's fixed close row.
             setPadding(0, 0, 0, SwStyle.dp(activity, 16f))
         }
-        rows.addView(header(activity, doc, compactInsets = tallOrdinaryLibrary))
+        rows.addView(header(activity, doc))
 
         var sheet: SwSheet? = null
         fun dismissThen(action: Action, run: () -> Unit) {
@@ -432,9 +432,10 @@ object DocumentActionsSheet {
         if (tallOrdinaryLibrary) {
             for (index in 0 until rows.childCount) {
                 val child = rows.getChildAt(index)
-                if (child is LinearLayout && child.tag.toString().startsWith(TAG_PREFIX) &&
-                    child.tag != TAG_PREFIX + "header"
-                ) {
+                if (child.tag == TAG_PREFIX + "header") {
+                    val bottom = (6f * activity.resources.displayMetrics.density).toInt()
+                    child.setPadding(child.paddingLeft, child.paddingTop, child.paddingRight, bottom)
+                } else if (child is LinearLayout && child.tag.toString().startsWith(TAG_PREFIX)) {
                     // Lower the floor, not the height: larger localized labels can still wrap.
                     child.minimumHeight = SwStyle.dp(activity, 52f)
                 }
@@ -465,13 +466,13 @@ object DocumentActionsSheet {
     // ------------------------------------------------------------------ header
 
     /** The bound document's own thumbnail and name: the sheet can never be about another doc. */
-    private fun header(activity: AppCompatActivity, doc: ScanDocument, compactInsets: Boolean): View {
+    private fun header(activity: AppCompatActivity, doc: ScanDocument): View {
         val d = activity.resources.displayMetrics.density
         val dp = { v: Float -> (v * d).toInt() }
         val header = LinearLayout(activity).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(16f), dp(6f), dp(16f), dp(if (compactInsets) 6f else 12f))
+            setPadding(dp(16f), dp(6f), dp(16f), dp(12f))
         }
         val thumbSize = dp(48f)
         val stack = FrameLayout(activity).apply {
