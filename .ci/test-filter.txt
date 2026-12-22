@@ -1,0 +1,9 @@
+com.scanwhirl.app.form1.FormReadyPresetPagingTest
+com.scanwhirl.app.form1.FormF2ActivityTest
+com.scanwhirl.app.ui.shell.LibrarySelectionTagsRouteTest
+com.scanwhirl.app.ui.tools.ToolSetupIntentClarityTest
+com.scanwhirl.app.ui.tools.ToolSetupPickerUiTest
+com.scanwhirl.app.ui.tools.ToolSetupRecreateTest
+com.scanwhirl.app.ui.tools.ToolSetupNameCoTest
+com.scanwhirl.app.ui.tools.NameValidationCoTest
+com.scanwhirl.app.ui.tools.ToolsUiTest
