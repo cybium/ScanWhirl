@@ -7,6 +7,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.view.ViewParent
 import android.widget.EditText
+import android.widget.ScrollView
 import android.widget.TextView
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
@@ -14,6 +15,7 @@ import com.scanwhirl.app.R
 import com.scanwhirl.app.store.DocFixtures
 import com.scanwhirl.app.store.ScanRepository
 import com.scanwhirl.app.ui.kit.SwNameField
+import com.scanwhirl.app.ui.kit.SwStyle
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -99,6 +101,66 @@ class ToolSetupIntentClarityTest {
     }
 
     @Test(timeout = 60_000)
+    fun shortcutFocusesWholeExistingFieldWithoutChangingCompressionChoiceOrName() {
+        val sourceName = "Workshop Custom Size"
+        val docId = DocFixtures.saved(repo, app, pages = 3, name = sourceName)
+        val before = repo.listDocuments().map { it.id }.toSet()
+        ActivityScenario.launch<ToolSetupActivity>(ToolSetupActivity.intent(app, "compress", docId)).use { scenario ->
+            waitUntilReady(scenario, sourceName)
+            scenario.onActivity { a ->
+                val root = a.findViewById<ViewGroup>(android.R.id.content).getChildAt(0)
+                val dm = a.resources.displayMetrics
+                val cfg = a.resources.configuration
+                val width = (cfg.screenWidthDp * dm.density).toInt()
+                val height = (cfg.screenHeightDp * dm.density).toInt()
+                repeat(2) {
+                    root.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
+                        View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY))
+                    root.layout(0, 0, width, height)
+                }
+                val scroll = a.findViewById<ScrollView>(R.id.toolSetupScroll)
+                val shortcut = a.findViewById<TextView>(R.id.toolIntentCustomSize)
+                val existing = a.findViewById<EditText>(R.id.toolSetupTarget)
+                val name = a.findViewById<EditText>(R.id.toolSetupName)
+                val originalName = name.text.toString()
+                val balance = a.findViewById<View>(R.id.toolSetupLevelBalanced)
+                val submit = a.findViewById<View>(R.id.toolSetupRun)
+                val targetHint = existing.hint
+                val whole = Rect()
+                assertEquals("Custom size", shortcut.text.toString())
+                assertTrue(shortcut.isClickable && shortcut.isFocusable && shortcut.isEnabled)
+                assertTrue(shortcut.height >= SwStyle.dp(a, 48f))
+                assertTrue(shortcut.width >= SwStyle.dp(a, 48f))
+                assertTrue(shortcut.getGlobalVisibleRect(whole))
+                assertEquals(shortcut.height, whole.height())
+                assertEquals(shortcut.width, whole.width())
+                assertTrue(balance.isSelected && submit.isEnabled && existing.text.isEmpty())
+                scroll.scrollTo(0, 0)
+                assertTrue(shortcut.performClick())
+                shadowOf(Looper.getMainLooper()).idle()
+                assertTrue("the original editable field owns focus", existing.isFocused)
+                assertTrue("the click reveals the lower field", scroll.scrollY > 0)
+                assertTrue(existing.getGlobalVisibleRect(whole))
+                assertEquals(existing.height, whole.height())
+                assertEquals(existing.width, whole.width())
+                assertEquals(targetHint, existing.hint)
+                assertEquals("", existing.text.toString())
+                assertEquals(originalName, name.text.toString())
+                assertTrue(balance.isSelected && submit.isEnabled)
+                existing.setText("not a size")
+                assertFalse(submit.isEnabled)
+                val message = a.findViewById<TextView>(R.id.toolIntentSizeError).text
+                // Reopening is still navigation only, even when the existing input is invalid.
+                assertTrue(shortcut.performClick())
+                assertEquals("not a size", existing.text.toString())
+                assertEquals(message, a.findViewById<TextView>(R.id.toolIntentSizeError).text)
+                assertFalse(balance.isSelected || submit.isEnabled)
+            }
+        }
+        assertEquals("navigation alone cannot publish a copy", before, repo.listDocuments().map { it.id }.toSet())
+    }
+
+    @Test(timeout = 60_000)
     @Config(qualifiers = "hi-w411dp-h914dp-420dpi")
     fun hindiCompressionNameIsWholeBeforeOptionsAndAction() {
         val sourceName = "Workshop Copy"
@@ -139,6 +201,14 @@ class ToolSetupIntentClarityTest {
                 name.getLocationOnScreen(nameLoc)
                 options.getLocationOnScreen(optsLoc)
                 assertTrue(nameLoc[1] + name.height < optsLoc[1])
+                val shortcut = a.findViewById<TextView>(R.id.toolIntentCustomSize)
+                val shortcutAt = Rect()
+                assertEquals("मनचाहा आकार", shortcut.text.toString())
+                assertTrue(shortcut.getGlobalVisibleRect(shortcutAt))
+                assertEquals(shortcut.height, shortcutAt.height())
+                assertEquals(shortcut.width, shortcutAt.width())
+                assertTrue(nameAt.bottom <= shortcutAt.top && shortcutAt.bottom <= actionAt.top)
+                assertEquals(0, requireNotNull(shortcut.layout).getEllipsisCount(0))
                 assertTrue(name.isEnabled && name.isFocusable)
             }
         }
@@ -158,7 +228,8 @@ class ToolSetupIntentClarityTest {
                     val input = a.findViewById<EditText>(R.id.toolSetupRanges)
                     val preview = a.findViewById<TextView>(R.id.toolSetupRangePreview)
                     val run = a.findViewById<View>(R.id.toolSetupRun)
-                    assertEquals(a.getString(R.string.tool_intent_page_numbers), input.hint)
+                    assertTrue(a.findViewById<View>(R.id.toolIntentCustomSize) == null)
+                assertEquals(a.getString(R.string.tool_intent_page_numbers), input.hint)
                     assertEquals(a.getString(R.string.tool_intent_ranges_example, valid), preview.text.toString())
                     assertFalse(run.isEnabled)
                     input.setText(valid)

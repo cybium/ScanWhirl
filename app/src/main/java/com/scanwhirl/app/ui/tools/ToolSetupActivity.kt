@@ -25,6 +25,8 @@ import android.widget.ProgressBar
 import android.widget.ScrollView
 import android.widget.SeekBar
 import android.widget.TextView
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.isVisible
 import androidx.lifecycle.lifecycleScope
 import com.scanwhirl.app.R
@@ -418,7 +420,8 @@ class ToolSetupActivity : BaseActivity() {
         buildOptions()
         // ET1: an outcome fact is not a choice. Only a real control earns the Options heading.
         if (!isRangeTool() && hasRealOption()) {
-            column.addView(sectionLabel(getString(R.string.tools_setup_options)))
+            column.addView(if (toolId == "compress") compressOptionsHeading()
+                else sectionLabel(getString(R.string.tools_setup_options)))
         }
         // Spacing: 16 dp between stacked groups, 8 dp from a label to its own control. On the
         // merged Pages screen the outcome control and the range field are two groups, so the
@@ -1033,6 +1036,53 @@ class ToolSetupActivity : BaseActivity() {
         addNote(getString(R.string.cdf1_setup_images_note))
     }
 
+    private fun compressOptionsHeading(): View {
+        val heading = sectionLabel(getString(R.string.tools_setup_options)).apply {
+            setPadding(0, 0, 0, 0)
+        }
+        val shortcut = SwStyle.text(this, 14f, SwStyle.color(this, R.color.tok_accent), bold = true).apply {
+            id = R.id.toolIntentCustomSize
+            text = getString(R.string.tool_intent_custom_size)
+            gravity = Gravity.CENTER
+            minimumWidth = SwStyle.dp(this@ToolSetupActivity, SwStyle.TOUCH_MIN_DP)
+            minimumHeight = SwStyle.dp(this@ToolSetupActivity, SwStyle.TOUCH_MIN_DP)
+            setPadding(gapDp(12f), 0, gapDp(12f), 0)
+            background = chipBackground(false)
+            foreground = SwStyle.pressRipple(this@ToolSetupActivity, 12f)
+            setOnFocusChangeListener { view, focused ->
+                view.foreground = if (focused) SwStyle.focusOutline(this@ToolSetupActivity, 12f)
+                    else SwStyle.pressRipple(this@ToolSetupActivity, 12f)
+            }
+            SwStyle.asButton(this)
+            isFocusable = true
+            isEnabled = docsLoaded
+            setOnClickListener { revealCustomCompressionSize() }
+        }
+        return LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, gapDp(4f), 0, gapDp(4f))
+            addView(heading, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            addView(shortcut, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { marginStart = gapDp(LABEL_GAP_DP) })
+        }
+    }
+
+    /** A second entrance to the existing field, not a second size or preset action. */
+    private fun revealCustomCompressionSize() {
+        val field = optionsHost.findViewById<EditText>(R.id.toolSetupTarget) ?: return
+        val alreadyFocused = field.isFocused
+        if (!field.isAttachedToWindow || !field.requestFocus()) return
+        if (alreadyFocused) keepFieldAboveBar(field)
+        field.post {
+            if (!isFinishing && !isDestroyed && field.isAttachedToWindow && field.isFocused &&
+                optionsHost.findViewById<EditText>(R.id.toolSetupTarget) === field) {
+                WindowCompat.getInsetsController(window, field).show(WindowInsetsCompat.Type.ime())
+            }
+        }
+    }
+
     private fun buildCompressOptions() {
         // The document's compress sheet wording, in the same order: quality first, smallest last.
         // L3-03: the same ordered labels as the Compress sheet, from one shared table.
@@ -1547,6 +1597,7 @@ class ToolSetupActivity : BaseActivity() {
      */
     private fun keepFieldAboveBar(field: View) {
         field.post {
+            if (!field.isAttachedToWindow || !field.isFocused) return@post
             val scroll = findViewById<ScrollView>(R.id.toolSetupScroll) ?: return@post
             var y = 0
             var parent = field.parent

@@ -2,4 +2,5 @@
 <resources>
     <string name="tool_intent_page_numbers">पन्नों के क्रमांक</string>
     <string name="tool_intent_ranges_example">उदाहरण: %1$s</string>
+    <string name="tool_intent_custom_size">मनचाहा आकार</string>
 </resources>

@@ -4,4 +4,6 @@
     <string name="tool_intent_ranges_example">Example: %1$s</string>
     <item type="id" name="toolIntentSizeLabel" />
     <item type="id" name="toolIntentSizeError" />
+    <string name="tool_intent_custom_size">Custom size</string>
+    <item type="id" name="toolIntentCustomSize" />
 </resources>
