@@ -1,0 +1,102 @@
+# Supplemental proof only; release, Gate, and official Atlas are unchanged.
+name: muse-independent-actions-native
+on:
+  push:
+    branches: ["review/muse-independent-actions-native"]
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: muse-independent-actions-native
+  cancel-in-progress: false
+jobs:
+  witness:
+    if: github.repository == 'cybium/ScanWhirl'
+    runs-on: ubuntu-latest
+    timeout-minutes: 39
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        include:
+          - leg: light
+            api: 35
+            arch: x86_64
+            profile: pixel_6
+            journey: cohort_library
+            setup: "true"
+            width: "411.43"
+          - leg: small24
+            api: 24
+            arch: x86
+            profile: Nexus 4
+            journey: w5b_results
+            setup: "adb shell wm size 640x1136; adb shell wm density 320"
+            width: "320"
+    env:
+      COHORT_PRODUCT_SHA: "3b80d691c07e24f45ee89b1506f19d88b3ba2853"
+      COHORT_STOCK_RUN: "51025178021"
+      COHORT_APK_SHA256: "5b5f74c098fe24f70e65cb64c81d8e98c157fa7f2beef62225a11b4479fffb49"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Verify evidence-only branch and original stock artifact provenance
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git rev-parse HEAD^)" = "$COHORT_PRODUCT_SHA"
+          diff -u <(printf '%s\n' '.github/workflows/muse-independent-actions-native.yml' \
+            'tools/muse_independent_native/cohort_native_overlay.py' \
+            'tools/muse_independent_native/cohort_native_witness.py' \
+            'tools/muse_independent_native/run_cohort_witness.sh') <(git diff --name-only HEAD^ HEAD)
+          gh api "repos/cybium/ScanWhirl/actions/runs/$COHORT_STOCK_RUN" --jq \
+            '[.head_sha,.name,.conclusion,.run_attempt] | @tsv' >"$RUNNER_TEMP/cohort-official-status"
+          diff -u <(printf '%s\tatlas\tsuccess\t1\n' "$COHORT_PRODUCT_SHA") "$RUNNER_TEMP/cohort-official-status"
+      - uses: actions/download-artifact@v4
+        with:
+          name: test-apk
+          run-id: 51025178021
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          path: cohort-official-apk
+      - name: Validate unchanged APK and original checksum
+        run: |
+          set -euo pipefail
+          diff -u <(printf '%s\n' apk-sha256.txt app-debug.apk) <(ls -1 cohort-official-apk)
+          diff -w -u <(printf '%s  %s\n' "$COHORT_APK_SHA256" app/build/outputs/apk/debug/app-debug.apk) cohort-official-apk/apk-sha256.txt
+          printf '%s  %s\n' "$COHORT_APK_SHA256" cohort-official-apk/app-debug.apk | sha256sum -c
+      - name: Enable disposable hosted Android emulator
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Verify actual synthetic controls (${{ matrix.leg }})
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ matrix.api }}
+          target: google_apis
+          arch: ${{ matrix.arch }}
+          profile: ${{ matrix.profile }}
+          disable-animations: true
+          emulator-boot-timeout: 900
+          emulator-options: >-
+            -no-window -no-audio -no-boot-anim -no-snapshot
+            -gpu swiftshader_indirect -camera-back none -camera-front none
+          script: bash tools/muse_independent_native/run_cohort_witness.sh
+        env:
+          LEG: ${{ matrix.leg }}
+          API_LEVEL: ${{ matrix.api }}
+          ATLAS_JOURNEYS: ${{ matrix.journey }}
+          LEG_SETUP: ${{ matrix.setup }}
+          EXPECT_DP_WIDTH: ${{ matrix.width }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: independent-actions-${{ matrix.leg }}
+          path: ${{ runner.temp }}/cohort-verified-${{ matrix.leg }}/
+          if-no-files-found: warn
+          retention-days: 7
