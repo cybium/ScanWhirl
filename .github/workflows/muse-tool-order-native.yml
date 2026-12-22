@@ -1,0 +1,86 @@
+# Supplemental proof only. The product APK, full Gate, and official Atlas are unchanged.
+name: muse-tool-order-native
+on:
+  push:
+    branches: ["review/muse-tool-order-native"]
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: muse-tool-order-native
+  cancel-in-progress: false
+jobs:
+  witness:
+    if: github.repository == 'cybium/ScanWhirl'
+    runs-on: ubuntu-latest
+    timeout-minutes: 39
+    env:
+      TOOL_ORDER_PRODUCT_SHA: "a55cd3dc0ce9290144b3d0170d0e577e62dbd7bc"
+      TOOL_ORDER_STOCK_RUN: "51088418215"
+      TOOL_ORDER_APK_SHA256: "62ac4d72cac4a33023d58af5600ffc3119fb05798213d0c0ddb0c12b51ed5b10"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Verify evidence-only commit and terminal official APK provenance
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REF" = refs/heads/review/muse-tool-order-native
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git rev-parse HEAD^)" = "$TOOL_ORDER_PRODUCT_SHA"
+          diff -u <(printf '%s\n' '.github/workflows/muse-tool-order-native.yml' \
+            'tools/muse_tool_order_native/run_tool_order_witness.sh' \
+            'tools/muse_tool_order_native/tool_order_overlay.py' \
+            'tools/muse_tool_order_native/tool_order_witness.py') <(git diff --name-only HEAD^ HEAD)
+          gh api "repos/cybium/ScanWhirl/actions/runs/$TOOL_ORDER_STOCK_RUN" --jq \
+            '[.head_sha,.name,.conclusion,.run_attempt] | @tsv' >"$RUNNER_TEMP/exact-official-status"
+          diff -u <(printf '%s\tatlas\tsuccess\t1\n' "$TOOL_ORDER_PRODUCT_SHA") "$RUNNER_TEMP/exact-official-status"
+          gh api "repos/cybium/ScanWhirl/actions/runs/$TOOL_ORDER_STOCK_RUN/artifacts" --jq \
+            '.artifacts[] | select(.name=="test-apk" and .expired==false) | .id' >"$RUNNER_TEMP/exact-official-artifact"
+          diff -u <(printf '17559142805\n') "$RUNNER_TEMP/exact-official-artifact"
+      - uses: actions/download-artifact@v4
+        with:
+          name: test-apk
+          run-id: 51088418215
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          path: tool-order-official-apk
+      - name: Validate unchanged APK and original checksum
+        run: |
+          set -euo pipefail
+          diff -u <(printf '%s\n' apk-sha256.txt app-debug.apk) <(ls -1 tool-order-official-apk)
+          diff -w -u <(printf '%s  %s\n' "$TOOL_ORDER_APK_SHA256" app/build/outputs/apk/debug/app-debug.apk) tool-order-official-apk/apk-sha256.txt
+          printf '%s  %s\n' "$TOOL_ORDER_APK_SHA256" tool-order-official-apk/app-debug.apk | sha256sum -c
+      - name: Enable disposable hosted Android emulator
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Verify actual Quick tools and Sign actions
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: true
+          emulator-boot-timeout: 900
+          emulator-options: >-
+            -no-window -no-audio -no-boot-anim -no-snapshot
+            -gpu swiftshader_indirect -camera-back none -camera-front none
+          script: bash tools/muse_tool_order_native/run_tool_order_witness.sh
+        env:
+          LEG: light
+          API_LEVEL: "35"
+          ATLAS_JOURNEYS: tool_order_native
+          LEG_SETUP: "true"
+          EXPECT_DP_WIDTH: "411.43"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tool-order-native-light
+          path: ${{ runner.temp }}/tool-order-verified/
+          if-no-files-found: error
+          retention-days: 7
