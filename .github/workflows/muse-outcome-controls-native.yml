@@ -1,0 +1,76 @@
+# Fictional Compress recovery and Merge order witness, not a full Gate or release.
+name: muse-outcome-controls-observe
+on:
+  push:
+    branches: ["review/muse-outcome-controls-observe"]
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: muse-outcome-controls-observe
+  cancel-in-progress: false
+jobs:
+  exact-outcome-controls:
+    if: github.repository == 'cybium/ScanWhirl'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 36
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 5
+          persist-credentials: false
+      - name: Validate both exact targeted verdicts and freeze sources
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: python3 -B tools/muse_outcome_controls_native/prepare.py
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: true
+      - name: Build and hash only the exact debug TestBuild
+        run: bash tools/muse_outcome_controls_native/hosted.sh build
+      - name: Install pinned PDF renderer and OCR from signed Ubuntu repositories
+        run: |
+          set -euo pipefail
+          test "$(lsb_release -rs)" = 24.04
+          test "$(dpkg --print-architecture)" = amd64
+          sudo apt-get update -qq
+          sudo env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends poppler-utils=24.02.0-1ubuntu9.11 tesseract-ocr=5.3.4-1build5 tesseract-ocr-eng=1:4.1.0-2
+          test "$(dpkg-query -W -f='${Version}' poppler-utils)" = 24.02.0-1ubuntu9.11
+          for bin in pdfinfo pdfimages pdftoppm; do test "$(command -v "$bin")" = "/usr/bin/$bin"; done
+      - name: Enable disposable GitHub KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Real Adjust limit and Merge order controls, fictional files only
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: true
+          emulator-boot-timeout: 900
+          emulator-options: >-
+            -no-window -no-audio -no-boot-anim -no-snapshot
+            -gpu swiftshader_indirect -camera-back none -camera-front none
+          script: timeout 1100s bash tools/muse_outcome_controls_native/hosted.sh witness
+      - uses: actions/upload-artifact@v4
+        if: ${{ success() }}
+        with:
+          name: outcome-controls-observe-verified-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/outcome-controls-native/verified/
+          if-no-files-found: error
+          retention-days: 7
+      - uses: actions/upload-artifact@v4
+        if: ${{ failure() }}
+        with:
+          name: outcome-controls-observe-diagnostics-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/outcome-controls-native/diagnostics/
+          if-no-files-found: ignore
+          retention-days: 7
