@@ -102,8 +102,13 @@ class LibraryTagsOffMainTest {
             ActivityScenario.launch(ShellActivity::class.java).use { scenario ->
                 scenario.onActivity { activity ->
                     waitFor("the card renders") { cards(activity).isNotEmpty() }
-                    cards(activity).first().performLongClick()
-                    idle()
+                    assertTrue("the real card enters selection", cards(activity).first().performLongClick())
+                    // Selection mounts the dock only after the real IO dispatcher returns.
+                    waitFor("the enabled selection More action is mounted") {
+                        activity.findViewById<View>(R.id.cbSelMore)?.let {
+                            it.isShown && it.isEnabled && it.isClickable
+                        } == true
+                    }
                     val menu = openLibrarySelectionMore(activity)
                     val tags = findLibrarySelectionTags(activity, menu)
                     // Probe only the fresh read launched by the real command, not initial Library loading.
