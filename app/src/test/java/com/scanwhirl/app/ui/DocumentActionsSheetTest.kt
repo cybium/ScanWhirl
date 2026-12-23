@@ -530,6 +530,8 @@ class DocumentActionsSheetTest {
                 assertTrue(!node.contentDescription.isNullOrBlank())
                 assertTrue("the initial view keeps its scroll cue",
                     scroll.isVerticalScrollBarEnabled && !scroll.isScrollbarFadingEnabled)
+                assertNotNull("persistent drawing has a real initialized thumb",
+                    scroll.verticalScrollbarThumbDrawable)
                 assertTrue("the lower action group is scrollable", scroll.canScrollVertically(1))
                 scroll.scrollTo(0, rows.height)
                 whole(dialog.findViewById<View>(R.id.rowMoreDelete), 52)

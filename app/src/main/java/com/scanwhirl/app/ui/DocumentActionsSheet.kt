@@ -1,5 +1,6 @@
 package com.scanwhirl.app.ui
 
+import android.os.Build
 import android.text.TextUtils
 import android.view.Gravity
 import android.view.View
@@ -457,8 +458,18 @@ object DocumentActionsSheet {
             }
             // Use the native non-obscuring scroll thumb on the existing viewport.
             (ancestor as? androidx.core.widget.NestedScrollView)?.apply {
-                isVerticalScrollBarEnabled = true
-                isScrollbarFadingEnabled = false
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    // The enable/fade setters do not create the native scrollbar drawable.
+                    // Install it first: a programmatic scroller can have an empty draw cache.
+                    verticalScrollbarThumbDrawable = SwStyle.rounded(
+                        activity, SwStyle.color(activity, R.color.tok_text_2), 2f
+                    ).apply { setSize(SwStyle.dp(activity, 3f), SwStyle.dp(activity, 18f)) }
+                    isVerticalScrollBarEnabled = true
+                    isScrollbarFadingEnabled = false
+                } else {
+                    // Keep a native overflow cue on an older large display without that API.
+                    setScrollIndicators(View.SCROLL_INDICATOR_TOP or View.SCROLL_INDICATOR_BOTTOM)
+                }
             }
         }
     }
