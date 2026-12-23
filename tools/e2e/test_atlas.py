@@ -97,6 +97,78 @@ class PassportPresetWitnessTest(unittest.TestCase):
         self.assertFalse(atlas.passport_preset_bound(wrong, compact=True))
 
 
+class AtlasLateWalkTest(unittest.TestCase):
+    def owned(self, *ids, package=None):
+        package = atlas.PKG if package is None else package
+        root = ET.Element("hierarchy")
+        for name in ids:
+            root.append(node(**{"resource-id": package + ":id/" + name, "package": package}))
+        return root
+
+    def window(self, activity, package=None):
+        return f"topResumedActivity={package or atlas.PKG}/.ui.{activity}"
+
+    def test_photo_readiness_accepts_owned_review_with_both_anchors(self):
+        with (patch.object(atlas, "hierarchy", return_value=self.owned("reviewStatus", "saveDock")),
+              patch.object(atlas, "current_window", return_value=self.window("ScanReviewActivity")),
+              patch.object(atlas.time, "sleep") as sleep):
+            self.assertTrue(atlas.wait_for_photos_return())
+        sleep.assert_not_called()
+
+    def test_photo_readiness_waits_for_actual_review_owner_and_both_anchors(self):
+        good = self.owned("reviewStatus", "saveDock")
+        with (patch.object(atlas, "hierarchy", side_effect=[self.owned("reviewStatus"),
+                  self.owned("reviewStatus", "saveDock", package="other.app"), good, good]),
+              patch.object(atlas, "current_window", side_effect=[self.window("ScanReviewActivity", "other.app"),
+                  self.window("ScanReviewActivity")]) as window,
+              patch.object(atlas.time, "sleep") as sleep):
+            self.assertTrue(atlas.wait_for_photos_return())
+        self.assertEqual(window.call_count, 2)
+        self.assertEqual(sleep.call_count, 3)
+
+    def test_photo_readiness_retains_previous_library_destination(self):
+        with (patch.object(atlas, "hierarchy", return_value=self.owned("swHomeSearch")),
+              patch.object(atlas, "current_window") as window,
+              patch.object(atlas.time, "sleep") as sleep):
+            self.assertTrue(atlas.wait_for_photos_return())
+        window.assert_not_called()
+        sleep.assert_not_called()
+
+    def test_settings_reopens_from_bound_me_only(self):
+        w = self.window("ShellActivityCyan")
+        self.assertTrue(atlas.settings_sample_me_ready(self.owned("swMeList", "swMeSettings"), w))
+        for root, window in ((self.owned("swMeList", "swMeSettings", "swSheetRoot"), w),
+                             (self.owned("swMeList", "swMeSettings", package="other.app"), w),
+                             (self.owned("swMeList", "swMeSettings"), self.window("SettingsActivity")),
+                             (self.owned("swMeList"), w)):
+            self.assertFalse(atlas.settings_sample_me_ready(root, window))
+
+    def test_first_settings_is_cold_later_owned_me_can_skip_force_stop(self):
+        with (patch.object(atlas, "hierarchy", return_value=self.owned("swMeList", "swMeSettings")),
+              patch.object(atlas, "current_window", side_effect=[self.window("ShellActivityCyan"),
+                  self.window("SettingsActivity")]),
+              patch.object(atlas, "tap", return_value=True) as tap,
+              patch.object(atlas, "launch", return_value=True) as launch,
+              patch.object(atlas, "wait_activity", return_value=True)):
+            self.assertTrue(atlas.enter_settings_sample(False))
+            self.assertTrue(atlas.enter_settings_sample(True))
+        launch.assert_called_once()
+        self.assertEqual(tap.call_args_list, [call({"rid": "swNavMe"}, timeout=8),
+            call({"rid": "swMeSettings"}, timeout=7), call({"rid": "swMeSettings"}, timeout=7)])
+
+    def test_settings_reuses_no_other_package_even_when_named_settings(self):
+        with (patch.object(atlas, "hierarchy", return_value=self.owned("swMeList", "swMeSettings")),
+              patch.object(atlas, "current_window", side_effect=[self.window("ShellActivityCyan"),
+                  self.window("SettingsActivity", "other.app")]),
+              patch.object(atlas, "tap", return_value=True) as tap,
+              patch.object(atlas, "launch", return_value=True) as launch,
+              patch.object(atlas, "wait_activity", return_value=True)):
+            self.assertTrue(atlas.enter_settings_sample(True))
+        launch.assert_called_once()
+        self.assertEqual(tap.call_args_list, [call({"rid": "swMeSettings"}, timeout=7),
+            call({"rid": "swNavMe"}, timeout=8), call({"rid": "swMeSettings"}, timeout=7)])
+
+
 class GeometryTest(unittest.TestCase):
     def test_parse_bounds(self):
         self.assertEqual(atlas.parse_bounds("[10,20][110,120]"), (10, 20, 110, 120))

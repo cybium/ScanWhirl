@@ -2530,6 +2530,33 @@ def walk_deep_tools():
                              "tool-organize-pages-grid"))
 
 
+def own_visible_anchor(root, rid):
+    return root is not None and any(
+        node.get("package") == PKG and node.get("resource-id") == PKG + ":id/" + rid
+        and rect_area(parse_bounds(node.get("bounds")) or (0, 0, 0, 0)) > 0
+        for node in root.iter("node"))
+
+
+def review_photo_anchors(root):
+    return all(own_visible_anchor(root, rid) for rid in ("reviewStatus", "saveDock"))
+
+
+def wait_for_photos_return(timeout=20):
+    """Keep the legacy destinations and recognize a staged own-app Scan Review."""
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        root = hierarchy()
+        if any(find(root, rid=rid) is not None
+               for rid in ("swDocMore", VIEWER_ANCHOR, "toolResultName", "swHomeSearch")):
+            return True
+        # Do not confuse matching hierarchy nodes under a different top window
+        # with the actual post-picker Review; check window only for this route.
+        if review_photo_anchors(root) and top_screen(current_window()) == (PKG, "ScanReviewActivity"):
+            return True
+        time.sleep(0.35)
+    return False
+
+
 def walk_photos():
     """Import both fictional photos through the system photo picker."""
     def action():
@@ -2544,13 +2571,11 @@ def walk_photos():
                 ["Library", "Create", "Photos", "Selected %d" % count],
                 "Both fictional photos selected in the system picker")
         confirm_picker()
-        arrived = wait_for_any(({"rid": "swDocMore"}, {"rid": VIEWER_ANCHOR},
-                                {"rid": "toolResultName"}, {"rid": "swHomeSearch"}),
-                               timeout=20)
+        arrived = wait_for_photos_return()
         capture("create", "photos-imported",
                 ["Library", "Create", "Photos", "Imported %d" % count],
                 "Photo picker returned to the app%s" %
-                ("" if arrived is not None else " (no app anchor within 20s)"))
+                ("" if arrived else " (no app anchor within 20s)"))
         if count < 2:
             return "only %d/2 photos selected" % count
         return "photos imported"
@@ -2662,6 +2687,24 @@ def walk_vault():
     step("vault", "entry", ["Library", "Vault tab"], action)
 
 
+def settings_sample_me_ready(root, window):
+    return (top_screen(window) == (PKG, "ShellActivityCyan")
+            and own_visible_anchor(root, "swMeList") and own_visible_anchor(root, "swMeSettings")
+            and find(root, rid="swSheetRoot") is None)
+
+
+def enter_settings_sample(reuse_me):
+    """Each sample opens a fresh Settings screen; cold start only if needed."""
+    if reuse_me and settings_sample_me_ready(hierarchy(), current_window()):
+        if (tap({"rid": "swMeSettings"}, timeout=7)
+                and wait_activity("SettingsActivity", timeout=6)
+                and top_screen(current_window()) == (PKG, "SettingsActivity")):
+            return True
+    launch()
+    tap({"rid": "swNavMe"}, timeout=8)
+    return tap({"rid": "swMeSettings"}, timeout=7)
+
+
 def walk_me():
     def pro():
         launch()
@@ -2721,11 +2764,9 @@ def walk_me():
         ("rowViewer", "viewer-sheet"), ("rowPrivacy", "privacy-sheet"),
         ("rowAbout", "about-row-sheet"),
     )
-    for rid, slug in settings_rows:
-        def action(rid=rid, slug=slug):
-            launch()
-            tap({"rid": "swNavMe"}, timeout=8)
-            if not tap({"rid": "swMeSettings"}, timeout=7):
+    for index, (rid, slug) in enumerate(settings_rows):
+        def action(rid=rid, slug=slug, reuse_me=index > 0):
+            if not enter_settings_sample(reuse_me):
                 return "Settings row missing"
             wait_for({"rid": "rowLanguage"}, timeout=12)
             capture("settings", "screen", ["Library", "Me", "Settings"])
