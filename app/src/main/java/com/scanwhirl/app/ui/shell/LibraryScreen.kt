@@ -216,6 +216,12 @@ class LibraryScreen(
     private var folder: String? = null
     private var selectionMode = false
     private val selected = linkedSetOf<String>()
+    // All scope state stays on Main. Pending/failed inventory is not an empty result.
+    private var inventoryCurrent = false
+    private var appliedRenderGeneration = -1
+    private var tagScopeWritePending = false
+    private var selectionTrashSheet: Pair<SwSheet, Set<String>>? = null
+    private val selectionTagSheets = linkedMapOf<SwSheet, Set<String>>()
     private var lastBatchUndo: List<Pair<String, String>>? = null
     private var listStaggered = false
     /** The last batch-rename Undo snackbar (tests inspect its anchored, accessible action). */
@@ -285,7 +291,7 @@ class LibraryScreen(
     internal fun restoreLibraryState(state: LibraryUiState) {
         if (pendingRestore != null || restoreAppliedCount > 0) return
         pendingRestore = state
-        if (loaded) applyPendingRestore()
+        if (inventoryCurrent) applyPendingRestore()
     }
 
     private fun applyPendingRestore() {
@@ -303,6 +309,7 @@ class LibraryScreen(
         selected.clear()
         val known = docs.map { it.id }.toSet()
         selected.addAll(s.selection.filter { it in known })
+        if (s.selection.isNotEmpty() && selected.isEmpty()) selectionMode = false
         renderFolders()
         renderChips()
         renderDocs()
@@ -682,36 +689,34 @@ class LibraryScreen(
 
     fun reload() {
         reloadRequests++
+        inventoryCurrent = false
+        renderJob?.cancel()
+        refreshSelectionSheets()
         val owner = (context as? androidx.lifecycle.LifecycleOwner)?.lifecycleScope
         if (owner == null) {
-            // No lifecycle (unit-only host): keep the old synchronous behaviour.
-            docs = runCatching { repo.listDocuments() }.getOrDefault(emptyList())
-            loaded = true
-            if (pendingRestore != null) applyPendingRestore()
-            else {
-                renderFolders()
-                renderChips()
-                renderDocs()
-            }
+            acceptLibraryRead(runCatching { repo.listDocuments() }.getOrNull())
             return
         }
         loadJob?.cancel()
         loadJob = owner.launch {
-            // L1-1: the whole library load (including the per-page stats inside
-            // listDocuments) happens off the main thread; the old list stays up.
+            // Leave the last rows on screen until a real read and filter pass finish.
             val fresh = withContext(ioDispatcher) {
-                runCatching { repo.listDocuments() }.getOrDefault(emptyList())
+                runCatching { repo.listDocuments() }.getOrNull()
             }
-            if (!isActive) return@launch
-            docs = fresh
-            loaded = true
-            // L1-02: apply the queued snapshot now that the document list is current.
-            if (pendingRestore != null) applyPendingRestore()
-            else {
-                renderFolders()
-                renderChips()
-                renderDocs()
-            }
+            if (isActive) acceptLibraryRead(fresh)
+        }
+    }
+
+    private fun acceptLibraryRead(fresh: List<ScanDocument>?) {
+        if (fresh == null) return // Never turn a failed read into an empty, actionable scope.
+        loaded = true
+        docs = fresh
+        inventoryCurrent = true
+        if (pendingRestore != null) applyPendingRestore()
+        else {
+            renderFolders()
+            renderChips()
+            renderDocs()
         }
     }
 
@@ -1321,15 +1326,11 @@ class LibraryScreen(
                 setOnClickListener { onClick() }
             }, LayoutParams(LayoutParams.WRAP_CONTENT, SwStyle.dp(context, 48f)))
         }
-        val chosen = { docs.filter { it.id in selected } }
         hiddenChip(R.id.swSelMove, R.drawable.ic_sym_folder_open, R.string.sel_move) { showMoveSheet() }
-        hiddenChip(R.id.swSelShare, R.drawable.ic_sym_share, R.string.sel_share) {
-            val picked = chosen()
-            if (picked.isNotEmpty()) callbacks.onShareDocs(picked)
-        }
+        hiddenChip(R.id.swSelShare, R.drawable.ic_sym_share, R.string.sel_share) { shareSelection() }
         fun startBatch() {
-            val ids = docs.filter { it.id in selected }.map { it.id }
-            if (ids.isEmpty()) return
+            val chosen = requireCurrentSelection() ?: return
+            val ids = docs.filter { it.id in chosen }.map { it.id }
             requirePro {
                 (context as? android.app.Activity)?.let {
                     com.scanwhirl.app.ui.tools.BatchLauncher.start(it, ids)
@@ -1358,8 +1359,7 @@ class LibraryScreen(
                         showMoveSheet()
                     },
                     SwDock.Item(R.drawable.ic_sym_share, context.getString(R.string.sel_share)) {
-                        val picked = docs.filter { it.id in selected }
-                        if (picked.isNotEmpty()) callbacks.onShareDocs(picked)
+                        shareSelection()
                     },
                     SwDock.Item(
                         R.drawable.ic_sym_drive_file_rename, context.getString(R.string.sel_rename)
@@ -1382,11 +1382,12 @@ class LibraryScreen(
 
     /** 1.4.0 B: Rename = the single rename sheet for one document, the batch sheet for 2+. */
     private fun renameSelection() {
-        if (selected.size >= 2) {
+        val ids = requireCurrentSelection() ?: return
+        if (ids.size >= 2) {
             requirePro { showBatchRename() }
             return
         }
-        val doc = docs.firstOrNull { it.id in selected } ?: return
+        val doc = docs.firstOrNull { it.id in ids } ?: return
         // The one shared rename sheet (wave-2 viewer agent): 1.4.0 keeps a single entry point.
         (context as? androidx.appcompat.app.AppCompatActivity)?.let { activity ->
             com.scanwhirl.app.ui.DocumentActionsSheet.showRename(activity, doc.id) {
@@ -1396,9 +1397,52 @@ class LibraryScreen(
         }
     }
 
+    private fun isSelectionResultCurrent(): Boolean =
+        inventoryCurrent && appliedRenderGeneration == renderGeneration && !tagScopeWritePending
+
+    private fun currentSelectionIds(): Set<String>? {
+        if (!isSelectionResultCurrent() || !selectionMode || selected.isEmpty()) return null
+        val ids = selected.toSet()
+        return ids.takeIf { allVisibleDocs.count { doc -> doc.id in ids } == ids.size }
+    }
+
+    private fun requireCurrentSelection(expected: Set<String>? = null): Set<String>? {
+        val ids = currentSelectionIds()
+        if (ids != null && (expected == null || expected == ids)) return ids
+        if (selectionMode || expected != null) showSelectionScopeChanged()
+        return null
+    }
+
+    private fun showSelectionScopeChanged() {
+        Toast.makeText(context, R.string.library_selection_scope_changed, Toast.LENGTH_SHORT).show()
+    }
+
+    private fun shareSelection() {
+        val ids = requireCurrentSelection() ?: return
+        val picked = docs.filter { it.id in ids }
+        if (picked.size == ids.size) callbacks.onShareDocs(picked)
+        else showSelectionScopeChanged()
+    }
+
+    private fun refreshSelectionSheets() {
+        val ready = isSelectionResultCurrent()
+        val ids = if (ready) currentSelectionIds() else null
+        selectionTrashSheet?.let { (sheet, captured) ->
+            sheet.setPrimaryEnabled(ready && captured == ids)
+            if (ready && captured != ids) sheet.dismiss()
+        }
+        if (ready) for ((sheet, captured) in selectionTagSheets.toList()) {
+            if (captured != ids) sheet.dismiss()
+        }
+    }
+
     private fun toggleSelectAll() {
+        if (!isSelectionResultCurrent()) {
+            showSelectionScopeChanged()
+            return
+        }
         val all = allVisibleDocs.map { it.id }
-        if (selected.size >= all.size && all.isNotEmpty()) selected.clear()
+        if (all.isNotEmpty() && selected.containsAll(all)) selected.clear()
         else selected.addAll(all)
         if (selected.isEmpty()) selectionMode = false
         renderDocs()
@@ -1425,7 +1469,7 @@ class LibraryScreen(
             selectionCount.text = resources.getQuantityString(
                 R.plurals.sel_count, selected.size, selected.size
             )
-            val allSelected = allVisibleDocs.isNotEmpty() && selected.size >= allVisibleDocs.size
+            val allSelected = allVisibleDocs.isNotEmpty() && allVisibleDocs.all { it.id in selected }
             selectAllAction.text = context.getString(
                 if (allSelected) R.string.sh14_deselect_all else R.string.sh14_select_all
             )
@@ -1470,7 +1514,7 @@ class LibraryScreen(
 
     /** The visible selection dock opens the shared More sheet. */
     private fun showSelectionMoreSheet() {
-        val chosen = selected.toSet()
+        val chosen = requireCurrentSelection() ?: return
         val ids = chosen.toList()
         val canEditTags = ids.isNotEmpty() && docs.count { it.id in chosen && canTag(it) } == ids.size
         lateinit var sheet: SwSheet
@@ -1502,6 +1546,7 @@ class LibraryScreen(
                     )
                 )
             ) { id ->
+                if (requireCurrentSelection(chosen) == null) return@setCommands
                 when (id) {
                     "tags" -> {
                         sheet.dismiss()
@@ -1630,12 +1675,15 @@ class LibraryScreen(
     }
 
     private fun showMoveSheet() {
-        val ids = selected.toList()
-        val labels = listOf(context.getString(R.string.folder_all_documents)) + folderNames
+        val chosen = requireCurrentSelection() ?: return
+        val ids = chosen.toList()
+        val folders = folderNames.toList()
+        val labels = listOf(context.getString(R.string.folder_all_documents)) + folders
         SwSheet.builder(context)
             .setTitle(R.string.folder_move_title)
             .setOptions(labels) { which, _ ->
-                val target = if (which == 0) null else folderNames[which - 1]
+                if (requireCurrentSelection(chosen) == null) return@setOptions
+                val target = if (which == 0) null else folders[which - 1]
                 ioWrite(
                     block = { repo.setFolder(ids, target) },
                     after = {
@@ -1672,6 +1720,8 @@ class LibraryScreen(
      * Re-read on IO: the More sheet captured IDs, not permission to edit a stale selection.
      */
     private fun showTagsSheet(ids: List<String>) {
+        val expected = ids.toSet()
+        if (requireCurrentSelection(expected) == null) return
         val sheet = SwSheet.builder(context)
             .setTitle(R.string.tags_title)
             .setMessage(R.string.l1lib_tags_loading)
@@ -1681,7 +1731,11 @@ class LibraryScreen(
             .setPrimaryEnabled(false)
         var editorOpen = true
         var writePending = false
-        sheet.setOnDismissListener { editorOpen = false }.show()
+        selectionTagSheets[sheet] = expected
+        sheet.setOnDismissListener {
+            selectionTagSheets.remove(sheet)
+            editorOpen = false
+        }.show()
 
         data class TagChoices(val names: List<String>, val checked: BooleanArray)
         var previousScrollY = 0
@@ -1775,6 +1829,12 @@ class LibraryScreen(
     }
 
     private fun writeTags(ids: List<String>, tag: String, add: Boolean, onResult: (TagWrite) -> Unit) {
+        if (requireCurrentSelection(ids.toSet()) == null) {
+            onResult(TagWrite.UNAVAILABLE)
+            return
+        }
+        tagScopeWritePending = true
+        refreshSelectionSheets()
         ioWrite(
             block = write@{
                 if (!ProGate.isPro(context) || ids.isEmpty()) return@write TagWrite.UNAVAILABLE
@@ -1793,10 +1853,12 @@ class LibraryScreen(
                 if (confirmed) TagWrite.APPLIED else TagWrite.FAILED
             },
             onError = {
+                tagScopeWritePending = false
                 writeFailed()
                 onResult(TagWrite.FAILED)
             },
             after = { result ->
+                tagScopeWritePending = false
                 when (result) {
                     TagWrite.APPLIED -> reload()
                     TagWrite.UNAVAILABLE -> {
@@ -1805,7 +1867,7 @@ class LibraryScreen(
                         reload()
                     }
                     TagWrite.FAILED -> writeFailed()
-                    TagWrite.CAPACITY -> Unit // No file changed.
+                    TagWrite.CAPACITY -> refreshSelectionSheets() // No file changed.
                 }
                 onResult(result)
             }
@@ -1813,6 +1875,8 @@ class LibraryScreen(
     }
 
     private fun newTagSheet(ids: List<String>) {
+        val expected = ids.toSet()
+        if (requireCurrentSelection(expected) == null) return
         val sheet = SwSheet.builder(context)
             .setTitle(R.string.tags_new)
             .setInput(hint = context.getString(R.string.tags_hint))
@@ -1823,7 +1887,8 @@ class LibraryScreen(
                 .firstOrNull() ?: return@setPrimary
             writeTags(ids, tag, add = true) { if (it == TagWrite.CAPACITY) showTagCapacity() }
         }
-        sheet.show()
+        selectionTagSheets[sheet] = expected
+        sheet.setOnDismissListener { selectionTagSheets.remove(sheet) }.show()
     }
 
     /**
@@ -1835,26 +1900,36 @@ class LibraryScreen(
      * a null anchor drew it over the nav, where the phone's Undo tap opened Me.
      */
     private fun confirmDeleteSelection() {
-        val ids = selected.toList()
-        SwSheet.builder(context)
+        val chosen = requireCurrentSelection() ?: return
+        val ids = chosen.toList()
+        val sheet = SwSheet.builder(context)
             .setTitle(context.resources.getQuantityString(R.plurals.v2l_move_to_trash_title, ids.size, ids.size))
             .setMessage(R.string.shell_trash_note)
-            .setPrimary(R.string.shell_move_to_trash) {
-                ioWrite({ TrashActions.moveAll(repo, ids) }) { moved ->
-                    exitSelection()
-                    reload()
-                    callbacks.onMovedToTrash(moved)
-                }
-            }
             .setSecondary(R.string.sheet_cancel)
             .build()
-            .show()
+        sheet.setPrimary(R.string.shell_move_to_trash) {
+            // The displayed count and operation use the same frozen set, not a fresher subset.
+            if (selectionTrashSheet?.first !== sheet || requireCurrentSelection(chosen) == null) {
+                return@setPrimary
+            }
+            ioWrite({ TrashActions.moveAll(repo, ids) }) { moved ->
+                exitSelection()
+                reload()
+                callbacks.onMovedToTrash(moved)
+            }
+        }
+        selectionTrashSheet?.first?.dismiss()
+        selectionTrashSheet = sheet to chosen
+        sheet.setOnDismissListener {
+            if (selectionTrashSheet?.first === sheet) selectionTrashSheet = null
+        }.show()
     }
 
     // ---- batch rename -----------------------------------------------------
 
     private fun showBatchRename() {
-        val chosen = docs.filter { it.id in selected }
+        val ids = requireCurrentSelection() ?: return
+        val chosen = docs.filter { it.id in ids }
         if (chosen.size < 2) return
         val items = chosen.map { BatchRename.Item(it.name, it.createdAt) }
         val body = LinearLayout(context).apply { orientation = VERTICAL }
@@ -1904,6 +1979,7 @@ class LibraryScreen(
             .setSecondary(R.string.sheet_cancel)
             .build()
         sheet.setPrimary(R.string.batch_apply) {
+            if (requireCurrentSelection(ids) == null) return@setPrimary
             applyBatchRename(chosen, BatchRename.apply(input.text.toString(), items))
         }
         refresh()
@@ -3048,6 +3124,7 @@ class LibraryScreen(
      */
     private fun renderDocs() {
         val generation = ++renderGeneration
+        refreshSelectionSheets()
         val owner = (context as? androidx.lifecycle.LifecycleOwner)?.lifecycleScope
         if (owner == null) {
             val visible = computeVisible(query, folder, category, sort)
@@ -3272,10 +3349,30 @@ class LibraryScreen(
         // (selection, rename, reveal) keeps every page the reader already loaded.
         val sameSet = shown.map { it.id } == allVisibleDocs.map { it.id }
         allVisibleDocs = shown
+        appliedRenderGeneration = renderGeneration
+        val priorSelectionSize = selected.size
+        // A repository listing can omit an unreadable record without throwing. Only prune when
+        // all selected records are known and the filter, rather than absence, excluded them.
+        if (selectionMode && selected.isNotEmpty() && isSelectionResultCurrent() &&
+            docs.count { it.id in selected } == selected.size) {
+            // Use the whole filter result; a matching row beyond the first page stays selected.
+            selected.retainAll(shown.mapTo(hashSetOf()) { it.id })
+            if (selected.isEmpty()) {
+                selectionMode = false
+                selectionRevealPending = false
+            }
+        }
+        val deselected = priorSelectionSize - selected.size
         if (!sameSet) cardsShown = minOf(INITIAL_CARDS, shown.size)
         renderCards()
 
         renderSelectionBar()
+        refreshSelectionSheets()
+        if (deselected > 0 && isShown) {
+            Toast.makeText(context, resources.getQuantityString(
+                R.plurals.library_selection_scope_removed, deselected, deselected
+            ), Toast.LENGTH_SHORT).show()
+        }
         listHeader.isVisible = shown.isNotEmpty()
         countLabel.text = resources.getQuantityString(
             com.scanwhirl.app.R.plurals.list_count, shown.size, shown.size

@@ -7,6 +7,7 @@ import android.os.Looper
 import android.view.View
 import android.view.ViewGroup
 import android.widget.EditText
+import android.widget.ScrollView
 import android.widget.TextView
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
@@ -15,6 +16,7 @@ import com.scanwhirl.app.store.DocFixtures
 import com.scanwhirl.app.store.LibraryMeta
 import com.scanwhirl.app.store.ScanRepository
 import com.scanwhirl.app.ui.kit.DocCard
+import com.scanwhirl.app.ui.kit.SwDock
 import com.scanwhirl.app.ui.kit.SwSheetActionRow
 import com.scanwhirl.app.util.Prefs
 import com.scanwhirl.app.util.ProGate
@@ -31,6 +33,7 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowDialog
+import java.io.IOException
 
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -39,6 +42,7 @@ class LibrarySelectionTagsRouteTest {
     @get:Rule val resetDialogShadows = ResetDialogShadowsRule()
 
     private val oldIo = LibraryScreen.ioDispatcher
+    private val oldDebounce = LibraryScreen.searchDebounceMs
     private lateinit var app: Application
     private lateinit var repo: ScanRepository
 
@@ -48,11 +52,13 @@ class LibrarySelectionTagsRouteTest {
         Prefs.setIndexBackfillDone(app, true)
         ProGate.setPro(app, false)
         LibraryScreen.ioDispatcher = Dispatchers.Unconfined
+        LibraryScreen.searchDebounceMs = 0L
     }
 
     @After fun teardown() {
         ProGate.setTestOverride(app, null)
         LibraryScreen.ioDispatcher = oldIo
+        LibraryScreen.searchDebounceMs = oldDebounce
     }
 
     @Test fun freeCanReadExistingTagsButActualSelectionActionStillOpensProWithoutWriting() {
@@ -274,6 +280,202 @@ class LibrarySelectionTagsRouteTest {
             assertFalse(tags.isClickable)
             assertEquals(listOf("public"), repo.getDocument(ordinary)!!.tags)
             assertEquals(listOf("protected-fixture-tag"), repo.getDocument(locked)!!.tags)
+        }
+    }
+
+    @Test fun removingTheSearchTagReconcilesSelectionBeforeOpeningTrash() {
+        ProGate.setTestOverride(app, true)
+        val byName = save("Scopeprobe receipt")
+        val tagOnly = save("Travel receipt")
+        repo.addTag(listOf(byName, tagOnly), "scopeprobe")
+        val nameBytes = sourceFiles(byName)
+        val tagOnlyBytes = sourceFiles(tagOnly)
+
+        launch { a ->
+            val query = a.findViewById<EditText>(R.id.swHomeSearch)
+            query.setText("scopeprobe")
+            layoutLibraryTagsWindow(a, a.window.decorView)
+            assertEquals(setOf(byName, tagOnly), cards(a).map { it.doc?.id }.toSet())
+
+            select(a, tagOnly, byName)
+            val tags = openTags(a)
+            assertTrue(picked(tags, "scopeprobe").isSelected)
+            assertTrue(picked(tags, "scopeprobe").performClick())
+            closeTagsIfStillOpen(a, tags)
+
+            assertEquals(listOf(byName), cards(a).map { it.doc?.id })
+            assertEquals("scopeprobe", query.text.toString())
+            val row = card(a, byName).createAccessibilityNodeInfo()
+            assertTrue("the remaining matching document stays selected", row.isCheckable && row.isChecked)
+            assertEquals(a.resources.getQuantityString(R.plurals.sel_count, 1, 1),
+                a.findViewById<TextView>(R.id.swSelCount).text.toString())
+
+            val confirm = openVisibleSelectionTrash(a)
+            assertEquals(a.resources.getQuantityString(R.plurals.v2l_move_to_trash_title, 1, 1),
+                dialogTitle(confirm))
+            assertTrue(confirm.findViewById<View>(R.id.swSheetSecondary).performClick())
+            shadowOf(Looper.getMainLooper()).idle()
+            assertFalse("Cancel returns without moving either document", confirm.isShowing)
+        }
+        assertTrue(repo.listTrash().isEmpty())
+        assertTrue(repo.getDocument(byName)!!.tags.isEmpty())
+        assertTrue(repo.getDocument(tagOnly)!!.tags.isEmpty())
+        assertSources(byName, nameBytes)
+        assertSources(tagOnly, tagOnlyBytes)
+    }
+
+    @Test fun removingTheOnlySearchMatchExitsSelectionWithoutClearingSearch() {
+        ProGate.setTestOverride(app, true)
+        val tagOnly = save("Travel receipt")
+        repo.addTag(listOf(tagOnly), "scopeonly")
+        val original = sourceFiles(tagOnly)
+        launch { a ->
+            val query = a.findViewById<EditText>(R.id.swHomeSearch)
+            query.setText("scopeonly")
+            layoutLibraryTagsWindow(a, a.window.decorView)
+            assertEquals(listOf(tagOnly), cards(a).map { it.doc?.id })
+
+            select(a, tagOnly)
+            val tags = openTags(a)
+            assertTrue(picked(tags, "scopeonly").isSelected)
+            assertTrue(picked(tags, "scopeonly").performClick())
+            closeTagsIfStillOpen(a, tags)
+
+            assertTrue("the result is now empty, but the document still exists", cards(a).isEmpty())
+            assertEquals("scopeonly", query.text.toString())
+            assertTrue("normal search returns when the selection empties", query.isShown)
+            assertFalse(a.findViewById<View>(R.id.swSelectionBar).isShown)
+            assertTrue(a.findViewById<View>(R.id.swNavLibrary).isShown)
+        }
+        assertTrue(repo.getDocument(tagOnly)!!.tags.isEmpty())
+        assertTrue(repo.listTrash().isEmpty())
+        assertSources(tagOnly, original)
+    }
+
+    @Test fun anOpenTrashConfirmationCannotOutliveItsExactSearchSelection() {
+        val byName = save("Scopefresh receipt")
+        val tagOnly = save("Travel receipt")
+        repo.addTag(listOf(byName, tagOnly), "scopefresh")
+        val nameBytes = sourceFiles(byName)
+        val tagOnlyBytes = sourceFiles(tagOnly)
+
+        launch { a ->
+            val query = a.findViewById<EditText>(R.id.swHomeSearch)
+            query.setText("scopefresh")
+            layoutLibraryTagsWindow(a, a.window.decorView)
+            assertEquals(setOf(byName, tagOnly), cards(a).map { it.doc?.id }.toSet())
+            select(a, byName, tagOnly)
+
+            val oldConfirm = openVisibleSelectionTrash(a)
+            assertEquals(a.resources.getQuantityString(R.plurals.v2l_move_to_trash_title, 2, 2),
+                dialogTitle(oldConfirm))
+            val oldPrimary = oldConfirm.findViewById<View>(R.id.swSheetPrimary)
+            assertTrue(oldPrimary.isShown && oldPrimary.isEnabled)
+
+            // A different app-owned write can finish while the library is covered by the sheet.
+            // Only remove the fictional tag; no Trash action is performed in this test.
+            repo.removeTag(tagOnly, "scopefresh")
+            selectedLibrary(a).reload()
+            layoutLibraryTagsWindow(a, a.window.decorView)
+            assertEquals(listOf(byName), cards(a).map { it.doc?.id })
+            assertTrue("obsolete confirmation must close or visibly refuse its old action",
+                !oldConfirm.isShowing || !oldPrimary.isEnabled)
+        }
+        assertTrue(repo.listTrash().isEmpty())
+        assertSources(byName, nameBytes)
+        assertSources(tagOnly, tagOnlyBytes)
+    }
+
+    @Test fun aFailedLibraryReadPreservesRowsAndDisablesOpenTrash() {
+        val id = save("Visible receipt")
+        val original = sourceFiles(id)
+        launch { a ->
+            select(a, id)
+            val confirm = openVisibleSelectionTrash(a)
+            val primary = confirm.findViewById<View>(R.id.swSheetPrimary)
+            val oldProbe = ScanRepository.readProbe
+            try {
+                ScanRepository.readProbe = { throw IOException("Fictional unavailable library") }
+                selectedLibrary(a).reload()
+                layoutLibraryTagsWindow(a, a.window.decorView)
+
+                assertEquals(listOf(id), cards(a).map { it.doc?.id })
+                assertTrue(card(a, id).createAccessibilityNodeInfo().isChecked)
+                assertEquals(a.resources.getQuantityString(R.plurals.sel_count, 1, 1),
+                    a.findViewById<TextView>(R.id.swSelCount).text.toString())
+                assertTrue("a failed read cannot leave an old destructive action enabled",
+                    !confirm.isShowing || !primary.isEnabled)
+            } finally {
+                ScanRepository.readProbe = oldProbe
+            }
+            if (confirm.isShowing) assertTrue(confirm.findViewById<View>(R.id.swSheetSecondary).performClick())
+        }
+        assertTrue(repo.listTrash().isEmpty())
+        assertSources(id, original)
+    }
+
+    @Test fun libraryRestoreRemainsQueuedAfterAFailedRead() {
+        val id = save("Scoped receipt")
+        launch { a ->
+            val library = selectedLibrary(a)
+            val query = a.findViewById<EditText>(R.id.swHomeSearch)
+            query.setText("scoped")
+            layoutLibraryTagsWindow(a, a.window.decorView)
+            select(a, id)
+            val snapshot = library.captureLibraryState()
+            assertTrue(a.findViewById<View>(R.id.swSelDone).performClick())
+            layoutLibraryTagsWindow(a, a.window.decorView)
+            val restored = library.restoreAppliedCount
+            val oldProbe = ScanRepository.readProbe
+            try {
+                ScanRepository.readProbe = { throw IOException("Fictional unavailable library") }
+                library.reload()
+                layoutLibraryTagsWindow(a, a.window.decorView)
+                library.restoreLibraryState(snapshot)
+                layoutLibraryTagsWindow(a, a.window.decorView)
+                assertEquals("a failed read cannot consume a restore", restored, library.restoreAppliedCount)
+                assertFalse(a.findViewById<View>(R.id.swSelectionBar).isShown)
+            } finally {
+                ScanRepository.readProbe = oldProbe
+            }
+            library.reload()
+            layoutLibraryTagsWindow(a, a.window.decorView)
+            assertEquals(restored + 1, library.restoreAppliedCount)
+            assertTrue(a.findViewById<View>(R.id.swSelectionBar).isShown)
+            assertEquals("scoped", query.text.toString())
+            assertTrue(card(a, id).createAccessibilityNodeInfo().isChecked)
+        }
+        assertTrue(repo.listTrash().isEmpty())
+    }
+
+    private fun selectedLibrary(a: ShellActivity): LibraryScreen {
+        val tabHost = a.findViewById<ViewGroup>(R.id.swTabContent)
+        return (tabHost.getChildAt(0) as ScrollView).getChildAt(0) as LibraryScreen
+    }
+
+    private fun closeTagsIfStillOpen(a: ShellActivity, tags: Dialog) {
+        layoutLibraryTagsWindow(a, a.window.decorView)
+        if (tags.isShowing) {
+            assertTrue(tags.findViewById<View>(R.id.swSheetSecondary).performClick())
+            layoutLibraryTagsWindow(a, a.window.decorView)
+        }
+        assertFalse(tags.isShowing)
+    }
+
+    private fun openVisibleSelectionTrash(a: ShellActivity): Dialog {
+        layoutLibraryTagsWindow(a, a.window.decorView)
+        var parent: View? = a.findViewById<View>(R.id.cbSelMore)
+        while (parent != null && parent !is SwDock) parent = parent.parent as? View
+        val dock = requireNotNull(parent as? SwDock)
+        val trash = requireNotNull(dock.actionTarget(3))
+        assertEquals(a.getString(R.string.sh14_trash), trash.contentDescription.toString())
+        assertTrue(trash.isClickable && trash.isEnabled)
+        assertFullLibraryTagsTarget(a, trash)
+        assertTrue(trash.performClick())
+        shadowOf(Looper.getMainLooper()).idle()
+        return requireNotNull(ShadowDialog.getLatestDialog()).also {
+            assertTrue(it.isShowing)
+            assertTrue(it.findViewById<View>(R.id.swSheetPrimary).isEnabled)
         }
     }
 

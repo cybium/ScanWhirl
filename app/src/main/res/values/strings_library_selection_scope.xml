@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="library_selection_scope_changed">Check the selected documents and try again.</string>
+    <plurals name="library_selection_scope_removed">
+        <item quantity="one">%1$d document deselected because it is no longer shown.</item>
+        <item quantity="other">%1$d documents deselected because they are no longer shown.</item>
+    </plurals>
+</resources>

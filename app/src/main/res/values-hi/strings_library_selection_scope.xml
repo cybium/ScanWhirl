@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="library_selection_scope_changed">चुने गए दस्तावेज़ देखकर फिर कोशिश करें।</string>
+    <plurals name="library_selection_scope_removed">
+        <item quantity="one">अब न दिखने वाला %1$d दस्तावेज़ चयन से हटा दिया गया।</item>
+        <item quantity="other">अब न दिखने वाले %1$d दस्तावेज़ चयन से हटा दिए गए।</item>
+    </plurals>
+</resources>
