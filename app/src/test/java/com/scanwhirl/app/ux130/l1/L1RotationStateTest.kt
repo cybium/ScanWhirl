@@ -76,8 +76,9 @@ class L1RotationStateTest {
 
     @Test(timeout = 30_000)
     fun `query folder category sort selection and scroll survive rotation`() {
-        val a = DocFixtures.saved(repo, app, pages = 1, name = "Alpha invoice")
-        val b = DocFixtures.saved(repo, app, pages = 1, name = "Beta receipt")
+        // Both selected documents must be in the filtered result the user actually sees.
+        val a = DocFixtures.saved(repo, app, pages = 1, name = "Alpha Filler invoice")
+        val b = DocFixtures.saved(repo, app, pages = 1, name = "Beta Filler receipt")
         // Enough real cards for the ScrollView to have a scrollable range after filtering.
         val fillers = (0 until 14).map { DocFixtures.saved(repo, app, pages = 1, name = "Filler $it") }
         repo.createFolder("Travel") // folder capability stays free
@@ -123,6 +124,7 @@ class L1RotationStateTest {
             assertEquals("Travel", state.folder)
             assertEquals(Prefs.LIB_NAME_ASC, state.sort)
             assertEquals(setOf(a, b), state.selection.toSet())
+            assertTrue(state.selectionMode)
             assertEquals(64, state.scrollY)
             assertEquals(1, lib.restoreAppliedCount)
         } finally {
@@ -156,6 +158,33 @@ class L1RotationStateTest {
             assertEquals(setOf(a), library(activity).captureLibraryState().selection.toSet())
         } finally {
             second.pause().stop().destroy()
+        }
+    }
+
+    @Test(timeout = 30_000)
+    fun `restored selection does not retain an existing file outside the active filter`() {
+        val match = DocFixtures.saved(repo, app, pages = 1, name = "Visible receipt")
+        val outside = DocFixtures.saved(repo, app, pages = 1, name = "Other invoice")
+        val controller = Robolectric.buildActivity(ShellActivity::class.java).setup()
+        try {
+            val activity = controller.get()
+            val lib = library(activity)
+            waitFor("complete library loaded") { lib.loaded }
+            lib.restoreLibraryState(
+                LibraryUiState("receipt", null, null, Prefs.LIB_NEWEST,
+                    listOf(match, outside), true, 0)
+            )
+            waitFor("restored filter has finished rendering") {
+                lib.restoreAppliedCount == 1 &&
+                    lib.captureLibraryState().selection.toSet() == setOf(match)
+            }
+            val state = lib.captureLibraryState()
+            assertEquals("receipt", state.query)
+            assertTrue(state.selectionMode)
+            assertEquals(setOf(match), state.selection.toSet())
+            assertEquals(1, lib.restoreAppliedCount)
+        } finally {
+            controller.pause().stop().destroy()
         }
     }
 
