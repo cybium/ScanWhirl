@@ -118,6 +118,10 @@ class MergePositionUiTest {
                 list.itemAnimator = null
                 layout(list)
                 assertRows(activity, list, names)
+                // A keyboard/assistive route can't invoke an impossible endpoint action.
+                row(list, 0).findViewById<View>(R.id.ux130_l3_merge_move_earlier).performClick()
+                row(list, 2).findViewById<View>(R.id.ux130_l3_merge_move_later).performClick()
+                assertRows(activity, list, names)
 
                 // Named action, the TalkBack/keyboard reorder path: A moves later.
                 row(list, 0).findViewById<View>(R.id.ux130_l3_merge_move_later).performClick()
@@ -131,11 +135,24 @@ class MergePositionUiTest {
                 val preview = requireNotNull(shadowOf(activity).nextStartedActivity)
                 assertEquals("content://l3/A.pdf", preview.data.toString())
 
+                row(list, 1).findViewById<View>(R.id.ux130_l3_merge_move_earlier).performClick()
+                idle()
+                layout(list)
+                assertRows(activity, list, names)
+                row(list, 0).findViewById<View>(R.id.ux130_l3_merge_move_later).performClick()
+                idle()
+                layout(list)
+                assertRows(activity, list, listOf("B.pdf", "A.pdf", "C.pdf"))
+
                 // Removing the middle row must refresh the earlier row's denominator too.
                 row(list, 1).findViewById<View>(R.id.btnRemove).performClick()
                 idle()
                 layout(list)
                 assertRows(activity, list, listOf("B.pdf", "C.pdf"))
+                row(list, 1).findViewById<View>(R.id.btnRemove).performClick()
+                idle()
+                layout(list)
+                assertRows(activity, list, listOf("B.pdf"))
             } finally {
                 controller.pause().stop().destroy()
             }
@@ -172,6 +189,8 @@ class MergePositionUiTest {
                 where,
                 itemView.findViewById<TextView>(R.id.ux130_l3_merge_position).text.toString()
             )
+            assertMoveState(itemView.findViewById(R.id.ux130_l3_merge_move_earlier), position > 0)
+            assertMoveState(itemView.findViewById(R.id.ux130_l3_merge_move_later), position < names.lastIndex)
             assertEquals(
                 "row $position move-earlier TalkBack",
                 "${activity.getString(R.string.ux130_l3_merge_move_earlier)}, $where",
@@ -185,5 +204,12 @@ class MergePositionUiTest {
                     .contentDescription?.toString()
             )
         }
+    }
+    private fun assertMoveState(view: View, enabled: Boolean) {
+        assertEquals(enabled, view.isEnabled)
+        assertEquals(enabled, view.isClickable)
+        assertEquals(enabled, view.isFocusable)
+        assertEquals(if (enabled) 1f else 0.38f, view.alpha, 0f)
+        assertEquals((48 * view.resources.displayMetrics.density).toInt(), view.width)
     }
 }

@@ -5,4 +5,5 @@
     <item name="toolResultNameCaption" type="id" />
     <item name="toolResultCollision" type="id" />
     <item name="rsAdjust" type="id" />
+    <item name="rsAdjustLimit" type="id" />
 </resources>

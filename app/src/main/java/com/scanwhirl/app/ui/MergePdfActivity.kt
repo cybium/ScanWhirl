@@ -371,18 +371,17 @@ class MergePdfActivity : BaseActivity() {
         fun bind(position: Int) {
             val item = picked[position]
             binding.pdfName.text = item.name
-            bindPosition(position)
             // L3-04: the spoken/visible position and named reorder actions make the
             // drag handle optional — TalkBack and keyboard can set the merge order.
             val earlier = binding.root.findViewById<View>(R.id.ux130_l3_merge_move_earlier)
             val later = binding.root.findViewById<View>(R.id.ux130_l3_merge_move_later)
             earlier.setOnClickListener {
                 val pos = bindingAdapterPosition
-                if (pos > 0) adapter.move(pos, pos - 1)
+                if (earlier.isEnabled && pos > 0) adapter.move(pos, pos - 1)
             }
             later.setOnClickListener {
                 val pos = bindingAdapterPosition
-                if (pos in 0 until picked.size - 1) adapter.move(pos, pos + 1)
+                if (later.isEnabled && pos in 0 until picked.size - 1) adapter.move(pos, pos + 1)
             }
             binding.btnPreview.setOnClickListener {
                 startActivity(
@@ -403,16 +402,27 @@ class MergePdfActivity : BaseActivity() {
                 }
                 false
             }
+            bindPosition(position)
         }
 
         /** Position-only rebind after a move/remove; each row keeps its own PDF and listeners. */
         fun bindPosition(position: Int) {
             val where = getString(R.string.ux130_l3_merge_file_position, position + 1, picked.size)
             binding.root.findViewById<TextView>(R.id.ux130_l3_merge_position).text = where
-            binding.root.findViewById<View>(R.id.ux130_l3_merge_move_earlier).contentDescription =
-                "${getString(R.string.ux130_l3_merge_move_earlier)}, $where"
-            binding.root.findViewById<View>(R.id.ux130_l3_merge_move_later).contentDescription =
-                "${getString(R.string.ux130_l3_merge_move_later)}, $where"
+            setMoveAction(R.id.ux130_l3_merge_move_earlier, R.string.ux130_l3_merge_move_earlier,
+                where, position > 0)
+            setMoveAction(R.id.ux130_l3_merge_move_later, R.string.ux130_l3_merge_move_later,
+                where, position < picked.lastIndex)
+        }
+
+        private fun setMoveAction(id: Int, label: Int, where: String, available: Boolean) {
+            binding.root.findViewById<View>(id).apply {
+                contentDescription = "${getString(label)}, $where"
+                isEnabled = available
+                isClickable = available
+                isFocusable = available
+                alpha = if (available) 1f else 0.38f
+            }
         }
     }
 

@@ -83,4 +83,7 @@
         <item quantity="one">%1$d पन्ने में लिखा मिला</item>
         <item quantity="other">%1$d पन्नों में लिखा मिला</item>
     </plurals>
+    <string name="rs_adjust_limit">सीमा बदलें</string>
+    <string name="rs_adjust_source_unavailable">मूल फ़ाइल उपलब्ध नहीं है या बदल गई है। लाइब्रेरी से फिर खोलें।</string>
+    <string name="rs_share_over_limit_copy">प्रति साझा करें</string>
 </resources>

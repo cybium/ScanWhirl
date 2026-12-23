@@ -108,6 +108,7 @@ class ToolSetupActivity : BaseActivity() {
 
     /** V2T T2: a caller may hand us one verified output document to act on. */
     private var preselectedDocId: String? = null
+    private var compressRetry: CompressLimitRetry? = null
 
     private lateinit var column: LinearLayout
     private lateinit var optionsHost: LinearLayout
@@ -141,7 +142,12 @@ class ToolSetupActivity : BaseActivity() {
         window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
         repo = ScanWhirlApp.from(this).repository
         val id = intent.getStringExtra(EXTRA_TOOL_ID).orEmpty()
-        preselectedDocId = intent.getStringExtra(EXTRA_SELECTED_DOC_ID)
+        compressRetry = CompressLimitRetry.read(this, intent)
+        if (CompressLimitRetry.isRequested(intent) && compressRetry == null) {
+            finish()
+            return
+        }
+        preselectedDocId = compressRetry?.sourceId ?: intent.getStringExtra(EXTRA_SELECTED_DOC_ID)
         foldSources = preselectedDocId != null
         val found = ToolRegistry.byId(id)
         if (found == null) {
@@ -165,6 +171,7 @@ class ToolSetupActivity : BaseActivity() {
         autoName = ""
         // H5-2: a recreation (rotation, dark mode, font size, language) must come back on the
         // same document with the same typed values, never on whatever is newest.
+        targetText = compressRetry?.capInput.orEmpty()
         if (savedInstanceState != null) restoreSetupState(savedInstanceState)
         // C07: draw the screen first, then stat the library off the main thread.
         setContentView(buildRoot())
@@ -224,25 +231,33 @@ class ToolSetupActivity : BaseActivity() {
      * scope on IO; the setup chrome is already on screen while it works.
      */
     private fun loadDocs(firstLoad: Boolean) {
+        val retry = compressRetry
         lifecycleScope.launch {
             val (fresh, drafts) = withContext(Dispatchers.IO) {
                 val listed = runCatching { repo.listDocuments() }.getOrDefault(emptyList())
-                listed to openDraftsIn(listed)
+                val sources = if (retry == null) listed else listed.filter { retry.matches(it) }
+                sources to openDraftsIn(sources)
             }
             if (isFinishing || isDestroyed || !::tool.isInitialized) return@launch
             docs = fresh
             draftIds = drafts
-            if (firstLoad) {
+            if (retry != null) {
+                // Recovery never falls through to a newer or differently authorized file.
+                selected.clear()
+                docs.singleOrNull()?.let { selected += it.id }
+            } else if (firstLoad) {
                 preselectedDocId?.let { preferred ->
                     if (docs.any { it.id == preferred }) selected += preferred
                 }
                 if (selected.isEmpty()) docs.firstOrNull()?.let { selected += it.id }
+            } else {
+                selected.retainAll { id -> docs.any { it.id == id } }
+            }
+            if (firstLoad) {
                 // Design B: every file-making tool is prefilled with "<stem> - <verb>"; the
                 // collision fallback " (2)" is added by the field only when the name is taken.
                 nameText = suggestedNameForSelection()
                 autoName = nameText
-            } else {
-                selected.retainAll { id -> docs.any { it.id == id } }
             }
             docsLoaded = true
             render()
@@ -466,6 +481,7 @@ class ToolSetupActivity : BaseActivity() {
 
     /** The same facts the run would check, asked before the tap. */
     private fun runReady(): Boolean {
+        if (compressRetry?.let { selected.singleOrNull() != it.sourceId } == true) return false
         if (tool.id == "merge" && selected.size < 2) return false
         // A name is mandatory wherever the screen offers an editable name field: an erased field
         // must never silently fall back to an auto-generated name.
@@ -520,7 +536,8 @@ class ToolSetupActivity : BaseActivity() {
         }
         if (docs.isEmpty()) {
             list.addView(SwStyle.text(this, 14f, SwStyle.color(this, R.color.tok_text_2)).apply {
-                text = getString(R.string.tools_setup_no_docs)
+                text = getString(if (compressRetry != null && docsLoaded)
+                    R.string.rs_adjust_source_unavailable else R.string.tools_setup_no_docs)
                 val pad = SwStyle.dp(this@ToolSetupActivity, 14f)
                 setPadding(pad, pad, pad, pad)
                 background = SwStyle.card(this@ToolSetupActivity, 16f)
@@ -531,9 +548,16 @@ class ToolSetupActivity : BaseActivity() {
             val chosen = selected.firstOrNull()?.let { id -> docs.firstOrNull { it.id == id } }
             if (chosen != null && foldSources && !sourceExpanded) {
                 // Design B: one chosen document, folded; "Change" unfolds the full list.
-                list.addView(documentRow(chosen), LinearLayout.LayoutParams(
+                list.addView(documentRow(chosen).apply {
+                    if (compressRetry != null) {
+                        setOnClickListener(null)
+                        isClickable = false
+                        isFocusable = false
+                    }
+                }, LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
                 ))
+                if (compressRetry != null) return list
                 list.addView(
                     SwStyle.text(this, 14f, SwStyle.color(this, R.color.tok_accent), bold = true).apply {
                         text = getString(R.string.tl14_change)
@@ -1842,7 +1866,12 @@ class ToolSetupActivity : BaseActivity() {
                 }
                 target = targetBytes
                 val before = doc.pdfFile.takeIf { it.isFile }?.length()
+                val recovery = compressRetry
+                val nextRetry = CompressLimitRetry.forSource(doc, targetBytes)?.intent(this)
                 execute({
+                    check(recovery == null || recovery.matches(repo.getDocument(doc.id))) {
+                        getString(R.string.rs_adjust_source_unavailable)
+                    }
                     val out = if (targetBytes != null) {
                         repo.compressScanToTargetForResult(doc.id, targetBytes)?.id
                     } else {
@@ -1866,7 +1895,8 @@ class ToolSetupActivity : BaseActivity() {
                         return@execute
                     }
                     openDocs(ids, targetBytes = targetBytes,
-                        receiptSourceId = doc.id, outputIdentity = identity, beforeBytes = before)
+                        receiptSourceId = doc.id, outputIdentity = identity, beforeBytes = before,
+                        compressLimitRetry = nextRetry)
                 }
             }
             "pdf_to_images" -> {
@@ -2032,14 +2062,16 @@ class ToolSetupActivity : BaseActivity() {
         targetBytes: Long? = null,
         receiptSourceId: String? = null,
         outputIdentity: String? = null,
-        beforeBytes: Long? = null
+        beforeBytes: Long? = null,
+        compressLimitRetry: Intent? = null
     ) {
         if (ids.isEmpty()) return fail(getString(R.string.tools_result_nothing))
         startActivity(
             ToolResultActivity.intent(
                 this, com.scanwhirl.app.ui.result.ResultSpec(tool.id, docIds = ids, targetBytes = targetBytes,
                 receiptSourceId = receiptSourceId, outputIdentity = outputIdentity,
-                adjustIntent = Intent(intent), beforeBytes = beforeBytes)
+                adjustIntent = Intent(intent), beforeBytes = beforeBytes,
+                compressLimitRetry = compressLimitRetry)
             )
         )
     }

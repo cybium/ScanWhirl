@@ -127,6 +127,9 @@ class ToolResultActivity : BaseActivity() {
     /** The naming card's mutation surfaces, updated after an inline rename. */
     private var collisionNote: TextView? = null
     private lateinit var bottomBar: LinearLayout
+    private var limitRecoveryPrimary: Boolean? = null
+    private var checkingLimitRecovery = false
+    private var limitRecoveryRefused = false
     private var alsoSaveButton: TextView? = null
     private var saveAnotherCopy: View? = null
     private var moreLocation: TextView? = null
@@ -365,6 +368,13 @@ class ToolResultActivity : BaseActivity() {
         if (savedInstanceState == null && !intent.getBooleanExtra(EXTRA_USE_LAST_RECEIPT, false) &&
             !undone && docIds.any { repo.getDocument(it)?.pdfFile?.isFile == true })
             com.scanwhirl.app.ui.kit.SwMotion.success(this)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (limitRecoveryPrimary != null && resultSpec.compressLimitRetry != null && !undone) {
+            bindResultActions(limitRecoveryIntent() != null)
+        }
     }
 
     /** V2T T1: write the honest fact record after every verified state change. */
@@ -949,17 +959,28 @@ class ToolResultActivity : BaseActivity() {
                 if (isCompressResult && screen.screenWidthDp in 1..359) 12f else 16f) })
         }
 
-        // 4. Pinned: ONE primary "Share" + ONE scrolling chip strip. Every 1.3.1 action is here;
-        // the "More options" disclosure is gone.
+        // Pinned: one primary and one action strip; a measured miss can prioritize recovery.
         bottomBar = LinearLayout(this).apply {
             id = R.id.rsBottomBar
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(SwStyle.color(this@ToolResultActivity, R.color.tok_surface))
         }
+        bindResultActions(limitRecoveryIntent() != null)
+        root.addView(bottomBar, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ))
+        return root
+    }
+
+    private fun bindResultActions(recoverLimit: Boolean) {
+        if (limitRecoveryPrimary == recoverLimit) return
+        limitRecoveryPrimary = recoverLimit
+        bottomBar.removeAllViews()
         val primary = com.scanwhirl.app.ui.kit.SwPrimaryBar(this).apply {
-            setPrimary(getString(R.string.tools_result_share), R.drawable.ic_sym_share) { share() }
+            if (recoverLimit) setPrimary(R.string.rs_adjust_limit, R.drawable.ic_sym_edit) { adjustLimit() }
+            else setPrimary(R.string.tools_result_share, R.drawable.ic_sym_share) { share() }
         }
-        primary.primaryButton.id = R.id.toolResultShare
+        primary.primaryButton.id = if (recoverLimit) R.id.rsAdjustLimit else R.id.toolResultShare
         primary.primaryButton.tag = "result-primary"
         bottomBar.addView(primary, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
@@ -968,6 +989,12 @@ class ToolResultActivity : BaseActivity() {
             !outputIdentity!!.startsWith(CHEAP_IDENTITY_PREFIX)
         val chipItems = mutableListOf<com.scanwhirl.app.ui.kit.SwToolStrip.ChipItem>()
         val chipIds = mutableListOf<Int>()
+        if (recoverLimit) {
+            chipItems += com.scanwhirl.app.ui.kit.SwToolStrip.ChipItem(
+                R.drawable.ic_sym_share, getString(R.string.rs_share_over_limit_copy)
+            ) { share() }
+            chipIds += R.id.toolResultShare
+        }
         chipItems += com.scanwhirl.app.ui.kit.SwToolStrip.ChipItem(
             R.drawable.ic_sym_folder_open, getString(R.string.tools_result_open)
         ) { open() }
@@ -1000,7 +1027,7 @@ class ToolResultActivity : BaseActivity() {
             ) { chainProtect() }
             chipIds += R.id.v2t_protect_copy
         }
-        if (resultSpec.adjustIntent != null) {
+        if (!recoverLimit && resultSpec.adjustIntent != null) {
             chipItems += com.scanwhirl.app.ui.kit.SwToolStrip.ChipItem(
                 R.drawable.ic_sym_edit, getString(R.string.rs_adjust)
             ) { adjust() }
@@ -1045,10 +1072,7 @@ class ToolResultActivity : BaseActivity() {
             marginStart = inset
             marginEnd = inset
         })
-        root.addView(bottomBar, LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-        ))
-        return root
+        if (savedCopy != null || documentsExistingName != null) markDocumentsSaved()
     }
 
     /** H7: a result made of exported files only (no library document behind it). */
@@ -1205,6 +1229,9 @@ class ToolResultActivity : BaseActivity() {
         }
         val pages = docs.sumOf { it.pageCount }
         resultSpec = resultSpec.copy(facts = ResultSpec.Facts(measured, pages = pages.takeIf { it > 0 }))
+        if (limitRecoveryPrimary != null && resultSpec.compressLimitRetry != null && !undone) {
+            bindResultActions(limitRecoveryIntent() != null)
+        }
         if (isCompressResult) {
             val before = beforeBytes
             if (before != null && before > 0L) {
@@ -2488,6 +2515,62 @@ class ToolResultActivity : BaseActivity() {
             )
         )
         finish()
+    }
+
+    /** Only a fresh, producer-bound miss can promote recovery above Share. */
+    private fun limitRecoveryIntent(): Intent? {
+        if (!isCompressResult || alreadyCompact || undone || undoChecking || limitRecoveryRefused ||
+            files.isNotEmpty() || outputIdentity.isNullOrBlank() ||
+            outputIdentity?.startsWith(CHEAP_IDENTITY_PREFIX) == true) return null
+        val setup = resultSpec.compressLimitRetry ?: return null
+        val retry = CompressLimitRetry.read(this, setup) ?: return null
+        if (receiptSourceId != retry.sourceId || targetBytes != retry.cap) return null
+        val output = verifiedOutputDoc() ?: return null
+        if (output.id == retry.sourceId || output.isLocked || output.isVaulted ||
+            output.pdfFile.length() <= retry.cap ||
+            ExportAuthorization.quickRefusal(output, output.revision, ExportAuthorization.Route.OPEN_WITH) != null) return null
+        val source = runCatching { repo.getDocument(retry.sourceId) }.getOrNull()
+        return setup.takeIf { retry.matches(source) }
+    }
+
+    private fun adjustLimit() {
+        if (checkingLimitRecovery || limitRecoveryRefused) return
+        val button = findViewById<View>(R.id.rsAdjustLimit)
+        if (limitRecoveryIntent() == null) {
+            // Never turn the same position into an active Share target under a second tap.
+            limitRecoveryRefused = true
+            button?.isEnabled = false
+            fail(getString(R.string.rs_adjust_source_unavailable))
+            return
+        }
+        button?.isEnabled = false
+        checkingLimitRecovery = true
+        lifecycleScope.launch {
+            try {
+                val expected = outputIdentity
+                val ids = docIds.toList()
+                val matches = withContext(Dispatchers.IO) {
+                    expected != null && com.scanwhirl.app.store.resultauthority.ResultOutputAuthority
+                        .captureDocs(repo, ids, create = false) == expected
+                }
+                if (!matches) {
+                    limitRecoveryRefused = true
+                    fail(getString(R.string.ux130_l3_copy_changed))
+                    return@launch
+                }
+                val target = limitRecoveryIntent() ?: run {
+                    limitRecoveryRefused = true
+                    fail(getString(R.string.rs_adjust_source_unavailable))
+                    return@launch
+                }
+                // Fresh bound setup, not a reuse of some other live setup instance. Back returns
+                // to this receipt; opening the setup neither retries nor writes a PDF.
+                startActivity(Intent(target))
+            } finally {
+                checkingLimitRecovery = false
+                button?.isEnabled = !limitRecoveryRefused
+            }
+        }
     }
 
     private fun adjust() {

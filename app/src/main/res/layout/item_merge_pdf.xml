@@ -78,7 +78,7 @@
                 android:background="?attr/selectableItemBackgroundBorderless"
                 android:contentDescription="@string/ux130_l3_merge_move_earlier"
                 android:padding="12dp"
-                android:src="@drawable/ic_sw_earlier"
+                android:src="@drawable/ic_chevron_up"
                 app:tint="?attr/colorPrimary" />
 
             <ImageButton
@@ -88,7 +88,7 @@
                 android:background="?attr/selectableItemBackgroundBorderless"
                 android:contentDescription="@string/ux130_l3_merge_move_later"
                 android:padding="12dp"
-                android:src="@drawable/ic_sw_later"
+                android:src="@drawable/ic_chevron_down"
                 app:tint="?attr/colorPrimary" />
 
             <ImageButton

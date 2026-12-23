@@ -91,4 +91,7 @@
         <item quantity="one">Text found on %1$d page</item>
         <item quantity="other">Text found on %1$d pages</item>
     </plurals>
+    <string name="rs_adjust_limit">Adjust limit</string>
+    <string name="rs_adjust_source_unavailable">Original unavailable or changed. Open it again from Library.</string>
+    <string name="rs_share_over_limit_copy">Share copy</string>
 </resources>
