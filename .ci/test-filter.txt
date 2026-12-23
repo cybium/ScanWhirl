@@ -1,0 +1,1 @@
+com.scanwhirl.app.ui.tools.ResultRedesignRs360Test,com.scanwhirl.app.ui.tools.ResultRedesignRs411Test,com.scanwhirl.app.ui.tools.ResultRedesignRsHiTest
