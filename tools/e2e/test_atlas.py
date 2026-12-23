@@ -63,6 +63,34 @@ class J5SearchInputTest(unittest.TestCase):
         ctx.tap_node.assert_not_called()
 
 
+class PassportPresetWitnessTest(unittest.TestCase):
+    def hierarchy(self, title, width, height, *, dpi=True, selected="true", owner=None):
+        root = ET.Element("hierarchy")
+        owner = atlas.PKG if owner is None else owner
+        rows = {"formReadyTitle": title, "formReadyWidth": width, "formReadyHeight": height}
+        if dpi:
+            rows["formReadyDpi300"] = "300"
+        for rid, text in rows.items():
+            root.append(node(**{"resource-id": owner + ":id/" + rid,
+                                "package": owner, "text": text, "selected": selected}))
+        return root
+
+    def test_requires_actual_passport_inputs_not_generic_form_or_name_only(self):
+        self.assertFalse(atlas.passport_preset_bound(self.hierarchy("Form photo", "200", "230")))
+        self.assertFalse(atlas.passport_preset_bound(self.hierarchy("Passport photo", "200", "230")))
+        self.assertFalse(atlas.passport_preset_bound(self.hierarchy("Passport photo", "413", "531", selected="false")))
+        self.assertFalse(atlas.passport_preset_bound(self.hierarchy("Passport photo", "413", "531", owner="foreign")))
+        self.assertTrue(atlas.passport_preset_bound(self.hierarchy("Passport photo", "413", "531")))
+        self.assertTrue(atlas.passport_preset_bound(self.hierarchy("पासपोर्ट फ़ोटो", "413", "531")))
+
+    def test_compact_first_frame_retires_only_the_below_fold_dpi_requirement(self):
+        first = self.hierarchy("Passport photo", "413", "531", dpi=False)
+        self.assertFalse(atlas.passport_preset_bound(first))
+        self.assertTrue(atlas.passport_preset_bound(first, compact=True))
+        wrong = self.hierarchy("Passport photo", "413", "531", selected="false")
+        self.assertFalse(atlas.passport_preset_bound(wrong, compact=True))
+
+
 class GeometryTest(unittest.TestCase):
     def test_parse_bounds(self):
         self.assertEqual(atlas.parse_bounds("[10,20][110,120]"), (10, 20, 110, 120))

@@ -2261,6 +2261,26 @@ def wait_for_tool_screen(tool_id, timeout=12.0):
     return verdict
 
 
+def passport_preset_bound(root, *, compact=False):
+    if root is None:
+        return False
+    title = find(root, rid="formReadyTitle")
+    width = find(root, rid="formReadyWidth")
+    height = find(root, rid="formReadyHeight")
+    if not all(n is not None and n.get("package") == PKG for n in (title, width, height)):
+        return False
+    if (title.get("text") not in ("Passport photo", "पासपोर्ट फ़ोटो")
+            or width.get("text") != "413" or height.get("text") != "531"):
+        return False
+    # On the frozen 320dp/API24 profile, the DPI row is below the first fold.
+    # All other profiles must also expose the actually selected DPI.
+    dpi = find(root, rid="formReadyDpi300")
+    if dpi is None:
+        return compact
+    return (dpi.get("package") == PKG and dpi.get("text") == "300"
+            and (dpi.get("selected") == "true" or dpi.get("checked") == "true"))
+
+
 def walk_tools():
     for tool_id, title in TOOLS:
         def action(tool_id=tool_id, title=title):
@@ -2288,22 +2308,13 @@ def walk_tools():
                     if retried:
                         gate = wait_for_tool_screen(tool_id, timeout=12.0)
             note = None
-            # Passport is a Form photo PRESET now. The old PassportActivity is gone, so the
-            # required tool-passport state must prove Form photo opened with the passport
-            # chip selected (or name the app-side dependency while J1 lands the chip).
+            # Check the actual chosen preset, not a title/keyword that can match a field
+            # or an offscreen catalogue pill. Keep the same required coverage state.
             if tool_id == "passport" and gate["failure"] is None:
-                preset_root = hierarchy()
-                chip = find(preset_root, regex="(?i)passport")
-                if chip is None:
-                    note = ("Passport opens Form photo; the passport preset chip is J1's "
-                            "pending app-side dependency")
-                else:
-                    selected = (chip.get("selected") == "true"
-                                or chip.get("checked") == "true")
-                    if not selected:
-                        gate = _tool_failure(
-                            "passport-preset",
-                            "Form photo opened but the passport preset is not selected")
+                if not passport_preset_bound(hierarchy(), compact=API == "24" and LEG == "small24"):
+                    gate = _tool_failure(
+                        "passport-preset",
+                        "Passport photo did not open with its localized heading and dimensions")
             fallback_used = False
             if tool_id == "scan" and gate["failure"] is not None:
                 # The google_apis runner cannot install the Play services scanner
