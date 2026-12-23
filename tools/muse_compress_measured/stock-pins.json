@@ -1,0 +1,36 @@
+{
+  "gate_job_id": 158756295183,
+  "lint_job_id": 158750287859,
+  "apk_job_id": 158762710490,
+  "product_sha": "e0b78369c1738f5f892c1608246e4084a67401c0",
+  "stock_run": 51384528882,
+  "stock_attempt": 1,
+  "gate_run": 51380955463,
+  "gate_attempt": 1,
+  "apk_artifact_id": 17683678427,
+  "apk_archive_sha256": "4287aaa509443eb60f01f3138c998ab14c822bc29c0a06a90b36952e87f161e6",
+  "apk_sha256": "63f2c1ad3a788131c7a50589f37ede9e1cde2a17628c5b3decc2c88577834e16",
+  "apk_bytes": 58982132,
+  "official_profiles": [
+    {
+      "profile": "light",
+      "required": 85
+    },
+    {
+      "profile": "dark",
+      "required": 75
+    },
+    {
+      "profile": "hindi",
+      "required": 76
+    },
+    {
+      "profile": "font200",
+      "required": 77
+    },
+    {
+      "profile": "small24",
+      "required": 77
+    }
+  ]
+}
