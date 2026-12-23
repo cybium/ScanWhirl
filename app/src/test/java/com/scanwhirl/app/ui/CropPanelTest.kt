@@ -2,6 +2,8 @@ package com.scanwhirl.app.ui
 
 import android.app.Application
 import android.graphics.Bitmap
+import android.graphics.Rect
+import android.graphics.RectF
 import android.view.MotionEvent
 import android.view.View
 import androidx.test.core.app.ActivityScenario
@@ -18,6 +20,8 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import kotlin.math.ceil
+import kotlin.math.roundToInt
 
 /**
  * Owner QA run 1 (022/023_crop_panel): a preset must reshape the frame, the frame must have
@@ -99,6 +103,98 @@ class CropPanelTest {
             assertTrue("handle $i x=$x", x in 0f..1080f)
             assertTrue("handle $i y=$y", y in 0f..1920f)
         }
+    }
+
+    @Test
+    fun `editor opt in keeps complete crop handles on modern and compact width`() {
+        for (widthDp in listOf(411, 320)) {
+            val view = CropView(app)
+            val density = view.resources.displayMetrics.density
+            val width = (widthDp * density).roundToInt()
+            val height = (440 * density).roundToInt()
+            val leftSystem = (29 * density).roundToInt()
+            val rightSystem = (14 * density).roundToInt()
+            view.layout(0, 0, width, height)
+            view.setImage(Bitmap.createBitmap(640, 480, Bitmap.Config.ARGB_8888))
+
+            // Other CropView callers retain the full-bleed fit.
+            assertEquals(0f, view.handlePoints()[0], .01f)
+            val before = view.getCropRect()
+            view.keepPageHandlesInside(leftSystem, rightSystem)
+            val radius = 24f * density
+            val pos = view.handlePoints()
+            assertTrue(pos[0] >= leftSystem + 8f * density - .01f)
+            assertTrue(width - pos[2] >= radius - .01f)
+            assertEquals(before, view.getCropRect())
+            for (index in 0 until 8) {
+                val bounds = Rect()
+                checkNotNull(view.nodeForVirtualViewForTest(index + 1)).getBoundsInParent(bounds)
+                assertTrue("handle ${index + 1}: $bounds", bounds.left >= 0 && bounds.top >= 0 &&
+                    bounds.right <= width && bounds.bottom <= height)
+                // Parent bounds round float coordinates to pixels.
+                val minimum = ceil(48f * density).toInt() - 1
+                assertTrue(bounds.width() >= minimum && bounds.height() >= minimum)
+            }
+        }
+    }
+
+    @Test
+    fun `editor crop gutter keeps mapping and does not reset crop on system layout changes`() {
+        val view = CropView(app)
+        val density = view.resources.displayMetrics.density
+        val width = (320 * density).roundToInt()
+        val height = (280 * density).roundToInt()
+        view.keepPageHandlesInside(0, 0)
+        view.layout(0, 0, width, height)
+        view.setImage(Bitmap.createBitmap(640, 480, Bitmap.Config.ARGB_8888))
+        val handles = view.handlePoints()
+        val deltaX = 36f * density
+        val deltaY = 28f * density
+        val mappedX = deltaX * 640 / (handles[2] - handles[0])
+        val mappedY = deltaY * 480 / (handles[5] - handles[1])
+        drag(view, 0, deltaX, deltaY)
+        val drawn = view.getCropRect()
+        assertEquals(mappedX, drawn.left, .05f)
+        assertEquals(mappedY, drawn.top, .05f)
+        assertEquals(640f, drawn.right, .01f)
+        assertEquals(480f, drawn.bottom, .01f)
+
+        view.keepPageHandlesInside((33 * density).roundToInt(), 0)
+        view.layout(0, 0, width + (37 * density).roundToInt(), height)
+        assertEquals(drawn, view.getCropRect())
+    }
+
+    @Test
+    fun `editor crop keeps a compact strip usable and a small existing frame expandable`() {
+        val view = CropView(app)
+        val density = view.resources.displayMetrics.density
+        val width = (320 * density).roundToInt()
+        val height = (280 * density).roundToInt()
+        view.keepPageHandlesInside(0, 0)
+        view.layout(0, 0, width, height)
+        view.setImage(Bitmap.createBitmap(640, 100, Bitmap.Config.ARGB_8888))
+        // Full width is 50dp tall; a 24dp side gutter would give this strip just 42.5dp.
+        assertEquals(0f, view.handlePoints()[0], .01f)
+        val afterOpen = view.getCropRect()
+        drag(view, 0, 30f * density, 8f * density)
+        val afterDrag = view.getCropRect()
+        assertTrue(afterDrag.left > afterOpen.left && afterDrag.top >= afterOpen.top)
+        assertTrue(afterDrag.right == 640f && afterDrag.bottom == 100f)
+
+        view.setImage(Bitmap.createBitmap(640, 480, Bitmap.Config.ARGB_8888))
+        view.setCropRect(RectF(6f, 6f, 9f, 20f))
+        view.keepPageHandlesInside((33 * density).roundToInt(), 0)
+        drag(view, 0, -2f * density, -2f * density)
+        assertTrue(view.getCropRect().left < 6f && view.getCropRect().top < 6f)
+        assertEquals(9f, view.getCropRect().right, .01f)
+        assertEquals(20f, view.getCropRect().bottom, .01f)
+        val narrow = view.getCropRect()
+        val points = view.handlePoints()
+        val dx = 8f * density
+        val expectedRight = narrow.right + dx * narrow.width() / (points[2] - points[0])
+        drag(view, 5, dx, 0f)
+        assertEquals(expectedRight, view.getCropRect().right, .05f)
+        assertEquals(narrow.left, view.getCropRect().left, .01f)
     }
 
     @Test
