@@ -64,7 +64,7 @@ class J5SearchInputTest(unittest.TestCase):
 
 
 class PassportPresetWitnessTest(unittest.TestCase):
-    def hierarchy(self, title, width, height, *, dpi=True, selected="true", owner=None):
+    def hierarchy(self, title, width, height, *, dpi=True, selected="true", owner=None, spoken=None):
         root = ET.Element("hierarchy")
         owner = atlas.PKG if owner is None else owner
         rows = {"formReadyTitle": title, "formReadyWidth": width, "formReadyHeight": height}
@@ -72,7 +72,9 @@ class PassportPresetWitnessTest(unittest.TestCase):
             rows["formReadyDpi300"] = "300"
         for rid, text in rows.items():
             root.append(node(**{"resource-id": owner + ":id/" + rid,
-                                "package": owner, "text": text, "selected": selected}))
+                                "package": owner, "text": text, "selected": selected,
+                                "content-desc": (spoken if spoken is not None else title)
+                                if rid == "formReadyTitle" else ""}))
         return root
 
     def test_requires_actual_passport_inputs_not_generic_form_or_name_only(self):
@@ -80,6 +82,10 @@ class PassportPresetWitnessTest(unittest.TestCase):
         self.assertFalse(atlas.passport_preset_bound(self.hierarchy("Passport photo", "200", "230")))
         self.assertFalse(atlas.passport_preset_bound(self.hierarchy("Passport photo", "413", "531", selected="false")))
         self.assertFalse(atlas.passport_preset_bound(self.hierarchy("Passport photo", "413", "531", owner="foreign")))
+        self.assertFalse(atlas.passport_preset_bound(
+            self.hierarchy("Passport photo", "413", "531", spoken="Form photo")))
+        self.assertFalse(atlas.passport_preset_bound(
+            self.hierarchy("पासपोर्ट फ़ोटो", "413", "531", spoken="फ़ॉर्म फ़ोटो")))
         self.assertTrue(atlas.passport_preset_bound(self.hierarchy("Passport photo", "413", "531")))
         self.assertTrue(atlas.passport_preset_bound(self.hierarchy("पासपोर्ट फ़ोटो", "413", "531")))
 

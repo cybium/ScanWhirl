@@ -2270,6 +2270,7 @@ def passport_preset_bound(root, *, compact=False):
     if not all(n is not None and n.get("package") == PKG for n in (title, width, height)):
         return False
     if (title.get("text") not in ("Passport photo", "पासपोर्ट फ़ोटो")
+            or title.get("content-desc") != title.get("text")
             or width.get("text") != "413" or height.get("text") != "531"):
         return False
     # On the frozen 320dp/API24 profile, the DPI row is below the first fold.

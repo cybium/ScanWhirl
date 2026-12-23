@@ -1481,6 +1481,8 @@ class FormReadyActivity : BaseActivity() {
                 R.string.form1_preset_passport
             } else R.string.form1_title)
             if (title.text != current) title.text = current
+            // SwHeader initially stamps the generic spoken title. A preset changes both.
+            if (title.contentDescription != current) title.contentDescription = current
         }
         // Range never shows the typed Width/Height: those are the Exact rules, and showing them
         // beside Range's own work made the readout disagree with the file (200 x 230 on screen,
