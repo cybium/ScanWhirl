@@ -1,0 +1,67 @@
+# One synthetic staged-photo Crop witness, not a full Gate, Atlas or release.
+name: muse-page-crop-gutter-native
+on:
+  push:
+    branches: ["review/muse-page-crop-gutter-native"]
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: muse-page-crop-gutter-native
+  cancel-in-progress: false
+jobs:
+  exact-crop:
+    if: github.repository == 'cybium/ScanWhirl'
+    runs-on: ubuntu-latest
+    timeout-minutes: 32
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Validate exact successful targeted test and freeze sources
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: python3 -B tools/muse_crop_gutter_native/prepare.py
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: true
+      - name: Build and hash only the exact debug TestBuild
+        run: bash tools/muse_crop_gutter_native/hosted.sh build
+      - name: Enable disposable GitHub KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Real staged Crop sides and Cancel, fictional fixture only
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: true
+          emulator-boot-timeout: 900
+          emulator-options: >-
+            -no-window -no-audio -no-boot-anim -no-snapshot
+            -gpu swiftshader_indirect -camera-back none -camera-front none
+          script: timeout 900s bash tools/muse_crop_gutter_native/hosted.sh witness
+      - uses: actions/upload-artifact@v4
+        if: ${{ success() }}
+        with:
+          name: crop-gutter-verified-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/crop-gutter-native/verified/
+          if-no-files-found: error
+          retention-days: 7
+      - uses: actions/upload-artifact@v4
+        if: ${{ failure() }}
+        with:
+          name: crop-gutter-diagnostics-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/crop-gutter-native/diagnostics/
+          if-no-files-found: ignore
+          retention-days: 7
