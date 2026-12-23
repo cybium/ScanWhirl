@@ -1,0 +1,69 @@
+# One exact previously accepted APK, synthetic-only, not Gate/Atlas or release evidence.
+name: muse-compress-measured-r1
+on:
+  push:
+    branches: ["review/muse-compress-measured-r1"]
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: muse-compress-measured-r1
+  cancel-in-progress: false
+jobs:
+  exact-actions:
+    if: github.repository == 'cybium/ScanWhirl'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 36
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Verify exact official inputs and one test APK
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: python3 -B tools/muse_compress_measured/prepare.py
+      - name: Pin the host PDF renderer and English OCR model from signed Ubuntu repositories
+        run: |
+          set -euo pipefail
+          test "$(lsb_release -rs)" = 24.04
+          test "$(dpkg --print-architecture)" = amd64
+          sudo apt-get update -qq
+          sudo env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends poppler-utils=24.02.0-1ubuntu9.11 tesseract-ocr=5.3.4-1build5 tesseract-ocr-eng=1:4.1.0-2
+          test "$(dpkg-query -W -f='${Version}' poppler-utils)" = 24.02.0-1ubuntu9.11
+          test "$(command -v pdfinfo)" = /usr/bin/pdfinfo
+          test "$(command -v pdftoppm)" = /usr/bin/pdftoppm
+          test "$(command -v tesseract)" = /usr/bin/tesseract
+      - name: Enable disposable GitHub KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Exact real Android actions, fictional documents only
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: true
+          emulator-boot-timeout: 900
+          emulator-options: >-
+            -no-window -no-audio -no-boot-anim -no-snapshot
+            -gpu swiftshader_indirect -camera-back none -camera-front none
+          script: timeout 1300s bash tools/muse_compress_measured/run_hosted.sh
+      - uses: actions/upload-artifact@v4
+        if: ${{ success() }}
+        with:
+          name: compress-measured-verified-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/compress-measured-proof/verified/
+          if-no-files-found: error
+          retention-days: 7
+      - uses: actions/upload-artifact@v4
+        if: ${{ failure() }}
+        with:
+          name: compress-measured-diagnostics-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/compress-measured-proof/diagnostics/
+          if-no-files-found: ignore
+          retention-days: 7
