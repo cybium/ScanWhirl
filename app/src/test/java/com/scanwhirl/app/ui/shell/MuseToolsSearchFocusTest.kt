@@ -24,6 +24,7 @@ import com.scanwhirl.app.ui.kit.ToolRegistry
 import com.scanwhirl.app.ui.kit.ToolTile
 import com.scanwhirl.app.ui.tools.IdCardActivity
 import com.scanwhirl.app.ui.tools.ToolSetupActivity
+import com.scanwhirl.app.ui.tools.form.FormReadyActivity
 import com.scanwhirl.app.util.ProGate
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
@@ -136,6 +137,74 @@ class MuseToolsSearchFocusTest {
         assertTrue(ToolsHubScreen.tiles(hub.body).isEmpty())
         assertTrue(hub.findViewById<TextView>(R.id.swToolsEmpty).text.contains("no-search-focus-match"))
         assertTrue(requireNotNull(ToolsHubScreen.cardTagged(hub.body, ToolsHubScreen.TAG_CLEAR_EMPTY)).isClickable)
+    }
+
+    @Test
+    fun `explicit passport queries open the preset without duplicating generic Form photo`() {
+        val host = RecordingHost(app)
+        val hub = ToolsHubScreen(host, host)
+        val width = dp(host, 412)
+        layout(hub, width)
+        assertTrue(ToolsHubScreen.tiles(hub.body).none { it.tool?.id == "passport" })
+        assertTrue(ToolsHubScreen.tiles(hub.body).any { it.tool?.id == "form_ready" })
+
+        for (query in listOf("  PASSPORT  ", "passport photo", "पासपोर्ट", "पासपोर्ट फ़ोटो")) {
+            hub.searchInput.setText(query)
+            layout(hub, width)
+            val hits = ToolsHubScreen.tiles(hub.body)
+            val row = hits.first()
+            assertEquals("passport", row.tool?.id)
+            assertEquals(host.getString(R.string.form1_preset_passport), row.labelView.text.toString())
+            assertTrue(hits.none { it.tool?.id == "form_ready" })
+            assertEquals(1, hits.count { it.tool?.id == "passport" })
+            assertAction(row, width)
+            assertTrue(row.performClick())
+            val launched = host.opens.last()
+            assertEquals(FormReadyActivity::class.java.name, launched.component?.className)
+            assertEquals(FormReadyActivity.PRESET_PASSPORT, launched.getStringExtra(FormReadyActivity.EXTRA_PRESET))
+        }
+        hub.searchInput.setText("passport")
+        layout(hub, width)
+        assertTrue("keep the distinct privacy action", ToolsHubScreen.tiles(hub.body).any { it.tool?.id == "redact" })
+        hub.searchInput.setText("form")
+        layout(hub, width)
+        val generic = ToolsHubScreen.tiles(hub.body).single { it.tool?.id == "form_ready" }
+        assertTrue(generic.performClick())
+        assertNull("generic entry keeps ordinary Photo", host.opens.last().getStringExtra(FormReadyActivity.EXTRA_PRESET))
+
+        // At compact width a genuine Hindi result is a whole actionable row, not a glyph hint.
+        val hi = RecordingHost(app.createConfigurationContext(Configuration(app.resources.configuration).apply {
+            setLocales(LocaleList(Locale.forLanguageTag("hi-IN")))
+        }))
+        val hiHub = ToolsHubScreen(hi, hi)
+        hiHub.searchInput.setText("पासपोर्ट")
+        layout(hiHub, dp(hi, 320))
+        val hiRow = ToolsHubScreen.tiles(hiHub.body).first()
+        assertEquals("passport", hiRow.tool?.id)
+        assertEquals("पासपोर्ट फ़ोटो", hiRow.labelView.text.toString())
+        assertAction(hiRow, dp(hi, 320))
+    }
+
+    @Test
+    fun `passport heading names the bound preset and resets when picking ordinary photo`() {
+        val intent = FormReadyActivity.intent(app)
+            .putExtra(FormReadyActivity.EXTRA_PRESET, FormReadyActivity.PRESET_PASSPORT)
+        Robolectric.buildActivity(FormReadyActivity::class.java, intent).setup().use { controller ->
+            val a = controller.get()
+            val title = a.findViewById<TextView>(R.id.formReadyTitle)
+            assertEquals(a.getString(R.string.form1_preset_passport), title.text.toString())
+            assertEquals(FormReadyActivity.PRESET_PASSPORT, a.currentSpecIdForTest())
+            assertEquals("413", a.findViewById<TextView>(R.id.formReadyWidth).text.toString())
+            assertEquals("531", a.findViewById<TextView>(R.id.formReadyHeight).text.toString())
+            assertTrue(a.findViewById<View>(R.id.formReadyDpi300).isSelected)
+            val photo = a.findViewById<View>(R.id.formReadyPresetPhoto)
+            assertTrue(photo.performClick())
+            assertEquals(a.getString(R.string.form1_title), title.text.toString())
+            assertEquals("photo", a.currentSpecIdForTest())
+            assertEquals("200", a.findViewById<TextView>(R.id.formReadyWidth).text.toString())
+            assertEquals("230", a.findViewById<TextView>(R.id.formReadyHeight).text.toString())
+            assertTrue(a.findViewById<View>(R.id.formReadyDpi200).isSelected)
+        }
     }
 
     @Test

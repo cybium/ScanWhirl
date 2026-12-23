@@ -27,6 +27,7 @@ import com.scanwhirl.app.ui.kit.ToolStatus
 import com.scanwhirl.app.ui.kit.ToolTile
 import com.scanwhirl.app.ui.kit.TrustPill
 import com.scanwhirl.app.ui.kit.launchTool
+import java.util.Locale
 
 /**
  * T1 (1.3.0 look, restored): the Tools tab is a horizontal icon grid grouped by job.
@@ -214,7 +215,11 @@ class ToolsHubScreen(
         val available = jobs.flatMap { (job, tools) ->
             tools.map { it.id to (job to it) }
         }.toMap()
-        val hits = ToolRegistry.search(context, query).mapNotNull { available[it.id] }
+        val ranked = ToolRegistry.search(context, query).mapNotNull { available[it.id] }
+        val passport = passportSearchShortcut(query, available["form_ready"])
+        val hits = if (passport == null) ranked else {
+            listOf(passport) + ranked.filterNot { it.second.id == "form_ready" }
+        }
         if (hits.isEmpty()) {
             body.addView(
                 stateCard(
@@ -230,6 +235,19 @@ class ToolsHubScreen(
         for ((job, matches) in hits.groupBy { it.first }) {
             body.addView(resultGroup(job, matches.map { it.second }, leadingId))
         }
+    }
+
+    /** A named preset is an explicit search destination, not another catalogue tool. */
+    private fun passportSearchShortcut(query: String, form: Pair<ToolJob, SwTool>?): Pair<ToolJob, SwTool>? {
+        val normalized = query.trim().lowercase(Locale.ROOT)
+        if (normalized != "passport" && normalized != "passport photo" &&
+            normalized != "पासपोर्ट" && normalized != "पासपोर्ट फ़ोटो") return null
+        val (job, catalogueTool) = form ?: return null
+        val passport = ToolRegistry.byId("passport")?.takeIf {
+            it.status == ToolStatus.READY && it.pro == catalogueTool.pro
+        } ?: return null
+        // Preserve the existing Create destination and the same ToolTile/ToolHost gate.
+        return job to passport.copy(title = R.string.form1_preset_passport)
     }
 
     /**

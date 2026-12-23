@@ -130,6 +130,7 @@ class FormReadyActivity : BaseActivity() {
     private lateinit var pixelLimitsLabel: TextView
 
     /** Rebuilds the single preset chip strip after a selection change. */
+    private var formTitle: TextView? = null
     private var presetStripPaint: (() -> Unit)? = null
     private val dpiChips = mutableMapOf<Int, TextView>()
     private val unitChips = mutableMapOf<FormUnit, TextView>()
@@ -302,6 +303,7 @@ class FormReadyActivity : BaseActivity() {
             ).apply {
                 findViewById<TextView>(R.id.swHeaderTitle)?.let { title ->
                     title.id = R.id.formReadyTitle
+                    formTitle = title
                     // This title is fixed product copy, not a document name: wrap instead of
                     // showing an ellipsis at 200% type.
                     title.ellipsize = null
@@ -1472,6 +1474,14 @@ class FormReadyActivity : BaseActivity() {
     }
 
     private fun refresh() {
+        // Name the actual selected preset even when its pill is on another rail page.
+        // An explicit switch away restores the ordinary editor heading.
+        formTitle?.let { title ->
+            val current = getString(if (spec.id == FormPresets.PASSPORT.id) {
+                R.string.form1_preset_passport
+            } else R.string.form1_title)
+            if (title.text != current) title.text = current
+        }
         // Range never shows the typed Width/Height: those are the Exact rules, and showing them
         // beside Range's own work made the readout disagree with the file (200 x 230 on screen,
         // 450 x 800 saved). Range's readout is the real fitInside output.
