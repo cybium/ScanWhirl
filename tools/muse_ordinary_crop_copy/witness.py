@@ -158,6 +158,18 @@ def pdf_proof(pdf,expected,specs,tmp,paper,pixels):
             need(paper.paper_matches(rgba,(0,0,*rgba[:2]),spec,12),"Missing ordered registered image content in real PDF")
     return True
 
+def keyboard_window_state(dump):
+    """Classify the visible IME window from physically reported Android inset frames."""
+    pattern=(r"\b(?:type|mType)=ime[ \t]+(?:frame|mFrame)="
+             r"\[(-?\d+),(-?\d+)\](?:\s*-\s*)?\[(-?\d+),(-?\d+)\]"
+             r"[^\r\n]{0,150}?[ \t](?:visible|mVisible)=(true|false)\b")
+    entries={(int(a),int(b),int(c),int(d),visible=="true") for a,b,c,d,visible in re.findall(pattern,dump)}
+    if any(vis and c>a and d>b for a,b,c,d,vis in entries):
+        return "visible"
+    if entries and not any(q[4] for q in entries):
+        return "hidden"
+    return "unknown"
+
 def main():
     e=os.environ
     need(all(e.get(k)==v for k,v in {"GITHUB_ACTIONS":"true","RUNNER_ENVIRONMENT":"github-hosted",
@@ -386,19 +398,80 @@ def main():
             return p.one(q,"btnDraftSave",text="Save copy")
         _,save=settle("DocumentViewerActivity",save_copy)
         click(save)
-        def name_sheet(q):
-            p.one(q,"swSheetTitle",text="Save as new copy")
-            p.one(q,"swSheetInput",text=COPY)
-            return p.one(q,"swSheetPrimary",text="Save")
-        # Wait for the name title without assuming the keyboard can never cover Save.
-        settle("DocumentViewerActivity",lambda q:p.one(q,"swSheetTitle",text="Save as new copy"))
-        ctx.close_ime()
+        def in_sheet(box,sheet,min_height):
+            return sheet[0]<=box[0]<box[2]<=sheet[2] and sheet[1]<=box[1]<box[3]<=sheet[3] and box[3]-box[1]>=min_height
+
+        def sheet_geometry(q):
+            title=p.one(q,"swSheetTitle",optional=True)
+            field=p.one(q,"swSheetInput",optional=True)
+            save=p.one(q,"swSheetPrimary",optional=True)
+            sheet=p.one(q,"swSheetRoot",optional=True)
+            measures={"title_is_exact":title is not None and title.get("text")=="Save as new copy",
+                      "input_present":field is not None,"prefill_is_exact":field is not None and field.get("text")==COPY,
+                      "save_present":save is not None and save.get("text")=="Save",
+                      "save_enabled":save is not None and save.get("enabled")=="true",
+                      "save_clickable":save is not None and save.get("clickable")=="true"}
+            def maybe(n):
+                if n is None: return None
+                try: return p.box(n)
+                except AssertionError: return None
+            field_box,save_box,sheet_box=(maybe(x) for x in (field,save,sheet))
+            measures.update({"name_bounds_px":field_box,"save_bounds_px":save_box,"sheet_bounds_px":sheet_box})
+            measures["controls_within_sheet"]=(all(x is not None for x in (field_box,save_box,sheet_box))
+                 and in_sheet(field_box,sheet_box,math.floor(48*DENSITY))
+                 and in_sheet(save_box,sheet_box,math.floor(56*DENSITY)) and field_box[3]<=save_box[1])
+            history=checks.setdefault("last_name_sheet_measurements",[])
+            history.append(measures)
+            del history[:-5]
+            return save,measures
+
+        def window_keyboard():
+            dump=ctx.adb("shell","dumpsys","window","displays",check=True,timeout=10)
+            window=keyboard_window_state(dump)
+            manager=ctx.adb("shell","dumpsys","input_method",check=True,timeout=10)
+            v=set(re.findall(r"(?m)^[ \t]*mInputShown[ \t]*[:=][ \t]*(true|false)\b",manager))
+            declared="visible" if v=={"true"} else "hidden" if v=={"false"} else "unknown"
+            history=checks.setdefault("last_observed_ime_states",[])
+            history.append({"window":window,"manager":declared})
+            del history[:-6]
+            return window if declared==window else "unknown"
+
+        def known_name(q):
+            _,s=sheet_geometry(q)
+            need(s["title_is_exact"] and s["prefill_is_exact"],"The owned prefilled copy-name sheet is not positively identified")
+            return p.one(q,"swSheetInput",text=COPY)
+
+        settle("DocumentViewerActivity",known_name)
+        phase="observe-copy-name-keyboard"
+        keyboard="unknown"
+        for _ in range(4):
+            observed=window_keyboard()
+            if observed!="unknown" and keyboard==observed: break
+            keyboard=observed
+            ctx.sleep(.35)
+        else:
+            keyboard="unknown"
+        checks["copy_name_ime_before_any_hide"]=keyboard
+        if keyboard=="visible":
+            settle("DocumentViewerActivity",known_name)
+            need(window_keyboard()=="visible","Keyboard state changed before the one Back")
+            ctx.adb("shell","input","keyevent","KEYCODE_BACK",check=True,timeout=10)
+            atlas.invalidate_hierarchy()
+            checks["one_checked_keyboard_hide_sent"]=True
+        elif keyboard!="hidden":
+            raise AssertionError("No authenticated physical IME visibility; no Back or Save sent")
+
         def unobscured_save(q):
-            need(not atlas.ime_shown(),"Keyboard still present over the Save copy name sheet")
-            return p.clickable(name_sheet(q))
+            save,s=sheet_geometry(q)
+            need(all(s[k] for k in ("title_is_exact","prefill_is_exact","save_present","save_enabled",
+                                      "save_clickable","controls_within_sheet")),"Exact full name/Save sheet not settled")
+            need(window_keyboard()=="hidden","Physical IME window still visible or unresolved")
+            return p.clickable(save)
+
+        phase="verify-unobscured-prefilled-save"
         frame("save-copy-name","DocumentViewerActivity",unobscured_save)
         _,save=settle("DocumentViewerActivity",unobscured_save)
-        need(not atlas.ime_shown(),"Keyboard returned before the single Save action")
+        need(window_keyboard()=="hidden","Keyboard visibility changed before the single Save action")
         click(save)
         phase="separate-saved-copy-in-library"
         frame("separate-library-copy","ShellActivityCyan",lambda r:library(r,COPY,True))

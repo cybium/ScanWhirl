@@ -1,13 +1,13 @@
 # One ordinary fictional Crop Apply and Save copy witness, not a full Gate or release.
-name: muse-ordinary-crop-copy-native
+name: muse-ordinary-crop-copy-name-native
 on:
   push:
-    branches: ["review/muse-ordinary-crop-copy-native"]
+    branches: ["review/muse-ordinary-crop-copy-name-native"]
 permissions:
   contents: read
   actions: read
 concurrency:
-  group: muse-ordinary-crop-copy-native
+  group: muse-ordinary-crop-copy-name-native
   cancel-in-progress: false
 jobs:
   exact-crop:
@@ -18,7 +18,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           ref: ${{ github.sha }}
-          fetch-depth: 4
+          fetch-depth: 5
           persist-credentials: false
       - name: Validate exact successful targeted test and freeze sources
         env:

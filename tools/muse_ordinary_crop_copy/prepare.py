@@ -9,7 +9,9 @@ PRODUCT="9338b99fa32a7a53449bbffd9f4d617e36a2863b"
 HELPERS="f1fea119add2e9cf5b0c3ffbc84bb1024f066ec1"
 FOCUSED="aa7fac624707270dd6f238f907c2ba3a21129c48"
 FOCUS_RUN=51421233531
-REF="refs/heads/review/muse-ordinary-crop-copy-native"
+REF="refs/heads/review/muse-ordinary-crop-copy-name-native"
+NAME_PRIOR="2acd019c964557584c169482d2f9219a638d788c"
+NAME_RUN=51434139701
 PRIOR="56fc1897fb8bc09eec8c8fce42936b2d89712b46"
 HAND_PARENT="6399cba6a4b14e3c24fbca40ec5779262abf5ed2"
 PRIOR_RUN=51424615174
@@ -34,12 +36,24 @@ def main():
          "Hosted isolated proof branch only")
     proof=e["GITHUB_SHA"]
     need(re.fullmatch(r"[a-f0-9]{40}",proof) and
-         call("git","rev-list","--parents","-n1","HEAD").decode().split()==[proof,PRIOR] and
+         call("git","rev-list","--parents","-n1","HEAD").decode().split()==[proof,NAME_PRIOR] and
+         call("git","rev-list","--parents","-n1",NAME_PRIOR).decode().split()==[NAME_PRIOR,PRIOR] and
          call("git","rev-list","--parents","-n1",PRIOR).decode().split()==[PRIOR,HAND_PARENT] and
          call("git","rev-list","--parents","-n1",HAND_PARENT).decode().split()==[HAND_PARENT,PRODUCT] and
          not call("git","status","--porcelain") and
-         set(call("git","diff","--name-status","--no-renames",PRIOR,proof).decode().splitlines())==
-         {"A\t"+f for f in FILES},"Unexpected product or proof sources")
+         set(call("git","diff","--name-status","--no-renames",NAME_PRIOR,proof).decode().splitlines())==
+         {"M\t"+f for f in FILES},"Unexpected product or proof sources")
+    name_prior=api(f"runs/{NAME_RUN}")
+    need(name_prior["head_sha"]==NAME_PRIOR and name_prior["head_repository"]["full_name"]==REPO
+         and name_prior["repository"]["full_name"]==REPO and name_prior["status"]=="completed"
+         and name_prior["conclusion"]=="failure" and name_prior["run_attempt"]==1
+         and name_prior["path"].split("@")[0]==".github/workflows/muse-ordinary-crop-copy-native.yml",
+         "No exact prior naming-stage hold")
+    diag=api("artifacts/17705338435")
+    need(diag["workflow_run"]["id"]==NAME_RUN and diag["workflow_run"]["head_sha"]==NAME_PRIOR
+         and diag["name"]=="ordinary-crop-copy-diagnostics-1"
+         and diag["digest"]=="sha256:b3b1d8d6c2ae399c93b879000dead02f27e3fd40caec50bd94c4d81b24ecc2cd",
+         "Prior exact hold artifact not recognized")
     previous=api(f"runs/{PRIOR_RUN}")
     need(previous["head_sha"]==PRIOR and previous["head_repository"]["full_name"]==REPO
          and previous["repository"]["full_name"]==REPO and previous["status"]=="completed"

@@ -4,7 +4,7 @@ test "${GITHUB_ACTIONS:-}" = true
 test "${RUNNER_ENVIRONMENT:-}" = github-hosted
 test "${GITHUB_REPOSITORY:-}" = cybium/ScanWhirl
 test "${GITHUB_EVENT_NAME:-}" = push
-test "${GITHUB_REF:-}" = refs/heads/review/muse-ordinary-crop-copy-native
+test "${GITHUB_REF:-}" = refs/heads/review/muse-ordinary-crop-copy-name-native
 lane="$RUNNER_TEMP/ordinary-crop-copy-native"
 export APK="$lane/app-debug.apk" OUT="$lane/raw"
 here="$GITHUB_WORKSPACE/tools/muse_ordinary_crop_copy"
