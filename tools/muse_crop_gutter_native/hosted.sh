@@ -4,7 +4,7 @@ test "${GITHUB_ACTIONS:-}" = true
 test "${RUNNER_ENVIRONMENT:-}" = github-hosted
 test "${GITHUB_REPOSITORY:-}" = cybium/ScanWhirl
 test "${GITHUB_EVENT_NAME:-}" = push
-test "${GITHUB_REF:-}" = refs/heads/review/muse-page-crop-gutter-native
+test "${GITHUB_REF:-}" = refs/heads/review/muse-page-crop-gutter-native-settled
 lane="$RUNNER_TEMP/crop-gutter-native"
 export APK="$lane/app-debug.apk" OUT="$lane/raw"
 here="$GITHUB_WORKSPACE/tools/muse_crop_gutter_native"

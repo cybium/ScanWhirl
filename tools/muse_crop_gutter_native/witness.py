@@ -46,7 +46,9 @@ def main():
     phase="host-and-apk"
     checks={}
     frames={}
+    stages={}
     ctx=None
+    atlas=None
     try:
         bind=json.loads((lane/"one-stock.json").read_text())
         apk=Path(e["APK"]).resolve(strict=True)
@@ -73,16 +75,48 @@ def main():
         def owner(act):
             return atlas.top_screen(ctx.current_window())==(PKG,act)
 
+        def focused():
+            dump=ctx.adb("shell","dumpsys","window","displays",check=True,timeout=10)
+            lines=[x.strip() for x in dump.splitlines() if x.strip().startswith("mCurrentFocus=")]
+            return atlas.top_screen(lines[0]) if len(lines)==1 else ("","")
+
+        def scope(component):
+            package,activity=component
+            if package==PKG and activity in ("ScanReviewActivity","PageViewerActivity","ShellActivityCyan"):
+                return activity
+            return "other" if package else "unknown"
+
         def settle(act,f):
-            end=time.monotonic()+16
+            end=time.monotonic()+32
+            samples=stages.setdefault(phase,[])
+            before=None
             while time.monotonic()<end:
-                if owner(act):
-                    q=ctx.hierarchy(force=True)
-                    if q is not None:
-                        try: return q,f(q)
-                        except AssertionError: pass
-                ctx.sleep(.28)
-            raise AssertionError("Owned visible node did not settle")
+                wanted=(PKG,act)
+                # A fresh hierarchy can dismiss an actual framework wait dialog. Do not
+                # touch the app until the subsequently observed top and focus agree twice.
+                q=ctx.hierarchy(force=True)
+                resumed=atlas.top_screen(ctx.current_window())
+                focus=focused()
+                eligible=q is not None and resumed==wanted and focus==wanted
+                captured=None
+                if eligible:
+                    try:
+                        captured=f(q)
+                    except AssertionError:
+                        pass
+                last={"resumed":scope(resumed),"focused":scope(focus),"hierarchy":q is not None,
+                      "owned_expected_node":captured is not None}
+                samples.append(last)
+                del samples[:-7]
+                if captured is not None:
+                    rect=captured.get("bounds")
+                    key=(resumed,focus,rect)
+                    if before==key: return q,captured
+                    before=key
+                else:
+                    before=None
+                ctx.sleep(.42)
+            raise AssertionError("Owned focused activity and mounted control did not settle twice")
 
         def tap(q,n):
             need(ctx.tap_node(q,p.clickable(n)),"Actual complete target not tapped")
@@ -103,7 +137,8 @@ def main():
             ctx.sleep(.6)
             rec=ctx.capture("muse-crop-gutter-native",slug,["Create","Photos","Review","Crop",slug])
             need(rec.get("capture_status")=="ok" and rec.get("secure") is False and owner("PageViewerActivity")
-                 and atlas.top_screen(rec.get("window"))==(PKG,"PageViewerActivity"),"No verified own nonsecure frame")
+                 and focused()==(PKG,"PageViewerActivity")
+                 and atlas.top_screen(rec.get("window"))==(PKG,"PageViewerActivity"),"No verified own focused nonsecure frame")
             pair={}
             for ext in ("png","xml"):
                 name=rec.get(ext,"")
@@ -139,7 +174,15 @@ def main():
         p.one(q,"saveDock")
         checks["real_stock_one_photo_review"]=True
         phase="open-real-staged-editor"
-        tap(q,n)
+        def review_focus(r):
+            p.one(r,"saveDock")
+            return p.clickable(p.one(r,"focusImage",desc="Page 1 of 1. Opens full screen to zoom and crop."))
+        q,n=settle("ScanReviewActivity",review_focus)
+        x,y=(round(t) for t in center(p.box(n)))
+        checks["requested_focus_tap_px"]=[x,y]
+        ctx.adb("shell","input","tap",x,y,check=True,timeout=10)
+        atlas.invalidate_hierarchy()
+        checks["one_focus_tap_command_returned_success"]=True
         settle("PageViewerActivity",editor)
         checks["one_page_editor"]=True
         phase="same-native-checkerboard"
@@ -251,10 +294,29 @@ def main():
         # Class plus the line of the bounded test that refused; no dynamic external text or pixels.
         import traceback
         traces=traceback.extract_tb(ex.__traceback__)
+        health={}
+        if ctx is not None and atlas is not None:
+            health["launcher_dialogs_observed"]=sum(q.get("app")=="Pixel Launcher" for q in atlas.ANRS)
+            health["app_dialogs_observed"]=sum(q.get("app") in ("ScanWhirl",PKG) for q in atlas.ANRS)
+            quoted=re.escape(PKG)
+            # Inspect only the disposable instance. Persist bounded counts, not raw logs.
+            for kind,args,pattern in (
+                    ("test_app_crash_buffer_records",("logcat","-d","-b","crash","-v","brief","-t","300"),
+                     rf"\bProcess:\s*{quoted}(?=,|:|\s|$)"),
+                    ("test_app_crash_event_records",("logcat","-d","-b","events","-v","brief","-t","600"),
+                     rf"(?m)^.*\bam_crash\b[^\r\n]*{quoted}(?=,|:|\s|$)"),
+                    ("test_app_anr_event_records",("logcat","-d","-b","events","-v","brief","-t","600"),
+                     rf"(?m)^.*\bam_anr\b[^\r\n]*{quoted}(?=,|:|\s|$)"),
+            ):
+                try:
+                    buf=ctx.adb("shell",*args,check=True,timeout=10)
+                    health[kind]=min(len(re.findall(pattern,buf)),50)
+                except Exception:
+                    health[kind]=None
         sealed={"status":"HOLD","phase":phase,"error_class":type(ex).__name__,
                 "test_locations":[[Path(t.filename).name,t.name,t.lineno] for t in traces if Path(t.filename).name
                     in {"witness.py","scan_review.py","atlas.py","b_paper_probe.py","exercise.py"}][-5:],
-                "proved_before_hold":checks}
+                "proved_before_hold":checks,"known_transition_samples":stages,"device_diagnostic_counts":health}
         (diag/"bounded-stage.json").write_text(json.dumps(sealed,indent=2))
         print("EXACT STAGED CROP HELD",phase,type(ex).__name__,flush=True)
         return 4

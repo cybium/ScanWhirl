@@ -9,7 +9,9 @@ PRODUCT="9338b99fa32a7a53449bbffd9f4d617e36a2863b"
 HELPERS="f1fea119add2e9cf5b0c3ffbc84bb1024f066ec1"
 FOCUSED="aa7fac624707270dd6f238f907c2ba3a21129c48"
 FOCUS_RUN=51421233531
-REF="refs/heads/review/muse-page-crop-gutter-native"
+REF="refs/heads/review/muse-page-crop-gutter-native-settled"
+PRIOR="6399cba6a4b14e3c24fbca40ec5779262abf5ed2"
+PRIOR_RUN=51422342377
 REPO="cybium/ScanWhirl"
 FILES={".github/workflows/muse-page-crop-gutter-native.yml","tools/muse_crop_gutter_native/prepare.py",
        "tools/muse_crop_gutter_native/hosted.sh","tools/muse_crop_gutter_native/witness.py"}
@@ -31,10 +33,16 @@ def main():
          "Hosted isolated proof branch only")
     proof=e["GITHUB_SHA"]
     need(re.fullmatch(r"[a-f0-9]{40}",proof) and
-         call("git","rev-list","--parents","-n1","HEAD").decode().split()==[proof,PRODUCT] and
+         call("git","rev-list","--parents","-n1","HEAD").decode().split()==[proof,PRIOR] and
+         call("git","rev-list","--parents","-n1",PRIOR).decode().split()==[PRIOR,PRODUCT] and
          not call("git","status","--porcelain") and
-         set(call("git","diff","--name-status","--no-renames",PRODUCT,proof).decode().splitlines())==
-         {"A\t"+f for f in FILES},"Unexpected product or proof sources")
+         set(call("git","diff","--name-status","--no-renames",PRIOR,proof).decode().splitlines())==
+         {"M\t"+f for f in FILES},"Unexpected product or proof sources")
+    previous=api(f"runs/{PRIOR_RUN}")
+    need(previous["head_sha"]==PRIOR and previous["head_repository"]["full_name"]==REPO
+         and previous["repository"]["full_name"]==REPO and previous["status"]=="completed"
+         and previous["conclusion"]=="failure" and previous["run_attempt"]==1,
+         "Not the existing held native measurement")
     focus=api(f"runs/{FOCUS_RUN}")
     need(focus["head_sha"]==FOCUSED and focus["head_repository"]["full_name"]==REPO
          and focus["repository"]["full_name"]==REPO and focus["head_branch"]=="ci/muse-page-crop-gutter-t"
