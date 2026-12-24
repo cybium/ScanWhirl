@@ -16,15 +16,16 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-          fetch-depth: 2
+          fetch-depth: 3
       - name: Verify checkout and isolated witness surface
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          test "$(git rev-parse HEAD^)" = 8e22edbed0ee6ebc2bfcf0c827b021ad40f0a4ec
-          test "$(git diff --name-only HEAD^ HEAD | wc -l)" = 5
-          git diff --quiet HEAD^ HEAD -- app/src/main .github/workflows/gate.yml .github/workflows/atlas.yml
-          git diff --check HEAD^ HEAD
+          prototype=8e22edbed0ee6ebc2bfcf0c827b021ad40f0a4ec
+          git merge-base --is-ancestor "$prototype" HEAD
+          diff -u <(printf '%s\n' .github/workflows/muse-local-routines-native.yml app/build.gradle.kts app/src/androidTest/java/com/scanwhirl/app/routinesproof/LocalRoutineInstrumentation.kt tools/muse_local_routines/README.md tools/muse_local_routines/native-proof.sh) <(git diff --name-only "$prototype" HEAD)
+          git diff --quiet "$prototype" HEAD -- app/src/main .github/workflows/gate.yml .github/workflows/atlas.yml
+          git diff --check "$prototype" HEAD
           mkdir -p "$RUNNER_TEMP/routine-ocr-report"
           printf '{"stage":"source-verified","sha":"%s"}\n' "$GITHUB_SHA" > "$RUNNER_TEMP/routine-ocr-report/stage.json"
       - uses: actions/setup-java@v4

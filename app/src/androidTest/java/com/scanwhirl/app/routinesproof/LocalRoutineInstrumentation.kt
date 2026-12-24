@@ -73,6 +73,11 @@ class LocalRoutineInstrumentation : Instrumentation() {
                     val correctionB = store.readText(second.id)
                     check(correctionA.values.single() == "FICTIONAL CORRECTION ONE")
                     check(correctionB.values.single() == "FICTIONAL CORRECTION TWO")
+                    stage = "snapshot-ordinary-source-tree"
+                    for (doc in listOf(first, second)) {
+                        val pending = File(doc.pdfFile.parentFile, "ocr_pending")
+                        check(pending.isFile && pending.length() == 0L)
+                    }
                     val originalTree = fingerprintTree(dir)
                     check(first.pageFiles.single().length() > 0)
                     check(digest(first.pageFiles.single().readBytes()) != digest(second.pageFiles.single().readBytes()))
@@ -204,9 +209,9 @@ class LocalRoutineInstrumentation : Instrumentation() {
             return repo.getDocument(saved.id) ?: error("Fixture document was not published")
         }
 
-        fun boundedRead(file: File): ByteArray {
+        fun boundedRead(file: File, allowEmpty: Boolean = false): ByteArray {
             val size = file.length()
-            if (size !in 1L..8_388_608L) throw SourceChanged()
+            if (!file.isFile || size > 8_388_608L || (!allowEmpty && size == 0L)) throw SourceChanged()
             val read = ByteArray(size.toInt())
             try {
                 DataInputStream(file.inputStream()).use {
@@ -224,6 +229,6 @@ class LocalRoutineInstrumentation : Instrumentation() {
             MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
 
         fun fingerprintTree(root: File): Map<String, String> = root.walkTopDown()
-            .filter { it.isFile }.associate { it.relativeTo(root).invariantSeparatorsPath to digest(boundedRead(it)) }
+            .filter { it.isFile }.associate { it.relativeTo(root).invariantSeparatorsPath to digest(boundedRead(it, allowEmpty = true)) }
     }
 }
