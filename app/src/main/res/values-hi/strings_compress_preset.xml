@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="compress_limit_preset_title">सहेजी गई सीमा</string>
+    <string name="compress_limit_preset_empty">अगली बार के लिए फ़ाइल के आकार की सीमा दर्ज करें।</string>
+    <string name="compress_limit_preset_settings_only">सिर्फ़ सीमा सहेजी जाती है, फ़ाइल नहीं।</string>
+    <string name="compress_limit_preset_fill">%1$d बाइट की सीमा लगाएँ</string>
+    <string name="compress_limit_preset_save">%1$d बाइट की सीमा सहेजें</string>
+    <string name="compress_limit_preset_forget">सहेजी गई सीमा हटाएँ</string>
+    <string name="compress_limit_preset_saved">सीमा सहेज ली गई</string>
+    <string name="compress_limit_preset_removed">सहेजी गई सीमा हटा दी गई</string>
+    <string name="compress_limit_preset_unavailable">सहेजी गई सीमा उपलब्ध नहीं है</string>
+</resources>
