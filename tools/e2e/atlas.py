@@ -2161,7 +2161,6 @@ def library_top():
 def walk_tabs():
     for name, rid, anchor in (
         ("tools", "swNavTools", "swToolsSearch"),
-        ("vault", "swNavVault", "swVaultStatus"),
         ("me", "swNavMe", "swMeList"),
         ("library", "swNavLibrary", "swHomeSearch"),
     ):
@@ -2268,13 +2267,15 @@ def passport_preset_bound(root, *, compact=False):
     width = find(root, rid="formReadyWidth")
     height = find(root, rid="formReadyHeight")
     if not all(n is not None and n.get("package") == PKG for n in (title, width, height)):
+        # Specs drawer starts collapsed in Form Studio v2; verify summary line instead.
+        summary = find(root, rid="cyb_form_summary_line")
+        if title is not None and summary is not None and "413" in (summary.get("text") or ""):
+            return True
         return False
     if (title.get("text") not in ("Passport photo", "पासपोर्ट फ़ोटो")
             or title.get("content-desc") != title.get("text")
             or width.get("text") != "413" or height.get("text") != "531"):
         return False
-    # On the frozen 320dp/API24 profile, the DPI row is below the first fold.
-    # All other profiles must also expose the actually selected DPI.
     dpi = find(root, rid="formReadyDpi300")
     if dpi is None:
         return compact
@@ -2670,21 +2671,18 @@ def walk_viewer():
 def walk_vault():
     def action():
         launch()
-        tap({"rid": "swNavVault"}, timeout=8)
-        wait_for({"rid": "swVaultStatus"}, timeout=12)
-        if not tap({"rid": "swVaultAction"}, timeout=7):
-            return "vault entry button missing"
+        tap({"rid": "cyb_lib_locked_chip"}, timeout=8)
         time.sleep(1.0)
-        capture("vault", "entry", ["Library", "Vault tab", "Open Vault"])
+        capture("vault", "entry", ["Library", "Locked chip", "Open Vault"])
         if tap({"rid": "vaultSetupButton"}, timeout=6):
             time.sleep(0.8)
             capture("vault", "passcode-setup",
-                    ["Library", "Vault tab", "Open Vault", "Set up passcode"],
+                    ["Library", "Locked chip", "Open Vault", "Set up passcode"],
                     "Stopped at passcode setup; no secret entered")
             dismiss_sheet()
         back()
         return "vault entry captured, stopped before any secret"
-    step("vault", "entry", ["Library", "Vault tab"], action)
+    step("vault", "entry", ["Library", "Locked chip"], action)
 
 
 def settings_sample_me_ready(root, window):

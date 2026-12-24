@@ -291,14 +291,14 @@ class FormReadyActivity : BaseActivity() {
         // overlay half-cut the DPI/Save/Load rows and hid the whole post-pick preview.
         val host = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         scrollView = ScrollView(this)
-        val column = LinearLayout(this).apply {
+        val mainColumn = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(
                 SwStyle.dp(this@FormReadyActivity, 18f), SwStyle.dp(this@FormReadyActivity, 10f),
                 SwStyle.dp(this@FormReadyActivity, 18f), SwStyle.dp(this@FormReadyActivity, 24f)
             )
         }
-        scrollView.addView(column, FrameLayout.LayoutParams(
+        scrollView.addView(mainColumn, FrameLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
         ))
         host.addView(scrollView, LinearLayout.LayoutParams(
@@ -402,7 +402,7 @@ class FormReadyActivity : BaseActivity() {
             studioTabViews[preset.id] = tabView
             tabBar.addView(tabView, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         }
-        column.addView(tabBar, LinearLayout.LayoutParams(
+        mainColumn.addView(tabBar, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
         ).apply { bottomMargin = SwStyle.dp(this@FormReadyActivity, 10f) })
 
@@ -432,7 +432,7 @@ class FormReadyActivity : BaseActivity() {
                 setPadding(SwStyle.dp(this@FormReadyActivity, 8f), 0, 0, 0)
             }
         )
-        column.addView(summaryCard, LinearLayout.LayoutParams(
+        mainColumn.addView(summaryCard, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
         ).apply { bottomMargin = SwStyle.dp(this@FormReadyActivity, 10f) })
 
@@ -545,7 +545,7 @@ class FormReadyActivity : BaseActivity() {
         }.apply { isVisible = false }
         studioActionRow.addView(studioCleanChip)
         stageCard.addView(studioActionRow)
-        column.addView(stageCard, LinearLayout.LayoutParams(
+        mainColumn.addView(stageCard, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
         ).apply { bottomMargin = SwStyle.dp(this@FormReadyActivity, 10f) })
 
@@ -578,7 +578,7 @@ class FormReadyActivity : BaseActivity() {
         checklistCard.addView(checkFormatRow)
         checklistCard.addView(checkDimsRow)
         checklistCard.addView(checkSizeRow)
-        column.addView(checklistCard, LinearLayout.LayoutParams(
+        mainColumn.addView(checklistCard, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
         ).apply { bottomMargin = SwStyle.dp(this@FormReadyActivity, 10f) })
 
@@ -599,7 +599,6 @@ class FormReadyActivity : BaseActivity() {
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
         ))
         // Temporarily target specsDrawer so all raw 1.4.0 spec fields keep their exact ids and wiring
-        @Suppress("NAME_SHADOWING")
         val column = specsDrawer
 
         noticeView = SwStyle.text(this, 14f, SwStyle.color(this, R.color.f2_text_secondary)).apply {
@@ -1041,7 +1040,7 @@ class FormReadyActivity : BaseActivity() {
             maxLines = Int.MAX_VALUE
             setPadding(0, SwStyle.dp(this@FormReadyActivity, 8f), 0, 0)
         }
-        column.addView(errorView)
+        mainColumn.addView(errorView)
 
         progress = FrameLayout(this).apply {
             id = R.id.formReadyProgress

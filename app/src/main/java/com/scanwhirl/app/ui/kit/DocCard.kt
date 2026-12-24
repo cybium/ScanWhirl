@@ -331,10 +331,9 @@ class DocCard(context: Context) : LinearLayout(context) {
                 .apply { topMargin = (3 * d).toInt() }
         )
 
-        variantStrip = SwFlowLayout(context).apply {
+        variantStrip = SwFlowLayout(context, horizontalGapDp = 6f, verticalGapDp = 6f).apply {
             id = R.id.cyb_doc_variant_strip
             isVisible = false
-            setSpacing(SwStyle.dp(context, 6f), SwStyle.dp(context, 6f))
         }
         info.addView(
             variantStrip,
