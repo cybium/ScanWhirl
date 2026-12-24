@@ -63,11 +63,24 @@ tasks.configureEach {
     }
 }
 
+val localRoutineProof = providers.gradleProperty("localRoutineProof").isPresent
+val bundledLatinRoutineProof = providers.gradleProperty("bundledLatinRoutineProof").isPresent
+if (localRoutineProof || bundledLatinRoutineProof) {
+    val allowed = setOf(":app:assembleDebug", ":app:assembleDebugAndroidTest")
+    require(localRoutineProof && project.hasProperty("testBuild") && !project.hasProperty("demoBuild") &&
+        gradle.startParameter.taskNames.isNotEmpty() && gradle.startParameter.taskNames.all { it in allowed }) {
+        "Local OCR witness may build only isolated -PtestBuild debug APKs."
+    }
+}
+
 android {
     namespace = "com.scanwhirl.app"
     compileSdk = 36
 
     defaultConfig {
+        if (localRoutineProof) {
+            testInstrumentationRunner = "com.scanwhirl.app.routinesproof.LocalRoutineInstrumentation"
+        }
         // Test builds (-PtestBuild) install side-by-side as "ScanWhirl Test"
         // and never touch the Play package.
         // -PdemoBuild (with -PtestBuild): a clean third copy, "ScanWhirl", for store screenshots
@@ -255,9 +268,12 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.9.1")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2")
     implementation("com.google.android.gms:play-services-mlkit-document-scanner:16.0.0")
-    // On-device text recognition through Play services (model downloads on
-    // first use; keeps the APK small, consistent with the scanner).
-    implementation("com.google.android.gms:play-services-mlkit-text-recognition:18.0.1")
+    // The paired proof compares expected stock delivery with bundled Latin; normal builds are unchanged.
+    if (bundledLatinRoutineProof) {
+        implementation("com.google.mlkit:text-recognition:16.0.1")
+    } else {
+        implementation("com.google.android.gms:play-services-mlkit-text-recognition:18.0.1")
+    }
     implementation("androidx.exifinterface:exifinterface:1.3.7")
     // Vault unlock (70_APP_DESIGN §4.1): in-app fingerprint/face sheet with device-credential fallback. Offline, no permission beyond USE_BIOMETRIC.
     implementation("androidx.biometric:biometric:1.1.0")

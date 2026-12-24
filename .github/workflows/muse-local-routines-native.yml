@@ -1,0 +1,66 @@
+name: Local Routines offline OCR proof
+on:
+  push:
+    branches: ["review/muse-local-routines-native-v1"]
+permissions:
+  contents: read
+concurrency:
+  group: muse-local-routines-native
+  cancel-in-progress: false
+jobs:
+  exact-offline-ocr:
+    if: github.repository == 'cybium/ScanWhirl'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - name: Verify checkout and isolated witness surface
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git rev-parse HEAD^)" = 8e22edbed0ee6ebc2bfcf0c827b021ad40f0a4ec
+          test "$(git diff --name-only HEAD^ HEAD | wc -l)" = 5
+          git diff --quiet HEAD^ HEAD -- app/src/main .github/workflows/gate.yml .github/workflows/atlas.yml
+          git diff --check HEAD^ HEAD
+          mkdir -p "$RUNNER_TEMP/routine-ocr-report"
+          printf '{"stage":"source-verified","sha":"%s"}\n' "$GITHUB_SHA" > "$RUNNER_TEMP/routine-ocr-report/stage.json"
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Build and compare the two debug APK variants
+        run: |
+          set -euo pipefail
+          stage="$RUNNER_TEMP/routine-ocr-report/stage.json"
+          printf '{"stage":"build-thin-latin","sha":"%s"}\n' "$GITHUB_SHA" > "$stage"
+          ./gradlew :app:assembleDebug -PtestBuild -PlocalRoutineProof --no-daemon
+          cp app/build/outputs/apk/debug/app-debug.apk "$RUNNER_TEMP/routine-thin-latin.apk"
+          printf '{"stage":"build-bundled-latin","sha":"%s"}\n' "$GITHUB_SHA" > "$stage"
+          ./gradlew :app:assembleDebug :app:assembleDebugAndroidTest -PtestBuild -PlocalRoutineProof -PbundledLatinRoutineProof --no-daemon
+          bash tools/muse_local_routines/native-proof.sh compare
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Fresh AOSP emulator, no model provisioning
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: default
+          arch: x86_64
+          profile: pixel_6
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot -wipe-data -camera-back none -camera-front none
+          script: bash tools/muse_local_routines/native-proof.sh witness
+      - name: Publish bounded proof metadata only
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: local-routines-native-ocr
+          path: ${{ runner.temp }}/routine-ocr-report/*.json
+          if-no-files-found: error
+          retention-days: 7
