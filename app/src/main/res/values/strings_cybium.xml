@@ -1,0 +1,111 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- ScanWhirl Cybium — new and refined UI copy (English). -->
+<resources>
+    <!-- Library & Shell -->
+    <string name="cybium_import_pill">Import</string>
+    <string name="cybium_locked_chip">Locked</string>
+    <string name="cybium_locked_chip_desc">Open locked Vault documents</string>
+    <string name="cybium_scan_long_press_hint">Tap to scan · hold for import &amp; modes</string>
+    <string name="cybium_badge_redacted">Redacted · safe copy</string>
+    <string name="cybium_badge_compressed">Compressed</string>
+    <string name="cybium_badge_signed">Signed</string>
+    <string name="cybium_badge_merged">Merged</string>
+    <string name="cybium_badge_edited">Edited</string>
+    <string name="cybium_badge_original">Original</string>
+    <string name="cybium_versions_count" formatted="true">%1$d versions</string>
+    <string name="cybium_show_all_copies">Show all copies</string>
+    <string name="cybium_group_versions">Group versions</string>
+    <string name="cybium_parent_note" formatted="true">From %1$s</string>
+
+    <!-- Me transparency card -->
+    <string name="cybium_transparency_title">What leaves your phone</string>
+    <string name="cybium_transparency_docs_title">Your documents</string>
+    <string name="cybium_transparency_docs_body">Stay in private app storage. No internet permission, no ads, no account.</string>
+    <string name="cybium_transparency_ml_title">Scanner &amp; text reading</string>
+    <string name="cybium_transparency_ml_body">Google Play services may download models once and send technical diagnostics to Google.</string>
+    <string name="cybium_transparency_play_title">Pro unlock</string>
+    <string name="cybium_transparency_play_body">Handled by Google Play only if you choose the one-time unlock or restore.</string>
+    <string name="cybium_appearance_row_title">Appearance</string>
+    <string name="cybium_appearance_row_summary">Light, Calm Dark, palettes &amp; text</string>
+
+    <!-- Pro honest floor -->
+    <string name="cybium_pro_free_floor_title">Always free for everyone</string>
+    <string name="cybium_pro_free_floor_body">No ads · Unlimited scans · Manual redact &amp; Send Check · Folders, Tags &amp; QR · Locked Vault · Form photo &amp; Compress</string>
+    <string name="cybium_pro_try_once">One-time unlock · no subscription</string>
+
+    <!-- Reader Workspace -->
+    <string name="cybium_dock_pages">Pages</string>
+    <string name="cybium_dock_edit">Edit</string>
+    <string name="cybium_dock_redact">Redact</string>
+    <string name="cybium_dock_send">Send</string>
+    <string name="cybium_draft_edits_one">1 unsaved edit</string>
+    <string name="cybium_draft_edits_many" formatted="true">%1$d unsaved edits</string>
+    <string name="cybium_draft_save_copy">Save as new copy</string>
+    <string name="cybium_draft_save_here">Save edits</string>
+
+    <!-- Versions sheet -->
+    <string name="cybium_versions_title">Versions &amp; copies</string>
+    <string name="cybium_versions_subtitle">Every change is kept safely. Pick the exact file to view or send.</string>
+    <string name="cybium_versions_current">Viewing</string>
+    <string name="cybium_versions_open">Open</string>
+    <string name="cybium_versions_send">Send this copy</string>
+
+    <!-- Send Check Sheet & Safe-Share Firewall -->
+    <string name="cybium_send_check_title">Send Check</string>
+    <string name="cybium_send_check_ready">Ready to share</string>
+    <string name="cybium_send_check_firewall_title">A redacted copy already exists</string>
+    <string name="cybium_send_check_firewall_body" formatted="true">This file may still contain private details. A redacted copy (%1$s) is ready to share instead.</string>
+    <string name="cybium_send_check_share_redacted">Share redacted copy</string>
+    <string name="cybium_send_check_share_original_anyway">Share original anyway</string>
+    <string name="cybium_send_check_redacted_ok">Redacted pixels flattened &amp; hidden text removed</string>
+    <string name="cybium_send_check_metadata_toggle">Strip metadata before sharing</string>
+    <string name="cybium_send_check_metadata_sub">Removes author, title and creator info from the shared copy.</string>
+    <string name="cybium_send_check_size_warn" formatted="true">%1$s — many portals cap PDFs at 200 KB.</string>
+    <string name="cybium_send_check_compress_action">Compress first</string>
+    <string name="cybium_send_check_share_cta">Share PDF</string>
+    <string name="cybium_send_check_share_safe_cta">Share safe copy</string>
+    <string name="cybium_send_check_save_phone">Save copy to phone</string>
+
+    <!-- Tool-titled Pickers -->
+    <string name="cybium_pick_read_text">Choose a document to read text</string>
+    <string name="cybium_pick_searchable">Choose a PDF to make searchable</string>
+    <string name="cybium_pick_sign">Choose a PDF to sign</string>
+    <string name="cybium_pick_redact">Choose a PDF to redact</string>
+    <string name="cybium_pick_compress">Choose a PDF to compress</string>
+    <string name="cybium_pick_merge">Choose PDFs to merge</string>
+    <string name="cybium_pick_protect">Choose a PDF to protect</string>
+    <string name="cybium_pick_unlock">Choose a PDF to unlock</string>
+
+    <!-- Form-Ready Studio & Result Honesty -->
+    <string name="cybium_form_paste_rules">Paste portal instructions</string>
+    <string name="cybium_form_paste_hint">e.g. JPG, 200x230 px, 20-50 KB</string>
+    <string name="cybium_form_paste_apply">Apply rules</string>
+    <string name="cybium_form_paste_parsed" formatted="true">Applied: %1$s</string>
+    <string name="cybium_form_paste_empty">No dimensions or KB limits found in that text. Check numbers like 200x230 px or 20-50 KB.</string>
+    <string name="cybium_form_edit_specs">Edit exact specs</string>
+    <string name="cybium_form_hide_specs">Hide exact specs</string>
+    <string name="cybium_form_tab_photo">Photo</string>
+    <string name="cybium_form_tab_signature">Signature</string>
+    <string name="cybium_form_tab_thumb">Thumbprint</string>
+    <string name="cybium_result_adjust_recheck">Adjust &amp; recheck</string>
+    <string name="cybium_result_share_as_is">Share as-is…</string>
+    <string name="cybium_result_more_actions">More actions</string>
+    <string name="cybium_result_lock_original">Move original to Locked</string>
+    <string name="cybium_result_open_safe">Open safe copy</string>
+    <string name="cybium_result_below_min_title">Too small for this form</string>
+    <string name="cybium_result_above_max_title">Too large for this form</string>
+    <string name="cybium_result_target_missed_title">Could not reach size limit</string>
+
+    <!-- Redact Review Scope -->
+    <string name="cybium_redact_scope_marked" formatted="true">Marked pages: %1$d/%2$d</string>
+    <string name="cybium_redact_scope_whole" formatted="true">Whole document: %1$d pages</string>
+    <string name="cybium_redact_scope_unmarked" formatted="true">Unmarked pages (%1$s) were not auto-checked — tap to inspect manually.</string>
+    <string name="cybium_redact_all_pages_checked">Every page reviewed</string>
+
+    <!-- QR Recovery Exits -->
+    <string name="cybium_qr_retry">Try again</string>
+    <string name="cybium_qr_settings">Camera settings</string>
+    <string name="cybium_qr_manual">Enter code manually</string>
+    <string name="cybium_qr_manual_hint">Paste or type a link, text or code</string>
+    <string name="cybium_qr_manual_open">Preview code</string>
+</resources>

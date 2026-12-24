@@ -499,22 +499,19 @@ class ToolResultActivity : BaseActivity() {
             tag = "result-headline"
             typeface = SwType.extraBold(this@ToolResultActivity)
             text = if (outcomeClass == OutcomeClass.BELOW_MIN) {
-                formMinKb?.let { minimum ->
-                    getString(R.string.form1_below_min_warning, minimum,
-                        minimum * FormPresets.BYTES_PER_KB)
-                } ?: getString(R.string.form1_min_miss, FormPresets.formatKb(measuredOutputBytes()))
+                getString(R.string.cybium_result_below_min_title)
             } else {
                 getString(when {
                     alreadyCompact -> R.string.rs_already_compact_title
-                    outcomeClass == OutcomeClass.TARGET_MISSED -> R.string.cp1_compress_header_missed
+                    outcomeClass == OutcomeClass.TARGET_MISSED -> R.string.cybium_result_target_missed_title
                     resultSpec.kind == ResultSpec.Kind.IMAGE -> R.string.rs_photo_ready
                     docIds.isNotEmpty() -> R.string.rs_copy_ready
                     else -> R.string.rs_file_ready
                 })
             }
-            // D4: a below-minimum file is a warning, never a success headline.
-            if (outcomeClass == OutcomeClass.BELOW_MIN) {
-                setTextColor(SwStyle.color(this@ToolResultActivity, R.color.f2_danger))
+            // D4: failed constraints use danger ink, never success styling.
+            if (outcomeClass == OutcomeClass.BELOW_MIN || outcomeClass == OutcomeClass.TARGET_MISSED) {
+                setTextColor(SwStyle.color(this@ToolResultActivity, R.color.tok_danger))
             }
             // A target miss is still an outcome: it keeps a headline, just not the tool header.
             isVisible = !alreadyCompact
@@ -951,16 +948,34 @@ class ToolResultActivity : BaseActivity() {
 
         // 4. Pinned: ONE primary "Share" + ONE scrolling chip strip. Every 1.3.1 action is here;
         // the "More options" disclosure is gone.
+        val policyOutcome = when (outcomeClass) {
+            OutcomeClass.BELOW_MIN -> com.scanwhirl.app.ui.result.ResultActionPolicy.Outcome.BELOW_MIN
+            OutcomeClass.TARGET_MISSED -> com.scanwhirl.app.ui.result.ResultActionPolicy.Outcome.TARGET_MISSED
+            OutcomeClass.NOT_SMALLER -> com.scanwhirl.app.ui.result.ResultActionPolicy.Outcome.ALREADY_COMPACT
+            else -> com.scanwhirl.app.ui.result.ResultActionPolicy.Outcome.PASS
+        }
+        val actionDecision = com.scanwhirl.app.ui.result.ResultActionPolicy.decide(
+            outcome = policyOutcome,
+            hasAdjustIntent = resultSpec.adjustIntent != null,
+            hasValidFile = docIds.isNotEmpty() || files.isNotEmpty()
+        )
+        val primaryIsAdjust = actionDecision.primary ==
+            com.scanwhirl.app.ui.result.ResultActionPolicy.PrimaryAction.ADJUST_AND_RECHECK
+
         bottomBar = LinearLayout(this).apply {
             id = R.id.rsBottomBar
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(SwStyle.color(this@ToolResultActivity, R.color.tok_surface))
         }
         val primary = com.scanwhirl.app.ui.kit.SwPrimaryBar(this).apply {
-            setPrimary(getString(R.string.tools_result_share), R.drawable.ic_sym_share) { share() }
+            if (primaryIsAdjust) {
+                setPrimary(getString(R.string.cybium_result_adjust_recheck), R.drawable.ic_sym_edit) { adjust() }
+            } else {
+                setPrimary(getString(R.string.tools_result_share), R.drawable.ic_sym_share) { share() }
+            }
         }
-        primary.primaryButton.id = R.id.toolResultShare
-        primary.primaryButton.tag = "result-primary"
+        primary.primaryButton.id = if (primaryIsAdjust) R.id.rsAdjust else R.id.toolResultShare
+        primary.primaryButton.tag = if (primaryIsAdjust) "result-adjust" else "result-primary"
         bottomBar.addView(primary, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
         ))
@@ -968,6 +983,12 @@ class ToolResultActivity : BaseActivity() {
             !outputIdentity!!.startsWith(CHEAP_IDENTITY_PREFIX)
         val chipItems = mutableListOf<com.scanwhirl.app.ui.kit.SwToolStrip.ChipItem>()
         val chipIds = mutableListOf<Int>()
+        if (primaryIsAdjust) {
+            chipItems += com.scanwhirl.app.ui.kit.SwToolStrip.ChipItem(
+                R.drawable.ic_sym_share, getString(R.string.cybium_result_share_as_is)
+            ) { share() }
+            chipIds += R.id.toolResultShare
+        }
         chipItems += com.scanwhirl.app.ui.kit.SwToolStrip.ChipItem(
             R.drawable.ic_sym_folder_open, getString(R.string.tools_result_open)
         ) { open() }
@@ -1000,7 +1021,7 @@ class ToolResultActivity : BaseActivity() {
             ) { chainProtect() }
             chipIds += R.id.v2t_protect_copy
         }
-        if (resultSpec.adjustIntent != null) {
+        if (resultSpec.adjustIntent != null && !primaryIsAdjust) {
             chipItems += com.scanwhirl.app.ui.kit.SwToolStrip.ChipItem(
                 R.drawable.ic_sym_edit, getString(R.string.rs_adjust)
             ) { adjust() }
@@ -1015,13 +1036,25 @@ class ToolResultActivity : BaseActivity() {
         ).apply {
             id = R.id.toolResultMore
             tag = "result-secondary"
-            enableActionPaging(wholeActions = true)
         }
         val content0 = strip.findViewById<ViewGroup>(R.id.swStripContent)
         chipIds.forEachIndexed { index, id ->
             val cell = content0.getChildAt(index)
             cell.id = id
             if (id == R.id.rsAdjust) cell.tag = "result-adjust"
+        }
+        if (primaryIsAdjust) {
+            content0.getChildAt(chipIds.indexOf(R.id.toolResultShare))?.let { cell ->
+                com.scanwhirl.app.ui.tools.ToolNaming.chipLabel(cell)?.setTextColor(
+                    SwStyle.color(this, R.color.tok_danger)
+                )
+                (cell as? ViewGroup)?.getChildAt(0)?.let { icon ->
+                    (icon as? android.widget.ImageView)?.imageTintList =
+                        android.content.res.ColorStateList.valueOf(
+                            SwStyle.color(this@ToolResultActivity, R.color.tok_danger)
+                        )
+                }
+            }
         }
         // The last action is destructive: its word (and icon) carries tok_danger.
         content0.getChildAt(chipIds.indexOf(R.id.toolResultUndo))?.let { cell ->

@@ -69,7 +69,7 @@ class ToolsHubScreen(
         bar.addView(
             SwStyle.text(context, SwType.TITLE_SP, SwStyle.color(context, R.color.tok_text), bold = true).apply {
                 text = context.getString(R.string.tools_title)
-                typeface = SwType.extraBold(context)
+                typeface = SwType.editorial(context, SwType.BOLD)
                 maxLines = 2
             },
             LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f)

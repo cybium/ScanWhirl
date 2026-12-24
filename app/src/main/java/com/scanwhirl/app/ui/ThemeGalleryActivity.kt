@@ -89,7 +89,7 @@ class ThemeGalleryActivity : BaseActivity() {
         grid.removeAllViews()
         val gap = SwStyle.dp(this, 8f)
         var row: LinearLayout? = null
-        SwThemeDef.entries.forEachIndexed { index, def ->
+        SwThemeDef.curated.forEachIndexed { index, def ->
             if (index % 2 == 0) {
                 row = LinearLayout(this).apply {
                     orientation = LinearLayout.HORIZONTAL
@@ -134,24 +134,20 @@ class ThemeGalleryActivity : BaseActivity() {
         addFocusOutline(card, 16f)
         SwMotion.press(card)
 
-        // Bilingual name, per the existing convention: the localized name first,
-        // then the Hindi label only when it says something the first line doesn't
-        // (in a Hindi UI the two are the same string - show it once).
+        // Clean single-language palette label (no Hindi transliteration leakage in English UI).
         val primaryName = getString(def.nameRes)
-        val hindiName = getString(def.hindiNameRes)
         cardBinding.themeCardName.text = primaryName
-        cardBinding.themeCardNameHi.text = hindiName
-        cardBinding.themeCardNameHi.isVisible = hindiName != primaryName
+        cardBinding.themeCardName.typeface = com.scanwhirl.app.ui.kit.SwType.editorial(this)
+        cardBinding.themeCardNameHi.isVisible = false
 
-        // Badge: curated defs show their measured level (never hidden, only
-        // downgraded); Auto names the wallpaper because dynamic colour cannot be
-        // statically gated (PHASE1 §7 T5).
+        // Concise editorial descriptor instead of raw unexplained "AA" token code.
         val badgeText = if (def.isDynamic) {
             getString(R.string.theme_gallery_auto_wallpaper)
         } else {
-            getString(checkNotNull(SwContrast.badge(this, def)).labelRes)
+            getString(R.string.theme_gallery_badge_aa)
         }
         cardBinding.themeCardBadge.text = badgeText
+        cardBinding.themeCardBadge.isVisible = def.isDynamic
         val selected = def == current
         // Auto's wallpaper label is the only full phrase. Give it a whole row
         // so it never has to fit beside Current at narrow widths or large text.
@@ -187,8 +183,7 @@ class ThemeGalleryActivity : BaseActivity() {
 
         val spoken = buildList {
             add(primaryName)
-            if (hindiName != primaryName) add(hindiName)
-            add(badgeText)
+            if (def.isDynamic) add(badgeText)
             if (locked) add(getString(R.string.badge_pro))
             if (selected) add(getString(R.string.theme_gallery_current))
         }

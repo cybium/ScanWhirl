@@ -134,6 +134,7 @@ class LibraryScreen(
         fun onCreateImport()
         fun onCreateIdCard()
         fun onAllTools()
+        fun onOpenVault() = Unit
         fun onOpenDoc(doc: ScanDocument)
         fun onShareDoc(doc: ScanDocument)
         fun onMoreDoc(doc: ScanDocument)
@@ -411,10 +412,11 @@ class LibraryScreen(
         // The list heading follows the sort. Keeping it as plain text (not a floating chip)
         // means it never covers the first row and keeps the "heading follows sort" intent.
         docHeading = SwStyle.text(
-            context, 15f, SwStyle.color(context, R.color.text_hologram_hi), bold = true
+            context, 17f, SwStyle.color(context, R.color.text_hologram_hi), bold = true
         ).apply {
             id = R.id.cbDocHeading
             text = context.getString(R.string.home_recent)
+            typeface = SwType.editorial(context, SwType.BOLD)
             contentDescription = text
             setPadding(
                 SwStyle.dp(context, 12f), SwStyle.dp(context, 8f),
@@ -487,6 +489,8 @@ class LibraryScreen(
                 importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
             }, LayoutParams(LayoutParams.MATCH_PARENT, SwStyle.dp(context, 1f)))
         }
+        // ScanWhirl Cybium: remove bloated Quick tools shelf from Home so Document #1 sits above the fold.
+        quickGroup.visibility = View.GONE
         addView(quickGroup)
         addView(docHeading)
 
@@ -870,6 +874,20 @@ class LibraryScreen(
         val folderControl = control(R.id.swAllFolders, R.string.cb_folder_talkback) { showAllFolders() }
         folderControl.text = context.getString(R.string.cb_all_folders_control)
         band.addView(folderControl, controlParams())
+
+        val lockedChip = control(R.id.swLibraryLockedChip, R.string.cybium_locked_chip_desc) {
+            callbacks.onOpenVault()
+        }.apply {
+            text = context.getString(R.string.cybium_locked_chip)
+            val lockDrawable = androidx.appcompat.content.res.AppCompatResources
+                .getDrawable(context, R.drawable.ic_sym_lock)?.mutate()
+            val iconSz = SwStyle.dp(context, 15f)
+            lockDrawable?.setBounds(0, 0, iconSz, iconSz)
+            lockDrawable?.setTint(SwStyle.color(context, R.color.cyan_primary))
+            setCompoundDrawablesRelative(lockDrawable, null, null, null)
+            compoundDrawablePadding = SwStyle.dp(context, 4f)
+        }
+        band.addView(lockedChip, controlParams())
 
         sortAction = control(R.id.swSort, R.string.cb_sort_talkback) { showSortSheet() }
         band.addView(sortAction, controlParams())
@@ -1550,7 +1568,8 @@ class LibraryScreen(
                 when (id) {
                     "tags" -> {
                         sheet.dismiss()
-                        requirePro { showTagsSheet(ids) }
+                        // Free Floor parity: Tags are free for everyone.
+                        showTagsSheet(ids)
                     }
                     "rename" -> renameSelection()
                     "trash" -> confirmDeleteSelection()
@@ -2033,7 +2052,7 @@ class LibraryScreen(
             importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
         }
         mark.post { com.scanwhirl.app.ui.kit.SwMotion.rotateBrandOnce(mark) }
-        val wordmark = SwStyle.text(context, 22f, SwStyle.color(context, R.color.tok_text), bold = true).apply {
+        val wordmark = SwStyle.text(context, 24f, SwStyle.color(context, R.color.tok_text), bold = true).apply {
             val brand = context.getString(R.string.app_name)
             text = android.text.SpannableString(brand).apply {
                 val split = brand.indexOf("Whirl")
@@ -2042,70 +2061,47 @@ class LibraryScreen(
                         split, length, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
                 }
             }
-            typeface = SwType.extraBold(context)
-            letterSpacing = -0.025f
-            // Keep the established brand and mark together on one line.
+            typeface = SwType.editorial(context, SwType.BOLD)
+            letterSpacing = -0.02f
             maxLines = 1
             isSingleLine = true
         }
-        val language = languageChip()
-        val labelWidth = kotlin.math.ceil(language.paint.measureText(language.text.toString())).toInt()
-        val iconWidth = language.compoundDrawablesRelative[0]?.bounds?.width() ?: 0
-        val languageWidth = maxOf(SwStyle.dp(context, 48f), labelWidth + iconWidth +
-            (if (iconWidth > 0) language.compoundDrawablePadding else 0) + SwStyle.dp(context, 16f))
-        val themeToggle = themeToggle()
-        // Locale is a quieter named action. The appearance button remains separate.
-        val actions = LinearLayout(context).apply {
-            orientation = HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
+        val importPill = SwStyle.text(
+            context, 14f, SwStyle.color(context, R.color.tok_accent), bold = true
+        ).apply {
+            id = R.id.swLibraryImportPill
+            text = context.getString(R.string.cybium_import_pill)
+            contentDescription = context.getString(R.string.empty_import_button)
+            gravity = Gravity.CENTER
+            minimumHeight = SwStyle.dp(context, 48f)
+            setPadding(SwStyle.dp(context, 14f), 0, SwStyle.dp(context, 14f), 0)
+            background = SwStyle.pill(
+                context,
+                SwStyle.color(context, R.color.tok_accent),
+                SwStyle.color(context, R.color.tok_accent_soft),
+                SwStyle.color(context, R.color.tok_accent_line)
+            )
+            val plus = androidx.appcompat.content.res.AppCompatResources
+                .getDrawable(context, R.drawable.ic_sym_add)?.mutate()
+            val sz = SwStyle.dp(context, 18f)
+            plus?.setBounds(0, 0, sz, sz)
+            plus?.setTint(SwStyle.color(context, R.color.tok_accent))
+            setCompoundDrawablesRelative(plus, null, null, null)
+            compoundDrawablePadding = SwStyle.dp(context, 4f)
+            isClickable = true
+            isFocusable = true
+            SwStyle.asButton(this)
+            setOnClickListener { callbacks.onCreateImport() }
         }
-        actions.addView(
-            language,
-            LayoutParams(languageWidth, SwStyle.dp(context, 48f))
-        )
-        actions.addView(
-            themeToggle,
-            LayoutParams(SwStyle.dp(context, 48f), SwStyle.dp(context, 48f))
-                .apply { marginStart = SwStyle.dp(context, 8f) }
-        )
         val large = resources.configuration.fontScale >= 1.6f
         val column = LinearLayout(context).apply {
             orientation = VERTICAL
-            // UI-B1: large text keeps every row unclipped; the header tightens so a real
-            // document row still clears the dock on the first screen.
-            // 1.3.0 header geometry (restored): the 32dp mark sits in an 8/4dp band, which
-            // gives it the same visual weight as the released screen. 16dp end gutter.
             setPadding(
                 padH,
-                SwStyle.dp(context, if (large) 6f else 8f),
+                SwStyle.dp(context, if (large) 6f else 10f),
                 SwStyle.dp(context, 16f),
-                SwStyle.dp(context, if (large) 2f else 4f)
+                SwStyle.dp(context, if (large) 4f else 6f)
             )
-        }
-        val inlineWidth = 2 * padH + SwStyle.dp(context, 98f) + languageWidth +
-            kotlin.math.ceil(wordmark.paint.measureText(wordmark.text.toString())).toInt()
-        if (large || inlineWidth > resources.displayMetrics.widthPixels) {
-            // Keep the brand and both existing quick actions whole at narrow, enlarged text.
-            val brandRow = LinearLayout(context).apply {
-                orientation = HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
-            }
-            brandRow.addView(
-                mark,
-                LayoutParams(SwStyle.dp(context, 32f), SwStyle.dp(context, 32f))
-                    .apply { marginEnd = SwStyle.dp(context, 10f) }
-            )
-            brandRow.addView(wordmark, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT))
-            column.addView(brandRow, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
-            column.addView(
-                actions,
-                LayoutParams(LayoutParams.WRAP_CONTENT, SwStyle.dp(context, 48f))
-                    .apply {
-                        topMargin = SwStyle.dp(context, 4f)
-                        gravity = Gravity.END
-                    }
-            )
-            return column
         }
         val row = LinearLayout(context).apply {
             orientation = HORIZONTAL
@@ -2116,11 +2112,11 @@ class LibraryScreen(
             LayoutParams(SwStyle.dp(context, 32f), SwStyle.dp(context, 32f))
                 .apply { marginEnd = SwStyle.dp(context, 10f) }
         )
-        row.addView(wordmark, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT))
-        row.addView(android.view.View(context), LayoutParams(0, 1, 1f))
+        row.addView(wordmark, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
         row.addView(
-            actions,
+            importPill,
             LayoutParams(LayoutParams.WRAP_CONTENT, SwStyle.dp(context, 48f))
+                .apply { marginStart = SwStyle.dp(context, 8f) }
         )
         column.addView(row, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
         return column
@@ -3183,6 +3179,34 @@ class LibraryScreen(
             search = hit
         )
         card.setSelection(selectionMode, doc.id in selected)
+        // ScanWhirl Cybium: semantic status pill derived from explicit document label (redacted, compressed, signed, merged, edited).
+        val statusBadge = card.findViewById<TextView>(R.id.cybiumStatusBadge)
+        if (statusBadge != null) {
+            val lower = doc.name.lowercase(Locale.ROOT)
+            val (labelRes, inkRes, fillRes) = when {
+                lower.contains("- hidden") || lower.contains("redacted") ->
+                    Triple(R.string.cybium_badge_redacted, R.color.tok_ok, R.color.tok_ok_soft)
+                lower.contains("- compressed") ->
+                    Triple(R.string.cybium_badge_compressed, R.color.tok_accent, R.color.tok_accent_soft)
+                lower.contains("- signed") || lower.contains("signed") ->
+                    Triple(R.string.cybium_badge_signed, R.color.tok_accent, R.color.tok_accent_soft)
+                lower.contains("- merged") ->
+                    Triple(R.string.cybium_badge_merged, R.color.tok_text_2, R.color.tok_surface_2)
+                lower.contains("(edited)") || lower.contains("(organized)") ->
+                    Triple(R.string.cybium_badge_edited, R.color.tok_text_2, R.color.tok_surface_2)
+                else -> Triple(0, 0, 0)
+            }
+            if (labelRes != 0 && !doc.isLocked && !doc.isVaulted) {
+                val ink = SwStyle.color(context, inkRes)
+                val fill = SwStyle.color(context, fillRes)
+                statusBadge.text = context.getString(labelRes)
+                statusBadge.setTextColor(ink)
+                statusBadge.background = SwStyle.pill(context, ink, fill, androidx.core.graphics.ColorUtils.setAlphaComponent(ink, 0x44))
+                statusBadge.isVisible = true
+            } else {
+                statusBadge.isVisible = false
+            }
+        }
         // The badge belongs to the name column, not an overlay on the document or its actions.
         val info = card.findViewById<TextView>(R.id.swDocName).parent as LinearLayout
         val badge = info.findViewWithTag<TextView>("result-new-badge") ?: SwStyle.text(

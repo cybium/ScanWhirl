@@ -274,6 +274,21 @@ class DocCard(context: Context) : LinearLayout(context) {
                 .apply { topMargin = (3 * d).toInt() }
         )
 
+        // ScanWhirl Cybium: semantic version/status pill (e.g. "Redacted · safe copy", "Compressed").
+        val statusPill = SwStyle.text(context, 11.5f, SwStyle.color(context, R.color.tok_ok), bold = true).apply {
+            id = R.id.cybiumStatusBadge
+            maxLines = 1
+            ellipsize = android.text.TextUtils.TruncateAt.END
+            setPadding((8 * d).toInt(), (2 * d).toInt(), (8 * d).toInt(), (2 * d).toInt())
+            isVisible = false
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        }
+        info.addView(
+            statusPill,
+            LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+                .apply { topMargin = (5 * d).toInt() }
+        )
+
         // T28: page evidence from stored OCR text. Two calm lines under the meta:
         // "Page 2" then one short excerpt with the matched word bold (never colour-only).
         // The row itself is the tap target, so this is not a nested 48 dp control.

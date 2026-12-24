@@ -552,9 +552,10 @@ class ShellActivity : com.scanwhirl.app.ui.BaseActivity(), ToolHost, HomeHost {
     private val navPlates = HashMap<Tab, View>()
 
     private fun updateBottomChrome() {
-        if (::navHost.isInitialized) navHost.isVisible = !keyboardVisible && !selectionActive
+        // Hide bottom nav while viewing Pro or keyboard or selection dock.
+        if (::navHost.isInitialized) navHost.isVisible = !keyboardVisible && !selectionActive && !proOpen
         if (::selectionDockHost.isInitialized) {
-            selectionDockHost.isVisible = !keyboardVisible && selectionActive
+            selectionDockHost.isVisible = !keyboardVisible && selectionActive && !proOpen
         }
     }
 
@@ -687,12 +688,18 @@ class ShellActivity : com.scanwhirl.app.ui.BaseActivity(), ToolHost, HomeHost {
             isFocusable = true
             isFocusableInTouchMode = true
             minimumHeight = SwStyle.dp(ctx, 56f)
-            contentDescription = getString(R.string.scan_capture_desc)
+            contentDescription = getString(R.string.cybium_scan_long_press_hint)
             setPadding(0, SwStyle.dp(ctx, 2f), 0, SwStyle.dp(ctx, 2f))
             foreground = SwStyle.pressRipple(ctx, 12f)
             SwStyle.asButton(this)
+            // 1-tap direct scan; hold for Import / ID / Form / QR sheet.
             setOnClickListener {
-                com.scanwhirl.app.ui.kit.SwMotion.expandFrom(this) { showCreateSheet() }
+                com.scanwhirl.app.ui.kit.SwMotion.expandFrom(this) { scanLauncher.launchScanner() }
+            }
+            setOnLongClickListener {
+                com.scanwhirl.app.ui.kit.SwHaptics.tick(this)
+                showCreateSheet()
+                true
             }
         }
         val scanPlate = FrameLayout(ctx).apply {
@@ -726,11 +733,11 @@ class ShellActivity : com.scanwhirl.app.ui.BaseActivity(), ToolHost, HomeHost {
             ).apply { topMargin = SwStyle.dp(ctx, 3f) }
         )
 
-        // Five equal slots: Library, Tools, Scan, Vault, Me.
+        // ScanWhirl Cybium: 3-tab dock (Library · Tools · Me) + 1-tap Scan shutter.
+        // Vault lives inside Library's Locked chip so top-level nav stays spacious & calm.
         bar.addView(libraryItem, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         bar.addView(toolsItem, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         bar.addView(scanItem, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        bar.addView(vaultItem, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         bar.addView(meItem, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         navItems = items
 
@@ -792,6 +799,7 @@ class ShellActivity : com.scanwhirl.app.ui.BaseActivity(), ToolHost, HomeHost {
             }
         }
         val target = view
+        updateBottomChrome()
         // v2 UI: 74_motion — tabs fade through instead of snapping.
         com.scanwhirl.app.ui.kit.SwMotion.fadeSwitch(contentHost) { setContent(target) }
         paintNav()
@@ -1056,6 +1064,7 @@ class ShellActivity : com.scanwhirl.app.ui.BaseActivity(), ToolHost, HomeHost {
             else dockOverlapPx()
         }
         setContent(screen)
+        updateBottomChrome()
         paintNav()
         com.scanwhirl.app.util.ProBilling.price(this) { price ->
             // An older response (or a screen that is gone) must not overwrite this one.
@@ -1248,6 +1257,7 @@ class ShellActivity : com.scanwhirl.app.ui.BaseActivity(), ToolHost, HomeHost {
             ToolRegistry.byId("id_card")?.let { this@ShellActivity.launchTool(it) }
         }
         override fun onAllTools() = showTab(Tab.TOOLS)
+        override fun onOpenVault() = startActivity(com.scanwhirl.app.ui.vault.VaultActivity.intent(this@ShellActivity))
         override fun onOpenDoc(doc: ScanDocument) = openDocument(doc.id)
         override fun onShareDoc(doc: ScanDocument) = shareRow(doc)
         override fun onShareDocs(docs: List<ScanDocument>) = shareDocuments(docs)
@@ -1367,7 +1377,9 @@ class ShellActivity : com.scanwhirl.app.ui.BaseActivity(), ToolHost, HomeHost {
     }
 
     private fun openDocument(id: String) {
-        startActivity(DocumentViewerActivity.intent(this, id))
+        // Reader-first document workspace: continuous PDF reader at page 1, with Pages/Edit/Redact/Send dock.
+        val docName = runCatching { repo.getDocument(id)?.name }.getOrNull().orEmpty()
+        startActivity(com.scanwhirl.app.ui.PdfViewerActivity.intent(this, id, docName))
     }
 
     /**
@@ -1383,7 +1395,14 @@ class ShellActivity : com.scanwhirl.app.ui.BaseActivity(), ToolHost, HomeHost {
                 docId = doc.id,
                 action = DocumentActionDispatcher.Action.SHARE,
                 onFinishEditing = { bound -> openDocument(bound.id) }
-            ) { bound -> ShareUtils.share(this, bound) }
+            ) { bound ->
+                com.scanwhirl.app.ui.SendCheckSheet.show(
+                    activity = this,
+                    repo = repo,
+                    doc = bound,
+                    onCompressFirst = { target -> compressFlow.startWith(target) }
+                ) { target -> ShareUtils.share(this, target) }
+            }
         }
     }
 
@@ -1668,8 +1687,8 @@ class ShellActivity : com.scanwhirl.app.ui.BaseActivity(), ToolHost, HomeHost {
                 showTab(Tab.LIBRARY)
                 library.startBatchRename()
             }
-            "searchable_pdf" -> showDocPicker { doc -> searchableSheet(doc) }
-            "enhance", "bw", "to_text", "read_text" -> showDocPicker { doc ->
+            "searchable_pdf" -> showDocPicker(R.string.cybium_pick_searchable) { doc -> searchableSheet(doc) }
+            "enhance", "bw", "to_text", "read_text" -> showDocPicker(R.string.cybium_pick_read_text) { doc ->
                 if (tool.id == "to_text" || tool.id == "read_text") openText(doc) else openDocument(doc.id)
             }
             else -> comingSoon(tool)
@@ -1701,8 +1720,8 @@ class ShellActivity : com.scanwhirl.app.ui.BaseActivity(), ToolHost, HomeHost {
         )
     }
 
-    /** A small glass sheet of saved documents; picking runs [onPick]. */
-    private fun showDocPicker(onPick: (ScanDocument) -> Unit) {
+    /** Task-titled glass sheet of saved documents; picking runs [onPick]. */
+    private fun showDocPicker(@androidx.annotation.StringRes titleRes: Int = R.string.tool_pick_document, onPick: (ScanDocument) -> Unit) {
         // P2pro privacy: a password-protected or Vault document must never reach the OCR/reader
         // tools through this chooser. The shared DocumentPicker callers apply the same filter;
         // without it, read_text/to_text could display a protected document's pages and text.
@@ -1711,7 +1730,7 @@ class ShellActivity : com.scanwhirl.app.ui.BaseActivity(), ToolHost, HomeHost {
             .filter { !it.isLocked && !it.isVaulted }
         if (docs.isEmpty()) {
             SwSheet.builder(this)
-                .setTitle(getString(R.string.tool_pick_document))
+                .setTitle(getString(titleRes))
                 .setMessage(getString(R.string.tool_pick_document_note))
                 .setPrimary(R.string.shell_nav_scan) { scanLauncher.launchScanner() }
                 .setSecondary(R.string.sheet_cancel)
@@ -1720,7 +1739,7 @@ class ShellActivity : com.scanwhirl.app.ui.BaseActivity(), ToolHost, HomeHost {
             return
         }
         val sheet = SwSheet.builder(this)
-            .setTitle(getString(R.string.tool_pick_document))
+            .setTitle(getString(titleRes))
             .setSecondary(R.string.sheet_cancel)
             .build()
         val body = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }

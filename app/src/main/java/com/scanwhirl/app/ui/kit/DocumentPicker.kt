@@ -853,6 +853,9 @@ class DocumentPicker private constructor(
             androidx.core.view.ViewCompat.setAccessibilityPaneTitle(
                 picker.view, title.toString()
             )
+            dialog.window?.setSoftInputMode(
+                android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN
+            )
             dialog.show()
             return picker
         }

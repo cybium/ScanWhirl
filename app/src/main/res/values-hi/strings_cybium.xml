@@ -1,0 +1,111 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- ScanWhirl Cybium — Hindi strings (natural, idiomatic, Devanagari-safe). -->
+<resources>
+    <!-- Library & Shell -->
+    <string name="cybium_import_pill">जोड़ें</string>
+    <string name="cybium_locked_chip">तिजोरी</string>
+    <string name="cybium_locked_chip_desc">लॉक किए गए तिजोरी कागज़ात खोलें</string>
+    <string name="cybium_scan_long_press_hint">स्कैन के लिए टैप करें · जोड़ने के लिए दबाए रखें</string>
+    <string name="cybium_badge_redacted">छिपाया गया · सुरक्षित प्रति</string>
+    <string name="cybium_badge_compressed">छोटा किया गया</string>
+    <string name="cybium_badge_signed">हस्ताक्षरित</string>
+    <string name="cybium_badge_merged">जोड़ा गया</string>
+    <string name="cybium_badge_edited">बदला गया</string>
+    <string name="cybium_badge_original">मूल प्रति</string>
+    <string name="cybium_versions_count" formatted="true">%1$d संस्करण</string>
+    <string name="cybium_show_all_copies">सभी प्रतियाँ दिखाएँ</string>
+    <string name="cybium_group_versions">संस्करण एक साथ रखें</string>
+    <string name="cybium_parent_note" formatted="true">%1$s से</string>
+
+    <!-- Me transparency card -->
+    <string name="cybium_transparency_title">आपके फ़ोन से क्या बाहर जाता है</string>
+    <string name="cybium_transparency_docs_title">आपके कागज़ात</string>
+    <string name="cybium_transparency_docs_body">ऐप के निजी स्टोरेज में रहते हैं। कोई इंटरनेट अनुमति नहीं, विज्ञापन नहीं, खाता नहीं।</string>
+    <string name="cybium_transparency_ml_title">स्कैनर और लिखावट पहचान</string>
+    <string name="cybium_transparency_ml_body">Google Play services एक बार मॉडल डाउनलोड कर सकता है और तकनीकी जानकारी Google को भेज सकता है।</string>
+    <string name="cybium_transparency_play_title">Pro अनलॉक</string>
+    <string name="cybium_transparency_play_body">सिर्फ़ एक बार खरीदने या रीस्टोर करने पर Google Play द्वारा सँभाला जाता है।</string>
+    <string name="cybium_appearance_row_title">दिखावट</string>
+    <string name="cybium_appearance_row_summary">लाइट, शांत डार्क, थीम और अक्षर</string>
+
+    <!-- Pro honest floor -->
+    <string name="cybium_pro_free_floor_title">सभी के लिए हमेशा मुफ़्त</string>
+    <string name="cybium_pro_free_floor_body">कोई विज्ञापन नहीं · असीमित स्कैन · जानकारी छिपाएँ और सेंड चेक · फ़ोल्डर, टैग और QR · तिजोरी · फ़ॉर्म फ़ोटो और छोटा करना</string>
+    <string name="cybium_pro_try_once">एक बार भुगतान · कोई सब्सक्रिप्शन नहीं</string>
+
+    <!-- Reader Workspace -->
+    <string name="cybium_dock_pages">पन्ने</string>
+    <string name="cybium_dock_edit">बदलें</string>
+    <string name="cybium_dock_redact">छिपाएँ</string>
+    <string name="cybium_dock_send">भेजें</string>
+    <string name="cybium_draft_edits_one">1 बदलाव सहेजना बाकी</string>
+    <string name="cybium_draft_edits_many" formatted="true">%1$d बदलाव सहेजना बाकी</string>
+    <string name="cybium_draft_save_copy">नई प्रति के रूप में सहेजें</string>
+    <string name="cybium_draft_save_here">बदलाव सहेजें</string>
+
+    <!-- Versions sheet -->
+    <string name="cybium_versions_title">संस्करण और प्रतियाँ</string>
+    <string name="cybium_versions_subtitle">हर बदलाव सुरक्षित है। देखने या भेजने के लिए सही फ़ाइल चुनें।</string>
+    <string name="cybium_versions_current">अभी खुल रहा है</string>
+    <string name="cybium_versions_open">खोलें</string>
+    <string name="cybium_versions_send">यह प्रति भेजें</string>
+
+    <!-- Send Check Sheet & Safe-Share Firewall -->
+    <string name="cybium_send_check_title">सेंड चेक</string>
+    <string name="cybium_send_check_ready">भेजने के लिए तैयार</string>
+    <string name="cybium_send_check_firewall_title">सुरक्षित (छिपाई गई) प्रति पहले से है</string>
+    <string name="cybium_send_check_firewall_body" formatted="true">इस फ़ाइल में निजी जानकारी हो सकती है। इसके बजाय सुरक्षित प्रति (%1$s) भेजने के लिए तैयार है।</string>
+    <string name="cybium_send_check_share_redacted">सुरक्षित प्रति भेजें</string>
+    <string name="cybium_send_check_share_original_anyway">फिर भी मूल प्रति भेजें</string>
+    <string name="cybium_send_check_redacted_ok">छिपाए गए हिस्से स्थायी रूप से हटे और छुपा टेक्स्ट साफ़ हुआ</string>
+    <string name="cybium_send_check_metadata_toggle">भेजने से पहले मेटाडेटा हटाएँ</string>
+    <string name="cybium_send_check_metadata_sub">भेजी जाने वाली प्रति से लेखक व अन्य छिपी जानकारी हटाता है।</string>
+    <string name="cybium_send_check_size_warn" formatted="true">%1$s — कई पोर्टल 200 KB तक ही PDF लेते हैं।</string>
+    <string name="cybium_send_check_compress_action">पहले छोटा करें</string>
+    <string name="cybium_send_check_share_cta">PDF भेजें</string>
+    <string name="cybium_send_check_share_safe_cta">सुरक्षित प्रति भेजें</string>
+    <string name="cybium_send_check_save_phone">फ़ोन में प्रति सहेजें</string>
+
+    <!-- Tool-titled Pickers -->
+    <string name="cybium_pick_read_text">लिखावट पढ़ने के लिए कागज़ चुनें</string>
+    <string name="cybium_pick_searchable">खोजने योग्य बनाने के लिए PDF चुनें</string>
+    <string name="cybium_pick_sign">हस्ताक्षर करने के लिए PDF चुनें</string>
+    <string name="cybium_pick_redact">जानकारी छिपाने के लिए PDF चुनें</string>
+    <string name="cybium_pick_compress">छोटा करने के लिए PDF चुनें</string>
+    <string name="cybium_pick_merge">जोड़ने के लिए PDF चुनें</string>
+    <string name="cybium_pick_protect">पासवर्ड लगाने के लिए PDF चुनें</string>
+    <string name="cybium_pick_unlock">पासवर्ड हटाने के लिए PDF चुनें</string>
+
+    <!-- Form-Ready Studio & Result Honesty -->
+    <string name="cybium_form_paste_rules">पोर्टल नियम पेस्ट करें</string>
+    <string name="cybium_form_paste_hint">उदा. JPG, 200x230 px, 20-50 KB</string>
+    <string name="cybium_form_paste_apply">नियम लागू करें</string>
+    <string name="cybium_form_paste_parsed" formatted="true">लागू हुआ: %1$s</string>
+    <string name="cybium_form_paste_empty">इस टेक्स्ट में आकार या KB सीमा नहीं मिली। 200x230 px या 20-50 KB जैसे नंबर जाँचें।</string>
+    <string name="cybium_form_edit_specs">सटीक माप बदलें</string>
+    <string name="cybium_form_hide_specs">सटीक माप छिपाएँ</string>
+    <string name="cybium_form_tab_photo">फ़ोटो</string>
+    <string name="cybium_form_tab_signature">हस्ताक्षर</string>
+    <string name="cybium_form_tab_thumb">अँगूठा</string>
+    <string name="cybium_result_adjust_recheck">सुधारें और फिर जाँचें</string>
+    <string name="cybium_result_share_as_is">जैसी है वैसी भेजें…</string>
+    <string name="cybium_result_more_actions">अन्य विकल्प</string>
+    <string name="cybium_result_lock_original">मूल प्रति तिजोरी में रखें</string>
+    <string name="cybium_result_open_safe">सुरक्षित प्रति खोलें</string>
+    <string name="cybium_result_below_min_title">इस फ़ॉर्म के लिए बहुत छोटा</string>
+    <string name="cybium_result_above_max_title">इस फ़ॉर्म के लिए बहुत बड़ा</string>
+    <string name="cybium_result_target_missed_title">तय आकार तक नहीं पहुँच सका</string>
+
+    <!-- Redact Review Scope -->
+    <string name="cybium_redact_scope_marked" formatted="true">चिह्नित पन्ने: %1$d/%2$d</string>
+    <string name="cybium_redact_scope_whole" formatted="true">पूरा कागज़: %1$d पन्ने</string>
+    <string name="cybium_redact_scope_unmarked" formatted="true">बिना निशान वाले पन्ने (%1$s) अपने-आप नहीं जाँचे गए — टैप करके देखें।</string>
+    <string name="cybium_redact_all_pages_checked">सभी पन्ने जाँचे गए</string>
+
+    <!-- QR Recovery Exits -->
+    <string name="cybium_qr_retry">फिर कोशिश करें</string>
+    <string name="cybium_qr_settings">कैमरा सेटिंग्स</string>
+    <string name="cybium_qr_manual">कोड खुद लिखें</string>
+    <string name="cybium_qr_manual_hint">लिंक, टेक्स्ट या कोड पेस्ट या टाइप करें</string>
+    <string name="cybium_qr_manual_open">कोड देखें</string>
+</resources>

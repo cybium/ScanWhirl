@@ -693,11 +693,60 @@ class QrActivity : BaseActivity() {
     }
 
     private fun showError(message: String) {
-        SwSheet.builder(this)
+        // Never leave a dead-end "OK" dialog — offer Retry, Manual code entry, or Camera settings.
+        val actions = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        fun exitRow(labelRes: Int, onClick: () -> Unit) {
+            val btn = outlineButton(labelRes, R.drawable.ic_sym_qr_code_scanner).apply {
+                setOnClickListener { onClick() }
+            }
+            actions.addView(btn, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = SwStyle.dp(this@QrActivity, 8f) })
+        }
+        lateinit var sheet: SwSheet
+        exitRow(R.string.cybium_qr_manual) {
+            sheet.dismiss()
+            showManualQrSheet()
+        }
+        exitRow(R.string.cybium_qr_settings) {
+            sheet.dismiss()
+            runCatching {
+                startActivity(
+                    Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                        data = Uri.fromParts("package", packageName, null)
+                    }
+                )
+            }
+        }
+        sheet = SwSheet.builder(this)
             .setTitle(R.string.qr_title)
             .setMessage(message)
-            .setPrimary(R.string.sheet_got_it)
+            .setContent(actions)
+            .setPrimary(R.string.cybium_qr_retry) { scanNow() }
+            .setSecondary(R.string.sheet_cancel)
             .build()
-            .show()
+        sheet.show()
+    }
+
+    private fun showManualQrSheet() {
+        val sheet = SwSheet.builder(this)
+            .setTitle(R.string.cybium_qr_manual)
+            .setInput(hint = getString(R.string.cybium_qr_manual_hint))
+            .setSecondary(R.string.sheet_cancel)
+            .build()
+        sheet.setPrimary(R.string.cybium_qr_manual_open) {
+            val raw = sheet.inputView?.text?.toString().orEmpty().trim()
+            if (raw.isEmpty()) return@setPrimary
+            val parsed = QrContent.parse(
+                raw,
+                if (raw.startsWith("http://", true) || raw.startsWith("https://", true)) QrKind.URL else QrKind.TEXT,
+                getString(R.string.qr_contact_fallback),
+                getString(R.string.qr_kind_wifi)
+            )
+            current = parsed
+            history.add(QrContent.historyValue(parsed.raw, parsed.kind), parsed.kind)
+            render()
+        }
+        sheet.show()
     }
 }

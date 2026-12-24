@@ -3,7 +3,7 @@
      The *_hi keys there are locale-independent Hindi labels for a bilingual picker;
      these entries are what a Hindi UI resolves for the plain keys. -->
 <resources>
-    <string name="theme_def_signature">सिग्नेचर टील</string>
+    <string name="theme_def_signature">पेपर और इंक</string>
     <string name="theme_def_midnight">मिडनाइट इंक</string>
     <string name="theme_def_graphite">ग्रेफ़ाइट मोनो</string>
     <string name="theme_def_sepia">पेपर सेपिया</string>

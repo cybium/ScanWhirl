@@ -44,7 +44,7 @@ object Prefs {
      * choice of Light, Dark or Follow system is kept; no migration is needed (all
      * three values were already written by the theme sheet or the Library toggle).
      */
-    fun themeMode(c: Context): String = sp(c).getString(KEY_THEME, THEME_DARK) ?: THEME_DARK
+    fun themeMode(c: Context): String = sp(c).getString(KEY_THEME, THEME_SYSTEM) ?: THEME_SYSTEM
     fun setThemeMode(c: Context, v: String) = sp(c).edit().putString(KEY_THEME, v).apply()
 
     /**

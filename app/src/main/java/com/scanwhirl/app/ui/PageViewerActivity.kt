@@ -541,6 +541,66 @@ class PageViewerActivity : BaseActivity() {
         }
     }
 
+    private var unsavedEditCount = 0
+    private var draftBannerView: android.widget.LinearLayout? = null
+    private var draftBannerLabel: android.widget.TextView? = null
+
+    private fun showUnsavedDraftIndicator() {
+        if (docId == null) return
+        unsavedEditCount++
+        val bar = draftBannerView ?: run {
+            val row = android.widget.LinearLayout(this).apply {
+                id = R.id.cybiumDraftBar
+                orientation = android.widget.LinearLayout.HORIZONTAL
+                gravity = android.view.Gravity.CENTER_VERTICAL
+                background = SwStyle.rounded(
+                    this@PageViewerActivity,
+                    SwStyle.color(this@PageViewerActivity, R.color.tok_warn_soft),
+                    SwStyle.RADIUS_CONTROL_DP,
+                    stroke = SwStyle.color(this@PageViewerActivity, R.color.tok_warn)
+                )
+                val pad = SwStyle.dp(this@PageViewerActivity, 10f)
+                setPadding(pad, SwStyle.dp(this@PageViewerActivity, 6f), pad, SwStyle.dp(this@PageViewerActivity, 6f))
+            }
+            val label = SwStyle.text(this, 13f, SwStyle.color(this, R.color.tok_warn), bold = true)
+            draftBannerLabel = label
+            row.addView(label, android.widget.LinearLayout.LayoutParams(0, android.view.ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            val saveBtn = SwStyle.text(this, 13f, SwStyle.color(this, R.color.tok_accent), bold = true).apply {
+                text = getString(R.string.cybium_draft_save_here)
+                minimumHeight = SwStyle.dp(this@PageViewerActivity, 48f)
+                gravity = android.view.Gravity.CENTER
+                setPadding(SwStyle.dp(this@PageViewerActivity, 10f), 0, SwStyle.dp(this@PageViewerActivity, 10f), 0)
+                isClickable = true
+                isFocusable = true
+                SwStyle.asButton(this)
+                setOnClickListener { finish() }
+            }
+            row.addView(saveBtn)
+            val parentGroup = binding.root as? android.view.ViewGroup
+            if (parentGroup is android.widget.LinearLayout) {
+                parentGroup.addView(
+                    row,
+                    1.coerceAtMost(parentGroup.childCount),
+                    android.widget.LinearLayout.LayoutParams(
+                        android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                        android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+                    ).apply {
+                        val m = SwStyle.dp(this@PageViewerActivity, 12f)
+                        setMargins(m, SwStyle.dp(this@PageViewerActivity, 4f), m, SwStyle.dp(this@PageViewerActivity, 4f))
+                    }
+                )
+            }
+            draftBannerView = row
+            row
+        }
+        draftBannerLabel?.text = if (unsavedEditCount == 1) {
+            getString(R.string.cybium_draft_edits_one)
+        } else {
+            getString(R.string.cybium_draft_edits_many, unsavedEditCount)
+        }
+        bar.isVisible = true
+    }
+
     private fun decorateHeader() {
         ViewCompat.setAccessibilityHeading(binding.musePageEditorHeading, true)
         ViewCompat.setAccessibilityHeading(binding.museCropHeading, true)
@@ -1020,6 +1080,7 @@ class PageViewerActivity : BaseActivity() {
                     }
                     if (ownsCrop(request)) {
                         closeCrop()
+                        showUnsavedDraftIndicator()
                         reloadKeepingPage(liveIndex)
                     }
                 }

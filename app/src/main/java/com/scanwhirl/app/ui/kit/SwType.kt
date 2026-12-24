@@ -78,4 +78,16 @@ object SwType {
     fun semibold(context: Context): Typeface = of(context, SEMIBOLD)
     fun bold(context: Context): Typeface = of(context, BOLD)
     fun extraBold(context: Context): Typeface = of(context, EXTRABOLD)
+
+    /**
+     * Editorial serif face for Paper & Ink Studio display titles and document headings.
+     * Hindi falls back to platform Devanagari sans so matras never detach.
+     */
+    fun editorial(context: Context, weight: Int = BOLD): Typeface {
+        if (com.scanwhirl.app.util.AppLanguage.showingHindi(context)) {
+            return of(context, weight)
+        }
+        val style = if (weight >= SEMIBOLD) Typeface.BOLD else Typeface.NORMAL
+        return Typeface.create(Typeface.SERIF, style)
+    }
 }

@@ -60,7 +60,7 @@ class MeScreen(
                 context, SwType.TITLE_SP, SwStyle.color(context, R.color.text_hologram_hi), bold = true
             ).apply {
                 text = context.getString(R.string.me_title)
-                typeface = SwType.extraBold(context)
+                typeface = SwType.editorial(context, SwType.BOLD)
                 maxLines = 2
             },
             LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f)
@@ -99,6 +99,18 @@ class MeScreen(
         list.addView(proCard, cardParams(top = 4f))
 
         val card = groupCard()
+        // Single Appearance door straight to ThemeGalleryActivity.
+        card.addView(
+            row(
+                R.drawable.ic_sym_tune,
+                context.getString(R.string.cybium_appearance_row_title),
+                context.getString(R.string.cybium_appearance_row_summary),
+                R.id.swMeAppearance
+            ) {
+                context.startActivity(com.scanwhirl.app.ui.ThemeGalleryActivity.intent(context))
+            }
+        )
+        card.addView(divider())
         val switchRow = toggleRow(
             R.drawable.ic_sw_save_documents,
             context.getString(R.string.me_also_save_to_documents),
@@ -148,6 +160,45 @@ class MeScreen(
             ) { callbacks.onAbout() }
         )
         list.addView(card, cardParams(top = 12f))
+        list.addView(transparencyCard(), cardParams(top = 14f))
+    }
+
+    /** Plain-language 3-row privacy transparency card matching ScanWhirl's real architecture. */
+    private fun transparencyCard(): View {
+        val box = groupCard().apply {
+            id = R.id.swMeTransparencyCard
+            val pad = SwStyle.dp(context, 14f)
+            setPadding(pad, pad, pad, pad)
+        }
+        box.addView(
+            SwStyle.text(context, 15f, SwStyle.color(context, R.color.tok_text), bold = true).apply {
+                text = context.getString(R.string.cybium_transparency_title)
+                typeface = SwType.editorial(context, SwType.BOLD)
+            }
+        )
+        fun item(titleRes: Int, bodyRes: Int) {
+            box.addView(
+                SwStyle.text(context, 13.5f, SwStyle.color(context, R.color.tok_text), bold = true).apply {
+                    text = context.getString(titleRes)
+                },
+                LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
+                    topMargin = SwStyle.dp(context, 10f)
+                }
+            )
+            box.addView(
+                SwStyle.text(context, 12.5f, SwStyle.color(context, R.color.tok_text_2)).apply {
+                    text = context.getString(bodyRes)
+                    setLineSpacing(0f, 1.15f)
+                },
+                LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
+                    topMargin = SwStyle.dp(context, 2f)
+                }
+            )
+        }
+        item(R.string.cybium_transparency_docs_title, R.string.cybium_transparency_docs_body)
+        item(R.string.cybium_transparency_ml_title, R.string.cybium_transparency_ml_body)
+        item(R.string.cybium_transparency_play_title, R.string.cybium_transparency_play_body)
+        return box
     }
 
     private fun cardParams(top: Float): LayoutParams =

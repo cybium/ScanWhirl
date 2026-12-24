@@ -1612,6 +1612,50 @@ class StampEditorActivity : BaseActivity() {
             setPadding(0, dp(4f), 0, dp(4f))
         }
         content.addView(modeRow); content.addView(status)
+        // ScanWhirl Cybium: explicit marked-vs-total page scope so users never mistake 2 marked pages for all 3.
+        val unmarked = (0 until document.pageCount).filter { it !in affectedSet }.map { it + 1 }
+        val scopeBanner = LinearLayout(this).apply {
+            id = R.id.cybiumRedactScopeBanner
+            orientation = LinearLayout.VERTICAL
+            background = SwStyle.rounded(
+                this@StampEditorActivity,
+                SwStyle.color(this@StampEditorActivity, if (unmarked.isEmpty()) R.color.tok_ok_soft else R.color.tok_warn_soft),
+                SwStyle.RADIUS_CONTROL_DP
+            )
+            val pad = dp(8f)
+            setPadding(pad, pad, pad, pad)
+            addView(
+                SwStyle.text(
+                    this@StampEditorActivity,
+                    12.5f,
+                    SwStyle.color(this@StampEditorActivity, if (unmarked.isEmpty()) R.color.tok_ok else R.color.tok_warn),
+                    bold = true
+                ).apply {
+                    text = getString(R.string.cybium_redact_scope_marked, affected.size, affected.size) +
+                        " · " +
+                        getString(R.string.cybium_redact_scope_whole, document.pageCount)
+                }
+            )
+            if (unmarked.isNotEmpty()) {
+                addView(
+                    SwStyle.text(this@StampEditorActivity, 12f, SwStyle.color(this@StampEditorActivity, R.color.tok_text)).apply {
+                        text = getString(R.string.cybium_redact_scope_unmarked, unmarked.joinToString(", "))
+                    },
+                    LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+                    ).apply { topMargin = dp(2f) }
+                )
+            }
+        }
+        content.addView(
+            scopeBanner,
+            LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply {
+                topMargin = dp(4f)
+                bottomMargin = dp(4f)
+            }
+        )
         content.addView(SwStyle.text(this, SwType.SMALL_SP,
             SwStyle.color(this, R.color.text_hologram_mid)).apply {
             setText(R.string.j34_review_permanence)
@@ -1873,11 +1917,11 @@ class StampEditorActivity : BaseActivity() {
         val sheet = SwSheet.builder(this)
             .setTitle(R.string.v2v_redact_receipt_title)
             .setMessage(getString(R.string.cdf1_redact_receipt_body, copy.name))
-            // P2: the safe, reversible choice is primary; Trash is the secondary.
-            .setPrimary(R.string.v2v_keep_original) {
+            // ScanWhirl Cybium: never put "Keep original" as primary after saving a redacted copy.
+            .setPrimary(R.string.cybium_result_open_safe) {
                 handled = true; receiptCopyId = null; openResult(copy)
             }
-            // Deleting the original is not the routine next step: it lives behind More.
+            // Original management (Move to Trash / Keep) stays behind More.
             .setSecondary(R.string.j34_more) {
                 handled = true
                 receiptCopyId = null

@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <item name="swLibraryImportPill" type="id" />
+    <item name="swLibraryLockedChip" type="id" />
+    <item name="swMeAppearance" type="id" />
+    <item name="swMeTransparencyCard" type="id" />
+    <item name="cybiumStatusBadge" type="id" />
+    <item name="cybiumSendCheckRoot" type="id" />
+    <item name="cybiumDraftBar" type="id" />
+    <item name="cybiumFormTabs" type="id" />
+    <item name="cybiumFormTabPhoto" type="id" />
+    <item name="cybiumFormTabSignature" type="id" />
+    <item name="cybiumFormTabThumb" type="id" />
+    <item name="cybiumFormSpecsToggle" type="id" />
+    <item name="cybiumFormPasteRules" type="id" />
+    <item name="cybiumResultAdjust" type="id" />
+    <item name="cybiumResultShareAnyway" type="id" />
+    <item name="cybiumResultMore" type="id" />
+    <item name="cybiumVersionsChip" type="id" />
+    <item name="cybiumRedactScopeBanner" type="id" />
+</resources>

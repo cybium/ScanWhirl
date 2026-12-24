@@ -111,6 +111,12 @@ enum class SwThemeDef(
     fun allowedFor(context: Context): Boolean = !proOnly || ProGate.isPro(context)
 
     companion object {
+        /**
+         * ScanWhirl Cybium curated gallery: symmetrical 2x3 grid of 6 palettes shown in the picker.
+         * Legacy IDs remain valid in [entries] and [byId] for backward compatibility.
+         */
+        val curated: List<SwThemeDef> = listOf(SIGNATURE, SEPIA, GRAPHITE, MIDNIGHT, AMOLED, AUTO)
+
         /** The stored def, or Signature when the pref is unset or names a removed def. */
         fun byId(id: String?): SwThemeDef = entries.firstOrNull { it.id == id } ?: SIGNATURE
 

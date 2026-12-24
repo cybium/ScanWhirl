@@ -105,14 +105,8 @@ class ProScreen(
     init {
         orientation = VERTICAL
         id = R.id.swProScreen
-        // UI-identity: the theme's Pro wash (butter on light, 1.3.0 gold on dark) fading into
-        // the card surface. A fixed gold over the teal-tinted light page turned olive.
-        background = SwStyle.gradient(
-            context,
-            SwStyle.color(context, R.color.gold_pro_glow),
-            SwStyle.color(context, R.color.glass_surface),
-            radiusDp = 0f
-        )
+        // Paper & Ink Studio: Pro lives inside the same calm editorial system, never a jarring gold island.
+        setBackgroundColor(SwStyle.color(context, R.color.tok_bg))
 
         // 1.4.0: the standard header with a real back button. Pro is a pushed screen/overlay,
         // so it owns the same 60dp header as every other pushed screen. The old id stays on the
@@ -152,7 +146,7 @@ class ProScreen(
                 background = SwStyle.rounded(
                     context, Color.TRANSPARENT, radiusDp = 999f,
                     stroke = androidx.core.graphics.ColorUtils.setAlphaComponent(
-                        SwStyle.color(context, R.color.tok_pro), 0x29
+                        SwStyle.color(context, R.color.tok_accent), 0x2B
                     ),
                     strokeDp = 1f
                 )
@@ -164,9 +158,8 @@ class ProScreen(
             )
         }
         mark = ImageView(context).apply {
-            // U1: the Pro hero is a gold leaf emblem (self-drawn, ic_pro_leaf), not the
-            // ScanWhirl mark - the mark geometry is frozen and belongs to the launcher.
-            setImageResource(R.drawable.ic_pro_leaf)
+            // ScanWhirl Cybium: keep the real recolored ScanWhirl brand mark (never the unrelated leaf).
+            setImageResource(R.drawable.ic_brand_mark)
             importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
         }
         hero.addView(
@@ -184,9 +177,9 @@ class ProScreen(
         // word "Pro" wraps at word boundaries inside the page margins instead.
         val titleText = context.getString(R.string.pro_title_prefix).trimEnd() + " " +
             context.getString(R.string.pro_title_pro)
-        val titleGold = SwStyle.color(context, R.color.gold_pro_primary)
+        val titleGold = SwStyle.color(context, R.color.tok_accent)
         val title = SwStyle.text(
-            context, 22f, SwStyle.color(context, R.color.copydiet_pro2_primary), bold = true
+            context, 24f, SwStyle.color(context, R.color.tok_text), bold = true
         ).apply {
             text = android.text.SpannableString(titleText).apply {
                 val proStart = titleText.lastIndexOf(context.getString(R.string.pro_title_pro))
@@ -199,7 +192,7 @@ class ProScreen(
                     )
                 }
             }
-            typeface = SwType.extraBold(context)
+            typeface = SwType.editorial(context, SwType.BOLD)
             gravity = Gravity.CENTER
             setPadding(SwStyle.dp(context, 14f), 0, SwStyle.dp(context, 14f), 0)
         }
@@ -227,8 +220,8 @@ class ProScreen(
             val inset = SwStyle.dp(context, SwStyle.RAIL_DP)
             setPadding(inset, 0, inset, 0)
         }
+        // Honest trust pills: never sell "No ads" inside Pro when the whole app is ad-free.
         val pills = listOf(
-            TrustPill.noAds(context),
             TrustPill.noAccount(context),
             TrustPill.offline(context)
         )
@@ -287,13 +280,9 @@ class ProScreen(
             R.drawable.ic_sym_signature to R.string.pro_feat_sign,
             R.drawable.ic_sym_description to R.string.pro_feat_word,
             R.drawable.ic_sym_watermark to R.string.pro_feat_watermark,
-            R.drawable.ic_sym_ink_eraser to R.string.pro_feat_redact,
-            R.drawable.ic_sym_qr_code_scanner to R.string.pro_feat_scan,
-            // W5a-2 (V099): the Pro Batch tools tile uses the same stack glyph as
-            // the tool hub, result and selection chip.
+            R.drawable.ic_sw_link_index to R.string.lx_tool_title,
             R.drawable.ic_sw_batch to R.string.pro_feat_batch,
-            // UX5-12: the feature is Tags; a label/badge glyph, not a folder.
-            R.drawable.ic_sym_badge to R.string.pro_feat_folders
+            R.drawable.ic_sym_picture_as_pdf to R.string.tool_pdfa
         )
         if (largeFont) {
             // Design direction #10: at large type the two-column grid becomes full-width
@@ -354,9 +343,9 @@ class ProScreen(
             SwStyle.asButton(this)
             background = SwStyle.rounded(
                 context,
-                SwStyle.color(context, R.color.gold_tile_fill),
+                SwStyle.color(context, R.color.tok_surface),
                 radiusDp = 16f,
-                stroke = SwStyle.color(context, R.color.gold_tile_border)
+                stroke = SwStyle.color(context, R.color.tok_line)
             )
             minimumHeight = SwStyle.dp(context, 48f)
             compoundDrawablePadding = SwStyle.dp(context, 8f)
@@ -416,17 +405,51 @@ class ProScreen(
                 setMargins(m, SwStyle.dp(context, 10f), m, 0)
             }
         )
+        // Honest "Always free for everyone" floor card so students know core safety never costs money.
+        val freeCard = LinearLayout(context).apply {
+            orientation = VERTICAL
+            background = SwStyle.rounded(
+                context,
+                SwStyle.color(context, R.color.tok_ok_soft),
+                radiusDp = SwStyle.RADIUS_CARD_DP,
+                stroke = androidx.core.graphics.ColorUtils.setAlphaComponent(
+                    SwStyle.color(context, R.color.tok_ok), 0x44
+                )
+            )
+            val pad = SwStyle.dp(context, 14f)
+            setPadding(pad, pad, pad, pad)
+            addView(
+                SwStyle.text(context, 14f, SwStyle.color(context, R.color.tok_ok), bold = true).apply {
+                    text = context.getString(R.string.cybium_pro_free_floor_title)
+                }
+            )
+            addView(
+                SwStyle.text(context, 12.5f, SwStyle.color(context, R.color.tok_text)).apply {
+                    text = context.getString(R.string.cybium_pro_free_floor_body)
+                    setLineSpacing(0f, 1.2f)
+                },
+                LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
+                    topMargin = SwStyle.dp(context, 4f)
+                }
+            )
+        }
+        content.addView(
+            freeCard,
+            LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
+                val m = SwStyle.dp(context, SwStyle.RAIL_DP)
+                setMargins(m, SwStyle.dp(context, 12f), m, 0)
+            }
+        )
         setExpanded(false)
 
         val price = LinearLayout(context).apply {
             orientation = HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            background = SwStyle.gradient(
+            background = SwStyle.rounded(
                 context,
-                SwStyle.color(context, R.color.gold_pro_glow),
                 SwStyle.color(context, R.color.tok_surface),
                 radiusDp = SwStyle.RADIUS_CARD_DP,
-                stroke = SwStyle.color(context, R.color.gold_pro_primary)
+                stroke = SwStyle.color(context, R.color.tok_accent_line)
             )
             setPadding(
                 SwStyle.dp(context, 16f), SwStyle.dp(context, 14f),
@@ -476,13 +499,8 @@ class ProScreen(
             id = R.id.swProBuy
             text = context.getString(R.string.ux130_l5_pro_buy)
             gravity = Gravity.CENTER
-            setTextColor(SwStyle.color(context, R.color.sw_on_gold))
-            background = SwStyle.gradient(
-                context,
-                SwStyle.color(context, R.color.sw_gold_light),
-                SwStyle.color(context, R.color.gold_pro_primary),
-                radiusDp = 16f
-            )
+            setTextColor(SwStyle.color(context, R.color.tok_on_accent))
+            background = SwStyle.commitBackground(context)
             isClickable = true
             setOnClickListener { onUnlockPro() }
         }
@@ -983,13 +1001,9 @@ class ProScreen(
             gravity = Gravity.CENTER_VERTICAL
             background = SwStyle.rounded(
                 context,
-                androidx.core.graphics.ColorUtils.setAlphaComponent(
-                    SwStyle.color(context, R.color.tok_pro), 0x2A
-                ),
+                SwStyle.color(context, R.color.tok_surface),
                 radiusDp = SwStyle.RADIUS_CARD_DP,
-                stroke = androidx.core.graphics.ColorUtils.setAlphaComponent(
-                    SwStyle.color(context, R.color.tok_pro), 0x2E
-                )
+                stroke = SwStyle.color(context, R.color.tok_line)
             )
             setPadding(
                 SwStyle.dp(context, 14f), SwStyle.dp(context, 12f),
@@ -1000,7 +1014,7 @@ class ProScreen(
         cell.addView(
             ImageView(context).apply {
                 setImageResource(icon)
-                imageTintList = ColorStateList.valueOf(SwStyle.color(context, R.color.gold_pro_primary))
+                imageTintList = ColorStateList.valueOf(SwStyle.color(context, R.color.tok_accent))
                 importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
             },
             LayoutParams(SwStyle.dp(context, 24f), SwStyle.dp(context, 24f))
@@ -1030,13 +1044,9 @@ class ProScreen(
             gravity = Gravity.CENTER
             background = SwStyle.rounded(
                 context,
-                androidx.core.graphics.ColorUtils.setAlphaComponent(
-                    SwStyle.color(context, R.color.tok_pro), 0x2A
-                ),
+                SwStyle.color(context, R.color.tok_surface),
                 radiusDp = SwStyle.RADIUS_CARD_DP,
-                stroke = androidx.core.graphics.ColorUtils.setAlphaComponent(
-                    SwStyle.color(context, R.color.tok_pro), 0x2E
-                )
+                stroke = SwStyle.color(context, R.color.tok_line)
             )
             val pad = SwStyle.dp(context, if (stacked) 10f else 12f)
             setPadding(pad, SwStyle.dp(context, if (stacked) 12f else 6f),
@@ -1046,7 +1056,7 @@ class ProScreen(
         cell.addView(
             ImageView(context).apply {
                 setImageResource(icon)
-                imageTintList = ColorStateList.valueOf(SwStyle.color(context, R.color.gold_pro_primary))
+                imageTintList = ColorStateList.valueOf(SwStyle.color(context, R.color.tok_accent))
                 importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
             },
             LayoutParams(SwStyle.dp(context, 22f), SwStyle.dp(context, 22f)).apply {

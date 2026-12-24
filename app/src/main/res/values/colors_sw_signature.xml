@@ -1,83 +1,78 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Signature overlay palette (PHASE1 §2 def 1): the current 1.4 light/night
-     token hexes, copied verbatim from values/colors_tokens.xml and
-     values-night/colors_tokens.xml. Both modes live in values/ ON PURPOSE -
-     these are qualifier-invariant entries so the night qualifier can never
-     leak into a light overlay (R3 §4b). Do not move them to values-night.
-     Pinned tokens (tok_on_paper, tok_on_scrim, tok_preview_backdrop) are
-     intentionally absent: they are never themed. -->
+<!-- ScanWhirl Cybium — Paper & Ink Studio palette (Signature).
+     Both light and night live in values/ on purpose (qualifier-invariant entries). -->
 <resources>
-    <!-- Theme.ScanWhirl.Signature (light) -->
-    <color name="signature_theme_light_tok_bg">#F3F6F7</color>
-    <color name="signature_theme_light_tok_surface">#FFFFFF</color>
-    <color name="signature_theme_light_tok_surface_2">#EAF5F5</color>
-    <color name="signature_theme_light_tok_surface_3">#D5E8E9</color>
-    <color name="signature_theme_light_tok_line">#BDD7D9</color>
-    <color name="signature_theme_light_tok_text">#132B30</color>
-    <color name="signature_theme_light_tok_text_2">#3E5A60</color>
-    <color name="signature_theme_light_tok_text_3">#4C6469</color>
-    <color name="signature_theme_light_tok_boundary">#5B767B</color>
-    <color name="signature_theme_light_tok_chevron">#3E5A60</color>
-    <color name="signature_theme_light_tok_hairline_functional">#5B767B</color>
-    <color name="signature_theme_light_tok_drag_handle">#527177</color>
-    <color name="signature_theme_light_tok_accent">#006873</color>
-    <color name="signature_theme_light_tok_on_accent">#FFFFFF</color>
-    <color name="signature_theme_light_tok_accent_soft">#D9EEEE</color>
-    <color name="signature_theme_light_tok_accent_line">#73006873</color>
-    <color name="signature_theme_light_tok_ok">#136534</color>
-    <color name="signature_theme_light_tok_ok_soft">#E1F3E8</color>
-    <color name="signature_theme_light_tok_warn">#775323</color>
-    <color name="signature_theme_light_tok_warn_soft">#F9EEDF</color>
-    <color name="signature_theme_light_tok_danger">#A6342B</color>
-    <color name="signature_theme_light_tok_danger_soft">#FCEAE7</color>
-    <color name="signature_theme_light_tok_scrim">#B30A191E</color>
-    <color name="signature_theme_light_tok_badge_fill">#D5E8E9</color>
-    <color name="signature_theme_light_tok_canvas">#CFE2E3</color>
-    <color name="signature_theme_light_tok_pro">#805000</color>
-    <color name="signature_theme_light_tok_pro_soft">#FFF0CC</color>
-    <color name="signature_theme_light_tok_nav_bar_dark">#0E1316</color>
-    <color name="signature_theme_light_tok_switch_track_off">#5B767B</color>
-    <color name="signature_theme_light_tok_switch_thumb_off">#F4FAFA</color>
+    <!-- Theme.ScanWhirl.Signature (Light: Warm Studio Paper & Deep Teal Ink) -->
+    <color name="signature_theme_light_tok_bg">#F4F0E8</color>
+    <color name="signature_theme_light_tok_surface">#FFFDF9</color>
+    <color name="signature_theme_light_tok_surface_2">#EAE4D8</color>
+    <color name="signature_theme_light_tok_surface_3">#DFD8CA</color>
+    <color name="signature_theme_light_tok_line">#D2C9B8</color>
+    <color name="signature_theme_light_tok_text">#15201D</color>
+    <color name="signature_theme_light_tok_text_2">#495752</color>
+    <color name="signature_theme_light_tok_text_3">#52605B</color>
+    <color name="signature_theme_light_tok_boundary">#65706B</color>
+    <color name="signature_theme_light_tok_chevron">#495752</color>
+    <color name="signature_theme_light_tok_hairline_functional">#65706B</color>
+    <color name="signature_theme_light_tok_drag_handle">#5E6B66</color>
+    <color name="signature_theme_light_tok_accent">#0E5C61</color>
+    <color name="signature_theme_light_tok_on_accent">#FFFDF9</color>
+    <color name="signature_theme_light_tok_accent_soft">#DCECEB</color>
+    <color name="signature_theme_light_tok_accent_line">#730E5C61</color>
+    <color name="signature_theme_light_tok_ok">#16654B</color>
+    <color name="signature_theme_light_tok_ok_soft">#E3F2EC</color>
+    <color name="signature_theme_light_tok_warn">#7D4E00</color>
+    <color name="signature_theme_light_tok_warn_soft">#F8EDD7</color>
+    <color name="signature_theme_light_tok_danger">#B43422</color>
+    <color name="signature_theme_light_tok_danger_soft">#FAE8E4</color>
+    <color name="signature_theme_light_tok_scrim">#B3101816</color>
+    <color name="signature_theme_light_tok_badge_fill">#DFD8CA</color>
+    <color name="signature_theme_light_tok_canvas">#D8D0C0</color>
+    <color name="signature_theme_light_tok_pro">#7D5100</color>
+    <color name="signature_theme_light_tok_pro_soft">#F6EBD4</color>
+    <color name="signature_theme_light_tok_nav_bar_dark">#111516</color>
+    <color name="signature_theme_light_tok_switch_track_off">#65706B</color>
+    <color name="signature_theme_light_tok_switch_thumb_off">#FFFDF9</color>
     <color name="signature_theme_light_tok_cat_study">#176436</color>
     <color name="signature_theme_light_tok_cat_receipts">#8A4300</color>
     <color name="signature_theme_light_tok_cat_ids">#145A9E</color>
     <color name="signature_theme_light_tok_cat_forms">#6A3AB5</color>
-    <color name="signature_theme_light_tok_cat_other">#4C6469</color>
+    <color name="signature_theme_light_tok_cat_other">#4F5D58</color>
 
-    <!-- Theme.ScanWhirl.Signature.Night -->
-    <color name="signature_theme_night_tok_bg">#0E1316</color>
-    <color name="signature_theme_night_tok_surface">#161D21</color>
-    <color name="signature_theme_night_tok_surface_2">#1C252A</color>
-    <color name="signature_theme_night_tok_surface_3">#222C32</color>
-    <color name="signature_theme_night_tok_line">#2C383F</color>
-    <color name="signature_theme_night_tok_text">#ECEFF1</color>
-    <color name="signature_theme_night_tok_text_2">#B3BCC2</color>
-    <color name="signature_theme_night_tok_text_3">#B3BCC2</color>
-    <color name="signature_theme_night_tok_boundary">#B3BCC2</color>
-    <color name="signature_theme_night_tok_chevron">#B3BCC2</color>
-    <color name="signature_theme_night_tok_hairline_functional">#138A98</color>
-    <color name="signature_theme_night_tok_drag_handle">#d3e2e6</color>
-    <color name="signature_theme_night_tok_accent">#00F0FF</color>
-    <color name="signature_theme_night_tok_on_accent">#0E1316</color>
-    <color name="signature_theme_night_tok_accent_soft">#1F00F0FF</color>
-    <color name="signature_theme_night_tok_accent_line">#6600F0FF</color>
-    <color name="signature_theme_night_tok_ok">#38EF7D</color>
-    <color name="signature_theme_night_tok_ok_soft">#1438EF7D</color>
-    <color name="signature_theme_night_tok_warn">#ffc861</color>
-    <color name="signature_theme_night_tok_warn_soft">#24ffc861</color>
-    <color name="signature_theme_night_tok_danger">#ff7a70</color>
-    <color name="signature_theme_night_tok_danger_soft">#24ff7a70</color>
-    <color name="signature_theme_night_tok_scrim">#8c000000</color>
-    <color name="signature_theme_night_tok_badge_fill">#222C32</color>
-    <color name="signature_theme_night_tok_canvas">#0A0F11</color>
-    <color name="signature_theme_night_tok_pro">#FFB800</color>
-    <color name="signature_theme_night_tok_pro_soft">#33FFB800</color>
-    <color name="signature_theme_night_tok_nav_bar_dark">#0E1316</color>
-    <color name="signature_theme_night_tok_switch_track_off">#7c8a91</color>
-    <color name="signature_theme_night_tok_switch_thumb_off">#ECEFF1</color>
-    <color name="signature_theme_night_tok_cat_study">#38ef7d</color>
-    <color name="signature_theme_night_tok_cat_receipts">#ff8a4c</color>
-    <color name="signature_theme_night_tok_cat_ids">#5b9dff</color>
-    <color name="signature_theme_night_tok_cat_forms">#b07cff</color>
-    <color name="signature_theme_night_tok_cat_other">#94a3b8</color>
+    <!-- Theme.ScanWhirl.Signature.Night (Calm Dark: Drafting Charcoal & Muted Sea-Teal, zero neon glare) -->
+    <color name="signature_theme_night_tok_bg">#111516</color>
+    <color name="signature_theme_night_tok_surface">#181E20</color>
+    <color name="signature_theme_night_tok_surface_2">#21292C</color>
+    <color name="signature_theme_night_tok_surface_3">#2A3438</color>
+    <color name="signature_theme_night_tok_line">#334045</color>
+    <color name="signature_theme_night_tok_text">#F1EFEA</color>
+    <color name="signature_theme_night_tok_text_2">#B2BEB9</color>
+    <color name="signature_theme_night_tok_text_3">#AAB7B2</color>
+    <color name="signature_theme_night_tok_boundary">#8F9E9A</color>
+    <color name="signature_theme_night_tok_chevron">#B2BEB9</color>
+    <color name="signature_theme_night_tok_hairline_functional">#3F8F8A</color>
+    <color name="signature_theme_night_tok_drag_handle">#C8D3CF</color>
+    <color name="signature_theme_night_tok_accent">#36A39D</color>
+    <color name="signature_theme_night_tok_on_accent">#0E1716</color>
+    <color name="signature_theme_night_tok_accent_soft">#1D3534</color>
+    <color name="signature_theme_night_tok_accent_line">#6636A39D</color>
+    <color name="signature_theme_night_tok_ok">#6EE7B7</color>
+    <color name="signature_theme_night_tok_ok_soft">#153328</color>
+    <color name="signature_theme_night_tok_warn">#F4C56A</color>
+    <color name="signature_theme_night_tok_warn_soft">#332914</color>
+    <color name="signature_theme_night_tok_danger">#EE7D6C</color>
+    <color name="signature_theme_night_tok_danger_soft">#3A1F1B</color>
+    <color name="signature_theme_night_tok_scrim">#99000000</color>
+    <color name="signature_theme_night_tok_badge_fill">#2A3438</color>
+    <color name="signature_theme_night_tok_canvas">#0C1011</color>
+    <color name="signature_theme_night_tok_pro">#E6BD6A</color>
+    <color name="signature_theme_night_tok_pro_soft">#302817</color>
+    <color name="signature_theme_night_tok_nav_bar_dark">#111516</color>
+    <color name="signature_theme_night_tok_switch_track_off">#7E8C88</color>
+    <color name="signature_theme_night_tok_switch_thumb_off">#F1EFEA</color>
+    <color name="signature_theme_night_tok_cat_study">#6EE7B7</color>
+    <color name="signature_theme_night_tok_cat_receipts">#F6A472</color>
+    <color name="signature_theme_night_tok_cat_ids">#7BB4FF</color>
+    <color name="signature_theme_night_tok_cat_forms">#C59BFF</color>
+    <color name="signature_theme_night_tok_cat_other">#AAB7B2</color>
 </resources>

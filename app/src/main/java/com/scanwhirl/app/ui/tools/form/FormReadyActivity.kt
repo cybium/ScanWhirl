@@ -352,20 +352,16 @@ class FormReadyActivity : BaseActivity() {
 
         // 1.4.0: the six form presets are ONE scrolling chip strip (never two rows).
         val presets = listOf(
-            Triple(R.id.formReadyPresetPhoto, FormPresets.PHOTO, R.string.form1_preset_photo),
-            Triple(R.id.formReadyPresetSignature, FormPresets.SIGNATURE, R.string.form1_preset_signature),
-            Triple(R.id.formReadyPresetThumb, FormPresets.THUMB, R.string.form1_preset_thumb),
+            Triple(R.id.formReadyPresetPhoto, FormPresets.PHOTO, R.string.cybium_form_tab_photo),
+            Triple(R.id.formReadyPresetSignature, FormPresets.SIGNATURE, R.string.cybium_form_tab_signature),
+            Triple(R.id.formReadyPresetThumb, FormPresets.THUMB, R.string.cybium_form_tab_thumb),
             Triple(R.id.formReadyPresetDeclaration, FormPresets.DECLARATION, R.string.form1_preset_declaration),
             Triple(R.id.formReadyPresetPassport, FormPresets.PASSPORT, R.string.form1_preset_passport),
             Triple(R.id.formReadyPresetCustom, FormPresets.CUSTOM, R.string.form1_preset_custom)
         )
         val presetStrip = com.scanwhirl.app.ui.kit.SwToolStrip.chips(
             this, emptyList(), SwStyle.color(this, R.color.void_abyss)
-        ).apply {
-            // Offer complete measured groups, including the last preset, without
-            // making a horizontal swipe the only route or invoking a preset.
-            enableActionPaging(wholeActions = true)
-        }
+        )
         fun paintPresetStrip() {
             presetStrip.updateChips(
                 presets.map { (_, preset, labelRes) ->
@@ -389,6 +385,30 @@ class FormReadyActivity : BaseActivity() {
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
         ).apply { topMargin = SwStyle.dp(this@FormReadyActivity, 4f) })
         paintPresetStrip()
+
+        // Offline portal-rule parser button: paste instructions like "JPG, 200x230 px, 20-50 KB".
+        val pasteRulesBtn = SwStyle.text(
+            this, 14f, SwStyle.color(this, R.color.tok_accent), bold = true
+        ).apply {
+            id = R.id.cybiumFormPasteRules
+            text = getString(R.string.cybium_form_paste_rules)
+            gravity = Gravity.CENTER
+            minimumHeight = SwStyle.dp(this@FormReadyActivity, 48f)
+            setPadding(SwStyle.dp(this@FormReadyActivity, 14f), 0, SwStyle.dp(this@FormReadyActivity, 14f), 0)
+            background = SwStyle.rounded(
+                this@FormReadyActivity,
+                SwStyle.color(this@FormReadyActivity, R.color.tok_accent_soft),
+                SwStyle.RADIUS_CONTROL_DP,
+                stroke = SwStyle.color(this@FormReadyActivity, R.color.tok_accent_line)
+            )
+            isClickable = true
+            isFocusable = true
+            SwStyle.asButton(this)
+            setOnClickListener { showPasteRulesSheet() }
+        }
+        column.addView(pasteRulesBtn, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { topMargin = SwStyle.dp(this@FormReadyActivity, 8f) })
 
         val exampleLabel = SwStyle.text(this, 14f, SwStyle.color(this, R.color.f2_text_secondary)).apply {
             text = getString(R.string.form1_example_label)
@@ -740,24 +760,21 @@ class FormReadyActivity : BaseActivity() {
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
         ).apply { topMargin = SwStyle.dp(this@FormReadyActivity, 6f) })
         column.addView(framingRow)
-        // F1: 1.3.0 setup pattern — the one primary ("Choose photo") is in flow at the end of the
-        // setup column until a source exists, so the pinned dock can never slice a rules row.
-        column.addView(pickButton, LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-        ).apply { topMargin = SwStyle.dp(this@FormReadyActivity, 16f) })
-
-        // Critique: Make file is pinned to the bottom of the screen only when the form is
-        // actionable. It lives outside the ScrollView, so it can never scroll out of reach.
+        // ScanWhirl Cybium: ALWAYS pin the primary CTA (Choose photo or Make file) outside the
+        // ScrollView so it is 100% reachable at 200% font scale and 320dp compact widths.
         applyBar = LinearLayout(this).apply {
             id = R.id.formReadyApplyBar
             orientation = LinearLayout.VERTICAL
-            isVisible = false
-            setBackgroundColor(SwStyle.color(this@FormReadyActivity, R.color.void_abyss))
+            isVisible = true
+            setBackgroundColor(SwStyle.color(this@FormReadyActivity, R.color.tok_surface))
             setPadding(
-                SwStyle.dp(this@FormReadyActivity, 18f), SwStyle.dp(this@FormReadyActivity, 8f),
-                SwStyle.dp(this@FormReadyActivity, 18f), SwStyle.dp(this@FormReadyActivity, 10f)
+                SwStyle.dp(this@FormReadyActivity, 16f), SwStyle.dp(this@FormReadyActivity, 8f),
+                SwStyle.dp(this@FormReadyActivity, 16f), SwStyle.dp(this@FormReadyActivity, 10f)
             )
         }
+        applyBar.addView(pickButton, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ))
         applyButton = action(getString(R.string.form1_apply), R.id.formReadyApply, true) { apply() }
         applyBar.addView(applyButton, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
@@ -1191,11 +1208,54 @@ class FormReadyActivity : BaseActivity() {
         if (!this::cropApplyButton.isInitialized) return
         val hasImage = hasImageForTest()
         val editingCrop = cropVisible && cropEditorOpen
-        applyBar.isVisible = hasImage
+        applyBar.isVisible = true
         applyButton.isVisible = hasImage && !editingCrop
         pickButton.isVisible = !hasImage
         cropApplyButton.isVisible = editingCrop
         cropCancelButton.isVisible = cropVisible && cropExplicit
+    }
+
+    private fun showPasteRulesSheet() {
+        val sheet = SwSheet.builder(this)
+            .setTitle(R.string.cybium_form_paste_rules)
+            .setInput(hint = getString(R.string.cybium_form_paste_hint))
+            .setSecondary(R.string.sheet_cancel)
+            .build()
+        sheet.setPrimary(R.string.cybium_form_paste_apply) {
+            val raw = sheet.inputView?.text?.toString().orEmpty()
+            val parsed = com.scanwhirl.app.util.FormRuleParser.parse(raw)
+            if (parsed == null) {
+                presetStatusView.text = getString(R.string.cybium_form_paste_empty)
+                presetStatusView.isVisible = true
+                return@setPrimary
+            }
+            parsed.unit?.let { u ->
+                val targetUnit = when (u) {
+                    com.scanwhirl.app.util.FormRuleParser.Unit.PX -> FormUnit.PX
+                    com.scanwhirl.app.util.FormRuleParser.Unit.MM -> FormUnit.MM
+                    com.scanwhirl.app.util.FormRuleParser.Unit.CM -> FormUnit.CM
+                    com.scanwhirl.app.util.FormRuleParser.Unit.IN -> FormUnit.INCH
+                }
+                changeUnit(targetUnit)
+            }
+            if (parsed.width != null && parsed.height != null) {
+                widthField.setText(parsed.width.toString())
+                heightField.setText(parsed.height.toString())
+            }
+            parsed.minKb?.let { minField.setText(it.toString()) }
+            parsed.maxKb?.let { maxField.setText(it.toString()) }
+            parsed.dpi?.let { d ->
+                val supported = when {
+                    d <= 150 -> FormPresets.DPI_100
+                    d <= 250 -> FormPresets.DPI_200
+                    else -> FormPresets.DPI_300
+                }
+                changeDpi(supported)
+            }
+            presetStatusView.text = getString(R.string.cybium_form_paste_parsed, parsed.summary())
+            presetStatusView.isVisible = true
+        }
+        sheet.show()
     }
 
     private fun isSignatureMode(): Boolean = spec.id == "signature"

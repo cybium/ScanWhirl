@@ -127,6 +127,9 @@ class PdfViewerActivity : BaseActivity() {
             actions = listOf(
                 SwHeader.Action(R.drawable.ic_sym_search, getString(R.string.vw14_find), enabled = false) {
                     toggleFind()
+                },
+                SwHeader.Action(R.drawable.ic_sym_more_vert, getString(R.string.more)) {
+                    showReaderMore()
                 }
             )
         )
@@ -712,27 +715,30 @@ class PdfViewerActivity : BaseActivity() {
         findViewById<View>(R.id.v2v_protected_banner).visibility =
             if (doc != null && doc.isLocked) View.VISIBLE else View.GONE
 
-        // The flat one dock: Share · Pages · Read text · Sign (PRO) · More. The slot ids the
-        // reader's tests and the Vault guard use are carried by the kit slots themselves.
+        // ScanWhirl Cybium: 4-verb workspace dock — Pages · Edit · Redact · Send (primary).
         val bar = SwDock.build(this, listOf(
-            SwDock.Item(R.drawable.ic_sym_share, getString(R.string.share_pdf)) {
-                shareCurrent()
+            SwDock.Item(R.drawable.ic_sym_view_module, getString(R.string.cybium_dock_pages)) {
+                val doc = dockDoc
+                if (doc != null) startActivity(DocumentViewerActivity.intent(this, doc.id))
+                else toggleStrip()
             },
-            SwDock.Item(R.drawable.ic_sym_view_module, getString(R.string.reader_dock_pages)) {
-                toggleStrip()
+            SwDock.Item(R.drawable.ic_sym_edit, getString(R.string.cybium_dock_edit)) {
+                val doc = dockDoc
+                if (doc != null) {
+                    startActivity(PageViewerActivity.intent(this, doc.id, displayedPageIndex.coerceAtLeast(0)))
+                } else {
+                    signFromDock()
+                }
             },
-            SwDock.Item(R.drawable.ic_sym_ocr, getString(R.string.vw14_read_text)) {
-                openTextScreen()
+            SwDock.Item(R.drawable.ic_sym_ink_eraser, getString(R.string.cybium_dock_redact)) {
+                redactFromDock()
             },
             SwDock.Item(
-                R.drawable.ic_library_quick_sign,
-                getString(R.string.tool_sign),
-                pro = !com.scanwhirl.app.util.ProGate.isPro(this)
+                R.drawable.ic_sym_share,
+                getString(R.string.cybium_dock_send),
+                primary = true
             ) {
-                signFromDock()
-            },
-            SwDock.Item(R.drawable.ic_sym_more_horiz, getString(R.string.more)) {
-                showReaderMore()
+                shareCurrent()
             }
         ))
         findViewById<android.view.ViewGroup>(R.id.readerDock).addView(
@@ -746,8 +752,8 @@ class PdfViewerActivity : BaseActivity() {
         tagDockSlots(
             bar,
             listOf(
-                R.id.readerDockShare, R.id.readerDockPages, R.id.readerDockText,
-                R.id.readerDockSign, R.id.readerDockMore
+                R.id.readerDockPages, R.id.readerDockSign,
+                R.id.readerDockText, R.id.readerDockShare
             )
         )
         if (vaultMode) {
@@ -776,6 +782,18 @@ class PdfViewerActivity : BaseActivity() {
         }
         walk(bar)
         ids.forEachIndexed { index, id -> slots.getOrNull(index)?.id = id }
+    }
+
+    /** Direct manual Redact from the reader workspace (free, no re-picking). */
+    private fun redactFromDock() {
+        val doc = dockDoc ?: return
+        startActivity(
+            com.scanwhirl.app.ui.stamp.StampEditorActivity.intent(
+                this,
+                doc.id,
+                com.scanwhirl.app.ui.stamp.StampEditorActivity.TOOL_REDACT
+            )
+        )
     }
 
     /** Sign from the reader dock: the Pro gate first, then the Sign-armed editor. */
@@ -821,7 +839,10 @@ class PdfViewerActivity : BaseActivity() {
         try {
             val doc = dockDoc
             if (doc != null) {
-                ShareUtils.share(this, doc)
+                val repo = (application as ScanWhirlApp).repository
+                SendCheckSheet.show(this, repo, doc) { target ->
+                    ShareUtils.share(this, target)
+                }
                 return
             }
             val file = dockFile

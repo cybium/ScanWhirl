@@ -99,14 +99,14 @@
     <!-- Capture / paper. Paper stays paper in both themes (never inverted). -->
     <color name="sw_scan">@color/tok_accent</color>
     <color name="sw_on_scan">@color/tok_on_accent</color>
-    <color name="sw_paper">#E9E8E3</color>
-    <color name="sw_paper_line">#C9CBC6</color>
-    <color name="sw_paper_back">#7E878C</color>
-    <color name="sw_paper_fold">#C3C7C4</color>
-    <color name="sw_page_dim">#FFEDEDED</color>
+    <color name="sw_paper">#FFFDF9</color>
+    <color name="sw_paper_line">#CFC8B8</color>
+    <color name="sw_paper_back">#828D89</color>
+    <color name="sw_paper_fold">#C9C2B2</color>
+    <color name="sw_page_dim">#FFF4F0E8</color>
     <color name="sw_ok">@color/tok_ok</color>
-    <!-- Launcher/store ground is brand art, not an in-app surface. -->
-    <color name="sw_brand_ground">#16213A</color>
+    <!-- Launcher/store ground recolored to deep drafting charcoal-teal (Paper & Ink Studio). -->
+    <color name="sw_brand_ground">#112A2C</color>
 
     <!-- v2 design tokens (70_APP_DESIGN.md §2). -->
     <color name="ok_green">@color/tok_ok</color>
