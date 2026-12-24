@@ -594,7 +594,6 @@ class FormReadyActivity : BaseActivity() {
             val pad = SwStyle.dp(this@FormReadyActivity, 14f)
             setPadding(pad, pad, pad, pad)
         }
-        val mainColumn = column
         mainColumn.addView(specsDrawer, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
         ))
