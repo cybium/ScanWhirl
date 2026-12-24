@@ -134,6 +134,13 @@ class PictureCapStagingProofTest {
             val bytes = preview.readBytes()
             assertEquals(preview.length(), bytes.size.toLong())
             val receipt = Checked(bytes.size.toLong(), inspectPdf(bytes, staged), changed)
+            if (name == "fit") {
+                // Keep embedded JPEG identity and page boxes correct but claim the wrong printed
+                // page at slot 2. The independent raster check, not an outer label, must refuse.
+                val wrong = staged.toMutableList().apply { this[1] = this[1].copy(number = 5) }
+                val rejected = assertThrows(AssertionError::class.java) { inspectPdf(bytes, wrong) }
+                assertTrue(rejected.message.orEmpty().contains("Printed page marker at output slot 1"))
+            }
             if (confirmSave(receipt) && receipt.bytes <= cap) save(bytes)
             return receipt
         } finally {
