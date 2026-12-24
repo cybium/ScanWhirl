@@ -3,9 +3,11 @@ import base64,hashlib,io,json,os,re,subprocess,zipfile
 from pathlib import Path
 
 REPO="cybium/ScanWhirl"
-REF="refs/heads/review/muse-new-import-resume-e0"
+REF="refs/heads/review/muse-new-import-resume-stock-e0"
 STOCK="e0b78369c1738f5f892c1608246e4084a67401c0"
 RUN,ART=51384528882,17683678427
+PREVIOUS="1cb5a46df6ee76f2ded44af86f54b2a43ad23637"
+PREVIOUS_RUN=51471799031
 ZIP_BYTES=32_717_557
 ZIP_SHA="4287aaa509443eb60f01f3138c998ab14c822bc29c0a06a90b36952e87f161e6"
 APK_SHA="63f2c1ad3a788131c7a50589f37ede9e1cde2a17628c5b3decc2c88577834e16"
@@ -34,9 +36,15 @@ def main():
         "Only the authorized isolated GitHub task")
     proof=e["GITHUB_SHA"]
     require(re.fullmatch(r"[0-9a-f]{40}",proof) and not call("git","status","--porcelain")
-        and call("git","rev-list","--parents","-n1","HEAD").decode().split()==[proof,STOCK]
+        and call("git","rev-list","--parents","-n1","HEAD").decode().split()==[proof,PREVIOUS]
+        and call("git","rev-list","--parents","-n1",PREVIOUS).decode().split()==[PREVIOUS,STOCK]
         and set(call("git","diff","--name-status","--no-renames",STOCK,proof).decode().splitlines())==
-            {"A\t"+p for p in FILES},"Nonexact proof scope")
+            {"A\t"+p for p in FILES}
+        and set(call("git","diff","--name-status","--no-renames",PREVIOUS,proof).decode().splitlines())==
+            {"M\t"+p for p in FILES},"Nonexact proof scope")
+    prior=api(f"actions/runs/{PREVIOUS_RUN}")
+    require(prior["head_sha"]==PREVIOUS and prior["status"]=="completed" and prior["conclusion"]=="failure",
+            "Expected the existing exact held observation")
     runs=api("actions/runs?per_page=45")["workflow_runs"]
     require(not any(x["id"]!=int(e["GITHUB_RUN_ID"]) and x["status"]!="completed" for x in runs),
             "Another workflow is active")

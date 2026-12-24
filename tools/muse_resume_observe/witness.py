@@ -85,23 +85,79 @@ def main():
                 "Installed package differs")
         ctx.adb("shell","logcat","-c",check=True,timeout=10)
 
-        def owned(owner):
-            if atlas.top_screen(ctx.current_window())!=owner:return False
-            w=ctx.adb("shell","dumpsys","window","displays",timeout=12,check=True)
-            selected=[s.strip() for s in w.splitlines() if s.strip().startswith("mCurrentFocus=")]
-            return len(selected)==1 and atlas.top_screen(selected[0])==owner
+        boot_facts={}
+        restart_facts={}
+        bootstrap_open=True
 
-        def wait(owner,predicate,seconds=25):
+        def owner_class(pair):
+            if pair==SHELL:return "app-library"
+            if pair==REVIEW:return "app-review"
+            if pair==EDIT:return "app-editor"
+            if pair==PICKER:return "exact-photo-picker"
+            if pair[0]==APP:return "app-other"
+            if pair[0] in ("com.google.android.apps.nexuslauncher","com.android.launcher3"):return "launcher"
+            if pair[0] in ("android","com.android.systemui","com.google.android.permissioncontroller"):return "system"
+            return "unknown" if pair==("", "") else "unrelated"
+
+        def owned(owner):
+            try:
+                data=ctx.adb("shell","dumpsys","activity","activities",timeout=14,check=True)
+                resumes=[i for i in data.splitlines() if any(k in i for k in
+                         ("mResumedActivity","topResumedActivity","ResumedActivity:"))]
+                resumed=atlas.top_screen(resumes[0]) if resumes else ("","")
+                resumed_probe="read"
+            except Exception:
+                resumes=[];resumed=("","");resumed_probe="unavailable"
+            try:
+                w=ctx.adb("shell","dumpsys","window","displays",timeout=12,check=True)
+                raw_focus=[i.strip() for i in w.splitlines() if i.strip().startswith("mCurrentFocus=")]
+                focus=[atlas.top_screen(i) for i in raw_focus if not i.endswith("=null")]
+                focused_app=[owner_class(atlas.top_screen(i)) for i in w.splitlines()
+                             if i.strip().startswith("mFocusedApp=")][:3]
+                window_probe="read"
+            except Exception:
+                raw_focus=[];focus=[];focused_app=[];window_probe="unavailable"
+            accepted=(resumed==owner and window_probe=="read" and focus==[owner])
+            stage=(boot_facts if phase=="settled-light" else
+                   restart_facts if phase in ("actual-fresh-process-and-resume","first-return-before-any-page-tap") else None)
+            if stage is not None:
+                events=stage.setdefault("owner_samples",[])
+                item={"wanted":owner_class(owner),"first_resumed":owner_class(resumed),
+                      "observed_shell_resumed":any(atlas.top_screen(i)==SHELL for i in resumes),
+                      "resumed_lines":min(4,len(resumes)),
+                      "focus":[owner_class(v) for v in focus[:3]],
+                      "focus_lines":min(4,len(raw_focus)),"focused_app":focused_app,
+                      "window_probe":window_probe,"resumed_probe":resumed_probe,"exact_owner":accepted}
+                stage["sample_count"]=min(999,stage.get("sample_count",0)+1)
+                if not events or item!=events[-1]:
+                    events.append(item)
+                    del events[:-8]
+            return accepted
+
+        def wait(owner,predicate,seconds=25,*,stock_bootstrap=False):
+            require(not stock_bootstrap or (bootstrap_open and phase=="settled-light" and owner==SHELL),
+                    "Stock bootstrap is forbidden once fixture work begins")
             finish=time.monotonic()+seconds
             reason="owned-window-not-settled"
             while time.monotonic()<finish:
-                if owned(owner):
+                # The proven stock flow polls hierarchy from the first launch. This runs its OS
+                # readiness handlers even when a system window currently owns focus. It does
+                # not dismiss any app sheet; only exact-owned real controls can be accepted.
+                if stock_bootstrap:
                     q=ctx.hierarchy(force=True)
-                    if q is not None and owned(owner):
-                        try:return q,predicate(q)
-                        except AssertionError as ex:
-                            note=str(ex)
-                            reason=note if re.fullmatch(r"[A-Za-z0-9:_ -]{1,120}",note) else "bounded-predicate-held"
+                    elements=set(n.get("resource-id") for n in q.iter("node") if n.get("package")==APP) if q is not None else set()
+                    boot_facts["hierarchy"]={"available":q is not None,
+                        "app_library":APP+":id/swNavLibrary" in elements,
+                        "app_search":APP+":id/swHomeSearch" in elements,
+                        "owned_modal":APP+":id/swSheetRoot" in elements,
+                        "stock_launcher_anr_seen":any(item.get("app")=="Pixel Launcher" for item in atlas.ANRS)}
+                else:
+                    q=ctx.hierarchy(force=True) if owned(owner) else None
+                if q is not None and owned(owner):
+                    try:return q,predicate(q)
+                    except AssertionError as ex:
+                        note=str(ex)
+                        reason=note if re.fullmatch(r"[A-Za-z0-9:_ -]{1,120}",note) else "bounded-predicate-held"
                 ctx.sleep(.25)
             raise AssertionError(reason)
 
@@ -188,14 +244,29 @@ echo state-and-grey
                     and (not expected_filter or result[-1]=="state-and-grey"),"Wrong owned ordered staging snapshot")
             return result[:2]
 
-        def startup():
-            ctx.adb("shell","am","start","-W","-f","0x10008000","-n",atlas.SHELL,
-                    check=True,timeout=40)
+        def launch_shell_exact(stage):
+            launched=ctx.adb("shell","am","start","-W","-f","0x10008000","-n",atlas.SHELL,
+                             check=True,timeout=40)
+            tokens=re.findall(r"(?m)^Status:\s*(ok|timeout)\s*$",launched)
+            stage["am_start_status"]=tokens[0] if len(tokens)==1 else "unreported"
+            try:
+                stage["app_process_present_on_launch"]=bool(re.fullmatch(r"\d{1,7}",
+                    ctx.adb("shell","pidof",APP,timeout=10)))
+            except Exception:
+                stage["app_process_present_on_launch"]="unavailable"
             atlas.invalidate_hierarchy()
 
         phase="settled-light"
+        observations["startup_owner"]=boot_facts
         no_library_copy()
-        startup()
+        # The stock force-stop before its first Library launch is safe only here:
+        # the test profile is fresh and both durable and legacy pending roots are empty.
+        require(own_disk(EMPTY+'''for d in files/pending_scans/pending_* cache/pending_*; do test ! -e "$d"; done
+echo empty-drafts
+''')=="empty-drafts",
+                "Unexpected preexisting draft; do not start test")
+        ctx.adb("shell","am","force-stop",APP,check=True,timeout=15)
+        launch_shell_exact(boot_facts)
         def theme(q):
             p.item(q,"swHomeSearch")
             p.item(q,"swNavLibrary")
@@ -204,7 +275,7 @@ echo state-and-grey
                 in ("switch to dark theme","switch to light theme")]
             require(len(n)==1,"No unique owned theme switch")
             return whole(n[0])
-        q,n=wait(SHELL,theme,seconds=40)
+        q,n=wait(SHELL,theme,seconds=40,stock_bootstrap=True)
         if n.get("content-desc").lower()=="switch to light theme":
             tap(SHELL,q,n)
         def ready(q):
@@ -212,7 +283,7 @@ echo state-and-grey
             require(n.get("content-desc").lower()=="switch to dark theme","Light did not settle")
             return n
         for i in range(4):
-            wait(SHELL,ready,seconds=40)
+            wait(SHELL,ready,seconds=25,stock_bootstrap=True)
             r=ctx.capture("startup","exact-light-"+str(i),["Fictional Library startup"])
             if (r["capture_status"]=="ok" and not r["secure"] and owned(SHELL) and
                     (r["screenshot"].get("mean") or 0)>=atlas.LIGHT_MIN_MEAN):
@@ -220,6 +291,7 @@ echo state-and-grey
             ctx.sleep(.75)
         else:raise AssertionError("Light startup did not settle at stock 128 threshold")
         observations["stock_light_threshold"]=atlas.LIGHT_MIN_MEAN
+        bootstrap_open=False
 
         phase="exact-external-fixtures"
         ctx.adb("shell","mkdir","-p","/sdcard/Pictures",check=True,timeout=12)
@@ -318,6 +390,7 @@ echo state-and-grey
         require(staged==initial,"Filter changed original staged JPEG bytes")
 
         phase="actual-fresh-process-and-resume"
+        observations["cold_resume_owner"]=restart_facts
         def pid():
             out=ctx.adb("shell","pidof",APP,timeout=10)
             require(not out or re.fullmatch(r"\d{1,7}",out),"Ambiguous process")
@@ -332,8 +405,9 @@ echo state-and-grey
         until=time.monotonic()+10
         while pid() and time.monotonic()<until:ctx.sleep(.25)
         require(not pid(),"Process did not stop")
-        # Generic atlas.launch may dismiss the exact modal this lane must verify.
-        startup()
+        # No bootstrap and no generic atlas.launch after a draft exists:
+        # its app-sheet secondary action can discard the very state being measured.
+        launch_shell_exact(restart_facts)
         def offer(q):
             sheet=p.item(q,"swSheetRoot")
             require(p.item(sheet,"swSheetTitle").get("text")=="Resume unsaved scan?" and
