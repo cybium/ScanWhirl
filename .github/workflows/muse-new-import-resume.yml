@@ -1,0 +1,57 @@
+name: muse-new-import-resume
+on:
+  push:
+    branches: ["review/muse-new-import-resume-e0"]
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: muse-new-import-resume
+  cancel-in-progress: false
+jobs:
+  exact-new-import:
+    if: github.repository == 'cybium/ScanWhirl'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 29
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 3
+          persist-credentials: false
+      - name: Validate exact existing APK and proven source helper
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -B tools/muse_resume_observe/prepare.py
+      - name: Enable disposable emulator
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Real two-photo import and cold Resume observation
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: true
+          emulator-boot-timeout: 900
+          emulator-options: >-
+            -no-window -no-audio -no-boot-anim -no-snapshot
+            -gpu swiftshader_indirect -camera-back none -camera-front none
+          script: timeout 900s bash tools/muse_resume_observe/hosted.sh
+      - uses: actions/upload-artifact@v4
+        if: ${{ success() }}
+        with:
+          name: new-import-resume-observation-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/new-import-resume/observed/
+          if-no-files-found: error
+          retention-days: 7
+      - uses: actions/upload-artifact@v4
+        if: ${{ failure() }}
+        with:
+          name: new-import-resume-held-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/new-import-resume/held/
+          if-no-files-found: ignore
+          retention-days: 7
