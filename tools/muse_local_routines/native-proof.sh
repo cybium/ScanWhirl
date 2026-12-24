@@ -2,6 +2,7 @@
 set -euo pipefail
 test "${GITHUB_ACTIONS:-}" = true
 test "${GITHUB_REPOSITORY:-}" = cybium/ScanWhirl
+test "${GITHUB_REF:-}" = refs/heads/review/muse-local-routines-native-v1
 test "$(git rev-parse HEAD)" = "${GITHUB_SHA:?}"
 out="${RUNNER_TEMP:?}/routine-ocr-report"
 test -d "$out"
@@ -78,17 +79,36 @@ PY
     fi
     revision="$(awk -F= '$1=="Pkg.Revision" {print $2}' "$ANDROID_SDK_ROOT/system-images/android-35/default/x86_64/source.properties" | tr -d '\r')"
     [[ "$revision" = 2 ]]
-    stage "disable-guest-network-before-install"
+    stage "verify-disposable-guest-root"
+    test "$(adb shell getprop ro.debuggable | tr -d '\r')" = 1
+    adb root >/dev/null
+    timeout 25s adb wait-for-device
+    for _ in {1..12}; do
+      [[ "$(adb shell id -u 2>/dev/null | tr -d '\r')" = 0 ]] && break
+      sleep 1
+    done
+    [[ "$(adb shell id -u | tr -d '\r')" = 0 ]]
+    [[ "$(adb devices | awk '$2=="device"{print $1}')" = "$ANDROID_SERIAL" ]]
+    [[ "$(adb shell getprop ro.kernel.qemu | tr -d '\r')" = 1 ]]
+    [[ "$(adb shell getprop ro.build.version.sdk | tr -d '\r')" = 35 ]]
+    [[ "$(adb shell getprop ro.product.cpu.abi | tr -d '\r')" = x86_64 ]]
+    stage "block-ipv4-and-ipv6-guest-egress"
+    for tool in iptables ip6tables; do
+      adb shell "$tool" -w 5 -t filter -I OUTPUT 1 '!' -o lo -j DROP
+    done
     adb shell cmd connectivity airplane-mode enable >/dev/null
-    adb shell svc wifi disable
-    adb shell svc data disable
     offline() {
-      [[ "$(adb shell settings get global airplane_mode_on | tr -d '\r')" = 1 ]] &&
-      [[ "$(adb shell settings get global wifi_on | tr -d '\r')" = 0 ]] &&
-      [[ "$(adb shell settings get global mobile_data | tr -d '\r')" = 0 ]] &&
-      adb shell dumpsys connectivity | tr -d '\r' | grep -Ei '^ *Active default network: (none|null)$' >/dev/null
+      local tool first
+      [[ "$(adb shell settings get global airplane_mode_on | tr -d '\r')" = 1 ]] || return 1
+      for tool in iptables ip6tables; do
+        adb shell "$tool" -w 5 -t filter -C OUTPUT '!' -o lo -j DROP || return 1
+        first="$(adb shell "$tool" -w 5 -t filter -S OUTPUT | tr -d '\r' |
+                 awk '$1=="-A" && $2=="OUTPUT" && !seen { print; seen=1 }')" || return 1
+        [[ "$first" = '-A OUTPUT ! -o lo -j DROP' ]] || return 1
+      done
     }
-    for _ in {1..30}; do offline && break; sleep 1; done
+    stage "verify-block-before-install"
+    for _ in {1..15}; do offline && break; sleep 1; done
     offline
     stage "install-only-exact-debug-artifacts"
     adb install "$apk" | tr -d '\r' | grep -Fx Success >/dev/null
@@ -111,7 +131,8 @@ hits = re.findall(r"^INSTRUMENTATION_RESULT: ([a-z_]+)=(.*)$", text, re.M)
 values = dict(hits)
 codes = re.findall(r"^INSTRUMENTATION_CODE: (-?\d+)$", text, re.M)
 base = {"source_sha": os.environ["GITHUB_SHA"], "apk_sha256": apk, "aosp_image_revision": revision,
-        "api": 35, "abi": "x86_64", "offline_checked_before_and_after": True, "no_gms_at_start": True}
+        "api": 35, "abi": "x86_64", "offline_checked_before_and_after": True, "guest_ipv4_ipv6_egress_blocked": True,
+        "no_gms_at_start": True}
 expected = {"result": "offline_read_only_ocr", "fictional_documents": "2", "hindi_reads": "2",
             "latin_reads": "2", "originals_corrections_and_global_script_unchanged": "true",
             "stale_refused": "true"}
