@@ -318,58 +318,68 @@ class FormReadyActivity : BaseActivity() {
                     formTitle = title
                     title.ellipsize = null
                 }
-                addView(
-                    SwStyle.text(
-                        this@FormReadyActivity, 12.5f,
-                        SwStyle.color(this@FormReadyActivity, R.color.tok_accent), bold = true
-                    ).apply {
-                        id = R.id.cyb_form_paste_btn
-                        text = getString(R.string.cyb_form_paste_rules)
-                        gravity = Gravity.CENTER
-                        minimumHeight = SwStyle.dp(this@FormReadyActivity, 38f)
-                        setPadding(SwStyle.dp(this@FormReadyActivity, 10f), 0, SwStyle.dp(this@FormReadyActivity, 10f), 0)
-                        background = SwStyle.rounded(
-                            this@FormReadyActivity, SwStyle.color(this@FormReadyActivity, R.color.tok_accent_soft),
-                            radiusDp = 999f, stroke = SwStyle.color(this@FormReadyActivity, R.color.tok_accent_line), strokeDp = 1f
-                        )
-                        isClickable = true
-                        isFocusable = true
-                        SwStyle.asButton(this)
-                        setOnClickListener { showPasteRulesSheet() }
-                    },
-                    LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, SwStyle.dp(this@FormReadyActivity, 38f)).apply {
-                        marginEnd = SwStyle.dp(this@FormReadyActivity, 6f)
-                    }
-                )
-                specsToggleButton = SwStyle.text(
-                    this@FormReadyActivity, 12.5f,
-                    SwStyle.color(this@FormReadyActivity, R.color.tok_text), bold = true
-                ).apply {
-                    id = R.id.cyb_form_specs_btn
-                    text = getString(R.string.cyb_form_edit_specs)
-                    gravity = Gravity.CENTER
-                    minimumHeight = SwStyle.dp(this@FormReadyActivity, 38f)
-                    setPadding(SwStyle.dp(this@FormReadyActivity, 10f), 0, SwStyle.dp(this@FormReadyActivity, 10f), 0)
-                    background = SwStyle.rounded(
-                        this@FormReadyActivity, SwStyle.color(this@FormReadyActivity, R.color.tok_surface_2),
-                        radiusDp = 999f, stroke = SwStyle.color(this@FormReadyActivity, R.color.tok_line), strokeDp = 1f
-                    )
-                    isClickable = true
-                    isFocusable = true
-                    SwStyle.asButton(this)
-                    setOnClickListener { toggleSpecsDrawer() }
-                }
-                addView(
-                    specsToggleButton,
-                    LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, SwStyle.dp(this@FormReadyActivity, 38f)).apply {
-                        marginEnd = SwStyle.dp(this@FormReadyActivity, 12f)
-                    }
-                )
             },
             0,
             LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
             )
+        )
+
+        // Action pills row cleanly below the header so 320dp + 200% font never squeezes the title.
+        val studioToolsRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.START or Gravity.CENTER_VERTICAL
+        }
+        studioToolsRow.addView(
+            SwStyle.text(
+                this@FormReadyActivity, 13f,
+                SwStyle.color(this@FormReadyActivity, R.color.tok_accent), bold = true
+            ).apply {
+                id = R.id.cyb_form_paste_btn
+                text = getString(R.string.cyb_form_paste_rules)
+                gravity = Gravity.CENTER
+                minimumHeight = SwStyle.dp(this@FormReadyActivity, 48f)
+                setPadding(SwStyle.dp(this@FormReadyActivity, 14f), 0, SwStyle.dp(this@FormReadyActivity, 14f), 0)
+                background = SwStyle.rounded(
+                    this@FormReadyActivity, SwStyle.color(this@FormReadyActivity, R.color.tok_accent_soft),
+                    radiusDp = 999f, stroke = SwStyle.color(this@FormReadyActivity, R.color.tok_accent_line), strokeDp = 1f
+                )
+                isClickable = true
+                isFocusable = true
+                SwStyle.asButton(this)
+                setOnClickListener { showPasteRulesSheet() }
+            },
+            LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                marginEnd = SwStyle.dp(this@FormReadyActivity, 8f)
+            }
+        )
+        specsToggleButton = SwStyle.text(
+            this@FormReadyActivity, 13f,
+            SwStyle.color(this@FormReadyActivity, R.color.tok_text), bold = true
+        ).apply {
+            id = R.id.cyb_form_specs_btn
+            text = getString(R.string.cyb_form_edit_specs)
+            gravity = Gravity.CENTER
+            minimumHeight = SwStyle.dp(this@FormReadyActivity, 48f)
+            setPadding(SwStyle.dp(this@FormReadyActivity, 14f), 0, SwStyle.dp(this@FormReadyActivity, 14f), 0)
+            background = SwStyle.rounded(
+                this@FormReadyActivity, SwStyle.color(this@FormReadyActivity, R.color.tok_surface_2),
+                radiusDp = 999f, stroke = SwStyle.color(this@FormReadyActivity, R.color.tok_line), strokeDp = 1f
+            )
+            isClickable = true
+            isFocusable = true
+            SwStyle.asButton(this)
+            setOnClickListener { toggleSpecsDrawer() }
+        }
+        studioToolsRow.addView(
+            specsToggleButton,
+            LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+        )
+        mainColumn.addView(
+            studioToolsRow,
+            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                bottomMargin = SwStyle.dp(this@FormReadyActivity, 10f)
+            }
         )
 
         // 1. Visual segmented tabs: Photo · Signature · Thumbprint

@@ -142,7 +142,7 @@ class ThemeGalleryActivity : BaseActivity() {
         cardBinding.themeCardNameHi.text = if (showingHindi) getString(def.hindiNameRes) else ""
         cardBinding.themeCardNameHi.isVisible = showingHindi && getString(def.hindiNameRes) != primaryName
 
-        // Explain palette status cleanly without cryptic bare badges.
+        // Explain palette status cleanly without cryptic bare badges or mid-word breaks.
         val badgeText = if (def.isDynamic) {
             getString(R.string.theme_gallery_auto_wallpaper)
         } else {
@@ -150,6 +150,12 @@ class ThemeGalleryActivity : BaseActivity() {
             getString(R.string.cyb_theme_contrast_label, contrastLabel)
         }
         cardBinding.themeCardBadge.text = badgeText
+        cardBinding.themeCardBadge.maxLines = 2
+        cardBinding.themeCardFacts.orientation = LinearLayout.VERTICAL
+        cardBinding.themeCardFacts.gravity = Gravity.START
+        cardBinding.themeCardBadge.layoutParams = LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        )
         val selected = def == current
         // Auto's wallpaper label is the only full phrase. Give it a whole row
         // so it never has to fit beside Current at narrow widths or large text.

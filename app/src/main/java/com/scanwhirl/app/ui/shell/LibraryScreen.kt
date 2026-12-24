@@ -861,7 +861,7 @@ class LibraryScreen(
         ).apply {
             this.id = id
             text = label
-            minimumHeight = SwStyle.dp(context, 40f)
+            minimumHeight = SwStyle.dp(context, 48f)
             gravity = Gravity.CENTER_VERTICAL
             maxLines = 1
             background = SwStyle.rounded(
@@ -872,8 +872,8 @@ class LibraryScreen(
                 strokeDp = 1f
             )
             setPadding(
-                SwStyle.dp(context, 12f), SwStyle.dp(context, 6f),
-                SwStyle.dp(context, 12f), SwStyle.dp(context, 6f)
+                SwStyle.dp(context, 14f), SwStyle.dp(context, 8f),
+                SwStyle.dp(context, 14f), SwStyle.dp(context, 8f)
             )
             if (iconRes != null) {
                 val d = androidx.appcompat.content.res.AppCompatResources.getDrawable(context, iconRes)?.mutate()
@@ -935,7 +935,7 @@ class LibraryScreen(
             context, 12.5f, SwStyle.color(context, R.color.tok_text_2), bold = true
         ).apply {
             id = R.id.swDocCount
-            minimumHeight = SwStyle.dp(context, 40f)
+            minimumHeight = SwStyle.dp(context, 48f)
             gravity = Gravity.CENTER_VERTICAL
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
@@ -2110,8 +2110,8 @@ class LibraryScreen(
             text = context.getString(R.string.cyb_lib_import)
             gravity = Gravity.CENTER
             maxLines = 1
-            minimumHeight = SwStyle.dp(context, 40f)
-            setPadding(SwStyle.dp(context, 12f), 0, SwStyle.dp(context, 12f), 0)
+            minimumHeight = SwStyle.dp(context, 48f)
+            setPadding(SwStyle.dp(context, 14f), 0, SwStyle.dp(context, 14f), 0)
             background = SwStyle.rounded(
                 context, SwStyle.color(context, R.color.tok_accent_soft),
                 radiusDp = 999f, stroke = SwStyle.color(context, R.color.tok_accent_line), strokeDp = 1f
@@ -2124,19 +2124,19 @@ class LibraryScreen(
         val language = languageChip()
         val labelWidth = kotlin.math.ceil(language.paint.measureText(language.text.toString())).toInt()
         val iconWidth = language.compoundDrawablesRelative[0]?.bounds?.width() ?: 0
-        val languageWidth = maxOf(SwStyle.dp(context, 44f), labelWidth + iconWidth +
-            (if (iconWidth > 0) language.compoundDrawablePadding else 0) + SwStyle.dp(context, 14f))
+        val languageWidth = maxOf(SwStyle.dp(context, 48f), labelWidth + iconWidth +
+            (if (iconWidth > 0) language.compoundDrawablePadding else 0) + SwStyle.dp(context, 16f))
         val actions = LinearLayout(context).apply {
             orientation = HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
         actions.addView(
             importPill,
-            LayoutParams(LayoutParams.WRAP_CONTENT, SwStyle.dp(context, 40f))
+            LayoutParams(LayoutParams.WRAP_CONTENT, SwStyle.dp(context, 48f))
         )
         actions.addView(
             language,
-            LayoutParams(languageWidth, SwStyle.dp(context, 44f))
+            LayoutParams(languageWidth, SwStyle.dp(context, 48f))
                 .apply { marginStart = SwStyle.dp(context, 6f) }
         )
         val large = resources.configuration.fontScale >= 1.6f

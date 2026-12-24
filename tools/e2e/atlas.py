@@ -1753,9 +1753,9 @@ def ensure_hindi_locale():
 
 
 def open_create_sheet():
-    """The disc's first tap can be swallowed by its ring animation; retry once."""
+    """Open the Import/Create sheet from the Library + Import pill (Scan pill launches camera directly)."""
     for _ in range(2):
-        if tap({"rid": "swNavScan"}, timeout=8):
+        if tap({"rid": "cyb_lib_import"}, timeout=8):
             if wait_for({"rid": "swCreateScan"}, timeout=10) is not None:
                 return True
         time.sleep(1.0)
@@ -2584,7 +2584,7 @@ def walk_photos():
 
 
 def open_viewer():
-    """Reach the fictional document from a known Library state, every time."""
+    """Reach the fictional document grid from Library (Reader-first opens PdfViewerActivity first)."""
     launch()
     root = hierarchy()
     node = find(root, regex=FIXTURE) if root else None
@@ -2594,6 +2594,8 @@ def open_viewer():
         return False
     root = hierarchy()
     tap_node(root, find(root, regex=FIXTURE) or find(root, text_contains="atlas"))
+    if wait_for({"rid": "readerDockPages"}, timeout=15) is not None:
+        tap({"rid": "readerDockPages"}, timeout=6)
     return (wait_for({"rid": "ux130_l4_select_pages"}, timeout=25) is not None
             or wait_for({"rid": VIEWER_ANCHOR}, timeout=8) is not None)
 
