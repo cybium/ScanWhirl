@@ -19,7 +19,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          fetch-depth: 3
+          fetch-depth: 5
           persist-credentials: false
       - name: Verify exact product and scope
         run: |
@@ -27,7 +27,7 @@ jobs:
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           git merge-base --is-ancestor af1d35113e5ca33ba2436027602569046bc27747 HEAD
           git diff --quiet af1d35113e5ca33ba2436027602569046bc27747 HEAD -- . ':(exclude).github/workflows/muse-saved-limit-focus.yml' ':(exclude)app/src/test/java/com/scanwhirl/app/ui/tools/CompressSavedLimitRouteTest.kt'
-          test "$(git rev-parse af1d35113e5ca33ba2436027602569046bc27747^)" = e0b78369c1738f5f892c1608246e4084a67401c0
+          test "$(git cat-file -p af1d35113e5ca33ba2436027602569046bc27747 | sed -n 's/^parent //p')" = e0b78369c1738f5f892c1608246e4084a67401c0
           git diff --check af1d35113e5ca33ba2436027602569046bc27747 HEAD
       - uses: actions/setup-java@v4
         with:
