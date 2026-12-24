@@ -48,6 +48,8 @@ import com.scanwhirl.app.store.LibraryMeta
 import com.scanwhirl.app.store.ScanRepository
 import com.scanwhirl.app.ui.TrashActions
 import com.scanwhirl.app.ui.PdfViewerActivity
+import com.scanwhirl.app.ui.home.DocumentStack
+import com.scanwhirl.app.ui.home.DocumentStacks
 import com.scanwhirl.app.ui.kit.DocCard
 import com.scanwhirl.app.ui.kit.DocSearchHit
 import com.scanwhirl.app.ui.kit.SwChip
@@ -324,6 +326,8 @@ class LibraryScreen(
      * 60-card look; scrolling appends the next page until every document is reachable.
      */
     private var allVisibleDocs: List<ScanDocument> = emptyList()
+    private var visibleStacks: List<DocumentStack> = emptyList()
+    private var stacksByPrimaryId: Map<String, DocumentStack> = emptyMap()
     private var cardsShown = INITIAL_CARDS
     private val textCache by lazy { com.scanwhirl.app.store.OcrTextCache(repo) }
 
@@ -481,12 +485,8 @@ class LibraryScreen(
         }
         quickGroup.addView(quickHeader)
         quickGroup.addView(quickRow)
-        if (!compactLibrary()) {
-            quickGroup.addView(View(context).apply {
-                setBackgroundColor(SwStyle.color(context, R.color.tok_line))
-                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
-            }, LayoutParams(LayoutParams.MATCH_PARENT, SwStyle.dp(context, 1f)))
-        }
+        // Documents-first: hide the redundant quick-tools shelf so document #1 sits above the fold.
+        quickGroup.isVisible = false
         addView(quickGroup)
         addView(docHeading)
 
@@ -533,12 +533,11 @@ class LibraryScreen(
                     SwStyle.dp(context, if (compactArtwork) 42f else 54f))
             )
             addView(
-                SwStyle.text(context, 18f, SwStyle.color(context, R.color.text_hologram_hi), bold = true).apply {
+                SwStyle.text(context, 19f, SwStyle.color(context, R.color.text_hologram_hi), bold = true).apply {
                     id = R.id.swEmptyTitle
-                    text = context.getString(R.string.home_empty_title)
+                    typeface = SwType.editorial(context, bold = true)
+                    text = context.getString(R.string.cyb_lib_empty_title)
                     gravity = Gravity.CENTER
-                    // S1-2: the title stays at every font scale; only the illustration and
-                    // the long body give way at 200 %.
                 },
                 LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT)
                     .apply { topMargin = SwStyle.dp(context, if (large) 12f else 14f) }
@@ -547,7 +546,7 @@ class LibraryScreen(
                 SwStyle.text(context, 13.5f, SwStyle.color(context, R.color.text_hologram_mid)).apply {
                     id = R.id.swEmptyTrust
                     isVisible = !large
-                    text = context.getString(R.string.library_empty_local_note)
+                    text = context.getString(R.string.cyb_lib_empty_body)
                     gravity = Gravity.CENTER
                     setLineSpacing(0f, 1.15f)
                 },
@@ -829,66 +828,123 @@ class LibraryScreen(
     private fun buildControlBand() {
         val band = LinearLayout(context).apply {
             id = R.id.uxL1ControlBand
-            orientation = if (bandStacked()) VERTICAL else HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            background = readableBand()
-            minimumHeight = SwStyle.dp(context, 48f)
-            // N2: equal internal start/end gutters, stacked and inline.
-            setPadding(SwStyle.dp(context, 12f), 0, SwStyle.dp(context, 12f), 0)
+            orientation = VERTICAL
             layoutParams = LayoutParams(
                 LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT
             ).apply {
                 val m = SwStyle.dp(context, 16f)
-                setMargins(m, SwStyle.dp(context, 4f), m, 0)
+                setMargins(m, SwStyle.dp(context, 8f), m, 0)
             }
         }
-        fun controlParams(): LayoutParams = if (bandStacked()) {
-            // Compact stacked rows: exactly the 48dp touch target, no extra vertical gap.
-            LayoutParams(LayoutParams.MATCH_PARENT, SwStyle.dp(context, 48f))
-        } else {
-            LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f)
+        val railScroll = HorizontalScrollView(context).apply {
+            isHorizontalScrollBarEnabled = false
+            isHorizontalFadingEdgeEnabled = true
+            setFadingEdgeLength(SwStyle.dp(context, 18f))
         }
-        fun control(id: Int, talkbackRes: Int, onClick: () -> Unit): TextView = SwStyle.text(
+        val rail = LinearLayout(context).apply {
+            orientation = HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, 0, SwStyle.dp(context, 12f), 0)
+        }
+        fun pillChip(
+            id: Int,
+            label: String,
+            talkbackRes: Int,
+            accent: Boolean = false,
+            iconRes: Int? = null,
+            onClick: () -> Unit
+        ): TextView = SwStyle.text(
             context,
             if (AppLanguage.showingHindi(context)) 14f else 13f,
-            SwStyle.color(context, R.color.cyan_primary), bold = true
+            SwStyle.color(context, if (accent) R.color.tok_accent else R.color.tok_text),
+            bold = true
         ).apply {
             this.id = id
-            minimumHeight = SwStyle.dp(context, 48f)
-            gravity = Gravity.CENTER_VERTICAL
-            maxLines = if (largeFont()) Int.MAX_VALUE else 1
-            ellipsize = null
-            hyphenationFrequency = android.text.Layout.HYPHENATION_FREQUENCY_NONE
-            //noinspection WrongConstant
-            breakStrategy = android.text.Layout.BREAK_STRATEGY_SIMPLE
-            isClickable = true
-            isFocusable = true
-            setOnClickListener { onClick() }
-            contentDescription = context.getString(talkbackRes)
-        }
-
-        val folderControl = control(R.id.swAllFolders, R.string.cb_folder_talkback) { showAllFolders() }
-        folderControl.text = context.getString(R.string.cb_all_folders_control)
-        band.addView(folderControl, controlParams())
-
-        sortAction = control(R.id.swSort, R.string.cb_sort_talkback) { showSortSheet() }
-        band.addView(sortAction, controlParams())
-
-        // S3: the live count is functional information, so it uses the secondary ink rather
-        // than the quietest dim token (which sat below the links beside it).
-        countLabel = SwStyle.text(
-            context, 13f, SwStyle.color(context, R.color.text_hologram_mid), bold = true
-        ).apply {
-            id = R.id.swDocCount
-            minimumHeight = SwStyle.dp(context, 48f)
+            text = label
+            minimumHeight = SwStyle.dp(context, 40f)
             gravity = Gravity.CENTER_VERTICAL
             maxLines = 1
-            // maxLines alone still builds a 2-line Layout when nothing ellipsizes; the count
-            // was measured 96px tall for 142px of text at 320dp. END keeps one honest line.
+            background = SwStyle.rounded(
+                context,
+                SwStyle.color(context, if (accent) R.color.tok_accent_soft else R.color.tok_surface),
+                radiusDp = 999f,
+                stroke = SwStyle.color(context, if (accent) R.color.tok_accent_line else R.color.tok_line),
+                strokeDp = 1f
+            )
+            setPadding(
+                SwStyle.dp(context, 12f), SwStyle.dp(context, 6f),
+                SwStyle.dp(context, 12f), SwStyle.dp(context, 6f)
+            )
+            if (iconRes != null) {
+                val d = androidx.appcompat.content.res.AppCompatResources.getDrawable(context, iconRes)?.mutate()
+                val sz = SwStyle.dp(context, 16f)
+                d?.setBounds(0, 0, sz, sz)
+                d?.setTint(SwStyle.color(context, if (accent) R.color.tok_accent else R.color.tok_text_2))
+                setCompoundDrawablesRelative(d, null, null, null)
+                compoundDrawablePadding = SwStyle.dp(context, 6f)
+            }
+            isClickable = true
+            isFocusable = true
+            SwStyle.asButton(this)
+            contentDescription = context.getString(talkbackRes)
+            setOnClickListener { onClick() }
+        }
+        val gap = SwStyle.dp(context, 8f)
+
+        val allChip = pillChip(
+            id = View.generateViewId(),
+            label = context.getString(R.string.cyb_lib_all),
+            talkbackRes = R.string.folder_all,
+            accent = true
+        ) {
+            folder = null
+            category = null
+            renderFolders()
+            renderChips()
+            renderDocs()
+        }
+        rail.addView(allChip, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT).apply { marginEnd = gap })
+
+        val lockedChip = pillChip(
+            id = R.id.cyb_lib_locked_chip,
+            label = context.getString(R.string.cyb_lib_locked),
+            talkbackRes = R.string.shell_nav_vault,
+            accent = false,
+            iconRes = R.drawable.ic_sym_shield_lock
+        ) {
+            (context as? ShellActivity)?.openLockedVault()
+        }
+        rail.addView(lockedChip, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT).apply { marginEnd = gap })
+
+        val folderControl = pillChip(
+            id = R.id.swAllFolders,
+            label = context.getString(R.string.cb_all_folders_control),
+            talkbackRes = R.string.cb_folder_talkback,
+            iconRes = R.drawable.ic_sym_folder_open
+        ) { showAllFolders() }
+        rail.addView(folderControl, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT).apply { marginEnd = gap })
+
+        sortAction = pillChip(
+            id = R.id.swSort,
+            label = context.getString(R.string.sort_newest),
+            talkbackRes = R.string.cb_sort_talkback
+        ) { showSortSheet() }
+        rail.addView(sortAction, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT).apply { marginEnd = gap })
+
+        countLabel = SwStyle.text(
+            context, 12.5f, SwStyle.color(context, R.color.tok_text_2), bold = true
+        ).apply {
+            id = R.id.swDocCount
+            minimumHeight = SwStyle.dp(context, 40f)
+            gravity = Gravity.CENTER_VERTICAL
+            maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
             contentDescription = context.getString(R.string.cb_count_talkback)
         }
-        band.addView(countLabel, controlParams())
+        rail.addView(countLabel, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT))
+
+        railScroll.addView(rail)
+        band.addView(railScroll, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
 
         controlBand = band
         listHeader = band
@@ -2042,31 +2098,46 @@ class LibraryScreen(
                         split, length, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
                 }
             }
-            typeface = SwType.extraBold(context)
-            letterSpacing = -0.025f
-            // Keep the established brand and mark together on one line.
+            typeface = SwType.editorial(context, bold = true)
+            letterSpacing = -0.015f
             maxLines = 1
             isSingleLine = true
+        }
+        val importPill = SwStyle.text(
+            context, 13f, SwStyle.color(context, R.color.tok_accent), bold = true
+        ).apply {
+            id = R.id.cyb_lib_import
+            text = context.getString(R.string.cyb_lib_import)
+            gravity = Gravity.CENTER
+            maxLines = 1
+            minimumHeight = SwStyle.dp(context, 40f)
+            setPadding(SwStyle.dp(context, 12f), 0, SwStyle.dp(context, 12f), 0)
+            background = SwStyle.rounded(
+                context, SwStyle.color(context, R.color.tok_accent_soft),
+                radiusDp = 999f, stroke = SwStyle.color(context, R.color.tok_accent_line), strokeDp = 1f
+            )
+            isClickable = true
+            isFocusable = true
+            SwStyle.asButton(this)
+            setOnClickListener { (context as? ShellActivity)?.openImportChooser() }
         }
         val language = languageChip()
         val labelWidth = kotlin.math.ceil(language.paint.measureText(language.text.toString())).toInt()
         val iconWidth = language.compoundDrawablesRelative[0]?.bounds?.width() ?: 0
-        val languageWidth = maxOf(SwStyle.dp(context, 48f), labelWidth + iconWidth +
-            (if (iconWidth > 0) language.compoundDrawablePadding else 0) + SwStyle.dp(context, 16f))
-        val themeToggle = themeToggle()
-        // Locale is a quieter named action. The appearance button remains separate.
+        val languageWidth = maxOf(SwStyle.dp(context, 44f), labelWidth + iconWidth +
+            (if (iconWidth > 0) language.compoundDrawablePadding else 0) + SwStyle.dp(context, 14f))
         val actions = LinearLayout(context).apply {
             orientation = HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
         actions.addView(
-            language,
-            LayoutParams(languageWidth, SwStyle.dp(context, 48f))
+            importPill,
+            LayoutParams(LayoutParams.WRAP_CONTENT, SwStyle.dp(context, 40f))
         )
         actions.addView(
-            themeToggle,
-            LayoutParams(SwStyle.dp(context, 48f), SwStyle.dp(context, 48f))
-                .apply { marginStart = SwStyle.dp(context, 8f) }
+            language,
+            LayoutParams(languageWidth, SwStyle.dp(context, 44f))
+                .apply { marginStart = SwStyle.dp(context, 6f) }
         )
         val large = resources.configuration.fontScale >= 1.6f
         val column = LinearLayout(context).apply {
@@ -3163,6 +3234,15 @@ class LibraryScreen(
         append(doc.revision).append('\u0000')
         append(doc.isLocked).append('\u0000')
         append(doc.isVaulted).append('\u0000')
+        append(doc.parentId.orEmpty()).append('\u0000')
+        append(doc.variantKind.orEmpty()).append('\u0000')
+        append(doc.variantLabel.orEmpty()).append('\u0000')
+        append(doc.sourceCount).append('\u0000')
+        stacksByPrimaryId[doc.id]?.children?.forEach { child ->
+            append(child.id).append(':').append(child.variantKind.orEmpty())
+                .append(':').append(child.variantLabel.orEmpty()).append('\u0002')
+        }
+        append('\u0000')
         // A cached unchecked card changes its role and hides More when selection opens too.
         append(selectionMode).append('\u0000')
         append(selectionMode && doc.id in selected).append('\u0000')
@@ -3181,6 +3261,16 @@ class LibraryScreen(
             onShare = { callbacks.onShareDoc(doc) },
             onMore = { callbacks.onMoreDoc(doc) },
             search = hit
+        )
+        val stackChildren = if (query.isBlank() && !selectionMode) {
+            stacksByPrimaryId[doc.id]?.children.orEmpty()
+        } else {
+            emptyList()
+        }
+        card.bindVariants(
+            children = stackChildren,
+            onOpenVariant = { variant -> callbacks.onOpenDoc(variant) },
+            onShowAll = { showStackVariantsSheet(doc, stackChildren) }
         )
         card.setSelection(selectionMode, doc.id in selected)
         // The badge belongs to the name column, not an overlay on the document or its actions.
@@ -3287,12 +3377,20 @@ class LibraryScreen(
      * rebuilt. This keeps scrolling cheap while making every document reachable.
      */
     private fun renderCards() {
-        val limit = allVisibleDocs.take(cardsShown)
+        val grouped = if (query.isBlank() && !selectionMode) {
+            DocumentStacks.group(allVisibleDocs)
+        } else {
+            allVisibleDocs.map { DocumentStack(it) }
+        }
+        visibleStacks = grouped
+        stacksByPrimaryId = grouped.associateBy { it.primary.id }
+        val primaries = grouped.map { it.primary }
+        val limit = primaries.take(cardsShown)
         val signatures = limit.map { signature(it) }
         val renderedIds = renderedDocs.map { it.id }
         val canAppend = limit.size > renderedDocs.size &&
             docList.childCount == renderedDocs.size &&
-            renderedIds == allVisibleDocs.take(renderedDocs.size).map { it.id }
+            renderedIds == primaries.take(renderedDocs.size).map { it.id }
         when {
             canAppend -> {
                 rebindChanged(limit, signatures, renderedDocs.size)
@@ -3309,26 +3407,45 @@ class LibraryScreen(
         renderedSignatures = signatures
     }
 
+    private fun showStackVariantsSheet(parent: ScanDocument, children: List<ScanDocument>) {
+        val items = listOf(parent) + children
+        val labels = items.mapIndexed { idx, d ->
+            if (idx == 0) {
+                "${context.getString(R.string.cyb_lib_variant_original)} · ${metaFor(d)}"
+            } else {
+                val tag = d.variantLabel?.takeIf { it.isNotBlank() } ?: d.variantKind ?: d.name
+                "$tag · ${d.name}"
+            }
+        }
+        SwSheet.builder(context)
+            .setTitle(context.getString(R.string.cyb_lib_variants_title, parent.name))
+            .setOptions(labels, -1) { which, _ ->
+                items.getOrNull(which)?.let { callbacks.onOpenDoc(it) }
+            }
+            .setSecondary(android.R.string.cancel)
+            .build()
+            .show()
+    }
+
     /**
      * L1lib #1: append the next page of document cards. Called by the scroll listener
      * when the reader nears the bottom; returns true when more rows were added.
      */
     internal fun loadMoreCards(): Boolean {
-        if (cardsShown >= allVisibleDocs.size) return false
-        val target = minOf(cardsShown + CARD_PAGE, allVisibleDocs.size)
+        val primaries = visibleStacks.map { it.primary }
+        if (cardsShown >= primaries.size) return false
+        val target = minOf(cardsShown + CARD_PAGE, primaries.size)
         val generation = renderGeneration
         var from = cardsShown
-        // Commit the whole range up front so two scroll events cannot schedule the same
-        // cards. The views arrive in ~20-card frames, each guarded against a stale render.
         cardsShown = target
         while (from < target) {
             val to = minOf(from + APPEND_CHUNK, target)
             val start = from
             post {
                 if (generation == renderGeneration && start == renderedDocs.size) {
-                    val bound = minOf(to, allVisibleDocs.size)
-                    for (i in start until bound) addCard(allVisibleDocs[i])
-                    renderedDocs = allVisibleDocs.take(bound)
+                    val bound = minOf(to, primaries.size)
+                    for (i in start until bound) addCard(primaries[i])
+                    renderedDocs = primaries.take(bound)
                     renderedSignatures = renderedDocs.map { signature(it) }
                 }
             }
@@ -3373,7 +3490,9 @@ class LibraryScreen(
                 R.plurals.library_selection_scope_removed, deselected, deselected
             ), Toast.LENGTH_SHORT).show()
         }
-        listHeader.isVisible = shown.isNotEmpty()
+        // Keep the filter rail (especially the Locked Vault chip) reachable even when all docs are locked.
+        controlBand.isVisible = true
+        countLabel.isVisible = shown.isNotEmpty()
         countLabel.text = resources.getQuantityString(
             com.scanwhirl.app.R.plurals.list_count, shown.size, shown.size
         )

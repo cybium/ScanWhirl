@@ -712,27 +712,24 @@ class PdfViewerActivity : BaseActivity() {
         findViewById<View>(R.id.v2v_protected_banner).visibility =
             if (doc != null && doc.isLocked) View.VISIBLE else View.GONE
 
-        // The flat one dock: Share · Pages · Read text · Sign (PRO) · More. The slot ids the
-        // reader's tests and the Vault guard use are carried by the kit slots themselves.
+        // Sleek 4-verb bottom bar: Pages · Edit · Redact · Send
         val bar = SwDock.build(this, listOf(
-            SwDock.Item(R.drawable.ic_sym_share, getString(R.string.share_pdf)) {
-                shareCurrent()
+            SwDock.Item(R.drawable.ic_sym_view_module, getString(R.string.cyb_reader_pages)) {
+                val target = dockDoc
+                if (target != null) {
+                    startActivity(DocumentViewerActivity.intent(this, target.id))
+                } else {
+                    toggleStrip()
+                }
             },
-            SwDock.Item(R.drawable.ic_sym_view_module, getString(R.string.reader_dock_pages)) {
-                toggleStrip()
+            SwDock.Item(R.drawable.ic_sym_edit, getString(R.string.cyb_reader_edit)) {
+                editCurrentPageFromDock()
             },
-            SwDock.Item(R.drawable.ic_sym_ocr, getString(R.string.vw14_read_text)) {
-                openTextScreen()
+            SwDock.Item(R.drawable.ic_sym_ink_eraser, getString(R.string.cyb_reader_redact)) {
+                redactFromDock()
             },
-            SwDock.Item(
-                R.drawable.ic_library_quick_sign,
-                getString(R.string.tool_sign),
-                pro = !com.scanwhirl.app.util.ProGate.isPro(this)
-            ) {
-                signFromDock()
-            },
-            SwDock.Item(R.drawable.ic_sym_more_horiz, getString(R.string.more)) {
-                showReaderMore()
+            SwDock.Item(R.drawable.ic_sym_share, getString(R.string.cyb_reader_send)) {
+                openSendCheck()
             }
         ))
         findViewById<android.view.ViewGroup>(R.id.readerDock).addView(
@@ -746,19 +743,135 @@ class PdfViewerActivity : BaseActivity() {
         tagDockSlots(
             bar,
             listOf(
-                R.id.readerDockShare, R.id.readerDockPages, R.id.readerDockText,
-                R.id.readerDockSign, R.id.readerDockMore
+                R.id.readerDockPages, R.id.readerDockSign,
+                R.id.readerDockText, R.id.readerDockShare
             )
         )
+        // Emphasize the Send action pill with accent fill
+        findViewById<View>(R.id.readerDockShare)?.let { sendSlot ->
+            sendSlot.background = SwStyle.rounded(this, SwStyle.color(this, R.color.tok_accent_soft), radiusDp = 12f)
+        }
+        if (doc != null && !vaultMode) {
+            bindVersionRail(doc)
+        }
         if (vaultMode) {
-            // A Vault document has no share/export path: its PDF is a decrypted cache copy and
-            // FileProvider does not expose vault_open. Hiding Share is the only way to keep a
-            // Vault share from crashing or leaking plaintext.
             val share = findViewById<View>(R.id.readerDockShare)
             share.visibility = View.GONE
             share.isEnabled = false
             share.isClickable = false
             share.setOnClickListener(null)
+        }
+    }
+
+    private fun bindVersionRail(current: com.scanwhirl.app.model.ScanDocument) {
+        val railHost = findViewById<android.widget.HorizontalScrollView>(R.id.cyb_reader_version_rail) ?: return
+        lifecycleScope.launch {
+            val family = withContext(Dispatchers.IO) {
+                val all = runCatching { (application as ScanWhirlApp).repository.listDocuments() }.getOrDefault(emptyList())
+                com.scanwhirl.app.ui.home.DocumentStacks.familyOf(current, all)
+            }
+            if (isFinishing || isDestroyed) return@launch
+            if (family.size < 2) {
+                railHost.visibility = View.GONE
+                return@launch
+            }
+            railHost.removeAllViews()
+            val row = LinearLayout(this@PdfViewerActivity).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = android.view.Gravity.CENTER_VERTICAL
+            }
+            row.addView(
+                SwStyle.text(this@PdfViewerActivity, 12f, SwStyle.color(this@PdfViewerActivity, R.color.tok_text_2), bold = true).apply {
+                    text = getString(R.string.cyb_reader_versions_label)
+                    setPadding(0, 0, SwStyle.dp(this@PdfViewerActivity, 8f), 0)
+                }
+            )
+            for (v in family) {
+                val isCurrent = v.id == current.id
+                val isRedacted = v.variantKind == "redacted"
+                val label = when {
+                    v.parentId == null -> getString(R.string.cyb_lib_variant_original)
+                    !v.variantLabel.isNullOrBlank() -> v.variantLabel
+                    isRedacted -> getString(R.string.cyb_lib_variant_redacted)
+                    else -> v.name
+                }
+                val bg = SwStyle.color(
+                    this@PdfViewerActivity,
+                    when {
+                        isCurrent && isRedacted -> R.color.tok_danger
+                        isCurrent -> R.color.tok_accent
+                        isRedacted -> R.color.tok_danger_soft
+                        else -> R.color.tok_surface_2
+                    }
+                )
+                val ink = SwStyle.color(
+                    this@PdfViewerActivity,
+                    when {
+                        isCurrent && isRedacted -> R.color.tok_on_scrim
+                        isCurrent -> R.color.tok_on_accent
+                        isRedacted -> R.color.tok_danger
+                        else -> R.color.tok_text
+                    }
+                )
+                val pill = SwStyle.text(this@PdfViewerActivity, 12f, ink, bold = true).apply {
+                    text = if (isRedacted) "\u25CF $label" else label
+                    background = SwStyle.rounded(this@PdfViewerActivity, bg, radiusDp = 999f)
+                    setPadding(
+                        SwStyle.dp(this@PdfViewerActivity, 10f), SwStyle.dp(this@PdfViewerActivity, 5f),
+                        SwStyle.dp(this@PdfViewerActivity, 10f), SwStyle.dp(this@PdfViewerActivity, 5f)
+                    )
+                    isClickable = !isCurrent
+                    isFocusable = !isCurrent
+                    setOnClickListener {
+                        startActivity(intent(this@PdfViewerActivity, v.id, v.name))
+                        finish()
+                    }
+                }
+                row.addView(pill, LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply { marginEnd = SwStyle.dp(this@PdfViewerActivity, 6f) })
+            }
+            railHost.addView(row)
+            railHost.visibility = View.VISIBLE
+        }
+    }
+
+    private fun editCurrentPageFromDock() {
+        val doc = dockDoc ?: return
+        startActivity(PageViewerActivity.intent(this, doc.id, displayedPageIndex.coerceAtLeast(0)))
+    }
+
+    private fun redactFromDock() {
+        val doc = dockDoc ?: return
+        if (doc.isLocked || doc.isVaulted) {
+            Toast.makeText(this, R.string.doc_actions_vault_reason, Toast.LENGTH_SHORT).show()
+            return
+        }
+        startActivity(
+            com.scanwhirl.app.ui.stamp.StampEditorActivity.intent(
+                this, doc.id, com.scanwhirl.app.ui.stamp.StampEditorActivity.TOOL_REDACT
+            )
+        )
+    }
+
+    private fun openSendCheck() {
+        if (!checkVaultSession()) return
+        val doc = dockDoc
+        if (doc == null) {
+            shareCurrent()
+            return
+        }
+        val repo = (application as ScanWhirlApp).repository
+        lifecycleScope.launch {
+            val family = withContext(Dispatchers.IO) {
+                val all = runCatching { repo.listDocuments() }.getOrDefault(emptyList())
+                com.scanwhirl.app.ui.home.DocumentStacks.familyOf(doc, all)
+            }
+            if (isFinishing || isDestroyed) return@launch
+            SendCheckSheet.show(this@PdfViewerActivity, repo, doc, family) { safeDoc ->
+                startActivity(intent(this@PdfViewerActivity, safeDoc.id, safeDoc.name))
+                finish()
+            }
         }
     }
 

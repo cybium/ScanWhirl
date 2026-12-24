@@ -1,20 +1,27 @@
 package com.scanwhirl.app.store
 
 /**
- * v2 UI: 03_tools_hub — folders and tags live in the existing `meta.txt` as two
- * extra key lines after the three fixed ones:
+ * Folders, tags, and explicit document lineage live in `meta.txt` as key lines
+ * after the three fixed header lines (`name`, `createdAt`, `category`):
  *
  *     folder=<name>
- *     tags=<tag><tag>…
+ *     tags=<tag> <tag>...
+ *     parent_id=<sourceDocId>
+ *     variant_kind=<redacted|compressed|signed|organized|edited>
+ *     variant_label=<short human label>
+ *     source_count=<N>
  *
- * Old builds ignore unknown lines and old documents have neither line, so they
- * read as "no folder, no tags". Names and tags never contain newlines; tags are
- * separated by a Unit Separator so a comma in a tag is safe.
+ * Old builds ignore unknown lines and old documents have none of them.
+ * Values never contain newlines; tags use Unit Separator so commas are safe.
  */
 object LibraryMeta {
 
     const val FOLDER_KEY = "folder="
     const val TAGS_KEY = "tags="
+    const val PARENT_ID_KEY = "parent_id="
+    const val VARIANT_KIND_KEY = "variant_kind="
+    const val VARIANT_LABEL_KEY = "variant_label="
+    const val SOURCE_COUNT_KEY = "source_count="
     internal const val MAX_TAGS = 30
     const val TAG_SEP = "\u001F"
 
@@ -37,12 +44,28 @@ object LibraryMeta {
         return seen.toList()
     }
 
-    data class Organised(val folder: String?, val tags: List<String>)
+    private fun cleanSingleLine(raw: String?, maxLen: Int): String? =
+        raw?.replace('\n', ' ')?.replace('\r', ' ')?.trim()
+            ?.takeIf { it.isNotBlank() }
+            ?.take(maxLen)
 
-    /** Reads the extra lines; anything unreadable or absent means "not organised". */
+    data class Organised(
+        val folder: String?,
+        val tags: List<String>,
+        val parentId: String? = null,
+        val variantKind: String? = null,
+        val variantLabel: String? = null,
+        val sourceCount: Int = 0
+    )
+
+    /** Reads the extra lines; anything unreadable or absent means "not set". */
     fun read(lines: List<String>): Organised {
         var folder: String? = null
         var tags: List<String> = emptyList()
+        var parentId: String? = null
+        var variantKind: String? = null
+        var variantLabel: String? = null
+        var sourceCount = 0
         for (line in lines.drop(HEADER_LINES)) {
             when {
                 line.startsWith(FOLDER_KEY) ->
@@ -50,19 +73,22 @@ object LibraryMeta {
                 line.startsWith(TAGS_KEY) -> tags = normalizeTags(
                     line.substring(TAGS_KEY.length).split(TAG_SEP).filter { it.isNotBlank() }
                 )
+                line.startsWith(PARENT_ID_KEY) ->
+                    parentId = cleanSingleLine(line.substring(PARENT_ID_KEY.length), 120)
+                line.startsWith(VARIANT_KIND_KEY) ->
+                    variantKind = cleanSingleLine(line.substring(VARIANT_KIND_KEY.length), 32)
+                line.startsWith(VARIANT_LABEL_KEY) ->
+                    variantLabel = cleanSingleLine(line.substring(VARIANT_LABEL_KEY.length), 48)
+                line.startsWith(SOURCE_COUNT_KEY) ->
+                    sourceCount = line.substring(SOURCE_COUNT_KEY.length).trim().toIntOrNull()?.coerceAtLeast(0) ?: 0
             }
         }
-        return Organised(folder, tags)
+        return Organised(folder, tags, parentId, variantKind, variantLabel, sourceCount)
     }
 
     /**
-     * Replaces the two keys, keeping every other line untouched.
-     *
-     * L1lib #5: only lines AFTER the fixed three-line header (`name`, `createdAt`,
-     * `category`) are metadata. A document whose title literally starts with
-     * `tags=` or `folder=` must keep its title; the old `removeAll { startsWith }`
-     * deleted line 0 and corrupted the title/date/category. Iterate by index so
-     * the header is never considered a key, even when it looks like one.
+     * Replaces folder and tags, keeping every other line (including lineage) untouched.
+     * Iterates strictly after the 3-line header so a title starting with a key is safe.
      */
     fun write(lines: MutableList<String>, folder: String?, tags: List<String>) {
         for (i in lines.lastIndex downTo HEADER_LINES) {
@@ -72,6 +98,30 @@ object LibraryMeta {
         normalizeFolder(folder)?.let { lines += FOLDER_KEY + it }
         val clean = normalizeTags(tags)
         if (clean.isNotEmpty()) lines += TAGS_KEY + clean.joinToString(TAG_SEP)
+    }
+
+    /** Writes explicit provenance keys after the 3-line header without disturbing folder/tags. */
+    fun writeLineage(
+        lines: MutableList<String>,
+        parentId: String?,
+        variantKind: String?,
+        variantLabel: String?,
+        sourceCount: Int = 0
+    ) {
+        for (i in lines.lastIndex downTo HEADER_LINES) {
+            val line = lines[i]
+            if (line.startsWith(PARENT_ID_KEY) ||
+                line.startsWith(VARIANT_KIND_KEY) ||
+                line.startsWith(VARIANT_LABEL_KEY) ||
+                line.startsWith(SOURCE_COUNT_KEY)
+            ) {
+                lines.removeAt(i)
+            }
+        }
+        cleanSingleLine(parentId, 120)?.let { lines += PARENT_ID_KEY + it }
+        cleanSingleLine(variantKind, 32)?.let { lines += VARIANT_KIND_KEY + it }
+        cleanSingleLine(variantLabel, 48)?.let { lines += VARIANT_LABEL_KEY + it }
+        if (sourceCount > 0) lines += SOURCE_COUNT_KEY + sourceCount
     }
 
     /** `meta.txt` header: name, createdAt, category (see [read]). */

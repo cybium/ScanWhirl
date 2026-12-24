@@ -12,7 +12,7 @@ import com.scanwhirl.app.ui.kit.ProOffer
 object QrToolLauncher {
 
     fun open(activity: Activity) {
-        if (!ProOffer.require(activity)) return
+        // Free Floor: QR scanning is free for everyone.
         activity.startActivity(QrActivity.intent(activity))
     }
 }

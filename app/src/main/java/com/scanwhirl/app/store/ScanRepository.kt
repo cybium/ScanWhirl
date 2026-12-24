@@ -421,7 +421,11 @@ class ScanRepository(private val context: Context) {
             revision = revision,
             isSearchable = isSearchable,
             cachedSize = if (pdf.exists()) pdf.length() else totalSize,
-            cachedModified = revision
+            cachedModified = revision,
+            parentId = organised.parentId,
+            variantKind = organised.variantKind,
+            variantLabel = organised.variantLabel,
+            sourceCount = organised.sourceCount
         )
     }
 
@@ -868,6 +872,19 @@ class ScanRepository(private val context: Context) {
         updateMeta(resolveDocDir(id) ?: return) { lines ->
             val meta = LibraryMeta.read(lines)
             LibraryMeta.write(lines, meta.folder, LibraryMeta.normalizeTags(tags))
+        }
+    }
+
+    /** Records explicit parent-child provenance for derived copies (never touches folder/tags). */
+    fun setLineage(
+        id: String,
+        parentId: String?,
+        variantKind: String?,
+        variantLabel: String?,
+        sourceCount: Int = 0
+    ) {
+        updateMeta(resolveDocDir(id) ?: return) { lines ->
+            LibraryMeta.writeLineage(lines, parentId, variantKind, variantLabel, sourceCount)
         }
     }
 
@@ -1931,9 +1948,11 @@ class ScanRepository(private val context: Context) {
         if (pages.isEmpty()) throw IllegalStateException("No pages to merge")
         val name = suggestedName?.trim()?.replace('\n', ' ')?.takeIf { it.isNotBlank() }
             ?: OutputNames.forTool(sources.first().name, "Merged", existingDocumentNames())
-        buildAndPublish(name, null, pages.sumOf { it.length() }) { staging ->
+        val merged = buildAndPublish(name, null, pages.sumOf { it.length() }) { staging ->
             pages.forEachIndexed { i, p -> stagePageCopy(p, staging, i) }
         }
+        runCatching { setLineage(merged.id, parentId = null, variantKind = null, variantLabel = null, sourceCount = sourceIds.size) }
+        merged.copy(sourceCount = sourceIds.size)
     }
 
     /**
@@ -5225,7 +5244,7 @@ class ScanRepository(private val context: Context) {
         // from those pixels, the images are verified and the OCR of hidden pages is dropped.
         // buildAndPublish renames the verified staging folder into the library atomically, so a
         // crash, timeout or failed verification can never expose an unredacted copy.
-        buildAndPublish(
+        val published = buildAndPublish(
             name,
             inherited,
             source.pageFiles.sumOf { it.length() },
@@ -5266,6 +5285,13 @@ class ScanRepository(private val context: Context) {
                 OpFaults.at("stamp:prepared")
             }
         }
+        val hasRedact = marks.any { it is PageStamp.Mark.Redact }
+        val vKind = if (hasRedact) "redacted" else "signed"
+        val vLabel = context.getString(
+            if (hasRedact) R.string.cyb_lib_variant_redacted else R.string.cyb_lib_variant_signed
+        )
+        runCatching { setLineage(published.id, parentId = id, variantKind = vKind, variantLabel = vLabel) }
+        published.copy(parentId = id, variantKind = vKind, variantLabel = vLabel)
     }
 
     // ------------------------------------------------------------------

@@ -234,7 +234,9 @@ internal class DigitalStorage(private val context: Context) {
                 category = lines[2], folder = organised.folder, tags = organised.tags,
                 revision = revision, cachedSize = bytes, cachedModified = revision,
                 contentKind = ContentKind.DIGITAL, pageRefs = pages, contentGeneration = generation,
-                contentSha256 = hash, storageBytes = bytes + meta.length() + manifest.length())
+                contentSha256 = hash, storageBytes = bytes + meta.length() + manifest.length(),
+                parentId = organised.parentId, variantKind = organised.variantKind,
+                variantLabel = organised.variantLabel, sourceCount = organised.sourceCount)
         } catch (_: Exception) { null }
     }
 

@@ -29,7 +29,15 @@ data class ScanDocument(
     val pageRefs: List<PageRef> = emptyList(),
     val contentGeneration: String? = null,
     val contentSha256: String? = null,
-    val storageBytes: Long = cachedSize
+    val storageBytes: Long = cachedSize,
+    /** Explicit parent document id for derived copies (never inferred by filename). */
+    val parentId: String? = null,
+    /** Variant role: redacted, compressed, signed, organized, or edited. */
+    val variantKind: String? = null,
+    /** Short human pill label for this variant copy (e.g. "Redacted · safe", "98 KB"). */
+    val variantLabel: String? = null,
+    /** For multi-parent merges: how many source PDFs formed this document. */
+    val sourceCount: Int = 0
 ) {
     val authoritativePdf: File get() = pdfFile
 }

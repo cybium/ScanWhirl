@@ -1,0 +1,128 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Theme Gallery -->
+    <string name="cyb_theme_contrast_label">Contrast %1$s</string>
+
+    <!-- Shell & Library -->
+    <string name="cyb_nav_studio">Studio</string>
+    <string name="cyb_lib_import">+ Import</string>
+    <string name="cyb_lib_locked">Locked</string>
+    <string name="cyb_lib_locked_count">Locked · %1$d</string>
+    <string name="cyb_lib_all">All</string>
+    <string name="cyb_lib_folders">Folders</string>
+    <string name="cyb_lib_empty_title">Start with a paper that matters</string>
+    <string name="cyb_lib_empty_body">Scan a page or import a PDF. Files stay on this phone. No account, no ads.</string>
+    <string name="cyb_lib_empty_scan">Scan a page</string>
+    <string name="cyb_lib_empty_import">Import PDF or photos</string>
+    <string name="cyb_lib_from_pdfs">From %1$d PDFs</string>
+    <string name="cyb_lib_variants_title">Saved copies of %1$s</string>
+    <string name="cyb_lib_variant_redacted">Redacted · safe</string>
+    <string name="cyb_lib_variant_signed">Signed</string>
+    <string name="cyb_lib_variant_organized">Reordered</string>
+    <string name="cyb_lib_variant_edited">Cropped</string>
+    <string name="cyb_lib_variant_original">Original</string>
+    <string name="cyb_lib_variant_more">+%1$d</string>
+    <string name="cyb_scan_long_press_hint">Tap to scan. Hold for import and modes.</string>
+    <string name="cyb_search_hint">Search names, tags and page text</string>
+
+    <!-- Studio Hub -->
+    <string name="cyb_studio_title">Studio</string>
+    <string name="cyb_studio_offline">Offline</string>
+    <string name="cyb_studio_search_hint">Search tools: compress, ID, photo...</string>
+    <string name="cyb_studio_featured_label">FEATURED WORKFLOWS</string>
+    <string name="cyb_studio_all_label">ALL TOOLS</string>
+    <string name="cyb_studio_hero_form_title">Form &amp; Exam Photo Studio</string>
+    <string name="cyb_studio_hero_form_sub">Photo, signature, thumbprint with exact KB check</string>
+    <string name="cyb_studio_hero_form_cta">Open</string>
+    <string name="cyb_studio_card_redact_title">Mask Aadhaar / ID</string>
+    <string name="cyb_studio_card_redact_sub">Permanent black-box burn-in. Free.</string>
+    <string name="cyb_studio_card_compress_title">Shrink PDF to KB</string>
+    <string name="cyb_studio_card_compress_sub">Aim for 50, 100, or 200 KB</string>
+    <string name="cyb_studio_card_id_title">Front + Back ID Card</string>
+    <string name="cyb_studio_card_id_sub">Both sides cleanly on one A4 page</string>
+    <string name="cyb_studio_free_pill">FREE</string>
+
+    <!-- Form Studio -->
+    <string name="cyb_form_title">Form Studio</string>
+    <string name="cyb_form_tab_photo">Photo</string>
+    <string name="cyb_form_tab_sign">Signature</string>
+    <string name="cyb_form_tab_thumb">Thumbprint</string>
+    <string name="cyb_form_paste_rules">Paste rules</string>
+    <string name="cyb_form_edit_specs">Edit specs</string>
+    <string name="cyb_form_hide_specs">Hide specs</string>
+    <string name="cyb_form_summary_format">%1$s · %2$s-%3$s KB · JPG · %4$d DPI</string>
+    <string name="cyb_form_summary_change">Change</string>
+    <string name="cyb_form_stage_empty_photo">Pick a portrait photo to frame it</string>
+    <string name="cyb_form_stage_empty_sign">Pick a clear signature photo</string>
+    <string name="cyb_form_stage_empty_thumb">Pick a thumbprint photo</string>
+    <string name="cyb_form_stage_pick_cta">Pick photo</string>
+    <string name="cyb_form_stage_change_cta">Change</string>
+    <string name="cyb_form_stage_crop_cta">Crop</string>
+    <string name="cyb_form_stage_clean_cta">Clean BG</string>
+    <string name="cyb_form_check_heading">COMPLIANCE CHECK</string>
+    <string name="cyb_form_check_format_ok">Format &amp; DPI: JPG · %1$d DPI</string>
+    <string name="cyb_form_check_dims_ok">Dimensions: %1$s</string>
+    <string name="cyb_form_check_dims_warn">Dimensions: %1$s (padding bars added)</string>
+    <string name="cyb_form_check_size_ok">Size band: %1$d - %2$d bytes (%3$d-%4$d KB)</string>
+    <string name="cyb_form_check_size_bad">Invalid size band: min exceeds max</string>
+    <string name="cyb_form_cta_create">Create JPG (%1$d-%2$d KB)</string>
+    <string name="cyb_form_paste_title">Paste portal instructions</string>
+    <string name="cyb_form_paste_body">Paste requirements directly from an exam or portal notice. Parsed offline on this phone.</string>
+    <string name="cyb_form_paste_hint">Example: JPG, 200x230 px, 20-50 KB, 300 DPI</string>
+    <string name="cyb_form_paste_apply">Apply rules</string>
+    <string name="cyb_form_paste_applied">Updated: %1$s</string>
+    <string name="cyb_form_paste_empty">No size, dimension, or DPI rules found in that text.</string>
+
+    <!-- Reader Workspace & Send Check -->
+    <string name="cyb_reader_pages">Pages</string>
+    <string name="cyb_reader_edit">Edit</string>
+    <string name="cyb_reader_redact">Redact</string>
+    <string name="cyb_reader_send">Send</string>
+    <string name="cyb_reader_versions_label">Versions</string>
+    <string name="cyb_send_title">Send check</string>
+    <string name="cyb_send_meta">%1$d pages · %2$s · PDF</string>
+    <string name="cyb_send_firewall_title">Redacted copy available</string>
+    <string name="cyb_send_firewall_body">A redacted copy exists for this document. Sharing the original still shows hidden details.</string>
+    <string name="cyb_send_switch_redacted">Switch to Redacted copy</string>
+    <string name="cyb_send_share_original_anyway">Share unredacted original anyway...</string>
+    <string name="cyb_send_strip_meta_title">Strip PDF metadata</string>
+    <string name="cyb_send_strip_meta_sub">Removes author, producer and edit history from the shared copy.</string>
+    <string name="cyb_send_strip_meta_locked">Unavailable for password-protected PDFs.</string>
+    <string name="cyb_send_size_warn_title">Over 200 KB (%1$s)</string>
+    <string name="cyb_send_size_warn_body">Many exam and job portals cap uploads at 200 KB.</string>
+    <string name="cyb_send_shrink_cta">Shrink to 200 KB</string>
+    <string name="cyb_send_share_btn">Share PDF</string>
+    <string name="cyb_send_share_safe_btn">Share safe PDF</string>
+    <string name="cyb_send_share_note">Opens Android share sheet. Only this copy leaves your phone.</string>
+    <string name="cyb_send_save_phone">Save to phone</string>
+
+    <!-- Result Screen -->
+    <string name="cyb_result_adjust_primary">Adjust &amp; recheck</string>
+    <string name="cyb_result_share_asis">Share as-is...</string>
+    <string name="cyb_result_more">More</string>
+    <string name="cyb_result_more_title">More actions</string>
+    <string name="cyb_result_fail_banner">This file does not meet the target rule yet. Adjust before uploading.</string>
+
+    <!-- Redact Review & Receipt -->
+    <string name="cyb_redact_scope">Marked pages: %1$d/%2$d · Whole document: %3$d pages</string>
+    <string name="cyb_redact_unmarked_note">%1$d page(s) have no boxes and were not changed.</string>
+    <string name="cyb_redact_unreadable">Could not read text on %1$d page(s). Inspect and draw boxes manually.</string>
+    <string name="cyb_redact_open_safe">Open safe copy</string>
+    <string name="cyb_redact_original_note">The original still shows private details. Move it to Locked or keep it separate.</string>
+    <string name="cyb_redact_autofind_pro">Auto-find private numbers is a Pro feature. Manual redaction is always free.</string>
+
+    <!-- Post-Crop Unsaved Draft Bar -->
+    <string name="cyb_crop_draft_label">Unsaved draft changes</string>
+    <string name="cyb_crop_draft_discard">Discard</string>
+    <string name="cyb_crop_draft_save">Save copy</string>
+
+    <!-- Pro Screen -->
+    <string name="cyb_pro_no_ads_note">No ads for everyone: Free and Pro</string>
+    <string name="cyb_pro_always_free_title">Always free</string>
+    <string name="cyb_pro_always_free_list">Unlimited scans · Manual Redact · Send check · Folders · Tags · QR scanner · Vault</string>
+    <string name="cyb_pro_paid_title">One-time Pro unlock</string>
+    <string name="cyb_pro_subtitle">One purchase. No subscription. Keeps every document private on your phone.</string>
+
+    <!-- QR Fallback -->
+    <string name="cyb_qr_open_settings">Open settings</string>
+</resources>

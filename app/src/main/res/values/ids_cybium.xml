@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Navigation & Shell -->
+    <item name="cyb_nav_studio" type="id"/>
+    <item name="cyb_scan_pill" type="id"/>
+
+    <!-- Library -->
+    <item name="cyb_lib_import" type="id"/>
+    <item name="cyb_lib_locked_chip" type="id"/>
+    <item name="cyb_doc_variant_strip" type="id"/>
+    <item name="cyb_doc_lineage" type="id"/>
+
+    <!-- Studio Hub -->
+    <item name="cyb_studio_hero_form" type="id"/>
+    <item name="cyb_studio_card_redact" type="id"/>
+    <item name="cyb_studio_card_compress" type="id"/>
+    <item name="cyb_studio_card_id" type="id"/>
+
+    <!-- Form Studio -->
+    <item name="cyb_form_tab_photo" type="id"/>
+    <item name="cyb_form_tab_sign" type="id"/>
+    <item name="cyb_form_tab_thumb" type="id"/>
+    <item name="cyb_form_paste_btn" type="id"/>
+    <item name="cyb_form_specs_btn" type="id"/>
+    <item name="cyb_form_specs_drawer" type="id"/>
+    <item name="cyb_form_summary_line" type="id"/>
+    <item name="cyb_form_checklist" type="id"/>
+    <item name="cyb_form_stage_card" type="id"/>
+
+    <!-- Reader & Send Check -->
+    <item name="cyb_reader_version_rail" type="id"/>
+    <item name="cyb_send_check_sheet" type="id"/>
+    <item name="cyb_send_firewall_card" type="id"/>
+    <item name="cyb_send_use_redacted" type="id"/>
+    <item name="cyb_send_strip_meta" type="id"/>
+    <item name="cyb_send_shrink_btn" type="id"/>
+    <item name="cyb_send_share_primary" type="id"/>
+    <item name="cyb_send_share_original" type="id"/>
+
+    <!-- Result & Draft Bar -->
+    <item name="cyb_result_share_asis" type="id"/>
+    <item name="cyb_result_more_btn" type="id"/>
+    <item name="cyb_crop_draft_bar" type="id"/>
+    <item name="cyb_crop_draft_discard" type="id"/>
+    <item name="cyb_crop_draft_save" type="id"/>
+
+    <!-- Redact Review -->
+    <item name="cyb_redact_scope_header" type="id"/>
+    <item name="cyb_redact_receipt_open" type="id"/>
+</resources>

@@ -134,22 +134,20 @@ class ThemeGalleryActivity : BaseActivity() {
         addFocusOutline(card, 16f)
         SwMotion.press(card)
 
-        // Bilingual name, per the existing convention: the localized name first,
-        // then the Hindi label only when it says something the first line doesn't
-        // (in a Hindi UI the two are the same string - show it once).
+        // Locale-pure palette names: Hindi shows Hindi, English shows English.
+        val showingHindi = com.scanwhirl.app.util.AppLanguage.showingHindi(this)
         val primaryName = getString(def.nameRes)
-        val hindiName = getString(def.hindiNameRes)
         cardBinding.themeCardName.text = primaryName
-        cardBinding.themeCardNameHi.text = hindiName
-        cardBinding.themeCardNameHi.isVisible = hindiName != primaryName
+        cardBinding.themeCardName.typeface = com.scanwhirl.app.ui.kit.SwType.editorial(this, bold = true)
+        cardBinding.themeCardNameHi.text = if (showingHindi) getString(def.hindiNameRes) else ""
+        cardBinding.themeCardNameHi.isVisible = showingHindi && getString(def.hindiNameRes) != primaryName
 
-        // Badge: curated defs show their measured level (never hidden, only
-        // downgraded); Auto names the wallpaper because dynamic colour cannot be
-        // statically gated (PHASE1 §7 T5).
+        // Explain palette status cleanly without cryptic bare badges.
         val badgeText = if (def.isDynamic) {
             getString(R.string.theme_gallery_auto_wallpaper)
         } else {
-            getString(checkNotNull(SwContrast.badge(this, def)).labelRes)
+            val contrastLabel = getString(checkNotNull(SwContrast.badge(this, def)).labelRes)
+            getString(R.string.cyb_theme_contrast_label, contrastLabel)
         }
         cardBinding.themeCardBadge.text = badgeText
         val selected = def == current
@@ -187,7 +185,6 @@ class ThemeGalleryActivity : BaseActivity() {
 
         val spoken = buildList {
             add(primaryName)
-            if (hindiName != primaryName) add(hindiName)
             add(badgeText)
             if (locked) add(getString(R.string.badge_pro))
             if (selected) add(getString(R.string.theme_gallery_current))

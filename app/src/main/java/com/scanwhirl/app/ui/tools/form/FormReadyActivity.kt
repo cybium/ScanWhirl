@@ -135,6 +135,19 @@ class FormReadyActivity : BaseActivity() {
     private val dpiChips = mutableMapOf<Int, TextView>()
     private val unitChips = mutableMapOf<FormUnit, TextView>()
 
+    // Form Studio v2 visual controls
+    private lateinit var specsDrawer: LinearLayout
+    private lateinit var specsToggleButton: TextView
+    private lateinit var studioSummaryLine: TextView
+    private lateinit var studioEmptyPrompt: LinearLayout
+    private lateinit var studioEmptyText: TextView
+    private lateinit var studioActionRow: LinearLayout
+    private lateinit var studioCleanChip: TextView
+    private lateinit var checkFormatRow: TextView
+    private lateinit var checkDimsRow: TextView
+    private lateinit var checkSizeRow: TextView
+    private var studioTabViews = mutableMapOf<String, TextView>()
+
     /** Lane F1: one durable id for this operation; the output name is derived from it. */
     private var opId: String = UUID.randomUUID().toString()
 
@@ -295,19 +308,63 @@ class FormReadyActivity : BaseActivity() {
         host.addView(
             com.scanwhirl.app.ui.kit.SwHeader.build(
                 this,
-                title = getString(R.string.form1_title),
-                // The visible notice already says what the screen does; a second purpose line
-                // pushed the measured screen over its 40-word budget at 100% font.
+                title = getString(R.string.cyb_form_title),
                 subtitle = null,
                 onBack = { finish() }
             ).apply {
                 findViewById<TextView>(R.id.swHeaderTitle)?.let { title ->
                     title.id = R.id.formReadyTitle
+                    title.typeface = com.scanwhirl.app.ui.kit.SwType.editorial(this@FormReadyActivity, bold = true)
                     formTitle = title
-                    // This title is fixed product copy, not a document name: wrap instead of
-                    // showing an ellipsis at 200% type.
                     title.ellipsize = null
                 }
+                addView(
+                    SwStyle.text(
+                        this@FormReadyActivity, 12.5f,
+                        SwStyle.color(this@FormReadyActivity, R.color.tok_accent), bold = true
+                    ).apply {
+                        id = R.id.cyb_form_paste_btn
+                        text = getString(R.string.cyb_form_paste_rules)
+                        gravity = Gravity.CENTER
+                        minimumHeight = SwStyle.dp(this@FormReadyActivity, 38f)
+                        setPadding(SwStyle.dp(this@FormReadyActivity, 10f), 0, SwStyle.dp(this@FormReadyActivity, 10f), 0)
+                        background = SwStyle.rounded(
+                            this@FormReadyActivity, SwStyle.color(this@FormReadyActivity, R.color.tok_accent_soft),
+                            radiusDp = 999f, stroke = SwStyle.color(this@FormReadyActivity, R.color.tok_accent_line), strokeDp = 1f
+                        )
+                        isClickable = true
+                        isFocusable = true
+                        SwStyle.asButton(this)
+                        setOnClickListener { showPasteRulesSheet() }
+                    },
+                    LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, SwStyle.dp(this@FormReadyActivity, 38f)).apply {
+                        marginEnd = SwStyle.dp(this@FormReadyActivity, 6f)
+                    }
+                )
+                specsToggleButton = SwStyle.text(
+                    this@FormReadyActivity, 12.5f,
+                    SwStyle.color(this@FormReadyActivity, R.color.tok_text), bold = true
+                ).apply {
+                    id = R.id.cyb_form_specs_btn
+                    text = getString(R.string.cyb_form_edit_specs)
+                    gravity = Gravity.CENTER
+                    minimumHeight = SwStyle.dp(this@FormReadyActivity, 38f)
+                    setPadding(SwStyle.dp(this@FormReadyActivity, 10f), 0, SwStyle.dp(this@FormReadyActivity, 10f), 0)
+                    background = SwStyle.rounded(
+                        this@FormReadyActivity, SwStyle.color(this@FormReadyActivity, R.color.tok_surface_2),
+                        radiusDp = 999f, stroke = SwStyle.color(this@FormReadyActivity, R.color.tok_line), strokeDp = 1f
+                    )
+                    isClickable = true
+                    isFocusable = true
+                    SwStyle.asButton(this)
+                    setOnClickListener { toggleSpecsDrawer() }
+                }
+                addView(
+                    specsToggleButton,
+                    LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, SwStyle.dp(this@FormReadyActivity, 38f)).apply {
+                        marginEnd = SwStyle.dp(this@FormReadyActivity, 12f)
+                    }
+                )
             },
             0,
             LinearLayout.LayoutParams(
@@ -315,19 +372,245 @@ class FormReadyActivity : BaseActivity() {
             )
         )
 
-        // COPY_DIET: one S14 summary, no cyan preamble. The odd live-photo and cm caveats live
-        // behind the About control below; validation and measured results stay on screen.
+        // 1. Visual segmented tabs: Photo · Signature · Thumbprint
+        val tabBar = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            background = SwStyle.rounded(
+                this@FormReadyActivity, SwStyle.color(this@FormReadyActivity, R.color.tok_surface_2),
+                radiusDp = 14f, stroke = SwStyle.color(this@FormReadyActivity, R.color.tok_line), strokeDp = 1f
+            )
+            val p = SwStyle.dp(this@FormReadyActivity, 4f)
+            setPadding(p, p, p, p)
+        }
+        val primaryTabs = listOf(
+            Triple(R.id.cyb_form_tab_photo, FormPresets.PHOTO, R.string.cyb_form_tab_photo),
+            Triple(R.id.cyb_form_tab_sign, FormPresets.SIGNATURE, R.string.cyb_form_tab_sign),
+            Triple(R.id.cyb_form_tab_thumb, FormPresets.THUMB, R.string.cyb_form_tab_thumb)
+        )
+        for ((tabId, preset, labelRes) in primaryTabs) {
+            val tabView = SwStyle.text(this, 13.5f, SwStyle.color(this, R.color.tok_text), bold = true).apply {
+                id = tabId
+                text = getString(labelRes)
+                gravity = Gravity.CENTER
+                minimumHeight = SwStyle.dp(this@FormReadyActivity, 42f)
+                maxLines = 1
+                isClickable = true
+                isFocusable = true
+                SwStyle.asButton(this)
+                setOnClickListener { selectPreset(preset) }
+            }
+            studioTabViews[preset.id] = tabView
+            tabBar.addView(tabView, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        }
+        column.addView(tabBar, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { bottomMargin = SwStyle.dp(this@FormReadyActivity, 10f) })
+
+        // 2. Clean 1-line preset summary pill
+        val summaryCard = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            background = SwStyle.rounded(
+                this@FormReadyActivity, SwStyle.color(this@FormReadyActivity, R.color.tok_surface),
+                radiusDp = 12f, stroke = SwStyle.color(this@FormReadyActivity, R.color.tok_line), strokeDp = 1f
+            )
+            val padH = SwStyle.dp(this@FormReadyActivity, 12f)
+            val padV = SwStyle.dp(this@FormReadyActivity, 8f)
+            setPadding(padH, padV, padH, padV)
+            isClickable = true
+            isFocusable = true
+            setOnClickListener { toggleSpecsDrawer() }
+        }
+        studioSummaryLine = SwStyle.text(this, 13f, SwStyle.color(this, R.color.tok_text), bold = true).apply {
+            id = R.id.cyb_form_summary_line
+            maxLines = 2
+        }
+        summaryCard.addView(studioSummaryLine, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        summaryCard.addView(
+            SwStyle.text(this, 12.5f, SwStyle.color(this, R.color.tok_accent), bold = true).apply {
+                text = getString(R.string.cyb_form_summary_change)
+                setPadding(SwStyle.dp(this@FormReadyActivity, 8f), 0, 0, 0)
+            }
+        )
+        column.addView(summaryCard, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { bottomMargin = SwStyle.dp(this@FormReadyActivity, 10f) })
+
+        // 3. Dominant Live Framing & Crop Preview Stage (above the fold!)
+        val stageCard = LinearLayout(this).apply {
+            id = R.id.cyb_form_stage_card
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+            background = SwStyle.rounded(
+                this@FormReadyActivity, SwStyle.color(this@FormReadyActivity, R.color.tok_surface),
+                radiusDp = 16f, stroke = SwStyle.color(this@FormReadyActivity, R.color.tok_line), strokeDp = 1f
+            )
+            val pad = SwStyle.dp(this@FormReadyActivity, 12f)
+            setPadding(pad, pad, pad, pad)
+        }
+        studioEmptyPrompt = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            minimumHeight = SwStyle.dp(this@FormReadyActivity, 190f)
+            background = SwStyle.rounded(
+                this@FormReadyActivity, SwStyle.color(this@FormReadyActivity, R.color.tok_surface_2),
+                radiusDp = 12f, stroke = SwStyle.color(this@FormReadyActivity, R.color.tok_accent_line), strokeDp = 1.5f
+            )
+            val p = SwStyle.dp(this@FormReadyActivity, 20f)
+            setPadding(p, p, p, p)
+            isClickable = true
+            isFocusable = true
+            setOnClickListener { pick.launch("image/*") }
+            addView(
+                ImageView(this@FormReadyActivity).apply {
+                    setImageResource(R.drawable.ic_sym_photo_camera)
+                    imageTintList = ColorStateList.valueOf(SwStyle.color(this@FormReadyActivity, R.color.tok_accent))
+                    importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+                },
+                LinearLayout.LayoutParams(SwStyle.dp(this@FormReadyActivity, 36f), SwStyle.dp(this@FormReadyActivity, 36f)).apply {
+                    bottomMargin = SwStyle.dp(this@FormReadyActivity, 10f)
+                }
+            )
+            studioEmptyText = SwStyle.text(this@FormReadyActivity, 14.5f, SwStyle.color(this@FormReadyActivity, R.color.tok_text), bold = true).apply {
+                text = getString(R.string.cyb_form_stage_empty_photo)
+                gravity = Gravity.CENTER
+            }
+            addView(studioEmptyText)
+        }
+        stageCard.addView(studioEmptyPrompt, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ))
+
+        fitPreview = FitPreviewView(this).apply {
+            id = R.id.formReadyFitPreview
+            isVisible = false
+            background = SwStyle.rounded(
+                this@FormReadyActivity, SwStyle.color(this@FormReadyActivity, R.color.rv_surface_2),
+                radiusDp = 12f
+            )
+            clipToOutline = true
+        }
+        stageCard.addView(fitPreview, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, SwStyle.dp(this@FormReadyActivity, 220f)
+        ))
+
+        cropView = CropView(this).apply {
+            id = R.id.formReadyCrop
+            isVisible = false
+            background = SwStyle.rounded(
+                this@FormReadyActivity, SwStyle.color(this@FormReadyActivity, R.color.rv_surface_2),
+                radiusDp = 12f
+            )
+        }
+        stageCard.addView(cropView, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, SwStyle.dp(this@FormReadyActivity, 220f)
+        ))
+
+        studioActionRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            isVisible = false
+            setPadding(0, SwStyle.dp(this@FormReadyActivity, 10f), 0, 0)
+        }
+        fun stageChip(labelRes: Int, onClick: () -> Unit): TextView = SwStyle.text(
+            this, 13f, SwStyle.color(this, R.color.tok_accent), bold = true
+        ).apply {
+            text = getString(labelRes)
+            gravity = Gravity.CENTER
+            minimumHeight = SwStyle.dp(this@FormReadyActivity, 40f)
+            setPadding(SwStyle.dp(this@FormReadyActivity, 12f), 0, SwStyle.dp(this@FormReadyActivity, 12f), 0)
+            background = SwStyle.rounded(
+                this@FormReadyActivity, SwStyle.color(this@FormReadyActivity, R.color.tok_accent_soft),
+                radiusDp = 999f, stroke = SwStyle.color(this@FormReadyActivity, R.color.tok_accent_line), strokeDp = 1f
+            )
+            isClickable = true
+            isFocusable = true
+            SwStyle.asButton(this)
+            setOnClickListener { onClick() }
+        }
+        studioActionRow.addView(stageChip(R.string.cyb_form_stage_change_cta) { pick.launch("image/*") },
+            LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                marginEnd = SwStyle.dp(this@FormReadyActivity, 8f)
+            })
+        studioActionRow.addView(stageChip(R.string.cyb_form_stage_crop_cta) { setCropExplicit(true) },
+            LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                marginEnd = SwStyle.dp(this@FormReadyActivity, 8f)
+            })
+        studioCleanChip = stageChip(R.string.cyb_form_stage_clean_cta) {
+            cleanup = !cleanup
+            settingFields = true
+            cleanupBox.isChecked = cleanup
+            settingFields = false
+            refresh()
+        }.apply { isVisible = false }
+        studioActionRow.addView(studioCleanChip)
+        stageCard.addView(studioActionRow)
+        column.addView(stageCard, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { bottomMargin = SwStyle.dp(this@FormReadyActivity, 10f) })
+
+        // 4. Real Measured Compliance Checklist Card
+        val checklistCard = LinearLayout(this).apply {
+            id = R.id.cyb_form_checklist
+            orientation = LinearLayout.VERTICAL
+            background = SwStyle.rounded(
+                this@FormReadyActivity, SwStyle.color(this@FormReadyActivity, R.color.tok_surface),
+                radiusDp = 14f, stroke = SwStyle.color(this@FormReadyActivity, R.color.tok_line), strokeDp = 1f
+            )
+            val pad = SwStyle.dp(this@FormReadyActivity, 12f)
+            setPadding(pad, pad, pad, pad)
+        }
+        checklistCard.addView(
+            SwStyle.text(this, 11.5f, SwStyle.color(this, R.color.tok_text_2), bold = true).apply {
+                text = getString(R.string.cyb_form_check_heading)
+                letterSpacing = 0.06f
+            }
+        )
+        checkFormatRow = SwStyle.text(this, 13.5f, SwStyle.color(this, R.color.tok_ok), bold = true).apply {
+            setPadding(0, SwStyle.dp(this@FormReadyActivity, 6f), 0, 0)
+        }
+        checkDimsRow = SwStyle.text(this, 13.5f, SwStyle.color(this, R.color.tok_ok), bold = true).apply {
+            setPadding(0, SwStyle.dp(this@FormReadyActivity, 4f), 0, 0)
+        }
+        checkSizeRow = SwStyle.text(this, 13.5f, SwStyle.color(this, R.color.tok_ok), bold = true).apply {
+            setPadding(0, SwStyle.dp(this@FormReadyActivity, 4f), 0, 0)
+        }
+        checklistCard.addView(checkFormatRow)
+        checklistCard.addView(checkDimsRow)
+        checklistCard.addView(checkSizeRow)
+        column.addView(checklistCard, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { bottomMargin = SwStyle.dp(this@FormReadyActivity, 10f) })
+
+        // Collapsible drawer housing every raw spec control (closed by default, zero parameter wall!)
+        specsDrawer = LinearLayout(this).apply {
+            id = R.id.cyb_form_specs_drawer
+            orientation = LinearLayout.VERTICAL
+            isVisible = false
+            background = SwStyle.rounded(
+                this@FormReadyActivity, SwStyle.color(this@FormReadyActivity, R.color.tok_surface),
+                radiusDp = 14f, stroke = SwStyle.color(this@FormReadyActivity, R.color.tok_line), strokeDp = 1f
+            )
+            val pad = SwStyle.dp(this@FormReadyActivity, 14f)
+            setPadding(pad, pad, pad, pad)
+        }
+        val mainColumn = column
+        mainColumn.addView(specsDrawer, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ))
+        // Temporarily target specsDrawer so all raw 1.4.0 spec fields keep their exact ids and wiring
+        @Suppress("NAME_SHADOWING")
+        val column = specsDrawer
+
         noticeView = SwStyle.text(this, 14f, SwStyle.color(this, R.color.f2_text_secondary)).apply {
             id = R.id.formReadyNotice
             text = getString(R.string.form1_notice)
             maxLines = Int.MAX_VALUE
             setLineSpacing(0f, 1.25f)
-            setPadding(0, SwStyle.dp(this@FormReadyActivity, 8f), 0, SwStyle.dp(this@FormReadyActivity, 4f))
+            setPadding(0, SwStyle.dp(this@FormReadyActivity, 4f), 0, SwStyle.dp(this@FormReadyActivity, 4f))
         }
         column.addView(noticeView)
 
-        // The long caveat lives behind one small control, so the always-visible warning stays two
-        // lines at 100 % font. The control is a real 48 dp touch target and speaks its state.
         aboutToggle = SwStyle.text(this, 14f, SwStyle.color(this, R.color.f2_action_accent), bold = true).apply {
             id = R.id.formReadyAboutToggle
             text = getString(R.string.form1_about_requirements)
@@ -350,7 +633,7 @@ class FormReadyActivity : BaseActivity() {
         }
         column.addView(aboutDetails)
 
-        // 1.4.0: the six form presets are ONE scrolling chip strip (never two rows).
+        // All six presets inside the drawer (keeps Passport/Declaration/Custom and all IDs)
         val presets = listOf(
             Triple(R.id.formReadyPresetPhoto, FormPresets.PHOTO, R.string.form1_preset_photo),
             Triple(R.id.formReadyPresetSignature, FormPresets.SIGNATURE, R.string.form1_preset_signature),
@@ -360,10 +643,8 @@ class FormReadyActivity : BaseActivity() {
             Triple(R.id.formReadyPresetCustom, FormPresets.CUSTOM, R.string.form1_preset_custom)
         )
         val presetStrip = com.scanwhirl.app.ui.kit.SwToolStrip.chips(
-            this, emptyList(), SwStyle.color(this, R.color.void_abyss)
+            this, emptyList(), SwStyle.color(this, R.color.tok_surface)
         ).apply {
-            // Offer complete measured groups, including the last preset, without
-            // making a horizontal swipe the only route or invoking a preset.
             enableActionPaging(wholeActions = true)
         }
         fun paintPresetStrip() {
@@ -402,8 +683,6 @@ class FormReadyActivity : BaseActivity() {
         }
         column.addView(example)
 
-        // J1: pixel rules are grouped. Exact keeps typed pixels (bars are an explicit framing
-        // choice); Range uses fitInside, so a whole portrait is never silently cut.
         val modeRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             setPadding(0, SwStyle.dp(this@FormReadyActivity, 10f), 0, 0)
@@ -691,35 +970,7 @@ class FormReadyActivity : BaseActivity() {
         }
         column.addView(readout)
 
-        // J1 default: the WHOLE photo in the output shape, with honest bars when the exact target
-        // has a different aspect. This view never crops; CropView appears only on an explicit tap.
-        fitPreview = FitPreviewView(this).apply {
-            id = R.id.formReadyFitPreview
-            isVisible = false
-            background = SwStyle.rounded(
-                this@FormReadyActivity, SwStyle.color(this@FormReadyActivity, R.color.rv_surface_2),
-                radiusDp = 14f
-            )
-            clipToOutline = true
-        }
-        column.addView(fitPreview, LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, SwStyle.dp(this@FormReadyActivity, 220f)
-        ).apply { topMargin = SwStyle.dp(this@FormReadyActivity, 12f) })
-
-        cropView = CropView(this).apply {
-            id = R.id.formReadyCrop
-            // Critique: an empty canvas is not a preview. Only show it once a photo exists.
-            isVisible = false
-            // Council §4: a dark canvas hosts the page; never a white page host.
-            background = SwStyle.rounded(
-                this@FormReadyActivity, SwStyle.color(this@FormReadyActivity, R.color.rv_surface_2),
-                radiusDp = 14f
-            )
-        }
-        column.addView(cropView, LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, SwStyle.dp(this@FormReadyActivity, 220f)
-        ).apply { topMargin = SwStyle.dp(this@FormReadyActivity, 12f) })
-
+        // Live previews now live inside the dominant top stageCard above specsDrawer.
         framingNote = SwStyle.text(this, 14f, SwStyle.color(this, R.color.f2_text_secondary)).apply {
             id = R.id.formReadyFramingNote
             maxLines = Int.MAX_VALUE
@@ -728,10 +979,6 @@ class FormReadyActivity : BaseActivity() {
         }
         column.addView(framingNote)
 
-        // One framing action per state: "Crop to fit" is the entry action in the content.
-        // The crop commit pair lives in the fixed footer (see the dock below): while the handles
-        // are on screen the footer is Apply crop (the single primary) + Cancel crop (secondary),
-        // and Make file is hidden until crop exits. A framing control can never scroll away.
         val framingRow = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         cropButton = action(getString(R.string.form1_crop_to_fit), R.id.formReadyCropButton, false) {
             setCropExplicit(true)
@@ -740,24 +987,21 @@ class FormReadyActivity : BaseActivity() {
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
         ).apply { topMargin = SwStyle.dp(this@FormReadyActivity, 6f) })
         column.addView(framingRow)
-        // F1: 1.3.0 setup pattern — the one primary ("Choose photo") is in flow at the end of the
-        // setup column until a source exists, so the pinned dock can never slice a rules row.
-        column.addView(pickButton, LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-        ).apply { topMargin = SwStyle.dp(this@FormReadyActivity, 16f) })
 
-        // Critique: Make file is pinned to the bottom of the screen only when the form is
-        // actionable. It lives outside the ScrollView, so it can never scroll out of reach.
+        // Primary CTA bar is ALWAYS pinned outside ScrollView so it never clips at 320dp or 200% text.
         applyBar = LinearLayout(this).apply {
             id = R.id.formReadyApplyBar
             orientation = LinearLayout.VERTICAL
-            isVisible = false
-            setBackgroundColor(SwStyle.color(this@FormReadyActivity, R.color.void_abyss))
+            isVisible = true
+            setBackgroundColor(SwStyle.color(this@FormReadyActivity, R.color.tok_surface))
             setPadding(
-                SwStyle.dp(this@FormReadyActivity, 18f), SwStyle.dp(this@FormReadyActivity, 8f),
-                SwStyle.dp(this@FormReadyActivity, 18f), SwStyle.dp(this@FormReadyActivity, 10f)
+                SwStyle.dp(this@FormReadyActivity, 18f), SwStyle.dp(this@FormReadyActivity, 10f),
+                SwStyle.dp(this@FormReadyActivity, 18f), SwStyle.dp(this@FormReadyActivity, 12f)
             )
         }
+        applyBar.addView(pickButton, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ))
         applyButton = action(getString(R.string.form1_apply), R.id.formReadyApply, true) { apply() }
         applyBar.addView(applyButton, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
@@ -1191,11 +1435,102 @@ class FormReadyActivity : BaseActivity() {
         if (!this::cropApplyButton.isInitialized) return
         val hasImage = hasImageForTest()
         val editingCrop = cropVisible && cropEditorOpen
-        applyBar.isVisible = hasImage
+        // Keep the dock always visible outside ScrollView so the primary CTA is always reachable.
+        applyBar.isVisible = true
         applyButton.isVisible = hasImage && !editingCrop
+        if (hasImage && !editingCrop) {
+            applyButton.text = getString(R.string.cyb_form_cta_create, minKb, maxKb)
+        }
         pickButton.isVisible = !hasImage
+        if (::studioEmptyPrompt.isInitialized) studioEmptyPrompt.isVisible = !hasImage
+        if (::studioActionRow.isInitialized) studioActionRow.isVisible = hasImage && !editingCrop
+        if (::studioCleanChip.isInitialized) {
+            studioCleanChip.isVisible = isSignatureMode() && hasImage && !editingCrop
+            studioCleanChip.setBackground(
+                SwStyle.rounded(
+                    this,
+                    SwStyle.color(this, if (cleanup) R.color.tok_accent else R.color.tok_accent_soft),
+                    radiusDp = 999f,
+                    stroke = SwStyle.color(this, R.color.tok_accent_line), strokeDp = 1f
+                )
+            )
+            studioCleanChip.setTextColor(
+                SwStyle.color(this, if (cleanup) R.color.tok_on_accent else R.color.tok_accent)
+            )
+        }
         cropApplyButton.isVisible = editingCrop
         cropCancelButton.isVisible = cropVisible && cropExplicit
+    }
+
+    private fun toggleSpecsDrawer() {
+        if (!::specsDrawer.isInitialized) return
+        val show = !specsDrawer.isVisible
+        specsDrawer.isVisible = show
+        specsToggleButton.text = getString(
+            if (show) R.string.cyb_form_hide_specs else R.string.cyb_form_edit_specs
+        )
+        if (show) {
+            specsDrawer.post { scrollView.smoothScrollTo(0, specsDrawer.top) }
+        }
+    }
+
+    private fun showPasteRulesSheet() {
+        val input = EditText(this).apply {
+            hint = getString(R.string.cyb_form_paste_hint)
+            minLines = 3
+            gravity = Gravity.TOP or Gravity.START
+            setTextColor(SwStyle.color(this@FormReadyActivity, R.color.tok_text))
+            setHintTextColor(SwStyle.color(this@FormReadyActivity, R.color.tok_text_2))
+            val pad = SwStyle.dp(this@FormReadyActivity, 12f)
+            setPadding(pad, pad, pad, pad)
+            background = SwStyle.rounded(
+                this@FormReadyActivity, SwStyle.color(this@FormReadyActivity, R.color.tok_surface_2),
+                radiusDp = 12f, stroke = SwStyle.color(this@FormReadyActivity, R.color.tok_line), strokeDp = 1f
+            )
+        }
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(
+                SwStyle.text(this@FormReadyActivity, 13.5f, SwStyle.color(this@FormReadyActivity, R.color.tok_text_2)).apply {
+                    text = getString(R.string.cyb_form_paste_body)
+                    setPadding(0, 0, 0, SwStyle.dp(this@FormReadyActivity, 10f))
+                }
+            )
+            addView(input, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ))
+        }
+        SwSheet.builder(this)
+            .setTitle(R.string.cyb_form_paste_title)
+            .setContent(box)
+            .setPrimary(R.string.cyb_form_paste_apply) {
+                val parsed = com.scanwhirl.app.util.FormRuleParser.parse(input.text?.toString().orEmpty())
+                if (!parsed.hasAny) {
+                    android.widget.Toast.makeText(
+                        this, getString(R.string.cyb_form_paste_empty), android.widget.Toast.LENGTH_LONG
+                    ).show()
+                    return@setPrimary
+                }
+                if (parsed.dpi != null) dpi = parsed.dpi
+                if (parsed.width != null && parsed.height != null && parsed.unit != null) {
+                    rangeMode = false
+                    unit = parsed.unit
+                    widthValue = parsed.width
+                    heightValue = parsed.height
+                    spec = FormPresets.CUSTOM
+                }
+                if (parsed.minKb != null) minKb = parsed.minKb
+                if (parsed.maxKb != null) maxKb = parsed.maxKb
+                writeFields()
+                updateCropAspect()
+                refresh()
+                android.widget.Toast.makeText(
+                    this, getString(R.string.cyb_form_paste_applied, parsed.summary()), android.widget.Toast.LENGTH_LONG
+                ).show()
+            }
+            .setSecondary(android.R.string.cancel)
+            .build()
+            .show()
     }
 
     private fun isSignatureMode(): Boolean = spec.id == "signature"
@@ -1536,6 +1871,50 @@ class FormReadyActivity : BaseActivity() {
             bandErrorView.isVisible = true
         }
         refreshByteBounds(bandMessage)
+        // Update Form Studio v2 visual tabs, summary line, empty prompt, and compliance checklist.
+        if (::studioSummaryLine.isInitialized) {
+            val dimLabel = if (rangeMode) "$minW-$maxW x $minH-$maxH px" else "$w x $h px"
+            studioSummaryLine.text = getString(
+                R.string.cyb_form_summary_format, dimLabel, minKb.toString(), maxKb.toString(), dpi
+            )
+            studioTabViews.forEach { (presetId, tabView) ->
+                val active = presetId == spec.id
+                tabView.background = if (active) {
+                    SwStyle.rounded(this, SwStyle.color(this, R.color.tok_surface), radiusDp = 10f)
+                } else {
+                    null
+                }
+                tabView.setTextColor(SwStyle.color(this, if (active) R.color.tok_accent else R.color.tok_text_2))
+            }
+            studioEmptyText.text = getString(
+                when (spec.id) {
+                    FormPresets.SIGNATURE.id -> R.string.cyb_form_stage_empty_sign
+                    FormPresets.THUMB.id -> R.string.cyb_form_stage_empty_thumb
+                    else -> R.string.cyb_form_stage_empty_photo
+                }
+            )
+            val okColor = SwStyle.color(this, R.color.tok_ok)
+            val warnColor = SwStyle.color(this, R.color.tok_warn)
+            val badColor = SwStyle.color(this, R.color.tok_danger)
+            checkFormatRow.text = "\u2713 " + getString(R.string.cyb_form_check_format_ok, dpi)
+            checkFormatRow.setTextColor(okColor)
+            val barsAdded = lastFramingForTest == "bars"
+            checkDimsRow.text = (if (barsAdded) "! " else "\u2713 ") + getString(
+                if (barsAdded) R.string.cyb_form_check_dims_warn else R.string.cyb_form_check_dims_ok,
+                "$w x $h px"
+            )
+            checkDimsRow.setTextColor(if (tooLarge) badColor else if (barsAdded) warnColor else okColor)
+            if (bandMessage == null) {
+                val range = interpretedByteBounds(minKb, maxKb)
+                checkSizeRow.text = "\u2713 " + getString(
+                    R.string.cyb_form_check_size_ok, range.first, range.last, minKb, maxKb
+                )
+                checkSizeRow.setTextColor(okColor)
+            } else {
+                checkSizeRow.text = "\u2715 $bandMessage"
+                checkSizeRow.setTextColor(badColor)
+            }
+        }
         // Critique: the cleanup control and its effect belong to Signature mode only.
         cleanupBox.isVisible = isSignatureMode()
         if (!isSignatureMode() && cleanup) {

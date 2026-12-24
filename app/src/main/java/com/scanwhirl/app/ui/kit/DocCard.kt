@@ -64,6 +64,8 @@ class DocCard(context: Context) : LinearLayout(context) {
     val searchPage: TextView
     val searchSnippet: TextView
     private val searchBlock: LinearLayout
+    private val lineageView: TextView
+    private val variantStrip: SwFlowLayout
 
     private val thumbFrame: FrameLayout
     private val thumbPlaceholderGroup: LinearLayout
@@ -224,8 +226,8 @@ class DocCard(context: Context) : LinearLayout(context) {
         )
         addView(
             thumbFrame,
-            LayoutParams(SwStyle.dp(context, 56f), SwStyle.dp(context, 75f)).apply {
-                marginEnd = (12 * d).toInt()
+            LayoutParams(SwStyle.dp(context, 62f), SwStyle.dp(context, 80f)).apply {
+                marginEnd = (14 * d).toInt()
             }
         )
 
@@ -233,12 +235,9 @@ class DocCard(context: Context) : LinearLayout(context) {
             orientation = VERTICAL
             gravity = Gravity.CENTER_VERTICAL
         }
-        // Council §3: the name owns the whole text column. No lock badge, no
-        // category dot, no second competitor for width — so "annot_test" and a
-        // 53-character name break at whole words, never mid-identifier.
-        nameView = SwStyle.text(context, 16f, SwStyle.color(context, R.color.text_hologram_hi), bold = true).apply {
+        nameView = SwStyle.text(context, 16.5f, SwStyle.color(context, R.color.text_hologram_hi), bold = true).apply {
             id = R.id.swDocName
-            typeface = SwType.bold(context)
+            typeface = SwType.editorial(context, bold = true)
             maxLines = 2
             ellipsize = android.text.TextUtils.TruncateAt.END
             hyphenationFrequency = android.text.Layout.HYPHENATION_FREQUENCY_NONE
@@ -315,6 +314,34 @@ class DocCard(context: Context) : LinearLayout(context) {
                 .apply { topMargin = (5 * d).toInt() }
         )
 
+        lineageView = SwStyle.text(
+            context,
+            if (com.scanwhirl.app.util.AppLanguage.showingHindi(context)) 13f else 12f,
+            SwStyle.color(context, R.color.tok_text_2),
+            bold = false
+        ).apply {
+            id = R.id.cyb_doc_lineage
+            isVisible = false
+            maxLines = 1
+            ellipsize = android.text.TextUtils.TruncateAt.END
+        }
+        info.addView(
+            lineageView,
+            LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+                .apply { topMargin = (3 * d).toInt() }
+        )
+
+        variantStrip = SwFlowLayout(context).apply {
+            id = R.id.cyb_doc_variant_strip
+            isVisible = false
+            setSpacing(SwStyle.dp(context, 6f), SwStyle.dp(context, 6f))
+        }
+        info.addView(
+            variantStrip,
+            LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+                .apply { topMargin = (7 * d).toInt() }
+        )
+
         addView(info, LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
 
         // Council §3: a single named ⋮ at every width. Share lives in that sheet.
@@ -354,6 +381,17 @@ class DocCard(context: Context) : LinearLayout(context) {
         doc = document
         nameView.text = document.name
         metaView.text = meta
+        if (document.sourceCount >= 2) {
+            lineageView.text = context.getString(R.string.cyb_lib_from_pdfs, document.sourceCount)
+            lineageView.isVisible = true
+        } else if (!document.variantLabel.isNullOrBlank() && document.parentId == null) {
+            lineageView.text = document.variantLabel
+            lineageView.isVisible = true
+        } else {
+            lineageView.isVisible = false
+        }
+        variantStrip.removeAllViews()
+        variantStrip.isVisible = false
         lockIcon.isVisible = document.isLocked || document.isVaulted
         alpha = if (document.isLocked) 0.92f else 1f
         pageBadge.text = document.pageCount.toString()
@@ -415,6 +453,101 @@ class DocCard(context: Context) : LinearLayout(context) {
         } else {
             PageThumbLoader.cancel(thumbView)
         }
+    }
+
+    /**
+     * Binds tappable child variant pills under this parent card.
+     * Caps visible pills at 2 so 320dp and 200% font layouts stay crisp, adding a +N pill if needed.
+     */
+    fun bindVariants(
+        children: List<ScanDocument>,
+        onOpenVariant: (ScanDocument) -> Unit,
+        onShowAll: () -> Unit
+    ) {
+        variantStrip.removeAllViews()
+        if (children.isEmpty()) {
+            variantStrip.isVisible = false
+            return
+        }
+        val maxVisible = if (resources.configuration.fontScale >= 1.6f) 1 else 2
+        val shown = children.take(maxVisible)
+        for (child in shown) {
+            val isRedacted = child.variantKind == "redacted"
+            val isCompressed = child.variantKind == "compressed"
+            val bgColor = SwStyle.color(
+                context,
+                when {
+                    isRedacted -> R.color.tok_danger_soft
+                    isCompressed -> R.color.tok_accent_soft
+                    else -> R.color.tok_surface_2
+                }
+            )
+            val inkColor = SwStyle.color(
+                context,
+                when {
+                    isRedacted -> R.color.tok_danger
+                    isCompressed -> R.color.tok_accent
+                    else -> R.color.tok_text
+                }
+            )
+            val strokeColor = SwStyle.color(
+                context,
+                when {
+                    isRedacted -> R.color.tok_danger
+                    isCompressed -> R.color.tok_accent_line
+                    else -> R.color.tok_line
+                }
+            )
+            val label = child.variantLabel?.takeIf { it.isNotBlank() } ?: when (child.variantKind) {
+                "redacted" -> context.getString(R.string.cyb_lib_variant_redacted)
+                "signed" -> context.getString(R.string.cyb_lib_variant_signed)
+                "organized" -> context.getString(R.string.cyb_lib_variant_organized)
+                "edited" -> context.getString(R.string.cyb_lib_variant_edited)
+                else -> child.name
+            }
+            val pill = SwStyle.text(context, 12f, inkColor, bold = true).apply {
+                text = if (isRedacted) "\u25CF $label" else label
+                background = SwStyle.rounded(context, bgColor, radiusDp = 999f, stroke = strokeColor, strokeDp = 1f)
+                setPadding(
+                    SwStyle.dp(context, 10f), SwStyle.dp(context, 5f),
+                    SwStyle.dp(context, 10f), SwStyle.dp(context, 5f)
+                )
+                minimumHeight = SwStyle.dp(context, 32f)
+                gravity = Gravity.CENTER_VERTICAL
+                maxLines = 1
+                ellipsize = android.text.TextUtils.TruncateAt.END
+                isClickable = true
+                isFocusable = true
+                SwStyle.asButton(this)
+                contentDescription = "$label, ${child.name}"
+                setOnClickListener { onOpenVariant(child) }
+            }
+            variantStrip.addView(pill)
+        }
+        val extra = children.size - shown.size
+        if (extra > 0) {
+            val morePill = SwStyle.text(
+                context, 12f, SwStyle.color(context, R.color.tok_text_2), bold = true
+            ).apply {
+                text = context.getString(R.string.cyb_lib_variant_more, extra)
+                background = SwStyle.rounded(
+                    context, SwStyle.color(context, R.color.tok_surface_2),
+                    radiusDp = 999f, stroke = SwStyle.color(context, R.color.tok_line), strokeDp = 1f
+                )
+                setPadding(
+                    SwStyle.dp(context, 10f), SwStyle.dp(context, 5f),
+                    SwStyle.dp(context, 10f), SwStyle.dp(context, 5f)
+                )
+                minimumHeight = SwStyle.dp(context, 32f)
+                gravity = Gravity.CENTER_VERTICAL
+                isClickable = true
+                isFocusable = true
+                SwStyle.asButton(this)
+                setOnClickListener { onShowAll() }
+            }
+            variantStrip.addView(morePill)
+        }
+        variantStrip.isVisible = true
     }
 
     /** One spoken sentence for the whole row: identity and metadata first, the match last. */

@@ -1,0 +1,128 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Theme Gallery -->
+    <string name="cyb_theme_contrast_label">कंट्रास्ट %1$s</string>
+
+    <!-- Shell & Library -->
+    <string name="cyb_nav_studio">स्टूडियो</string>
+    <string name="cyb_lib_import">+ जोड़ें</string>
+    <string name="cyb_lib_locked">लॉक्ड</string>
+    <string name="cyb_lib_locked_count">लॉक्ड · %1$d</string>
+    <string name="cyb_lib_all">सभी</string>
+    <string name="cyb_lib_folders">फ़ोल्डर</string>
+    <string name="cyb_lib_empty_title">महत्वपूर्ण कागज़ से शुरुआत करें</string>
+    <string name="cyb_lib_empty_body">पेज स्कैन करें या PDF जोड़ें। फ़ाइलें इसी फ़ोन पर रहती हैं। कोई खाता नहीं, कोई विज्ञापन नहीं।</string>
+    <string name="cyb_lib_empty_scan">पेज स्कैन करें</string>
+    <string name="cyb_lib_empty_import">PDF या फ़ोटो जोड़ें</string>
+    <string name="cyb_lib_from_pdfs">%1$d PDF से बना</string>
+    <string name="cyb_lib_variants_title">%1$s की सहेजी गई प्रतियाँ</string>
+    <string name="cyb_lib_variant_redacted">छुपाया · सुरक्षित</string>
+    <string name="cyb_lib_variant_signed">हस्ताक्षरित</string>
+    <string name="cyb_lib_variant_organized">क्रमबद्ध</string>
+    <string name="cyb_lib_variant_edited">क्रॉप किया</string>
+    <string name="cyb_lib_variant_original">मूल</string>
+    <string name="cyb_lib_variant_more">+%1$d</string>
+    <string name="cyb_scan_long_press_hint">स्कैन करने के लिए टैप करें। इम्पोर्ट और मोड के लिए दबाए रखें।</string>
+    <string name="cyb_search_hint">नाम, टैग और पेज का टेक्स्ट खोजें</string>
+
+    <!-- Studio Hub -->
+    <string name="cyb_studio_title">स्टूडियो</string>
+    <string name="cyb_studio_offline">ऑफ़लाइन</string>
+    <string name="cyb_studio_search_hint">टूल खोजें: छोटा करें, ID, फ़ोटो...</string>
+    <string name="cyb_studio_featured_label">प्रमुख कार्य</string>
+    <string name="cyb_studio_all_label">सभी टूल</string>
+    <string name="cyb_studio_hero_form_title">फ़ॉर्म और परीक्षा फ़ोटो स्टूडियो</string>
+    <string name="cyb_studio_hero_form_sub">फ़ोटो, हस्ताक्षर, अंगूठा: सटीक KB जाँच के साथ</string>
+    <string name="cyb_studio_hero_form_cta">खोलें</string>
+    <string name="cyb_studio_card_redact_title">आधार / ID छुपाएँ</string>
+    <string name="cyb_studio_card_redact_sub">पक्का ब्लैक-बॉक्स। मुफ़्त।</string>
+    <string name="cyb_studio_card_compress_title">PDF को KB में छोटा करें</string>
+    <string name="cyb_studio_card_compress_sub">50, 100 या 200 KB का लक्ष्य</string>
+    <string name="cyb_studio_card_id_title">आगे + पीछे ID कार्ड</string>
+    <string name="cyb_studio_card_id_sub">दोनों साइड एक A4 पेज पर</string>
+    <string name="cyb_studio_free_pill">मुफ़्त</string>
+
+    <!-- Form Studio -->
+    <string name="cyb_form_title">फ़ॉर्म स्टूडियो</string>
+    <string name="cyb_form_tab_photo">फ़ोटो</string>
+    <string name="cyb_form_tab_sign">हस्ताक्षर</string>
+    <string name="cyb_form_tab_thumb">अंगूठा</string>
+    <string name="cyb_form_paste_rules">नियम पेस्ट करें</string>
+    <string name="cyb_form_edit_specs">विवरण बदलें</string>
+    <string name="cyb_form_hide_specs">विवरण छुपाएँ</string>
+    <string name="cyb_form_summary_format">%1$s · %2$s-%3$s KB · JPG · %4$d DPI</string>
+    <string name="cyb_form_summary_change">बदलें</string>
+    <string name="cyb_form_stage_empty_photo">फ़्रेम करने के लिए फ़ोटो चुनें</string>
+    <string name="cyb_form_stage_empty_sign">साफ़ हस्ताक्षर की फ़ोटो चुनें</string>
+    <string name="cyb_form_stage_empty_thumb">अंगूठे के निशान की फ़ोटो चुनें</string>
+    <string name="cyb_form_stage_pick_cta">फ़ोटो चुनें</string>
+    <string name="cyb_form_stage_change_cta">बदलें</string>
+    <string name="cyb_form_stage_crop_cta">क्रॉप</string>
+    <string name="cyb_form_stage_clean_cta">बैकग्राउंड साफ़</string>
+    <string name="cyb_form_check_heading">नियम जाँच</string>
+    <string name="cyb_form_check_format_ok">फ़ॉर्मेट और DPI: JPG · %1$d DPI</string>
+    <string name="cyb_form_check_dims_ok">आकार: %1$s</string>
+    <string name="cyb_form_check_dims_warn">आकार: %1$s (किनारे जोड़े गए)</string>
+    <string name="cyb_form_check_size_ok">साइज़ सीमा: %1$d - %2$d बाइट्स (%3$d-%4$d KB)</string>
+    <string name="cyb_form_check_size_bad">अमान्य साइज़ सीमा: न्यूनतम अधिक है</string>
+    <string name="cyb_form_cta_create">JPG बनाएँ (%1$d-%2$d KB)</string>
+    <string name="cyb_form_paste_title">पोर्टल के निर्देश पेस्ट करें</string>
+    <string name="cyb_form_paste_body">परीक्षा या पोर्टल नोटिस के नियम पेस्ट करें। यह फ़ोन पर ऑफ़लाइन पढ़ा जाएगा।</string>
+    <string name="cyb_form_paste_hint">उदाहरण: JPG, 200x230 px, 20-50 KB, 300 DPI</string>
+    <string name="cyb_form_paste_apply">नियम लागू करें</string>
+    <string name="cyb_form_paste_applied">अपडेट हुआ: %1$s</string>
+    <string name="cyb_form_paste_empty">इस टेक्स्ट में साइज़, आकार या DPI नियम नहीं मिले।</string>
+
+    <!-- Reader Workspace & Send Check -->
+    <string name="cyb_reader_pages">पेज</string>
+    <string name="cyb_reader_edit">संपादित</string>
+    <string name="cyb_reader_redact">छुपाएँ</string>
+    <string name="cyb_reader_send">भेजें</string>
+    <string name="cyb_reader_versions_label">संस्करण</string>
+    <string name="cyb_send_title">भेजने से पहले जाँच</string>
+    <string name="cyb_send_meta">%1$d पेज · %2$s · PDF</string>
+    <string name="cyb_send_firewall_title">सुरक्षित प्रति उपलब्ध है</string>
+    <string name="cyb_send_firewall_body">इस दस्तावेज़ की सुरक्षित (छुपाई गई) प्रति मौजूद है। मूल फ़ाइल में निजी जानकारी दिखेगी।</string>
+    <string name="cyb_send_switch_redacted">सुरक्षित प्रति पर जाएँ</string>
+    <string name="cyb_send_share_original_anyway">मूल फ़ाइल ही भेजें...</string>
+    <string name="cyb_send_strip_meta_title">PDF मेटाडेटा हटाएँ</string>
+    <string name="cyb_send_strip_meta_sub">शेयर की गई कॉपी से लेखक और एडिट इतिहास हटाता है।</string>
+    <string name="cyb_send_strip_meta_locked">पासवर्ड वाली PDF के लिए उपलब्ध नहीं।</string>
+    <string name="cyb_send_size_warn_title">200 KB से बड़ी (%1$s)</string>
+    <string name="cyb_send_size_warn_body">कई परीक्षा और नौकरी पोर्टल 200 KB तक ही स्वीकार करते हैं।</string>
+    <string name="cyb_send_shrink_cta">200 KB तक छोटा करें</string>
+    <string name="cyb_send_share_btn">PDF शेयर करें</string>
+    <string name="cyb_send_share_safe_btn">सुरक्षित PDF शेयर करें</string>
+    <string name="cyb_send_share_note">Android शेयर शीट खुलेगी। केवल यही प्रति फ़ोन से बाहर जाएगी।</string>
+    <string name="cyb_send_save_phone">फ़ोन में सहेजें</string>
+
+    <!-- Result Screen -->
+    <string name="cyb_result_adjust_primary">सुधारें और दोबारा जाँचें</string>
+    <string name="cyb_result_share_asis">जैसे है वैसे शेयर करें...</string>
+    <string name="cyb_result_more">और</string>
+    <string name="cyb_result_more_title">और विकल्प</string>
+    <string name="cyb_result_fail_banner">यह फ़ाइल अभी लक्ष्य नियम पूरी नहीं करती। अपलोड करने से पहले सुधारें।</string>
+
+    <!-- Redact Review & Receipt -->
+    <string name="cyb_redact_scope">चिह्नित पेज: %1$d/%2$d · पूरा दस्तावेज़: %3$d पेज</string>
+    <string name="cyb_redact_unmarked_note">%1$d पेज पर कोई बॉक्स नहीं है, वे नहीं बदले।</string>
+    <string name="cyb_redact_unreadable">%1$d पेज का टेक्स्ट नहीं पढ़ा जा सका। खुद देखकर बॉक्स बनाएँ।</string>
+    <string name="cyb_redact_open_safe">सुरक्षित कॉपी खोलें</string>
+    <string name="cyb_redact_original_note">मूल फ़ाइल में निजी जानकारी अभी भी है। इसे लॉक्ड में रखें या अलग रखें।</string>
+    <string name="cyb_redact_autofind_pro">निजी नंबर अपने आप खोजना Pro में है। हाथ से छुपाना हमेशा मुफ़्त है।</string>
+
+    <!-- Post-Crop Unsaved Draft Bar -->
+    <string name="cyb_crop_draft_label">बिना सहेजे बदलाव</string>
+    <string name="cyb_crop_draft_discard">हटाएँ</string>
+    <string name="cyb_crop_draft_save">कॉपी सहेजें</string>
+
+    <!-- Pro Screen -->
+    <string name="cyb_pro_no_ads_note">सभी के लिए विज्ञापन मुक्त: मुफ़्त और Pro</string>
+    <string name="cyb_pro_always_free_title">हमेशा मुफ़्त</string>
+    <string name="cyb_pro_always_free_list">असीमित स्कैन · मैनुअल छुपाना · भेजने से पहले जाँच · फ़ोल्डर · टैग · QR · वॉल्ट</string>
+    <string name="cyb_pro_paid_title">एक बार का Pro अनलॉक</string>
+    <string name="cyb_pro_subtitle">एक ही बार खरीद। कोई सदस्यता नहीं। हर दस्तावेज़ आपके फ़ोन पर सुरक्षित।</string>
+
+    <!-- QR Fallback -->
+    <string name="cyb_qr_open_settings">सेटिंग्स खोलें</string>
+</resources>

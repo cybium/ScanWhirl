@@ -522,7 +522,7 @@ class SwThemeGalleryTest {
     @Test
     @Config(qualifiers = "hi-rIN-w360dp-h800dp-xhdpi")
     fun hindiNamesAndLabelsResolveInTheHiQualifier() {
-        assertEquals("सिग्नेचर टील", app.getString(R.string.theme_def_signature))
+        assertEquals("पेपर और इंक", app.getString(R.string.theme_def_signature))
         assertEquals("मौजूदा", app.getString(R.string.theme_gallery_current))
         assertEquals("चमक", app.getString(R.string.theme_gallery_brightness))
         assertEquals("चमक", app.getString(R.string.settings_brightness))

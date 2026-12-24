@@ -42,9 +42,8 @@ object StampToolLauncher {
 
     fun open(activity: Activity, toolId: String) {
         val tool = toolFor(toolId) ?: return
-        // p2pro #4: one Pro offer for every gate. The old "Got it" sheet was a dead end; the
-        // shell's Pro screen carries Buy and Restore, exactly like every other Pro tool.
-        if (!ProOffer.require(activity)) return
+        // Free Floor: manual Redact is always free for everyone. Auto-PII find stays Pro inside the editor.
+        if (tool != TOOL_REDACT && !ProOffer.require(activity)) return
         val docs = ScanRepository(activity).listDocuments()
             .filter { !it.isLocked && !it.isVaulted }
         if (docs.isEmpty()) {
@@ -52,7 +51,12 @@ object StampToolLauncher {
             return
         }
         val host = activity as? AppCompatActivity ?: return
-        FlowUtil.pickScan(host, R.string.stamp_choose_document, docs) { doc ->
+        val pickerTitle = when (tool) {
+            TOOL_REDACT -> R.string.cyb_studio_card_redact_title
+            TOOL_SIGN -> R.string.tool_sign
+            else -> R.string.stamp_choose_document
+        }
+        FlowUtil.pickScan(host, pickerTitle, docs) { doc ->
             activity.startActivity(StampEditorActivity.intent(activity, doc.id, tool))
         }
     }

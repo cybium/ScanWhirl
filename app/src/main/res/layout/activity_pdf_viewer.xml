@@ -13,6 +13,16 @@
         android:layout_height="wrap_content"
         android:orientation="vertical" />
 
+    <!-- Horizontal top version rail shown when a document has sibling variants -->
+    <HorizontalScrollView
+        android:id="@+id/cyb_reader_version_rail"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:paddingHorizontal="12dp"
+        android:paddingVertical="6dp"
+        android:scrollbars="none"
+        android:visibility="gone" />
+
     <!-- V2V: a protected library copy is readable here on purpose; protection
          applies to the PDF when it is shared or exported. Say so calmly. -->
     <TextView

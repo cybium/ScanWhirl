@@ -125,7 +125,7 @@ object ToolRegistry {
         ready("import_pdf", ToolGroup.CREATE, R.string.tool_import_pdf, R.drawable.ic_sym_download, "import pdf file open"),
         SwTool(
             "qr_code", ToolGroup.CREATE, R.string.tool_qr_code, R.drawable.ic_sym_qr_code_scanner,
-            true, ToolStatus.READY, "qr code reader scan link wifi contact phone email text",
+            false, ToolStatus.READY, "qr code reader scan link wifi contact phone email text",
             launch = { host, tool ->
                 val activity = host as? android.app.Activity
                 if (activity != null) {
@@ -243,7 +243,7 @@ object ToolRegistry {
         // B4: the tile says "Hide info"; the OLD word "redact" and the plain words
         // "blackout" / "hide" stay as aliases, in both languages, so a search still lands here.
         ready("redact", ToolGroup.EDIT, R.string.tool_redact, R.drawable.ic_sym_ink_eraser,
-            "hide private info confidential masking redact blackout hide info निजी जानकारी छिपाएँ छिपाना काला करें aadhaar pan card phone email iban ssn account driving licence passport", pro = true).copy(
+            "hide private info confidential masking redact blackout hide info निजी जानकारी छिपाएँ छिपाना काला करें aadhaar pan card phone email iban ssn account driving licence passport", pro = false).copy(
             launch = { host, tool -> (host as? android.app.Activity)?.let { com.scanwhirl.app.ui.stamp.StampToolLauncher.open(it, "redact") } ?: host.comingSoon(tool) }
         ),
 

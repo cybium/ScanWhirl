@@ -5,8 +5,8 @@
      names at once without forcing a locale. They are translatable="false" on
      purpose: they are the Hindi label itself, not a string to translate. -->
 <resources>
-    <string name="theme_def_signature">Signature Teal</string>
-    <string name="theme_def_signature_hi" translatable="false">सिग्नेचर टील</string>
+    <string name="theme_def_signature">Paper &amp; Ink</string>
+    <string name="theme_def_signature_hi" translatable="false">पेपर और इंक</string>
     <string name="theme_def_midnight">Midnight Ink</string>
     <string name="theme_def_midnight_hi" translatable="false">मिडनाइट इंक</string>
     <string name="theme_def_graphite">Graphite Mono</string>

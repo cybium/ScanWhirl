@@ -78,4 +78,12 @@ object SwType {
     fun semibold(context: Context): Typeface = of(context, SEMIBOLD)
     fun bold(context: Context): Typeface = of(context, BOLD)
     fun extraBold(context: Context): Typeface = of(context, EXTRABOLD)
+
+    /** Editorial serif for document titles and screen headings (Latin only; Devanagari keeps sans-serif). */
+    fun editorial(context: Context, bold: Boolean = true): Typeface {
+        if (com.scanwhirl.app.util.AppLanguage.showingHindi(context)) {
+            return Typeface.create("sans-serif", if (bold) Typeface.BOLD else Typeface.NORMAL)
+        }
+        return Typeface.create(Typeface.SERIF, if (bold) Typeface.BOLD else Typeface.NORMAL)
+    }
 }

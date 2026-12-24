@@ -65,6 +65,59 @@
             android:overScrollMode="never"
             android:scrollbars="none" />
 
+        <!-- Visible amber unsaved-draft bar shown after editing a saved document page -->
+        <LinearLayout
+            android:id="@+id/cyb_crop_draft_bar"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:background="@color/tok_warn_soft"
+            android:gravity="center_vertical"
+            android:minHeight="48dp"
+            android:orientation="horizontal"
+            android:paddingHorizontal="12dp"
+            android:paddingVertical="6dp"
+            android:visibility="gone">
+
+            <TextView
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="@string/cyb_crop_draft_label"
+                android:textColor="@color/tok_warn"
+                android:textSize="13sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/cyb_crop_draft_discard"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:clickable="true"
+                android:focusable="true"
+                android:gravity="center"
+                android:minHeight="40dp"
+                android:paddingHorizontal="10dp"
+                android:text="@string/cyb_crop_draft_discard"
+                android:textColor="@color/tok_danger"
+                android:textSize="13sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/cyb_crop_draft_save"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="6dp"
+                android:background="@drawable/bg_theme_primary"
+                android:clickable="true"
+                android:focusable="true"
+                android:gravity="center"
+                android:minHeight="40dp"
+                android:paddingHorizontal="12dp"
+                android:text="@string/cyb_crop_draft_save"
+                android:textColor="@color/tok_on_accent"
+                android:textSize="13sp"
+                android:textStyle="bold" />
+        </LinearLayout>
+
         <!-- The flat kit dock remains bound to the existing actions. -->
         <FrameLayout
             android:id="@+id/pageDock"

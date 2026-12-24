@@ -68,13 +68,19 @@ class ToolsHubScreen(
         }
         bar.addView(
             SwStyle.text(context, SwType.TITLE_SP, SwStyle.color(context, R.color.tok_text), bold = true).apply {
-                text = context.getString(R.string.tools_title)
-                typeface = SwType.extraBold(context)
+                text = context.getString(R.string.cyb_studio_title)
+                typeface = SwType.editorial(context, bold = true)
                 maxLines = 2
             },
             LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f)
         )
-        bar.addView(TrustPill.allOffline(context))
+        bar.addView(
+            SwStyle.text(context, 12f, SwStyle.color(context, R.color.tok_ok), bold = true).apply {
+                text = "\u25CF ${context.getString(R.string.cyb_studio_offline)}"
+                background = SwStyle.rounded(context, SwStyle.color(context, R.color.tok_ok_soft), radiusDp = 999f)
+                setPadding(SwStyle.dp(context, 10f), SwStyle.dp(context, 4f), SwStyle.dp(context, 10f), SwStyle.dp(context, 4f))
+            }
+        )
         addView(bar)
 
         val box = LinearLayout(context).apply {
@@ -102,8 +108,8 @@ class ToolsHubScreen(
         )
         searchInput = EditText(context).apply {
             id = R.id.swToolsSearch
-            hint = context.getString(R.string.tools_search_hint)
-            contentDescription = context.getString(R.string.tools_search_hint)
+            hint = context.getString(R.string.cyb_studio_search_hint)
+            contentDescription = context.getString(R.string.cyb_studio_search_hint)
             setHintTextColor(SwStyle.color(context, R.color.tok_text_2))
             setTextColor(SwStyle.color(context, R.color.tok_text))
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
@@ -206,6 +212,15 @@ class ToolsHubScreen(
                 )
                 return
             }
+            addFeaturedBento()
+            body.addView(
+                SwStyle.text(context, 12f, SwStyle.color(context, R.color.tok_text_2), bold = true).apply {
+                    text = context.getString(R.string.cyb_studio_all_label)
+                    letterSpacing = 0.06f
+                    val rail = SwStyle.dp(context, SwStyle.RAIL_DP)
+                    setPadding(rail, SwStyle.dp(context, 12f), rail, SwStyle.dp(context, 6f))
+                }
+            )
             for ((job, tools) in jobs) body.addView(jobCard(job, tools))
             return
         }
@@ -290,28 +305,338 @@ class ToolsHubScreen(
     private fun catalogue(): List<Pair<ToolJob, List<SwTool>>> =
         catalogueSource?.invoke() ?: ToolRegistry.jobs()
 
-    /** One job: its title, hairline and every shipping tile in the equal-width grid. */
+    /**
+     * Featured Bento workflow section: hero card for Form & Exam Photo Studio,
+     * paired Redact + Compress cards (stacking cleanly on narrow/large-text screens),
+     * and wide Front + Back ID Card row.
+     */
+    private fun addFeaturedBento() {
+        val rail = SwStyle.dp(context, SwStyle.RAIL_DP)
+        val gap = SwStyle.dp(context, 10f)
+        val stacked = compactCatalogue || resources.configuration.fontScale >= 1.6f
+
+        body.addView(
+            SwStyle.text(context, 12f, SwStyle.color(context, R.color.tok_text_2), bold = true).apply {
+                text = context.getString(R.string.cyb_studio_featured_label)
+                letterSpacing = 0.06f
+                setPadding(rail, SwStyle.dp(context, 6f), rail, SwStyle.dp(context, 8f))
+            }
+        )
+
+        val container = LinearLayout(context).apply {
+            orientation = VERTICAL
+            layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
+                setMargins(rail, 0, rail, SwStyle.dp(context, 6f))
+            }
+        }
+
+        // 1. Hero card: Form & Exam Photo Studio
+        val formTool = ToolRegistry.byId("form_ready")
+        val heroCard = bentoCard(
+            id = R.id.cyb_studio_hero_form,
+            bgColor = R.color.tok_accent_soft,
+            strokeColor = R.color.tok_accent_line,
+            iconRes = R.drawable.ic_sym_photo_camera,
+            iconTint = R.color.tok_accent,
+            title = context.getString(R.string.cyb_studio_hero_form_title),
+            subtitle = context.getString(R.string.cyb_studio_hero_form_sub),
+            trailingCta = context.getString(R.string.cyb_studio_hero_form_cta),
+            useEditorialTitle = true
+        ) {
+            formTool?.let { host.launchTool(it) }
+        }
+        container.addView(
+            heroCard,
+            LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply { bottomMargin = gap }
+        )
+
+        // 2. Paired bento cards: Mask Aadhaar / ID (vermilion) + Shrink PDF to KB (paper)
+        val redactTool = ToolRegistry.byId("redact")
+        val compressTool = ToolRegistry.byId("compress")
+        val pairRow = LinearLayout(context).apply {
+            orientation = if (stacked) VERTICAL else HORIZONTAL
+        }
+        val redactCard = bentoCard(
+            id = R.id.cyb_studio_card_redact,
+            bgColor = R.color.tok_danger_soft,
+            strokeColor = R.color.tok_danger,
+            iconRes = R.drawable.ic_sym_ink_eraser,
+            iconTint = R.color.tok_danger,
+            title = context.getString(R.string.cyb_studio_card_redact_title),
+            subtitle = context.getString(R.string.cyb_studio_card_redact_sub),
+            compact = true
+        ) {
+            redactTool?.let { host.launchTool(it) }
+        }
+        val compressCard = bentoCard(
+            id = R.id.cyb_studio_card_compress,
+            bgColor = R.color.tok_surface_2,
+            strokeColor = R.color.tok_line,
+            iconRes = R.drawable.ic_library_quick_compress,
+            iconTint = R.color.tok_accent,
+            title = context.getString(R.string.cyb_studio_card_compress_title),
+            subtitle = context.getString(R.string.cyb_studio_card_compress_sub),
+            compact = true
+        ) {
+            compressTool?.let { host.launchTool(it) }
+        }
+        if (stacked) {
+            pairRow.addView(
+                redactCard,
+                LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply { bottomMargin = gap }
+            )
+            pairRow.addView(compressCard, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
+        } else {
+            pairRow.addView(
+                redactCard,
+                LayoutParams(0, LayoutParams.MATCH_PARENT, 1f).apply { marginEnd = gap / 2 }
+            )
+            pairRow.addView(
+                compressCard,
+                LayoutParams(0, LayoutParams.MATCH_PARENT, 1f).apply { marginStart = gap / 2 }
+            )
+        }
+        container.addView(
+            pairRow,
+            LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply { bottomMargin = gap }
+        )
+
+        // 3. Wide card: Front + Back ID Card
+        val idTool = ToolRegistry.byId("id_card")
+        val idCard = bentoCard(
+            id = R.id.cyb_studio_card_id,
+            bgColor = R.color.tok_surface,
+            strokeColor = R.color.tok_line,
+            iconRes = R.drawable.ic_sym_badge,
+            iconTint = R.color.tok_accent,
+            title = context.getString(R.string.cyb_studio_card_id_title),
+            subtitle = context.getString(R.string.cyb_studio_card_id_sub),
+            trailingCta = null,
+            showChevron = true
+        ) {
+            idTool?.let { host.launchTool(it) }
+        }
+        container.addView(idCard, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
+        body.addView(container)
+    }
+
+    private fun bentoCard(
+        id: Int,
+        bgColor: Int,
+        strokeColor: Int,
+        iconRes: Int,
+        iconTint: Int,
+        title: String,
+        subtitle: String,
+        trailingCta: String? = null,
+        showChevron: Boolean = false,
+        compact: Boolean = false,
+        useEditorialTitle: Boolean = false,
+        onClick: () -> Unit
+    ): LinearLayout = LinearLayout(context).apply {
+        this.id = id
+        orientation = if (compact) VERTICAL else HORIZONTAL
+        gravity = if (compact) Gravity.TOP or Gravity.START else Gravity.CENTER_VERTICAL
+        background = SwStyle.rounded(
+            context, SwStyle.color(context, bgColor), radiusDp = 16f,
+            stroke = SwStyle.color(context, strokeColor), strokeDp = 1f
+        )
+        val pad = SwStyle.dp(context, if (compact) 14f else 16f)
+        setPadding(pad, pad, pad, pad)
+        isClickable = true
+        isFocusable = true
+        foreground = SwStyle.pressRipple(context, 16f)
+        SwStyle.asButton(this)
+        contentDescription = "$title. $subtitle"
+        setOnClickListener { onClick() }
+
+        val iconBox = FrameLayout(context).apply {
+            background = SwStyle.rounded(context, SwStyle.color(context, R.color.tok_surface), radiusDp = 12f)
+            addView(
+                ImageView(context).apply {
+                    setImageResource(iconRes)
+                    imageTintList = ColorStateList.valueOf(SwStyle.color(context, iconTint))
+                    importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+                },
+                FrameLayout.LayoutParams(SwStyle.dp(context, 22f), SwStyle.dp(context, 22f), Gravity.CENTER)
+            )
+        }
+        val iconLp = if (compact) {
+            LayoutParams(SwStyle.dp(context, 40f), SwStyle.dp(context, 40f)).apply {
+                bottomMargin = SwStyle.dp(context, 10f)
+            }
+        } else {
+            LayoutParams(SwStyle.dp(context, 44f), SwStyle.dp(context, 44f)).apply {
+                marginEnd = SwStyle.dp(context, 12f)
+            }
+        }
+        addView(iconBox, iconLp)
+
+        val textCol = LinearLayout(context).apply { orientation = VERTICAL }
+        textCol.addView(
+            SwStyle.text(context, if (useEditorialTitle) 18f else 15.5f, SwStyle.color(context, R.color.tok_text), bold = true).apply {
+                text = title
+                typeface = if (useEditorialTitle) SwType.editorial(context, bold = true) else SwType.bold(context)
+                maxLines = 2
+            }
+        )
+        textCol.addView(
+            SwStyle.text(context, 13f, SwStyle.color(context, R.color.tok_text_2)).apply {
+                text = subtitle
+                maxLines = 3
+            },
+            LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
+                topMargin = SwStyle.dp(context, 3f)
+            }
+        )
+        if (compact) {
+            addView(textCol, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
+        } else {
+            addView(textCol, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
+            if (trailingCta != null) {
+                addView(
+                    SwStyle.text(context, 13f, SwStyle.color(context, R.color.tok_on_accent), bold = true).apply {
+                        text = trailingCta
+                        background = SwStyle.rounded(context, SwStyle.color(context, R.color.tok_accent), radiusDp = 999f)
+                        setPadding(SwStyle.dp(context, 12f), SwStyle.dp(context, 6f), SwStyle.dp(context, 12f), SwStyle.dp(context, 6f))
+                    },
+                    LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT).apply {
+                        marginStart = SwStyle.dp(context, 10f)
+                    }
+                )
+            } else if (showChevron) {
+                addView(
+                    ImageView(context).apply {
+                        setImageResource(R.drawable.ic_chevron_right)
+                        imageTintList = ColorStateList.valueOf(SwStyle.color(context, R.color.tok_chevron))
+                        importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+                    },
+                    LayoutParams(SwStyle.dp(context, 20f), SwStyle.dp(context, 20f)).apply {
+                        marginStart = SwStyle.dp(context, 8f)
+                    }
+                )
+            }
+        }
+    }
+
+    /** One job section rendered as a clean scannable directory card with upfront PRO tags. */
     private fun jobCard(job: ToolJob, tools: List<SwTool>): View {
         val card = card()
-        // The card remembers its job, so a rebuild keeps its place and tests can find it.
         card.tag = job
         card.addView(jobHeader(context.getString(job.title)))
         card.addView(headRule())
-        val grid = ToolGrid()
-        grid.id = R.id.swToolsJobRows
-        for (tool in tools) {
-            grid.addView(tile(tool), LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
+        val rows = LinearLayout(context).apply {
+            id = R.id.swToolsJobRows
+            orientation = VERTICAL
         }
-        // 1.3.0 grid inset: 8dp inside the card, starting 4dp below the divider and ending
-        // 12dp below the last label.
-        card.addView(
-            grid,
-            LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
-                val inset = SwStyle.dp(context, 8f)
-                setMargins(inset, SwStyle.dp(context, 4f), inset, SwStyle.dp(context, 12f))
+        tools.forEachIndexed { idx, tool ->
+            rows.addView(directoryRow(tool))
+            if (idx < tools.lastIndex) {
+                rows.addView(
+                    View(context).apply {
+                        setBackgroundColor(SwStyle.color(context, R.color.tok_line))
+                        importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+                    },
+                    LayoutParams(LayoutParams.MATCH_PARENT, SwStyle.dp(context, 1f)).apply {
+                        marginStart = SwStyle.dp(context, 64f)
+                    }
+                )
+            }
+        }
+        card.addView(rows, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
+        return card
+    }
+
+    /** Full-width scannable directory row: icon well, tool name, subtitle, upfront PRO pill, chevron. */
+    private fun directoryRow(tool: SwTool): View {
+        val isProLocked = tool.pro && !com.scanwhirl.app.util.ProGate.isPro(context)
+        val titleText = context.getString(tool.title)
+        val subtitleText = resultPurpose(tool)
+        val row = LinearLayout(context).apply {
+            orientation = HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            minimumHeight = SwStyle.dp(context, 56f)
+            setPadding(
+                SwStyle.dp(context, 14f), SwStyle.dp(context, 10f),
+                SwStyle.dp(context, 12f), SwStyle.dp(context, 10f)
+            )
+            isClickable = true
+            isFocusable = true
+            foreground = SwStyle.pressRipple(context, 12f)
+            SwStyle.asButton(this)
+            contentDescription = buildString {
+                append(titleText)
+                if (subtitleText != null) append(", ").append(subtitleText)
+                if (isProLocked) append(", ").append(context.getString(R.string.badge_pro))
+            }
+            setOnClickListener { host.launchTool(tool) }
+        }
+        val iconWell = FrameLayout(context).apply {
+            background = SwStyle.rounded(
+                context,
+                SwStyle.color(context, if (tool.id == "redact") R.color.tok_danger_soft else R.color.tok_surface_2),
+                radiusDp = 12f
+            )
+            addView(
+                ImageView(context).apply {
+                    setImageResource(tool.icon)
+                    imageTintList = ColorStateList.valueOf(
+                        SwStyle.color(context, if (tool.id == "redact") R.color.tok_danger else R.color.tok_accent)
+                    )
+                    importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+                },
+                FrameLayout.LayoutParams(SwStyle.dp(context, 20f), SwStyle.dp(context, 20f), Gravity.CENTER)
+            )
+        }
+        row.addView(iconWell, LayoutParams(SwStyle.dp(context, 38f), SwStyle.dp(context, 38f)).apply {
+            marginEnd = SwStyle.dp(context, 12f)
+        })
+        val labelCol = LinearLayout(context).apply { orientation = VERTICAL }
+        labelCol.addView(
+            SwStyle.text(context, 15.5f, SwStyle.color(context, R.color.tok_text), bold = true).apply {
+                text = titleText
+                typeface = SwType.semibold(context)
+                maxLines = 2
             }
         )
-        return card
+        if (subtitleText != null) {
+            labelCol.addView(
+                SwStyle.text(context, 12.5f, SwStyle.color(context, R.color.tok_text_2)).apply {
+                    text = subtitleText
+                    maxLines = 2
+                },
+                LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
+                    topMargin = SwStyle.dp(context, 2f)
+                }
+            )
+        }
+        row.addView(labelCol, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
+        if (isProLocked) {
+            row.addView(
+                SwStyle.text(context, 11f, SwStyle.color(context, R.color.tok_pro), bold = true).apply {
+                    text = context.getString(R.string.badge_pro)
+                    background = SwStyle.rounded(
+                        context, SwStyle.color(context, R.color.tok_pro_soft), radiusDp = 999f,
+                        stroke = SwStyle.color(context, R.color.tok_pro), strokeDp = 1f
+                    )
+                    setPadding(SwStyle.dp(context, 8f), SwStyle.dp(context, 3f), SwStyle.dp(context, 8f), SwStyle.dp(context, 3f))
+                },
+                LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT).apply {
+                    marginStart = SwStyle.dp(context, 8f)
+                }
+            )
+        }
+        row.addView(
+            ImageView(context).apply {
+                setImageResource(R.drawable.ic_chevron_right)
+                imageTintList = ColorStateList.valueOf(SwStyle.color(context, R.color.tok_chevron))
+                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+            },
+            LayoutParams(SwStyle.dp(context, 18f), SwStyle.dp(context, 18f)).apply {
+                marginStart = SwStyle.dp(context, 6f)
+            }
+        )
+        return row
     }
 
     /** Search is a decision list, not a partly empty browse grid. Preserve its job order and IDs. */

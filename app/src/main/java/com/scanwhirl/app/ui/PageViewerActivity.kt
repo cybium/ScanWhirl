@@ -183,6 +183,7 @@ class PageViewerActivity : BaseActivity() {
         docId = intent.getStringExtra(EXTRA_DOC_ID)
         // B6: all edit paths below share this gate for the document, across Activity instances.
         pageOps = gateFor(docId)
+        refreshDraftBar()
         // SECURITY_JUDGE 1.3.0: FLAG_SECURE is per-window, so a page tap from a
         // protected document needs the same document policy resolved here before
         // any preview is drawn. No other page-viewer behaviour changes.
@@ -916,6 +917,36 @@ class PageViewerActivity : BaseActivity() {
         cropBitmap?.takeIf { !it.isRecycled }?.recycle()
         cropBitmap = null
         cropTool?.requestFocus()
+        refreshDraftBar()
+    }
+
+    private fun refreshDraftBar() {
+        val bar = binding.cybCropDraftBar
+        val id = docId
+        if (stagingDir != null || id == null) {
+            bar.isVisible = false
+            return
+        }
+        binding.cybCropDraftDiscard.setOnClickListener {
+            lifecycleScope.launch {
+                withContext(Dispatchers.IO) { runCatching { repo.discardDraft(id) } }
+                if (!isFinishing && !isDestroyed) {
+                    reload()
+                    bar.isVisible = false
+                }
+            }
+        }
+        binding.cybCropDraftSave.setOnClickListener {
+            onBackPressedDispatcher.onBackPressed()
+        }
+        lifecycleScope.launch {
+            val hasDraft = withContext(Dispatchers.IO) {
+                runCatching { repo.draftState(id).draft != null }.getOrDefault(false)
+            }
+            if (!isFinishing && !isDestroyed) {
+                bar.isVisible = hasDraft
+            }
+        }
     }
 
     private fun cropRevision(file: File): CropRevision? = try {
@@ -1021,6 +1052,7 @@ class PageViewerActivity : BaseActivity() {
                     if (ownsCrop(request)) {
                         closeCrop()
                         reloadKeepingPage(liveIndex)
+                        if (dir == null) refreshDraftBar()
                     }
                 }
             } catch (e: CancellationException) {

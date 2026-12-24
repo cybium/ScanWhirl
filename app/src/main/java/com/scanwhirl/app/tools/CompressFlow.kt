@@ -614,11 +614,16 @@ class CompressFlow(
                         beforeBytes = before, receiptSourceId = doc.id, outcomeClass = "NOT_SMALLER")))
                     return@launch
                 }
-                // compressScanForResult has no name parameter: apply the typed name after creation.
+                val after = if (out.pdfFile.exists()) out.pdfFile.length() else 0L
                 withContext(Dispatchers.IO) {
                     chosenName?.let { repo.renameDocument(out.id, it) }
+                    runCatching {
+                        repo.setLineage(
+                            out.id, parentId = doc.id, variantKind = "compressed",
+                            variantLabel = StatusLine.formatBytes(after)
+                        )
+                    }
                 }
-                val after = if (out.pdfFile.exists()) out.pdfFile.length() else 0L
                 host.refreshList()
                 showCompressResult(out, before, after, sourceKept = true,
                     receiptSourceId = doc.id, outputIdentity = outputIdentity(out))
@@ -660,11 +665,18 @@ class CompressFlow(
                         outcomeClass = "NOT_SMALLER")))
                     return@launch
                 }
+                val afterTarget = out.pdfFile.length()
                 withContext(Dispatchers.IO) {
                     chosenName?.let { repo.renameDocument(out.id, it) }
+                    runCatching {
+                        repo.setLineage(
+                            out.id, parentId = doc.id, variantKind = "compressed",
+                            variantLabel = StatusLine.formatBytes(afterTarget)
+                        )
+                    }
                 }
                 host.refreshList()
-                showCompressResult(out, before, out.pdfFile.length(), target, sourceKept = true,
+                showCompressResult(out, before, afterTarget, target, sourceKept = true,
                     receiptSourceId = doc.id, outputIdentity = outputIdentity(out))
             } catch (e: CancellationException) {
                 activity.runOnUiThread {

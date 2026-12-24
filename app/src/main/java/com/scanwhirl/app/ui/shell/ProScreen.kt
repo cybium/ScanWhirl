@@ -105,13 +105,9 @@ class ProScreen(
     init {
         orientation = VERTICAL
         id = R.id.swProScreen
-        // UI-identity: the theme's Pro wash (butter on light, 1.3.0 gold on dark) fading into
-        // the card surface. A fixed gold over the teal-tinted light page turned olive.
-        background = SwStyle.gradient(
-            context,
-            SwStyle.color(context, R.color.gold_pro_glow),
-            SwStyle.color(context, R.color.glass_surface),
-            radiusDp = 0f
+        // Unified Paper & Ink surface: no disconnected cream/gold-leaf island.
+        background = android.graphics.drawable.ColorDrawable(
+            SwStyle.color(context, R.color.tok_bg)
         )
 
         // 1.4.0: the standard header with a real back button. Pro is a pushed screen/overlay,
@@ -186,7 +182,7 @@ class ProScreen(
             context.getString(R.string.pro_title_pro)
         val titleGold = SwStyle.color(context, R.color.gold_pro_primary)
         val title = SwStyle.text(
-            context, 22f, SwStyle.color(context, R.color.copydiet_pro2_primary), bold = true
+            context, 24f, SwStyle.color(context, R.color.tok_text), bold = true
         ).apply {
             text = android.text.SpannableString(titleText).apply {
                 val proStart = titleText.lastIndexOf(context.getString(R.string.pro_title_pro))
@@ -199,7 +195,7 @@ class ProScreen(
                     )
                 }
             }
-            typeface = SwType.extraBold(context)
+            typeface = SwType.editorial(context, bold = true)
             gravity = Gravity.CENTER
             setPadding(SwStyle.dp(context, 14f), 0, SwStyle.dp(context, 14f), 0)
         }
@@ -223,27 +219,56 @@ class ProScreen(
 
         val trustRow = SwFlowLayout(context).apply {
             id = R.id.swProTrust
-            // PR1: pills keep their natural width and wrap inside the content inset.
             val inset = SwStyle.dp(context, SwStyle.RAIL_DP)
             setPadding(inset, 0, inset, 0)
         }
-        val pills = listOf(
-            TrustPill.noAds(context),
-            TrustPill.noAccount(context),
-            TrustPill.offline(context)
+        // State plainly that ads are absent for everyone (never sell "No ads" as a Pro perk).
+        trustRow.addView(
+            SwStyle.text(context, 12.5f, SwStyle.color(context, R.color.tok_ok), bold = true).apply {
+                text = "\u2713 " + context.getString(R.string.cyb_pro_no_ads_note)
+                background = SwStyle.rounded(context, SwStyle.color(context, R.color.tok_ok_soft), radiusDp = 999f)
+                setPadding(SwStyle.dp(context, 10f), SwStyle.dp(context, 4f), SwStyle.dp(context, 10f), SwStyle.dp(context, 4f))
+            },
+            LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT)
         )
-        for (pill in pills) {
-            trustRow.addView(
-                pill,
-                LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT)
-            )
-        }
         content.addView(
             trustRow,
             LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT)
-                .apply { topMargin = SwStyle.dp(context, if (largeFont) 0f else 14f) }
+                .apply { topMargin = SwStyle.dp(context, if (largeFont) 4f else 10f) }
         )
         this.trustRow = trustRow
+
+        // Transparent Free Floor card directly on the Pro screen
+        val freeCard = LinearLayout(context).apply {
+            orientation = VERTICAL
+            background = SwStyle.rounded(
+                context, SwStyle.color(context, R.color.tok_surface),
+                radiusDp = 14f, stroke = SwStyle.color(context, R.color.tok_line), strokeDp = 1f
+            )
+            val p = SwStyle.dp(context, 12f)
+            setPadding(p, p, p, p)
+        }
+        freeCard.addView(
+            SwStyle.text(context, 12f, SwStyle.color(context, R.color.tok_accent), bold = true).apply {
+                text = context.getString(R.string.cyb_pro_always_free_title)
+                letterSpacing = 0.05f
+            }
+        )
+        freeCard.addView(
+            SwStyle.text(context, 13f, SwStyle.color(context, R.color.tok_text)).apply {
+                text = context.getString(R.string.cyb_pro_always_free_list)
+            },
+            LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
+                topMargin = SwStyle.dp(context, 4f)
+            }
+        )
+        content.addView(
+            freeCard,
+            LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
+                val m = SwStyle.dp(context, SwStyle.RAIL_DP)
+                setMargins(m, SwStyle.dp(context, 10f), m, 0)
+            }
+        )
         content.addView(
             priceStatus,
             LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT)

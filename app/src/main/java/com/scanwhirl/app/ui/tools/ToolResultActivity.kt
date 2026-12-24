@@ -949,102 +949,147 @@ class ToolResultActivity : BaseActivity() {
                 if (isCompressResult && screen.screenWidthDp in 1..359) 12f else 16f) })
         }
 
-        // 4. Pinned: ONE primary "Share" + ONE scrolling chip strip. Every 1.3.1 action is here;
-        // the "More options" disclosure is gone.
+        // Outcome-aware action hierarchy (ResultActionPolicy):
+        // On a missed target or below-minimum output with an Adjust route, Adjust & recheck leads
+        // as the full-width primary CTA and Share is clearly labeled as Share as-is...
         bottomBar = LinearLayout(this).apply {
             id = R.id.rsBottomBar
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(SwStyle.color(this@ToolResultActivity, R.color.tok_surface))
         }
-        val primary = com.scanwhirl.app.ui.kit.SwPrimaryBar(this).apply {
-            setPrimary(getString(R.string.tools_result_share), R.drawable.ic_sym_share) { share() }
+        val policyOutcome = when (outcomeClass) {
+            OutcomeClass.BELOW_MIN -> com.scanwhirl.app.ui.result.ResultActionPolicy.Outcome.BELOW_MIN
+            OutcomeClass.TARGET_MISSED -> com.scanwhirl.app.ui.result.ResultActionPolicy.Outcome.TARGET_MISSED
+            OutcomeClass.NOT_SMALLER -> com.scanwhirl.app.ui.result.ResultActionPolicy.Outcome.NOT_SMALLER
+            else -> com.scanwhirl.app.ui.result.ResultActionPolicy.Outcome.PASS
         }
-        primary.primaryButton.id = R.id.toolResultShare
-        primary.primaryButton.tag = "result-primary"
+        val decision = com.scanwhirl.app.ui.result.ResultActionPolicy.decide(
+            policyOutcome, hasAdjustIntent = resultSpec.adjustIntent != null
+        )
+        if (decision.showFailureBanner) {
+            bottomBar.addView(
+                SwStyle.text(this, 13f, SwStyle.color(this, R.color.tok_danger), bold = true).apply {
+                    text = getString(R.string.cyb_result_fail_banner)
+                    background = SwStyle.rounded(
+                        this@ToolResultActivity, SwStyle.color(this@ToolResultActivity, R.color.tok_danger_soft),
+                        radiusDp = 10f
+                    )
+                    val pad = SwStyle.dp(this@ToolResultActivity, 10f)
+                    setPadding(pad, pad, pad, pad)
+                },
+                LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply {
+                    val rail = SwStyle.dp(this@ToolResultActivity, SwStyle.RAIL_DP)
+                    setMargins(rail, SwStyle.dp(this@ToolResultActivity, 8f), rail, SwStyle.dp(this@ToolResultActivity, 4f))
+                }
+            )
+        }
+        val primary = com.scanwhirl.app.ui.kit.SwPrimaryBar(this).apply {
+            if (decision.adjustIsPrimary) {
+                setPrimary(getString(R.string.cyb_result_adjust_primary), R.drawable.ic_sym_edit) { adjust() }
+            } else {
+                setPrimary(getString(R.string.tools_result_share), R.drawable.ic_sym_share) { share() }
+            }
+        }
+        primary.primaryButton.id = if (decision.adjustIsPrimary) R.id.rsAdjust else R.id.toolResultShare
+        primary.primaryButton.tag = if (decision.adjustIsPrimary) "result-adjust" else "result-primary"
+        primary.primaryButton.minimumHeight = SwStyle.dp(this, 56f)
         bottomBar.addView(primary, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
         ))
         val canChain = docIds.size == 1 && outputIdentity != null &&
             !outputIdentity!!.startsWith(CHEAP_IDENTITY_PREFIX)
-        val chipItems = mutableListOf<com.scanwhirl.app.ui.kit.SwToolStrip.ChipItem>()
-        val chipIds = mutableListOf<Int>()
-        chipItems += com.scanwhirl.app.ui.kit.SwToolStrip.ChipItem(
-            R.drawable.ic_sym_folder_open, getString(R.string.tools_result_open)
-        ) { open() }
-        chipIds += R.id.toolResultOpen
-        chipItems += com.scanwhirl.app.ui.kit.SwToolStrip.ChipItem(
-            R.drawable.ic_sym_download, getString(R.string.tl14_save_to_documents)
-        ) { alsoSave() }
-        chipIds += R.id.toolResultAlsoSave
-        chipItems += com.scanwhirl.app.ui.kit.SwToolStrip.ChipItem(
-            R.drawable.ic_sym_folder_filled, getString(R.string.tools_result_choose_location)
-        ) { save() }
-        chipIds += R.id.toolResultSave
-        if (!isExportOnlyResult()) {
-            chipItems += com.scanwhirl.app.ui.kit.SwToolStrip.ChipItem(
-                R.drawable.ic_sym_description, getString(R.string.tools_result_library)
-            ) { showInLibrary() }
-            chipIds += R.id.toolResultLibrary
-        }
-        if (docIds.size == 1 && toolId != "compress") {
-            chipItems += com.scanwhirl.app.ui.kit.SwToolStrip.ChipItem(
-                R.drawable.ic_library_quick_compress, getString(R.string.tl14_compress_this_copy),
-                enabled = canChain
-            ) { chainCompress() }
-            chipIds += R.id.v2t_compress_copy
-        }
-        if (docIds.size == 1) {
-            chipItems += com.scanwhirl.app.ui.kit.SwToolStrip.ChipItem(
-                R.drawable.ic_sym_encrypted, getString(R.string.tl14_protect_this_copy),
-                enabled = canChain
-            ) { chainProtect() }
-            chipIds += R.id.v2t_protect_copy
-        }
-        if (resultSpec.adjustIntent != null) {
-            chipItems += com.scanwhirl.app.ui.kit.SwToolStrip.ChipItem(
-                R.drawable.ic_sym_edit, getString(R.string.rs_adjust)
-            ) { adjust() }
-            chipIds += R.id.rsAdjust
-        }
-        chipItems += com.scanwhirl.app.ui.kit.SwToolStrip.ChipItem(
-            R.drawable.ic_sym_delete, getString(R.string.tl14_remove_copy)
-        ) { undo() }
-        chipIds += R.id.toolResultUndo
-        val strip = com.scanwhirl.app.ui.kit.SwToolStrip.chips(
-            this, chipItems, SwStyle.color(this, R.color.tok_surface)
-        ).apply {
+
+        val secRow = LinearLayout(this).apply {
             id = R.id.toolResultMore
             tag = "result-secondary"
-            enableActionPaging(wholeActions = true)
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            val rail = SwStyle.dp(this@ToolResultActivity, SwStyle.RAIL_DP)
+            setPadding(rail, SwStyle.dp(this@ToolResultActivity, 6f), rail, SwStyle.dp(this@ToolResultActivity, 10f))
         }
-        val content0 = strip.findViewById<ViewGroup>(R.id.swStripContent)
-        chipIds.forEachIndexed { index, id ->
-            val cell = content0.getChildAt(index)
-            cell.id = id
-            if (id == R.id.rsAdjust) cell.tag = "result-adjust"
-        }
-        // The last action is destructive: its word (and icon) carries tok_danger.
-        content0.getChildAt(chipIds.indexOf(R.id.toolResultUndo))?.let { cell ->
-            com.scanwhirl.app.ui.tools.ToolNaming.chipLabel(cell)?.setTextColor(
-                SwStyle.color(this, R.color.tok_danger)
-            )
-            (cell as? ViewGroup)?.getChildAt(0)?.let { icon ->
-                (icon as? android.widget.ImageView)?.imageTintList =
-                    android.content.res.ColorStateList.valueOf(
-                        SwStyle.color(this@ToolResultActivity, R.color.tok_danger)
-                    )
-            }
-        }
-        alsoSaveButton = content0.getChildAt(chipIds.indexOf(R.id.toolResultAlsoSave))
-            ?.let { com.scanwhirl.app.ui.tools.ToolNaming.chipLabel(it) }
-        bottomBar.addView(strip, LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        fun secButton(
+            btnId: Int,
+            label: String,
+            danger: Boolean = false,
+            onClick: () -> Unit
+        ): TextView = SwStyle.text(
+            this, 13.5f,
+            SwStyle.color(this, if (danger) R.color.tok_danger else R.color.tok_text),
+            bold = true
         ).apply {
-            topMargin = SwStyle.dp(this@ToolResultActivity, 4f)
-            val inset = SwStyle.dp(this@ToolResultActivity, SwStyle.RAIL_DP)
-            marginStart = inset
-            marginEnd = inset
-        })
+            id = btnId
+            text = label
+            gravity = Gravity.CENTER
+            minimumHeight = SwStyle.dp(this@ToolResultActivity, 48f)
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
+            background = SwStyle.rounded(
+                this@ToolResultActivity,
+                SwStyle.color(this@ToolResultActivity, if (danger) R.color.tok_danger_soft else R.color.tok_surface_2),
+                radiusDp = 12f,
+                stroke = SwStyle.color(this@ToolResultActivity, if (danger) R.color.tok_danger else R.color.tok_line),
+                strokeDp = 1f
+            )
+            setPadding(SwStyle.dp(this@ToolResultActivity, 10f), 0, SwStyle.dp(this@ToolResultActivity, 10f), 0)
+            isClickable = true
+            isFocusable = true
+            SwStyle.asButton(this)
+            setOnClickListener { onClick() }
+        }
+        val gap = SwStyle.dp(this, 8f)
+        if (decision.adjustIsPrimary) {
+            secRow.addView(
+                secButton(R.id.toolResultShare, getString(R.string.cyb_result_share_asis), danger = true) { share() },
+                LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.3f).apply { marginEnd = gap }
+            )
+        } else {
+            secRow.addView(
+                secButton(R.id.toolResultOpen, getString(R.string.tools_result_open)) { open() },
+                LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = gap }
+            )
+        }
+        val saveBtn = secButton(R.id.toolResultSave, getString(R.string.tools_result_choose_location)) { save() }
+        alsoSaveButton = saveBtn
+        secRow.addView(
+            saveBtn,
+            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = gap }
+        )
+        secRow.addView(
+            secButton(R.id.cyb_result_more_btn, getString(R.string.cyb_result_more)) {
+                val options = mutableListOf<Pair<String, () -> Unit>>()
+                if (decision.adjustIsPrimary) {
+                    options += getString(R.string.tools_result_open) to { open() }
+                }
+                options += getString(R.string.tl14_save_to_documents) to { alsoSave() }
+                if (!isExportOnlyResult()) {
+                    options += getString(R.string.tools_result_library) to { showInLibrary() }
+                }
+                if (docIds.size == 1 && toolId != "compress" && canChain) {
+                    options += getString(R.string.tl14_compress_this_copy) to { chainCompress() }
+                }
+                if (docIds.size == 1 && canChain) {
+                    options += getString(R.string.tl14_protect_this_copy) to { chainProtect() }
+                }
+                if (resultSpec.adjustIntent != null && !decision.adjustIsPrimary) {
+                    options += getString(R.string.rs_adjust) to { adjust() }
+                }
+                options += getString(R.string.tl14_remove_copy) to { undo() }
+                SwSheet.builder(this@ToolResultActivity)
+                    .setTitle(R.string.cyb_result_more_title)
+                    .setOptions(options.map { it.first }, -1) { which, _ ->
+                        options.getOrNull(which)?.second?.invoke()
+                    }
+                    .setSecondary(android.R.string.cancel)
+                    .build()
+                    .show()
+            },
+            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 0.9f)
+        )
+        bottomBar.addView(secRow, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ))
         root.addView(bottomBar, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
         ))

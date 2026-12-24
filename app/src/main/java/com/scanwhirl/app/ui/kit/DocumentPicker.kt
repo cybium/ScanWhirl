@@ -305,6 +305,7 @@ class DocumentPicker private constructor(
 
         view = root
         dialog.setContentView(root)
+        dialog.window?.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN)
         dialog.window?.setDimAmount(0.66f)
         dialog.setOnShowListener {
             dialog.findViewById<View>(com.google.android.material.R.id.design_bottom_sheet)

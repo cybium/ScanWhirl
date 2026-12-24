@@ -2939,7 +2939,15 @@ class DocumentViewerActivity : BaseActivity(), HomeHost {
                                 val published = repo.saveDraftAsNew(id, name,
                                     if (organize) pages.indices.toList() else null)
                                 if (organize) draftStore.markPublished(id)
-                                published
+                                val kind = if (organize) "organized" else "edited"
+                                val label = getString(
+                                    if (organize) R.string.cyb_lib_variant_organized
+                                    else R.string.cyb_lib_variant_edited
+                                )
+                                runCatching {
+                                    repo.setLineage(published.id, parentId = id, variantKind = kind, variantLabel = label)
+                                }
+                                published.copy(parentId = id, variantKind = kind, variantLabel = label)
                             }
                             // Organize's Result already shows the exact saved copy. A long toast
                             // from this Activity would cover its pinned Share on compact screens.

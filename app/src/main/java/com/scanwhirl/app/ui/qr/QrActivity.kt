@@ -696,7 +696,17 @@ class QrActivity : BaseActivity() {
         SwSheet.builder(this)
             .setTitle(R.string.qr_title)
             .setMessage(message)
-            .setPrimary(R.string.sheet_got_it)
+            .setPrimary(R.string.ux130_l1_purchase_retry) { scanNow() }
+            .setSecondary(R.string.cyb_qr_open_settings) {
+                runCatching {
+                    startActivity(
+                        Intent(
+                            android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                            Uri.fromParts("package", packageName, null)
+                        )
+                    )
+                }
+            }
             .build()
             .show()
     }

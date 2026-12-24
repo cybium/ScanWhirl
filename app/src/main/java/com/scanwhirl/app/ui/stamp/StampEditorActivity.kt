@@ -1125,6 +1125,11 @@ class StampEditorActivity : BaseActivity() {
      */
     private fun openFindSheet() {
         if (findRunning) return
+        // Free Floor: manual Redact is always free; Auto-PII Finder is a Pro feature.
+        if (!com.scanwhirl.app.ui.kit.ProOffer.require(this)) {
+            note(getString(R.string.cyb_redact_autofind_pro))
+            return
+        }
         data class Choice(val kinds: Set<SensitiveScan.Kind>, val label: Int, val id: Int)
         val choices = listOf(
             Choice(setOf(SensitiveScan.Kind.PHONE), R.string.find_choice_phone, R.id.findChoicePhone),
@@ -1547,6 +1552,19 @@ class StampEditorActivity : BaseActivity() {
         val content = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         val status = SwStyle.text(this, SwType.BODY_SP, SwStyle.color(this, R.color.text_hologram_hi))
         status.tag = "review-status"
+        val totalPages = document.pageFiles.size
+        val unmarkedCount = (totalPages - affected.size).coerceAtLeast(0)
+        val scopeHeader = SwStyle.text(
+            this, 13.5f, SwStyle.color(this, R.color.tok_danger), bold = true
+        ).apply {
+            id = R.id.cyb_redact_scope_header
+            text = getString(R.string.cyb_redact_scope, affected.size, affected.size, totalPages)
+            background = SwStyle.rounded(
+                this@StampEditorActivity, SwStyle.color(this@StampEditorActivity, R.color.tok_danger_soft),
+                radiusDp = 10f
+            )
+            setPadding(dp(10f), dp(8f), dp(10f), dp(8f))
+        }
         val preview = StampCanvasView(this).apply {
             tag = "review-page"
             // Review mode must be inspectable: the page is full width and can be pinched/panned.
@@ -1610,6 +1628,17 @@ class StampEditorActivity : BaseActivity() {
             addView(original, LinearLayout.LayoutParams(0, dp(SwStyle.TOUCH_MIN_DP), 1f)
                 .apply { marginStart = dp(SwStyle.SPACE_2_DP) })
             setPadding(0, dp(4f), 0, dp(4f))
+        }
+        content.addView(scopeHeader, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { bottomMargin = dp(6f) })
+        if (unmarkedCount > 0) {
+            content.addView(
+                SwStyle.text(this, 12.5f, SwStyle.color(this, R.color.tok_warn), bold = false).apply {
+                    text = getString(R.string.cyb_redact_unmarked_note, unmarkedCount)
+                    setPadding(0, 0, 0, dp(4f))
+                }
+            )
         }
         content.addView(modeRow); content.addView(status)
         content.addView(SwStyle.text(this, SwType.SMALL_SP,
@@ -1872,18 +1901,23 @@ class StampEditorActivity : BaseActivity() {
         var handled = false
         val sheet = SwSheet.builder(this)
             .setTitle(R.string.v2v_redact_receipt_title)
-            .setMessage(getString(R.string.cdf1_redact_receipt_body, copy.name))
-            // P2: the safe, reversible choice is primary; Trash is the secondary.
-            .setPrimary(R.string.v2v_keep_original) {
-                handled = true; receiptCopyId = null; openResult(copy)
+            .setMessage(
+                getString(R.string.cdf1_redact_receipt_body, copy.name) +
+                    "\n\n" + getString(R.string.cyb_redact_original_note)
+            )
+            // Primary receipt action opens the verified safe copy directly.
+            .setPrimary(R.string.cyb_redact_open_safe) {
+                handled = true; receiptCopyId = null
+                startActivity(com.scanwhirl.app.ui.PdfViewerActivity.intent(this, copy.id, copy.name))
+                finish()
             }
-            // Deleting the original is not the routine next step: it lives behind More.
             .setSecondary(R.string.j34_more) {
                 handled = true
                 receiptCopyId = null
                 openOriginalActions(copy)
             }
             .build()
+        sheet.primaryButton.id = R.id.cyb_redact_receipt_open
         sheet.setOnDismissListener {
             // A user-dismissed receipt leads to the result; lifecycle teardown must retain it.
             if (!handled && lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)) {
