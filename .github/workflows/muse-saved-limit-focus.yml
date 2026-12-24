@@ -1,0 +1,87 @@
+name: Saved Compress limit targeted host check
+on:
+  push:
+    branches: ["review/muse-saved-limit-focus-v1"]
+permissions:
+  contents: read
+concurrency:
+  group: saved-compress-limit-focus
+  cancel-in-progress: false
+jobs:
+  focus:
+    if: github.repository == 'cybium/ScanWhirl'
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    env:
+      SHARD_TOTAL: '1'
+      SHARD_INDEX: '0'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 3
+          persist-credentials: false
+      - name: Verify exact product and scope
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          git merge-base --is-ancestor af1d35113e5ca33ba2436027602569046bc27747 HEAD
+          git diff --quiet af1d35113e5ca33ba2436027602569046bc27747 HEAD -- . ':(exclude).github/workflows/muse-saved-limit-focus.yml' ':(exclude)app/src/test/java/com/scanwhirl/app/ui/tools/CompressSavedLimitRouteTest.kt'
+          test "$(git rev-parse af1d35113e5ca33ba2436027602569046bc27747^)" = e0b78369c1738f5f892c1608246e4084a67401c0
+          git diff --check af1d35113e5ca33ba2436027602569046bc27747 HEAD
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: true
+      - uses: actions/cache/restore@v4
+        with:
+          path: ~/.robolectric-deps
+          key: robolectric-deps-${{ hashFiles('tools/ci/robolectric-sdks.txt', 'app/build.gradle.kts') }}
+          restore-keys: robolectric-deps-
+      - name: Prefetch pinned Robolectric jars
+        run: bash tools/ci/prefetch_robolectric.sh
+      - name: Run only saved-limit, EN/HI sheet, and target parsing
+        run: |
+          set -euo pipefail
+          mkdir -p .ci
+          test ! -e .ci/test-filter.txt
+          test ! -e .ci/no-retry
+          printf '%s\n' 'com.scanwhirl.app.ui.tools.CompressSavedLimitRouteTest,com.scanwhirl.app.ui.tools.CompressSheetTargetEnTest,com.scanwhirl.app.ui.tools.CompressSheetTargetHiTest,com.scanwhirl.app.ui.tools.CompressTargetParseTest' > .ci/test-filter.txt
+          : > .ci/no-retry
+          bash tools/ci/run_shard_tests.sh
+      - name: Verify exact host test inventory
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json, os, pathlib, xml.etree.ElementTree as ET
+          prefix = "com.scanwhirl.app.ui.tools."
+          expected = {prefix + k: v for k, v in {
+              "CompressSavedLimitRouteTest": 1, "CompressSheetTargetEnTest": 1,
+              "CompressSheetTargetHiTest": 1, "CompressTargetParseTest": 6,
+          }.items()}
+          actual = {}
+          for path in pathlib.Path("app/build/test-results/testDebugUnitTest").glob("TEST-*.xml"):
+              suite = ET.parse(path).getroot()
+              name = suite.attrib["name"]
+              assert name not in actual
+              assert not any(int(suite.attrib[k]) for k in ("failures", "errors", "skipped")), name
+              actual[name] = int(suite.attrib["tests"])
+          assert actual == expected, actual
+          report = {"checkout": os.environ["GITHUB_SHA"],
+                    "product": "af1d35113e5ca33ba2436027602569046bc27747",
+                    "tests": sum(actual.values()), "suites": actual,
+                    "android_device_or_emulator": False, "status": "PASS"}
+          pathlib.Path("saved-limit-host-result.json").write_text(json.dumps(report, indent=2))
+          print("Saved limit host focus passed:", report["tests"], "checks in", len(actual), "suites.")
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: saved-limit-host-results
+          if-no-files-found: warn
+          path: |
+            saved-limit-host-result.json
+            app/build/test-results/testDebugUnitTest/TEST-*.xml
+          retention-days: 7
