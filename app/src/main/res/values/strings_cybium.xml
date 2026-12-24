@@ -101,6 +101,7 @@
     <string name="cyb_result_share_asis">Share as-is...</string>
     <string name="cyb_result_more">More</string>
     <string name="cyb_result_more_title">More actions</string>
+    <string name="cyb_action_save">Save</string>
     <string name="cyb_result_fail_banner">This file does not meet the target rule yet. Adjust before uploading.</string>
 
     <!-- Redact Review & Receipt -->
@@ -122,6 +123,7 @@
     <string name="cyb_pro_always_free_list">Unlimited scans · Manual Redact · Send check · Folders · Tags · QR scanner · Vault</string>
     <string name="cyb_pro_paid_title">One-time Pro unlock</string>
     <string name="cyb_pro_subtitle">One purchase. No subscription. Keeps every document private on your phone.</string>
+    <string name="cyb_pro_feat_auto_redact">Auto-find private info</string>
 
     <!-- QR Fallback -->
     <string name="cyb_qr_open_settings">Open settings</string>

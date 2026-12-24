@@ -808,9 +808,9 @@ class ShellActivity : com.scanwhirl.app.ui.BaseActivity(), ToolHost, HomeHost {
     private fun dockLargeExtraPx(): Int =
         if (resources.configuration.fontScale >= 1.6f) SwStyle.dp(this, 12f) else 0
 
-    /** Keeps [view]'s bottom padding equal to the dock (measured, plus the large-type extra). */
+    /** Keeps [view]'s bottom padding clear of both the dock and the floating Scan pill. */
     private fun syncBottomPadding(view: View, largeExtra: Int = dockLargeExtraPx()) {
-        val pad = dockClearancePx() + largeExtra
+        val pad = dockClearancePx() + discClearancePx() + largeExtra
         if (view.paddingBottom != pad) {
             view.setPadding(view.paddingLeft, view.paddingTop, view.paddingRight, pad)
         }
@@ -837,7 +837,7 @@ class ShellActivity : com.scanwhirl.app.ui.BaseActivity(), ToolHost, HomeHost {
             // S3 Me at 2.0: 12dp more than the measured dock keeps the Trash card subtitle
             // off the lifted Scan disc on first paint as well as at the scroll end.
             val largeExtra = dockLargeExtraPx()
-            setPadding(0, 0, 0, dockClearancePx() + largeExtra)
+            setPadding(0, 0, 0, dockClearancePx() + discClearancePx() + largeExtra)
             addOnLayoutChangeListener { v, _, _, _, _, _, _, _, _ ->
                 // G6: the dock grows with wrapped labels, so re-measure on every layout pass.
                 // Applied directly (not posted) so a growing dock cannot leave stale clearance.

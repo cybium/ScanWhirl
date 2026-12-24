@@ -2153,7 +2153,10 @@ class LibraryScreen(
                 SwStyle.dp(context, if (large) 2f else 4f)
             )
         }
-        val inlineWidth = 2 * padH + SwStyle.dp(context, 98f) + languageWidth +
+        val importPillWidth = kotlin.math.ceil(
+            importPill.paint.measureText(importPill.text.toString())
+        ).toInt() + SwStyle.dp(context, 36f)
+        val inlineWidth = 2 * padH + SwStyle.dp(context, 48f) + importPillWidth + languageWidth +
             kotlin.math.ceil(wordmark.paint.measureText(wordmark.text.toString())).toInt()
         if (large || inlineWidth > resources.displayMetrics.widthPixels) {
             // Keep the brand and both existing quick actions whole at narrow, enlarged text.
@@ -3492,7 +3495,7 @@ class LibraryScreen(
         }
         // Keep the filter rail (especially the Locked Vault chip) reachable even when all docs are locked.
         controlBand.isVisible = true
-        countLabel.isVisible = shown.isNotEmpty()
+        countLabel.isVisible = false
         countLabel.text = resources.getQuantityString(
             com.scanwhirl.app.R.plurals.list_count, shown.size, shown.size
         )
@@ -3581,11 +3584,10 @@ class LibraryScreen(
         controlBand.isVisible = !selectionMode && !searching && !firstRun
         filterRow.isVisible = !selectionMode && !searching && (folder != null || category != null)
         if (::quickGroup.isInitialized) {
-            quickGroup.isVisible = !selectionMode && !searching && !firstRun &&
-                quickStrip.childCount > 0
+            quickGroup.isVisible = false
         }
-        quickHeader.isVisible = !selectionMode && !searching && !firstRun
-        quickRow.isVisible = !selectionMode && !searching && !firstRun && quickStrip.childCount > 0
+        quickHeader.isVisible = false
+        quickRow.isVisible = false
         // ONE sort surface: the control row owns the sort; the duplicate heading is gone.
         docHeading.isVisible = false
         listHeader.isVisible = !selectionMode && !searching && !firstRun
@@ -3607,13 +3609,11 @@ class LibraryScreen(
      * hosts without the shell.
      */
     private fun listBottomInset(): Int {
-        val dock = (context as? ShellActivity)?.dockClearancePx() ?: 0
-        // 1.4.0 B: the flat bar is ~69dp (68dp + its 1dp line). The 88dp floor also covers
-        // the flat selection dock (64dp content + padding + line) that replaces it.
-        val base = maxOf(SwStyle.dp(context, 88f), dock)
-        // U5/G6: at 200 % the Scan action is lifted 40 dp above the pill, so the measured
-        // dock is taller than the nav host. Reserve that lift up front (the dock is measured
-        // only after the first layout) so the last card never hides under the disc.
+        val shell = context as? ShellActivity
+        val dock = shell?.dockClearancePx() ?: 0
+        val disc = shell?.discClearancePx() ?: 0
+        // Reserve space for both the bottom bar and the floating Scan pill.
+        val base = maxOf(SwStyle.dp(context, 88f), dock + disc)
         return if (resources.configuration.fontScale >= 1.6f) {
             base + SwStyle.dp(context, 48f)
         } else base

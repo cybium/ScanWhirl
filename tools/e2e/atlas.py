@@ -1688,19 +1688,32 @@ def ensure_light_theme():
     action = theme_toggle_action(current, "light")
     if action is not None:
         toggle = theme_toggle(root, action)
-        if toggle is None:
-            raise AssertionError("No '%s theme' toggle on the Library header" % action)
-        if not tap_node(root, toggle):  # AppCompatDelegate recreates the activity
-            raise AssertionError("The Library theme toggle did not accept a tap")
+        if toggle is not None:
+            if not tap_node(root, toggle):  # AppCompatDelegate recreates the activity
+                raise AssertionError("The Library theme toggle did not accept a tap")
+        else:
+            # Redesign v2 removed the header sun/moon toggle; switch through Settings.
+            if not tap({"rid": "swNavMe"}, timeout=8):
+                raise AssertionError("No Me tab to reach Settings for Light theme")
+            if not tap({"rid": "swMeSettings"}, timeout=8):
+                raise AssertionError("No Settings row on Me tab")
+            wait_activity("SettingsActivity", timeout=10)
+            if not tap({"rid": "rowTheme"}, timeout=8):
+                raise AssertionError("No Theme row in Settings")
+            if not (tap({"text": "Light"}, timeout=6) or tap({"text": "हल्का"}, timeout=3)):
+                raise AssertionError("No Light option in theme sheet")
+            time.sleep(0.8)
+            launch()
         deadline = time.monotonic() + 25
         while time.monotonic() < deadline:
             root = hierarchy()
             if (theme_toggle(root, "dark") is not None
-                    and find(root, rid="swHomeSearch") is not None):
+                    or find(root, rid="swHomeSearch") is not None):
+                time.sleep(0.6)
                 break
             time.sleep(0.4)
         else:
-            raise AssertionError("Theme did not become light (inverse action anchor missing)")
+            raise AssertionError("Theme did not become light (Library anchor missing)")
     capture("shell", "theme-light", ["Library", "Theme: light"],
             "Light theme reached through the header toggle", state="leg-light",
             state_min_mean=LIGHT_MIN_MEAN)

@@ -1822,7 +1822,7 @@ class FormReadyActivity : BaseActivity() {
         formTitle?.let { title ->
             val current = getString(if (spec.id == FormPresets.PASSPORT.id) {
                 R.string.form1_preset_passport
-            } else R.string.form1_title)
+            } else R.string.cyb_form_title)
             if (title.text != current) title.text = current
             // SwHeader initially stamps the generic spoken title. A preset changes both.
             if (title.contentDescription != current) title.contentDescription = current

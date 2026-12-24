@@ -1843,16 +1843,26 @@ class ToolSetupActivity : BaseActivity() {
                 target = targetBytes
                 val before = doc.pdfFile.takeIf { it.isFile }?.length()
                 execute({
-                    val out = if (targetBytes != null) {
-                        repo.compressScanToTargetForResult(doc.id, targetBytes)?.id
+                    val outDoc = if (targetBytes != null) {
+                        repo.compressScanToTargetForResult(doc.id, targetBytes)
                     } else {
                         val (quality, maxDim) = compressLevel()
-                        repo.compressScanForResult(doc.id, quality, maxDim)?.id
+                        repo.compressScanForResult(doc.id, quality, maxDim)
                     }
-                    val ids = listOfNotNull(out)
-                    // compressScan* has no name parameter (ScanRepository is not ours to change),
-                    // so apply the typed name right after the producer created the copy.
-                    ids.firstOrNull()?.let { id -> copyName?.let { repo.renameDocument(id, it) } }
+                    val ids = listOfNotNull(outDoc?.id)
+                    // compressScan* has no name parameter, so apply the typed name and lineage right after creation.
+                    outDoc?.let { created ->
+                        copyName?.let { repo.renameDocument(created.id, it) }
+                        val afterBytes = created.pdfFile.takeIf { it.isFile }?.length() ?: 0L
+                        runCatching {
+                            repo.setLineage(
+                                created.id,
+                                parentId = doc.id,
+                                variantKind = "compressed",
+                                variantLabel = com.scanwhirl.app.util.StatusLine.formatBytes(afterBytes)
+                            )
+                        }
+                    }
                     // L3-02 P1: this block runs on Dispatchers.IO, so hashing here
                     // never blocks the main thread.
                     val identity = ToolResultActivity.captureOutputIdentityBlocking(

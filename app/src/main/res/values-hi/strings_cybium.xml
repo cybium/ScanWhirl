@@ -101,6 +101,7 @@
     <string name="cyb_result_share_asis">जैसे है वैसे भेजें...</string>
     <string name="cyb_result_more">और</string>
     <string name="cyb_result_more_title">और विकल्प</string>
+    <string name="cyb_action_save">सहेजें</string>
     <string name="cyb_result_fail_banner">यह फ़ाइल अभी लक्ष्य नियम पूरी नहीं करती। जमा करने से पहले सुधारें।</string>
 
     <!-- Redact Review & Receipt -->
@@ -122,6 +123,7 @@
     <string name="cyb_pro_always_free_list">असीमित स्कैन · मैनुअल छुपाना · भेजने से पहले जाँच · फ़ोल्डर · टैग · QR · तिजोरी</string>
     <string name="cyb_pro_paid_title">एक बार का Pro अनलॉक</string>
     <string name="cyb_pro_subtitle">एक ही बार खरीद। कोई सदस्यता नहीं। हर दस्तावेज़ आपके फ़ोन पर सुरक्षित।</string>
+    <string name="cyb_pro_feat_auto_redact">निजी जानकारी खोजना</string>
 
     <!-- QR Fallback -->
     <string name="cyb_qr_open_settings">सेटिंग्स खोलें</string>

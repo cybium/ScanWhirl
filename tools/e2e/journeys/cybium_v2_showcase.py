@@ -96,9 +96,10 @@ def walk(ctx):
             ctx.back()
         if ctx.tap(rid="swMeSettings", timeout=6):
             ctx.wait_activity("SettingsActivity", timeout=8)
-            if ctx.tap(text="Appearance", timeout=4) or ctx.tap(text="रंग-रूप", timeout=4) or ctx.tap(text_contains="Theme", timeout=3):
+            if ctx.tap(rid="rowThemeGallery", timeout=6) or ctx.tap(text="Color palette", timeout=4) or ctx.tap(text="रंग पैलेट", timeout=4):
+                ctx.wait_activity("ThemeGalleryActivity", timeout=10)
                 ctx.sleep(0.8)
-                ctx.capture("cybium-v2", "theme-gallery", ["Me", "Settings", "Appearance"], state="cyb-theme-gallery")
+                ctx.capture("cybium-v2", "theme-gallery", ["Me", "Settings", "Color palette"], state="cyb-theme-gallery")
         return "pro and theme captured"
 
     ctx.step("cybium-v2", "library-stacks", ["Library"], library_stacks, required=False)

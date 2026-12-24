@@ -1050,7 +1050,9 @@ class ToolResultActivity : BaseActivity() {
                 LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = gap }
             )
         }
-        val saveBtn = secButton(R.id.toolResultSave, getString(R.string.tools_result_choose_location)) { save() }
+        val saveBtn = secButton(R.id.toolResultSave, getString(R.string.cyb_action_save)) { save() }.apply {
+            contentDescription = getString(R.string.tools_result_choose_location)
+        }
         alsoSaveButton = saveBtn
         secRow.addView(
             saveBtn,
