@@ -1,0 +1,1 @@
+com.scanwhirl.app.ui.PictureCapActivityTest,com.scanwhirl.app.store.PictureCapReviewTest,com.scanwhirl.app.store.PictureCapGuardTest,com.scanwhirl.app.ui.DocumentActionsSheetTest,com.scanwhirl.app.ui.Phase5ScreensTest
