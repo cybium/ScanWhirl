@@ -324,6 +324,7 @@ class ScanRepository(private val context: Context) {
          * into the Vault live here until purged. This folder is neither [docsDir]
          * nor [trashDir], so no Trash screen or restore path can list them.
          */
+        private const val PICTURE_CAP_RECEIPT = "picture_cap_receipt.txt"
         private const val VAULT_PENDING_PURGE_DIR = ".vault_pending_purge"
 
         /** Separates an id from its counter when two Trash entries share an id. */
@@ -2225,6 +2226,9 @@ class ScanRepository(private val context: Context) {
         validateOutput: (File) -> Unit = {},
         /** J34: re-authorize the source under PDF_LOCK immediately before the publish rename. */
         validatePublish: (() -> Unit)? = null,
+        /** A specific new-copy route can supply a stronger writer lock and observe its rename. */
+        commitNewCopy: ((() -> String) -> String)? = null,
+        beforeNewCopyRename: ((File) -> Unit)? = null,
         build: suspend (File) -> Unit
     ): ScanDocument {
         if (expectedBytes > 0 && usableSpace(docsDir) < expectedBytes * 2 + (16L shl 20)) {
@@ -2350,19 +2354,20 @@ class ScanRepository(private val context: Context) {
                 OpStaging.forget(staging)
                 OpFaults.at("op:after_rename")
             } else {
-                id = synchronized(PDF_LOCK) {
-                    synchronized(TRASH_LOCK) {
-                        // J34: the very last chance to see a Protect/rotate that landed while
-                        // the staged pages were built. Refuse before the rename, under the lock.
-                        validatePublish?.invoke()
-                        val newId = freeLibraryId()
-                        OpFaults.at("op:before_rename")
-                        resolveNameBeforePublish(staging)
-                        if (!staging.renameTo(File(docsDir, newId))) {
-                            throw IOException(context.getString(R.string.op_publish_failed))
-                        }
-                        newId
+                val rename: () -> String = {
+                    // J34: the very last chance to see a Protect/rotate while the pages were built.
+                    validatePublish?.invoke()
+                    val newId = freeLibraryId()
+                    OpFaults.at("op:before_rename")
+                    resolveNameBeforePublish(staging)
+                    beforeNewCopyRename?.invoke(staging)
+                    if (!staging.renameTo(File(docsDir, newId))) {
+                        throw IOException(context.getString(R.string.op_publish_failed))
                     }
+                    newId
+                }
+                id = commitNewCopy?.invoke(rename) ?: synchronized(PDF_LOCK) {
+                    synchronized(TRASH_LOCK) { rename() }
                 }
                 OpStaging.forget(staging)
                 OpFaults.at("op:after_rename")
@@ -2381,6 +2386,188 @@ class ScanRepository(private val context: Context) {
         Durable.syncDir(OpStaging.root(context.filesDir))
         return loadDocument(rasterDir(id))
             ?: throw IllegalStateException("Published document could not be opened")
+    }
+
+    /**
+     * No source thumbnails/file handles are returned. Establish a positive plain-raster witness:
+     * a fresh plain JPEG-only reconstruction must equal the transaction's authoritative PDF.
+     * Markers alone cannot exclude partial OCR layers, links, signed or rewritten files.
+     */
+    internal fun stagePictureCapSource(
+        id: String,
+        revision: Long,
+        request: PictureCapReview.Request,
+        workspace: File,
+        targets: List<File>,
+        checkActive: () -> Unit
+    ): PictureCapReview.Source = withImportDiscardLock {
+        checkActive()
+        val (doc, source) = readPictureCapSource(id, revision, request, full = true)
+        val witness = File(workspace, "plain-witness.pdf")
+        try {
+            PdfGenerator.imagesToPdf(doc.pageFiles, witness, pageSizes = source.allPoints)
+            if (witness.length() != source.pdfBytes || Sha256.of(witness) != source.pdfHash)
+                throw PictureCapReview.Refused(PictureCapReview.Rejection.UNAVAILABLE_SOURCE)
+        } finally {
+            if (witness.exists() && !witness.delete()) throw IOException("Could not clear preview evidence")
+        }
+        val chosen = request.ordinals.map { doc.pageFiles[it - 1] }
+        val proof = (ExportAuthorization.authorize(doc, revision, ExportAuthorization.Route.SELECTED_PAGES, chosen)
+            as? ExportAuthorization.Decision.Allowed)?.proof as? ExportAuthorization.Proof.Images
+            ?: throw PictureCapReview.Refused(PictureCapReview.Rejection.UNAVAILABLE_SOURCE)
+        check(proof.pages.size == targets.size)
+        proof.pages.zip(targets).forEach { (page, target) ->
+            checkActive()
+            Durable.copyFile(page.file, target)
+            if (target.length() != page.size || Sha256.of(target) != page.sha256)
+                throw PictureCapReview.Refused(PictureCapReview.Rejection.CHANGED_SOURCE)
+        }
+        checkActive()
+        source
+    }
+
+    internal fun requirePictureCapSource(
+        expected: PictureCapReview.Source,
+        request: PictureCapReview.Request,
+        full: Boolean
+    ): Unit = withImportDiscardLock {
+        if (readPictureCapSource(expected.id, expected.revision, request, full, expected.allPoints).second != expected)
+            throw PictureCapReview.Refused(PictureCapReview.Rejection.CHANGED_SOURCE)
+    }
+
+    private fun readPictureCapSource(
+        id: String,
+        revision: Long,
+        request: PictureCapReview.Request,
+        full: Boolean,
+        cachedGeometry: List<Pair<Int, Int>>? = null
+    ): Pair<ScanDocument, PictureCapReview.Source> {
+        fun unavailable(): Nothing = throw PictureCapReview.Refused(PictureCapReview.Rejection.UNAVAILABLE_SOURCE)
+        val dir = resolveDocDir(id)?.takeIf { it.parentFile == docsDir } ?: unavailable()
+        val meta = File(dir, "meta.txt")
+        if (meta.canonicalFile != dir.canonicalFile.resolve("meta.txt") || meta.length() !in 1..131_072L)
+            unavailable()
+        val doc = loadDocument(dir) ?: unavailable()
+        if (doc.revision != revision) throw PictureCapReview.Refused(PictureCapReview.Rejection.CHANGED_SOURCE)
+        if (doc.contentKind != com.scanwhirl.app.model.ContentKind.RASTER ||
+            doc.isLocked || doc.isVaulted || doc.isSearchable || drafts.exists(id) ||
+            File(File(context.filesDir, VAULT_PENDING_PURGE_DIR), id).exists() ||
+            PdfProtection.state(dir) != PdfProtection.State.NONE ||
+            doc.pageFiles.size !in 1..PictureCapReview.MAX_SOURCE_PAGES || request.last > doc.pageFiles.size ||
+            doc.pdfFile.canonicalFile != dir.canonicalFile.resolve("scan.pdf") ||
+            doc.pdfFile.length() !in 1..PictureCapReview.MAX_PDF_BYTES ||
+            doc.pageFiles.withIndex().any { (index, page) ->
+                page.canonicalFile != dir.canonicalFile.resolve(String.format(Locale.ROOT, PAGE_FORMAT, index)) ||
+                    page.length() !in 1..PictureCapReview.MAX_JPEG_BYTES
+            } || doc.pageFiles.sumOf { it.length() } > PictureCapReview.MAX_SOURCE_BYTES) unavailable()
+        val transaction = File(dir, SaveFormat.TXN)
+        if (transaction.canonicalFile != dir.canonicalFile.resolve(SaveFormat.TXN) ||
+            transaction.length() !in 1..4096L) unavailable()
+        val txn = SaveFormat.readTxn(dir) ?: unavailable()
+        if (txn.pages != doc.pageFiles.size || txn.pdfBytes != doc.pdfFile.length()) unavailable()
+        val chosen = request.ordinals.map { doc.pageFiles[it - 1] }
+        if (ExportAuthorization.quickRefusal(doc, revision, ExportAuthorization.Route.SELECTED_PAGES, chosen) != null)
+            unavailable()
+        if (full) {
+            val proof = (ExportAuthorization.authorize(doc, revision, ExportAuthorization.Route.PREVIEW)
+                as? ExportAuthorization.Decision.Allowed)?.proof as? ExportAuthorization.Proof.Pdf ?: unavailable()
+            if (proof.encrypted || proof.size != txn.pdfBytes || proof.sha256 != txn.pdfSha256 ||
+                SaveFormat.pagesDigest(doc.pageFiles) != txn.pagesSha256) {
+                throw PictureCapReview.Refused(PictureCapReview.Rejection.CHANGED_SOURCE)
+            }
+        }
+        return doc to PictureCapReview.Source(
+            id, revision, doc.category, txn.token, txn.pdfBytes, txn.pdfSha256, txn.pagesSha256,
+            request.ordinals, if (full) pictureCapPageSizes(dir, doc.pageFiles) else
+                cachedGeometry?.takeIf { it.size == doc.pageFiles.size } ?: unavailable()
+        )
+    }
+
+    /** Unlike the normal geometry reader, preview/refusal never repairs the original sidecar. */
+    private fun pictureCapPageSizes(dir: File, pages: List<File>): List<Pair<Int, Int>> {
+        fun unavailable(): Nothing = throw PictureCapReview.Refused(PictureCapReview.Rejection.UNAVAILABLE_SOURCE)
+        val sidecar = File(dir, PAGE_SIZES_FILE)
+        val recorded = if (sidecar.exists()) {
+            if (!sidecar.isFile || sidecar.canonicalFile != dir.canonicalFile.resolve(PAGE_SIZES_FILE))
+                unavailable()
+            readPageSizeRecords(dir).takeIf { it.keys == pages.map { page -> page.name }.toSet() } ?: unavailable()
+        } else null
+        return pages.map { page ->
+            val pixels = PageReplace.bounds(page) ?: unavailable()
+            val (w, h) = pixels
+            if (w <= 0 || h <= 0 || maxOf(w, h) > PictureCapReview.MAX_RASTER_SIDE ||
+                w.toLong() * h > PictureCapReview.MAX_RASTER_PIXELS) unavailable()
+            val record = recorded?.get(page.name)
+            if (record != null && (record.pixels != pixels || record.sha != Sha256.of(page))) unavailable()
+            record?.points ?: PdfGenerator.sizeInPoints(w, h)
+        }
+    }
+
+    /** A new named Library copy of the already inspected bytes, never an overwrite or exports route. */
+    internal suspend fun publishPictureCap(
+        source: PictureCapReview.Source,
+        pdf: File,
+        images: List<File>,
+        preview: PictureCapReview.Preview,
+        name: String,
+        beforeCommit: () -> Unit,
+        didCommit: (String) -> Unit
+    ): ScanDocument {
+        require(preview.fits && source.sourceOrdinals == preview.request.ordinals &&
+            images.size == source.points.size)
+        beforeCommit()
+        requirePictureCapSource(source, preview.request, full = true)
+        return buildAndPublish(
+            name, source.category, pdf.length() + images.sumOf { it.length() }, copyPdf = true,
+            validateOutput = { staged ->
+                if (staged.length() != preview.actualBytes || Sha256.of(staged) != preview.sha256)
+                    throw PictureCapReview.Refused(PictureCapReview.Rejection.CHANGED_PREVIEW)
+                PdfVerifier.verify(staged, expectedImages = pageFilesIn(requireNotNull(staged.parentFile)))
+            },
+            commitNewCopy = { rename ->
+                // Before rename under PDF → OCR → Trash → Draft → Meta. No lock upgrade.
+                withImportDiscardLock {
+                    if (readPictureCapSource(source.id, source.revision, preview.request, full = true).second != source)
+                        throw PictureCapReview.Refused(PictureCapReview.Rejection.CHANGED_SOURCE)
+                    rename().also(didCommit)
+                }
+            },
+            beforeNewCopyRename = { stage ->
+                beforeCommit()
+                val staged = File(stage, "scan.pdf")
+                if (staged.length() != preview.actualBytes || Sha256.of(staged) != preview.sha256)
+                    throw PictureCapReview.Refused(PictureCapReview.Rejection.CHANGED_PREVIEW)
+                beforeCommit()
+            }
+        ) { staging ->
+            images.forEachIndexed { index, image ->
+                beforeCommit()
+                Durable.copyFile(image, File(staging, String.format(Locale.ROOT, PAGE_FORMAT, index)))
+                OpFaults.at("op:page:$index")
+            }
+            writePageSizes(staging, source.points)
+            Durable.copyFile(pdf, File(staging, "scan.pdf"))
+            // Ordinary text indexing still works. Do not change the accepted upload bytes just
+            // because text became available; deliberate edits may produce a different revision.
+            Durable.writeFile(File(staging, PICTURE_CAP_RECEIPT),
+                "${preview.actualBytes}\n${preview.sha256}\n".toByteArray(Charsets.US_ASCII))
+        }
+    }
+
+    /** Only an unedited checked output resists automatic text-layer regeneration. */
+    private fun preservePictureCapPdf(dir: File): Boolean {
+        val receipt = File(dir, PICTURE_CAP_RECEIPT)
+        if (!receipt.exists()) return false
+        return try {
+            if (!receipt.isFile || receipt.length() !in 1..96L) return true
+            val lines = receipt.readLines(Charsets.US_ASCII)
+            val size = lines.getOrNull(0)?.toLongOrNull() ?: return true
+            val hash = lines.getOrNull(1)?.takeIf { Regex("[0-9a-f]{64}").matches(it) } ?: return true
+            val pdf = File(dir, "scan.pdf")
+            pdf.length() == size && Sha256.of(pdf) == hash
+        } catch (_: IOException) {
+            true // Unknown is not authority to rewrite a checked result automatically.
+        }
     }
 
     /** Copies one source page into [staging] as `page_%03d.jpg`, fsynced, with a cancel check. */
@@ -4568,9 +4755,11 @@ class ScanRepository(private val context: Context) {
         if (digitalStorage.hasLive(id)) return
         if (!Prefs.makeSearchable(context)) return
         val dir = rasterDir(id)
-        if (!dir.exists() || !dir.isDirectory) return
-        if (File(dir, LOCK_FILE).exists()) return
-        regeneratePdf(dir)
+        synchronized(PDF_LOCK) {
+            if (!dir.exists() || !dir.isDirectory) return
+            if (File(dir, LOCK_FILE).exists() || preservePictureCapPdf(dir)) return
+            regeneratePdf(dir)
+        }
     }
 
     /** App context for callers that need per-app settings (OCR language) without owning one. */

@@ -2,6 +2,7 @@ package com.scanwhirl.app.util
 
 import android.content.Context
 import com.scanwhirl.app.store.DerivedData
+import com.scanwhirl.app.store.PictureCapScratch
 import com.scanwhirl.app.store.SafePublish
 import com.scanwhirl.app.store.vault.VaultSession
 import java.io.File
@@ -119,7 +120,7 @@ object PrivacySweep {
         // A backup or a restore that is running in this process owns its cache files: sweeping
         // them would break the job it is in the middle of.
         val jobRunning = backupRunning()
-        var removed = 0
+        var removed = runCatching { PictureCapScratch.sweep(context) }.getOrDefault(0)
         // These directories are private seekable picked-file copies, not outgoing shares.
         // At cold start the ownership registry is empty. A repeated sweep leaves live jobs
         // and readers (including a reader retained across rotation) alone.
