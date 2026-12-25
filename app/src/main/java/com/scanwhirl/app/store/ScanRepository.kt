@@ -2388,6 +2388,66 @@ class ScanRepository(private val context: Context) {
             ?: throw IllegalStateException("Published document could not be opened")
     }
 
+    /** The thumbnail tray is returned only after positive whole-PDF/image authorization. */
+    internal suspend fun pictureCapCatalog(id: String, revision: Long): PictureCapReview.Catalog {
+        val produced = mutableListOf<Bitmap>()
+        try {
+            return withContext(Dispatchers.IO) {
+                val active = currentCoroutineContext()
+                val workspace = PictureCapScratch.create(context)
+                try {
+                    withImportDiscardLock {
+                        val request = PictureCapReview.Request(1, 1, 1)
+                        val (doc, source) = readPictureCapSource(id, revision, request, full = true)
+                        verifyPlainPictureCap(doc, source, workspace)
+                        val proof = pictureCapImages(doc, revision, doc.pageFiles)
+                        if (proof.pages.size != doc.pageFiles.size)
+                            throw PictureCapReview.Refused(PictureCapReview.Rejection.CHANGED_SOURCE)
+                        proof.pages.forEach { page ->
+                            active.ensureActive()
+                            val input = page.file.readBytes()
+                            if (input.size.toLong() != page.size || Sha256.of(input) != page.sha256)
+                                throw PictureCapReview.Refused(PictureCapReview.Rejection.CHANGED_SOURCE)
+                            val info = PdfGenerator.readJpegInfo(input)
+                            var sample = 1
+                            while ((maxOf(info.width, info.height) + sample - 1) / sample > 224) sample *= 2
+                            val options = BitmapFactory.Options().apply {
+                                inSampleSize = sample
+                                inPreferredConfig = Bitmap.Config.RGB_565
+                            }
+                            produced += BitmapFactory.decodeByteArray(input, 0, input.size, options)
+                                ?: throw PictureCapReview.Refused(PictureCapReview.Rejection.UNAVAILABLE_SOURCE)
+                        }
+                        active.ensureActive()
+                        PictureCapReview.Catalog(doc.name, produced.toList())
+                    }
+                } finally {
+                    PictureCapScratch.release(workspace)
+                }
+            }
+        } catch (failure: Throwable) {
+            // This list has never been applied to a view if the IO result was abandoned.
+            produced.forEach(Bitmap::recycle)
+            throw failure
+        }
+    }
+
+    private fun pictureCapImages(doc: ScanDocument, revision: Long, chosen: List<File>): ExportAuthorization.Proof.Images =
+        (ExportAuthorization.authorize(doc, revision, ExportAuthorization.Route.SELECTED_PAGES, chosen)
+            as? ExportAuthorization.Decision.Allowed)?.proof as? ExportAuthorization.Proof.Images
+            ?: throw PictureCapReview.Refused(PictureCapReview.Rejection.UNAVAILABLE_SOURCE)
+
+    private fun verifyPlainPictureCap(doc: ScanDocument, source: PictureCapReview.Source, workspace: File) {
+        val witness = File(workspace, "plain-witness.pdf")
+        try {
+            PdfGenerator.imagesToPdf(doc.pageFiles, witness, pageSizes = source.allPoints)
+            if (witness.length() != source.pdfBytes || Sha256.of(witness) != source.pdfHash)
+                throw PictureCapReview.Refused(PictureCapReview.Rejection.UNAVAILABLE_SOURCE)
+        } finally {
+            if (witness.exists() && !witness.delete()) throw IOException("Could not clear preview evidence")
+        }
+    }
+
     /**
      * No source thumbnails/file handles are returned. Establish a positive plain-raster witness:
      * a fresh plain JPEG-only reconstruction must equal the transaction's authoritative PDF.
@@ -2403,18 +2463,9 @@ class ScanRepository(private val context: Context) {
     ): PictureCapReview.Source = withImportDiscardLock {
         checkActive()
         val (doc, source) = readPictureCapSource(id, revision, request, full = true)
-        val witness = File(workspace, "plain-witness.pdf")
-        try {
-            PdfGenerator.imagesToPdf(doc.pageFiles, witness, pageSizes = source.allPoints)
-            if (witness.length() != source.pdfBytes || Sha256.of(witness) != source.pdfHash)
-                throw PictureCapReview.Refused(PictureCapReview.Rejection.UNAVAILABLE_SOURCE)
-        } finally {
-            if (witness.exists() && !witness.delete()) throw IOException("Could not clear preview evidence")
-        }
+        verifyPlainPictureCap(doc, source, workspace)
         val chosen = request.ordinals.map { doc.pageFiles[it - 1] }
-        val proof = (ExportAuthorization.authorize(doc, revision, ExportAuthorization.Route.SELECTED_PAGES, chosen)
-            as? ExportAuthorization.Decision.Allowed)?.proof as? ExportAuthorization.Proof.Images
-            ?: throw PictureCapReview.Refused(PictureCapReview.Rejection.UNAVAILABLE_SOURCE)
+        val proof = pictureCapImages(doc, revision, chosen)
         check(proof.pages.size == targets.size)
         proof.pages.zip(targets).forEach { (page, target) ->
             checkActive()
@@ -2448,10 +2499,12 @@ class ScanRepository(private val context: Context) {
         if (meta.canonicalFile != dir.canonicalFile.resolve("meta.txt") || meta.length() !in 1..131_072L)
             unavailable()
         val doc = loadDocument(dir) ?: unavailable()
-        if (doc.revision != revision) throw PictureCapReview.Refused(PictureCapReview.Rejection.CHANGED_SOURCE)
         if (doc.contentKind != com.scanwhirl.app.model.ContentKind.RASTER ||
-            doc.isLocked || doc.isVaulted || doc.isSearchable || drafts.exists(id) ||
-            File(File(context.filesDir, VAULT_PENDING_PURGE_DIR), id).exists() ||
+            doc.isLocked || doc.isVaulted) unavailable()
+        if (doc.isSearchable) throw PictureCapReview.Refused(PictureCapReview.Rejection.SEARCHABLE)
+        if (drafts.exists(id)) throw PictureCapReview.Refused(PictureCapReview.Rejection.FINISH_EDITS)
+        if (doc.revision != revision) throw PictureCapReview.Refused(PictureCapReview.Rejection.CHANGED_SOURCE)
+        if (File(File(context.filesDir, VAULT_PENDING_PURGE_DIR), id).exists() ||
             PdfProtection.state(dir) != PdfProtection.State.NONE ||
             doc.pageFiles.size !in 1..PictureCapReview.MAX_SOURCE_PAGES || request.last > doc.pageFiles.size ||
             doc.pdfFile.canonicalFile != dir.canonicalFile.resolve("scan.pdf") ||

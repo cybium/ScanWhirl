@@ -182,6 +182,10 @@ class DocumentViewerActivity : BaseActivity(), HomeHost {
      * that a document the user worked with is never silently thrown away.
      */
     private var importKept = false
+    private val checkedPageLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+        // Opening or cancelling a private review must not retain a fresh import.
+        if (it.resultCode == RESULT_OK) noteImportUsed()
+    }
 
     /** Not lifecycle-bound: a pending delete must land even during onDestroy. */
     private val deleteScope = CoroutineScope(Dispatchers.IO + SupervisorJob())
@@ -559,7 +563,17 @@ class DocumentViewerActivity : BaseActivity(), HomeHost {
                 // save-to-Documents handler the old dock button ran. OCR and Share stay in the
                 // dock, so the viewer's sheet does not repeat them.
                 onExport = { savePdfToDocuments() },
-                includeDockActions = false
+                includeDockActions = false,
+                onCheckedPageCopy = {
+                    val shown = document
+                    when {
+                        shown == null || shown.id != id || shown.isLocked || shown.isVaulted ->
+                            Toast.makeText(this, R.string.pc_unavailable, Toast.LENGTH_LONG).show()
+                        draft != null || pendingDeletes.isNotEmpty() || committingDeletes.isNotEmpty() ->
+                            Toast.makeText(this, R.string.pc_finish_edits, Toast.LENGTH_LONG).show()
+                        else -> checkedPageLauncher.launch(PictureCapActivity.intent(this, id, shown.revision))
+                    }
+                }
             )
         }
         buildWorkspaceDock()

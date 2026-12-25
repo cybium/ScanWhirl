@@ -57,3 +57,35 @@ source, protect or cancel; match saved byte length and SHA-256. Observe the
 real closed/committed state on backgrounding or interruption. Host PDFBox and
 the app's renderer seam cannot stand in for Android pixels, a physical
 Infinix, timing, accessibility or first-time user success.
+
+## Mounted Android candidate
+
+The next isolated candidate adds a viewer-only More action, real authorized
+thumbs and an inclusive decimal B/KB/MB picker in one secure non-exported
+window. It builds/renders the actual staged PDF, offers a full-page zoom view
+without handing off a URI, and only shows the one-copy Save in a fitting
+review after the matching page raster has attached. Going back into selection
+reauthorizes fresh thumbnails. The checked document and cap are not learned
+or remembered across sessions.
+
+Save belongs to a retained owner through an Activity recreation; a possible
+save after process restore is a check-in-Library state, not permission to
+retry. Before Save, background or destruction closes the private preview;
+we do not promise live revocation under arbitrary simultaneous windows,
+secure erasure, or recovery after abrupt process loss.
+
+**Normal-source requirement:** Make PDFs searchable defaults on. Wait for
+actual OCR on ordinary geometric, text-free fictional captures; empty
+recognition may still rewrite byte-identical PDF data and advance document
+revision, so reopen the same Library record before testing eligibility. Read
+text can positively expose an empty read, unlike an absent background marker
+(which can also mean a model is unavailable). Take that as a prerequisite
+for the future exact native proof, not an instruction to disable indexing
+or seed a transaction. A genuinely searchable scan must get a refusal, not
+a copy silently missing text. A separate future lossless authored-OCR
+page-subset lane could preserve text; a measured miss would still not promise
+recoverable compression.
+
+The always-secure window is intentional. Native acceptance should use exact
+tap/anchor evidence and the owned fictional output’s file and paper checks.
+Do not bypass screen protection or supply imaging mockups in its place.

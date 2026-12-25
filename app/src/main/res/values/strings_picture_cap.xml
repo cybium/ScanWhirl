@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="pc_title">Copy pages with a size limit</string>
+    <string name="pc_opening">Checking this document…</string>
+    <string name="pc_range">Pages %1$s–%2$s  ·  %3$s selected</string>
+    <string name="pc_tap_first">Tap the first page</string>
+    <string name="pc_tap_last">Tap the last page</string>
+    <string name="pc_first">First page: %1$s</string>
+    <string name="pc_last">Last page: %1$s</string>
+    <string name="pc_choose">Choose</string>
+    <string name="pc_page_included">Source page %1$s, included</string>
+    <string name="pc_source_page">Source page %1$s</string>
+    <string name="pc_range_error">Choose a last page at or after the first. Select up to 8 pages.</string>
+    <string name="pc_limit">File-size limit</string>
+    <string name="pc_limit_hint">Enter limit</string>
+    <string name="pc_unit">File-size unit</string>
+    <string name="pc_limit_inclusive">This size or smaller</string>
+    <string name="pc_preview">Preview PDF</string>
+    <string name="pc_invalid_limit">Enter a size of at least 1 B and at most %1$s B.</string>
+    <string name="pc_checking">Building the preview…</string>
+    <string name="pc_within">Within limit</string>
+    <string name="pc_over">Over limit</string>
+    <string name="pc_measured">%1$s B  ·  Limit %2$s B</string>
+    <string name="pc_unsaved">Not saved yet</string>
+    <string name="pc_full">View full page</string>
+    <string name="pc_change_limit">Change limit</string>
+    <string name="pc_save">Save new PDF</string>
+    <string name="pc_enlarge">Enlarge</string>
+    <string name="pc_fit_page">Fit page</string>
+    <string name="pc_back_preview">Back to preview</string>
+    <string name="pc_rendering">Opening page…</string>
+    <string name="pc_previous">Previous page</string>
+    <string name="pc_next">Next page</string>
+    <string name="pc_position">Page %1$s of %2$s  ·  Source %3$s</string>
+    <string name="pc_saving">Saving new PDF…</string>
+    <string name="pc_name">%1$s (page copy)</string>
+    <string name="pc_saved">New PDF saved</string>
+    <string name="pc_saved_bytes">%1$s B  ·  Original unchanged</string>
+    <string name="pc_open_copy">Open copy</string>
+    <string name="pc_lookup_copy">Check Library for the new copy before trying again.</string>
+    <string name="pc_searchable">This PDF has searchable text. No copy was saved.</string>
+    <string name="pc_finish_edits">Finish editing this document first. No copy was saved.</string>
+    <string name="pc_changed">This document changed. Close and open it again to check the limit.</string>
+    <string name="pc_unavailable">This document couldn’t be checked. No copy was saved.</string>
+    <string name="pc_paused">The preview closed without saving.</string>
+</resources>

@@ -102,7 +102,7 @@ object DocumentActionsSheet {
     // sheet does not offer them.
     enum class Action {
         EXPORT, COMPRESS, SIGN, RENAME, MOVE, DUPLICATE, PROTECT, UNLOCK, VAULT, TRASH,
-        READ_TEXT, SHARE, OPEN
+        READ_TEXT, SHARE, OPEN, CHECKED_PAGE_COPY
     }
 
     /**
@@ -142,7 +142,9 @@ object DocumentActionsSheet {
          * V3: the viewer already offers OCR and Share in its four-cell dock, so it passes false
          * and the sheet never repeats them. A Library row has no dock, so it keeps both rows.
          */
-        includeDockActions: Boolean = true
+        includeDockActions: Boolean = true,
+        /** Only the open viewer supplies this binding; Library list menus do not duplicate it. */
+        onCheckedPageCopy: (() -> Unit)? = null
     ) {
         val repo = ScanWhirlApp.from(activity).repository
         val doc = repo.getDocument(docId)
@@ -150,7 +152,8 @@ object DocumentActionsSheet {
             Toast.makeText(activity, R.string.doc_actions_missing, Toast.LENGTH_SHORT).show()
             return
         }
-        show(activity, repo, doc, onChange, onGone, onUsed, onFinishEditing, onExport, includeDockActions)
+        show(activity, repo, doc, onChange, onGone, onUsed, onFinishEditing, onExport, includeDockActions,
+            onCheckedPageCopy)
     }
 
     private fun show(
@@ -162,7 +165,8 @@ object DocumentActionsSheet {
         onUsed: () -> Unit,
         onFinishEditing: (() -> Unit)?,
         onExport: (() -> Unit)?,
-        includeDockActions: Boolean
+        includeDockActions: Boolean,
+        onCheckedPageCopy: (() -> Unit)?
     ) {
         val finishEditing: () -> Unit = onFinishEditing ?: {
             activity.startActivity(DocumentViewerActivity.intent(activity, doc.id))
@@ -315,6 +319,18 @@ object DocumentActionsSheet {
                 dismissThen(Action.COMPRESS) { openCompress() }
             }
         ))
+        if (onCheckedPageCopy != null) {
+            rows.addView(row(
+                activity = activity,
+                icon = R.drawable.ic_sym_content_copy,
+                label = activity.getString(R.string.pc_title),
+                key = "checkedPageCopy",
+                id = R.id.pictureCapAction,
+                enabled = !protected,
+                reason = reason,
+                onRun = { dismissThen(Action.CHECKED_PAGE_COPY, onCheckedPageCopy) }
+            ))
+        }
         rows.addView(row(
             activity = activity,
             icon = R.drawable.ic_library_quick_sign,

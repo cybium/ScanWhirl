@@ -199,6 +199,7 @@ class DocumentActionsSheetTest {
         val expected = listOf(
             "export" to DocumentActionsSheet.Action.EXPORT,
             "compress" to DocumentActionsSheet.Action.COMPRESS,
+            "checkedPageCopy" to DocumentActionsSheet.Action.CHECKED_PAGE_COPY,
             "sign" to DocumentActionsSheet.Action.SIGN,
             "rename" to DocumentActionsSheet.Action.RENAME,
             "duplicate" to DocumentActionsSheet.Action.DUPLICATE,
@@ -469,6 +470,7 @@ class DocumentActionsSheetTest {
         )
         assertEquals("Library doc", name.text.toString())
         assertNotNull("Compress is available from the Library sheet", sheet.findViewById<View>(R.id.rowMoreCompress))
+        assertNull("The checked page copy stays in the opened document", sheet.findViewById<View>(R.id.pictureCapAction))
         sheet.dismiss()
         controller.pause().stop().destroy()
     }

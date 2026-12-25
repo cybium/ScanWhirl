@@ -97,6 +97,11 @@
             android:parentActivityName=".ui.shell.ShellActivity" />
 
         <activity
+            android:name=".ui.PictureCapActivity"
+            android:exported="false"
+            android:windowSoftInputMode="adjustResize" />
+
+        <activity
             android:name=".ui.PdfViewerActivity"
             android:exported="false"
             android:parentActivityName=".ui.shell.ShellActivity" />

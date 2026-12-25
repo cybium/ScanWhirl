@@ -1,6 +1,7 @@
 package com.scanwhirl.app.store
 
 import android.content.Context
+import android.graphics.Bitmap
 import android.os.ParcelFileDescriptor
 import com.scanwhirl.app.model.ScanDocument
 import com.scanwhirl.app.tools.SizeFit
@@ -32,6 +33,8 @@ internal class PictureCapReview private constructor(
     private val pdf: File,
     val preview: Preview
 ) {
+    internal data class Catalog(val name: String, val thumbnails: List<Bitmap>)
+
     internal data class Request(val first: Int, val last: Int, val maxBytes: Long) {
         init {
             require(first in 1..MAX_SOURCE_PAGES && last in first..MAX_SOURCE_PAGES)
@@ -59,7 +62,7 @@ internal class PictureCapReview private constructor(
         val points: List<Pair<Int, Int>> get() = sourceOrdinals.map { allPoints[it - 1] }
     }
 
-    enum class Rejection { UNAVAILABLE_SOURCE, CHANGED_SOURCE, CHANGED_PREVIEW, NOT_INSPECTED, CLOSED }
+    enum class Rejection { UNAVAILABLE_SOURCE, SEARCHABLE, FINISH_EDITS, CHANGED_SOURCE, CHANGED_PREVIEW, NOT_INSPECTED, CLOSED }
     class Refused(val reason: Rejection) : IOException(reason.name)
 
     sealed interface Save {

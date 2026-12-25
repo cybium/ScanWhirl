@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="pc_title">सीमा के साथ पन्नों की PDF प्रति</string>
+    <string name="pc_opening">दस्तावेज़ की जाँच हो रही है…</string>
+    <string name="pc_range">पन्ने %1$s–%2$s  ·  %3$s चुने गए</string>
+    <string name="pc_tap_first">पहले पन्ने पर टैप करें</string>
+    <string name="pc_tap_last">आखिरी पन्ने पर टैप करें</string>
+    <string name="pc_first">पहला पन्ना: %1$s</string>
+    <string name="pc_last">आखिरी पन्ना: %1$s</string>
+    <string name="pc_choose">चुनें</string>
+    <string name="pc_page_included">मूल पन्ना %1$s, शामिल</string>
+    <string name="pc_source_page">मूल पन्ना %1$s</string>
+    <string name="pc_range_error">पहले पन्ने पर या उसके बाद का आखिरी पन्ना चुनें। अधिकतम 8 पन्ने चुनें।</string>
+    <string name="pc_limit">फ़ाइल के आकार की सीमा</string>
+    <string name="pc_limit_hint">सीमा भरें</string>
+    <string name="pc_unit">फ़ाइल के आकार की इकाई</string>
+    <string name="pc_limit_inclusive">इतना या इससे छोटा आकार</string>
+    <string name="pc_preview">PDF का पूर्वावलोकन</string>
+    <string name="pc_invalid_limit">1 B से %1$s B तक का आकार भरें।</string>
+    <string name="pc_checking">पूर्वावलोकन तैयार हो रहा है…</string>
+    <string name="pc_within">सीमा के भीतर</string>
+    <string name="pc_over">सीमा से अधिक</string>
+    <string name="pc_measured">%1$s B  ·  सीमा %2$s B</string>
+    <string name="pc_unsaved">अभी सहेजा नहीं गया</string>
+    <string name="pc_full">पूरा पन्ना देखें</string>
+    <string name="pc_change_limit">सीमा बदलें</string>
+    <string name="pc_save">नई PDF सहेजें</string>
+    <string name="pc_enlarge">बड़ा करें</string>
+    <string name="pc_fit_page">पूरा पन्ना दिखाएँ</string>
+    <string name="pc_back_preview">पूर्वावलोकन पर लौटें</string>
+    <string name="pc_rendering">पन्ना खुल रहा है…</string>
+    <string name="pc_previous">पिछला पन्ना</string>
+    <string name="pc_next">अगला पन्ना</string>
+    <string name="pc_position">पन्ना %1$s / %2$s  ·  मूल पन्ना %3$s</string>
+    <string name="pc_saving">नई PDF सहेजी जा रही है…</string>
+    <string name="pc_name">%1$s (पन्नों की प्रति)</string>
+    <string name="pc_saved">नई PDF सहेजी गई</string>
+    <string name="pc_saved_bytes">%1$s B  ·  मूल फ़ाइल नहीं बदली</string>
+    <string name="pc_open_copy">प्रति खोलें</string>
+    <string name="pc_lookup_copy">फिर कोशिश करने से पहले नई प्रति लाइब्रेरी में देखें।</string>
+    <string name="pc_searchable">इस PDF में खोजने योग्य टेक्स्ट है। कोई प्रति नहीं सहेजी गई।</string>
+    <string name="pc_finish_edits">पहले इस दस्तावेज़ में बदलाव पूरे करें। कोई प्रति नहीं सहेजी गई।</string>
+    <string name="pc_changed">दस्तावेज़ बदल गया। सीमा जाँचने के लिए इसे बंद करके फिर खोलें।</string>
+    <string name="pc_unavailable">इस दस्तावेज़ की जाँच नहीं हो सकी। कोई प्रति नहीं सहेजी गई।</string>
+    <string name="pc_paused">पूर्वावलोकन बिना सहेजे बंद हो गया।</string>
+</resources>

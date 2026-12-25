@@ -1,0 +1,20 @@
+<resources>
+    <item type="id" name="pictureCapAction" />
+    <item type="id" name="pictureCapPrimary" />
+    <item type="id" name="pictureCapRange" />
+    <item type="id" name="pictureCapFirst" />
+    <item type="id" name="pictureCapLast" />
+    <item type="id" name="pictureCapTray" />
+    <item type="id" name="pictureCapLimit" />
+    <item type="id" name="pictureCapUnit" />
+    <item type="id" name="pictureCapVerdict" />
+    <item type="id" name="pictureCapBytes" />
+    <item type="id" name="pictureCapFull" />
+    <item type="id" name="pictureCapEdit" />
+    <item type="id" name="pictureCapEnlarge" />
+    <item type="id" name="pictureCapFit" />
+    <item type="id" name="pictureCapPaper" />
+    <item type="id" name="pictureCapPrevious" />
+    <item type="id" name="pictureCapNext" />
+    <item type="id" name="pictureCapPosition" />
+</resources>

@@ -566,7 +566,7 @@ class Phase5ScreensTest {
                 assertEquals(
                     "Rename first, then file management, tools and privacy; destructive last",
                     listOf(
-                        "rename", "duplicate", "move", "compress", "sign", "export",
+                        "rename", "duplicate", "move", "compress", "checkedPageCopy", "sign", "export",
                         "lock", "vault", "trash"
                     ),
                     order
