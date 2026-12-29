@@ -28,7 +28,7 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
-          ref: &gallery_candidate 6476a4674482242579cde75c4c15e8e7e115c1fb
+          ref: &gallery_candidate c8ec1e23a616b2e1c96baf0592e32db29ab16c5e
       - uses: gradle/actions/setup-gradle@da187c8e6ffbd3802e00f2477aa5a822b25f2dda
         with:
           cache-read-only: false
@@ -74,6 +74,26 @@ jobs:
               fun log(s:String) = report.appendText(s+"\n")
               fun main(f:()->Unit) = runner.runOnMainSync { f() }
               fun pause(ms:Long=630) { Thread.sleep(ms); runner.waitForIdleSync() }
+              fun checkAction(v:View) {
+                  val rect=Rect()
+                  val min=48*v.resources.displayMetrics.density
+                  check(v.isShown && v.isEnabled && v.isClickable && v.width>=min && v.height>=min &&
+                      v.getGlobalVisibleRect(rect) && rect.width()==v.width && rect.height()==v.height) {
+                      "Incomplete action ${v.id}: ${v.width}x${v.height}, visible=$rect"
+                  }
+                  fun labels(node:View):Int {
+                      if(node is ViewGroup) return (0 until node.childCount).sumOf { labels(node.getChildAt(it)) }
+                      if(node !is TextView || !node.isShown || node.text.isBlank()) return 0
+                      val l=checkNotNull(node.layout)
+                      check(l.lineCount>0 && l.getLineEnd(l.lineCount-1)==node.text.length &&
+                          l.height<=node.height-node.compoundPaddingTop-node.compoundPaddingBottom+3 &&
+                          (0 until l.lineCount).all { l.getEllipsisCount(it)==0 && l.getLineMax(it)<=l.width+1 }) {
+                          "Clipped label for ${v.id}: ${node.text}"
+                      }
+                      return 1
+                  }
+                  check(labels(v)>0)
+              }
               fun snap(a:Activity, label:String) {
                   pause()
                   if (label in listOf("tools", "me", "back")) {
@@ -183,7 +203,48 @@ jobs:
                   pause(800)
                   screen("language",ShellActivity.intent(ctx)){ a->tap(a,"swLanguageChip","languages");runner.uiAutomation.performGlobalAction(1);pause()}
                   pause(850)
-                  screen("scan",ShellActivity.intent(ctx)){a->tap(a,"swNavScan","scanSheet");runner.uiAutomation.performGlobalAction(1);pause()}
+                  screen("scan",ShellActivity.intent(ctx)){a->
+                      main { check(a.findViewById<View>(com.scanwhirl.app.R.id.swNavScan).performClick()) }
+                      fun createRoot()=android.view.inspector.WindowInspector.getGlobalWindowViews().singleOrNull {
+                          it.hasWindowFocus() && it!==a.window.decorView &&
+                              ((it.layoutParams as? WindowManager.LayoutParams)?.flags ?: 0) and WindowManager.LayoutParams.FLAG_SECURE == 0 &&
+                              it.findViewById<View>(com.scanwhirl.app.R.id.swCreateScan)?.isShown==true
+                      }
+                      var ready=false
+                      for(i in 1..40) {
+                          pause(80)
+                          main { ready=createRoot()!=null }
+                          if (ready) break
+                      }
+                      check(ready) { "Create sheet did not open" }
+                      snap(a,"scanSheet")
+                      for(id in listOf("swCreateScan","swCreatePhotos","swCreateImport","swCreateIdCard","swCreatePassport","swCreateQr")){
+                          main {
+                              val action=checkNotNull(createRoot()).findViewById<View>(a.resources.getIdentifier(id,"id",pkg))
+                              action.requestRectangleOnScreen(Rect(0,0,action.width,action.height),true)
+                          }
+                          pause(120)
+                          main { checkAction(checkNotNull(createRoot()).findViewById<View>(a.resources.getIdentifier(id,"id",pkg))) }
+                          log("CREATE_ACTION_OK $id")
+                      }
+                      main {
+                          val root=checkNotNull(createRoot())
+                          val qr=root.findViewById<View>(com.scanwhirl.app.R.id.swCreateQr)
+                          qr.requestRectangleOnScreen(Rect(0,0,qr.width,qr.height),true)
+                      }
+                      pause(300)
+                      main {
+                          val qr=checkNotNull(createRoot()).findViewById<View>(com.scanwhirl.app.R.id.swCreateQr)
+                          val visible=Rect()
+                          check(qr.getGlobalVisibleRect(visible) && visible.height()==qr.height && visible.width()==qr.width) {
+                              "Last Create action is clipped"
+                          }
+                          log("CREATE_QR_VISIBLE")
+                      }
+                      snap(a,"scanSheetBottom")
+                      runner.uiAutomation.performGlobalAction(1)
+                      pause()
+                  }
                   val pages=(1..3).map { i->
                       val file=File(ctx.cacheDir,"sample-$i.jpg")
                       val b=Bitmap.createBitmap(640,880,Bitmap.Config.ARGB_8888)
@@ -329,6 +390,7 @@ jobs:
                       main {
                           val canvas=a.findViewById<View>(com.scanwhirl.app.R.id.canvas)
                           log("STAMP_CANVAS_DP "+canvas.height/a.resources.displayMetrics.density)
+                          check(canvas.height/a.resources.displayMetrics.density>=145f) { "Stamp canvas too small" }
                       }
                   }
                   screen("export",ExportResultActivity.intent(ctx,pages[0].path,pages[0].path,"image/jpeg","Field.jpg",100000,pages[0].length(),640,880,"Field",null))
@@ -410,10 +472,21 @@ jobs:
                       snap(a,"mergeSelected")
                       bottom(a,"mergeSelected")
                   }
-                  screen("draftActions",DocumentViewerActivity.intent(ctx,d.id)){a->
+                  val draftDoc=runBlocking { repo.saveScan(pages.map { Uri.fromFile(it) },null,"Draft actions") }
+                  runBlocking { repo.draftRotate(draftDoc.id,0) }
+                  screen("start_draftActions",DocumentViewerActivity.intent(ctx,draftDoc.id)){a->
+                      var ready=false
+                      for(i in 1..50){
+                          main { ready=a.findViewById<View>(com.scanwhirl.app.R.id.btnDraftSave)?.let { it.isShown && it.isLaidOut }==true }
+                          if(ready)break
+                          pause(80)
+                      }
+                      snap(a,"draftActions")
+                      check(ready)
                       main {
                           for (id in listOf("btnDraftDiscard","btnDraftReplace","btnDraftSave")) {
                               val button=a.findViewById<TextView>(a.resources.getIdentifier(id,"id",pkg))
+                              checkAction(button)
                               val bounds=Rect()
                               val layout=button.layout
                               check(button.isShown && button.getGlobalVisibleRect(bounds) &&
@@ -531,6 +604,9 @@ jobs:
           grep MERGE_NAME_OK proof/screens/report.txt
           grep STAMP_CANVAS_DP proof/screens/report.txt
           grep TRASH_LINES proof/screens/report.txt
+          grep CREATE_QR_VISIBLE proof/screens/report.txt
+          test "$(grep -c '^CREATE_ACTION_OK ' proof/screens/report.txt)" -eq 6
+          test -s proof/screens/scanSheetBottom.png
           grep DRAFT_ACTIONS_OK proof/screens/report.txt
           test -s proof/screens/draftActions.png
           grep 'TAB_SETTLED tools' proof/screens/report.txt
