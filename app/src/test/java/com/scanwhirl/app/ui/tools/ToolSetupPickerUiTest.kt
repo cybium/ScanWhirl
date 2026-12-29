@@ -573,6 +573,10 @@ class ToolSetupPickerUiTest {
                     }
                 }
                 assertEquals("Batch compress uses the same four levels", expected, shown)
+                val balanced = requireNotNull(sheet.findViewById<TextView>(R.id.batchLevelBalanced))
+                assertTrue(balanced.isSelected)
+                assertNotNull(balanced.compoundDrawablesRelative[0])
+                assertEquals(balanced.currentTextColor, balanced.compoundDrawableTintList?.defaultColor)
                 for (id in listOf(
                     R.id.batchLevelBest, R.id.batchLevelBalanced,
                     R.id.batchLevelSmaller, R.id.batchLevelSmallest

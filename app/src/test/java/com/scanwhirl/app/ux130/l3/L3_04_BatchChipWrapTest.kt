@@ -90,6 +90,10 @@ class L3_04_BatchChipWrapTest {
                     assertTrue("chip $id clears 48dp", chip.minimumHeight >= (48 * density).toInt())
                     assertTrue("chip $id has real height", chip.measuredHeight >= (48 * density).toInt())
                     assertTrue("chip $id keeps its text", chip.text.isNotBlank())
+                    if (id == R.id.batchFormatJpg || id == R.id.batchPerDoc) {
+                        assertTrue("selected $id has a check", chip.isSelected && chip.compoundDrawablesRelative[0] != null)
+                        assertTrue("check uses label ink", chip.compoundDrawableTintList?.defaultColor == chip.currentTextColor)
+                    }
                 }
             }
         }

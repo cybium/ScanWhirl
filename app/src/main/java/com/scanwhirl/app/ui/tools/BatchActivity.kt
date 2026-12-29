@@ -920,6 +920,8 @@ class BatchActivity : BaseActivity() {
         chipView.setCompoundDrawablesRelativeWithIntrinsicBounds(
             if (selected) R.drawable.ic_sym_check else 0, 0, 0, 0
         )
+        // The vector's white fill disappears on the light selected surface.
+        chipView.compoundDrawableTintList = chipView.textColors
         chipView.compoundDrawablePadding = SwStyle.dp(this, 6f)
         // L3-04: TalkBack hears the choice as a checked state, not just a colour/tick.
         chipView.accessibilityDelegate = object : View.AccessibilityDelegate() {
