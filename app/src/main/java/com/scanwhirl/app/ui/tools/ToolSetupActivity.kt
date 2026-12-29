@@ -672,6 +672,7 @@ class ToolSetupActivity : BaseActivity() {
             refreshNameError()
         }
         // Every test and the app's own focus helper find the field by its editable id.
+        field.wrapSuggestion()
         field.input.id = R.id.toolSetupName
         nameField = field
 

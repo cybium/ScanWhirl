@@ -134,6 +134,22 @@ class SwNameField(context: Context) : LinearLayout(context) {
         )
     }
 
+    /** Keep tool suggestions legible beside the extension on narrow displays.
+     * Input remains one logical filename and the keyboard still offers Done.
+     */
+    internal fun wrapSuggestion() {
+        input.apply {
+            setHorizontallyScrolling(false)
+            maxLines = 3
+            gravity = Gravity.CENTER_VERTICAL or Gravity.START
+            val inset = SwStyle.dp(context, 8f)
+            setPadding(0, inset, 0, inset)
+            minimumHeight = SwStyle.dp(context, 52f)
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        }
+        field.layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT)
+    }
+
     /** The trimmed text the user typed (no extension, no sanitising). */
     fun getName(): String = input.text?.toString()?.trim().orEmpty()
 
