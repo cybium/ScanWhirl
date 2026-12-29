@@ -22,17 +22,9 @@ jobs:
           import subprocess as sp,collections as c,json,os
           def git(*args):
               return sp.check_output(['git',*args],text=True,errors='replace')
-          base='a2b540b72d44aee7542b83fc079fa07eef54fde1'
-          for ref in ['ci/muse-picture-cap-proof-t','review/muse-saved-limit-focus-v1','cybium/scanwhirl-cybium','integration','master']:
-              ref='refs/remotes/ScanWhirl/'+ref
-              diff=git('diff','--name-only',base,ref,'--','app/src/main').splitlines()
-              print('DELTA',ref,len(diff),json.dumps([p.split('/')[-1] for p in diff[:14]]))
-          files=git('ls-tree','-r','--name-only',base,'app/src/main/java').splitlines()
-          import re
-          for path in files:
-              lines=git('show',base+':'+path).splitlines()
-              hits=[str(i)+' '+s.strip()[:108] for i,s in enumerate(lines,1) if re.search(r'\b(ProBilling|isPro|requirePro|showPaywall|proUnlocked|isPremium|showPro|ProGate|BillingClient|hasPro|showUpgrade|proEnabled|proOnly)\w*',s) and not s.strip().startswith(('/','*'))]
-              if hits: print('GATES',path.split('/')[-1],len(hits),json.dumps(hits[:6]))
-          for ref in ['refs/remotes/ScanWhirl/ci/muse-checked-page-screen-t','refs/remotes/scanwhirl-3/main',base]:
-              print('APP',ref,git('rev-parse',ref+':app').strip(),git('rev-parse',ref+':app/src/main').strip())
+          ref='refs/remotes/ScanWhirl/free-edition-candidate'
+          print('REVISION',git('rev-parse',ref))
+          for regex in [r'ProBilling|ProScreen|PLAY_LICENSE_KEY_B64|ProGate\.(set|testOverride)|testBuildForTests|billingclient|com.android.vending.BILLING',r'LinkIndexTrial|pro_unlocked|pro_test_override|showPro\(']:
+              found=sp.run(['git','grep','-El',regex,ref,'--','app/src'],stdout=sp.PIPE,text=True)
+              for p in found.stdout.splitlines(): print('IMPACT',p.split(':',1)[1])
           PY
