@@ -236,10 +236,17 @@ class ExportTransactionTest {
 
     @Test
     fun `test-build device trigger fails one save mid-write and is consumed`() {
-        assertTrue("trigger exists only in test builds", com.scanwhirl.app.BuildConfig.TEST_BUILD)
         DownloadSaver.savePdfFile(app, oldBytes, "Bill.pdf")
         val trigger = File(app.getExternalFilesDir(null), DownloadSaver.DEVICE_FAULT_FILE)
         trigger.writeText("writing\n")
+        if (!com.scanwhirl.app.BuildConfig.TEST_BUILD) {
+            try {
+                assertEquals("Bill (2).pdf", DownloadSaver.savePdfFile(app, newBytes, "Bill.pdf").name)
+                assertTrue("normal builds ignore test-only fault triggers", trigger.exists())
+                assertTrue(media.pendingRows().isEmpty())
+            } finally { trigger.delete() }
+            return
+        }
         try {
             DownloadSaver.savePdfFile(app, newBytes, "Bill.pdf")
             fail("armed trigger must fail the save")

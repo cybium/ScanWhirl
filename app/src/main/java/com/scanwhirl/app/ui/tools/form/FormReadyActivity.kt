@@ -47,6 +47,7 @@ import com.scanwhirl.app.util.ExactKbEncoder
 import com.scanwhirl.app.util.FormCrop
 import com.scanwhirl.app.util.FormPresets
 import com.scanwhirl.app.util.FormUnit
+import com.scanwhirl.app.util.FormRuleParser
 import com.scanwhirl.app.util.ImageTools
 import com.scanwhirl.app.util.SignatureCleanup
 import kotlinx.coroutines.CancellationException
@@ -665,6 +666,9 @@ class FormReadyActivity : BaseActivity() {
             maxLines = Int.MAX_VALUE
             setPadding(0, SwStyle.dp(this@FormReadyActivity, 4f), 0, 0)
         }
+        column.addView(action(getString(R.string.form_paste_rules), R.id.formPasteRules, false) {
+            showPasteRulesSheet()
+        })
         column.addView(presetStatusView)
 
         // One dock owns the single primary in both states: Choose photo before a source exists,
@@ -1354,6 +1358,53 @@ class FormReadyActivity : BaseActivity() {
         writeFields()
         updateCropAspect()
         refresh()
+    }
+
+    /** Explicit paste only. Stage and validate all recognized fields before modifying the form. */
+    private fun showPasteRulesSheet() {
+        val sheet = SwSheet.builder(this)
+            .setTitle(R.string.form_paste_rules)
+            .setInput(hint = getString(R.string.form_rule_example))
+            .setSecondary(R.string.sheet_cancel)
+            .build()
+        sheet.setPrimaryStayOpen(R.string.form_read_rules) {
+            val field = sheet.inputView ?: return@setPrimaryStayOpen
+            val rules = FormRuleParser.parse(field.text.toString())
+            if (rules == null) {
+                field.error = getString(R.string.form_rule_invalid)
+                return@setPrimaryStayOpen
+            }
+            val proposedDpi = rules.dpi ?: dpi
+            val proposedUnit = rules.unit?.let { if (it == FormRuleParser.Unit.IN) FormUnit.INCH else FormUnit.valueOf(it.name) } ?: unit
+            val w = rules.width?.toFloat() ?: widthValue
+            val h = rules.height?.toFloat() ?: heightValue
+            val proposedMin = rules.minKb ?: if (rules.maxKb != null) 1 else minKb
+            val proposedMax = rules.maxKb ?: maxKb
+            if (proposedMin !in 1..10000 || proposedMax !in proposedMin..10000 ||
+                !FormPresets.fitsFormLimit(FormPresets.toPixels(w, proposedUnit, proposedDpi),
+                    FormPresets.toPixels(h, proposedUnit, proposedDpi))) {
+                field.error = getString(R.string.form_rule_invalid)
+                return@setPrimaryStayOpen
+            }
+            if (rules.width != null) {
+                rangeMode = false
+                cropExplicit = false
+                cropEditorOpen = false
+            }
+            unit = proposedUnit
+            dpi = proposedDpi
+            widthValue = w
+            heightValue = h
+            minKb = proposedMin
+            maxKb = proposedMax
+            writeFields()
+            updateCropAspect()
+            refresh()
+            presetStatusView.text = getString(R.string.form_rule_review, rules.summary())
+            presetStatusView.isVisible = true
+            sheet.dismiss()
+        }
+        sheet.show()
     }
 
     private fun savePreset() {

@@ -2,7 +2,7 @@
 <resources>
     <string name="pc_title">Copy pages with a size limit</string>
     <string name="pc_opening">Checking this document…</string>
-    <string name="pc_range">Pages %1$s–%2$s  ·  %3$s selected</string>
+    <string name="pc_range">Pages %1$s to %2$s  ·  %3$s selected</string>
     <string name="pc_tap_first">Tap the first page</string>
     <string name="pc_tap_last">Tap the last page</string>
     <string name="pc_first">First page: %1$s</string>

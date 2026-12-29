@@ -101,7 +101,7 @@ class WordBudgetGateTest {
         val BASELINE: Map<String, Int> = mapOf(
             "Backup" to 66,
             "OCR editor" to 62,
-            "Pro" to 50,
+            // The purchase screen was removed. No replacement UI or extra word allowance.
             "Settings" to 49,
             "Vault (unlocked)" to 44,
             "Result - tool form" to 40,

@@ -18,7 +18,8 @@ jobs:
       - name: Compile and run tests
         run: |
           export JAVA_HOME="$JAVA_HOME_17_X64"
-          ./gradlew --no-daemon --max-workers=3 -PtestHeap=4g -PtestForkEvery=180 :app:testDebugUnitTest
+          bash tools/ci/prefetch_robolectric.sh
+          ./gradlew -I tools/ci/offline.gradle --no-daemon --max-workers=3 -PtestHeap=4g -PtestForkEvery=180 :app:testDebugUnitTest
       - name: Summarize results
         if: always()
         run: |

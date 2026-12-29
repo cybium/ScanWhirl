@@ -233,7 +233,7 @@ class LibraryOrganisationTest {
     // ---- Pro gating -------------------------------------------------------
 
     @Test
-    fun `Free creates a folder while Tags stay Pro`() {
+    fun `legacy free user can create folders and open tags`() {
         LegacyAccessPrefs.setTestOverride(app, false)
         DocFixtures.saved(repo, app, pages = 1, name = "Gated")
         launch { activity ->
@@ -268,10 +268,8 @@ class LibraryOrganisationTest {
             val more = openLibrarySelectionMore(activity)
             assertTrue(findLibrarySelectionTags(activity, more).performClick())
             idle()
-            assertTrue(
-                "Tags stay Pro",
-                activity.findViewById<View>(R.id.swProScreen)?.isVisible == true
-            )
+            assertTrue(activity.findViewById<View>(R.id.swProScreen) == null)
+            assertTrue(org.robolectric.shadows.ShadowDialog.getLatestDialog()?.isShowing == true)
         }
     }
 

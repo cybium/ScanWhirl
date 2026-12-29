@@ -193,9 +193,8 @@ class FontScaleCapTest {
             checked += cls.name
         }
         assertTrue("no activities enumerated", checked.isNotEmpty())
-        // Every one of the 25 app screens is a BaseActivity; the launcher aliases add no
-        // screen of their own. (25 = 24 at 1.4.0 + ThemeGalleryActivity, Muse-P1.)
-        assertEquals(25, checked.size)
+        assertTrue(checked.contains("com.scanwhirl.app.ui.PictureCapActivity"))
+        assertEquals(26, checked.size)
 
         // The launcher aliases must target the same capped implementation.
         val aliases = doc.getElementsByTagName("activity-alias")

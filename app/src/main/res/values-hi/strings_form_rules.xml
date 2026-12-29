@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="form_paste_rules">फ़ॉर्म के नियम पेस्ट करें</string>
+    <string name="form_rule_example">200 × 230 px, 20-50 KB</string>
+    <string name="form_read_rules">फ़ील्ड भरें</string>
+    <string name="form_rule_invalid">एक ही आकार या फ़ाइल सीमा दें। 100, 200 या 300 DPI मान्य हैं।</string>
+    <string name="form_rule_review">सेव करने से पहले सभी फ़ील्ड जाँचें। %1$s</string>
+</resources>

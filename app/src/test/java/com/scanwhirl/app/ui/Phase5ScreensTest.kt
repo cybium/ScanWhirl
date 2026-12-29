@@ -223,12 +223,7 @@ class Phase5ScreensTest {
                     "Block screenshots switch is shown",
                     activity.findViewById<View>(R.id.rowBlockScreenshots).isShown
                 )
-                if (com.scanwhirl.app.BuildConfig.TEST_BUILD) {
-                    assertTrue(
-                        "test-build Free/Pro switch is shown",
-                        activity.findViewById<View>(R.id.rowTestFree).isShown
-                    )
-                }
+            assertTrue(activity.findViewById<View>(R.id.rowTestFree) == null)
             }
         }
     }
@@ -354,7 +349,7 @@ class Phase5ScreensTest {
                 val rowPrivacy = activity.findViewById<View>(R.id.rowPrivacy)
                 assertSame("about and privacy share a section container",
                     rowAbout.parent, rowPrivacy.parent)
-                assertEquals("about card: 4 rows + 2 dividers", 6, (rowAbout.parent as ViewGroup).childCount)
+            assertEquals("About and privacy have no tier switch", 4, (rowAbout.parent as ViewGroup).childCount)
 
                 // Language is a card with the app language row, a divider and the OCR row.
                 val rowLanguage = activity.findViewById<View>(R.id.rowLanguage)

@@ -106,7 +106,7 @@ class ShellScreenTest {
             activity.findViewById<View>(R.id.swNavMe).performClick()
             idle()
             val me = activity.findViewById<android.view.ViewGroup>(R.id.swMeList)
-            assertEquals("Me displays two grouped cards", 2, me.childCount)
+            assertEquals("Me groups settings in a single card", 1, me.childCount)
             for (row in listOf(
                 R.id.swMeAlsoSave, R.id.swMeSettings,
                 R.id.swMeBackup, R.id.swMeTrash, R.id.swMeAbout

@@ -202,7 +202,7 @@ abstract class ToolTileProBadgeBase {
     }
 
     @Test
-    fun `the pro badge stays one line and off the icon at 100 130 and 200 percent font`() {
+    fun `every tool stays free at 100 130 and 200 percent font`() {
         val problems = mutableListOf<String>()
         val diag = mutableListOf<String>()
         var badges = 0
@@ -219,6 +219,7 @@ abstract class ToolTileProBadgeBase {
                     val hubRoot = layoutRoot(activity)
                     val body = activity.findViewById<ViewGroup>(R.id.swToolsBody)
                     // T2 owner 2026-11-21: icon grid
+                    assertTrue(ToolsHubScreen.rows(body).isNotEmpty())
                     for (row in ToolsHubScreen.rows(body)) {
                         problems += rowBadgeProblems(row, hubRoot, scale).map { "hub $it" }
                         if (row.proTag.isVisible) {
@@ -232,7 +233,7 @@ abstract class ToolTileProBadgeBase {
                 }
             }
         }
-        assertTrue("no PRO badge was found: the test would prove nothing", badges > 0)
+        assertTrue("No paid labels may be drawn", badges == 0)
         assertTrue(
             "the PRO badge breaks or covers the icon (B2-M1):\n" + problems.joinToString("\n") +
                 "\n--- badges ---\n" + diag.joinToString("\n"),

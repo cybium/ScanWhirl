@@ -86,8 +86,8 @@ class PageEditorDraftTest {
             })
             scenario.onActivity { cropCorners(it) }
             assertTrue(
-                "the draft must exist",
-                pollUntil(20_000) { runBlocking { repo.draftOf(id) } != null }
+                "the crop must be committed to the draft",
+                pollUntil(20_000) { runBlocking { repo.draftOf(id) }?.changes == 1 }
             )
             assertEquals("the saved document changed before Save", d0, digest(id))
             val cropped = runBlocking { repo.draftPages(id) }.first()
@@ -258,17 +258,18 @@ class PageEditorDraftTest {
             android.view.View.MeasureSpec.makeMeasureSpec(1920, android.view.View.MeasureSpec.EXACTLY)
         )
         cropView.layout(0, 0, 1080, 1920)
-        val scale = kotlin.math.min(1080f / 200f, 1920f / 300f)
-        val drawnTop = (1920f - 300f * scale) / 2f
-        cropView.onTouchEvent(
-            android.view.MotionEvent.obtain(0, 0, android.view.MotionEvent.ACTION_DOWN, 0f, drawnTop, 0)
-        )
-        cropView.onTouchEvent(
-            android.view.MotionEvent.obtain(0, 0, android.view.MotionEvent.ACTION_MOVE, 216f, 450f, 0)
-        )
-        cropView.onTouchEvent(
-            android.view.MotionEvent.obtain(0, 0, android.view.MotionEvent.ACTION_UP, 216f, 450f, 0)
-        )
+        val handles = cropView.handlePoints()
+        val x = handles[0]
+        val y = handles[1]
+        val targetX = x + (handles[2] - x) * 0.20f
+        val targetY = y + (handles[5] - y) * 0.20f
+        fun touch(action: Int, px: Float, py: Float) {
+            val event = android.view.MotionEvent.obtain(0, 0, action, px, py, 0)
+            try { cropView.onTouchEvent(event) } finally { event.recycle() }
+        }
+        touch(android.view.MotionEvent.ACTION_DOWN, x, y)
+        touch(android.view.MotionEvent.ACTION_MOVE, targetX, targetY)
+        touch(android.view.MotionEvent.ACTION_UP, targetX, targetY)
         activity.findViewById<android.view.View>(R.id.btnApplyCrop)!!.performClick()
     }
 }

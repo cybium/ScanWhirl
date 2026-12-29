@@ -160,39 +160,10 @@ abstract class ToolsLookBase {
     }
 
     @Test
-    fun `the PRO badge sits on the well top-end corner and clears the glyph`() {
+    fun `the sign tile has no paid marker or extra focus stop`() {
         val tile = tileOf("sign")
         val tag = tile.proTag
-        assertTrue("a Free build shows the PRO badge", tag.isVisible)
-        assertEquals("the badge says PRO", app.getString(R.string.badge_pro), tag.text.toString())
-        assertEquals("the badge is 12sp", 12f, tag.textSize / scaledDensity, 0.6f)
-        assertEquals(
-            "the badge is tok_pro on tok_pro_soft",
-            SwStyle.color(app, R.color.tok_pro),
-            tag.currentTextColor
-        )
-        assertEquals("the badge is 18dp tall", 18f, tag.height / density, 1f)
-        assertEquals(
-            "the badge's end edge is flush with the well",
-            tile.iconBox.right,
-            tag.right
-        )
-        assertEquals(
-            "the badge top is 10dp above the well",
-            tile.iconBox.top - dp(10f),
-            tag.top
-        )
-        assertEquals(
-            "the badge overlaps the well by 8dp",
-            tile.iconBox.top + dp(8f),
-            tag.bottom
-        )
-        // The 22dp glyph starts 13dp below the well top, so an 8dp overlap never reaches it.
-        val glyphTop = tile.iconSlot.top + tile.iconBox.top + (tile.iconBox.height - tile.iconView.height) / 2
-        assertTrue(
-            "the badge never reaches the glyph",
-            tile.iconSlot.top + tag.bottom <= glyphTop
-        )
+        assertTrue(!tag.isVisible)
         assertTrue(
             "the badge is not a second focus stop",
             tag.importantForAccessibility == View.IMPORTANT_FOR_ACCESSIBILITY_NO

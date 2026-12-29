@@ -315,7 +315,7 @@ class LibraryFolderAccessTest {
     }
 
     @Test
-    fun `Free creates a folder and moves a document into it while Tags stay Pro`() {
+    fun `folder move and catalogue remain free on older installs`() {
         val id = DocFixtures.saved(repo, app, pages = 1, name = "Move me")
         launch { activity ->
             // Council §7: New folder is now a row in the shared chooser, not a face chip.
@@ -358,8 +358,8 @@ class LibraryFolderAccessTest {
                 com.scanwhirl.app.ui.kit.ToolRegistry.byId("folders")?.pro == false
             )
             assertTrue(
-                "batch rename stays Pro",
-                com.scanwhirl.app.ui.kit.ToolRegistry.byId("batch_rename")?.pro == true
+                "batch rename is not paywalled",
+                com.scanwhirl.app.ui.kit.ToolRegistry.byId("batch_rename")?.pro == false
             )
         }
     }

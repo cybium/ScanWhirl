@@ -188,7 +188,10 @@ class PictureCapActivity : BaseActivity() {
                 card.background = face(included)
                 val word = if (included) R.string.pc_page_included else R.string.pc_source_page
                 card.contentDescription = getString(word, number(page))
-                thumbLabels[index].text = if (included) "✓ " + number(page) else number(page)
+                thumbLabels[index].text = number(page)
+                thumbLabels[index].setCompoundDrawablesRelativeWithIntrinsicBounds(
+                    if (included) R.drawable.ic_sym_check_circle else 0, 0, 0, 0
+                )
             }
         }
         firstButton.setOnClickListener { lastEndpoint = false; update() }

@@ -433,7 +433,8 @@ class ShellQaFixesTest {
                 )
                 checked++
             }
-            assertTrue("some rows carry a tag ($checked)", checked > 0)
+            assertTrue(ToolsHubScreen.rows(body).isNotEmpty())
+            assertEquals("no paid markers", 0, checked)
         }
     }
 
@@ -459,7 +460,8 @@ class ShellQaFixesTest {
             // 1.3.0 grid: each well is centred in its cell and each label fills the cell.
             val rows = ToolsHubScreen.rows(body)
             val tagged = rows.count { it.proTag.isVisible }
-            assertTrue("the hub mixes tagged and untagged cells", tagged in 1 until rows.size)
+            assertTrue(rows.isNotEmpty())
+            assertEquals(0, tagged)
             for (cell in rows) {
                 val tileLeft = left(cell)
                 val tileRight = tileLeft + cell.width

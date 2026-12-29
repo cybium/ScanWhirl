@@ -1,0 +1,6 @@
+allprojects {
+    tasks.withType(org.gradle.api.tasks.testing.Test).configureEach {
+        systemProperty 'robolectric.offline', 'true'
+        systemProperty 'robolectric.dependency.dir', new File(System.getProperty('user.home'), '.robolectric-deps').absolutePath
+    }
+}

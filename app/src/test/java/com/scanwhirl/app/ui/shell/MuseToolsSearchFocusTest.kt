@@ -210,19 +210,18 @@ class MuseToolsSearchFocusTest {
     }
 
     @Test
-    fun `a Pro result still states its entitlement and routes through the same gate`() {
+    fun `sign result is available with no entitlement prompt`() {
         LegacyAccessPrefs.setTestOverride(app, false)
         val host = RecordingHost(app)
         val hub = ToolsHubScreen(host, host)
         hub.searchInput.setText("sign")
         layout(hub, dp(host, 412))
         val sign = ToolsHubScreen.tiles(hub.body).single { it.tool?.id == "sign" }
-        assertEquals(View.VISIBLE, sign.proTag.visibility)
-        assertTrue(sign.contentDescription.toString().contains(host.getString(R.string.badge_pro)))
-        assertWhole(sign.proTag)
+        assertEquals(View.GONE, sign.proTag.visibility)
+        assertTrue(!sign.contentDescription.toString().contains(host.getString(R.string.badge_pro)))
         assertTrue(sign.performClick())
-        assertEquals(listOf("sign"), host.gated)
-        assertTrue(host.opens.isEmpty())
+        assertTrue(host.gated.isEmpty())
+        assertEquals(listOf("sign"), host.activityRoutes)
     }
 
     @Test
@@ -279,8 +278,8 @@ class MuseToolsSearchFocusTest {
                 }
                 "sign" -> {
                     assertTrue(hit.performClick())
-                    assertEquals(listOf("sign"), host.gated)
-                    assertEquals("the art adds no route around Pro", 2, host.opens.size)
+                    assertTrue(host.gated.isEmpty())
+                    assertEquals(listOf("sign"), host.activityRoutes)
                 }
             }
         }
@@ -371,7 +370,12 @@ class MuseToolsSearchFocusTest {
         val gated = mutableListOf<String>()
         override fun startActivity(intent: Intent) { opens += intent }
         override fun open(tool: SwTool) = error("Unexpected fallback: ${tool.id}")
-        override fun comingSoon(tool: SwTool) = error("Unexpected placeholder: ${tool.id}")
+        // A ContextWrapper cannot open the Sign picker. StampToolWiringTest exercises that Activity.
+        val activityRoutes = mutableListOf<String>()
+        override fun comingSoon(tool: SwTool) {
+            check(tool.id == "sign" && tool.status == com.scanwhirl.app.ui.kit.ToolStatus.READY)
+            activityRoutes += tool.id
+        }
         override fun proGate(tool: SwTool): Boolean {
             gated += tool.id
             return true

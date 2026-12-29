@@ -2,9 +2,9 @@
 <resources>
     <string name="pc_title">सीमा के साथ पन्नों की PDF प्रति</string>
     <string name="pc_opening">दस्तावेज़ की जाँच हो रही है…</string>
-    <string name="pc_range">पन्ने %1$s–%2$s  ·  %3$s चुने गए</string>
-    <string name="pc_tap_first">पहले पन्ने पर टैप करें</string>
-    <string name="pc_tap_last">आखिरी पन्ने पर टैप करें</string>
+    <string name="pc_range">पन्ने %1$s से %2$s  ·  %3$s चुने गए</string>
+    <string name="pc_tap_first">पहले पन्ना चुनें</string>
+    <string name="pc_tap_last">आखिरी पन्ना चुनें</string>
     <string name="pc_first">पहला पन्ना: %1$s</string>
     <string name="pc_last">आखिरी पन्ना: %1$s</string>
     <string name="pc_choose">चुनें</string>
@@ -37,7 +37,7 @@
     <string name="pc_saved">नई PDF सहेजी गई</string>
     <string name="pc_saved_bytes">%1$s B  ·  मूल फ़ाइल नहीं बदली</string>
     <string name="pc_open_copy">प्रति खोलें</string>
-    <string name="pc_lookup_copy">फिर कोशिश करने से पहले नई प्रति लाइब्रेरी में देखें।</string>
+    <string name="pc_lookup_copy">फिर कोशिश करने से पहले नई प्रति कागज़ात में देखें।</string>
     <string name="pc_searchable">इस PDF में खोजने योग्य टेक्स्ट है। कोई प्रति नहीं सहेजी गई।</string>
     <string name="pc_finish_edits">पहले इस दस्तावेज़ में बदलाव पूरे करें। कोई प्रति नहीं सहेजी गई।</string>
     <string name="pc_changed">दस्तावेज़ बदल गया। सीमा जाँचने के लिए इसे बंद करके फिर खोलें।</string>

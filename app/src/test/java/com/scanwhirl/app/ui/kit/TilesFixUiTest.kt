@@ -68,7 +68,7 @@ class TilesFixUiTest {
         assertEquals("no tile is Coming soon", 0, ToolRegistry.all.count { it.status == ToolStatus.SOON })
         // PRO_PLAN line 10-11 (accepted): folder creation and move-to-folder are FREE;
         // only tags and the other Pro tools stay on sale. Link index is Pro with one free use.
-        assertEquals("the Pro catalogue drives the See all count", 15, ToolRegistry.proCount())
-        assertEquals(15, ToolRegistry.all.count { it.pro })
+        assertEquals(0, ToolRegistry.proCount())
+        assertEquals(0, ToolRegistry.all.count { it.pro })
     }
 }

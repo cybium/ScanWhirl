@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <item type="id" name="formPasteRules" />
+    <string name="form_paste_rules">Paste form requirements</string>
+    <string name="form_rule_example">200 × 230 px, 20-50 KB</string>
+    <string name="form_read_rules">Fill fields</string>
+    <string name="form_rule_invalid">Enter one size or file limit. Supported resolutions are 100, 200 and 300 DPI.</string>
+    <string name="form_rule_review">Review all fields before saving. %1$s</string>
+</resources>
