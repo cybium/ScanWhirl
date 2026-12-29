@@ -11,6 +11,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          - {lang: hi, mode: dark, scale: 1.5, size: 640x1136}
+          - {lang: en, mode: dark, scale: 1.5, size: 640x1136}
           - {lang: hi, mode: light, scale: 1.5, size: 640x1136}
           - {lang: en, mode: light, scale: 1.5, size: 640x1136}
     runs-on: ubuntu-24.04
@@ -147,6 +149,45 @@ jobs:
                           runner.uiAutomation.performGlobalAction(1)
                           pause(240)
                       }
+                  }
+                  fun typeInto(a:Activity,id:String,tag:String) {
+                      val field=a.findViewById<EditText>(a.resources.getIdentifier(id,"id",pkg))
+                      val imm=a.getSystemService(android.view.inputmethod.InputMethodManager::class.java)
+                      main {
+                          check(field.requestFocus())
+                          field.setSelection(field.length())
+                          field.requestRectangleOnScreen(Rect(0,0,field.width,field.height),true)
+                          imm.showSoftInput(field,0)
+                      }
+                      pause(1100)
+                      snap(a,tag+"Keyboard")
+                      val original=field.text.toString()
+                      check(original.isNotBlank() && field.hasFocus())
+                      check(field.rootWindowInsets.isVisible(WindowInsets.Type.ime())) { "IME hidden" }
+                      runner.sendStringSync("xyz42")
+                      pause()
+                      snap(a,tag+"Typed")
+                      check(field.text.toString()==original+"xyz42")
+                      main { imm.hideSoftInputFromWindow(field.windowToken,0) }
+                      pause()
+                      snap(a,tag+"Dismissed")
+                      check(field.text.toString()==original+"xyz42")
+                  }
+                  screen("nameStart",ToolSetupActivity.intent(ctx,"to_word",d.id)){a->
+                      typeInto(a,"toolSetupName","name")
+                      log("NAME_EDIT_OK")
+                  }
+                  val editor=open("OcrEditorActivity").putExtra(OcrEditorActivity.EXTRA_DOC_ID,d.id)
+                  screen("editorStart",editor){a->
+                      tap(a,"btnEditText","editing")
+                      typeInto(a,"editText","ocrEdit")
+                      tap(a,"btnSaveEdits","afterSave")
+                      pause(1100)
+                  }
+                  screen("reopened",editor){a->
+                      check(repo.ocrDoc(d.id)[d.pageFiles.first().name]?.endsWith("xyz42")==true)
+                      check(a.findViewById<EditText>(a.resources.getIdentifier("editText","id",pkg)).text.endsWith("xyz42"))
+                      log("OCR_EDIT_OK")
                   }
                   screen("library",ShellActivity.intent(ctx))
                   screen("crop",PhotoCropFlowActivity.intent(ctx,pages))
