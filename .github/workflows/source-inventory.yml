@@ -1,0 +1,47 @@
+name: ScanWhirl source inventory
+on:
+  push:
+    branches: [scanwhirl-source-audit-v1]
+    paths: ['.github/workflows/source-inventory.yml']
+permissions:
+  contents: read
+concurrency: scanwhirl-source-inventory
+jobs:
+  compare:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Compare public app trees without executing repository code
+        run: |
+          set -eu
+          git init -q
+          for repo in ScanWhirl scanwhirl-3 scanwhirl-privacy; do
+            git fetch --quiet --no-tags "https://github.com/cybium/$repo.git" "+refs/heads/*:refs/remotes/$repo/*" "+refs/tags/*:refs/inventory/$repo/*"
+          done
+          python3 - <<'PY'
+          import subprocess as sp,collections as c,json,os
+          def git(*args):
+              return sp.check_output(['git',*args],text=True,errors='replace')
+          groups=c.defaultdict(list)
+          rows=git('for-each-ref','--format=%(refname)','refs/remotes','refs/inventory').splitlines()
+          for ref in rows:
+              root={s.split('\t',1)[1]:s.split()[2] for s in git('ls-tree',ref).splitlines()}
+              groups[root.get('app','non-app')].append(ref)
+          print('INVENTORY',len(rows),len(groups),flush=True)
+          out=[]
+          for tree,refs in groups.items():
+              ref=refs[0]
+              print('REFMAP',tree,json.dumps(refs))
+              if tree=='non-app': continue
+              main=sp.run(['git','rev-parse','--verify',ref+':app/src/main'],stdout=sp.PIPE,stderr=sp.DEVNULL,text=True).stdout.strip()
+              stamp,sha=git('log','-1','--format=%ct %H',*refs,'--','app/src/main').strip().split() if main else ('0','none')
+              files=git('ls-tree','-r','--name-only',tree).splitlines()
+              gates=[p for p in files if any(k in p.lower() for k in ('paywall','entitlement','billing','prounlock','premium'))]
+              out.append((int(stamp),main,tree,len(refs),len(files),len(gates),ref,sha))
+          seen=set()
+          for item in sorted(out,reverse=True):
+              if item[1] not in seen:
+                  seen.add(item[1])
+                  if len(seen)<=15: print('LEADER',json.dumps(item))
+          print('TOTALS',len(rows),len(groups)-int('non-app' in groups),len(seen))
+          PY
