@@ -833,6 +833,7 @@ class OcrEditorActivity : BaseActivity() {
                     pageHistories[currentPageKey] = it
                 }
                 history.record(typingOld, current, TextHistory.Kind.TYPING)
+                if (editing && resources.configuration.fontScale > 1.3f) revealEditorCaret()
                 typingOld = current
                 recomputeDirty()
                 updateWordCount()
@@ -1098,6 +1099,20 @@ class OcrEditorActivity : BaseActivity() {
 
     // A fixed export bar plus the IME can leave less than one line for the editor.
     // Keep all actions reachable in the reading scroll until editing finishes.
+    private fun revealEditorCaret() {
+        editText.post {
+            if (!editing || !editText.hasFocus()) return@post
+            val offset = editText.selectionEnd.coerceIn(0, editText.length())
+            editText.bringPointIntoView(offset)
+            val layout = editText.layout ?: return@post
+            val line = layout.getLineForOffset(offset)
+            val top = editText.totalPaddingTop
+            editText.requestRectangleOnScreen(android.graphics.Rect(
+                0, top + layout.getLineTop(line), editText.width, top + layout.getLineBottom(line)
+            ), true)
+        }
+    }
+
     private fun arrangeEditor(edit: Boolean) {
         val scroll = binding.ocrReadingScroll
         val column = scroll.getChildAt(0) as LinearLayout
@@ -1118,7 +1133,8 @@ class OcrEditorActivity : BaseActivity() {
             ))
         }
         binding.ocrCard.layoutParams = binding.ocrCard.layoutParams.apply {
-            height = SwStyle.dp(this@OcrEditorActivity, if (edit) 352f else 200f)
+            val extra = (resources.configuration.fontScale / 1.3f).coerceAtLeast(1f)
+            height = SwStyle.dp(this@OcrEditorActivity, (if (edit) 352f else 200f) * extra)
         }
         if (edit) {
             editText.post {

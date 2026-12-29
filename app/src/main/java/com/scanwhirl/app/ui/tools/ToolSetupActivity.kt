@@ -293,7 +293,18 @@ class ToolSetupActivity : BaseActivity() {
             setPadding(rail, 0, rail, 0)
         }
         bottomSpacer = View(this).apply { tag = BOTTOM_SPACER_TAG }
-        scroll.addView(column)
+        if (resources.configuration.fontScale > 1.3f) {
+            // At extreme text sizes a pinned heading and the IME can consume the
+            // entire form. Let the heading scroll away with the source selection.
+            content.removeView(headerView)
+            scroll.addView(LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                addView(headerView)
+                addView(column)
+            })
+        } else {
+            scroll.addView(column)
+        }
         content.addView(scroll, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f
         ))
@@ -1602,7 +1613,10 @@ class ToolSetupActivity : BaseActivity() {
                 parent = parent.parent
             }
             y += field.bottom
-            val visibleBottom = scroll.height - pinnedBarHeight - SwStyle.dp(this, 12f)
+            // The bar sits outside the viewport. Reserve extra clearance only if
+            // there is still room for the entire field above it.
+            val available = scroll.height - SwStyle.dp(this, 12f)
+            val visibleBottom = available - pinnedBarHeight.coerceAtMost((available - field.height).coerceAtLeast(0))
             scroll.scrollTo(0, maxOf(0, y - visibleBottom))
         }
     }

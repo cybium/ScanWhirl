@@ -69,7 +69,16 @@ class TrashActivity : BaseActivity() {
                             R.string.trash_empty_header_compact else R.string.trash_empty_header)
                     ) { confirmEmptyTrash() }
                 )
-            ),
+            ).apply {
+                if (resources.configuration.run { screenWidthDp <= 340 && fontScale >= 1.25f && locales[0].language == "hi" }) {
+                    // Give the title a full row. The count shares the next row with Empty.
+                    binding.trashCount.apply {
+                        setPadding(0, 0, 0, 0)
+                        maxWidth = (84 * resources.displayMetrics.density).toInt()
+                    }
+                    placeReadingControls(binding.trashCount)
+                }
+            },
             0,
             LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,

@@ -90,7 +90,7 @@
             android:minHeight="48dp"
             android:text="@string/trash_restore"
             app:cornerRadius="12dp"
-            app:icon="@drawable/ic_undo"
+            app:icon="@drawable/ic_sym_undo"
             app:iconGravity="textStart" />
 
         <com.google.android.material.button.MaterialButton

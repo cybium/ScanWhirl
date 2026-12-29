@@ -2827,6 +2827,16 @@ class DocumentViewerActivity : BaseActivity(), HomeHost {
             view.minHeight = dp(48f)
             view.minimumWidth = dp(48f)
             view.setPadding(dp(10f), 0, dp(10f), 0)
+            if (resources.configuration.run { screenWidthDp <= 340 || fontScale > 1.1f }) {
+                // Keep the full action names on narrow screens, especially the longer
+                // Hindi replacement warning. Keep the three controls in their original order.
+                view.setCompoundDrawablesRelative(null, null, null, null)
+                view.setPadding(dp(4f), dp(4f), dp(4f), dp(4f))
+                view.maxLines = Int.MAX_VALUE
+                if (view === binding.btnDraftReplace && resources.configuration.locales[0].language == "hi") {
+                    (view.layoutParams as LinearLayout.LayoutParams).weight = 1.45f
+                }
+            }
         }
         paint(
             binding.btnDraftDiscard,
