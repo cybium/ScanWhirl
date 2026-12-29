@@ -16,6 +16,7 @@ import android.view.ViewGroup
 import android.view.WindowInsets
 import android.view.WindowManager
 import android.view.inspector.WindowInspector
+import android.view.inputmethod.InputMethodManager
 import android.widget.EditText
 import android.widget.ImageView
 import android.widget.TextView
@@ -83,7 +84,15 @@ class AdditionalDialogs {
         }
         scenario("selectionMore", library) { activity ->
             val row = waitFor("populated document list") {
-                activity.findViewById<ViewGroup>(R.id.swDocList)?.getChildAt(0)?.takeIf(::visible)
+                val first = activity.findViewById<ViewGroup>(R.id.swDocList)?.getChildAt(0)
+                    ?: return@waitFor null
+                if (!first.isShown || first.width <= 0 || first.height <= 0) return@waitFor null
+                val rect = Rect()
+                if (!first.getGlobalVisibleRect(rect) || rect.height() < first.height) {
+                    first.requestRectangleOnScreen(Rect(0, 0, first.width, first.height), true)
+                    return@waitFor null
+                }
+                first
             }
             onMain { check(row.performLongClick()) { "Document row rejected long-click" } }
             capture("selection", activity) { activityWindow(activity, R.id.cbSelMore) }
@@ -135,24 +144,57 @@ class AdditionalDialogs {
         dialog("btnSave", ocr, R.id.btnSave, R.string.ed14_save_text_title, R.id.swSheetPrimary)
         scenario("unsavedConfirm", ocr) { activity ->
             click(activity, R.id.btnEditText)
-            capture("unsavedEditor", activity) { activityWindow(activity, R.id.editText) }
-            onMain { activity.findViewById<EditText>(R.id.editText).append(" changed") }
-            val imeVisible = {
-                activity.window.decorView.rootWindowInsets?.isVisible(WindowInsets.Type.ime()) == true
+            capture("unsavedEditor", activity) {
+                activityWindow(activity, R.id.editText)?.takeIf { hasControl(it, R.id.btnSaveEdits) }
             }
-            if (onMain(imeVisible)) {
-                runner.sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
-                waitFor("IME dismissed") { Unit.takeUnless { imeVisible() } }
+            val editedText = onMain {
+                val field = activity.findViewById<EditText>(R.id.editText)
+                val draft = field.text.toString() + " changed"
+                field.setText(draft)
+                check(activity.findViewById<View>(R.id.btnUndo).isEnabled) { "OCR did not record the edit" }
+                checkNotNull(activity.getSystemService(InputMethodManager::class.java))
+                    .hideSoftInputFromWindow(field.windowToken, 0)
+                draft
             }
+            // Finish editing preserves the draft. Back from read mode then prompts for the unsaved change.
+            click(activity, R.id.btnEditText)
+            waitFor("OCR read mode with the unsaved draft and IME dismissed") {
+                val root = activityWindow(activity, R.id.editText) ?: return@waitFor null
+                val field = root.findViewById<EditText>(R.id.editText)
+                Unit.takeIf {
+                    root.rootWindowInsets?.isVisible(WindowInsets.Type.ime()) == false &&
+                        !root.findViewById<View>(R.id.btnSaveEdits).isShown &&
+                        field.text.toString() == editedText
+                }
+            }
+
+            val optionLabels = listOf(R.string.ux130_l4_save_as_txt, R.string.ux130_l4_discard_edits)
+                .map { activity.getString(it) }
             runner.sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
-            capture("unsavedConfirm", activity) { sheet(activity.getString(R.string.ocr_unsaved_title), R.id.swSheetPrimary) }
+            capture("unsavedConfirm", activity) {
+                val root = sheet(activity.getString(R.string.ocr_unsaved_title), R.id.swSheetPrimary)
+                    ?: return@capture null
+                val primary = root.findViewById<TextView>(R.id.swSheetPrimary)
+                val secondary = root.findViewById<TextView>(R.id.swSheetSecondary) ?: return@capture null
+                val items = root.findViewById<ViewGroup>(R.id.swSheetItems) ?: return@capture null
+                root.takeIf {
+                    primary.text.toString() == activity.getString(R.string.ocr_w5_save_edits) &&
+                        visible(secondary) &&
+                        secondary.text.toString() == activity.getString(R.string.ocr_w5_keep_editing) &&
+                        items.childCount == optionLabels.size && optionLabels.indices.all { index ->
+                            descendants(items.getChildAt(index)).filterIsInstance<TextView>().any { label ->
+                                visible(label) && label.text.toString() == optionLabels[index]
+                            }
+                        }
+                }
+            }
         }
 
         dialog("toolMore", stamp, R.id.toolMore, R.string.j34_more)
-        dialog("toolText", stamp, R.id.toolText, R.string.stamp_text_title, R.id.stampTextInput)
+        keyboardDialog("toolText", stamp, R.id.toolText, R.string.stamp_text_title)
         dialog("toolStamp", stamp, R.id.toolStamp, R.string.stamp_badge_title)
-        dialog("toolWatermark", stamp, R.id.toolWatermark, R.string.stamp_watermark_title, R.id.stampTextInput)
-        dialog("toolDate", stamp, R.id.toolDate, R.string.j34_date, R.id.stampTextInput)
+        keyboardDialog("toolWatermark", stamp, R.id.toolWatermark, R.string.stamp_watermark_title)
+        keyboardDialog("toolDate", stamp, R.id.toolDate, R.string.j34_date)
         dialog("toolSuggest", stamp, R.id.toolSuggest, R.string.find_title)
         dialog("toolSignature", stamp, R.id.toolSignature, R.string.stamp_signature_sheet_title, R.id.stampSignaturePad)
         scenario("toolPageNumbers", stamp) { activity ->
@@ -201,18 +243,33 @@ class AdditionalDialogs {
                 }
                 log("PROTECTED $label FLAG_SECURE")
             } else {
-                val options = { sheet(activity.getString(title)) }
+                val optionsTitle = activity.getString(title)
+                val options = waitFor("focused $label options") { sheet(optionsTitle, control) }
                 capture(label, activity) {
-                    options()?.takeIf { it.findViewById<View>(control)?.let(::visible) == true }
+                    sheet(optionsTitle, control)?.takeIf { it === options }
                 }
-                val moved = onMain {
-                    val root = options() ?: error("Missing $label options before checking for overflow")
-                    val scroll = descendants(root).filterIsInstance<NestedScrollView>()
+                val scrolled = onMain {
+                    check(sheet(optionsTitle, control) === options) { "Missing $label options before checking for overflow" }
+                    descendants(options).filterIsInstance<NestedScrollView>()
                         .firstOrNull { visible(it) && it.canScrollVertically(1) }
-                    scroll?.scrollTo(0, Int.MAX_VALUE)
-                    scroll != null
+                        ?.apply { scrollTo(0, Int.MAX_VALUE) }
                 }
-                if (moved) capture("${label}_end", activity, options)
+                if (scrolled != null) capture("${label}_end", activity) {
+                    if (focusedWindow() !== options || secure(options) || !visible(scrolled) ||
+                        scrolled.scrollY <= 0 || scrolled.canScrollVertically(1)
+                    ) return@capture null
+
+                    if (action != R.id.batchActionCompress) return@capture sheet(optionsTitle)
+                    // The compression title scrolls with the body. Match its text in the same
+                    // window and require the custom size field that the bottom scroll reveals.
+                    val header = options.findViewById<TextView>(R.id.swSheetTitle) ?: return@capture null
+                    val target = options.findViewById<EditText>(R.id.batchTarget)
+                    options.takeIf {
+                        header.isShown && header.text.toString() == optionsTitle &&
+                            target != null && visible(target) &&
+                            target.hint?.toString() == activity.getString(R.string.tools_pick_custom_size)
+                    }
+                }
             }
         }
     }
@@ -221,6 +278,41 @@ class AdditionalDialogs {
         scenario(label, intent) { activity ->
             click(activity, trigger)
             capture(label, activity) { sheet(activity.getString(title), control) }
+        }
+    }
+
+    private fun keyboardDialog(label: String, intent: Intent, trigger: Int, title: Int) {
+        scenario(label, intent) { activity ->
+            click(activity, trigger)
+            val expectedTitle = activity.getString(title)
+            fun layout(): Pair<View, List<Rect>>? {
+                val root = sheet(expectedTitle, R.id.stampTextInput) ?: return null
+                if (root.rootWindowInsets?.isVisible(WindowInsets.Type.ime()) != true) return null
+                val panel = root.findViewById<View>(R.id.swSheetRoot) ?: return null
+                val primary = root.findViewById<View>(R.id.swSheetPrimary) ?: return null
+                val field = root.findViewById<EditText>(R.id.stampTextInput) ?: return null
+                val tracked = listOf(root, panel, primary, field)
+                if (!tracked.all(::visible)) return null
+                return root to tracked.map { view ->
+                    val position = IntArray(2)
+                    view.getLocationOnScreen(position)
+                    Rect(position[0], position[1], position[0] + view.width, position[1] + view.height)
+                }
+            }
+
+            // IME visibility is reported before the sheet reaches its final screen position.
+            var previous: Pair<View, List<Rect>>? = null
+            var stableSince = 0L
+            val settled = waitFor("$label sheet and keyboard to settle") {
+                val current = layout()
+                val now = SystemClock.uptimeMillis()
+                if (current != previous) {
+                    previous = current
+                    stableSince = now
+                }
+                current?.takeIf { now - stableSince >= 400 }
+            }
+            capture(label, activity) { layout()?.takeIf { it == settled }?.first }
         }
     }
 
