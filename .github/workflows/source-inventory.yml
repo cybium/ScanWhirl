@@ -22,7 +22,7 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
-          ref: 6493907b07abe8418680b6ecb0a8c86ae68020b3
+          ref: e71d05ddfa6b9216a64aef39284b7bdfa8c4dbc4
       - name: Compile app and isolated visual fixture
         run: |
           export JAVA_HOME="$JAVA_HOME_17_X64"
@@ -503,7 +503,7 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
-          ref: 6493907b07abe8418680b6ecb0a8c86ae68020b3
+          ref: e71d05ddfa6b9216a64aef39284b7bdfa8c4dbc4
       - name: Validate minified release packaging and run Android lint without production credentials
         run: |
           export JAVA_HOME="$JAVA_HOME_17_X64"
@@ -520,6 +520,10 @@ jobs:
               assert z.testzip() is None and "base/manifest/AndroidManifest.xml" in z.namelist()
               manifest=z.read("base/manifest/AndroidManifest.xml")
               assert b'com.android.vending.BILLING' not in manifest
+              for entry in z.namelist():
+                  if entry.endswith('.dex'):
+                      assert b'Lcom/android/billingclient/api/BillingClient;' not in z.read(entry), entry
+              print('NO_PLAY_BILLING',bundle.name)
               print('BUNDLE_OK',bundle.name,bundle.stat().st_size,'debug signing only')
           for xml in p.glob('reports/lint-results-release.xml'):
               issues=list(et.parse(xml).iter('issue'))
@@ -538,7 +542,7 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
-          ref: 6493907b07abe8418680b6ecb0a8c86ae68020b3
+          ref: e71d05ddfa6b9216a64aef39284b7bdfa8c4dbc4
       - name: Exercise affected tests against the staged tree
         run: |
           export JAVA_HOME="$JAVA_HOME_17_X64"
@@ -571,7 +575,7 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
-          ref: 6493907b07abe8418680b6ecb0a8c86ae68020b3
+          ref: e71d05ddfa6b9216a64aef39284b7bdfa8c4dbc4
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
@@ -768,7 +772,7 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
-          ref: 6493907b07abe8418680b6ecb0a8c86ae68020b3
+          ref: e71d05ddfa6b9216a64aef39284b7bdfa8c4dbc4
       - name: Check app and build the debug variant
         run: |
           export JAVA_HOME="$JAVA_HOME_17_X64"
@@ -892,6 +896,21 @@ jobs:
               raise AssertionError("No "+tag)
           Path("proof").mkdir(exist_ok=True)
           root=snap("home")
+          # Exercise the cached tab views without opening protected content.
+          sh("dumpsys","gfxinfo",package,"reset")
+          for nav in ["swNavTools","swNavMe","swNavLibrary"]*3:
+              tap(root,nav)
+              time.sleep(.45)
+          stats=sh("dumpsys","gfxinfo",package,"framestats")
+          Path("proof/tab-frames.txt").write_text(stats)
+          print("TAB_FRAMES",[line.strip() for line in stats.splitlines() if "percentile:" in line or "Janky frames:" in line or "Total frames rendered:" in line][:7])
+          for nav in ["swNavTools","swNavMe","swNavTools"]:
+              tap(root,nav)
+          root=snap("rapidTools")
+          assert any(n.get("resource-id","").endswith("/swToolsSearch") for n in nodes(root))
+          tap(root,"swNavLibrary")
+          root=snap("rapidLibrary")
+          assert any(n.get("resource-id","").endswith("/swEmptyScan") for n in nodes(root))
           for nav,name in [("swNavTools","tools"),("swNavMe","me"),("swNavVault","vault"),("swNavLibrary","library")]:
               tap(root,nav)
               root=snap(name)
@@ -1006,7 +1025,7 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
-          ref: 6493907b07abe8418680b6ecb0a8c86ae68020b3
+          ref: e71d05ddfa6b9216a64aef39284b7bdfa8c4dbc4
       - name: Run all release unit tests without production credentials
         run: |
           export JAVA_HOME="$JAVA_HOME_17_X64"
