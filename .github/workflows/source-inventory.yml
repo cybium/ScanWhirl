@@ -22,9 +22,18 @@ jobs:
           import subprocess as sp,collections as c,json,os
           def git(*args):
               return sp.check_output(['git',*args],text=True,errors='replace')
-          ref='refs/remotes/ScanWhirl/free-edition-candidate'
-          print('REVISION',git('rev-parse',ref))
-          for regex in [r'ProBilling|ProScreen|PLAY_LICENSE_KEY_B64|ProGate\.(set|testOverride)|testBuildForTests|billingclient|com.android.vending.BILLING',r'LinkIndexTrial|pro_unlocked|pro_test_override|showPro\(']:
-              found=sp.run(['git','grep','-El',regex,ref,'--','app/src'],stdout=sp.PIPE,text=True)
-              for p in found.stdout.splitlines(): print('IMPACT',p.split(':',1)[1])
+          base='a2b540b72d44aee7542b83fc079fa07eef54fde1'
+          prod='refs/remotes/ScanWhirl/free-edition-candidate'
+          import re
+          root='app/src/main'
+          for ref in ['review/muse-saved-limit-focus-v1','cybium/scanwhirl-cybium','ci/muse-picture-cap-proof-t']:
+              r='refs/remotes/ScanWhirl/'+ref
+              print('ANCESTRY',ref,git('rev-list','--left-right','--count',base+'...'+r).strip())
+              print('UNIQUE',ref,git('log','--oneline','--cherry-pick','--right-only','-8',base+'...'+r,'--',root))
+          for regex in [r'pro[._-]?(price|buy|subscribe|paywall|upgrade|purchase|trial)|buy_pro|restore_purchase|trial_msg|[Uu]nlock Pro|[Uu]pgrade to Pro|[Bb]uy Pro|[Pp]lay [Bb]illing|[Rr]estore purchase',r'\bproOnly\b|\bpro_unlocked\b|pro_test_override|\bProGate\b']:
+              found=sp.run(['git','grep','-nE',regex,prod,'--',root],stdout=sp.PIPE,text=True)
+              for line in found.stdout.splitlines():
+                  print('UIREF',json.dumps(line.split(':',1)[1][:195]))
+          for r in ['refs/remotes/scanwhirl-3/main',base]:
+              print('AUTHORS',r,git('shortlog','-sn',r,'--','app/src/main').count('\n'))
           PY
