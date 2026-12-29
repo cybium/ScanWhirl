@@ -11,6 +11,7 @@ jobs:
   gallery:
     strategy:
       fail-fast: false
+      max-parallel: 3
       matrix:
         lang: [en, hi]
         mode: [light, dark]
@@ -27,7 +28,10 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
-          ref: &gallery_candidate 5a9758cf4b98735abc8675d8b41fa1238b32c1f5
+          ref: &gallery_candidate 79558de1b930f9f586fb2650a80429778cde3cf9
+      - uses: gradle/actions/setup-gradle@da187c8e6ffbd3802e00f2477aa5a822b25f2dda
+        with:
+          cache-read-only: false
       - name: Raise only the isolated debug probe ceiling
         if: startsWith(matrix.profile, 'probe')
         run: |
@@ -529,7 +533,7 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
-          ref: 5a9758cf4b98735abc8675d8b41fa1238b32c1f5
+          ref: *gallery_candidate
       - name: Validate minified release packaging and run Android lint without production credentials
         run: |
           export JAVA_HOME="$JAVA_HOME_17_X64"
@@ -568,7 +572,7 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
-          ref: 5a9758cf4b98735abc8675d8b41fa1238b32c1f5
+          ref: *gallery_candidate
       - name: Exercise affected tests against the staged tree
         run: |
           export JAVA_HOME="$JAVA_HOME_17_X64"
@@ -596,6 +600,7 @@ jobs:
   additionalDialogs:
     strategy:
       fail-fast: false
+      max-parallel: 3
       matrix:
         lang: [en, hi]
         mode: [light, dark]
@@ -622,6 +627,9 @@ jobs:
           persist-credentials: false
           ref: *gallery_candidate
           path: candidate
+      - uses: gradle/actions/setup-gradle@da187c8e6ffbd3802e00f2477aa5a822b25f2dda
+        with:
+          cache-read-only: false
       - name: Compile isolated dialog instrumentation
         run: |
           export JAVA_HOME="$JAVA_HOME_17_X64"
@@ -742,7 +750,7 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
-          ref: 5a9758cf4b98735abc8675d8b41fa1238b32c1f5
+          ref: *gallery_candidate
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
@@ -939,7 +947,7 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
-          ref: 5a9758cf4b98735abc8675d8b41fa1238b32c1f5
+          ref: *gallery_candidate
       - name: Check app and build the debug variant
         run: |
           export JAVA_HOME="$JAVA_HOME_17_X64"
@@ -1192,7 +1200,10 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
-          ref: 5a9758cf4b98735abc8675d8b41fa1238b32c1f5
+          ref: *gallery_candidate
+      - uses: gradle/actions/setup-gradle@da187c8e6ffbd3802e00f2477aa5a822b25f2dda
+        with:
+          cache-read-only: false
       - name: Run all release unit tests without production credentials
         run: |
           export JAVA_HOME="$JAVA_HOME_17_X64"
