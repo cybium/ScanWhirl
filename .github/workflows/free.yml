@@ -56,10 +56,16 @@ jobs:
           adb shell svc wifi disable
           adb shell svc data disable
           adb install app/build/outputs/apk/debug/app-debug.apk
+          adb shell pm path com.scanwhirl.app | grep '^package:'
           adb shell dumpsys package com.scanwhirl.app > package.txt
+          grep -E 'ShellActivity|android.intent.category.LAUNCHER' package.txt
           if grep -F 'com.android.vending.BILLING' package.txt; then exit 1; fi
-          adb shell am start -W -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -p com.scanwhirl.app
+          adb shell cmd package query-activities --brief -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -p com.scanwhirl.app
+          adb shell am start -W -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n com.scanwhirl.app/.ui.shell.ShellActivityCyan | tee launch.txt
+          grep -q 'Status: ok' launch.txt
           sleep 6
+          adb logcat -b crash -d | tail -60
+          adb shell dumpsys window | grep -E 'mCurrentFocus|mFocusedApp' || true
           adb shell dumpsys activity activities > activities.txt
           grep -E '(topResumedActivity|mResumedActivity).*com.scanwhirl.app' activities.txt
           adb shell uiautomator dump /sdcard/start.xml
@@ -74,6 +80,8 @@ jobs:
           name: synthetic-startup
           retention-days: 2
           path: |
+            launch.txt
+            activities.txt
             start.xml
             start.png
             crashes.txt
