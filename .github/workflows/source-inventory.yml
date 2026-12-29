@@ -14,27 +14,16 @@ jobs:
         with:
           persist-credentials: false
           ref: 16d3e50b2316fb9bedd27c95dcafcd7862971800
-      - name: Run all release unit tests without production credentials
-        run: |
-          export JAVA_HOME="$JAVA_HOME_17_X64"
-          bash tools/ci/prefetch_robolectric.sh
-          ./gradlew -I tools/ci/offline.gradle --no-daemon --max-workers=3 -PtestHeap=4g -PtestForkEvery=180  -PciUnsignedRelease :app:testReleaseUnitTest
-      - name: Summarize results
-        if: always()
+      - name: Verify packaged source notices and file types
         run: |
           python3 - <<'PY'
-          from pathlib import Path
-          import xml.etree.ElementTree as ET
-          reports=list(Path('app/build/test-results/testReleaseUnitTest').glob('TEST-*.xml'))
-          tests=bad=skip=0
-          for p in sorted(reports):
-              root=ET.parse(p)
-              for case in root.iter('testcase'):
-                  tests+=1
-                  if case.find('skipped') is not None: skip+=1
-                  for fail in case.findall('failure')+case.findall('error'):
-                      bad+=1
-                      print('FAILED_CASE',case.get('classname').split('.')[-1],case.get('name'),str(fail.get('message'))[:400].replace('\n',' '))
-          print('TEST_TOTALS',tests,bad,skip)
-          if not tests or bad or skip: raise SystemExit(1)
+          import subprocess as sp,collections,pathlib
+          def git(*args): return sp.check_output(['git',*args]).decode().splitlines()
+          files=git('ls-files')
+          print('MAIN_FILES',collections.Counter(pathlib.Path(p).suffix for p in files if p.startswith('app/src/main/')))
+          print('NOTICES',[p for p in files if ('license' in p.lower() or 'notice' in p.lower() or 'ofl.' in p.lower()) and len(p)<130][:45])
+          print('BUNDLED',[p for p in files if p.startswith('app/src/main/') and pathlib.Path(p).suffix not in ['.kt','.xml','.png','.java','.webp','.jpg']][:40])
+          print('MASK_REFS', [p for p in files if p.endswith(('.kt','.java','.py','.md','.xml','.kts')) and 'land_mask' in pathlib.Path(p).read_text(errors='ignore')][:14])
+          print('KEY_OR_SIGNING_ARTIFACT_COUNT',sum(p.lower().endswith(('.jks','.keystore','.pem','.p12','.key','.aab','.apk','keystore.properties','google-services.json')) for p in files))
+          print('SOURCE_COPYRIGHT_HEADERS',sum('copyright' in pathlib.Path(p).read_text(errors='ignore').lower()[:700] for p in files if p.startswith('app/src/main/') and p.endswith(('.java','.kt'))))
           PY
