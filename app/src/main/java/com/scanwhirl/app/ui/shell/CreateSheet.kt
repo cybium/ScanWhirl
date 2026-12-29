@@ -93,8 +93,8 @@ class CreateSheet(
         )
         val imports = entries.drop(3)
         val modes = entries.take(3)
-        if (context.resources.configuration.fontScale >= com.scanwhirl.app.util.FontScaleCap.MAX_FONT_SCALE) {
-            (imports + modes).forEachIndexed { index, entry -> column.addView(row(entry, index)) }
+        if (context.resources.configuration.fontScale >= 1.3f) {
+            (imports + modes).forEach { entry -> column.addView(row(entry)) }
         } else {
             column.addView(
                 wideRow(imports),
@@ -282,12 +282,12 @@ class CreateSheet(
 
     // ---- large text: full width rows --------------------------------------
 
-    private fun row(entry: Entry, index: Int): View {
+    private fun row(entry: Entry): View {
         val view = entryRow(entry, iconSize = 24f, labelSp = 15f, lines = 3)
         val params = LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
         )
-        if (index > 0) params.topMargin = SwStyle.dp(context, 6f)
+        params.topMargin = SwStyle.dp(context, 6f)
         view.layoutParams = params
         return view
     }

@@ -373,7 +373,8 @@ class SwToolStrip private constructor(
         // Results show two real lines. Let both set the height at the existing font size;
         // a fixed 48dp cuts the lower line's Hindi font metrics on compact screens.
         // Keep the 48dp width so rail page boundaries and swipe thresholds do not move.
-        val height = if (wholeActionPages) LayoutParams.WRAP_CONTENT else size
+        val height = if (wholeActionPages || (wholeToolPages && resources.configuration.fontScale > 1.3f))
+            LayoutParams.WRAP_CONTENT else size
         host.addView(button, FrameLayout.LayoutParams(size, height, Gravity.END or Gravity.CENTER_VERTICAL))
         host.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> syncPager() }
         post { syncPager() }
@@ -478,7 +479,7 @@ class SwToolStrip private constructor(
      * the explicit pager promises navigation to group boundaries.
      */
     private fun fitWholeToolPages(hostWidth: Int): Boolean {
-        val cellWidth = SwStyle.dp(context, SwStyle.STRIP_CELL_DP)
+        val cellWidth = SwStyle.dp(context, if (resources.configuration.fontScale > 1.5f) 108f else SwStyle.STRIP_CELL_DP)
         val target = SwStyle.dp(context, SwStyle.TOUCH_MIN_DP)
         val count = content.childCount
         val overflow = count * cellWidth > hostWidth
@@ -498,7 +499,8 @@ class SwToolStrip private constructor(
             val after = if (overflow && i < count - 1 && (i + 1) % perGroup == 0) {
                 (viewport - perGroup * cellWidth).coerceAtLeast(0)
             } else 0
-            if (params.marginEnd != after) {
+            if (params.marginEnd != after || params.width != cellWidth) {
+                params.width = cellWidth
                 params.marginEnd = after
                 cell.layoutParams = params
                 changed = true
@@ -579,7 +581,9 @@ class SwToolStrip private constructor(
         // Swiping or keyboard navigation can also change the position. Report the
         // real rail viewport, never an index that advances merely because of a tap.
         val group = if (offset == range) groupCount else 1 + offset / step
-        val position = context.getString(R.string.page_indicator, group, groupCount)
+        val position = context.getString(R.string.page_indicator, group, groupCount).let {
+            if (wholeToolPages && resources.configuration.fontScale > 1.3f) it.replace(" ", "") else it
+        }
         if (indicator.position.text != position) {
             indicator.position.text = position
             ViewCompat.setStateDescription(indicator.control,

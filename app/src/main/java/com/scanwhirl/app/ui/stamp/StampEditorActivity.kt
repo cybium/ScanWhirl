@@ -467,6 +467,23 @@ class StampEditorActivity : BaseActivity() {
             )
         )
         header = built
+        if (compactEditor() && resources.configuration.fontScale > 1.5f) {
+            // Keep the page usable when the heading, history and page controls need
+            // multiple lines. All three stay in their original order above the canvas.
+            val controls = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+            val root = binding.root
+            for (child in listOf(binding.headerHost, binding.editRow)) {
+                root.removeView(child)
+                controls.addView(child)
+            }
+            val viewport = android.widget.ScrollView(this).apply {
+                isScrollbarFadingEnabled = false
+                addView(controls)
+            }
+            root.addView(viewport, 0, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, SwStyle.dp(this, 136f)
+            ))
+        }
     }
 
     private fun compactEditor() = resources.configuration.run {
