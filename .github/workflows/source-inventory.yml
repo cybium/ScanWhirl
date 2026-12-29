@@ -28,7 +28,7 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
-          ref: &gallery_candidate 73e58870fbb6728e8e961824e0059554370a55d1
+          ref: &gallery_candidate 6476a4674482242579cde75c4c15e8e7e115c1fb
       - uses: gradle/actions/setup-gradle@da187c8e6ffbd3802e00f2477aa5a822b25f2dda
         with:
           cache-read-only: false
@@ -410,6 +410,24 @@ jobs:
                       snap(a,"mergeSelected")
                       bottom(a,"mergeSelected")
                   }
+                  screen("draftActions",DocumentViewerActivity.intent(ctx,d.id)){a->
+                      main {
+                          for (id in listOf("btnDraftDiscard","btnDraftReplace","btnDraftSave")) {
+                              val button=a.findViewById<TextView>(a.resources.getIdentifier(id,"id",pkg))
+                              val bounds=Rect()
+                              val layout=button.layout
+                              check(button.isShown && button.getGlobalVisibleRect(bounds) &&
+                                  bounds.height()==button.height && bounds.width()==button.width &&
+                                  layout!=null && layout.lineCount>0 &&
+                                  layout.getLineEnd(layout.lineCount-1)==button.text.length &&
+                                  layout.height<=button.height-button.compoundPaddingTop-button.compoundPaddingBottom+3 &&
+                                  (0 until layout.lineCount).all { layout.getEllipsisCount(it)==0 }) {
+                                  "Incomplete draft action $id"
+                              }
+                          }
+                          log("DRAFT_ACTIONS_OK")
+                      }
+                  }
                   dialog("rename",DocumentViewerActivity.intent(ctx,d.id),"docNameRow")
                   dialog("folder",DocumentViewerActivity.intent(ctx,d.id),"docFolderChip")
                   screen("readMode",open("OcrEditorActivity").putExtra(OcrEditorActivity.EXTRA_DOC_ID,d.id)) { a->
@@ -513,6 +531,8 @@ jobs:
           grep MERGE_NAME_OK proof/screens/report.txt
           grep STAMP_CANVAS_DP proof/screens/report.txt
           grep TRASH_LINES proof/screens/report.txt
+          grep DRAFT_ACTIONS_OK proof/screens/report.txt
+          test -s proof/screens/draftActions.png
           grep 'TAB_SETTLED tools' proof/screens/report.txt
           test -s proof/screens/toolsPages.png
           if [[ "${{ matrix.profile }}" == probe* ]]; then
@@ -562,6 +582,9 @@ jobs:
         with:
           persist-credentials: false
           ref: *gallery_candidate
+      - uses: gradle/actions/setup-gradle@da187c8e6ffbd3802e00f2477aa5a822b25f2dda
+        with:
+          cache-read-only: false
       - name: Validate minified release packaging and run Android lint without production credentials
         run: |
           export JAVA_HOME="$JAVA_HOME_17_X64"
