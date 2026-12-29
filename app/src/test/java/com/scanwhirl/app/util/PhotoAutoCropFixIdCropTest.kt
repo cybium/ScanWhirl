@@ -145,4 +145,41 @@ class PhotoAutoCropFixIdCropTest {
 
         assertTrue("the auto-crop is the existing quad warp", result.bytes.contentEquals(warped))
     }
+
+    @Test fun straightPageWithInkHasNoPaperBoundary() {
+        val page = Bitmap.createBitmap(640, 880, Bitmap.Config.ARGB_8888)
+        val bytes = try {
+            val canvas = Canvas(page)
+            canvas.drawColor(Color.WHITE)
+            val pen = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(12, 66, 84); textSize = 38f }
+            canvas.drawText("Field notes   /   01", 45f, 86f, pen)
+            pen.textSize = 23f
+            canvas.drawText("Synthetic sample for visual review", 45f, 146f, pen)
+            for (j in 0..13) canvas.drawRect(45f, 190f + j * 42, 550f - j % 3 * 55, 195f + j * 42, pen)
+            jpeg(page)
+        } finally { page.recycle() }
+        val result = PhotoAutoCrop.crop(bytes)
+        assertFalse(result.cropped)
+        assertArrayEquals(bytes, result.bytes)
+    }
+
+    @Test fun perspectivePageWithVisibleEdgesIsStillStraightened() {
+        val photo = Bitmap.createBitmap(640, 880, Bitmap.Config.ARGB_8888)
+        val bytes = try {
+            val canvas = Canvas(photo)
+            canvas.drawColor(tableColour)
+            val page = android.graphics.Path().apply {
+                moveTo(96f, 110f)
+                lineTo(524f, 72f)
+                lineTo(572f, 790f)
+                lineTo(70f, 720f)
+                close()
+            }
+            canvas.drawPath(page, Paint().apply { color = cardColour })
+            jpeg(photo)
+        } finally { photo.recycle() }
+        val result = PhotoAutoCrop.crop(bytes)
+        assertTrue(result.cropped)
+        assertFalse(bytes.contentEquals(result.bytes))
+    }
 }

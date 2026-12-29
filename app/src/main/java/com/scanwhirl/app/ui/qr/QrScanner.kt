@@ -56,7 +56,7 @@ object QrScanners {
     @Volatile
     var override: QrScanner? = null
 
-    fun get(context: Context): QrScanner = override ?: GoogleCodeScanner(context.applicationContext)
+    fun get(context: Context): QrScanner = override ?: GoogleCodeScanner(context)
 }
 
 /**

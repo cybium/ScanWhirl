@@ -410,6 +410,7 @@ class IdCardActivity : BaseActivity() {
             subtitle = getString(R.string.tools_id_hint),
             onBack = { finish() }
         )
+        header.subtitleView.maxLines = 4
         host.addView(header, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
         ))

@@ -536,8 +536,8 @@
     <string name="ocr_status_unavailable">इस फ़ोन पर लिखे हुए की पहचान अभी उपलब्ध नहीं है: शब्द पहचानने की ज़रूरी जानकारी अभी फ़ोन में नहीं आई है (इंटरनेट चाहिए)। बाद में फिर कोशिश करें, या खुद लिखें।</string>
     <string name="ocr_status_not_read">इन पन्नों से लिखा हुआ पढ़ा नहीं जा सका। फिर कोशिश करें, या खुद लिखें।</string>
     <plurals name="ocr_status_partial">
-        <item quantity="one">%2$d में से %1$d पन्ने पर लिखा हुआ पढ़ा गया। नहीं पढ़ा गया: पन्ना %3$s।</item>
-        <item quantity="other">%2$d में से %1$d पन्नों पर लिखा हुआ पढ़ा गया। नहीं पढ़ा गया: पन्ना %3$s।</item>
+        <item quantity="one">पढ़े गए: %1$d/%2$d। बाकी: %3$s।</item>
+        <item quantity="other">पढ़े गए: %1$d/%2$d। बाकी: %3$s।</item>
     </plurals>
     <string name="ocr_status_no_text">इन पन्नों पर कुछ लिखा हुआ नहीं मिला। हाथ से लिखे और फ़ोटो में अक्सर कुछ नहीं मिलता; आप खुद लिख सकते हैं।</string>
     <string name="ocr_status_no_text_temp">कुछ लिखा हुआ नहीं मिला। आप इसे खुद लिख सकते हैं।</string>

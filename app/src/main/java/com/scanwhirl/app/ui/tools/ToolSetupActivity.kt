@@ -273,6 +273,7 @@ class ToolSetupActivity : BaseActivity() {
             onBack = { finish() }
         ).apply {
             subtitleView.id = R.id.toolSetupPurpose
+            subtitleView.maxLines = 3
         }
         content.addView(headerView, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT

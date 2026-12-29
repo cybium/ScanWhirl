@@ -102,6 +102,28 @@ object Deskew {
         if (area < STRONG_AREA) return null
         fun apart(i: Int, j: Int) = hypot(pts[i] - pts[j], pts[i + 1] - pts[j + 1]) > 0.05f
         if (!apart(0, 2) || !apart(2, 4) || !apart(4, 6) || !apart(6, 0)) return null
+        // Extreme ink pixels can outline a trapezoid on a perfectly flat page.
+        // Require actual edge support between the corners before discarding pixels.
+        // Sample away from the endpoints, allowing a small localization error.
+        var supported = 0
+        for (k in 0..3) {
+            val i = k * 2
+            val j = (i + 2) % 8
+            var hits = 0
+            for (step in 1..24) {
+                val t = step / 25f
+                val x = ((pts[i] + (pts[j] - pts[i]) * t) * w).roundToInt()
+                val y = ((pts[i + 1] + (pts[j + 1] - pts[i + 1]) * t) * h).roundToInt()
+                val edge = (maxOf(1, y - 2)..minOf(h - 2, y + 2)).any { row ->
+                    (maxOf(1, x - 2)..minOf(w - 2, x + 2)).any { col ->
+                        grad[row * w + col] >= maxGrad * 0.12f
+                    }
+                }
+                if (edge) hits++
+            }
+            if (hits >= 14) supported++
+        }
+        if (supported < 3) return null
         return Quad(pts)
     }
 

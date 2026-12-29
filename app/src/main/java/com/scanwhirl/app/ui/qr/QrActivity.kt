@@ -336,9 +336,10 @@ class QrActivity : BaseActivity() {
         card.addView(
             primaryButton(R.string.qr_scan_button).apply {
                 id = R.id.qrScan
+                minimumHeight = SwStyle.dp(this@QrActivity, 56f)
                 setOnClickListener { scanNow() }
             },
-            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, SwStyle.dp(this, 56f))
+            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
                 .apply { topMargin = SwStyle.dp(this@QrActivity, 18f) }
         )
         card.addView(
@@ -407,7 +408,7 @@ class QrActivity : BaseActivity() {
             button.setOnClickListener { runAction(action, content) }
             actions.addView(
                 button,
-                LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, SwStyle.dp(this, 50f))
+                LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
                     .apply { topMargin = SwStyle.dp(this@QrActivity, if (index == 0) 16f else 8f) }
             )
         }
@@ -418,7 +419,7 @@ class QrActivity : BaseActivity() {
                 id = R.id.qrScanAgain
                 setOnClickListener { scanNow() }
             },
-            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, SwStyle.dp(this, 46f))
+            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
                 .apply { topMargin = SwStyle.dp(this@QrActivity, 12f) }
         )
         return card
@@ -495,6 +496,7 @@ class QrActivity : BaseActivity() {
         header.addView(
             SwStyle.text(this, 14f, SwStyle.color(this, R.color.cyan_primary), bold = true).apply {
                 id = R.id.qrHistoryClear
+                gravity = Gravity.CENTER_VERTICAL or Gravity.END
                 text = getString(R.string.qr_clear)
                 isClickable = true
                 isFocusable = true
@@ -709,6 +711,9 @@ class QrActivity : BaseActivity() {
             isClickable = true
             isFocusable = true
             asButton(this)
+            minimumHeight = SwStyle.dp(this@QrActivity, 50f)
+            val inset = SwStyle.dp(this@QrActivity, 10f)
+            setPadding(inset, inset, inset, inset)
         }
 
     private fun outlineButton(textRes: Int, icon: Int): TextView =
@@ -724,9 +729,15 @@ class QrActivity : BaseActivity() {
             setCompoundDrawablesRelativeWithIntrinsicBounds(icon, 0, 0, 0)
             compoundDrawablePadding = SwStyle.dp(this@QrActivity, 7f)
             compoundDrawableTintList = ColorStateList.valueOf(SwStyle.color(this@QrActivity, R.color.cyan_primary))
+            // Reserve the icon's width on both sides so the caption stays centered.
+            val edge = SwStyle.dp(this@QrActivity, 14f)
+            val vertical = SwStyle.dp(this@QrActivity, 10f)
+            val iconSpace = (compoundDrawablesRelative[0]?.bounds?.width() ?: 0) + compoundDrawablePadding
+            setPaddingRelative(edge, vertical, edge + iconSpace, vertical)
             isClickable = true
             isFocusable = true
             asButton(this)
+            minimumHeight = SwStyle.dp(this@QrActivity, 50f)
         }
 
     /** Clickable rows and TextViews act as buttons: a role for TalkBack and a 48dp touch target. */

@@ -156,7 +156,7 @@ class BatchActivity : BaseActivity() {
                 title = getString(R.string.tools_batch_title),
                 subtitle = com.scanwhirl.app.ui.tools.ToolFirstScreenCopy.text(this, "batch_tools"),
                 onBack = { finish() }
-            ),
+            ).apply { subtitleView.maxLines = 3 },
             LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
             )

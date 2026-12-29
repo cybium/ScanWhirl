@@ -16,7 +16,7 @@
     <string name="w5e_purpose_link_index">List links to pages in this file.</string>
     <string name="w5e_purpose_form_ready">Fit a photo to the form\'s size.</string>
     <string name="w5e_purpose_remove_metadata">Remove hidden details from the PDF.</string>
-    <string name="w5e_purpose_qr_code">Read a code with the camera.</string>
+    <string name="w5e_purpose_qr_code">Read codes from photos or camera.</string>
     <string name="w5e_purpose_protect">Add a password to a PDF.</string>
     <string name="w5e_purpose_unlock">Remove a PDF password.</string>
     <string name="w5e_purpose_read_text">Find and edit words already on a page.</string>

@@ -144,7 +144,7 @@
 
     <string name="tools_bc_hint">नाम-पते वाला छोटा कागज़ स्कैन करें, जानकारी जाँचें, फिर सहेजें या भेजें।</string>
     <string name="tools_bc_scan_msg">नाम-पते वाला छोटा कागज़ स्कैन करें या उसकी फ़ोटो चुनें।</string>
-    <string name="tools_bc_scan">नाम-पते वाला छोटा कागज़ स्कैन करें</string>
+    <string name="tools_bc_scan">कार्ड स्कैन करें</string>
     <string name="tools_bc_reading">नाम-पता पढ़ा जा रहा है…</string>
     <string name="tools_bc_no_text">कुछ लिखा हुआ नहीं मिला। साफ़ फ़ोटो आज़माएँ।</string>
     <string name="tools_bc_failed">नाम-पता नहीं पढ़ा जा सका: %1$s</string>
