@@ -95,8 +95,6 @@
     <string name="tools_batch_share_all">Share all</string>
     <string name="tools_batch_show_library">Show in library</string>
     <string name="tools_batch_failed">Batch could not finish: %1$s</string>
-    <string name="tools_batch_pro_title">Batch tools are Pro</string>
-    <string name="tools_batch_pro_note">One purchase unlocks Batch tools and every Power Pack tool.</string>
     <string name="tools_import_plan_title">This PDF has %1$d pages</string>
     <string name="tools_import_plan_msg">About %1$s needed; %2$s free. Import all, or choose pages.</string>
     <string name="tools_import_all">Import all</string>

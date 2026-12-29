@@ -118,7 +118,6 @@
     <string name="status_afternoon">शुभ दोपहर</string>
     <string name="status_evening">शुभ संध्या</string>
     <string name="status_night">शुभ रात्रि</string>
-    <string name="pro_panel_note">स्कैन, लिखे हुए की पहचान, खोज, सहेजना, मिलाना और फ़ाइल छोटी करना मुफ़्त हैं और हमेशा मुफ़्त रहेंगे।</string>
     <!-- test26 T5.2 (§4.5 document screen) — machine-translated batch, review at G3. -->
     <string name="btn_text">लिखें</string>
     <string name="more">और</string>
@@ -292,21 +291,6 @@
     <string name="pdf_viewer_failed">यह PDF नहीं खुल सकी</string>
     <string name="preview">झलक</string>
     <string name="privacy_open_failed">इंटरनेट के पन्ने खोलने वाला कोई ऐप उपलब्ध नहीं</string>
-    <string name="pro_feat_crop_sub">पहचान के लिए सही अनुपात के पहले से तय आकार</string>
-    <string name="pro_feat_crop_title">पहचान पत्र और पासपोर्ट काटें</string>
-    <string name="pro_feat_id_sizes">पहचान पत्र / पासपोर्ट फ़ोटो के आकार</string>
-    <string name="pro_feat_lock_sub">दस्तावेज़ों को पासवर्ड से सुरक्षित करें और ताला खोलें</string>
-    <string name="pro_feat_lock_title">PDF पर पासवर्ड का ताला</string>
-    <string name="pro_feat_password">PDF को पासवर्ड से सुरक्षित करें</string>
-    <string name="pro_feat_vault_sub">स्कैन को 4 अंकों के PIN के पीछे छिपाएँ। फ़ोन पर ये फ़ाइलें सिर्फ़ छिपी हैं; मिलने पर पढ़ी जा सकती हैं।</string>
-    <string name="pro_feat_vault_title">छिपी तिजोरी</string>
-    <string name="pro_feat_zip">एक साथ ZIP में सहेजें</string>
-    <string name="pro_feat_zip_sub">कई दस्तावेज़ एक साथ सहेजें</string>
-    <string name="pro_feat_zip_title">एक साथ ZIP</string>
-    <string name="pro_suite_sub">तिजोरी · लिखा हुआ पढ़ना · ताला</string>
-    <string name="pro_tile_lock_sub">पासवर्ड</string>
-    <string name="pro_tile_ocr_sub">लिखा हुआ निकालें</string>
-    <string name="pro_tile_vault_sub">PIN वाला फ़ोल्डर</string>
     <string name="progress_title">काम चल रहा है…</string>
     <string name="protect_apply">पासवर्ड लगाएँ</string>
     <string name="protect_done">PDF पासवर्ड से सुरक्षित है</string>
@@ -392,9 +376,6 @@
     <string name="settings_searchable_pdf_summary">ऐसे शब्द जोड़ता है जो पन्ने पर दिखते नहीं, ताकि दूसरे ऐप भी आपकी PDF में शब्द खोज सकें।</string>
     <string name="settings_privacy">निजता नीति</string>
     <string name="settings_privacy_summary">निजता के नियम इंटरनेट के पन्ने खोलने वाले ऐप में खुलेंगे</string>
-    <string name="settings_pro">ScanWhirl Pro</string>
-    <string name="settings_pro_message">ScanWhirl Pro अभी उपलब्ध नहीं है।</string>
-    <string name="settings_pro_summary">सभी Pro काम</string>
     <string name="settings_wallpaper">पीछे की तस्वीर</string>
     <string name="settings_wallpaper_summary">अपनी PDF के पीछे एक फ़ोटो लगाएँ</string>
     <string name="share_text">लिखा हुआ भेजें</string>

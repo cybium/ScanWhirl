@@ -15,20 +15,7 @@ import com.scanwhirl.app.ui.kit.SwMotion
 import com.scanwhirl.app.ui.kit.SwSheet
 import com.scanwhirl.app.ui.kit.SwStyle
 import com.scanwhirl.app.ui.kit.SwType
-import com.scanwhirl.app.util.ProGate
 
-/**
- * UI-B1-LIBRARY-CREATE (UI_CRITIQUE_GPT_2026-11-19 #2): the one "start something" sheet behind
- * the centre Scan button.
- *
- * It offers the same six routes the old Home row did, through the exact launchers the shell
- * already owns (camera scan, ID card, Passport, QR code, photos, PDF). Nothing new is launched
- * here: [Actions] is wired in the shell to the existing code paths, so the Pro gate on QR code
- * stays the registry's one `launchTool` gate.
- *
- * One camera-first choice, a pair for existing files, and the specialist modes.
- * When labels need more space, the same actions and order become full-width rows.
- */
 class CreateSheet(
     private val context: Context,
     private val actions: Actions
@@ -48,7 +35,6 @@ class CreateSheet(
         val id: Int,
         val icon: Int,
         val label: Int,
-        val pro: Boolean = false,
         val action: () -> Unit
     )
 
@@ -59,7 +45,7 @@ class CreateSheet(
         Entry(R.id.swCreatePassport, R.drawable.ic_sym_travel_explore, R.string.tool_passport) {
             actions.onPassport()
         },
-        Entry(R.id.swCreateQr, R.drawable.ic_sym_qr_code_scanner, R.string.tool_qr_code, pro = true) {
+        Entry(R.id.swCreateQr, R.drawable.ic_sym_qr_code_scanner, R.string.tool_qr_code) {
             actions.onQr()
         },
         Entry(R.id.swCreatePhotos, R.drawable.ic_sym_photo_library, R.string.create_import_photos) {
@@ -237,11 +223,6 @@ class CreateSheet(
             mode.addView(label(entry, 13.5f, Gravity.CENTER), LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
             ).apply { topMargin = SwStyle.dp(context, 5f) })
-            if (entry.pro && !ProGate.isPro(context)) {
-                mode.addView(proBadge(entry.id), LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
-                ).apply { topMargin = SwStyle.dp(context, 3f) })
-            }
             row.addView(mode, LinearLayout.LayoutParams(
                 0, ViewGroup.LayoutParams.MATCH_PARENT, 1f
             ).apply { if (index > 0) marginStart = SwStyle.dp(context, 6f) })
@@ -342,14 +323,6 @@ class CreateSheet(
             label(entry, labelSp, Gravity.START, lines),
             LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
         )
-        if (entry.pro && !ProGate.isPro(context)) {
-            row.addView(
-                proBadge(entry.id),
-                LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT
-                ).apply { marginStart = SwStyle.dp(context, 8f) }
-            )
-        }
         return row
     }
 
@@ -375,33 +348,10 @@ class CreateSheet(
             importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
         }
 
-    /** Gold + the word "Pro" (UI_PLAN 0.11: never colour alone). Part of the row's label. */
-    private fun proBadge(entryId: Int): TextView =
-        SwStyle.text(context, 11.5f, SwStyle.color(context, R.color.sw_on_gold), bold = true).apply {
-            id = R.id.swCreateQrPro
-            text = context.getString(R.string.pro_title_pro)
-            typeface = SwType.extraBold(context)
-            gravity = Gravity.CENTER
-            maxLines = 1
-            setPadding(
-                SwStyle.dp(context, 6f), SwStyle.dp(context, 2f),
-                SwStyle.dp(context, 6f), SwStyle.dp(context, 2f)
-            )
-            background = SwStyle.rounded(
-                context, SwStyle.color(context, R.color.gold_pro_primary), radiusDp = 6f
-            )
-            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
-            tag = entryId
-        }
-
-    /** One focus stop per entry: its label plus "Pro" when it is a Pro tool. */
+    
     private fun describe(entry: Entry): String {
         val name = context.getString(entry.label)
-        return if (entry.pro && !ProGate.isPro(context)) {
-            "$name, " + context.getString(R.string.pro_title_pro)
-        } else {
-            name
-        }
+        return name
     }
 
     private fun choose(entry: Entry) {

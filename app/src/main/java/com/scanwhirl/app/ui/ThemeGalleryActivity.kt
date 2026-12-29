@@ -15,7 +15,6 @@ import androidx.core.view.isVisible
 import com.scanwhirl.app.R
 import com.scanwhirl.app.databinding.ActivityThemeGalleryBinding
 import com.scanwhirl.app.databinding.ItemThemeGalleryCardBinding
-import com.scanwhirl.app.ui.kit.ProOffer
 import com.scanwhirl.app.ui.kit.SwBrightness
 import com.scanwhirl.app.ui.kit.SwContrast
 import com.scanwhirl.app.ui.kit.SwHaptics
@@ -124,12 +123,7 @@ class ThemeGalleryActivity : BaseActivity() {
         card.tag = def.id
         card.isClickable = true
         card.isFocusable = true
-        // Gold Leaf is a Pro palette: Free users get a locked card that opens the
-        // Pro offer instead of applying it (the applier refuses it as well).
-        val locked = !def.allowedFor(this)
-        card.setOnClickListener {
-            if (locked) ProOffer.require(this) else chooseTheme(def)
-        }
+        card.setOnClickListener { chooseTheme(def) }
         SwStyle.asButton(card)
         addFocusOutline(card, 16f)
         SwMotion.press(card)
@@ -163,19 +157,6 @@ class ThemeGalleryActivity : BaseActivity() {
             )
         }
 
-        // The real Pro label sits by the contrast fact, not over the swatches.
-        if (locked) {
-            cardBinding.themeCardStatus.addView(
-                SwStyle.proBadge(themed).apply {
-                    importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
-                },
-                FrameLayout.LayoutParams(
-                    FrameLayout.LayoutParams.WRAP_CONTENT,
-                    FrameLayout.LayoutParams.WRAP_CONTENT
-                ).apply { gravity = Gravity.END or Gravity.CENTER_VERTICAL }
-            )
-        }
-
         // Selected: accent ring + check + "Current". Keep the slot reserved so
         // selecting a palette does not reflow its label while the screen reloads.
         card.isSelected = selected
@@ -189,7 +170,6 @@ class ThemeGalleryActivity : BaseActivity() {
             add(primaryName)
             if (hindiName != primaryName) add(hindiName)
             add(badgeText)
-            if (locked) add(getString(R.string.badge_pro))
             if (selected) add(getString(R.string.theme_gallery_current))
         }
         card.contentDescription = spoken.joinToString(", ")
@@ -199,12 +179,6 @@ class ThemeGalleryActivity : BaseActivity() {
     // ---- one theme choice ---------------------------------------------------
 
     private fun chooseTheme(def: SwThemeDef) {
-        // The card is the gate, but never trust only the view state: a Pro-only
-        // palette is refused here too (the applier refuses it as a third guard).
-        if (!def.allowedFor(this)) {
-            ProOffer.require(this)
-            return
-        }
         val current = SwThemeDef.current(this)
         if (def == current) return
         pendingUndoThemeId = current.id

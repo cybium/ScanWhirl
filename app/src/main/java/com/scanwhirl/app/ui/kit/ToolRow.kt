@@ -13,21 +13,7 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.core.view.isVisible
 import com.scanwhirl.app.R
-import com.scanwhirl.app.util.ProGate
 
-/**
- * B4-TOOLS: one tool as a full-width row under its job on the Tools tab (UI_PLAN §0b /
- * tools_v4: icon, real name, Pro marker). The old five-column grid cut "Searchable PDF" to
- * an ellipsis on the lead's phone; a row has the whole width, so nothing has to be cut.
- *
- *  - 40dp tonal plate with a 22dp cyan glyph, then the tool's own name at 15sp semibold.
- *  - The label has no maxLines and no ellipsis: the row grows instead of dropping a word.
- *    At 200% a long Hindi name uses two or three lines and stays whole.
- *  - The word Pro sits on a gold chip on the name's own line, right after the last word, when
- *    the tool is Pro and this build is Free (a Pro build owns every tool and shows no tag).
- *    Gold is never the only signal: the chip says the word, and TalkBack reads it after the name.
- *  - 56dp tall at 100% and never below 48dp, so the whole row is the touch target.
- */
 class ToolRow(context: Context) : LinearLayout(context) {
 
     val iconBox: FrameLayout
@@ -140,12 +126,8 @@ class ToolRow(context: Context) : LinearLayout(context) {
             SwStyle.color(context, R.color.cyan_primary)
         )
         labelView.text = context.getString(tool.title)
-        val showPro = tool.pro && !ProGate.isPro(context)
-        proTag.isVisible = showPro
-        contentDescription = buildString {
-            append(labelView.text)
-            if (showPro) append(", ").append(context.getString(R.string.badge_pro))
-        }
+        proTag.isVisible = false
+        contentDescription = labelView.text
         setOnClickListener { host?.launchTool(tool) }
     }
 
@@ -155,7 +137,6 @@ class ToolRow(context: Context) : LinearLayout(context) {
         /** The row label: bigger than a grid tile's, because the row has the width. */
         const val LABEL_SP = 15f
 
-        /** The Pro chip's size; the word never shrinks or wraps. */
         const val TAG_SP = 12f
     }
 }

@@ -225,18 +225,14 @@ class ToolTile(context: Context) : FrameLayout(context) {
         this.tool = tool
         setImageResourceInternal(tool.icon)
         labelView.text = context.getString(tool.title)
-        // One tag at most: Soon wins over PRO, and the tag is never dimmed.
-        // A Pro build owns every tool, so no PRO tag is drawn there at all.
         val soon = tool.status == ToolStatus.SOON
-        val showPro = tool.pro && !com.scanwhirl.app.util.ProGate.isPro(context)
-        proTag.isVisible = showPro && !soon
+        proTag.isVisible = false
         soonTag.isVisible = soon
         // Only the icon + label fade on a Soon tile; the tag stays readable.
         inner.alpha = if (soon) 0.55f else 1f
         alpha = 1f
         contentDescription = buildString {
             append(labelView.text)
-            if (showPro) append(", ").append(context.getString(R.string.badge_pro))
             if (soon) append(", ").append(context.getString(R.string.tool_soon_tag))
         }
         // Soon tiles are no longer rendered by the hubs; the sheet stays reachable from the
@@ -247,13 +243,7 @@ class ToolTile(context: Context) : FrameLayout(context) {
     /** A short label for the Home quick row (the tile keeps its full title elsewhere). */
     fun setLabel(text: CharSequence) {
         labelView.text = text
-        contentDescription = buildString {
-            append(text)
-            // Same rule as bind(): a Pro build owns every tool, so no PRO is spoken or drawn.
-            if (tool?.pro == true && !com.scanwhirl.app.util.ProGate.isPro(context)) {
-                append(", ").append(context.getString(R.string.badge_pro))
-            }
-        }
+        contentDescription = text
     }
 
     /** The host that runs this tile's launch lambda (set by the screen that owns it). */
@@ -347,7 +337,6 @@ class ToolTile(context: Context) : FrameLayout(context) {
         val lane = SwStyle.dp(context, 10f)
         val glyph = SwStyle.dp(context, 22f)
 
-        // The badge is noninteractive: the tile's own label carries the Pro entitlement.
         proTag.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
         proTag.typeface = SwType.semibold(context)
         proTag.setTextColor(SwStyle.color(context, R.color.tok_pro))
@@ -517,7 +506,6 @@ class ToolTile(context: Context) : FrameLayout(context) {
             SwStyle.dp(context, 4f), (2f * d).toInt(),
             SwStyle.dp(context, 4f), (2f * d).toInt()
         )
-        // Keep a 4dp band above the 48dp plate so the PRO word still clears the glyph.
         (iconSlot.layoutParams as LinearLayout.LayoutParams).height = (52f * d).toInt()
         (labelView.layoutParams as LinearLayout.LayoutParams).topMargin = (2f * d).toInt()
     }
@@ -550,7 +538,6 @@ class ToolTile(context: Context) : FrameLayout(context) {
             maxLines = 1
             ellipsize = null
             if (gold) {
-                // 1.4.0 R1: ONE Pro badge size — 18dp tall, 12sp/700, tok_pro on tok_pro_soft.
                 minimumHeight = SwStyle.dp(context, SwStyle.PRO_BADGE_HEIGHT_DP)
                 includeFontPadding = false
                 setPadding(

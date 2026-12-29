@@ -68,7 +68,6 @@ import com.scanwhirl.app.util.CategoryRules
 import com.scanwhirl.app.util.CategoryStyle
 import com.scanwhirl.app.util.PageTextMatches
 import com.scanwhirl.app.util.Prefs
-import com.scanwhirl.app.util.ProGate
 import com.scanwhirl.app.util.SearchMatcher
 import com.scanwhirl.app.util.SizeUnits
 import java.text.SimpleDateFormat
@@ -110,17 +109,6 @@ data class LibraryUiState(
     val scrollY: Int
 )
 
-/**
- * UI-B1 (v4 Home, UI_PLAN §0b) + owner decision UX-008: the Library is documents first. Header
- * (mark, A/अ), search, compact folder chips, a compact customisable Quick tools row, the Recent
- * sort row, category chips and the real document rows.
- *
- * The old creation tiles are gone from this screen: the centre Scan action opens [CreateSheet].
- * Quick tools came back on the owner's 2026-11-21 decision (UX-008): ONE compact horizontally
- * scrolling row of icon tiles, a pencil that opens one editor sheet (add/remove/reorder/reset,
- * up to 12), and the same Pro gate as the Tools tab. The trust line moved to About and is still
- * shown on the empty library. The first document card still clears the dock at 360x640dp.
- */
 class LibraryScreen(
     private val context: Context,
     private val host: ToolHost,
@@ -139,8 +127,7 @@ class LibraryScreen(
         fun onMoreDoc(doc: ScanDocument)
         /** Several documents from selection mode. */
         fun onShareDocs(docs: List<ScanDocument>)
-        /** A Pro-only library action was tapped in a Free build. */
-        fun onProRequired()
+        
         /**
          * T40-FIX-SNACK-ANCHOR: a selection moved to Trash. The host shows the
          * "Moved N documents to Trash" Undo bar, because only it knows the bottom
@@ -678,7 +665,6 @@ class LibraryScreen(
 
     // ---- public -----------------------------------------------------------
 
-    /** Re-binds the cards after a Free/Pro change (the Create sheet reads Pro itself). */
     fun refreshProState() {
         renderDocs()
     }
@@ -971,7 +957,6 @@ class LibraryScreen(
             renderFolders()
             renderDocs()
         })
-        // PRO_PLAN line 10-11: creating a folder is FREE; tags stay Pro.
         folderRow.addView(
             sheetChoice(context.getString(R.string.folder_new), false) { newFolderSheet() }
                 .apply { id = R.id.swNewFolder }
@@ -1227,10 +1212,6 @@ class LibraryScreen(
             .show()
     }
 
-    private fun requirePro(action: () -> Unit) {
-        if (ProGate.isPro(context)) action() else callbacks.onProRequired()
-    }
-
     // ---- selection mode ---------------------------------------------------
 
     private fun selectionBar(): View {
@@ -1331,11 +1312,9 @@ class LibraryScreen(
         fun startBatch() {
             val chosen = requireCurrentSelection() ?: return
             val ids = docs.filter { it.id in chosen }.map { it.id }
-            requirePro {
                 (context as? android.app.Activity)?.let {
                     com.scanwhirl.app.ui.tools.BatchLauncher.start(it, ids)
                 }
-            }
         }
         hiddenChip(R.id.swSelBatch, R.drawable.ic_sw_batch, R.string.sel_batch) { startBatch() }
         hiddenChip(
@@ -1384,7 +1363,7 @@ class LibraryScreen(
     private fun renameSelection() {
         val ids = requireCurrentSelection() ?: return
         if (ids.size >= 2) {
-            requirePro { showBatchRename() }
+                showBatchRename()
             return
         }
         val doc = docs.firstOrNull { it.id in ids } ?: return
@@ -1448,7 +1427,6 @@ class LibraryScreen(
         renderDocs()
     }
 
-    /** 1.4.0 B: the shell asks the library to drop a selection when a tab/Pro opens. */
     fun endSelection() {
         if (selectionMode) exitSelection()
     }
@@ -1550,7 +1528,7 @@ class LibraryScreen(
                 when (id) {
                     "tags" -> {
                         sheet.dismiss()
-                        requirePro { showTagsSheet(ids) }
+                showTagsSheet(ids)
                     }
                     "rename" -> renameSelection()
                     "trash" -> confirmDeleteSelection()
@@ -1837,7 +1815,7 @@ class LibraryScreen(
         refreshSelectionSheets()
         ioWrite(
             block = write@{
-                if (!ProGate.isPro(context) || ids.isEmpty()) return@write TagWrite.UNAVAILABLE
+                if (ids.isEmpty()) return@write TagWrite.UNAVAILABLE
                 val chosen = ids.mapNotNull { repo.getDocument(it)?.takeIf(::canTag) }
                 if (chosen.size != ids.size) return@write TagWrite.UNAVAILABLE
                 fun hasTag(doc: ScanDocument) = doc.tags.any { it.equals(tag, ignoreCase = true) }
@@ -2498,7 +2476,6 @@ class LibraryScreen(
         context, if (resources.configuration.fontScale >= 1.6f) 144f else 88f
     )
 
-    /** One tool tile. The Home strip leaves [ToolTile.bind]'s launch click intact (Pro gate included). */
     private fun quickTile(
         tool: SwTool,
         onClick: (() -> Unit)? = null,

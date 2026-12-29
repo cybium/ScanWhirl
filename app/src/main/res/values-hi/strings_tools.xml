@@ -123,8 +123,8 @@
     <string name="tools_batch_share_all">सभी भेजें</string>
     <string name="tools_batch_show_library">कागज़ात में दिखाएँ</string>
     <string name="tools_batch_failed">काम पूरा नहीं हुआ: %1$s</string>
-    <string name="tools_batch_pro_title">कई फ़ाइलों पर काम Pro का है</string>
-    <string name="tools_batch_pro_note">एक खरीद से कई फ़ाइलों पर काम और Pro के सभी काम खुल जाते हैं।</string>
+
+
     <string name="tools_id_hint">पहले आगे, फिर पीछे स्कैन करें। दोनों एक पन्ने पर, या हर तरफ़ का अलग पन्ना।</string>
     <string name="tools_id_front_title">आगे का भाग</string>
     <string name="tools_id_front_msg">आगे का भाग स्कैन करें, या फ़ोटो से चुनें।</string>

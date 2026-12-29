@@ -53,14 +53,6 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import java.io.File
 
-/**
- * v2 UI: 03_tools_hub — Batch tools (Pro): pick many documents, run one action over them one at a
- * time, watch "Document k of N", then read a per-document summary (Share all / Show in library).
- *
- * The engine is `ScanRepository.runBatch`; it publishes each output through the same path as the
- * single tools, records one document's failure and continues, and a Cancel stops after the current
- * document with finished copies kept.
- */
 class BatchActivity : BaseActivity() {
 
     private lateinit var repo: ScanRepository
@@ -114,13 +106,6 @@ class BatchActivity : BaseActivity() {
             // T1: without the requested set a run resumed after process death reports zero
             // "not processed" documents in its cancellation summary.
             savedInstanceState.getStringArrayList(KEY_REQUESTED)?.let { requestedIds = it }
-        }
-        // Batch tools is a Pro tool. The registry and the launcher gate the normal path; a direct
-        // internal intent must land on the same shell offer (with real billing), never a local Pro
-        // screen whose Buy/Restore only said "billing is not switched on".
-        if (!com.scanwhirl.app.ui.kit.ProOffer.require(this)) {
-            finish()
-            return
         }
         val incoming = intent.getStringArrayListExtra(EXTRA_DOC_IDS).orEmpty()
         setContentView(buildRoot())

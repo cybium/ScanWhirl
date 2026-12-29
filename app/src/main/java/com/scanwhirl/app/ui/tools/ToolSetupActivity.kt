@@ -148,14 +148,8 @@ class ToolSetupActivity : BaseActivity() {
             finish()
             return
         }
-        // Registry-driven backstop: a Pro tool must not be executable from a direct internal
         // intent either (the Text screen's Context launch, a future caller). Free gets the same
         // shell offer the hub shows, before any executable UI is built.
-        if (found.pro && !com.scanwhirl.app.util.ProGate.isPro(this)) {
-            com.scanwhirl.app.ui.kit.ProOffer.require(this)
-            finish()
-            return
-        }
         tool = found
         toolId = id
         // The merged tool starts on the non-destructive one-PDF outcome; the old Split door
@@ -350,15 +344,9 @@ class ToolSetupActivity : BaseActivity() {
         return root
     }
 
-    /** The header's one-line purpose; a Pro tool also says so without a second pill row. */
     private fun headerSubtitle(): CharSequence? {
         val purpose = ToolFirstScreenCopy.text(this, tool.id).orEmpty()
-        return when {
-            purpose.isBlank() && !tool.pro -> null
-            purpose.isBlank() -> getString(R.string.badge_pro)
-            tool.pro -> "$purpose · ${getString(R.string.badge_pro)}"
-            else -> purpose
-        }
+        return purpose.takeIf { it.isNotBlank() }
     }
 
     private fun buildProgress(): View = FrameLayout(this).apply {

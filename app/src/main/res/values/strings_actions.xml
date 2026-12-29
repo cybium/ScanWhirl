@@ -23,6 +23,5 @@
     <!-- V3: the dock no longer prints this explanation; the named action says where it goes. -->
     <string name="doc_action_save_hint">Save PDF adds a copy in Documents.</string>
     <string name="doc_action_more_desc">More document actions</string>
-    <!-- The gold word on Sign while the build is Free. Never a paywall claim by itself. -->
-    <string name="doc_action_pro">Pro</string>
+    
 </resources>

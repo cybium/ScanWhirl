@@ -7,7 +7,6 @@ import androidx.appcompat.app.AppCompatActivity
 import com.scanwhirl.app.R
 import com.scanwhirl.app.store.ScanRepository
 import com.scanwhirl.app.tools.FlowUtil
-import com.scanwhirl.app.ui.kit.ProOffer
 import com.scanwhirl.app.ui.stamp.StampEditorActivity.Companion.TOOL_DRAW
 import com.scanwhirl.app.ui.stamp.StampEditorActivity.Companion.TOOL_HIGHLIGHT
 import com.scanwhirl.app.ui.stamp.StampEditorActivity.Companion.TOOL_PAGE_NUMBERS
@@ -17,14 +16,6 @@ import com.scanwhirl.app.ui.stamp.StampEditorActivity.Companion.TOOL_STAMP
 import com.scanwhirl.app.ui.stamp.StampEditorActivity.Companion.TOOL_TEXT
 import com.scanwhirl.app.ui.stamp.StampEditorActivity.Companion.TOOL_WATERMARK
 
-/**
- * L5 Phase B — the Tools-hub entry point for the eight Edit & sign tools.
- *
- * The order is always the same: Pro gate → the existing library chooser
- * ([FlowUtil.pickScan], the same one Merge and Compress use) → [StampEditorActivity]
- * already armed for the tapped tool. Nothing is picked for a Free build, and a protected
- * document is never offered (the editor cannot re-encrypt a copy).
- */
 object StampToolLauncher {
 
     /** Tool ids from `ToolRegistry` to [StampEditorActivity]'s tool extra. */
@@ -42,9 +33,6 @@ object StampToolLauncher {
 
     fun open(activity: Activity, toolId: String) {
         val tool = toolFor(toolId) ?: return
-        // p2pro #4: one Pro offer for every gate. The old "Got it" sheet was a dead end; the
-        // shell's Pro screen carries Buy and Restore, exactly like every other Pro tool.
-        if (!ProOffer.require(activity)) return
         val docs = ScanRepository(activity).listDocuments()
             .filter { !it.isLocked && !it.isVaulted }
         if (docs.isEmpty()) {

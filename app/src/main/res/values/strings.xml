@@ -258,12 +258,6 @@
     <string name="settings_privacy">Privacy policy</string>
     <string name="settings_privacy_summary">Opens the policy in your browser</string>
     <string name="privacy_open_failed">No browser available</string>
-    <string name="settings_pro">ScanWhirl Pro</string>
-    <string name="settings_pro_summary">All Pro tools</string>
-    <string name="pro_panel_note">Scanning, text recognition, search, export, merge and compress are free and stay free.</string>
-    <string name="pro_feat_password">Password-protect a PDF</string>
-    <string name="pro_feat_id_sizes">ID / passport photo sizes</string>
-    <string name="pro_feat_zip">Batch export ZIP</string>
     <string name="protect_title">Password-protect</string>
     <string name="protect_hint">Password</string>
     <string name="protect_apply">Apply password</string>
@@ -283,7 +277,6 @@
     <string name="doc_more_options">More options for %1$s</string>
     <string name="state_selected">Selected</string>
     <string name="badge_vault">Vault</string>
-    <string name="pro_suite_sub">Vault · OCR · Lock</string>
     <string name="vault_title">Hidden Vault</string>
     <string name="vault_set_pin_title">Set 4-Digit Vault PIN</string>
     <string name="vault_set_pin_msg">Choose a 4-digit PIN. It hides private scans from the list. Files are not encrypted.</string>
@@ -352,7 +345,6 @@
     <string name="settings_searchable_pdf_summary">Adds invisible text so other apps can search your PDFs.</string>
     <string name="settings_auto_copy_to_documents">Also save to Documents</string>
     <string name="settings_auto_copy_to_documents_summary">PDFs: Documents</string>
-    <string name="settings_pro_message">ScanWhirl Pro is not available yet.</string>
     <string name="settings_language_section">Language</string>
     <string name="settings_language">App language</string>
     <string name="language_system">Same as phone</string>
@@ -455,7 +447,7 @@
     <string name="vault_add_pdf">Import a device PDF</string>
     <string name="vault_imported">Imported into Hidden Vault</string>
 
-    <!-- Pro panel: pitch when free + test-only Free/Pro preview. -->
+    
 
     <!-- test26 T5.2 (§4.5): document dock labels, More sheet, Select pages bar. -->
     <string name="btn_text">Text</string>
@@ -488,19 +480,8 @@
     <string name="skip">Skip</string>
 
     <!-- Pro Feature Dossier -->
-    <string name="pro_feat_vault_title">Hidden Vault</string>
-    <string name="pro_feat_vault_sub">Hide scans behind a 4-digit PIN. Files are not encrypted on this phone.</string>
-    <string name="pro_feat_lock_title">PDF Encryption</string>
-    <string name="pro_feat_lock_sub">Password-protect and unlock documents</string>
-    <string name="pro_feat_crop_title">ID &amp; Passport Crop</string>
-    <string name="pro_feat_crop_sub">Exact aspect ratio presets for identification</string>
-    <string name="pro_feat_zip_title">Batch ZIP Archive</string>
-    <string name="pro_feat_zip_sub">Export multiple documents at once</string>
 
     <!-- Pro Tile Captions -->
-    <string name="pro_tile_vault_sub">PIN folder</string>
-    <string name="pro_tile_ocr_sub">Extract text</string>
-    <string name="pro_tile_lock_sub">Password</string>
 
     <!-- Dialog Eyebrows -->
     <string name="dlg_eyebrow_notice">NOTICE</string>

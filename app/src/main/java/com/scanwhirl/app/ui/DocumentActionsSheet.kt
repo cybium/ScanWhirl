@@ -27,7 +27,6 @@ import com.scanwhirl.app.tools.HomeHost
 import com.scanwhirl.app.tools.LockFlow
 import com.scanwhirl.app.tools.OcrFlow
 import com.scanwhirl.app.ui.home.DocThumbBinder
-import com.scanwhirl.app.ui.kit.ProOffer
 import com.scanwhirl.app.ui.kit.SwNameField
 import com.scanwhirl.app.ui.kit.SwProgress
 import com.scanwhirl.app.ui.kit.SwSheet
@@ -70,31 +69,6 @@ object V2vFailureCopy {
     }
 }
 
-/**
- * B2 (GPT-6.2 critique #3 and its "Two-tap contract"): ONE named Actions sheet, bound to ONE
- * document id â€” the same sheet from the document viewer's dock and (in the next lane) from a
- * Library row's overflow.
- *
- * The header repeats the document the sheet is bound to: its own page thumbnail (never one for
- * a locked or Vault document â€” [DocThumbBinder] decides) and its name. Rows then run, in this
- * order:
- *
- *  1. the document-linked work: Compress, Sign Ã‚Â·Pro, Read text, Share;
- *  2. file management: Rename, Move to category, Duplicate, Protect/Unlock PDF, (Vault);
- *  3. the destructive row last: Move to Trash, or Delete permanently for a legacy Vault item.
- *
- * Every row calls the EXISTING entry point for THAT document, with the source already pinned:
- * [CompressFlow.startWith] (no source chooser), the reader's own Sign route ([ProOffer] gate,
- * then [StampEditorActivity.intent] with this id â€” never StampToolLauncher's generic picker),
- *
- * V3: the four dock actions (Edit and crop, OCR, Share, Actions) are never repeated here.
- * A password-locked or Vault document cannot hand its pages to Compress or Sign: those rows
- * stay visible but disabled with the reason, and no handler is reachable from them.
- *
- * The sheet never holds viewer state. The host may pass [onChange] (reload itself after a
- * rename/duplicate/protect/unlock/Vault change) and [onGone] (the host closes when the shown
- * document leaves â€” the viewer); with no [onGone] the sheet shows the move's own Undo bar.
- */
 object DocumentActionsSheet {
 
     /** The one document-linked action a row runs (also the test seam's vocabulary). */
@@ -232,7 +206,6 @@ object DocumentActionsSheet {
             }
         ))
 
-        // --- Use: Open, Read text, Share, Compress, Sign PRO, Save copy ----------
         rows.addView(groupHeader(activity, R.string.vw14_group_use, R.id.hdrTools, "tools"))
         if (includeDockActions) {
             rows.addView(row(
@@ -338,10 +311,8 @@ object DocumentActionsSheet {
             key = "sign",
             enabled = !protected,
             reason = reason,
-            pro = !com.scanwhirl.app.util.ProGate.isPro(activity),
             onRun = {
                 dismissThen(Action.SIGN) {
-                    // The reader's own route: the Pro gate first, then the editor armed with
                     // Sign for THIS document. Free never gets here.
                     DocumentActionDispatcher.dispatch(
                         activity = activity,
@@ -351,13 +322,11 @@ object DocumentActionsSheet {
                         onUsed = { _ -> onUsed() },
                         onFinishEditing = { _ -> finishEditing() }
                     ) { bound ->
-                        if (ProOffer.require(activity)) {
                             activity.startActivity(
                                 StampEditorActivity.intent(
                                     activity, bound.id, StampEditorActivity.TOOL_SIGN
                                 )
                             )
-                        }
                     }
                 }
             }
@@ -624,7 +593,6 @@ object DocumentActionsSheet {
         pillId: Int? = null,
         enabled: Boolean = true,
         reason: CharSequence? = null,
-        pro: Boolean = false,
         destructive: Boolean = false,
         visible: Boolean = true,
         onRun: () -> Unit
@@ -686,24 +654,11 @@ object DocumentActionsSheet {
         }
         row.addView(texts, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
 
-        if (pro) {
-            row.addView(
-                SwStyle.proBadge(activity).apply {
-                    tag = TAG_PREFIX + key + "_pro"
-                    importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
-                },
-                LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.WRAP_CONTENT,
-                    SwStyle.dp(activity, SwStyle.PRO_BADGE_HEIGHT_DP)
-                ).apply { marginStart = dp(8f) }
-            )
-        }
         if (pillId != null) {
             // The Protect and Vault rows are Free (WP-22-5): the pill exists for layout
             // parity with the old sheet but is never shown.
             row.addView(TextView(activity).apply {
                 this.id = pillId
-                text = activity.getString(R.string.badge_pro)
                 isVisible = false
                 importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
             })
@@ -711,7 +666,6 @@ object DocumentActionsSheet {
 
         row.contentDescription = buildString {
             append(label)
-            if (pro) append(", ").append(activity.getString(R.string.badge_pro))
             if (reason != null) append(". ").append(reason)
         }
         if (enabled) row.setOnClickListener { onRun() }

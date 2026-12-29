@@ -5,7 +5,6 @@ import androidx.annotation.StringRes
 import androidx.annotation.StyleRes
 import com.scanwhirl.app.R
 import com.scanwhirl.app.util.Prefs
-import com.scanwhirl.app.util.ProGate
 
 /**
  * Muse-P1: the theme slate (PHASE1 §2, final per §9.5) as one picker entry per def.
@@ -38,11 +37,6 @@ enum class SwThemeDef(
     val previewSeedColors: List<Int>,
     /** True only for Auto: dynamic colour is applied per activity, API 31+ only. */
     val isDynamic: Boolean = false,
-    /**
-     * True when the palette is a Pro extra (Gold Leaf). Free users see the card
-     * locked in the picker and the applier falls back to Signature.
-     */
-    val proOnly: Boolean = false
 ) {
     SIGNATURE(
         "signature",
@@ -80,7 +74,7 @@ enum class SwThemeDef(
         "amber",
         R.string.theme_def_amber, R.string.theme_def_amber_hi,
         R.style.Theme_ScanWhirl_Amber, R.style.Theme_ScanWhirl_Amber_Night,
-        AMBER_PREVIEW_SEEDS, proOnly = true
+        AMBER_PREVIEW_SEEDS
     ),
     ROSE(
         "rose",
@@ -107,20 +101,11 @@ enum class SwThemeDef(
         SIGNATURE_PREVIEW_SEEDS, isDynamic = true
     );
 
-    /** True when [context] may use this def: the slate is free, Gold Leaf is Pro. */
-    fun allowedFor(context: Context): Boolean = !proOnly || ProGate.isPro(context)
-
     companion object {
         /** The stored def, or Signature when the pref is unset or names a removed def. */
         fun byId(id: String?): SwThemeDef = entries.firstOrNull { it.id == id } ?: SIGNATURE
 
-        /**
-         * The def actually in effect on this device: the stored choice, or Signature
-         * when it is unset/removed or names a Pro palette this user does not own.
-         * The stored id is left untouched, so the choice re-applies after a purchase.
-         */
-        fun current(context: Context): SwThemeDef =
-            byId(Prefs.themeId(context)).takeIf { it.allowedFor(context) } ?: SIGNATURE
+        fun current(context: Context): SwThemeDef = byId(Prefs.themeId(context))
     }
 }
 

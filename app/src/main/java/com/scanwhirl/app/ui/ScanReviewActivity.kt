@@ -63,7 +63,6 @@ import com.scanwhirl.app.util.ImageTools
 import com.scanwhirl.app.util.PageOrder
 import com.scanwhirl.app.util.PageReplace
 import com.scanwhirl.app.util.Prefs
-import com.scanwhirl.app.util.ProGate
 import com.scanwhirl.app.util.ScanFilter
 import com.scanwhirl.app.util.SecureView
 import kotlinx.coroutines.CancellationException

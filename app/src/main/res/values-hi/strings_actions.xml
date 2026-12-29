@@ -9,5 +9,4 @@
     <string name="doc_action_save_pdf">PDF सहेजें</string>
     <string name="doc_action_save_hint">PDF सहेजने पर Documents में एक और प्रति बनती है।</string>
     <string name="doc_action_more_desc">और दस्तावेज़ कार्य</string>
-    <string name="doc_action_pro">Pro</string>
 </resources>

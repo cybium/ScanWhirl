@@ -98,12 +98,10 @@ class ShellActivity : com.scanwhirl.app.ui.BaseActivity(), ToolHost, HomeHost {
     /** Fail-closed guard: one look change can trigger at most one recreate per instance. */
     private var lookRecreateIssued = false
 
-    private var lastProState: Boolean? = null
     private var lastShown: View? = null
 
     /** L1-06: one searchable-PDF operation per instance; a second tap is a no-op. */
     private var searchableInFlight = false
-
 
     private lateinit var library: LibraryScreen
     private lateinit var toolsHub: ToolsHubScreen
@@ -357,8 +355,6 @@ class ShellActivity : com.scanwhirl.app.ui.BaseActivity(), ToolHost, HomeHost {
             scanLauncher.offerUnfinishedScan()
         }
         revealFromIntent(intent)
-        lastProState = com.scanwhirl.app.util.ProGate.isPro(this)
-        openProFromIntent(intent)
     }
 
     /**
@@ -379,13 +375,6 @@ class ShellActivity : com.scanwhirl.app.ui.BaseActivity(), ToolHost, HomeHost {
                 Color.argb(SCRIM_ALPHA, Color.red(ink), Color.green(ink), Color.blue(ink))
             )
             root.background = LayerDrawable(arrayOf(photo, scrim))
-        }
-    }
-
-    /** SH1 review P2: the Pro deep link can also arrive on a live shell. */
-    private fun openProFromIntent(source: Intent?) {
-        if (source?.getBooleanExtra(EXTRA_OPEN_PRO, false) == true) {
-            source.removeExtra(EXTRA_OPEN_PRO)
         }
     }
 
@@ -420,7 +409,6 @@ class ShellActivity : com.scanwhirl.app.ui.BaseActivity(), ToolHost, HomeHost {
         super.onNewIntent(intent)
         setIntent(intent)
         revealFromIntent(intent)
-        openProFromIntent(intent)
     }
 
     /**
@@ -438,7 +426,6 @@ class ShellActivity : com.scanwhirl.app.ui.BaseActivity(), ToolHost, HomeHost {
         showTab(Tab.LIBRARY)
         library.revealDocument(doc.id)
     }
-
 
     override fun onResume() {
         super.onResume()
@@ -459,7 +446,6 @@ class ShellActivity : com.scanwhirl.app.ui.BaseActivity(), ToolHost, HomeHost {
             recreate()
             return
         }
-        syncProState()
         // D2: returning from a tool (or a background config change) must give the full window
         // back. A focused search field could keep the IME open with navHost GONE, leaving the
         // content at keyboard height and the bottom nav unreachable until relaunch.
@@ -486,18 +472,6 @@ class ShellActivity : com.scanwhirl.app.ui.BaseActivity(), ToolHost, HomeHost {
         TrashActions.takePending()?.let { showMovedNotice(it) }
         showDiscardNotice()
         // Lane SB: the Scan disc stays calm on resume — no ambient breathing is restarted.
-    }
-
-    /** Re-binds tool tiles when Free/Pro changes (purchase or the test switch). */
-    internal fun syncProState() {
-        val pro = com.scanwhirl.app.util.ProGate.isPro(this)
-        if (lastProState == pro) return
-        val hadState = lastProState != null
-        lastProState = pro
-        if (!hadState) return
-        if (::library.isInitialized) library.refreshProState()
-        if (toolsHubCreated) toolsHub.refreshProState()
-        if (meScreenCreated) meScreen.refreshProState()
     }
 
     override fun onStop() {
@@ -830,11 +804,6 @@ class ShellActivity : com.scanwhirl.app.ui.BaseActivity(), ToolHost, HomeHost {
         return hostH
     }
 
-    /**
-     * How far the floating dock actually covers the page bottom. The dock is a sibling under the
-     * page, so this is normally zero; a dock that is later drawn over the page returns its real
-     * overlap and the Pro screen's pinned offer lifts by exactly that.
-     */
     internal fun dockOverlapPx(): Int {
         if (!::navHost.isInitialized || !navHost.isVisible) return 0
         if (contentHost.height <= 0 || navHost.height <= 0) return 0
@@ -844,12 +813,6 @@ class ShellActivity : com.scanwhirl.app.ui.BaseActivity(), ToolHost, HomeHost {
         return (contentBottom - dockTop).coerceAtLeast(0)
     }
 
-    /**
-     * Design direction #8 (round 5): at large type the Scan disc is lifted over the page, so the
-     * page viewport must end above the disc itself — not just above the nav host. The gap is
-     * measured from the real nav and disc rects, so content (the empty-state import link, the
-     * Tools header/tiles, the free Pro price card) can never sit under the disc.
-     */
     private fun applyDiscGap() {
         if (!::contentHost.isInitialized || !::navHost.isInitialized) return
         val lp = contentHost.layoutParams as? LinearLayout.LayoutParams ?: return
@@ -985,7 +948,6 @@ class ShellActivity : com.scanwhirl.app.ui.BaseActivity(), ToolHost, HomeHost {
         Tab.ME to R.drawable.ic_sym_person
     )
 
-
     private fun showAbout() {
         // UI-B1 (#1): the Home trust pill moved here, so the promise is one tap away
         // (IDENTITY.md: "No internet permission. No ads. No account."; the shipped short form
@@ -1091,7 +1053,6 @@ class ShellActivity : com.scanwhirl.app.ui.BaseActivity(), ToolHost, HomeHost {
         override fun onOpenDoc(doc: ScanDocument) = openDocument(doc.id)
         override fun onShareDoc(doc: ScanDocument) = shareRow(doc)
         override fun onShareDocs(docs: List<ScanDocument>) = shareDocuments(docs)
-        override fun onProRequired() = showAbout()
         override fun onMoreDoc(doc: ScanDocument) = showDocActions(doc)
         // T40-FIX-SNACK-ANCHOR: the same anchored notice the single-row path uses.
         override fun onMovedToTrash(moved: TrashActions.Moved) = showMovedNotice(moved)
@@ -1117,16 +1078,6 @@ class ShellActivity : com.scanwhirl.app.ui.BaseActivity(), ToolHost, HomeHost {
         }
     }
 
-    /**
-     * UI-B1 (#2): the centre Scan action opens one Create sheet. Every row routes to the same
-     * launcher the old Home tiles used; QR keeps the registry's Pro gate through launchTool.
-     * Back/Close/outside tap launches nothing and returns focus to the Scan button.
-     *
-     * W7: Import PDF and Import photos are one tap each — the named row opens its own OS
-     * picker. No second Photos/PDF chooser stands between the row and the picker, and the
-     * photos route can no longer reach the Play-services scanner through "Auto-crop pages"
-     * (that option stays in the Library's Add photos sheet).
-     */
     private fun showCreateSheet() {
         val sheet = CreateSheet(this, object : CreateSheet.Actions {
             override fun onScan() = scanLauncher.launchScanner()
@@ -1322,7 +1273,7 @@ class ShellActivity : com.scanwhirl.app.ui.BaseActivity(), ToolHost, HomeHost {
                     SwSheet.builder(this@ShellActivity)
                         .setTitle(R.string.make_searchable_title)
                         .setMessage(getString(R.string.ux130_l1_text_layer_failed))
-                        .setPrimary(R.string.ux130_l1_purchase_close)
+                        .setPrimary(R.string.close)
                         .build().show()
                 }
             }
@@ -1520,8 +1471,6 @@ class ShellActivity : com.scanwhirl.app.ui.BaseActivity(), ToolHost, HomeHost {
         SwSheet.comingSoon(this, tool).show()
     }
 
-    override fun proGate(tool: SwTool): Boolean = false
-
     private fun openText(doc: ScanDocument) {
         startActivity(
             Intent(this, OcrEditorActivity::class.java)
@@ -1678,9 +1627,6 @@ class ShellActivity : com.scanwhirl.app.ui.BaseActivity(), ToolHost, HomeHost {
     companion object {
         /** A tool result asks the Library tab to highlight this document. */
         const val EXTRA_SHOW_DOC_ID = "show_doc_id"
-
-        /** Opens the Pro screen on launch (Settings' Gold option for Free users). */
-        const val EXTRA_OPEN_PRO = "open_pro"
 
         /** SH1 review P1: test seam invoked on the IO thread just before a wallpaper decode. */
         @JvmField internal var wallpaperProbe: (() -> Unit)? = null

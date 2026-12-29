@@ -924,7 +924,6 @@ class OcrEditorActivity : BaseActivity() {
         btnRedo.setOnClickListener { doRedo() }
         binding.btnSave.setOnClickListener { saveCurrent() }
 
-        // R1: ONE chip strip — Copy, Share, Tidy text, To Word (a single Pro badge).
         val actions = binding.ocrActions
         val strip = SwToolStrip.chips(
             this,
@@ -944,11 +943,9 @@ class OcrEditorActivity : BaseActivity() {
                     }
                 },
                 SwToolStrip.ChipItem(
-                    R.drawable.ic_sym_description, getString(R.string.ed14_to_word), pro = true
+                    R.drawable.ic_sym_description, getString(R.string.ed14_to_word)
                 ) {
-                    if (com.scanwhirl.app.ui.kit.ProOffer.require(this)) {
                         com.scanwhirl.app.ui.tools.ToolLaunch.start(this, "to_word")
-                    }
                 }
             )
         )

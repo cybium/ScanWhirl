@@ -6,5 +6,4 @@
     <string name="pdfa_create">Create PDF/A copy</string>
     <string name="pdfa_locked">This document is password-protected. Save as PDF/A needs an unprotected document.</string>
     <string name="pdfa_failed">Could not create the PDF/A copy: %1$s</string>
-    <string name="pdfa_pro_message">Save as PDF/A is part of Pro, together with the other Pro tools.</string>
 </resources>

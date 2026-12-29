@@ -36,12 +36,7 @@
     <string name="lx_protected">सुरक्षित दस्तावेज़ में लिंक नहीं बनेगा। मूल दस्तावेज़ नहीं बदला है।</string>
     <string name="lx_vault">तिजोरी के दस्तावेज़ में लिंक नहीं बनेगा।</string>
     <string name="lx_pdfa">PDF/A प्रति में लिंक नहीं बनते।</string>
-    <string name="lx_pro_badge">Pro · 1 बार मुफ़्त</string>
-    <string name="lx_trial_title">एक बार मुफ़्त आज़माएँ</string>
     <!-- PRO_PLAN item 3: Play's localized price in %1$s, none shown when it is unavailable. -->
-    <string name="lx_trial_msg">पहली बार में पूरी गुणवत्ता वाली प्रति सहेजी जाएगी, बिना शुल्क और बिना निशान। आगे इस काम के लिए Pro (%1$s, एक बार भुगतान) चाहिए। अपने आप शुल्क नहीं लगेगा।</string>
-    <string name="lx_trial_msg_no_price">पहली बार में पूरी गुणवत्ता वाली प्रति सहेजी जाएगी, बिना शुल्क और बिना निशान। आगे इस काम के लिए Pro (एक बार भुगतान) चाहिए। अपने आप शुल्क नहीं लगेगा।</string>
-    <string name="lx_try_free">मुफ़्त आज़माएँ</string>
     <string name="lx_not_now">अभी नहीं</string>
     <string name="lx_open">खोलें</string>
     <string name="lx_share">साझा करें</string>

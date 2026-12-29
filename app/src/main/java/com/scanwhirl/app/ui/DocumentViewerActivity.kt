@@ -47,7 +47,6 @@ import com.scanwhirl.app.tools.FlowUtil
 import com.scanwhirl.app.tools.HomeHost
 import com.scanwhirl.app.tools.OcrFlow
 import com.scanwhirl.app.tools.ScanLauncher
-import com.scanwhirl.app.ui.kit.ProOffer
 import com.scanwhirl.app.ui.kit.SwDock
 import com.scanwhirl.app.ui.kit.SwHeader
 import com.scanwhirl.app.ui.kit.SwSheet
@@ -63,7 +62,6 @@ import com.scanwhirl.app.util.Durable
 import com.scanwhirl.app.util.ImageTools
 import com.scanwhirl.app.util.PdfProtection
 import com.scanwhirl.app.util.Prefs
-import com.scanwhirl.app.util.ProGate
 import com.scanwhirl.app.util.SavedSnackbar
 import com.scanwhirl.app.util.ShareUtils
 import com.scanwhirl.app.util.StatusLine
@@ -1140,7 +1138,6 @@ class DocumentViewerActivity : BaseActivity(), HomeHost {
             openingReviewPdf = false
         }
         updateSavedReviewPdfAction()
-        // The Pro word on Sign must follow a purchase made while this screen was away.
         document?.let { doc ->
             binding.docName.text = doc.name
             applySignLabel()
@@ -1454,7 +1451,6 @@ class DocumentViewerActivity : BaseActivity(), HomeHost {
         }
     }
 
-    /** The visible and spoken labels; the Pro word on Sign follows the build's real state. */
     private fun applyActionLabels() {
         binding.btnEdit.text = getString(R.string.doc_action_edit_crop)
         binding.btnEdit.contentDescription = getString(R.string.doc_action_edit_crop)
@@ -1473,38 +1469,15 @@ class DocumentViewerActivity : BaseActivity(), HomeHost {
         applySignLabel()
     }
 
-    /**
-     * Sign reads "Sign Pro" in Free (the word Pro alone is gold — never the whole button) and
-     * "Sign" once Pro is owned. The description says the same thing to TalkBack, exactly as
-     * the Actions sheet does.
-     */
     private fun applySignLabel() {
         val sign = getString(R.string.tool_sign)
-        val pro = getString(R.string.doc_action_pro)
-        val free = !ProGate.isPro(this)
-        binding.btnSign.text = if (free) {
-            // The gold word keeps its own space from the label: "Sign Pro" ran together as
-            // "SignPro" on the phone; the dot is the screen's own metadata separator.
-            val full = "$sign · $pro"
-            SpannableString(full).apply {
-                setSpan(
-                    ForegroundColorSpan(ContextCompat.getColor(this@DocumentViewerActivity, R.color.pro_gold)),
-                    full.length - pro.length,
-                    full.length,
-                    android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
-                )
-            }
-        } else {
-            SpannableString(sign)
-        }
+        binding.btnSign.text = sign
         binding.btnSign.contentDescription = signSpokenLabel()
     }
 
-    /** What TalkBack says for Sign in the build's real state ("Sign, Pro" while Free). */
     private fun signSpokenLabel(): String {
         val sign = getString(R.string.tool_sign)
-        return if (ProGate.isPro(this)) sign
-        else "$sign, ${getString(R.string.doc_action_pro)}"
+        return sign
     }
 
     /** The sheet's own reason for a document no tool may read (null when it is usable). */
@@ -2549,12 +2522,6 @@ class DocumentViewerActivity : BaseActivity(), HomeHost {
         }
     }
 
-    /**
-     * Dock "Read text" (B2; was "Text"): OCR through the shared [OcrFlow] — one home per
-     * action. Read text is a Free tool; only its "To Word" action is Pro and asks there.
-     * A locked or Vault document keeps the button disabled (applyActionAvailability) and this
-     * guard refuses even a programmatic click.
-     */
     private fun runTextFlow() {
         val doc = document ?: return
         if (protectedReason(doc) != null) return
@@ -2580,21 +2547,15 @@ class DocumentViewerActivity : BaseActivity(), HomeHost {
         )
     }
 
-    /**
-     * Sign from the panel: the Pro gate first (Free lands on the Pro screen), then the stamp
-     * editor armed with Sign for THIS document — never StampToolLauncher's generic picker.
-     */
     private fun signFromPanel() {
         val doc = document ?: return
         if (protectedReason(doc) != null) return
         traceAction("sign", doc)
         // W1: a draft asks first; Sign then opens the editor for the saved version's pages.
         val signRun: (ScanDocument) -> Unit = { bound ->
-            if (ProOffer.require(this)) {
                 startActivity(
                     StampEditorActivity.intent(this, bound.id, StampEditorActivity.TOOL_SIGN)
                 )
-            }
         }
         DocumentActionDispatcher.dispatch(
             activity = this,

@@ -24,15 +24,11 @@
         <item quantity="other">%d results</item>
     </plurals>
 
-    <!-- L1-06 searchable PDF outcome and purchase retry -->
+    
     <string name="ux130_l1_adding_text_layer">Adding text layer…</string>
     <string name="ux130_l1_text_layer_added">Text layer added to %1$s.</string>
     <string name="ux130_l1_text_layer_already">This PDF already has a text layer.</string>
     <string name="ux130_l1_text_layer_failed">Text layer could not be added. Your document is unchanged.</string>
-    <string name="ux130_l1_purchase_failed">Couldn\'t complete purchase</string>
-    <string name="ux130_l1_purchase_retry">Try again</string>
-    <string name="ux130_l1_purchase_restore">Restore purchase</string>
-    <string name="ux130_l1_purchase_close">Close</string>
 
     <!-- L1-04 accessible quick tools editing and legible badges -->
     <string name="ux130_l1_move_earlier">Move earlier</string>

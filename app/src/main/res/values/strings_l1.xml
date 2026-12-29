@@ -138,30 +138,10 @@
     <string name="soon_hindi_text">Read Hindi text as well as English, on this phone.</string>
     <string name="soon_generic">This tool is being built. It will be here soon.</string>
 
-    <string name="pro_title_prefix">ScanWhirl </string>
-    <string name="pro_title_pro">Pro</string>
-    <string name="pro_sub">The complete PDF suite. On your phone. One payment.</string>
     <!-- PRC-001: no rupee amount in the app. The amount is Play's localized price; until it
          arrives the price line says where the price comes from. -->
-    <string name="pro_price_play">Price shown by Google Play</string>
-    <string name="pro_one_time">one time</string>
-    <string name="pro_price_note">One payment. No subscription.</string>
-    <string name="pro_unlock">Unlock Pro</string>
-    <string name="pro_restore">Restore purchase</string>
-    <string name="pro_see_all">See all %1$d Pro tools ›</string>
-    <string name="pro_buy_coming">Billing is not switched on yet. Pro tools stay free in test builds.</string>
-    <string name="pro_feat_sign">Sign &amp; stamp</string>
-    <string name="pro_feat_word">Word &amp; Excel</string>
-    <string name="pro_feat_split">Split by range</string>
-    <string name="pro_feat_watermark">Watermark</string>
-    <string name="pro_feat_redact">Hide private info</string>
-    <string name="pro_feat_scan">QR code scan</string>
-    <string name="pro_feat_batch">Batch tools</string>
-    <string name="pro_feat_folders">Tags</string>
 
     <string name="me_title">Me</string>
-    <string name="me_pro">ScanWhirl Pro</string>
-    <string name="me_pro_summary">All Pro tools</string>
     <string name="me_settings">Settings</string>
     <string name="me_settings_summary">Look &amp; language</string>
     <string name="me_trash">Trash</string>
@@ -211,7 +191,6 @@
     <string name="ocr_mode_page">Page</string>
     <string name="ocr_mode_text">Text</string>
     <string name="ocr_page_pane_note">The page image is not available for this text file.</string>
-    <string name="ocr_to_word_pro">To Word · PRO</string>
     <string name="ocr_foot_note">Read on this phone. Searchable.</string>
     <string name="ocr_to_word_soon">Word export is being built. It will make a .docx from this text, on this phone.</string>
     <string name="ocr_screen_title">OCR</string>
@@ -314,12 +293,5 @@
     <string name="quick_add_tools">Add tools</string>
     <string name="quick_max_reached">Twelve quick tools is the maximum</string>
     <string name="a11y_back">Back</string>
-    <string name="me_pro_active">ScanWhirl Pro is active</string>
-    <string name="me_pro_active_summary">Thank you. Every Pro tool is unlocked.</string>
-    <string name="pro_active_sub">Every Pro tool is unlocked. Thank you!</string>
-    <string name="pro_sub_compact">Every Pro tool, one payment, no subscription.</string>
-    <string name="pro_more_tools">See all %1$d Pro tools</string>
-    <string name="settings_test_free">Testing: act as a Free user</string>
-    <string name="settings_test_free_summary">Test builds only. Shows the Pro gate.</string>
     <string name="settings_privacy_section">Privacy &amp; security</string>
 </resources>

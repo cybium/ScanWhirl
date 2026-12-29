@@ -20,11 +20,8 @@
     <string name="v2r_vault_move_back_cleanup_failed">The Library copy could not be removed. Check your Library and the Vault.</string>
     <string name="v2r_vault_move_back_remove_failed">Moved back to Library, but the Vault copy could not be removed. Remove it from the Vault.</string>
 
-    <!-- Pro paywall: expanding the full catalogue with honest tier labels. -->
-    <string name="v2r_see_all_pro_tools">See all Pro tools</string>
-    <string name="v2r_pro_tools_heading">Pro tools</string>
+    
     <string name="v2r_free_tools_heading">Free forever</string>
-    <string name="v2r_pro_label">Pro</string>
     <string name="v2r_free_label">Free</string>
     <string name="v2r_show_less">Show less</string>
     <string name="v2r_soon_label">Soon</string>

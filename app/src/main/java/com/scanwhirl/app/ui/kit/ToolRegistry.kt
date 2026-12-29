@@ -8,18 +8,10 @@ import java.util.Locale
 /** v2 UI: 03_tools_hub — the seven catalogue groups, in mockup order. */
 enum class ToolGroup { CREATE, ORGANIZE, OPTIMIZE, CONVERT, EDIT, SECURE, TEXT }
 
-/**
- * B4-TOOLS: the seven jobs from UI_PLAN §0b, in the order a person reads them. The Tools tab
- * is organised by what the person wants done, not by this catalogue's internal groups; the
- * tools themselves stay in [ToolGroup] for the rest of the app.
- *
- * [pro] is true for a job whose tools are all Pro work (UI_PLAN writes "Sign and mark up
- * (Pro)"). The badge is only drawn in a Free build, like every other Pro marker.
- */
 enum class ToolJob(val title: Int, val pro: Boolean = false) {
     SMALLER(R.string.tools_job_smaller),
     ORGANISE(R.string.tools_job_organise),
-    MARKUP(R.string.tools_job_markup, pro = true),
+    MARKUP(R.string.tools_job_markup),
     PRIVATE(R.string.tools_job_private),
     TEXT(R.string.tools_job_text),
     FORMAT(R.string.tools_job_format),
@@ -48,25 +40,10 @@ interface ToolHost {
     /** The honest non-dead-end: a "Coming soon" sheet with one line. */
     fun comingSoon(tool: SwTool)
 
-    /**
-     * v2 UI: 06_pro — a Pro tool tapped in a Free build. Return true when the
-     * host handled it (the shell shows the Pro screen); false lets it run.
-     */
     fun proGate(tool: SwTool): Boolean = false
 }
 
-/**
- * The one place a tool tap is dispatched: Free + Pro tool goes to the Pro
- * screen, everything else runs its launch. Tools hub, its Recent row, Home
- * quick row and the Library create row all funnel here.
- *
- * T1 (owner-approved 2026-11-20): a tool that really launches is recorded as
- * recent here — the single choke point, so every door records the same way. A
- * Pro tool a Free person was gated away from is not recorded (it never ran),
- * and a Coming-soon entry has no row to tap.
- */
 fun ToolHost.launchTool(tool: SwTool) {
-    if (tool.pro && proGate(tool)) return
     (this as? android.content.Context)?.let { Prefs.recordRecentTool(it, tool.id) }
     tool.launch(this, tool)
 }
@@ -167,16 +144,14 @@ object ToolRegistry {
         // an "Add pages from" action (DocumentViewerActivity.openInsertPicker); the old id
         // stays resolvable and routes there.
         // PRO_PLAN line 10-11 (accepted 2026-11-18): folder creation and move-to-folder are
-        // FREE and stay free. Tags/batch rename remain Pro; this entry only opens folders.
         ready("folders", ToolGroup.ORGANIZE, R.string.tool_folders, R.drawable.ic_sym_folder_open, "folder folders tag tags group", pro = false),
         // LAUNCH DECISION 29 Nov: Batch rename is NOT in this launch. It is not rendered,
         // not searchable and has no Soon badge; the code is kept flagged off in [aliases].
         // Council §2: Batch owns `apps`; `view_module` belongs to Pages/Reorder.
         // W5a-2 (V099): one Batch glyph replaces the alternating nine-dot / page-grid
         // / check-circle pictures used for the same feature.
-        ready("batch_tools", ToolGroup.ORGANIZE, R.string.tools_tool_batch, R.drawable.ic_sw_batch, "batch batch tools many documents bulk apply", pro = true, launch = { host, tool -> ToolLaunch.start(host, tool.id) }),
+        ready("batch_tools", ToolGroup.ORGANIZE, R.string.tools_tool_batch, R.drawable.ic_sw_batch, "batch batch tools many documents bulk apply", pro = false, launch = { host, tool -> ToolLaunch.start(host, tool.id) }),
 
-        // Optimize (3) — FORM1 is Free (PRO_PLAN.md does not list it, so it never moves behind Pro).
         // Plain-language aliases, EN + HI (B4): "make smaller" / "reduce size" and
         // "छोटा करें" / "आकार घटाएँ" all land here, not only the jargon word "compress".
         ready("compress", ToolGroup.OPTIMIZE, R.string.tool_compress, R.drawable.ic_library_quick_compress,
@@ -192,9 +167,9 @@ object ToolRegistry {
         // Lead decision: "PDF to JPG" replaces "Images". Old words stay as aliases.
         ready("pdf_to_images", ToolGroup.CONVERT, R.string.tool_pdf_to_images, R.drawable.ic_sym_image, "pdf pdf to images to jpg png images pictures photos zip", launch = { host, tool -> ToolLaunch.start(host, tool.id) }),
         ready("long_image", ToolGroup.CONVERT, R.string.tool_long_image, R.drawable.ic_sym_view_day, "long image stitch pages", launch = { host, tool -> ToolLaunch.start(host, tool.id) }),
-        ready("to_word", ToolGroup.CONVERT, R.string.tool_to_word, R.drawable.ic_sym_description, "to word word docx document text", pro = true, launch = { host, tool -> ToolLaunch.start(host, tool.id) }),
-        ready("to_powerpoint", ToolGroup.CONVERT, R.string.tools_tool_to_powerpoint, R.drawable.ic_sym_slideshow, "to powerpoint powerpoint pptx slides presentation deck", pro = true, launch = { host, tool -> ToolLaunch.start(host, tool.id) }),
-        ready("to_excel", ToolGroup.CONVERT, R.string.tool_to_excel, R.drawable.ic_sym_table_chart, "to excel excel xlsx table sheet", pro = true, launch = { host, tool -> ToolLaunch.start(host, tool.id) }),
+        ready("to_word", ToolGroup.CONVERT, R.string.tool_to_word, R.drawable.ic_sym_description, "to word word docx document text", pro = false, launch = { host, tool -> ToolLaunch.start(host, tool.id) }),
+        ready("to_powerpoint", ToolGroup.CONVERT, R.string.tools_tool_to_powerpoint, R.drawable.ic_sym_slideshow, "to powerpoint powerpoint pptx slides presentation deck", pro = false, launch = { host, tool -> ToolLaunch.start(host, tool.id) }),
+        ready("to_excel", ToolGroup.CONVERT, R.string.tool_to_excel, R.drawable.ic_sym_table_chart, "to excel excel xlsx table sheet", pro = false, launch = { host, tool -> ToolLaunch.start(host, tool.id) }),
         // Council §1: `to_text` is not a tile. .txt export is the Save .txt button inside OCR.
         ready("zip", ToolGroup.CONVERT, R.string.tool_zip, R.drawable.ic_sym_archive, "zip zip export archive batch", launch = { host, tool -> ToolLaunch.start(host, tool.id) }),
         // Lead decision: "OCR PDF" replaces "Search PDF"; "searchable" stays as an alias.
@@ -219,31 +194,31 @@ object ToolRegistry {
 
         // Edit & sign (8) — L5: built in ui/stamp; a document is picked, then the editor opens armed.
         ready("sign", ToolGroup.EDIT, R.string.tool_sign, R.drawable.ic_library_quick_sign,
-            "sign signature ink signature हस्ताक्षर हस्ताक्षर करें", pro = true).copy(
+            "sign signature ink signature हस्ताक्षर हस्ताक्षर करें").copy(
             launch = { host, tool -> (host as? android.app.Activity)?.let { com.scanwhirl.app.ui.stamp.StampToolLauncher.open(it, "sign") } ?: host.comingSoon(tool) }
         ),
-        ready("add_text", ToolGroup.EDIT, R.string.tool_add_text, R.drawable.ic_sym_text_fields, "add text type write", pro = true).copy(
+        ready("add_text", ToolGroup.EDIT, R.string.tool_add_text, R.drawable.ic_sym_text_fields, "add text type write").copy(
             launch = { host, tool -> (host as? android.app.Activity)?.let { com.scanwhirl.app.ui.stamp.StampToolLauncher.open(it, "add_text") } ?: host.comingSoon(tool) }
         ),
-        ready("draw", ToolGroup.EDIT, R.string.tool_draw, R.drawable.ic_sym_draw, "draw freehand pen", pro = true).copy(
+        ready("draw", ToolGroup.EDIT, R.string.tool_draw, R.drawable.ic_sym_draw, "draw freehand pen").copy(
             launch = { host, tool -> (host as? android.app.Activity)?.let { com.scanwhirl.app.ui.stamp.StampToolLauncher.open(it, "draw") } ?: host.comingSoon(tool) }
         ),
-        ready("highlight", ToolGroup.EDIT, R.string.tool_highlight, R.drawable.ic_sym_ink_highlighter, "highlight marker yellow", pro = true).copy(
+        ready("highlight", ToolGroup.EDIT, R.string.tool_highlight, R.drawable.ic_sym_ink_highlighter, "highlight marker yellow").copy(
             launch = { host, tool -> (host as? android.app.Activity)?.let { com.scanwhirl.app.ui.stamp.StampToolLauncher.open(it, "highlight") } ?: host.comingSoon(tool) }
         ),
-        ready("watermark", ToolGroup.EDIT, R.string.tool_watermark, R.drawable.ic_sym_watermark, "watermark diagonal draft", pro = true).copy(
+        ready("watermark", ToolGroup.EDIT, R.string.tool_watermark, R.drawable.ic_sym_watermark, "watermark diagonal draft").copy(
             launch = { host, tool -> (host as? android.app.Activity)?.let { com.scanwhirl.app.ui.stamp.StampToolLauncher.open(it, "watermark") } ?: host.comingSoon(tool) }
         ),
-        ready("page_numbers", ToolGroup.EDIT, R.string.tool_page_numbers, R.drawable.ic_sym_format_list_numbered, "page numbers footer header", pro = true).copy(
+        ready("page_numbers", ToolGroup.EDIT, R.string.tool_page_numbers, R.drawable.ic_sym_format_list_numbered, "page numbers footer header").copy(
             launch = { host, tool -> (host as? android.app.Activity)?.let { com.scanwhirl.app.ui.stamp.StampToolLauncher.open(it, "page_numbers") } ?: host.comingSoon(tool) }
         ),
-        ready("stamp", ToolGroup.EDIT, R.string.tool_stamp, R.drawable.ic_sym_approval, "stamp paid approved date badge", pro = true).copy(
+        ready("stamp", ToolGroup.EDIT, R.string.tool_stamp, R.drawable.ic_sym_approval, "stamp paid approved date badge").copy(
             launch = { host, tool -> (host as? android.app.Activity)?.let { com.scanwhirl.app.ui.stamp.StampToolLauncher.open(it, "stamp") } ?: host.comingSoon(tool) }
         ),
         // B4: the tile says "Hide info"; the OLD word "redact" and the plain words
         // "blackout" / "hide" stay as aliases, in both languages, so a search still lands here.
         ready("redact", ToolGroup.EDIT, R.string.tool_redact, R.drawable.ic_sym_ink_eraser,
-            "hide private info confidential masking redact blackout hide info निजी जानकारी छिपाएँ छिपाना काला करें aadhaar pan card phone email iban ssn account driving licence passport", pro = true).copy(
+            "hide private info confidential masking redact blackout hide info निजी जानकारी छिपाएँ छिपाना काला करें aadhaar pan card phone email iban ssn account driving licence passport").copy(
             launch = { host, tool -> (host as? android.app.Activity)?.let { com.scanwhirl.app.ui.stamp.StampToolLauncher.open(it, "redact") } ?: host.comingSoon(tool) }
         ),
 
@@ -308,15 +283,13 @@ object ToolRegistry {
             "read_text", ToolGroup.TEXT, R.string.tool_read_text, R.drawable.ic_sym_ocr,
             "ocr extract text recognize recognise read text to text txt हिंदी लिखा हुआ copy"
         ),
-        // LX: Pro with one free successful use. The Activity owns the disclosure,
-        // the counter and the ProOffer gate after that first use.
         ready(
             // W5a-2 (V100): the numbered list belongs to Page numbers; Link index
             // gets its own linked-list glyph.
             "link_index", ToolGroup.TEXT, R.string.lx_tool_title,
             R.drawable.ic_sw_link_index,
             "link index contents table of contents bookmarks outline titles pages सूची लिंक",
-            pro = true,
+            pro = false,
             launch = { host, tool ->
                 val activity = host as? android.app.Activity
                 if (activity != null) {
@@ -414,14 +387,8 @@ object ToolRegistry {
         else -> id.takeIf { candidate -> all.any { it.id == candidate } }
     }
 
-    /**
-     * The Pro tools that are actually on sale: Pro and shipped. A Pro tool that is still
-     * [ToolStatus.SOON] is not counted (and must never be sold): "See all N Pro tools" and the
-     * hub's PRO tags then agree.
-     */
     fun proCount(): Int = proCountOf(all)
 
-    /** The same rule, exposed so a unit test can prove a SOON Pro entry is excluded. */
     @androidx.annotation.VisibleForTesting
     internal fun proCountOf(tools: List<SwTool>): Int =
         tools.count { it.pro && it.status != ToolStatus.SOON }

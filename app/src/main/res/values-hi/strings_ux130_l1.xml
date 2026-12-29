@@ -22,15 +22,11 @@
         <item quantity="other">%d परिणाम</item>
     </plurals>
 
-    <!-- L1-06 searchable PDF outcome and purchase retry -->
+    
     <string name="ux130_l1_adding_text_layer">खोजने योग्य परत जोड़ी जा रही है…</string>
     <string name="ux130_l1_text_layer_added">%1$s में खोजने योग्य परत जोड़ दी गई।</string>
     <string name="ux130_l1_text_layer_already">इस PDF में पहले से खोजने योग्य परत है।</string>
     <string name="ux130_l1_text_layer_failed">खोजने योग्य परत नहीं जोड़ी जा सकी। आपका दस्तावेज़ नहीं बदला है।</string>
-    <string name="ux130_l1_purchase_failed">खरीद पूरी नहीं हो सकी</string>
-    <string name="ux130_l1_purchase_retry">फिर कोशिश करें</string>
-    <string name="ux130_l1_purchase_restore">खरीद फिर चालू करें</string>
-    <string name="ux130_l1_purchase_close">बंद करें</string>
 
     <!-- L1-04 accessible quick tools editing and legible badges -->
     <string name="ux130_l1_move_earlier">पहले ले जाएँ</string>

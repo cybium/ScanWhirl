@@ -712,7 +712,6 @@ class PdfViewerActivity : BaseActivity() {
         findViewById<View>(R.id.v2v_protected_banner).visibility =
             if (doc != null && doc.isLocked) View.VISIBLE else View.GONE
 
-        // The flat one dock: Share · Pages · Read text · Sign (PRO) · More. The slot ids the
         // reader's tests and the Vault guard use are carried by the kit slots themselves.
         val bar = SwDock.build(this, listOf(
             SwDock.Item(R.drawable.ic_sym_share, getString(R.string.share_pdf)) {
@@ -727,7 +726,6 @@ class PdfViewerActivity : BaseActivity() {
             SwDock.Item(
                 R.drawable.ic_library_quick_sign,
                 getString(R.string.tool_sign),
-                pro = !com.scanwhirl.app.util.ProGate.isPro(this)
             ) {
                 signFromDock()
             },
@@ -778,11 +776,9 @@ class PdfViewerActivity : BaseActivity() {
         ids.forEachIndexed { index, id -> slots.getOrNull(index)?.id = id }
     }
 
-    /** Sign from the reader dock: the Pro gate first, then the Sign-armed editor. */
     private fun signFromDock() {
         val doc = dockDoc
         if (doc != null) {
-            if (com.scanwhirl.app.ui.kit.ProOffer.require(this)) {
                 startActivity(
                     com.scanwhirl.app.ui.stamp.StampEditorActivity.intent(
                         this,
@@ -790,7 +786,6 @@ class PdfViewerActivity : BaseActivity() {
                         com.scanwhirl.app.ui.stamp.StampEditorActivity.TOOL_SIGN
                     )
                 )
-            }
         } else {
             // An external PDF is not a library document: save/import it first.
             com.scanwhirl.app.ui.kit.ToolRegistry.byId("sign")?.let {

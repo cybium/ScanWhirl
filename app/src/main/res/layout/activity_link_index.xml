@@ -32,14 +32,6 @@
                 android:textColor="@color/lx_secondary"
                 android:textSize="14sp" />
 
-            <TextView
-                android:id="@+id/lxProBadge"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="12dp"
-                android:text="@string/lx_pro_badge"
-                android:textColor="@color/gold_pro_primary"
-                android:textSize="14sp" />
 
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/lxPickLibrary"

@@ -36,12 +36,7 @@
     <string name="lx_protected">Protected documents can\'t be linked. The original is unchanged.</string>
     <string name="lx_vault">Documents in the Vault can\'t be linked.</string>
     <string name="lx_pdfa">PDF/A copies can\'t be linked.</string>
-    <string name="lx_pro_badge">Pro · 1 free use</string>
-    <string name="lx_trial_title">Try once free</string>
     <!-- PRO_PLAN item 3, word for word. %1$s is Play's localized price; no literal amount in the app. -->
-    <string name="lx_trial_msg">Your first use includes a full-quality save, free and without a watermark. Further uses of this tool need Pro (%1$s, one payment). No automatic charge.</string>
-    <string name="lx_trial_msg_no_price">Your first use includes a full-quality save, free and without a watermark. Further uses of this tool need Pro (one payment). No automatic charge.</string>
-    <string name="lx_try_free">Try free</string>
     <string name="lx_not_now">Not now</string>
     <string name="lx_open">Open</string>
     <string name="lx_share">Share</string>

@@ -6,5 +6,4 @@
     <string name="pdfa_create">PDF/A प्रति बनाएँ</string>
     <string name="pdfa_locked">यह दस्तावेज़ पासवर्ड से सुरक्षित है। PDF/A के लिए बिना पासवर्ड वाला दस्तावेज़ चाहिए।</string>
     <string name="pdfa_failed">PDF/A प्रति नहीं बन सकी: %1$s</string>
-    <string name="pdfa_pro_message">PDF/A के रूप में सहेजना Pro का हिस्सा है, बाकी Pro कामों की तरह।</string>
 </resources>

@@ -11,7 +11,6 @@ import com.scanwhirl.app.model.ScanDocument
 import com.scanwhirl.app.store.ExportAuthorization
 import com.scanwhirl.app.store.SafePublish
 import com.scanwhirl.app.store.ScanRepository
-import com.scanwhirl.app.ui.kit.ProOffer
 import com.scanwhirl.app.ui.kit.SwSheet
 import com.scanwhirl.app.ui.tools.ToolFirstScreenCopy
 import com.scanwhirl.app.ui.tools.ToolResultActivity
@@ -28,20 +27,10 @@ import java.io.File
 import java.util.Locale
 import java.util.TimeZone
 
-/**
- * v2 UI: 03_tools_hub — "Save as PDF/A" (Convert group, Pro).
- *
- * Pick a document -> setup sheet -> a PDF/A-2b copy of the document (same pages, same look,
- * image-only because a PDF/A archive may not carry the non-embedded OCR font) -> the shared
- * result screen (Open, Share, Save, Show in library). A password-protected document is refused
- * with a clear line, because PDF/A never carries encryption.
- */
 object PdfAFlow {
 
     fun start(activity: AppCompatActivity, repo: ScanRepository) {
-        // p2pro #4: the same Pro offer as every other gate, with Buy and Restore. The old
         // "Got it" sheet named the tool but gave the user no way to unlock it.
-        if (!ProOffer.require(activity)) return
         val docs = repo.listDocuments()
         FlowUtil.pickScan(activity, R.string.pdfa_pick, docs) { doc -> confirm(activity, repo, doc) }
     }
