@@ -6,196 +6,35 @@ on:
 permissions:
   contents: read
 jobs:
-  documentLifecycle:
+  inspect:
     runs-on: ubuntu-24.04
-    timeout-minutes: 25
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
           ref: 16d3e50b2316fb9bedd27c95dcafcd7862971800
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
-        with:
-          persist-credentials: false
-          ref: a2b540b72d44aee7542b83fc079fa07eef54fde1
-          path: previous
-      - name: Build old and new APKs plus isolated instrumentation fixture
+      - name: Run all release unit tests without production credentials
         run: |
           export JAVA_HOME="$JAVA_HOME_17_X64"
-          for dir in previous .; do
-            (
-            cd "$dir"
-            mkdir -p app/src/androidTest/java/com/scanwhirl/app/proof
-            cat > app/src/androidTest/java/com/scanwhirl/app/proof/UpgradeProof.kt <<'END'
-          package com.scanwhirl.app.proof
-          
-          import androidx.test.platform.app.InstrumentationRegistry
-          import android.graphics.Bitmap
-          import android.graphics.Color
-          import android.net.Uri
-          import java.io.File
-          import java.security.MessageDigest
-          import com.scanwhirl.app.store.ScanRepository
-          import kotlinx.coroutines.runBlocking
-          import org.junit.Assert.*
-          import org.junit.Test
-          
-          class UpgradeProof {
-              private val ctx = InstrumentationRegistry.getInstrumentation().targetContext
-              private val repo = ScanRepository(ctx)
-              private fun digest(file: File) = MessageDigest.getInstance("SHA-256").digest(file.readBytes()).joinToString("") { "%02x".format(it) }
-              private val record get() = File(ctx.noBackupFilesDir, "qa-upgrade-proof")
-              private val name = "Synthetic upgrade invoice"
-          
-              @Test fun seed() {
-                  assertTrue(repo.listDocuments().isEmpty())
-                  val pages = listOf(Color.BLUE, Color.RED, Color.WHITE).mapIndexed { i,color ->
-                      val file = File(ctx.cacheDir,"synthetic-$i.jpg")
-                      val img = Bitmap.createBitmap(520+i*50,700,Bitmap.Config.ARGB_8888)
-                      img.eraseColor(color)
-                      file.outputStream().use { assertTrue(img.compress(Bitmap.CompressFormat.JPEG,97,it)) }
-                      img.recycle()
-                      Uri.fromFile(file)
-                  }
-                  val doc = runBlocking {repo.saveScan(pages, null, name)}
-                  repo.addTag(listOf(doc.id),"evidence")
-                  val saved = requireNotNull(repo.getDocument(doc.id))
-                  assertEquals(3,saved.pageCount)
-                  assertEquals(3,saved.pageFiles.size)
-                  assertTrue(saved.pdfFile.length() > 0)
-                  assertTrue(saved.tags.contains("evidence"))
-                  record.writeText((listOf(doc.id,digest(saved.pdfFile))+saved.pageFiles.map(::digest)).joinToString("\n"))
-                  ctx.getSharedPreferences("scanwhirl_prefs",0).edit().putBoolean("pro_unlocked",false).putInt("pro_test_override",1).commit()
-                  ctx.getSharedPreferences("scanwhirl_link_index",0).edit().putInt("free_uses",3).commit()
-              }
-          
-              @Test fun lifecycle() {
-                  val original=repo.listDocuments().single()
-                  val proof=record.readLines()
-                  val id=original.id
-                  val first=original.pageFiles.first().name
-                  val value="Synthetic OCR record"
-                  assertEquals(value,repo.updateOcrPage(id,first,value)?.get(first))
-                  val cropped=runBlocking { repo.cropPage(id,0,android.graphics.RectF(0.1f,0.1f,0.85f,0.85f)) }
-                  assertFalse(repo.ocrDoc(id).containsValue(value))
-                  val bounds=android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds=true }
-                  android.graphics.BitmapFactory.decodeFile(cropped.pageFiles[0].path,bounds)
-                  assertTrue(bounds.outWidth in 1..519 && bounds.outHeight in 1..699)
-                  val rotated=runBlocking { repo.rotatePage(id,0) }
-                  val rotatedDigest=digest(rotated.pageFiles.first())
-                  val moved=runBlocking { repo.movePage(id,0,2) }
-                  assertEquals(listOf(proof[3],proof[4],rotatedDigest),moved.pageFiles.map(::digest))
-                  val changed=runBlocking { repo.deletePage(id,1) }
-                  assertEquals(2,changed.pageCount)
-                  assertNotEquals(proof[1],digest(changed.pdfFile))
-                  val expected=digest(changed.pdfFile)
-                  repo.setVaulted(id,true)
-                  assertTrue(repo.listDocuments().isEmpty())
-                  assertEquals(id,repo.listVaultDocuments().single().id)
-                  repo.setVaulted(id,false)
-                  val key=requireNotNull(repo.moveToTrash(id))
-                  assertTrue(repo.listDocuments().isEmpty())
-                  assertEquals(1,repo.trashCount())
-                  val restored=repo.restoreFromTrash(key)
-                  assertEquals(expected,digest(restored.pdfFile))
-                  assertEquals(0,repo.trashCount())
-                  record.writeText(expected)
-              }
-              @Test fun reopen() {
-                  val doc=repo.listDocuments().single()
-                  assertEquals(record.readText(),digest(doc.pdfFile))
-                  assertEquals(listOf("evidence"),doc.tags)
-                  val fd=android.os.ParcelFileDescriptor.open(doc.pdfFile,android.os.ParcelFileDescriptor.MODE_READ_ONLY)
-                  android.graphics.pdf.PdfRenderer(fd).use { pdf ->
-                      assertEquals(2,pdf.pageCount)
-                      for(i in 0..1) pdf.openPage(i).use { page ->
-                          val bmp=Bitmap.createBitmap(200,200,Bitmap.Config.ARGB_8888)
-                          page.render(bmp,null,null,android.graphics.pdf.PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
-                          val pixel=bmp.getPixel(100,100)
-                          if(i==0) assertTrue(Color.red(pixel)>200 && Color.blue(pixel)<60)
-                          else assertTrue(Color.blue(pixel)>200 && Color.red(pixel)<60)
-                          bmp.recycle()
-                      }
-                  }
-              }
-              @Test fun verify() {
-                  val proof = record.readLines()
-                  val doc = repo.listDocuments().single()
-                  assertEquals(proof[0],doc.id)
-                  assertEquals(name,doc.name)
-                  assertEquals(listOf("evidence"),doc.tags)
-                  assertEquals(3,doc.pageCount)
-                  assertEquals(proof[1],digest(doc.pdfFile))
-                  assertEquals(proof.drop(2),doc.pageFiles.map(::digest))
-                  repo.renameDocument(doc.id,"Verified upgrade")
-                  assertEquals("Verified upgrade",repo.getDocument(doc.id)?.name)
-                  assertEquals(proof[1],digest(requireNotNull(repo.getDocument(doc.id)).pdfFile))
-              }
-          }
-          END
-            cat >> app/build.gradle.kts <<'END'
-
-          android.defaultConfig.testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-          dependencies {
-              androidTestImplementation("androidx.test:runner:1.6.2")
-              androidTestImplementation("junit:junit:4.13.2")
-          }
-          END
-            ./gradlew --max-workers=3 :app:assembleDebug :app:assembleDebugAndroidTest
-            )
-          done
-      - name: Launch offline on a GitHub-hosted API 34 emulator
-        timeout-minutes: 10
+          bash tools/ci/prefetch_robolectric.sh
+          ./gradlew -I tools/ci/offline.gradle --no-daemon --max-workers=3 -PtestHeap=4g -PtestForkEvery=180  -PciUnsignedRelease :app:testReleaseUnitTest
+      - name: Summarize results
+        if: always()
         run: |
-          set -euo pipefail
-          sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends libpulse0 libxkbcommon-x11-0 libxcb-cursor0 libnss3 libgl1 libegl1 libxcomposite1 libxcursor1 libxrandr2 libxi6 libxtst6 libasound2t64
-          export PATH="$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
-          export ANDROID_AVD_HOME="$RUNNER_TEMP/avd"
-          mkdir -p "$ANDROID_AVD_HOME"
-          test -c /dev/kvm
-          sudo chown "$(id -un)" /dev/kvm
-          sdkmanager "platform-tools" "emulator" "system-images;android-34;google_apis;x86_64" >/dev/null
-          echo no | avdmanager create avd -n scancheck -k "system-images;android-34;google_apis;x86_64" --device pixel_2
-          df -h /home
-          emulator -version
-          emulator -list-avds
-          emulator -accel-check
-          adb start-server
-          emulator -avd scancheck -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect -no-snapshot -accel on -memory 2048 -cores 2 -partition-size 1536 -camera-back none -camera-front none -no-metrics > "$RUNNER_TEMP/emulator.log" 2>&1 &
-          pid=$!
-          trap 'tail -80 "$RUNNER_TEMP/emulator.log"; adb emu kill || true' EXIT
-          for i in {1..100}; do
-            kill -0 "$pid" || exit 1
-            if adb devices | grep -qE '^emulator-[0-9]+[[:space:]]+device'; then break; fi
-            sleep 2
-          done
-          timeout 180 bash -c 'until adb shell getprop sys.boot_completed | grep -q 1; do sleep 3; done'
-          adb shell input keyevent 82
-          adb shell cmd connectivity airplane-mode enable
-          adb shell svc wifi disable
-          adb shell svc data disable
-          adb shell wm size 720x1280
-          adb shell wm density 320
-          run_case() {
-            adb shell am instrument -w -r -e class "com.scanwhirl.app.proof.UpgradeProof#$1" com.scanwhirl.app.test/androidx.test.runner.AndroidJUnitRunner | tee "$1.log"
-            grep -F 'OK (1 test)' "$1.log"
-          }
-          adb install previous/app/build/outputs/apk/debug/app-debug.apk
-          adb install previous/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
-          run_case seed
-          adb shell am force-stop com.scanwhirl.app
-          adb install -r app/build/outputs/apk/debug/app-debug.apk
-          adb install -r app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
-          run_case verify
-          run_case lifecycle
-          run_case reopen
-          adb shell am start -W -n com.scanwhirl.app/.ui.shell.ShellActivityCyan
-          sleep 4
-          adb shell uiautomator dump /sdcard/after.xml
-          adb exec-out cat /sdcard/after.xml > after.xml
-          grep -q 'Verified upgrade' after.xml
-          adb exec-out screencap -p > after.png
-          base64 -w 6000 after.png | awk '{print "SHOT upgrade", (NR-1)*6000, $0}'
-          echo UPGRADE_OK
-
+          python3 - <<'PY'
+          from pathlib import Path
+          import xml.etree.ElementTree as ET
+          reports=list(Path('app/build/test-results/testReleaseUnitTest').glob('TEST-*.xml'))
+          tests=bad=skip=0
+          for p in sorted(reports):
+              root=ET.parse(p)
+              for case in root.iter('testcase'):
+                  tests+=1
+                  if case.find('skipped') is not None: skip+=1
+                  for fail in case.findall('failure')+case.findall('error'):
+                      bad+=1
+                      print('FAILED_CASE',case.get('classname').split('.')[-1],case.get('name'),str(fail.get('message'))[:400].replace('\n',' '))
+          print('TEST_TOTALS',tests,bad,skip)
+          if not tests or bad or skip: raise SystemExit(1)
+          PY
