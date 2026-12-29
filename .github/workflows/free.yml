@@ -5,7 +5,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: free-edition-candidate
+  group: free-edition-hosted-kvm
   cancel-in-progress: false
 jobs:
   build:
@@ -28,16 +28,31 @@ jobs:
         timeout-minutes: 10
         run: |
           set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends libpulse0 libxkbcommon-x11-0 libxcb-cursor0 libnss3 libgl1 libegl1 libxcomposite1 libxcursor1 libxrandr2 libxi6 libxtst6 libasound2t64
           export PATH="$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
           test -c /dev/kvm
           sudo chown "$(id -un)" /dev/kvm
-          sdkmanager "platform-tools" "emulator" "system-images;android-34;google_apis;x86_64"
-          echo no | avdmanager create avd -n scancheck -k "system-images;android-34;google_apis;x86_64"
-          emulator @scancheck -no-window -no-audio -no-boot-anim -gpu swiftshader -no-snapshot -accel on > "$RUNNER_TEMP/emulator.log" 2>&1 &
-          trap 'adb emu kill || true' EXIT
-          timeout 240 adb wait-for-device
-          timeout 200 bash -c 'until adb shell getprop sys.boot_completed | grep -q 1; do sleep 3; done'
+          sdkmanager "platform-tools" "emulator" "system-images;android-34;google_apis;x86_64" >/dev/null
+          echo no | avdmanager create avd -n scancheck -k "system-images;android-34;google_apis;x86_64" --device pixel_2
+          df -h /home
+          emulator -version
+          emulator -list-avds
+          emulator -accel-check
+          adb start-server
+          emulator -avd scancheck -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect -no-snapshot -accel on -memory 2048 -cores 2 -partition-size 1536 -camera-back none -camera-front none -no-metrics > "$RUNNER_TEMP/emulator.log" 2>&1 &
+          pid=$!
+          trap 'tail -80 "$RUNNER_TEMP/emulator.log"; adb emu kill || true' EXIT
+          for i in {1..100}; do
+            kill -0 "$pid" || exit 1
+            if adb devices | grep -qE '^emulator-[0-9]+[[:space:]]+device'; then break; fi
+            sleep 2
+          done
+          timeout 180 bash -c 'until adb shell getprop sys.boot_completed | grep -q 1; do sleep 3; done'
           adb shell input keyevent 82
+          adb shell cmd connectivity airplane-mode enable
           adb shell svc wifi disable
           adb shell svc data disable
           adb install app/build/outputs/apk/debug/app-debug.apk
@@ -45,7 +60,8 @@ jobs:
           if grep -F 'com.android.vending.BILLING' package.txt; then exit 1; fi
           adb shell am start -W -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -p com.scanwhirl.app
           sleep 6
-          adb shell dumpsys activity activities | grep -E '(topResumedActivity|mResumedActivity).*com.scanwhirl.app'
+          adb shell dumpsys activity activities > activities.txt
+          grep -E '(topResumedActivity|mResumedActivity).*com.scanwhirl.app' activities.txt
           adb shell uiautomator dump /sdcard/start.xml
           adb pull /sdcard/start.xml
           grep -q 'package="com.scanwhirl.app"' start.xml
