@@ -13,28 +13,12 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
-          ref: 2177f7c2ed4b613a24f09d5153f0e1156a54ea1d
-      - name: Exercise affected tests against the staged tree
+          ref: 9cef75245d86d721ce6a76bf54124071384a8029
+      - name: Trace app assets and inspect public distribution notices
         run: |
-          export JAVA_HOME="$JAVA_HOME_17_X64"
-          bash tools/ci/prefetch_robolectric.sh
-          ./gradlew -I tools/ci/offline.gradle --no-daemon --max-workers=3 -PtestHeap=4g -PtestForkEvery=180  :app:testDebugUnitTest --tests '*Qr*' --tests '*FreeEditionTest*' --tests '*HindiGlossaryTermsTest*' --tests '*StringsNoLongDashTest*'
-      - name: Summarize results
-        if: always()
-        run: |
-          python3 - <<'PY'
-          from pathlib import Path
-          import xml.etree.ElementTree as ET
-          reports=list(Path('app/build/test-results/testDebugUnitTest').glob('TEST-*.xml'))
-          tests=bad=skip=0
-          for p in sorted(reports):
-              root=ET.parse(p)
-              for case in root.iter('testcase'):
-                  tests+=1
-                  if case.find('skipped') is not None: skip+=1
-                  for fail in case.findall('failure')+case.findall('error'):
-                      bad+=1
-                      print('FAILED_CASE',case.get('classname').split('.')[-1],case.get('name'),str(fail.get('message'))[:180].replace('\n',' '))
-          print('TEST_TOTALS',tests,bad,skip)
-          if not tests or bad or skip: raise SystemExit(1)
-          PY
+          git grep -nE 'land_mask|Natural Earth|public domain|Public Domain' -- app/src/main | head -20 || true
+          git ls-tree -r --name-only HEAD | grep -E '\.(png|webp|bin|jpeg|jar|keystore|jks)$' | head -55
+          git grep -inE 'copyright|open source|licensed under|GPL|third.party' -- app/src/main/java | head -25 || true
+          git grep -inE 'subscribe|paywall|upgrade to pro|Pro unlock|Pro plan|one.time purchase|billing|unlock pro|play price' -- app/src/main/res/values* | head -35 || true
+          git grep -nE '(^|[\s.(])pro[ ]*=[ ]*true|ProGate|ProOffer|BillingClient|ProBilling|ProScreen|pro_unlocked|LinkIndexTrial|android.permission.INTERNET' -- app/src/main | head -40 || true
+          git grep -nE 'implementation\(' app/build.gradle.kts
