@@ -322,6 +322,25 @@ class StampChromeLayoutTest {
     @Test @Config(qualifiers = "w360dp-h640dp")
     fun `rail is one full-width surface at 360 dp`() = assertOneSurface(360, 640)
 
+    @Test @Config(qualifiers = "hi-w320dp-h568dp-xhdpi")
+    fun `compact editor leaves room for the page without clipping history actions`() {
+        org.robolectric.RuntimeEnvironment.setFontScale(1.3f)
+        try {
+            val screen = editor(320, 568, StampEditorActivity.TOOL_SIGN, "Field notes 2026", pages = 3)
+            assertTrue(screen.findViewById<View>(R.id.canvas).height >= dp(145))
+            for (id in listOf(R.id.undo, R.id.redo)) {
+                val button = screen.findViewById<TextView>(id)
+                assertTrue(button.width >= dp(48) && button.height >= dp(48))
+                val layout = requireNotNull(button.layout)
+                assertEquals(button.text.length, layout.getLineEnd(layout.lineCount - 1))
+                assertTrue(layout.height <= button.height)
+                for (line in 0 until layout.lineCount) assertEquals(0, layout.getEllipsisCount(line))
+            }
+        } finally {
+            org.robolectric.RuntimeEnvironment.setFontScale(1f)
+        }
+    }
+
     @Test @Config(qualifiers = "w320dp-h568dp")
     fun `rail is one full-width surface at 320 dp`() = assertOneSurface(320, 568)
 

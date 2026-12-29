@@ -459,6 +459,7 @@ class StampEditorActivity : BaseActivity() {
         // Keep the 1.3.1 ids on the restyled views (screen tests find them by id).
         built.findViewById<View>(R.id.swHeaderBack)?.id = R.id.stampBack
         built.findViewById<View>(R.id.swHeaderTitle)?.id = R.id.stampDocumentTitle
+        if (compactEditor()) built.titleView.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 18f)
         binding.headerHost.addView(
             built,
             FrameLayout.LayoutParams(
@@ -468,9 +469,23 @@ class StampEditorActivity : BaseActivity() {
         header = built
     }
 
+    private fun compactEditor() = resources.configuration.run {
+        screenHeightDp in 1..600 && screenWidthDp in 1..360
+    }
+
     /** R1: labelled Undo / Redo on the left of the edit row. The kit pager sits on the right. */
     private fun bindEditRow() {
         for (view in listOf(binding.undo, binding.redo)) {
+            if (compactEditor()) {
+                // Keep both translated actions beside the pager. Hindi can wrap between
+                // words; the original 48dp minimum and spoken descriptions still apply.
+                view.setCompoundDrawablesRelativeWithIntrinsicBounds(0, 0, 0, 0)
+                val inset = SwStyle.dp(this, 3f)
+                view.setPadding(inset, 0, inset, 0)
+                view.maxWidth = SwStyle.dp(this, 62f)
+                view.maxLines = Int.MAX_VALUE
+                view.layoutParams.height = ViewGroup.LayoutParams.WRAP_CONTENT
+            }
             view.background = SwStyle.rounded(
                 this,
                 SwStyle.color(this, R.color.tok_surface),
