@@ -14,24 +14,20 @@ jobs:
         with:
           persist-credentials: false
           ref: 2547b461bbbad1ac32ff96e6ffbbdc3045bfb0b6
-      - name: Group XML and source references to monetization
+      - name: Identify stale copy and trace surviving references
         run: |
           python3 - <<'PY'
           from pathlib import Path
-          import re,collections,json
-          root=Path('app/src')
-          pat=r'\b(?:ProGate|ProOffer|ProScreen|ProBilling|LinkIndexTrial|isPro|testBuildForTests|proOnly|proGate|onProRequired|proTag|requirePro|showPro|setPro|testOverride|setTestOverride|resolveProState|play_license_key|PLAY_LICENSE_KEY_B64|pro_unlocked|pro_test_override|switchTestFree|EXTRA_OPEN_PRO|swMePro|swProScreen)\b'
-          by=collections.defaultdict(list)
-          for p in sorted(root.rglob('*.kt')):
+          import re,json,collections
+          root=Path("app/src/main")
+          uses=collections.defaultdict(set)
+          pattern=r'(?i)\bpro\b|pro_|_pro\b|buy_|_buy\b|premium|[Uu]nlock all|purchase|[Uu]pgrade to|one.time payment|paywall|subscriptions?|free trial|_trial_|restore.*price|billing|प्रो\b|खरीद|भुगतान|_free\b|_price\b|_play_price|free use|one free|try_free'
+          for p in root.rglob('*'):
+              if p.suffix not in ('.kt','.xml','.java'):continue
               s=p.read_text()
-              hits=set(re.findall(pat,s))
-              if not hits:continue
-              by[','.join(sorted(hits))].append(str(p).replace('java/com/scanwhirl/app/',''))
-          for k,v in by.items(): print('REFS',k,json.dumps(v))
-          for p in sorted((root/'main/res/values').glob('*.xml')):
-              rows=[l.strip() for l in p.read_text().splitlines() if '<string ' in l and re.search(r'(?i)\bpro\b|pro_|_pro\b|buy_|_buy\b|premium|[Uu]nlock all|purchase|[Uu]pgrade to|one.time payment|paywall|subscriptions?|free trial|_trial_|restore.*price|[Bb]illing',l)]
-              if rows: print('COPY',p.name,json.dumps([l.split('"')[1] for l in rows]))
-          for p in sorted((root/'main/java').rglob('*.kt')):
-              for i,l in enumerate(p.read_text().splitlines(),1):
-                  if re.search(pat+r'|\.pro\b|pro = (true|false)|R.string.\w*(?:_pro\b|_pro_)',l) and not l.strip().startswith(('*','//','import ')):print('CODE',p.name,i,l.strip()[:160])
+              for k in re.findall(r'(?:R\.string\.|@string/)(\w+)',s):uses[k].add(p.name)
+          for p in sorted((root/'res').glob('values*/strings*.xml')):
+              for k,v in re.findall(r'<string name="([^"]+)"[^>]*>(.*?)</string>',p.read_text(),re.S):
+                  if re.search(pattern,k+' '+v):
+                      print('RESOURCE',p.parent.name,p.name,k,','.join(uses[k]) or '-',v[:70].replace('\n',' '))
           PY
