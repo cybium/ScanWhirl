@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <item type="id" name="compressRememberedLimit" />
+    <string name="compress_limit_preset_title">Saved limit</string>
+    <string name="compress_limit_preset_empty">Enter a file size limit to save it for next time.</string>
+    <string name="compress_limit_preset_settings_only">Only the limit is saved, not the file.</string>
+    <string name="compress_limit_preset_fill">Use %1$d bytes</string>
+    <string name="compress_limit_preset_save">Save %1$d bytes</string>
+    <string name="compress_limit_preset_forget">Forget saved limit</string>
+    <string name="compress_limit_preset_saved">Limit saved</string>
+    <string name="compress_limit_preset_removed">Saved limit removed</string>
+    <string name="compress_limit_preset_unavailable">Saved limit unavailable</string>
+</resources>

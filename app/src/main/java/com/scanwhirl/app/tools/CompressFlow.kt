@@ -139,6 +139,7 @@ class CompressFlow(
             onChosen = { level, name -> runCompressScan(doc, level, name) },
             onTarget = { target, name -> runCompressScanToTarget(doc, target, name) },
             sizeCheckSource = doc.takeIf { offerSavedSizeCheck && FormPdfSizeCheck.canOfferCompression(it) },
+            presetSource = doc.takeIf(FormPdfSizeCheck::canOfferCompression),
             startEstimate = { session, onLevel, onFailed ->
                 startScanEstimate(doc, session, onLevel, onFailed)
             }
@@ -158,6 +159,7 @@ class CompressFlow(
         onChosen: (Level, String?) -> Unit,
         onTarget: (Long, String?) -> Unit,
         sizeCheckSource: ScanDocument? = null,
+        presetSource: ScanDocument? = null,
         startEstimate: (Long, (Int, Long?) -> Unit, () -> Unit) -> Unit
     ) {
         val dialogBinding = DialogCompressBinding.inflate(activity.layoutInflater)
@@ -402,11 +404,33 @@ class CompressFlow(
                 }
             }
         }
+        var closePresetMenu: (() -> Unit)? = null
         sheet.setOnDismissListener {
+            closePresetMenu?.invoke()
             // Closing the sheet ends its estimates too: nothing may paint or run afterwards.
             estimateJob?.cancel()
             estimateJob = null
             if (activeSheet === sheet) activeSheet = null
+        }
+        presetSource?.let { bound ->
+            closePresetMenu = CompressLimitPresetPanel.attach(
+                activity = activity,
+                parent = dialogBinding.compressTargetBlock,
+                active = { current() && targetMode() && !submitted && !activity.isFinishing &&
+                    activity.lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED) },
+                ordinarySourceStillCurrent = {
+                    val fresh = repo.getDocument(bound.id)
+                    fresh != null && fresh.revision == bound.revision &&
+                        FormPdfSizeCheck.canOfferCompression(fresh) &&
+                        repo.protectionState(bound.id) == com.scanwhirl.app.util.PdfProtection.State.NONE
+                },
+                currentLimit = {
+                    (CompressTarget.parse(dialogBinding.editCompressTarget.text?.toString())
+                        as? CompressTarget.Result.Bytes)?.value
+                },
+                currentDraftText = { dialogBinding.editCompressTarget.text?.toString().orEmpty() },
+                fillOnly = { bytes -> dialogBinding.editCompressTarget.setText("$bytes B") }
+            )
         }
         sizeCheckSource?.let { bound ->
             val check = TextView(activity).apply {

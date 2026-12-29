@@ -18,6 +18,9 @@ jobs:
       - name: Check app and build the debug variant
         run: |
           export JAVA_HOME="$JAVA_HOME_17_X64"
+          mkdir -p "$RUNNER_TEMP/check"
+          javac -d "$RUNNER_TEMP/check" app/src/main/java/com/scanwhirl/app/tools/CompressLimitRecord.java tools/muse_saved_limit/CompressLimitRecordProof.java
+          java -cp "$RUNNER_TEMP/check" com.scanwhirl.app.tools.CompressLimitRecordProof
           ./gradlew --no-daemon --max-workers=3 :app:assembleDebug :app:compileReleaseKotlin
           if grep -riE 'com.android.vending.BILLING|com.android.billingclient' app/src/main app/build.gradle.kts; then exit 1; fi
           unzip -tq app/build/outputs/apk/debug/app-debug.apk

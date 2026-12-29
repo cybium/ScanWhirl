@@ -25,7 +25,7 @@ import kotlin.math.min
 
 /**
  * Manual crop surface: the page with a dimmed overlay outside the crop rectangle, four corner
- * handles and four edge handles, all draggable (kit cyan, 24dp touch targets). No auto-detection.
+ * handles and four edge handles, all draggable within a 24dp touch radius. No auto-detection.
  *
  * A preset sets [aspectRatio] and immediately reshapes the frame to that ratio, centred on the
  * current frame and clamped inside the image (owner QA run 1). Dragging keeps the ratio while a
@@ -70,7 +70,9 @@ class CropView @JvmOverloads constructor(
         }
 
     private val density = resources.displayMetrics.density
-    private val touchRadius = 24f * density      // owner: 24dp touch targets
+    private val touchRadius = 24f * density
+    // Null keeps the existing edge-to-edge fit on Form Photo, Passport, ID and other callers.
+    private var pageHandleInsets: Pair<Int, Int>? = null
     private val handleRadius = 6f * density      // drawn corner dot
     private val edgeHalf = 13f * density         // drawn edge bar half-length
     private val minViewSize = 48f * density
@@ -335,15 +337,57 @@ class CropView @JvmOverloads constructor(
         invalidate()
     }
 
-    /** fitCenter mapping of the bitmap into the view. */
+    /**
+     * Only the full-screen page editor opts in. Keep the whole CropView available to hit
+     * test; reserve space inside it so a handle never needs to be drawn on the window edge.
+     */
+    internal fun keepPageHandlesInside(leftSystemPx: Int, rightSystemPx: Int) {
+        val next = leftSystemPx.coerceAtLeast(0) to rightSystemPx.coerceAtLeast(0)
+        if (pageHandleInsets == next) return
+        pageHandleInsets = next
+        // An inset change can reproject the handles during a drag. Do not interpret that
+        // same pointer as a new crop. The image-space crop itself stays unchanged.
+        activeCorner = -1
+        activeEdge = -1
+        computeImageRect()
+        cropTouchHelper.invalidateRoot()
+        invalidate()
+    }
+
+    /** fitCenter mapping inside the aperture, shared by drawing and all handle input. */
     private fun computeImageRect() {
         val bmp = image ?: return
         if (width <= 0 || height <= 0) return
-        val scale = min(width.toFloat() / bmp.width, height.toFloat() / bmp.height)
+        var insetLeft = 0f
+        var insetRight = 0f
+        var insetY = 0f
+        pageHandleInsets?.let { (systemLeft, systemRight) ->
+            val safeLeft = max(touchRadius, systemLeft + 8f * density)
+            val safeRight = max(touchRadius, systemRight + 8f * density)
+            if (width - safeLeft - safeRight >= minViewSize) {
+                insetLeft = safeLeft
+                insetRight = safeRight
+            }
+            if (height - 2f * touchRadius >= minViewSize) insetY = touchRadius
+        }
+        val apertureScale = min(
+            (width - insetLeft - insetRight) / bmp.width,
+            (height - 2f * insetY) / bmp.height,
+        )
+        // A long receipt or a panoramic strip can already be short on one axis.
+        // Keep its existing fit rather than force an interior aperture that makes it too small.
+        if (pageHandleInsets != null && apertureScale * min(bmp.width, bmp.height) < minViewSize) {
+            insetLeft = 0f
+            insetRight = 0f
+            insetY = 0f
+        }
+        val availableWidth = width - insetLeft - insetRight
+        val availableHeight = height - 2f * insetY
+        val scale = min(availableWidth / bmp.width, availableHeight / bmp.height)
         val w = bmp.width * scale
         val h = bmp.height * scale
-        val left = (width - w) / 2f
-        val top = (height - h) / 2f
+        val left = insetLeft + (availableWidth - w) / 2f
+        val top = insetY + (availableHeight - h) / 2f
         imageRect.set(left, top, left + w, top + h)
     }
 
@@ -631,6 +675,14 @@ class CropView @JvmOverloads constructor(
         pts[1] = (pts[1] - imageRect.top) * sy
     }
 
+    // Insets may make a previously valid crop narrower than 48dp on screen. It can
+    // still be expanded, but the minimum must not create a reversed clamp range.
+    private fun dragStartLimit(requested: Float, current: Float): Float =
+        if (pageHandleInsets == null) requested else max(requested, current)
+
+    private fun dragEndLimit(requested: Float, current: Float): Float =
+        if (pageHandleInsets == null) requested else min(requested, current)
+
     /** Moves the active corner to image coordinate (ix, iy), keeping a sane size. */
     private fun dragCornerTo(bmp: Bitmap, ix: Float, iy: Float) {
         val sx = bmp.width / imageRect.width().coerceAtLeast(1f)
@@ -640,20 +692,20 @@ class CropView @JvmOverloads constructor(
 
         when (activeCorner) {
             0 -> {
-                crop.left = ix.coerceIn(0f, crop.right - minW)
-                crop.top = iy.coerceIn(0f, crop.bottom - minH)
+                crop.left = ix.coerceIn(0f, dragStartLimit(crop.right - minW, crop.left))
+                crop.top = iy.coerceIn(0f, dragStartLimit(crop.bottom - minH, crop.top))
             }
             1 -> {
-                crop.right = ix.coerceIn(crop.left + minW, bmp.width.toFloat())
-                crop.top = iy.coerceIn(0f, crop.bottom - minH)
+                crop.right = ix.coerceIn(dragEndLimit(crop.left + minW, crop.right), bmp.width.toFloat())
+                crop.top = iy.coerceIn(0f, dragStartLimit(crop.bottom - minH, crop.top))
             }
             2 -> {
-                crop.right = ix.coerceIn(crop.left + minW, bmp.width.toFloat())
-                crop.bottom = iy.coerceIn(crop.top + minH, bmp.height.toFloat())
+                crop.right = ix.coerceIn(dragEndLimit(crop.left + minW, crop.right), bmp.width.toFloat())
+                crop.bottom = iy.coerceIn(dragEndLimit(crop.top + minH, crop.bottom), bmp.height.toFloat())
             }
             3 -> {
-                crop.left = ix.coerceIn(0f, crop.right - minW)
-                crop.bottom = iy.coerceIn(crop.top + minH, bmp.height.toFloat())
+                crop.left = ix.coerceIn(0f, dragStartLimit(crop.right - minW, crop.left))
+                crop.bottom = iy.coerceIn(dragEndLimit(crop.top + minH, crop.bottom), bmp.height.toFloat())
             }
         }
         if (aspectRatio != null) applyAspectRatio()
@@ -667,10 +719,10 @@ class CropView @JvmOverloads constructor(
         val minH = minViewSize * sy
 
         when (activeEdge) {
-            0 -> crop.top = iy.coerceIn(0f, crop.bottom - minH)
-            1 -> crop.right = ix.coerceIn(crop.left + minW, bmp.width.toFloat())
-            2 -> crop.bottom = iy.coerceIn(crop.top + minH, bmp.height.toFloat())
-            3 -> crop.left = ix.coerceIn(0f, crop.right - minW)
+            0 -> crop.top = iy.coerceIn(0f, dragStartLimit(crop.bottom - minH, crop.top))
+            1 -> crop.right = ix.coerceIn(dragEndLimit(crop.left + minW, crop.right), bmp.width.toFloat())
+            2 -> crop.bottom = iy.coerceIn(dragEndLimit(crop.top + minH, crop.bottom), bmp.height.toFloat())
+            3 -> crop.left = ix.coerceIn(0f, dragStartLimit(crop.right - minW, crop.left))
         }
         if (aspectRatio != null) applyAspectRatioForEdge(bmp)
     }

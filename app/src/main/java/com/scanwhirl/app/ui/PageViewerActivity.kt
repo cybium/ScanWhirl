@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.RectF
+import android.os.Build
 import android.os.Bundle
 import android.view.WindowManager
 import android.widget.Toast
@@ -32,6 +33,7 @@ import com.scanwhirl.app.util.ScanFilter
 import com.scanwhirl.app.util.SecureView
 import androidx.core.view.AccessibilityDelegateCompat
 import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.accessibility.AccessibilityNodeInfoCompat
 import androidx.core.view.doOnNextLayout
 import androidx.core.view.isVisible
@@ -153,7 +155,19 @@ class PageViewerActivity : BaseActivity() {
         super.onCreate(savedInstanceState)
         binding = ActivityPageViewerBinding.inflate(layoutInflater)
         setContentView(binding.root)
-        binding.root.applySystemBarsPadding()
+        binding.cropView.keepPageHandlesInside(0, 0)
+        binding.root.applySystemBarsPadding { insets ->
+            val backGestures = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                WindowInsetsCompat.Type.systemGestures()
+            } else {
+                0
+            }
+            // The Crop overlay spans the window width; root padding above is vertical only.
+            val reserved = insets.getInsets(
+                WindowInsetsCompat.Type.displayCutout() or WindowInsetsCompat.Type.systemBars() or backGestures,
+            )
+            binding.cropView.keepPageHandlesInside(reserved.left, reserved.right)
+        }
 
         binding.pager.layoutManager =
             LinearLayoutManager(this, LinearLayoutManager.HORIZONTAL, false)
