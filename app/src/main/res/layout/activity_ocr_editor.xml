@@ -396,8 +396,9 @@
         </LinearLayout>
     </androidx.core.widget.NestedScrollView>
 
-    <!-- Pinned: ONE full-width primary "Save .txt" + ONE chip strip. -->
+    <!-- Pinned while reading, scrollable below the editor while typing. -->
     <LinearLayout
+        android:id="@+id/ocrExportBar"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:background="?attr/swTokSurface"

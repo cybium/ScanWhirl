@@ -1089,8 +1089,40 @@ class OcrEditorActivity : BaseActivity() {
         // Read-first keeps one 48dp action line: the edit bar (Undo/Redo/word count)
         // replaces the read line only while the person is editing.
         binding.ocrEditBar.isVisible = edit
+        arrangeEditor(edit)
         updateUndoRedoState()
         updateActionAvailability()
+    }
+
+    // A fixed export bar plus the IME can leave less than one line for the editor.
+    // Keep all actions reachable in the reading scroll until editing finishes.
+    private fun arrangeEditor(edit: Boolean) {
+        val scroll = binding.ocrReadingScroll
+        val column = scroll.getChildAt(0) as LinearLayout
+        val export = binding.ocrExportBar
+        val target = if (edit) column else binding.root
+        if (export.parent !== target) {
+            (export.parent as LinearLayout).removeView(export)
+            target.addView(export)
+        }
+        val indicator = binding.ocrPageIndicator
+        val row = binding.ocrCardHead
+        val host = if (edit) binding.ocrCard else row
+        if (indicator.parent !== host) {
+            (indicator.parent as LinearLayout).removeView(indicator)
+            host.addView(indicator, 0, LinearLayout.LayoutParams(
+                if (edit) LinearLayout.LayoutParams.MATCH_PARENT else 0,
+                LinearLayout.LayoutParams.WRAP_CONTENT, if (edit) 0f else 1f
+            ))
+        }
+        binding.ocrCard.layoutParams = binding.ocrCard.layoutParams.apply {
+            height = SwStyle.dp(this@OcrEditorActivity, if (edit) 320f else 200f)
+        }
+        if (edit) {
+            editText.post {
+                if (editing && editText.hasFocus()) editText.bringPointIntoView(editText.selectionEnd.coerceAtLeast(0))
+            }
+        }
     }
 
     /** F-01: while a confirmed re-read runs, every control that edits the text is off. */
