@@ -86,7 +86,11 @@ class NameValidationCoTest {
         }
         val rows = sourceRows()
         assertEquals("both sources are loaded", 2, rows.size)
-        assertTrue("the first source is already selected; select the second", rows[1].performClick())
+        assertEquals("initial load selects the first row", View.VISIBLE,
+            rows[0].findViewById<View>(R.id.toolSetupDocCheck).visibility)
+        assertEquals("the second row is still unselected", View.INVISIBLE,
+            rows[1].findViewById<View>(R.id.toolSetupDocCheck).visibility)
+        assertTrue("select the second source", rows[1].performClick())
         idle()
         assertTrue("with two sources and the suggested name Merge is ready",
             activity.findViewById<View>(R.id.toolSetupRun).isEnabled)

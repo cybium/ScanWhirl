@@ -107,6 +107,7 @@ class ExportHygieneTest {
         val id = seedDoc("Hygiene")
         val intent = DocumentViewerActivity.intent(app, id)
         ActivityScenario.launch<DocumentViewerActivity>(intent).use { scenario ->
+            awaitSaveReady(scenario)
             scenario.onActivity { activity ->
                 activity.findViewById<android.view.View>(R.id.btnSavePdf).performClick()
             }
@@ -184,6 +185,7 @@ class ExportHygieneTest {
         val id = seedDoc("Changed")
         val intent = DocumentViewerActivity.intent(app, id)
         ActivityScenario.launch<DocumentViewerActivity>(intent).use { scenario ->
+            awaitSaveReady(scenario)
             scenario.onActivity { activity ->
                 activity.findViewById<android.view.View>(R.id.btnSavePdf).performClick()
             }
@@ -263,6 +265,7 @@ class ExportHygieneTest {
         val id = seedDoc("Undo me")
         val intent = DocumentViewerActivity.intent(app, id)
         ActivityScenario.launch<DocumentViewerActivity>(intent).use { scenario ->
+            awaitSaveReady(scenario)
             scenario.onActivity { activity ->
                 activity.findViewById<android.view.View>(R.id.btnSavePdf).performClick()
             }
@@ -360,6 +363,17 @@ class ExportHygieneTest {
     private fun seedDoc(name: String, pages: Int = 1): String = runBlocking {
         val uris = (0 until pages).map { contentUri(jpegBytes()) }
         repo.saveScan(uris, null, name).id
+    }
+
+    private fun awaitSaveReady(scenario: ActivityScenario<DocumentViewerActivity>) {
+        assertTrue("Save becomes available after the document loads", pollUntil {
+            var ready = false
+            scenario.onActivity { viewer ->
+                val save = viewer.findViewById<android.view.View>(R.id.btnSavePdf)
+                ready = save.isEnabled && save.hasOnClickListeners()
+            }
+            ready
+        })
     }
 
     private fun pollUntil(timeoutMs: Long = 8000, condition: () -> Boolean): Boolean {

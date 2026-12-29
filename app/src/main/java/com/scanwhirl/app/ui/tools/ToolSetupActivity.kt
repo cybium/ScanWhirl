@@ -209,7 +209,9 @@ class ToolSetupActivity : BaseActivity() {
 
     override fun onResume() {
         super.onResume()
-        if (!::tool.isInitialized) return
+        // onCreate already started the initial read. A racing refresh can expose rows
+        // before the default selection and suggested filename have been applied.
+        if (!::tool.isInitialized || !docsLoaded) return
         loadDocs(firstLoad = false)
     }
 

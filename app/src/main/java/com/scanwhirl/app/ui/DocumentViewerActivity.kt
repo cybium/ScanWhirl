@@ -348,6 +348,7 @@ class DocumentViewerActivity : BaseActivity(), HomeHost {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         binding = ActivityDocumentViewerBinding.inflate(layoutInflater)
+        binding.btnSavePdf.isEnabled = false
         setContentView(binding.root)
         binding.root.applySystemBarsPadding()
 
@@ -1324,6 +1325,7 @@ class DocumentViewerActivity : BaseActivity(), HomeHost {
             return false
         }
         document = doc
+        binding.btnSavePdf.isEnabled = true
         updateSavedReviewPdfAction()
         // #7 (audit): protecting/vaulting a document revokes its drafts and thumbnails.
         if (doc.isLocked || doc.isVaulted) {
