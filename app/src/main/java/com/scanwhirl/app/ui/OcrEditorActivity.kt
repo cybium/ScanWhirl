@@ -618,7 +618,8 @@ class OcrEditorActivity : BaseActivity() {
         // right edge onto the chip's hairline. Give the chip a real end inset and its
         // measured intrinsic width so the host cannot compress the label.
         val d = resources.displayMetrics.density
-        chip.setPadding(chip.paddingLeft, chip.paddingTop, (12 * d).toInt(), chip.paddingBottom)
+        val inset = (12 * d).toInt()
+        chip.setPadding(inset, chip.paddingTop, inset, chip.paddingBottom)
         chip.measure(
             View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED),
             View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)

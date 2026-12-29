@@ -16,7 +16,7 @@ import com.scanwhirl.app.util.OutputNames
 /**
  * 1.4.0 R1 — THE file-name field (rename, save-as, every tool output).
  *
- * A visible "File name" label, a 52dp field (12dp radius) with a fixed read-only extension
+ * A visible "File name" label, a minimum 52dp field with a fixed read-only extension
  * suffix, and one inline hint/warning line under it. The field reports a collision against the
  * Library with the exact fallback name the save will use, and an invalid-character message for
  * `\ / : * ? " < > |`. It never blocks typing; the host decides when to save.
@@ -134,10 +134,10 @@ class SwNameField(context: Context) : LinearLayout(context) {
         )
     }
 
-    /** Keep tool suggestions legible beside the extension on narrow displays.
+    /** Keep suggestions legible beside the extension in sheets and full-screen tools.
      * Input remains one logical filename and the keyboard still offers Done.
      */
-    internal fun wrapSuggestion() {
+    private fun wrapSuggestion() {
         input.apply {
             setHorizontallyScrolling(false)
             maxLines = 3
@@ -259,6 +259,7 @@ class SwNameField(context: Context) : LinearLayout(context) {
             onChange: ((String) -> Unit)? = null
         ): SwNameField = SwNameField(context).apply {
             bind(initial, suffix, existingNames, exceptName, onChange)
+            wrapSuggestion()
         }
     }
 }
