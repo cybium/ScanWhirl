@@ -6,250 +6,225 @@ on:
 permissions:
   contents: read
 jobs:
-  gallery:
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - {lang: hi, mode: dark, scale: 1.5, size: 640x1136}
-          - {lang: en, mode: dark, scale: 1.5, size: 640x1136}
-          - {lang: hi, mode: light, scale: 1.5, size: 640x1136}
-          - {lang: en, mode: light, scale: 1.5, size: 640x1136}
+  packageRelease:
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
-          ref: fa7ca629f96d832a88f2e36a702ef78255891ee0
-      - name: Compile app and isolated visual fixture
+          ref: aec84aed7d39358fa7ee6129f735e39b305b6701
+      - name: Validate minified release packaging and run Android lint without production credentials
         run: |
           export JAVA_HOME="$JAVA_HOME_17_X64"
-          mkdir -p app/src/androidTest/java/com/scanwhirl/app/proof
-          cat > app/src/androidTest/java/com/scanwhirl/app/proof/Visual.kt <<'END'
+          ./gradlew --no-daemon --max-workers=2 -Dorg.gradle.jvmargs="-Xmx5g -Dfile.encoding=UTF-8" -PciUnsignedRelease --continue :app:bundleRelease :app:lintRelease
+      - name: Inspect build and report lint issues
+        if: always()
+        run: |
+          python3 - <<'PY'
+          import zipfile, pathlib, collections, xml.etree.ElementTree as et
+          p=pathlib.Path("app/build")
+          assert list(p.glob("outputs/bundle/release/*.aab")) and list(p.glob("reports/lint-results-release.xml"))
+          for bundle in p.glob("outputs/bundle/release/*.aab"):
+              z=zipfile.ZipFile(bundle)
+              assert z.testzip() is None and "base/manifest/AndroidManifest.xml" in z.namelist()
+              manifest=z.read("base/manifest/AndroidManifest.xml")
+              assert b'com.android.vending.BILLING' not in manifest
+              print('BUNDLE_OK',bundle.name,bundle.stat().st_size,'debug signing only')
+          for xml in p.glob('reports/lint-results-release.xml'):
+              issues=list(et.parse(xml).iter('issue'))
+              print('LINT',collections.Counter(i.get('severity') for i in issues))
+              print('FREQUENT',collections.Counter(i.get('id') for i in issues).most_common(20))
+              for i in issues:
+                  if i.get('severity') in ['Error','Fatal']:
+                      l=i.find('location')
+                      print('LINT_BLOCK', i.get('id'),i.get('message')[:150],l.get('file','').split('/')[-1] if l is not None else '',l.get('line','') if l is not None else '')
+          PY
+
+  faultInjection:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          ref: aec84aed7d39358fa7ee6129f735e39b305b6701
+      - name: Exercise affected tests against the staged tree
+        run: |
+          export JAVA_HOME="$JAVA_HOME_17_X64"
+          bash tools/ci/prefetch_robolectric.sh
+          ./gradlew -I tools/ci/offline.gradle --no-daemon --max-workers=3 -PtestHeap=4g -PtestForkEvery=180 -PtestBuild :app:testDebugUnitTest --tests '*ExportTransactionTest*' --tests '*Phase5ScreensTest*' --tests '*PageEditorDraftTest*' --tests '*FreeEditionTest*'
+      - name: Summarize results
+        if: always()
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import xml.etree.ElementTree as ET
+          reports=list(Path('app/build/test-results/testDebugUnitTest').glob('TEST-*.xml'))
+          tests=bad=skip=0
+          for p in sorted(reports):
+              root=ET.parse(p)
+              for case in root.iter('testcase'):
+                  tests+=1
+                  if case.find('skipped') is not None: skip+=1
+                  for fail in case.findall('failure')+case.findall('error'):
+                      bad+=1
+                      print('FAILED_CASE',case.get('classname').split('.')[-1],case.get('name'),str(fail.get('message'))[:180].replace('\n',' '))
+          print('TEST_TOTALS',tests,bad,skip)
+          if not tests or bad or skip: raise SystemExit(1)
+          PY
+
+  documentLifecycle:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          ref: aec84aed7d39358fa7ee6129f735e39b305b6701
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          ref: a2b540b72d44aee7542b83fc079fa07eef54fde1
+          path: previous
+      - name: Build old and new APKs plus isolated instrumentation fixture
+        run: |
+          export JAVA_HOME="$JAVA_HOME_17_X64"
+          for dir in previous .; do
+            (
+            cd "$dir"
+            mkdir -p app/src/androidTest/java/com/scanwhirl/app/proof
+            cat > app/src/androidTest/java/com/scanwhirl/app/proof/UpgradeProof.kt <<'END'
           package com.scanwhirl.app.proof
-          import android.app.Activity
-          import android.content.Intent
-          import android.graphics.*
-          import android.net.Uri
-          import android.view.*
-          import android.widget.*
+
           import androidx.test.platform.app.InstrumentationRegistry
-          import androidx.appcompat.app.AppCompatDelegate
-          import com.scanwhirl.app.store.ScanRepository
-          import com.scanwhirl.app.util.AppLanguage
-          import com.scanwhirl.app.util.Prefs
-          import com.scanwhirl.app.ui.*
-          import com.scanwhirl.app.ui.tools.*
-          import com.scanwhirl.app.ui.stamp.StampEditorActivity
-          import com.scanwhirl.app.ui.shell.ShellActivity
-          import kotlinx.coroutines.runBlocking
+          import android.graphics.Bitmap
+          import android.graphics.Color
+          import android.net.Uri
           import java.io.File
+          import java.security.MessageDigest
+          import com.scanwhirl.app.store.ScanRepository
+          import kotlinx.coroutines.runBlocking
+          import org.junit.Assert.*
           import org.junit.Test
-          
-          class Visual {
-              val runner = InstrumentationRegistry.getInstrumentation()
-              val ctx = runner.targetContext
-              val repo = ScanRepository(ctx)
-              val out = File(ctx.cacheDir,"screens").apply { mkdirs() }
-              val report = File(out,"report.txt")
-              val pkg = ctx.packageName
-              val args = InstrumentationRegistry.getArguments()
-              fun log(s:String) = report.appendText(s+"\n")
-              fun main(f:()->Unit) = runner.runOnMainSync { f() }
-              fun pause(ms:Long=630) { Thread.sleep(ms); runner.waitForIdleSync() }
-              fun snap(a:Activity, label:String) {
-                  pause()
-                  main {
-                      val conf=a.resources.configuration
-                      log("FRAME $label "+a.javaClass.simpleName+" "+conf.locales[0]+" "+conf.fontScale+" night="+(conf.uiMode and 48))
-                      fun check(v:View) {
-                          if(!v.isShown) return
-                          if(v is ViewGroup) for(i in 0 until v.childCount) check(v.getChildAt(i))
-                          if(v is TextView && v.text.isNotBlank()) {
-                              val l=v.layout ?: return
-                              val bounds=Rect()
-                              if(!v.getGlobalVisibleRect(bounds))return
-                              val cut=(0 until l.lineCount).any { l.getEllipsisCount(it)>0 }
-                              val high=l.height>v.height-v.compoundPaddingTop-v.compoundPaddingBottom+3
-                              val wide=(0 until l.lineCount).any { l.getLineWidth(it)>l.width+4 }
-                              if(cut||high||wide)log("CHECK $label "+(if(cut)"ellipsis " else "")+(if(high)"height " else "")+(if(wide)"width " else "")+v.text.toString().take(60).replace("\n"," "))
-                          }
-                      }
-                      check(a.window.decorView)
+
+          class UpgradeProof {
+              private val ctx = InstrumentationRegistry.getInstrumentation().targetContext
+              private val repo = ScanRepository(ctx)
+              private fun digest(file: File) = MessageDigest.getInstance("SHA-256").digest(file.readBytes()).joinToString("") { "%02x".format(it) }
+              private val record get() = File(ctx.noBackupFilesDir, "qa-upgrade-proof")
+              private val name = "Synthetic upgrade invoice"
+
+              @Test fun seed() {
+                  assertTrue(repo.listDocuments().isEmpty())
+                  val pages = listOf(Color.BLUE, Color.RED, Color.WHITE).mapIndexed { i,color ->
+                      val file = File(ctx.cacheDir,"synthetic-$i.jpg")
+                      val img = Bitmap.createBitmap(520+i*50,700,Bitmap.Config.ARGB_8888)
+                      img.eraseColor(color)
+                      file.outputStream().use { assertTrue(img.compress(Bitmap.CompressFormat.JPEG,97,it)) }
+                      img.recycle()
+                      Uri.fromFile(file)
                   }
-                  val b=runner.uiAutomation.takeScreenshot() ?: error("no screenshot")
-                  File(out,label+".png").outputStream().use { b.compress(Bitmap.CompressFormat.PNG,100,it) }
-                  b.recycle()
+                  val doc = runBlocking {repo.saveScan(pages, null, name)}
+                  repo.addTag(listOf(doc.id),"evidence")
+                  val saved = requireNotNull(repo.getDocument(doc.id))
+                  assertEquals(3,saved.pageCount)
+                  assertEquals(3,saved.pageFiles.size)
+                  assertTrue(saved.pdfFile.length() > 0)
+                  assertTrue(saved.tags.contains("evidence"))
+                  record.writeText((listOf(doc.id,digest(saved.pdfFile))+saved.pageFiles.map(::digest)).joinToString("\n"))
+                  ctx.getSharedPreferences("scanwhirl_prefs",0).edit().putBoolean("pro_unlocked",false).putInt("pro_test_override",1).commit()
+                  ctx.getSharedPreferences("scanwhirl_link_index",0).edit().putInt("free_uses",3).commit()
               }
-              fun open(name:String):Intent = Intent().setClassName(pkg,pkg+".ui."+name)
-              fun screen(label:String, intent:Intent, block:(Activity)->Unit={}) {
-                  var current:Activity?=null
-                  try {
-                      val a=runner.startActivitySync(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-                      current=a
-                      pause(400)
-                      if(a.isFinishing||a.isDestroyed) log("CLOSED $label") else {
-                          if(!label.startsWith("start_"))snap(a,label)
-                          block(a)
-                      }
-                  } catch(t:Exception) { log("PROBLEM $label "+t.toString().take(170)) }
-                  finally { current?.let { a -> main { if(!a.isDestroyed) a.finish() } }; pause(180) }
+
+              @Test fun lifecycle() {
+                  val original=repo.listDocuments().single()
+                  val proof=record.readLines()
+                  val id=original.id
+                  val first=original.pageFiles.first().name
+                  val value="Synthetic OCR record"
+                  assertEquals(value,repo.updateOcrPage(id,first,value)?.get(first))
+                  val cropped=runBlocking { repo.cropPage(id,0,android.graphics.RectF(0.1f,0.1f,0.85f,0.85f)) }
+                  assertFalse(repo.ocrDoc(id).containsValue(value))
+                  val bounds=android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds=true }
+                  android.graphics.BitmapFactory.decodeFile(cropped.pageFiles[0].path,bounds)
+                  assertTrue(bounds.outWidth in 1..519 && bounds.outHeight in 1..699)
+                  val rotated=runBlocking { repo.rotatePage(id,0) }
+                  val rotatedDigest=digest(rotated.pageFiles.first())
+                  val moved=runBlocking { repo.movePage(id,0,2) }
+                  assertEquals(listOf(proof[3],proof[4],rotatedDigest),moved.pageFiles.map(::digest))
+                  val changed=runBlocking { repo.deletePage(id,1) }
+                  assertEquals(2,changed.pageCount)
+                  assertNotEquals(proof[1],digest(changed.pdfFile))
+                  val expected=digest(changed.pdfFile)
+                  repo.setVaulted(id,true)
+                  assertTrue(repo.listDocuments().isEmpty())
+                  assertEquals(id,repo.listVaultDocuments().single().id)
+                  repo.setVaulted(id,false)
+                  val key=requireNotNull(repo.moveToTrash(id))
+                  assertTrue(repo.listDocuments().isEmpty())
+                  assertEquals(1,repo.trashCount())
+                  val restored=repo.restoreFromTrash(key)
+                  assertEquals(expected,digest(restored.pdfFile))
+                  assertEquals(0,repo.trashCount())
+                  record.writeText(expected)
               }
-              fun tap(a:Activity,id:String,label:String) {
-                  var ok=false
-                  main { ok=a.findViewById<View>(a.resources.getIdentifier(id,"id",pkg))?.performClick()==true }
-                  if(ok) snap(a,label) else log("MISSING $label $id")
+              @Test fun reopen() {
+                  val doc=repo.listDocuments().single()
+                  assertEquals(record.readText(),digest(doc.pdfFile))
+                  assertEquals(listOf("evidence"),doc.tags)
+                  val fd=android.os.ParcelFileDescriptor.open(doc.pdfFile,android.os.ParcelFileDescriptor.MODE_READ_ONLY)
+                  android.graphics.pdf.PdfRenderer(fd).use { pdf ->
+                      assertEquals(2,pdf.pageCount)
+                      for(i in 0..1) pdf.openPage(i).use { page ->
+                          val bmp=Bitmap.createBitmap(200,200,Bitmap.Config.ARGB_8888)
+                          page.render(bmp,null,null,android.graphics.pdf.PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+                          val pixel=bmp.getPixel(100,100)
+                          if(i==0) assertTrue(Color.red(pixel)>200 && Color.blue(pixel)<60)
+                          else assertTrue(Color.blue(pixel)>200 && Color.red(pixel)<60)
+                          bmp.recycle()
+                      }
+                  }
               }
-              fun bottom(a:Activity,label:String) {
-                  var moved=false
-                  main {
-                      fun go(v:View) {
-                          if(!v.isShown||moved)return
-                          if(v.canScrollVertically(1)) {
-                              if(v is ScrollView || v is androidx.core.widget.NestedScrollView) v.scrollTo(0,99999) else v.scrollBy(0,v.height*2)
-                              moved=true
-                          } else if(v is ViewGroup)for(i in 0 until v.childCount)go(v.getChildAt(i))
-                      }
-                      go(a.window.decorView)
-                  }
-                  if(moved)snap(a,label+"_end")
-              }
-              @Test fun inspect() {
-                  val lang=args.getString("lang")!!
-                  val mode=args.getString("mode")!!
-                  main {
-                      Prefs.setThemeMode(ctx,mode)
-                      AppCompatDelegate.setDefaultNightMode(if(mode=="light") 1 else 2)
-                      AppLanguage.apply(ctx,lang)
-                  }
-                  pause()
-                  val pages=(1..3).map { i->
-                      val file=File(ctx.cacheDir,"sample-$i.jpg")
-                      val b=Bitmap.createBitmap(640,880,Bitmap.Config.ARGB_8888)
-                      val c=Canvas(b)
-                      c.drawColor(Color.WHITE)
-                      val p=Paint(Paint.ANTI_ALIAS_FLAG)
-                      p.color=Color.rgb(12,66,84)
-                      p.textSize=38f
-                      c.drawText("Field notes   /   0"+i,45f,86f,p)
-                      p.textSize=23f
-                      c.drawText("Synthetic sample for visual review",45f,146f,p)
-                      for(j in 0..13)c.drawRect(45f,190f+j*42,550f-j%3*55,195f+j*42,p)
-                      file.outputStream().use { b.compress(Bitmap.CompressFormat.JPEG,90,it) }
-                      b.recycle()
-                      file
-                  }
-                  val d=runBlocking { repo.saveScan(pages.map { Uri.fromFile(it) },null,"Field notes 2026") }
-                  runBlocking { repo.saveScan(listOf(Uri.fromFile(pages[0])),null,"Long document name for checking labels and navigation") }
-                  repo.updateOcrPage(d.id,d.pageFiles.first().name,"Field notes 01\nSynthetic sample for visual review")
-                  fun dialog(tag:String, intent:Intent, id:String) {
-                      screen("start_"+tag,intent){ a->
-                          tap(a,id,tag)
-                          runner.uiAutomation.performGlobalAction(1)
-                          pause(240)
-                      }
-                  }
-                  fun typeInto(a:Activity,id:String,tag:String) {
-                      val field=a.findViewById<EditText>(a.resources.getIdentifier(id,"id",pkg))
-                      val imm=a.getSystemService(android.view.inputmethod.InputMethodManager::class.java)
-                      main {
-                          check(field.requestFocus())
-                          field.setSelection(field.length())
-                          field.requestRectangleOnScreen(Rect(0,0,field.width,field.height),true)
-                          imm.showSoftInput(field,0)
-                      }
-                      pause(1100)
-                      snap(a,tag+"Keyboard")
-                      val original=field.text.toString()
-                      check(original.isNotBlank() && field.hasFocus())
-                      check(field.rootWindowInsets.isVisible(WindowInsets.Type.ime())) { "IME hidden" }
-                      runner.sendStringSync("xyz42")
-                      pause()
-                      snap(a,tag+"Typed")
-                      check(field.text.toString()==original+"xyz42")
-                      main { imm.hideSoftInputFromWindow(field.windowToken,0) }
-                      pause()
-                      snap(a,tag+"Dismissed")
-                      check(field.text.toString()==original+"xyz42")
-                  }
-                  screen("nameStart",ToolSetupActivity.intent(ctx,"to_word",d.id)){a->
-                      typeInto(a,"toolSetupName","name")
-                      log("NAME_EDIT_OK")
-                  }
-                  val editor=open("OcrEditorActivity").putExtra(OcrEditorActivity.EXTRA_DOC_ID,d.id)
-                  screen("editorStart",editor){a->
-                      tap(a,"btnEditText","editing")
-                      typeInto(a,"editText","ocrEdit")
-                      tap(a,"btnSaveEdits","afterSave")
-                      pause(1100)
-                  }
-                  screen("reopened",editor){a->
-                      check(repo.ocrDoc(d.id)[d.pageFiles.first().name]?.endsWith("xyz42")==true)
-                      check(a.findViewById<EditText>(a.resources.getIdentifier("editText","id",pkg)).text.endsWith("xyz42"))
-                      log("OCR_EDIT_OK")
-                  }
-                  screen("library",ShellActivity.intent(ctx))
-                  screen("crop",PhotoCropFlowActivity.intent(ctx,pages))
-                  for(id in listOf("merge","to_word","pdf_to_images","remove_metadata","read_text","compress","pages_by_range")){
-                      screen("tool_"+id,ToolSetupActivity.intent(ctx,id,d.id)){a->bottom(a,"tool_"+id)}
-                  }
-                  screen("business",open("tools.BusinessCardActivity")){a->runner.uiAutomation.performGlobalAction(1);pause()}
-                  screen("qr",open("qr.QrActivity")){a->runner.uiAutomation.performGlobalAction(1);pause()}
-                  screen("ocr",open("OcrEditorActivity").putExtra(OcrEditorActivity.EXTRA_DOC_ID,d.id)){a->bottom(a,"ocr")}
-                  screen("idcard",open("tools.IdCardActivity")) { a->
-                      runner.uiAutomation.performGlobalAction(1)
-                      pause()
-                      if(!a.isFinishing)snap(a,"idcardReturn")
-                  }
-                  screen("form",open("tools.form.FormReadyActivity")){ a->
-                      tap(a,"formReadyAboutToggle","formAbout")
-                      tap(a,"formReadyModeRange","formRange")
-                      bottom(a,"formRange")
-                      tap(a,"formReadyUsePreset","presetEmpty")
-                      tap(a,"formPasteRules","pasteSheet")
-                      runner.uiAutomation.performGlobalAction(1)
-                      pause()
-                      if(!a.hasWindowFocus())runner.uiAutomation.performGlobalAction(1)
-                      pause()
-                  }
-                  screen("batch",open("tools.BatchActivity")) { a->
-                      tap(a,"batchSelectAll","batchSelected")
-                      tap(a,"batchContinue","batchAction")
-                      runner.uiAutomation.performGlobalAction(1)
-                      pause()
-                  }
-                  repo.moveToTrash(d.id)
-                  screen("trash",open("TrashActivity")){a->
-                      tap(a,"swHeaderAction","trashConfirm")
-                      runner.uiAutomation.performGlobalAction(1)
-                      pause()
-                  }
-                  log("FINISHED")
+              @Test fun verify() {
+                  val proof = record.readLines()
+                  val doc = repo.listDocuments().single()
+                  assertEquals(proof[0],doc.id)
+                  assertEquals(name,doc.name)
+                  assertEquals(listOf("evidence"),doc.tags)
+                  assertEquals(3,doc.pageCount)
+                  assertEquals(proof[1],digest(doc.pdfFile))
+                  assertEquals(proof.drop(2),doc.pageFiles.map(::digest))
+                  repo.renameDocument(doc.id,"Verified upgrade")
+                  assertEquals("Verified upgrade",repo.getDocument(doc.id)?.name)
+                  assertEquals(proof[1],digest(requireNotNull(repo.getDocument(doc.id)).pdfFile))
               }
           }
           END
-          cat >> app/build.gradle.kts <<'END'
+            cat >> app/build.gradle.kts <<'END'
+
           android.defaultConfig.testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
           dependencies {
               androidTestImplementation("androidx.test:runner:1.6.2")
               androidTestImplementation("junit:junit:4.13.2")
           }
           END
-          ./gradlew --max-workers=3 :app:assembleDebug :app:assembleDebugAndroidTest
-      - name: Launch offline on a GitHub-hosted API 32 emulator
-        timeout-minutes: 20
+            ./gradlew --max-workers=3 :app:assembleDebug :app:assembleDebugAndroidTest
+            )
+          done
+      - name: Launch offline on a GitHub-hosted API 34 emulator
+        timeout-minutes: 10
         run: |
           set -euo pipefail
           sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends fonts-dejavu-core python3-pil libpulse0 libxkbcommon-x11-0 libxcb-cursor0 libnss3 libgl1 libegl1 libxcomposite1 libxcursor1 libxrandr2 libxi6 libxtst6 libasound2t64
+          sudo apt-get install -y --no-install-recommends libpulse0 libxkbcommon-x11-0 libxcb-cursor0 libnss3 libgl1 libegl1 libxcomposite1 libxcursor1 libxrandr2 libxi6 libxtst6 libasound2t64
           export PATH="$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
           export ANDROID_AVD_HOME="$RUNNER_TEMP/avd"
           mkdir -p "$ANDROID_AVD_HOME"
           test -c /dev/kvm
           sudo chown "$(id -un)" /dev/kvm
-          sdkmanager "platform-tools" "emulator" "system-images;android-32;google_apis;x86_64" >/dev/null
-          echo no | avdmanager create avd -n scancheck -k "system-images;android-32;google_apis;x86_64" --device pixel_2
+          sdkmanager "platform-tools" "emulator" "system-images;android-34;google_apis;x86_64" >/dev/null
+          echo no | avdmanager create avd -n scancheck -k "system-images;android-34;google_apis;x86_64" --device pixel_2
           df -h /home
           emulator -version
           emulator -list-avds
@@ -265,49 +240,305 @@ jobs:
           done
           timeout 180 bash -c 'until adb shell getprop sys.boot_completed | grep -q 1; do sleep 3; done'
           adb shell input keyevent 82
-          adb shell settings put secure show_ime_with_hard_keyboard 1
           adb shell cmd connectivity airplane-mode enable
           adb shell svc wifi disable
           adb shell svc data disable
-          adb shell wm size ${{ matrix.size }}
+          adb shell wm size 720x1280
           adb shell wm density 320
-          adb shell settings put system font_scale ${{ matrix.scale }}
-          adb install app/build/outputs/apk/debug/app-debug.apk
-          adb install app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
-          adb shell am instrument -w -r -e lang ${{ matrix.lang }} -e mode ${{ matrix.mode }} -e class com.scanwhirl.app.proof.Visual com.scanwhirl.app.test/androidx.test.runner.AndroidJUnitRunner | tee test.log
-          mkdir -p proof
-          adb exec-out run-as com.scanwhirl.app tar -C cache -cf - screens | tar -xf - -C proof
-          cat proof/screens/report.txt
-          adb logcat -b crash -d | tail -70
-          grep -F 'OK (1 test)' test.log
-          grep NAME_EDIT_OK proof/screens/report.txt
-          grep OCR_EDIT_OK proof/screens/report.txt
-      - name: Render numbered contact sheets on hosted runner
-        if: always()
+          run_case() {
+            adb shell am instrument -w -r -e class "com.scanwhirl.app.proof.UpgradeProof#$1" com.scanwhirl.app.test/androidx.test.runner.AndroidJUnitRunner | tee "$1.log"
+            grep -F 'OK (1 test)' "$1.log"
+          }
+          adb install previous/app/build/outputs/apk/debug/app-debug.apk
+          adb install previous/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+          run_case seed
+          adb shell am force-stop com.scanwhirl.app
+          adb install -r app/build/outputs/apk/debug/app-debug.apk
+          adb install -r app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+          run_case verify
+          run_case lifecycle
+          run_case reopen
+          adb shell am start -W -n com.scanwhirl.app/.ui.shell.ShellActivityCyan
+          sleep 4
+          adb shell uiautomator dump /sdcard/after.xml
+          adb exec-out cat /sdcard/after.xml > after.xml
+          grep -q 'Verified upgrade' after.xml
+          adb exec-out screencap -p > after.png
+          base64 -w 6000 after.png | awk '{print "SHOT upgrade", (NR-1)*6000, $0}'
+          echo UPGRADE_OK
+
+  journeys:
+    strategy:
+      fail-fast: false
+      matrix:
+        sdk: [28, 36]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          ref: aec84aed7d39358fa7ee6129f735e39b305b6701
+      - name: Check app and build the debug variant
         run: |
-          /usr/bin/python3 - <<'PY'
-          from PIL import Image, ImageDraw, ImageFont
+          export JAVA_HOME="$JAVA_HOME_17_X64"
+          mkdir -p "$RUNNER_TEMP/check"
+          javac -d "$RUNNER_TEMP/check" app/src/main/java/com/scanwhirl/app/tools/CompressLimitRecord.java tools/muse_saved_limit/CompressLimitRecordProof.java
+          java -cp "$RUNNER_TEMP/check" com.scanwhirl.app.tools.CompressLimitRecordProof
+          ./gradlew --no-daemon --max-workers=3 :app:assembleDebug
+          if grep -riE 'com.android.vending.BILLING|com.android.billingclient' app/src/main app/build.gradle.kts; then exit 1; fi
+          unzip -tq app/build/outputs/apk/debug/app-debug.apk
+      - name: Launch offline on a GitHub-hosted API ${{ matrix.sdk }} emulator
+        timeout-minutes: 10
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends libpulse0 libxkbcommon-x11-0 libxcb-cursor0 libnss3 libgl1 libegl1 libxcomposite1 libxcursor1 libxrandr2 libxi6 libxtst6 libasound2t64
+          export PATH="$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          test -c /dev/kvm
+          sudo chown "$(id -un)" /dev/kvm
+          sdkmanager "platform-tools" "emulator" "system-images;android-${{ matrix.sdk }};google_apis;x86_64" >/dev/null
+          echo no | avdmanager create avd -n scancheck -k "system-images;android-${{ matrix.sdk }};google_apis;x86_64" --device pixel_2
+          df -h /home
+          emulator -version
+          emulator -list-avds
+          emulator -accel-check
+          adb start-server
+          emulator -avd scancheck -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect -no-snapshot -accel on -memory 2048 -cores 2 -partition-size 1536 -camera-back none -camera-front none -no-metrics > "$RUNNER_TEMP/emulator.log" 2>&1 &
+          pid=$!
+          trap 'tail -80 "$RUNNER_TEMP/emulator.log"; adb emu kill || true' EXIT
+          for i in {1..100}; do
+            kill -0 "$pid" || exit 1
+            if adb devices | grep -qE '^emulator-[0-9]+[[:space:]]+device'; then break; fi
+            sleep 2
+          done
+          timeout 180 bash -c 'until adb shell getprop sys.boot_completed | grep -q 1; do sleep 3; done'
+          adb shell input keyevent 82
+          if [ "${{ matrix.sdk }}" -ge 30 ]; then adb shell cmd connectivity airplane-mode enable; fi
+          adb shell svc wifi disable
+          adb shell svc data disable
+          adb shell wm size 720x1280
+          adb shell wm density 320
+          adb install app/build/outputs/apk/debug/app-debug.apk
+          adb shell pm path com.scanwhirl.app | grep '^package:'
+          adb shell dumpsys package com.scanwhirl.app > package.txt
+          grep -E 'ShellActivity|android.intent.category.LAUNCHER' package.txt
+          if grep -F 'com.android.vending.BILLING' package.txt; then exit 1; fi
+          adb shell cmd package query-activities --brief -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -p com.scanwhirl.app
+          adb shell am start -W -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n com.scanwhirl.app/.ui.shell.ShellActivityCyan | tee launch.txt
+          grep -q 'Status: ok' launch.txt
+          sleep 6
+          adb logcat -b crash -d | tail -60
+          adb shell dumpsys window | grep -E 'mCurrentFocus|mFocusedApp' || true
+          adb shell dumpsys activity activities > activities.txt
+          grep -E '(topResumedActivity|mResumedActivity).*com.scanwhirl.app' activities.txt
+          cat > QrFixture.java <<'JAVA'
+          import com.google.zxing.*;
+          import java.awt.image.BufferedImage;
+          class QrFixture {
+            public static void main(String[] args) throws Exception {
+              var grid = new com.google.zxing.qrcode.QRCodeWriter().encode("SCANWHIRL-OFFLINE-42", BarcodeFormat.QR_CODE, 400, 400);
+              var image = new BufferedImage(400,400,BufferedImage.TYPE_INT_RGB);
+              for(int y=0;y<400;y++) for(int x=0;x<400;x++) image.setRGB(x,y,grid.get(x,y)?0:0xffffff);
+              javax.imageio.ImageIO.write(image,"png", new java.io.File("ScanFixture.png"));
+            }
+          }
+          JAVA
+          java -cp "$(find "$HOME/.gradle/caches/modules-2/files-2.1/com.google.zxing/core/3.5.4" -name 'core-3.5.4.jar' -print -quit)" QrFixture.java
+          for attempt in {1..35}; do
+            if adb shell mkdir -p /sdcard/Download && adb push ScanFixture.png /sdcard/Download/ScanFixture.png; then break; fi
+            adb shell sm list-volumes all
+            sleep 3
+          done
+          adb exec-out cat /sdcard/Download/ScanFixture.png | cmp ScanFixture.png -
+          adb shell am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file:///sdcard/Download/ScanFixture.png
+          adb shell sm list-volumes all
+          python3 -u - <<'PY'
+          import subprocess as sp, re, time, base64, xml.etree.ElementTree as ET
           from pathlib import Path
-          import base64
-          files=sorted(Path('proof/screens').glob('*.png'))
-          assert files
-          for i in range(0,len(files),12):
-              page=Image.new('RGB',(1000,3*526),'#62676a')
-              dr=ImageDraw.Draw(page)
-              for n,p in enumerate(files[i:i+12]):
-                  im=Image.open(p); im.thumbnail((246,494))
-                  x=n%4*250;y=n//4*526
-                  page.paste(im,(x,y+26))
-                  dr.text((x+3,y+3),str(n+i)+' '+p.stem,font=ImageFont.truetype('DejaVuSans.ttf',15),fill='white')
-              path=Path('proof')/('sheet%d.jpg'%(i//12))
-              page.save(path,quality=87)
-              v=base64.b64encode(path.read_bytes()).decode()
-              for j in range(0,len(v),6000):print('SHEET',i//12,j,v[j:j+6000])
+          package="com.scanwhirl.app"
+          def adb(*args):
+              return sp.check_output(["adb",*map(str,args)],timeout=30)
+          def sh(*args):
+              return adb("shell",*args).decode().strip()
+          def dump():
+              for _ in range(6):
+                  try:
+                      xml="/sdcard/s-%d.xml" % time.monotonic_ns()
+                      sh("uiautomator","dump",xml)
+                      return ET.fromstring(adb("exec-out","cat",xml))
+                  except (ET.ParseError,sp.CalledProcessError):time.sleep(1)
+              raise AssertionError("UI hierarchy unavailable")
+          def nodes(root):
+              return [v for v in root.iter("node") if v.get("package")==package]
+          def snap(name):
+              time.sleep(1.5)
+              root=dump()
+              Path("proof/"+name+".xml").write_bytes(ET.tostring(root))
+              data=adb("exec-out","screencap","-p")
+              Path("proof/"+name+".png").write_bytes(data)
+              assert data.startswith(b"\x89PNG")
+              visible=nodes(root)
+              labels=[n.get(k,"") for n in visible for k in ("text","content-desc") if n.get(k)]
+              print("LABELS",name,repr(labels)[:1250],flush=True)
+              print("BUTTONS",name,[n.get("resource-id","").split("/")[-1] for n in visible if n.get("clickable")=="true"],flush=True)
+              assert visible,name+" has no visible app"
+              for v in labels:
+                  assert not re.search(r"(?i)\b(?:buy pro|pro|subscribe|restore purchase|upgrade to pro|trial|premium|unlock all)\b",v),v
+              if name in ("word","decoded","qr","link","hindi","pdfa","lang","light"):
+                  b=base64.b64encode(data).decode()
+                  for i in range(0,len(b),6000):print('SHOT',name,i,b[i:i+6000],flush=True)
+              return root
+          def tap(root,tag):
+              for n in nodes(root):
+                  if tag=='Word' and n.get('class','').endswith('EditText'):continue
+                  if n.get("resource-id","").endswith("/"+tag) or n.get("text")==tag or n.get("content-desc")==tag:
+                      a,b,c,d=map(int,re.findall(r"\d+",n.attrib["bounds"]))
+                      assert c>a and d>b
+                      sh("input","tap",(a+c)//2,(b+d)//2)
+                      return
+              raise AssertionError("No "+tag)
+          Path("proof").mkdir(exist_ok=True)
+          root=snap("home")
+          for nav,name in [("swNavTools","tools"),("swNavMe","me"),("swNavVault","vault"),("swNavLibrary","library")]:
+              tap(root,nav)
+              root=snap(name)
+              if name=="tools": assert any(n.get("resource-id","").endswith("/swToolsSearch") for n in nodes(root))
+              if name=="me": assert not any(n.get("resource-id","").endswith("/swMePro") for n in nodes(root))
+              if name=="vault" and not any(n.get("resource-id","").endswith("/swNavLibrary") for n in nodes(root)):
+                  sh("input","keyevent",4)
+                  root=snap("returned")
+          tap(root,"swEmptyImport")
+          root=snap("import")
+          sh("input","keyevent",4)
+          time.sleep(1)
+          sh("am","force-stop",package)
+          sh("settings","put","system","font_scale","1.5")
+          sh("am","start","-W","-a","android.intent.action.MAIN","-c","android.intent.category.LAUNCHER","-n",package+"/.ui.shell.ShellActivityCyan")
+          root=snap("large")
+          tap(root,"swNavTools")
+          root=snap("largeTools")
+          tap(root,"swToolsSearch")
+          time.sleep(0.6)
+          sh("input","text","Word")
+          time.sleep(0.7)
+          sh("input","keyevent",4)
+          root=snap("search")
+          for label in ['To Word','Word','PDF to Word','Convert to Word']:
+              try: tap(root,label);break
+              except AssertionError:pass
+          else: raise AssertionError('No Word route in search')
+          root=snap('word')
+          assert not any(n.get('resource-id','').endswith('/swToolsSearch') for n in nodes(root))
+          assert any(n.get("resource-id","").endswith("/toolSetupRun") for n in nodes(root)) or "ToolSetupActivity" in sh("dumpsys","activity","activities")
+          def home():
+              sh('am','force-stop',package)
+              sh('am','start','-W','-n',package+'/.ui.shell.ShellActivityCyan')
+              time.sleep(3)
+              return dump()
+          sh("settings","put","system","font_scale","1.0")
+          for query,name,route in [('Link','link','LinkIndexActivity'),('PDF','pdfa',''),('QR','qr','QrActivity')]:
+              root=home()
+              tap(root,'swNavTools')
+              time.sleep(0.8)
+              for retry in range(5):
+                  tree=dump()
+                  if any(n.get('resource-id','').endswith('/swToolsSearch') for n in nodes(tree)):
+                      tap(tree,'swToolsSearch')
+                      break
+                  if retry==2: tap(tree,'swNavTools')
+                  time.sleep(1)
+              else: raise AssertionError('Tools search unavailable')
+              for attempt in range(4):
+                  time.sleep(1)
+                  fields=[n for n in nodes(dump()) if n.get('resource-id','').endswith('/swToolsSearch')]
+                  if fields and fields[0].get('focused')=='true':
+                      sh('input','text',query)
+                      time.sleep(1)
+                      if any(n.get('text')==query for n in nodes(dump())): break
+                  tap(dump(),'swToolsSearch')
+              else: raise AssertionError('Cannot type query '+query)
+              if 'mInputShown=true' in sh('dumpsys','input_method'): sh('input','keyevent',4)
+              root=snap('results_'+name)
+              matches=[n for n in nodes(root) if not n.get('class','').endswith('EditText') and any(t in (n.get('text','')+' '+n.get('content-desc','')).lower() for t in {'link':['link index'],'qr':['qr'],'pdfa':['pdf/a']}[name])]
+              if not matches:
+                  print('MISSING_SEARCH_RESULT',query)
+                  raise AssertionError(query)
+              a,b,c,d=map(int,re.findall(r'\d+',matches[0].get('bounds')))
+              sh("input","tap",(a+c)//2,(b+d)//2)
+              root=snap(name)
+              if route: assert route in sh("dumpsys","activity","activities"),route
+              if name=='qr':
+                  tap(root,'Read QR from a photo')
+                  time.sleep(2)
+                  for attempt in range(4):
+                      chooser=list(dump().iter('node'))
+                      def label(n): return n.get('text','')+' '+n.get('content-desc','')
+                      print('PICKER', [label(n)[:80] for n in chooser if label(n).strip()][:22])
+                      target=next((n for n in chooser if 'ScanFixture' in label(n)),None)
+                      photos=[n for n in chooser if 'Photo taken on' in label(n)]
+                      if target is None and len(photos)==1: target=photos[0]
+                      if target is None:
+                          target=next((n for n in chooser if any(t in label(n) for t in ('Downloads','Show roots','Open navigation drawer','Files'))),None)
+                      if target is None: time.sleep(1);continue
+                      x,y,r,b=map(int,re.findall(r'\d+',target.get('bounds')))
+                      sh('input','tap',(x+r)//2,(y+b)//2)
+                      time.sleep(1.5)
+                      if 'ScanFixture' in label(target) or 'Photo taken on' in label(target): break
+                  result=snap('decoded')
+                  assert any('SCANWHIRL-OFFLINE-42' in str(n.attrib) for n in nodes(result)), 'Picker to result failed'
+          root=home()
+          tap(root,'swLanguageChip')
+          root=snap("lang")
+          for n in nodes(root):
+              if "αñ╣αñ┐αñéαñªαÑÇ" in n.get("text","") or "αñ╣αñ┐αñ¿αÑìαñªαÑÇ" in n.get('text',''):
+                  tap(root,n.get('text'))
+                  root=snap('hindi')
+                  break
+          assert Path('proof/hindi.png').is_file()
+          print('JOURNEY_PASSED')
           PY
+          adb logcat -b crash -d > proof/crashes.txt
+          if grep -F 'Process: com.scanwhirl.app' proof/crashes.txt; then exit 1; fi
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
-          name: visual-${{ matrix.lang }}-${{ matrix.mode }}
-          retention-days: 7
+          name: offline-journey-${{ matrix.sdk }}
+          retention-days: 3
           path: proof/
 
+
+  releaseTests:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          ref: aec84aed7d39358fa7ee6129f735e39b305b6701
+      - name: Run all release unit tests without production credentials
+        run: |
+          export JAVA_HOME="$JAVA_HOME_17_X64"
+          bash tools/ci/prefetch_robolectric.sh
+          ./gradlew -I tools/ci/offline.gradle --no-daemon --max-workers=3 -PtestHeap=4g -PtestForkEvery=180  -PciUnsignedRelease :app:testReleaseUnitTest
+      - name: Summarize results
+        if: always()
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import xml.etree.ElementTree as ET
+          reports=list(Path('app/build/test-results/testReleaseUnitTest').glob('TEST-*.xml'))
+          tests=bad=skip=0
+          for p in sorted(reports):
+              root=ET.parse(p)
+              for case in root.iter('testcase'):
+                  tests+=1
+                  if case.find('skipped') is not None: skip+=1
+                  for fail in case.findall('failure')+case.findall('error'):
+                      bad+=1
+                      print('FAILED_CASE',case.get('classname').split('.')[-1],case.get('name'),str(fail.get('message'))[:400].replace('\n',' '))
+          print('TEST_TOTALS',tests,bad,skip)
+          if not tests or bad or skip: raise SystemExit(1)
+          PY
