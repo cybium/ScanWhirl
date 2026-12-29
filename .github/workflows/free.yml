@@ -6,7 +6,7 @@ permissions:
   contents: read
 concurrency:
   group: free-edition-candidate
-  cancel-in-progress: true
+  cancel-in-progress: false
 jobs:
   build:
     runs-on: ubuntu-24.04
@@ -19,5 +19,42 @@ jobs:
         run: |
           export JAVA_HOME="$JAVA_HOME_17_X64"
           ./gradlew --no-daemon --max-workers=3 :app:assembleDebug :app:compileReleaseKotlin
-          ! grep -riE 'com.android.vending.BILLING|com.android.billingclient' app/src/main app/build.gradle.kts
+          if grep -riE 'com.android.vending.BILLING|com.android.billingclient' app/src/main app/build.gradle.kts; then exit 1; fi
           unzip -tq app/build/outputs/apk/debug/app-debug.apk
+      - name: Launch offline on a GitHub-hosted API 34 emulator
+        timeout-minutes: 10
+        run: |
+          set -euo pipefail
+          export PATH="$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
+          test -c /dev/kvm
+          sudo chown "$(id -un)" /dev/kvm
+          sdkmanager "platform-tools" "emulator" "system-images;android-34;google_apis;x86_64"
+          echo no | avdmanager create avd -n scancheck -k "system-images;android-34;google_apis;x86_64"
+          emulator @scancheck -no-window -no-audio -no-boot-anim -gpu swiftshader -no-snapshot -accel on > "$RUNNER_TEMP/emulator.log" 2>&1 &
+          trap 'adb emu kill || true' EXIT
+          timeout 240 adb wait-for-device
+          timeout 200 bash -c 'until adb shell getprop sys.boot_completed | grep -q 1; do sleep 3; done'
+          adb shell input keyevent 82
+          adb shell svc wifi disable
+          adb shell svc data disable
+          adb install app/build/outputs/apk/debug/app-debug.apk
+          adb shell dumpsys package com.scanwhirl.app > package.txt
+          if grep -F 'com.android.vending.BILLING' package.txt; then exit 1; fi
+          adb shell am start -W -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -p com.scanwhirl.app
+          sleep 6
+          adb shell dumpsys activity activities | grep -E '(topResumedActivity|mResumedActivity).*com.scanwhirl.app'
+          adb shell uiautomator dump /sdcard/start.xml
+          adb pull /sdcard/start.xml
+          grep -q 'package="com.scanwhirl.app"' start.xml
+          adb exec-out screencap -p > start.png
+          adb logcat -b crash -d > crashes.txt
+          if grep -F 'Process: com.scanwhirl.app' crashes.txt; then cat crashes.txt; exit 1; fi
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: synthetic-startup
+          retention-days: 2
+          path: |
+            start.xml
+            start.png
+            crashes.txt

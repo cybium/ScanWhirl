@@ -32,7 +32,6 @@ import com.scanwhirl.app.ui.BaseActivity
 import com.scanwhirl.app.ui.DocumentViewerActivity
 import com.scanwhirl.app.ui.applySystemBarsPadding
 import com.scanwhirl.app.ui.kit.DocumentPicker
-import com.scanwhirl.app.ui.kit.ProOffer
 import com.scanwhirl.app.ui.kit.SwHeader
 import com.scanwhirl.app.ui.pagegrid.PageThumbLoader
 import com.scanwhirl.app.util.BoundedReads
@@ -54,7 +53,7 @@ import java.util.Locale
 /**
  * LX — Link index. Pick a document, mark its contents page(s), confirm the
  * proposed title -> page rows and save a NEW linked PDF. The source is never
- * edited. Pro uses the shared [ProOffer] screen after one free successful use.
+ * edited.
  *
  * No ToolRegistry / ToolsHub edits belong to this lane: the shell wires the
  * [TOOL_ID] tile after lane N merges. [intent] is the only public entry point.
