@@ -10,7 +10,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        sdk: [28]
+        sdk: [36]
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
@@ -216,13 +216,15 @@ jobs:
                       def label(n): return n.get('text','')+' '+n.get('content-desc','')
                       print('PICKER', [label(n)[:80] for n in chooser if label(n).strip()][:22])
                       target=next((n for n in chooser if 'ScanFixture' in label(n)),None)
+                      photos=[n for n in chooser if 'Photo taken on' in label(n)]
+                      if target is None and len(photos)==1: target=photos[0]
                       if target is None:
                           target=next((n for n in chooser if any(t in label(n) for t in ('Downloads','Show roots','Open navigation drawer','Files'))),None)
                       if target is None: time.sleep(1);continue
                       x,y,r,b=map(int,re.findall(r'\d+',target.get('bounds')))
                       sh('input','tap',(x+r)//2,(y+b)//2)
                       time.sleep(1.5)
-                      if 'ScanFixture' in label(target): break
+                      if 'ScanFixture' in label(target) or 'Photo taken on' in label(target): break
                   result=snap('decoded')
                   assert any('SCANWHIRL-OFFLINE-42' in str(n.attrib) for n in nodes(result)), 'Picker to result failed'
           root=home()
