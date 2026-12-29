@@ -6,8 +6,8 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.TextView
 import androidx.test.core.app.ApplicationProvider
-import com.scanwhirl.app.util.LinkIndexTrial
-import com.scanwhirl.app.util.ProGate
+
+import com.scanwhirl.app.util.LegacyAccessPrefs
 import org.junit.After
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -33,9 +33,9 @@ abstract class LinkIndexFontFitBase {
     @Before
     fun setUp() {
         app = ApplicationProvider.getApplicationContext()
-        ProGate.setPro(app, false)
-        ProGate.setTestOverride(app, false)
-        LinkIndexTrial.autoAcceptForTests = true
+        LegacyAccessPrefs.setPro(app, false)
+        LegacyAccessPrefs.setTestOverride(app, false)
+
         RuntimeEnvironment.setFontScale(1.0f)
     }
 
@@ -44,8 +44,8 @@ abstract class LinkIndexFontFitBase {
         controller?.pause()?.stop()?.destroy()
         controller = null
         RuntimeEnvironment.setFontScale(1.0f)
-        LinkIndexTrial.resetForTests(app)
-        ProGate.setTestOverride(app, null)
+
+        LegacyAccessPrefs.setTestOverride(app, null)
     }
 
     private fun collect(view: View, out: MutableList<TextView>) {

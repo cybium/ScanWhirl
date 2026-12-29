@@ -50,8 +50,8 @@ class ShellScreenTest {
     fun setUp() {
         app = ApplicationProvider.getApplicationContext()
         repo = ScanRepository(app)
-        com.scanwhirl.app.util.ProGate.setPro(app, false)
-        com.scanwhirl.app.util.ProGate.setTestOverride(app, null)
+        com.scanwhirl.app.util.LegacyAccessPrefs.setPro(app, false)
+        com.scanwhirl.app.util.LegacyAccessPrefs.setTestOverride(app, null)
         DocFixtures.saved(repo, app, pages = 2, name = "Physics notes")
         DocFixtures.saved(repo, app, pages = 1, name = "Passport copy")
     }
@@ -186,35 +186,6 @@ class ShellScreenTest {
         }
     }
 
-    @Test
-    fun `pro screen shows Play's price line and buy is a Coming soon sheet`() {
-        com.scanwhirl.app.util.ProGate.setTestOverride(app, false)
-        scrollActivity { activity ->
-            activity.findViewById<View>(R.id.swNavMe).performClick()
-            idle()
-            activity.findViewById<View>(R.id.swMePro).performClick()
-            idle()
-
-            assertTrue(activity.findViewById<View>(R.id.swProScreen).isVisible)
-            assertEquals(
-                "no Play price in this test: the line names Google Play, no amount",
-                activity.getString(R.string.pro_price_play),
-                activity.findViewById<TextView>(R.id.swProPrice).text.toString()
-            )
-            activity.findViewById<View>(R.id.swProBuy).performClick()
-            idle()
-            // Test builds are already Pro: the tap re-renders the unlocked screen. There is no
-            // "coming soon" sheet any more (release builds open Play Billing here).
-            assertNull(ShadowDialog.getLatestDialog())
-            assertTrue(activity.findViewById<View>(R.id.swProScreen).isVisible)
-
-            activity.findViewById<View>(R.id.swProClose).performClick()
-            idle()
-            assertTrue(activity.findViewById<View>(R.id.swMeList).isVisible)
-        }
-    }
-
-    // v2 UI: 04_vault — the tab now opens L2's encrypted Vault instead of a "coming soon" sheet.
     @Test
     fun `vault tab opens the encrypted vault`() {
         scrollActivity { activity ->

@@ -1,0 +1,40 @@
+name: Free app unit tests
+on:
+  push:
+    branches: [free-edition-candidate]
+permissions:
+  contents: read
+concurrency:
+  group: free-edition-unit
+  cancel-in-progress: true
+jobs:
+  tests:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Compile and run tests
+        run: |
+          export JAVA_HOME="$JAVA_HOME_17_X64"
+          ./gradlew --no-daemon --max-workers=3 -PtestHeap=4g -PtestForkEvery=180 :app:testDebugUnitTest
+      - name: Summarize results
+        if: always()
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import xml.etree.ElementTree as ET
+          reports=list(Path('app/build/test-results/testDebugUnitTest').glob('TEST-*.xml'))
+          tests=bad=skip=0
+          for p in sorted(reports):
+              root=ET.parse(p)
+              for case in root.iter('testcase'):
+                  tests+=1
+                  if case.find('skipped') is not None: skip+=1
+                  for fail in case.findall('failure')+case.findall('error'):
+                      bad+=1
+                      print('FAILED_CASE',case.get('classname').split('.')[-1],case.get('name'),str(fail.get('message'))[:180].replace('\n',' '))
+          print('TEST_TOTALS',tests,bad,skip)
+          if not tests or bad or skip: raise SystemExit(1)
+          PY

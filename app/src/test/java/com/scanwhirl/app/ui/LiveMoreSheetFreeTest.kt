@@ -17,7 +17,7 @@ import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import com.scanwhirl.app.R
 import com.scanwhirl.app.store.ScanRepository
-import com.scanwhirl.app.util.ProGate
+import com.scanwhirl.app.util.LegacyAccessPrefs
 import com.scanwhirl.app.util.Prefs
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertArrayEquals
@@ -68,8 +68,8 @@ class LiveMoreSheetFreeTest {
     fun setUp() {
         app = ApplicationProvider.getApplicationContext()
         repo = ScanRepository(app)
-        ProGate.setPro(app, false)
-        ProGate.setTestOverride(app, false) // forced Free
+        LegacyAccessPrefs.setPro(app, false)
+        LegacyAccessPrefs.setTestOverride(app, false) // forced Free
         Prefs.setIndexBackfillDone(app, true)
         ShadowToast.reset()
     }
@@ -133,7 +133,7 @@ class LiveMoreSheetFreeTest {
         val before = requireNotNull(repo.getDocument(id)).authoritativePdf.readBytes()
         assertTrue(before.isNotEmpty())
         withMoreSheet(id) { activity, sheet ->
-            assertFalse("really Free", ProGate.isPro(activity))
+
             assertFalse("no misleading Pro badge on vault row",
                 sheet.findViewById<View>(R.id.pillVault).isVisible)
             assertEquals(activity.getString(R.string.btn_vault_unhide),
@@ -168,7 +168,7 @@ class LiveMoreSheetFreeTest {
     }
 
     private fun assertOrdinaryVaultGuidance(pro: Boolean) {
-        ProGate.setTestOverride(app, pro)
+        LegacyAccessPrefs.setTestOverride(app, pro)
         val id = seedDoc("Fictional Vault guidance")
         val beforeDoc = requireNotNull(repo.getDocument(id))
         val beforePdf = beforeDoc.authoritativePdf.readBytes()
@@ -177,7 +177,7 @@ class LiveMoreSheetFreeTest {
         assertTrue(id in beforeIds)
 
         withMoreSheet(id) { activity, actions ->
-            assertEquals(pro, ProGate.isPro(activity))
+
             val label = activity.getString(R.string.doc_actions_vault_info)
             val row = actions.findViewById<ViewGroup>(R.id.rowMoreVault)
             assertTrue(row.isEnabled && row.isClickable && row.isFocusable)
@@ -231,7 +231,7 @@ class LiveMoreSheetFreeTest {
         runBlocking { repo.protectPdf(id, "1234") }
         assertTrue(repo.getDocument(id)!!.isLocked)
         withMoreSheet(id) { activity, sheet ->
-            assertFalse("really Free", ProGate.isPro(activity))
+
             assertEquals(activity.getString(R.string.btn_unlock_pdf),
                 sheet.findViewById<android.widget.TextView>(R.id.labelLock).text.toString())
             assertFalse("Unlock is Free — no Pro badge",

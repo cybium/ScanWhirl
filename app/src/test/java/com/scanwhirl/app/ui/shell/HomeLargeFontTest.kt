@@ -16,7 +16,7 @@ import com.scanwhirl.app.store.ScanRepository
 import com.scanwhirl.app.util.AppLanguage
 import com.scanwhirl.app.util.FontScaleCap
 import com.scanwhirl.app.util.Prefs
-import com.scanwhirl.app.util.ProGate
+import com.scanwhirl.app.util.LegacyAccessPrefs
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -53,8 +53,8 @@ abstract class HomeLargeFontBase {
     @Before
     fun setUp() {
         app = ApplicationProvider.getApplicationContext()
-        ProGate.setPro(app, false)
-        ProGate.setTestOverride(app, null)
+        LegacyAccessPrefs.setPro(app, false)
+        LegacyAccessPrefs.setTestOverride(app, null)
         Prefs.setQuickTools(app, Prefs.DEFAULT_QUICK_TOOLS)
         Prefs.setLocaleTag(app, "")
         RuntimeEnvironment.setFontScale(2.0f)

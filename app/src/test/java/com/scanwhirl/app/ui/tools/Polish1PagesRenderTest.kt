@@ -8,7 +8,7 @@ import android.view.View
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import com.scanwhirl.app.R
-import com.scanwhirl.app.util.ProGate
+import com.scanwhirl.app.util.LegacyAccessPrefs
 import com.scanwhirl.app.util.ResetDialogShadowsRule
 import org.junit.After
 import org.junit.Assert.assertTrue
@@ -67,7 +67,7 @@ class Polish1PagesRenderTest {
     fun tearDown() {
         RuntimeEnvironment.setFontScale(1f)
         RuntimeEnvironment.setQualifiers("en-rUS-w360dp-h800dp-xhdpi")
-        ProGate.setTestOverride(ApplicationProvider.getApplicationContext(), null)
+        LegacyAccessPrefs.setTestOverride(ApplicationProvider.getApplicationContext(), null)
         if (::outDir.isInitialized) {
             File(outDir, "pages-manifest.txt").writeText(names.joinToString("\n") + "\n")
         }
@@ -78,7 +78,7 @@ class Polish1PagesRenderTest {
     @Test
     fun `merged pages default state renders at 320 and 360 in both fonts and themes`() {
         val app = ApplicationProvider.getApplicationContext<Application>()
-        ProGate.setTestOverride(app, true)
+        LegacyAccessPrefs.setTestOverride(app, true)
 
         for (leg in legs) {
             RuntimeEnvironment.setQualifiers(leg.qualifiers)

@@ -10,7 +10,7 @@ import com.scanwhirl.app.R
 import com.scanwhirl.app.store.DocFixtures
 import com.scanwhirl.app.store.ScanRepository
 import com.scanwhirl.app.ui.SettingsActivity
-import com.scanwhirl.app.util.ProGate
+import com.scanwhirl.app.util.LegacyAccessPrefs
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -110,30 +110,9 @@ class StampToolLauncherTest {
      * through the one ProOffer path, so Buy and Restore are available on the real Pro screen.
      */
     @Test
-    fun `a free build gets the real Pro screen instead of the chooser`() {
-        DocFixtures.saved(repo, context, pages = 1)
-        val host = Robolectric.buildActivity(SettingsActivity::class.java).setup().get()
-        ProGate.setTestOverride(host, false)
-        try {
-            StampToolLauncher.open(host, "watermark")
-
-            val started = requireNotNull(shadowOf(host).nextStartedActivity) { "the Pro screen opens" }
-            assertEquals(com.scanwhirl.app.ui.shell.ShellActivity::class.java.name, started.component?.className)
-            assertTrue(
-                "the offer carries Buy and Restore",
-                started.getBooleanExtra(com.scanwhirl.app.ui.shell.ShellActivity.EXTRA_OPEN_PRO, false)
-            )
-            assertNull("no dead-end sheet", ShadowDialog.getLatestDialog())
-        } finally {
-            ProGate.setTestOverride(host, null)
-        }
-    }
-
-    @Test
     fun `a Pro test build is not blocked`() {
         DocFixtures.saved(repo, context, pages = 1)
         val host = Robolectric.buildActivity(SettingsActivity::class.java).setup().get()
-        assertTrue("test builds unlock Pro", ProGate.isPro(host))
         StampToolLauncher.open(host, "sign")
         assertNotNull("the chooser opens", ShadowDialog.getLatestDialog())
     }

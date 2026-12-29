@@ -13,7 +13,7 @@ import com.scanwhirl.app.R
 import com.scanwhirl.app.store.DocFixtures
 import com.scanwhirl.app.store.ScanRepository
 import com.scanwhirl.app.ui.kit.DocCard
-import com.scanwhirl.app.util.ProGate
+import com.scanwhirl.app.util.LegacyAccessPrefs
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -45,8 +45,8 @@ class SelectionBarPinTest {
     fun setUp() {
         app = ApplicationProvider.getApplicationContext()
         repo = ScanRepository(app)
-        ProGate.setPro(app, false)
-        ProGate.setTestOverride(app, null)
+        LegacyAccessPrefs.setPro(app, false)
+        LegacyAccessPrefs.setTestOverride(app, null)
         RuntimeEnvironment.setFontScale(1.0f)
     }
 

@@ -16,7 +16,7 @@ class R2ThemeTokenTest {
 
     @Test
     fun `owned surfaces use colour tokens instead of literal ARGB`() {
-        for (relative in listOf("kit/SwSheet.kt", "shell/ProScreen.kt")) {
+        for (relative in listOf("kit/SwSheet.kt")) {
             val text = source(relative)
             val literals = Regex("0xFF[0-9A-Fa-f]{6,8}").findAll(text).map { it.value }.toList()
             assertFalse("$relative still paints a literal surface: $literals", literals.isNotEmpty())
@@ -24,10 +24,6 @@ class R2ThemeTokenTest {
         assertTrue(
             "the sheet uses rv_surface",
             source("kit/SwSheet.kt").contains("R.color.rv_surface")
-        )
-        assertTrue(
-            "the pinned offer uses rv_bg",
-            source("shell/ProScreen.kt").contains("R.color.rv_bg")
         )
     }
 }

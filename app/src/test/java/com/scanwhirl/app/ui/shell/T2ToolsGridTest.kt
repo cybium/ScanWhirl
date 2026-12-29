@@ -13,7 +13,7 @@ import com.scanwhirl.app.ui.kit.ToolJob
 import com.scanwhirl.app.ui.kit.ToolRegistry
 import com.scanwhirl.app.ui.kit.ToolStatus
 import com.scanwhirl.app.util.Prefs
-import com.scanwhirl.app.util.ProGate
+import com.scanwhirl.app.util.LegacyAccessPrefs
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -44,12 +44,12 @@ abstract class T2ToolsGridBase {
     @Before fun setUp() {
         app = ApplicationProvider.getApplicationContext()
         Prefs.clearRecentTools(app)
-        ProGate.setTestOverride(app, false)
+        LegacyAccessPrefs.setTestOverride(app, false)
     }
 
     @After fun tearDown() {
         RuntimeEnvironment.setFontScale(1f)
-        ProGate.setTestOverride(app, null)
+        LegacyAccessPrefs.setTestOverride(app, null)
         Prefs.clearRecentTools(app)
     }
 
@@ -282,12 +282,12 @@ abstract class ToolsHubColumnsBase {
 
     @Before fun setUp() {
         app = ApplicationProvider.getApplicationContext()
-        ProGate.setTestOverride(app, false)
+        LegacyAccessPrefs.setTestOverride(app, false)
         Prefs.clearRecentTools(app)
     }
 
     @After fun tearDown() {
-        ProGate.setTestOverride(app, null)
+        LegacyAccessPrefs.setTestOverride(app, null)
         Prefs.clearRecentTools(app)
     }
 

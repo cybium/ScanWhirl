@@ -13,8 +13,8 @@ import com.scanwhirl.app.ui.tools.linkindex.LinkIndexActivity
 import com.scanwhirl.app.store.DocFixtures
 import com.scanwhirl.app.store.ScanRepository
 import com.scanwhirl.app.ui.kit.ToolRegistry
-import com.scanwhirl.app.util.LinkIndexTrial
-import com.scanwhirl.app.util.ProGate
+
+import com.scanwhirl.app.util.LegacyAccessPrefs
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -48,14 +48,14 @@ class ShellProGateTest {
     fun setUp() {
         app = ApplicationProvider.getApplicationContext()
         repo = ScanRepository(app)
-        ProGate.setPro(app, false)
-        ProGate.setTestOverride(app, null)
+        LegacyAccessPrefs.setPro(app, false)
+        LegacyAccessPrefs.setTestOverride(app, null)
         DocFixtures.saved(repo, app, pages = 1, name = "Gate doc")
     }
 
     @After
     fun tearDown() {
-        ProGate.setTestOverride(app, null)
+        LegacyAccessPrefs.setTestOverride(app, null)
     }
 
     private fun idle() = shadowOf(Looper.getMainLooper()).idle()
@@ -72,56 +72,11 @@ class ShellProGateTest {
     private fun proVisible(activity: ShellActivity): Boolean =
         activity.findViewById<View>(R.id.swProScreen)?.isVisible == true
 
-    private fun assertProScreen(activity: ShellActivity, what: String) {
-        if (!proVisible(activity)) {
-            val started = shadowOf(activity).nextStartedActivity
-            val dialog = ShadowDialog.getLatestDialog()
-            throw AssertionError(
-                "$what must open the Pro screen in Free (started=${started?.component?.className}, " +
-                    "dialog=${dialog?.javaClass?.simpleName})"
-            )
-        }
-        activity.findViewById<View>(R.id.swProClose).performClick()
-        idle()
-    }
-
-    @Test
-    fun `Free - every Pro tile in the Tools hub opens the Pro screen`() {
-        ProGate.setTestOverride(app, false)
-        // v2 UI: 03_tools_hub - a Coming-soon Pro tool is not a hub tile any more (no Soon tiles).
-        // LX: Link index is Pro with ONE free successful use. Its first tap opens
-        // its own screen (which shows the disclosure and gates later runs), so it is
-        // checked separately below instead of being gated at the shell.
-        val proIds = ToolRegistry.all
-            .filter {
-                it.pro && it.status != com.scanwhirl.app.ui.kit.ToolStatus.SOON &&
-                    it.id != LinkIndexActivity.TOOL_ID
-            }
-            .map { it.id }
-        assertEquals("every Pro tool on sale has a tile", proIds.size, proIds.toSet().size)
-
-        launch { activity ->
-            activity.findViewById<View>(R.id.swNavTools).performClick()
-            idle()
-            // Free taps a Pro tool wherever it lives; every job shows all of its tools.
-            openAllToolsDoors(activity)
-            for (id in proIds) {
-                // T2 owner 2026-11-21: icon grid
-                val tile = ToolsHubScreen.rows(activity.findViewById(R.id.swToolsBody))
-                    .firstOrNull { it.tool?.id == id }
-                assertNotNull("$id tile is missing", tile)
-                tile!!.performClick()
-                idle()
-                assertProScreen(activity, id)
-            }
-        }
-    }
-
     @Test
     fun `Free - Link index first tap opens the tool screen, not the Pro screen`() {
-        ProGate.setTestOverride(app, false)
-        LinkIndexTrial.autoAcceptForTests = false
-        LinkIndexTrial.resetForTests(app)
+        LegacyAccessPrefs.setTestOverride(app, false)
+
+
         launch { activity ->
             activity.findViewById<View>(R.id.swNavTools).performClick()
             idle()
@@ -140,28 +95,8 @@ class ShellProGateTest {
     }
 
     @Test
-    fun `Free - the Pro QR entry in the Create sheet opens the Pro screen`() {
-        ProGate.setTestOverride(app, false)
-        launch { activity ->
-            activity.findViewById<View>(R.id.swNavScan).performClick()
-            idle()
-            val dialog = ShadowDialog.getLatestDialog()
-            assertNotNull("the Create sheet opens", dialog)
-            val qr = dialog!!.findViewById<View>(R.id.swCreateQr)
-            assertNotNull("the Create sheet offers QR code", qr)
-            qr!!.performClick()
-            idle()
-            assertProScreen(activity, "qr_code")
-            assertNull(
-                "a gated QR tap starts no QR activity",
-                shadowOf(activity).nextStartedActivity
-            )
-        }
-    }
-
-    @Test
     fun `Free - a Free Create entry still runs instead of the Pro screen`() {
-        ProGate.setTestOverride(app, false)
+        LegacyAccessPrefs.setTestOverride(app, false)
         launch { activity ->
             activity.findViewById<View>(R.id.swNavScan).performClick()
             idle()
@@ -185,8 +120,8 @@ class ShellProGateTest {
     }
 
     @Test
-    fun `Pro - the same tiles launch their tools`() {
-        ProGate.setTestOverride(app, true)
+    fun `Word and PDF-A launch on an install with no legacy purchase`() {
+        LegacyAccessPrefs.setTestOverride(app, false)
         launch { activity ->
             activity.findViewById<View>(R.id.swNavTools).performClick()
             idle()

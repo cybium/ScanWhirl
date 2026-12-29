@@ -14,8 +14,8 @@ import com.scanwhirl.app.store.ScanRepository
 import com.scanwhirl.app.ui.shell.ShellActivity
 import com.scanwhirl.app.ui.shell.ToolsHubScreen
 import com.scanwhirl.app.util.Prefs
-import com.scanwhirl.app.util.ProBilling
-import com.scanwhirl.app.util.ProGate
+
+import com.scanwhirl.app.util.LegacyAccessPrefs
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -49,8 +49,8 @@ class L1SearchableOutcomeTest {
     fun setUp() {
         app = ApplicationProvider.getApplicationContext()
         repo = ScanRepository(app)
-        ProGate.setPro(app, false)
-        ProGate.setTestOverride(app, null)
+        LegacyAccessPrefs.setPro(app, false)
+        LegacyAccessPrefs.setTestOverride(app, null)
         Prefs.setLocaleTag(app, "")
         Prefs.setIndexBackfillDone(app, true)
         Prefs.setShowGreeting(app, false)
@@ -169,28 +169,4 @@ class L1SearchableOutcomeTest {
         }
     }
 
-    @Test(timeout = 30_000)
-    fun `purchase failure offers Try again Restore and Close through bounded methods`() {
-        val controller = Robolectric.buildActivity(ShellActivity::class.java).setup()
-        try {
-            val activity = controller.get()
-            idle()
-            val method = ShellActivity::class.java.getDeclaredMethod(
-                "showBillingState", ProBilling.State::class.java
-            )
-            method.isAccessible = true
-            method.invoke(activity, ProBilling.State.Failed("Play refused the purchase"))
-            idle()
-            assertEquals("Couldn't complete purchase", label(R.id.swSheetTitle))
-            assertEquals("Try again", label(R.id.swSheetPrimary))
-            assertEquals("Restore purchase", label(R.id.swSheetSecondary))
-            assertNotNull("a Close affordance exists", ShadowDialog.getLatestDialog().findViewById<View>(R.id.swSheetClose))
-            val src = java.io.File("src/main/java/com/scanwhirl/app/ui/shell/ShellActivity.kt").readText()
-            assertTrue("retry calls the bounded buy", src.contains("setPrimary(R.string.ux130_l1_purchase_retry) { startBilling() }"))
-            assertTrue("restore calls the bounded restore", src.contains("setSecondary(R.string.ux130_l1_purchase_restore) { restoreBilling() }"))
-            assertTrue("restore itself is bounded", src.contains("private var restoreInFlight"))
-        } finally {
-            controller.pause().stop().destroy()
-        }
-    }
 }

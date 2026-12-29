@@ -12,9 +12,9 @@ import com.scanwhirl.app.ui.kit.ToolJob
 import com.scanwhirl.app.ui.kit.ToolRegistry
 import com.scanwhirl.app.ui.kit.ToolStatus
 import com.scanwhirl.app.ui.shell.ShellActivity
-import com.scanwhirl.app.util.LinkIndexTrial
-import com.scanwhirl.app.util.ProBilling
-import com.scanwhirl.app.util.ProGate
+
+
+import com.scanwhirl.app.util.LegacyAccessPrefs
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -38,15 +38,6 @@ class LinkIndexActivityTest {
 
     @get:Rule val resetDialogShadows = ResetDialogShadowsRule()
     /** Play's billing seam: answers one price (or null when offline). */
-    private class PriceGateway(private val answer: String?) : ProBilling.Gateway {
-        override fun setListener(listener: ((ProBilling.Event) -> Unit)?) = Unit
-        override fun connect(onReady: (Boolean) -> Unit) = onReady(true)
-        override fun price(onPrice: (String?) -> Unit) = onPrice(answer)
-        override fun launch(activity: Activity?) = Unit
-        override fun queryPurchases(onResult: (List<ProBilling.Owned>?) -> Unit) = onResult(emptyList())
-        override fun acknowledge(purchase: ProBilling.Owned, onDone: (Boolean) -> Unit) = onDone(true)
-        override fun close() = Unit
-    }
 
     private val app: Application get() = ApplicationProvider.getApplicationContext()
     private var controller: ActivityController<LinkIndexActivity>? = null
@@ -55,16 +46,15 @@ class LinkIndexActivityTest {
     fun tearDown() {
         controller?.pause()?.stop()?.destroy()
         controller = null
-        LinkIndexTrial.resetForTests(app)
-        ProGate.setPro(app, false)
-        ProGate.setTestOverride(app, null)
-        ProBilling.resetForTests()
+
+        LegacyAccessPrefs.setPro(app, false)
+        LegacyAccessPrefs.setTestOverride(app, null)
         ShadowDialog.reset()
     }
 
     @Test(timeout = 30_000)
     fun `the pick step is reachable and the close button finishes`() {
-        LinkIndexTrial.autoAcceptForTests = true
+
         controller = Robolectric.buildActivity(LinkIndexActivity::class.java).setup()
         val activity = controller!!.get()
         shadowOf(app.mainLooper).idle()
@@ -77,32 +67,17 @@ class LinkIndexActivityTest {
     }
 
     @Test(timeout = 30_000)
-    fun `a spent free use goes to the shared Pro screen`() {
-        LinkIndexTrial.autoAcceptForTests = false
-        ProGate.setPro(app, false)
-        ProGate.setTestOverride(app, false) // force Free even in -PtestBuild
-        LinkIndexTrial.resetForTests(app)
-        LinkIndexTrial.recordSuccess(app)
-        assertEquals(1, LinkIndexTrial.uses(app))
-
-        controller = Robolectric.buildActivity(LinkIndexActivity::class.java).setup()
-        val activity = controller!!.get()
-        val next = shadowOf(activity).nextStartedActivity
-        assertNotNull("the Pro screen opens before a second run", next)
-        assertEquals(ShellActivity::class.java.name, next!!.component?.className)
-        assertTrue(next.getBooleanExtra(ShellActivity.EXTRA_OPEN_PRO, false))
-        assertTrue(activity.isFinishing)
-    }
-
-    @Test(timeout = 30_000)
-    fun `a first free use shows the honest trial offer`() {
-        LinkIndexTrial.autoAcceptForTests = false
-        ProGate.setPro(app, false)
-        ProGate.setTestOverride(app, false) // force Free even in -PtestBuild
-        LinkIndexTrial.resetForTests(app)
-        controller = Robolectric.buildActivity(LinkIndexActivity::class.java).setup()
-        shadowOf(app.mainLooper).idle()
-        assertNotNull(ShadowDialog.getLatestDialog())
+    fun `a legacy use counter cannot block the picker`() {
+        val old = app.getSharedPreferences("scanwhirl_link_index", 0)
+        old.edit().putInt("free_uses", 9).commit()
+        try {
+            controller = Robolectric.buildActivity(LinkIndexActivity::class.java).setup()
+            shadowOf(app.mainLooper).idle()
+            val activity = controller!!.get()
+            assertTrue(!activity.isFinishing)
+            assertEquals(View.VISIBLE, activity.findViewById<View>(R.id.lxStepPick).visibility)
+            assertTrue(ShadowDialog.getLatestDialog()?.isShowing != true)
+        } finally { old.edit().clear().commit() }
     }
 
     @Test(timeout = 30_000)
@@ -117,54 +92,12 @@ class LinkIndexActivityTest {
     }
 
     @Test(timeout = 30_000)
-    fun `the tool is a ready Pro tile in the OCR job`() {
+    fun `the free Link index tool is ready in the OCR job`() {
         val tool = ToolRegistry.byId(LinkIndexActivity.TOOL_ID)
         assertNotNull(tool)
-        assertTrue(tool!!.pro)
+        assertTrue(!tool!!.pro)
         assertEquals(ToolStatus.READY, tool.status)
         assertEquals(ToolJob.TEXT, ToolRegistry.jobOf(tool))
         assertEquals("Link index", app.getString(tool.title))
     }
 
-    private fun trialMessage(): String {
-        val dialog = ShadowDialog.getLatestDialog()
-        assertNotNull("the trial offer is shown", dialog)
-        return dialog!!.findViewById<TextView>(android.R.id.message)?.text?.toString().orEmpty()
-    }
-
-    @Test(timeout = 30_000)
-    fun `the trial offer substitutes Play localized price`() {
-        LinkIndexTrial.autoAcceptForTests = false
-        ProGate.setPro(app, false)
-        ProGate.setTestOverride(app, false)
-        LinkIndexTrial.resetForTests(app)
-        ProBilling.resetForTests()
-        ProBilling.gatewayFactory = { PriceGateway("₹299") }
-        ProBilling.prefetchPrice(app)
-        shadowOf(app.mainLooper).idle()
-
-        controller = Robolectric.buildActivity(LinkIndexActivity::class.java).setup()
-        shadowOf(app.mainLooper).idle()
-        val message = trialMessage()
-        assertTrue(message.contains("₹299"))
-        assertFalse(message.contains("{"))
-        assertTrue(message.contains("No automatic charge."))
-    }
-
-    @Test(timeout = 30_000)
-    fun `the trial offer omits the price when Play has no answer`() {
-        LinkIndexTrial.autoAcceptForTests = false
-        ProGate.setPro(app, false)
-        ProGate.setTestOverride(app, false)
-        LinkIndexTrial.resetForTests(app)
-        ProBilling.resetForTests()
-        ProBilling.gatewayFactory = { PriceGateway(null) }
-
-        controller = Robolectric.buildActivity(LinkIndexActivity::class.java).setup()
-        shadowOf(app.mainLooper).idle()
-        val message = trialMessage()
-        assertTrue(message.contains("Further uses of this tool need Pro (one payment)."))
-        assertFalse(message.contains("{"))
-        assertFalse(message.contains("%1"))
-    }
-}

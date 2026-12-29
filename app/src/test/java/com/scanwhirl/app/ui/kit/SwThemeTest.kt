@@ -4,7 +4,7 @@ import android.app.Application
 import androidx.test.core.app.ApplicationProvider
 import com.scanwhirl.app.R
 import com.scanwhirl.app.util.Prefs
-import com.scanwhirl.app.util.ProGate
+import com.scanwhirl.app.util.LegacyAccessPrefs
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -32,15 +32,15 @@ class SwThemeTest {
     fun setUp() {
         app = ApplicationProvider.getApplicationContext()
         Prefs.setAccent(app, Prefs.ACCENT_CYAN)
-        ProGate.setPro(app, false)
-        ProGate.setTestOverride(app, null) // test build: Pro
+        LegacyAccessPrefs.setPro(app, false)
+        LegacyAccessPrefs.setTestOverride(app, null) // test build: Pro
     }
 
     @After
     fun tearDown() {
         Prefs.setAccent(app, Prefs.ACCENT_CYAN)
-        ProGate.setPro(app, false)
-        ProGate.setTestOverride(app, null)
+        LegacyAccessPrefs.setPro(app, false)
+        LegacyAccessPrefs.setTestOverride(app, null)
         SwTheme.applyLauncherIcon(app, gold = false)
     }
 
@@ -69,7 +69,7 @@ class SwThemeTest {
     @Test
     fun `a Free build never shows Gold even with the pref set`() {
         Prefs.setAccent(app, Prefs.ACCENT_GOLD)
-        ProGate.setTestOverride(app, false)
+        LegacyAccessPrefs.setTestOverride(app, false)
         assertEquals(
             "Free falls back to Cyan",
             false,

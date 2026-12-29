@@ -24,7 +24,7 @@ import com.scanwhirl.app.ui.kit.SwSheet
 import com.scanwhirl.app.ui.kit.ToolRegistry
 import com.scanwhirl.app.util.AppLanguage
 import com.scanwhirl.app.util.Prefs
-import com.scanwhirl.app.util.ProGate
+import com.scanwhirl.app.util.LegacyAccessPrefs
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -58,14 +58,14 @@ class ShellQaFixesTest {
     fun setUp() {
         app = ApplicationProvider.getApplicationContext()
         repo = ScanRepository(app)
-        ProGate.setPro(app, false)
-        ProGate.setTestOverride(app, null)
+        LegacyAccessPrefs.setPro(app, false)
+        LegacyAccessPrefs.setTestOverride(app, null)
         Prefs.setLibrarySort(app, Prefs.LIB_NEWEST)
     }
 
     @After
     fun tearDown() {
-        ProGate.setTestOverride(app, null)
+        LegacyAccessPrefs.setTestOverride(app, null)
         Prefs.setLibrarySort(app, Prefs.LIB_NEWEST)
         // C1 owner 2026-11-20: never leak a chosen language into another test.
         Prefs.setLocaleTag(app, "")
@@ -385,7 +385,7 @@ class ShellQaFixesTest {
     @Test
     fun `no tool tag sits on its icon`() {
         // Free is the only build that draws PRO tags now; force it for this audit.
-        com.scanwhirl.app.util.ProGate.setTestOverride(app, false)
+        com.scanwhirl.app.util.LegacyAccessPrefs.setTestOverride(app, false)
         launch { activity ->
             activity.findViewById<View>(R.id.swNavTools).performClick()
             idle()
@@ -439,7 +439,7 @@ class ShellQaFixesTest {
 
     @Test
     fun `tagged and untagged tool rows keep icons and labels aligned`() {
-        com.scanwhirl.app.util.ProGate.setTestOverride(app, false)
+        com.scanwhirl.app.util.LegacyAccessPrefs.setTestOverride(app, false)
         launch { activity ->
             activity.findViewById<View>(R.id.swNavTools).performClick()
             idle()

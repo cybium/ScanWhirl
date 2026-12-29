@@ -44,7 +44,7 @@ import com.scanwhirl.app.ui.tools.ToolResultActivity
 import com.scanwhirl.app.ui.tools.ToolSetupActivity
 import com.scanwhirl.app.ui.vault.VaultActivity
 import com.scanwhirl.app.util.ImportFixtures
-import com.scanwhirl.app.util.ProGate
+import com.scanwhirl.app.util.LegacyAccessPrefs
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertTrue
@@ -117,8 +117,8 @@ class AccessibilityAuditTest {
     fun setUp() {
         app = ApplicationProvider.getApplicationContext()
         repo = ScanRepository(app)
-        ProGate.setPro(app, false)
-        ProGate.setTestOverride(app, null)
+        LegacyAccessPrefs.setPro(app, false)
+        LegacyAccessPrefs.setTestOverride(app, null)
         problems.clear()
         allowedHits = 0
         RuntimeEnvironment.setFontScale(1.0f)

@@ -18,7 +18,7 @@ import com.scanwhirl.app.store.ScanRepository
 import com.scanwhirl.app.ui.pagegrid.PageGridView
 import com.scanwhirl.app.ui.stamp.StampEditorActivity
 import com.scanwhirl.app.util.ImageTools
-import com.scanwhirl.app.util.ProGate
+import com.scanwhirl.app.util.LegacyAccessPrefs
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
@@ -58,8 +58,8 @@ class DocumentViewerDraftFlowTest {
     fun setUp() {
         app = ApplicationProvider.getApplicationContext()
         app.getSharedPreferences("scanwhirl_prefs", 0).edit().clear().commit()
-        ProGate.setPro(app, false)
-        ProGate.setTestOverride(app, null)
+        LegacyAccessPrefs.setPro(app, false)
+        LegacyAccessPrefs.setTestOverride(app, null)
         repo = ScanRepository(app)
         DocumentViewerActivity.actionTraceForTests = null
     }
@@ -67,7 +67,7 @@ class DocumentViewerDraftFlowTest {
     @After
     fun tearDown() {
         DocumentViewerActivity.actionTraceForTests = null
-        ProGate.setTestOverride(app, null)
+        LegacyAccessPrefs.setTestOverride(app, null)
         app.getSharedPreferences("scanwhirl_prefs", 0).edit().clear().commit()
     }
 
@@ -194,7 +194,7 @@ class DocumentViewerDraftFlowTest {
     /** After a successful save the original action must run on the saved result. */
     @Test(timeout = 60_000)
     fun `finish editing then replace commits edits and continues Sign`() {
-        ProGate.setTestOverride(app, true)
+        LegacyAccessPrefs.setTestOverride(app, true)
         val id = DocFixtures.saved(repo, app, pages = 3, name = "Finish then sign")
         val originalFirstPage = repo.getDocument(id)!!.pageFiles[0].readBytes()
         draftChange(id)

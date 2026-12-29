@@ -13,7 +13,7 @@ import com.scanwhirl.app.store.DocFixtures
 import com.scanwhirl.app.store.ScanRepository
 import com.scanwhirl.app.ui.kit.ToolTile
 import com.scanwhirl.app.util.Prefs
-import com.scanwhirl.app.util.ProGate
+import com.scanwhirl.app.util.LegacyAccessPrefs
 import org.junit.After
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -41,8 +41,8 @@ abstract class QuickTileLabelBoundsBase {
     @Before
     fun setUp() {
         app = ApplicationProvider.getApplicationContext()
-        ProGate.setPro(app, false)
-        ProGate.setTestOverride(app, null) // test build: Pro
+        LegacyAccessPrefs.setPro(app, false)
+        LegacyAccessPrefs.setTestOverride(app, null) // test build: Pro
         Prefs.setQuickTools(app, Prefs.DEFAULT_QUICK_TOOLS)
         // Phone language: the class qualifier decides English or Hindi.
         Prefs.setLocaleTag(app, "")

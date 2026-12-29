@@ -14,7 +14,7 @@ import com.scanwhirl.app.ui.kit.ToolRegistry
 import com.scanwhirl.app.ui.kit.ToolStatus
 import com.scanwhirl.app.ui.kit.ToolTile
 import com.scanwhirl.app.util.Prefs
-import com.scanwhirl.app.util.ProGate
+import com.scanwhirl.app.util.LegacyAccessPrefs
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -58,8 +58,8 @@ abstract class T1RecentToolsBase {
     @Before
     fun setUp() {
         app = ApplicationProvider.getApplicationContext()
-        ProGate.setPro(app, false)
-        ProGate.setTestOverride(app, false) // Free build: Pro tools are gated and badged
+        LegacyAccessPrefs.setPro(app, false)
+        LegacyAccessPrefs.setTestOverride(app, false) // Free build: Pro tools are gated and badged
         Prefs.clearRecentTools(app)
         RuntimeEnvironment.setFontScale(1.0f)
     }
@@ -67,7 +67,7 @@ abstract class T1RecentToolsBase {
     @After
     fun tearDown() {
         RuntimeEnvironment.setFontScale(1.0f)
-        ProGate.setTestOverride(app, null)
+        LegacyAccessPrefs.setTestOverride(app, null)
         Prefs.clearRecentTools(app)
         ToolsHubScreen.catalogueSource = null
     }

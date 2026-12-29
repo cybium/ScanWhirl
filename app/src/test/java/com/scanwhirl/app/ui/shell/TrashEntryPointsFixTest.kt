@@ -19,7 +19,7 @@ import com.scanwhirl.app.ui.DocumentViewerActivity
 import com.scanwhirl.app.ui.TrashActions
 import com.scanwhirl.app.ui.TrashActivity
 import com.scanwhirl.app.ui.kit.DocCard
-import com.scanwhirl.app.util.ProGate
+import com.scanwhirl.app.util.LegacyAccessPrefs
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -69,8 +69,8 @@ class TrashEntryPointsFixTest {
     fun setUp() {
         app = ApplicationProvider.getApplicationContext()
         repo = ScanRepository(app)
-        ProGate.setPro(app, false)
-        ProGate.setTestOverride(app, null)
+        LegacyAccessPrefs.setPro(app, false)
+        LegacyAccessPrefs.setTestOverride(app, null)
         TrashActions.takePending() // no notice left over from another test
     }
 

@@ -12,7 +12,7 @@ import com.scanwhirl.app.R
 import com.scanwhirl.app.store.DocFixtures
 import com.scanwhirl.app.store.ScanRepository
 import com.scanwhirl.app.ui.DocumentViewerActivity
-import com.scanwhirl.app.util.ProGate
+import com.scanwhirl.app.util.LegacyAccessPrefs
 import com.scanwhirl.app.util.ResetDialogShadowsRule
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -40,7 +40,7 @@ class FormPdfSizeRouteTest {
         val pdf = checkNotNull(repo.getDocument(shown)).authoritativePdf
         val before = pdf.readBytes()
         val idsBefore = repo.listDocuments().map { it.id }.toSet()
-        ProGate.setTestOverride(app, false)
+        LegacyAccessPrefs.setTestOverride(app, false)
         try {
             ActivityScenario.launch<DocumentViewerActivity>(DocumentViewerActivity.intent(app, shown)).use { scenario ->
                 scenario.onActivity { activity ->
@@ -81,7 +81,7 @@ class FormPdfSizeRouteTest {
                 }
             }
         } finally {
-            ProGate.setTestOverride(app, null)
+            LegacyAccessPrefs.setTestOverride(app, null)
         }
     }
 

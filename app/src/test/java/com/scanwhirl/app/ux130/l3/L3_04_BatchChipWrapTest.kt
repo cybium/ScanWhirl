@@ -13,7 +13,7 @@ import com.scanwhirl.app.R
 import com.scanwhirl.app.store.DocFixtures
 import com.scanwhirl.app.store.ScanRepository
 import com.scanwhirl.app.ui.tools.BatchActivity
-import com.scanwhirl.app.util.ProGate
+import com.scanwhirl.app.util.LegacyAccessPrefs
 import org.junit.After
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -38,7 +38,7 @@ class L3_04_BatchChipWrapTest {
 
     @Before
     fun setUp() {
-        ProGate.setTestOverride(app, true)
+        LegacyAccessPrefs.setTestOverride(app, true)
         val repo = ScanRepository(app)
         if (repo.listDocuments().isEmpty()) DocFixtures.saved(repo, app, pages = 1, name = "chip doc")
         val config = Configuration(app.resources.configuration).apply { fontScale = 2f }
@@ -48,7 +48,7 @@ class L3_04_BatchChipWrapTest {
 
     @After
     fun tearDown() {
-        ProGate.setTestOverride(app, null)
+        LegacyAccessPrefs.setTestOverride(app, null)
         val config = Configuration(app.resources.configuration).apply { fontScale = 1f }
         @Suppress("DEPRECATION")
         app.resources.updateConfiguration(config, app.resources.displayMetrics)

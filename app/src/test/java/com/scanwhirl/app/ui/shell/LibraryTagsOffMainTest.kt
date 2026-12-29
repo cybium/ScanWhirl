@@ -14,7 +14,7 @@ import com.scanwhirl.app.store.DocFixtures
 import com.scanwhirl.app.store.ScanRepository
 import com.scanwhirl.app.ui.kit.DocCard
 import com.scanwhirl.app.util.Prefs
-import com.scanwhirl.app.util.ProGate
+import com.scanwhirl.app.util.LegacyAccessPrefs
 import kotlinx.coroutines.asCoroutineDispatcher
 import org.junit.After
 import org.junit.Assert.assertNotEquals
@@ -53,7 +53,7 @@ class LibraryTagsOffMainTest {
     fun setUp() {
         app = ApplicationProvider.getApplicationContext()
         repo = ScanRepository(app)
-        ProGate.setTestOverride(app, null)
+        LegacyAccessPrefs.setTestOverride(app, null)
         Prefs.setLocaleTag(app, "")
         LibraryScreen.ioDispatcher = kotlinx.coroutines.Dispatchers.Unconfined
         LibraryScreen.searchDebounceMs = 0L
@@ -62,7 +62,7 @@ class LibraryTagsOffMainTest {
     @After
     fun tearDown() {
         ScanRepository.readProbe = null
-        ProGate.setTestOverride(app, null)
+        LegacyAccessPrefs.setTestOverride(app, null)
         Prefs.setLocaleTag(app, "")
         LibraryScreen.ioDispatcher = kotlinx.coroutines.Dispatchers.Unconfined
     }
@@ -87,7 +87,7 @@ class LibraryTagsOffMainTest {
 
     @Test
     fun `tags load off the main thread and the sheet shows a loading state`() {
-        ProGate.setTestOverride(app, true)
+        LegacyAccessPrefs.setTestOverride(app, true)
         val id = DocFixtures.saved(repo, app, pages = 1, name = "Tagged")
         repo.addTag(listOf(id), "archive")
 

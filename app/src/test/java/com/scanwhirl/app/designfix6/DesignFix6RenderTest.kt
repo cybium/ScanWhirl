@@ -15,7 +15,7 @@ import com.scanwhirl.app.store.ScanRepository
 import com.scanwhirl.app.ui.kit.SwSegmentedControl
 import com.scanwhirl.app.ui.protect.LockToolsActivity
 import com.scanwhirl.app.ui.tools.ToolSetupActivity
-import com.scanwhirl.app.util.ProGate
+import com.scanwhirl.app.util.LegacyAccessPrefs
 import com.scanwhirl.app.util.ResetDialogShadowsRule
 import org.junit.After
 import org.junit.Before
@@ -60,14 +60,14 @@ class DesignFix6RenderTest {
             root = root.parentFile ?: break
         }
         outDir = File(root, "gate-result/designfix6-renders").apply { mkdirs() }
-        ProGate.setTestOverride(app, true)
+        LegacyAccessPrefs.setTestOverride(app, true)
     }
 
     @After
     fun tearDown() {
         RuntimeEnvironment.setFontScale(1f)
         RuntimeEnvironment.setQualifiers("en-rUS-w360dp-h800dp-xhdpi")
-        ProGate.setTestOverride(app, null)
+        LegacyAccessPrefs.setTestOverride(app, null)
     }
 
     private fun idle() = shadowOf(Looper.getMainLooper()).idle()

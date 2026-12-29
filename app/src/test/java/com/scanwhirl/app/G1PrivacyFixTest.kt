@@ -22,7 +22,7 @@ import com.scanwhirl.app.ui.tools.BatchActivity
 import com.scanwhirl.app.util.Durable
 import com.scanwhirl.app.util.PdfProtection
 import com.scanwhirl.app.util.Prefs
-import com.scanwhirl.app.util.ProGate
+import com.scanwhirl.app.util.LegacyAccessPrefs
 import com.scanwhirl.app.util.ResetDialogShadowsRule
 import com.scanwhirl.app.util.WorkIdle
 import kotlinx.coroutines.runBlocking
@@ -65,7 +65,7 @@ class G1PrivacyFixTest {
         WorkIdle.install()
         app = ApplicationProvider.getApplicationContext()
         repo = ScanRepository(app)
-        ProGate.setTestOverride(app, true)
+        LegacyAccessPrefs.setTestOverride(app, true)
         // FileProvider caches path roots per authority in a static map (see MultiShareSitesFixShareTest).
         val f = androidx.core.content.FileProvider::class.java.getDeclaredField("sCache")
         f.isAccessible = true
@@ -74,7 +74,7 @@ class G1PrivacyFixTest {
 
     @After
     fun tearDown() {
-        ProGate.setTestOverride(app, null)
+        LegacyAccessPrefs.setTestOverride(app, null)
         WorkIdle.reset()
     }
 

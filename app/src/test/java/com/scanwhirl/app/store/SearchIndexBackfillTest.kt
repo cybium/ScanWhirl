@@ -9,7 +9,7 @@ import com.scanwhirl.app.model.OcrPage
 import com.scanwhirl.app.util.OcrEngine
 import com.scanwhirl.app.util.PdfProtection
 import com.scanwhirl.app.util.Prefs
-import com.scanwhirl.app.util.ProGate
+import com.scanwhirl.app.util.LegacyAccessPrefs
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -59,8 +59,8 @@ class SearchIndexBackfillTest {
         app = ApplicationProvider.getApplicationContext()
         repo = ScanRepository(app)
         scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-        ProGate.setPro(app, false)
-        ProGate.setTestOverride(app, null)
+        LegacyAccessPrefs.setPro(app, false)
+        LegacyAccessPrefs.setTestOverride(app, null)
         Prefs.setIndexBackfillDone(app, false)
         if (docsDir.exists()) docsDir.deleteRecursively()
     }
@@ -68,7 +68,7 @@ class SearchIndexBackfillTest {
     @After
     fun tearDown() {
         scope.cancel()
-        ProGate.setTestOverride(app, null)
+        LegacyAccessPrefs.setTestOverride(app, null)
     }
 
     // ---- fixtures ----------------------------------------------------------

@@ -13,7 +13,7 @@ import com.scanwhirl.app.R
 import com.scanwhirl.app.store.DocFixtures
 import com.scanwhirl.app.store.ScanRepository
 import com.scanwhirl.app.ui.kit.SwStyle
-import com.scanwhirl.app.util.ProGate
+import com.scanwhirl.app.util.LegacyAccessPrefs
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
@@ -46,11 +46,11 @@ class ToolSetupRangeFieldOverlapTest {
     fun setUp() {
         val repo = ScanRepository(app)
         DocFixtures.saved(repo, app, pages = 1, name = "Range source")
-        ProGate.setTestOverride(app, true)
+        LegacyAccessPrefs.setTestOverride(app, true)
     }
 
     @After
-    fun tearDown() = ProGate.setTestOverride(app, null)
+    fun tearDown() = LegacyAccessPrefs.setTestOverride(app, null)
 
     private fun open(): ActivityController<ToolSetupActivity> {
         val controller = Robolectric.buildActivity(

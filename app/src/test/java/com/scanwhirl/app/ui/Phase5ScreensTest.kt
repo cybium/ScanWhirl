@@ -62,8 +62,8 @@ class Phase5ScreensTest {
         app = ApplicationProvider.getApplicationContext()
         repo = ScanRepository(app)
         // Fresh Pro state per test (same hygiene as UiSmokeTest).
-        com.scanwhirl.app.util.ProGate.setPro(app, false)
-        com.scanwhirl.app.util.ProGate.setTestOverride(app, null)
+        com.scanwhirl.app.util.LegacyAccessPrefs.setPro(app, false)
+        com.scanwhirl.app.util.LegacyAccessPrefs.setTestOverride(app, null)
     }
 
     // --- helpers (local copies; UiSmokeTest must not be modified) ------------
@@ -598,7 +598,7 @@ class Phase5ScreensTest {
 
     @Test(timeout = 60_000)
     fun `free users see no pro pills and Protect opens the free sheet`() {
-        com.scanwhirl.app.util.ProGate.setTestOverride(app, false)
+        com.scanwhirl.app.util.LegacyAccessPrefs.setTestOverride(app, false)
         val id = seedDoc("More sheet free", pages = 1)
         val intent = DocumentViewerActivity.intent(app, id)
         ActivityScenario.launch<DocumentViewerActivity>(intent).use { scenario ->

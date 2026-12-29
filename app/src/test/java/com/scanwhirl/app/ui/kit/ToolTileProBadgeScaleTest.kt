@@ -14,7 +14,7 @@ import com.scanwhirl.app.store.ScanRepository
 import com.scanwhirl.app.ui.shell.ShellActivity
 import com.scanwhirl.app.ui.shell.ToolsHubScreen
 import com.scanwhirl.app.util.Prefs
-import com.scanwhirl.app.util.ProGate
+import com.scanwhirl.app.util.LegacyAccessPrefs
 import org.junit.After
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -45,9 +45,9 @@ abstract class ToolTileProBadgeBase {
     @Before
     fun setUp() {
         app = ApplicationProvider.getApplicationContext()
-        ProGate.setPro(app, false)
+        LegacyAccessPrefs.setPro(app, false)
         // Free: every Pro tile draws its badge (the sweep's "act as a Free user" switch).
-        ProGate.setTestOverride(app, false)
+        LegacyAccessPrefs.setTestOverride(app, false)
         Prefs.setQuickTools(app, Prefs.DEFAULT_QUICK_TOOLS)
         Prefs.setLocaleTag(app, "")
         DocFixtures.saved(ScanRepository(app), app, pages = 1, name = "Badge doc")
@@ -56,7 +56,7 @@ abstract class ToolTileProBadgeBase {
     @After
     fun tearDown() {
         RuntimeEnvironment.setFontScale(1.0f)
-        ProGate.setTestOverride(app, null)
+        LegacyAccessPrefs.setTestOverride(app, null)
         Prefs.resetQuickTools(app)
         Prefs.setLocaleTag(app, "")
     }

@@ -104,7 +104,7 @@ class SwThemeApplierTest {
     fun proOnlyThemeFallsBackToSignatureForFree() {
         Prefs.setThemeId(app, SwThemeDef.AMBER.id)
         // The test build is Pro by default; force Free for this check.
-        com.scanwhirl.app.util.ProGate.setTestOverride(app, false)
+        com.scanwhirl.app.util.LegacyAccessPrefs.setTestOverride(app, false)
         try {
             assertEquals(
                 "a Pro-only palette is refused for a Free user",
@@ -120,10 +120,10 @@ class SwThemeApplierTest {
                 SwThemeDef.AMBER.id, Prefs.themeId(app)
             )
         } finally {
-            com.scanwhirl.app.util.ProGate.setTestOverride(app, null)
+            com.scanwhirl.app.util.LegacyAccessPrefs.setTestOverride(app, null)
         }
         // Pro in both configurations: the test-build default, or a recorded purchase.
-        com.scanwhirl.app.util.ProGate.setPro(app, true)
+        com.scanwhirl.app.util.LegacyAccessPrefs.setPro(app, true)
         assertEquals(
             "a Pro user gets the stored Gold Leaf def",
             SwThemeDef.AMBER, SwThemeApplier.currentDef(app)

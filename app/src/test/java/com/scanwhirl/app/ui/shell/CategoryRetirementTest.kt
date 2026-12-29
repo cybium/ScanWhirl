@@ -43,8 +43,8 @@ class CategoryRetirementTest {
     @Before
     fun setUp() {
         app = ApplicationProvider.getApplicationContext()
-        com.scanwhirl.app.util.ProGate.setPro(app, false)
-        com.scanwhirl.app.util.ProGate.setTestOverride(app, null)
+        com.scanwhirl.app.util.LegacyAccessPrefs.setPro(app, false)
+        com.scanwhirl.app.util.LegacyAccessPrefs.setTestOverride(app, null)
         RuntimeEnvironment.setFontScale(1f)
         listOf("documents", "drafts", "vault2").forEach {
             java.io.File(app.filesDir, it).deleteRecursively()

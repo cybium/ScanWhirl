@@ -19,7 +19,7 @@ import com.scanwhirl.app.ui.shell.ShellActivity
 import com.scanwhirl.app.util.ImportFixtures
 import com.scanwhirl.app.util.PdfDecryptor
 import com.scanwhirl.app.util.PdfImport
-import com.scanwhirl.app.util.ProGate
+import com.scanwhirl.app.util.LegacyAccessPrefs
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -57,7 +57,7 @@ class ImportProtectedPdfTest {
     fun setUp() {
         app = ApplicationProvider.getApplicationContext()
         repo = ScanWhirlApp.from(app).repository
-        ProGate.setTestOverride(app, true)
+        LegacyAccessPrefs.setTestOverride(app, true)
         ShadowToast.reset()
     }
 
@@ -66,7 +66,7 @@ class ImportProtectedPdfTest {
         ScanRepository.resetTestSeams()
         PdfDecryptor.resetForTests()
         Faults.resetAll()
-        ProGate.setTestOverride(app, null)
+        LegacyAccessPrefs.setTestOverride(app, null)
     }
 
     private fun idle() = shadowOf(android.os.Looper.getMainLooper()).idle()

@@ -15,7 +15,7 @@ import com.scanwhirl.app.store.DocFixtures
 import com.scanwhirl.app.store.ScanRepository
 import com.scanwhirl.app.ui.shell.ShellActivity
 import com.scanwhirl.app.ui.stamp.StampEditorActivity
-import com.scanwhirl.app.util.ProGate
+import com.scanwhirl.app.util.LegacyAccessPrefs
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -61,8 +61,8 @@ class DocumentActionsSheetTest {
     fun setUp() {
         app = ApplicationProvider.getApplicationContext()
         repo = ScanRepository(app)
-        ProGate.setPro(app, false)
-        ProGate.setTestOverride(app, null)
+        LegacyAccessPrefs.setPro(app, false)
+        LegacyAccessPrefs.setTestOverride(app, null)
         DocumentActionsSheet.interceptForTests = null
         // androidx FileProvider caches its roots per authority in a static map; each Robolectric
         // test gets a fresh cacheDir, so a stale entry makes getUriForFile fail.
@@ -74,8 +74,8 @@ class DocumentActionsSheetTest {
     @After
     fun tearDown() {
         DocumentActionsSheet.interceptForTests = null
-        ProGate.setTestOverride(app, null)
-        ProGate.setPro(app, false)
+        LegacyAccessPrefs.setTestOverride(app, null)
+        LegacyAccessPrefs.setPro(app, false)
     }
 
     private fun idle() = shadowOf(android.os.Looper.getMainLooper()).idle()
@@ -271,14 +271,13 @@ class DocumentActionsSheetTest {
 
     // --- 4. Sign: Pro marker, Free gate, never the editor ----------------------
     @Test
-    fun `Free tapping Sign opens the Pro gate and never the editor`() {
-        ProGate.setTestOverride(app, false)
+    fun `Sign enters the editor directly without a legacy purchase`() {
+        LegacyAccessPrefs.setTestOverride(app, false)
         val id = DocFixtures.saved(repo, app, pages = 1, name = "Sign me")
         withActions(id) { activity, sheet ->
             val sign = tag(sheet, "sign")
             assertTrue("Sign is enabled for a Free user (the gate is the next step)", sign.isEnabled)
-            assertNotNull(
-                "Sign carries its Pro marker",
+            assertNull("No paid label",
                 sheet.window!!.decorView.findViewWithTag<View>("docActions:sign_pro")
             )
             sign.performClick()
@@ -290,25 +289,13 @@ class DocumentActionsSheetTest {
             val started = requireNotNull(shadowOf(activity).nextStartedActivity) {
                 "Sign must not be a dead tap for a Free user"
             }
-            assertEquals(
-                "Free must land on the Pro screen",
-                ShellActivity::class.java.name,
-                started.component?.className
-            )
-            assertTrue(
-                "Free must ask the shell for the Pro screen",
-                started.getBooleanExtra(ShellActivity.EXTRA_OPEN_PRO, false)
-            )
-            assertFalse(
-                "Free must never reach the Sign editor",
-                started.component?.className == StampEditorActivity::class.java.name
-            )
+            assertEquals(StampEditorActivity::class.java.name, started.component?.className)
         }
     }
 
     @Test
     fun `Pro tapping Sign opens the stamp editor armed with Sign for the document`() {
-        ProGate.setTestOverride(app, true)
+        LegacyAccessPrefs.setTestOverride(app, true)
         val id = DocFixtures.saved(repo, app, pages = 1, name = "Sign me")
         withActions(id) { activity, sheet ->
             tag(sheet, "sign").performClick()

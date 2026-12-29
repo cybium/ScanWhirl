@@ -18,8 +18,8 @@ import com.scanwhirl.app.tools.PdfAFlow
 import com.scanwhirl.app.ui.SettingsActivity
 import com.scanwhirl.app.ui.kit.DocCard
 import com.scanwhirl.app.ui.stamp.StampToolLauncher
-import com.scanwhirl.app.util.ProBilling
-import com.scanwhirl.app.util.ProGate
+
+import com.scanwhirl.app.util.LegacyAccessPrefs
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -59,160 +59,15 @@ class P2ProHonestyTest {
         app = ApplicationProvider.getApplicationContext()
         repo = ScanRepository(app)
         app.getSharedPreferences("scanwhirl_prefs", 0).edit().clear().commit()
-        ProBilling.resetForTests()
-        ProGate.setPro(app, false)
-        ProGate.setTestOverride(app, null)
+        LegacyAccessPrefs.setPro(app, false)
+        LegacyAccessPrefs.setTestOverride(app, null)
     }
 
     @After
     fun tearDown() {
-        ProBilling.resetForTests()
-        ProGate.setTestOverride(app, null)
-        ProGate.setPro(app, false)
+        LegacyAccessPrefs.setTestOverride(app, null)
+        LegacyAccessPrefs.setPro(app, false)
         app.getSharedPreferences("scanwhirl_prefs", 0).edit().clear().commit()
-    }
-
-    private fun hiContext(): Context {
-        val config = Configuration(app.resources.configuration)
-        config.setLocale(Locale("hi"))
-        return app.createConfigurationContext(config)
-    }
-
-    /** Play answers later, on a queue; ALREADY_OWNED then a successful empty query. */
-    private class OwnedGateway : ProBilling.Gateway {
-        val queue = ArrayDeque<() -> Unit>()
-        var purchases: List<ProBilling.Owned>? = emptyList()
-
-        override fun setListener(listener: ((ProBilling.Event) -> Unit)?) = Unit
-        override fun connect(onReady: (Boolean) -> Unit) { queue.addLast { onReady(true) } }
-        override fun price(onPrice: (String?) -> Unit) { queue.addLast { onPrice("₹100") } }
-        override fun queryOffer(onOffer: (ProBilling.Offer?) -> Unit) {
-            queue.addLast { onOffer(ProBilling.Offer("₹100", "identity")) }
-        }
-        override fun launch(activity: Activity?) = Unit
-        override fun launch(activity: Activity?, offer: ProBilling.Offer): ProBilling.LaunchResult =
-            ProBilling.LaunchResult.ALREADY_OWNED
-        override fun queryPurchases(onResult: (List<ProBilling.Owned>?) -> Unit) {
-            queue.addLast { onResult(purchases) }
-        }
-        override fun acknowledge(purchase: ProBilling.Owned, onDone: (Boolean) -> Unit) {
-            queue.addLast { onDone(true) }
-        }
-        override fun close() = Unit
-
-        fun drain() {
-            while (queue.isNotEmpty()) {
-                queue.removeFirst()()
-                shadowOf(Looper.getMainLooper()).idle()
-            }
-        }
-    }
-
-    @Test
-    fun `ITEM_ALREADY_OWNED with a successful empty query is not a connection failure`() {
-        val gateway = OwnedGateway().apply { purchases = emptyList() }
-        ProBilling.gatewayFactory = { gateway }
-        val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
-        val states = mutableListOf<ProBilling.State>()
-
-        ProBilling.buy(activity, testBuild = false) { states += it }
-        gateway.drain()
-
-        val failed = states.filterIsInstance<ProBilling.State.Failed>().lastOrNull()
-        assertNotNull("the Buy ends with a message", failed)
-        assertFalse(
-            "a successful empty answer is not 'Can't reach Google Play'",
-            failed!!.message == app.getString(R.string.pro_error_connection)
-        )
-        assertTrue(
-            "the message must say Play found no Pro purchase on this account",
-            failed.message.contains("no Pro purchase", ignoreCase = true)
-        )
-        assertFalse(
-            "an empty authoritative answer grants nothing",
-            ProGate.isPro(app, testBuild = false)
-        )
-        assertFalse("the Buy is released", ProBilling.isPurchaseInFlight())
-    }
-
-    @Test
-    fun `Restore is disabled with an accessible reason while a Buy is open`() {
-        val screen = ProScreen(app, object : ProScreen.Callbacks {
-            override fun onClose() = Unit
-            override fun onBuy() = Unit
-            override fun onRestore() = Unit
-            override fun onSeeAllProTools() = Unit
-        })
-        val row = screen.restoreRowForTest()
-        assertNotNull("the Pro screen has a Restore row", row)
-
-        screen.setBuying(true)
-        assertFalse("a second purchase request cannot be ignored silently", row!!.isEnabled)
-        assertEquals(
-            "TalkBack says why it is disabled",
-            app.getString(R.string.pro_purchase_in_progress),
-            row.contentDescription.toString()
-        )
-
-        screen.setBuying(false)
-        assertTrue("Restore returns when the Buy ends", row.isEnabled)
-        assertEquals(app.getString(R.string.pro_restore), row.contentDescription.toString())
-    }
-
-    @Test
-    fun `stamp Pro copy is customer facing in English and Hindi`() {
-        val en = app.getString(R.string.stamp_pro_message)
-        val hi = hiContext().getString(R.string.stamp_pro_message)
-
-        assertFalse("no developer 'Test builds are free' wording in English", en.contains("Test builds are free"))
-        assertFalse(
-            "no developer 'test build' wording in Hindi",
-            hi.contains("जाँच के लिए बने ऐप") || hi.contains("टेस्ट बिल्ड")
-        )
-        assertTrue("English still names Pro", en.contains("Pro", ignoreCase = true))
-        assertTrue("Hindi still names Pro", hi.contains("Pro", ignoreCase = true))
-    }
-
-    @Test
-    fun `a free Stamp tool opens the real Pro screen instead of a got-it sheet`() {
-        DocFixtures.saved(repo, app, pages = 1, name = "Stamp doc")
-        val host = Robolectric.buildActivity(SettingsActivity::class.java).setup().get()
-        ProGate.setTestOverride(host, false)
-        try {
-            StampToolLauncher.open(host, "watermark")
-
-            val started = shadowOf(host).nextStartedActivity
-            assertNotNull("the Pro screen route starts an Activity", started)
-            assertEquals(ShellActivity::class.java.name, started!!.component?.className)
-            assertTrue(
-                "it is the Pro offer, with Buy and Restore",
-                started.getBooleanExtra(ShellActivity.EXTRA_OPEN_PRO, false)
-            )
-            assertNull("no dead-end Got it sheet", ShadowDialog.getLatestDialog())
-        } finally {
-            ProGate.setTestOverride(host, null)
-        }
-    }
-
-    @Test
-    fun `a free Save as PDF-A opens the real Pro screen instead of a got-it sheet`() {
-        DocFixtures.saved(repo, app, pages = 1, name = "Archive doc")
-        val host = Robolectric.buildActivity(SettingsActivity::class.java).setup().get()
-        ProGate.setTestOverride(host, false)
-        try {
-            PdfAFlow.start(host, repo)
-
-            val started = shadowOf(host).nextStartedActivity
-            assertNotNull("the Pro screen route starts an Activity", started)
-            assertEquals(ShellActivity::class.java.name, started!!.component?.className)
-            assertTrue(
-                "it is the Pro offer, with Buy and Restore",
-                started.getBooleanExtra(ShellActivity.EXTRA_OPEN_PRO, false)
-            )
-            assertNull("no dead-end Got it sheet", ShadowDialog.getLatestDialog())
-        } finally {
-            ProGate.setTestOverride(host, null)
-        }
     }
 
     private fun launch(block: (ShellActivity) -> Unit) {

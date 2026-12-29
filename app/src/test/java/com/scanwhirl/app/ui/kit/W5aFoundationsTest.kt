@@ -113,8 +113,8 @@ class W5aFoundationsTest {
     @Test
     fun `gold stays behind the verified flag in both themes`() {
         Prefs.setAccent(app, Prefs.ACCENT_GOLD)
-        com.scanwhirl.app.util.ProGate.setPro(app, true)
-        com.scanwhirl.app.util.ProGate.setTestOverride(app, null)
+        com.scanwhirl.app.util.LegacyAccessPrefs.setPro(app, true)
+        com.scanwhirl.app.util.LegacyAccessPrefs.setTestOverride(app, null)
         assertEquals("no gold kit accent while GOLD_ENABLED is false",
             ContextCompat.getColor(app, R.color.tok_accent),
             SwStyle.color(app, R.color.cyan_primary))

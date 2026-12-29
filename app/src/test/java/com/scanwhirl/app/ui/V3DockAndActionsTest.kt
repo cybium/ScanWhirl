@@ -11,7 +11,7 @@ import com.google.android.material.button.MaterialButton
 import com.scanwhirl.app.R
 import com.scanwhirl.app.store.DocFixtures
 import com.scanwhirl.app.store.ScanRepository
-import com.scanwhirl.app.util.ProGate
+import com.scanwhirl.app.util.LegacyAccessPrefs
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -56,15 +56,15 @@ class V3DockAndActionsTest {
     fun setUp() {
         app = ApplicationProvider.getApplicationContext()
         repo = ScanRepository(app)
-        ProGate.setPro(app, false)
-        ProGate.setTestOverride(app, null)
+        LegacyAccessPrefs.setPro(app, false)
+        LegacyAccessPrefs.setTestOverride(app, null)
         DocumentActionsSheet.interceptForTests = null
     }
 
     @After
     fun tearDown() {
         DocumentActionsSheet.interceptForTests = null
-        ProGate.setTestOverride(app, null)
+        LegacyAccessPrefs.setTestOverride(app, null)
     }
 
     private fun idle() = shadowOf(android.os.Looper.getMainLooper()).idle()

@@ -15,7 +15,7 @@ import com.scanwhirl.app.R
 import com.scanwhirl.app.store.DocFixtures
 import com.scanwhirl.app.store.ScanRepository
 import com.scanwhirl.app.util.Prefs
-import com.scanwhirl.app.util.ProGate
+import com.scanwhirl.app.util.LegacyAccessPrefs
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -53,8 +53,8 @@ class LibraryRailMetaFitTest {
     fun setUp() {
         app = ApplicationProvider.getApplicationContext()
         repo = ScanRepository(app)
-        ProGate.setPro(app, false)
-        ProGate.setTestOverride(app, null)
+        LegacyAccessPrefs.setPro(app, false)
+        LegacyAccessPrefs.setTestOverride(app, null)
         Prefs.setLocaleTag(app, "")
         Prefs.setLibrarySort(app, Prefs.LIB_NEWEST)
         RuntimeEnvironment.setFontScale(1.0f)
@@ -68,7 +68,7 @@ class LibraryRailMetaFitTest {
         RuntimeEnvironment.setFontScale(1.0f)
         RuntimeEnvironment.setQualifiers("en-rUS-w320dp-h640dp-xhdpi")
         Prefs.setLocaleTag(app, "")
-        ProGate.setTestOverride(app, null)
+        LegacyAccessPrefs.setTestOverride(app, null)
     }
 
     private fun idle() = shadowOf(Looper.getMainLooper()).idle()

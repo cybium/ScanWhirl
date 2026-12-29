@@ -17,7 +17,7 @@ import com.scanwhirl.app.store.ScanRepository
 import com.scanwhirl.app.ui.kit.DocCard
 import com.scanwhirl.app.util.Durable
 import com.scanwhirl.app.util.Prefs
-import com.scanwhirl.app.util.ProGate
+import com.scanwhirl.app.util.LegacyAccessPrefs
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -61,8 +61,8 @@ class LibraryL1LibTest {
     fun setUp() {
         app = ApplicationProvider.getApplicationContext()
         repo = ScanRepository(app)
-        ProGate.setPro(app, false)
-        ProGate.setTestOverride(app, null)
+        LegacyAccessPrefs.setPro(app, false)
+        LegacyAccessPrefs.setTestOverride(app, null)
         Prefs.setLibrarySort(app, Prefs.LIB_NEWEST)
         Prefs.setLocaleTag(app, "")
         Durable.resetForTests()
@@ -74,7 +74,7 @@ class LibraryL1LibTest {
     @After
     fun tearDown() {
         Durable.resetForTests()
-        ProGate.setTestOverride(app, null)
+        LegacyAccessPrefs.setTestOverride(app, null)
         Prefs.setLocaleTag(app, "")
         LibraryScreen.ioDispatcher = kotlinx.coroutines.Dispatchers.Unconfined
         Prefs.resetQuickTools(app)

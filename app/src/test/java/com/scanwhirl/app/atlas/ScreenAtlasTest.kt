@@ -50,7 +50,7 @@ import com.scanwhirl.app.ui.tools.ToolSetupActivity
 import com.scanwhirl.app.ui.vault.VaultActivity
 import com.scanwhirl.app.util.ImportFixtures
 import com.scanwhirl.app.util.AppLanguage
-import com.scanwhirl.app.util.ProGate
+import com.scanwhirl.app.util.LegacyAccessPrefs
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.After
@@ -174,8 +174,8 @@ class ScreenAtlasTest {
         app = ApplicationProvider.getApplicationContext()
         repo = ScanRepository(app)
         // Fixture: Free (not Pro), English (Robolectric's default locale), fresh library.
-        ProGate.setPro(app, false)
-        ProGate.setTestOverride(app, false) // forced Free, even in a -PtestBuild run
+        LegacyAccessPrefs.setPro(app, false)
+        LegacyAccessPrefs.setTestOverride(app, false) // forced Free, even in a -PtestBuild run
         RuntimeEnvironment.setFontScale(1.0f)
         RuntimeEnvironment.setQualifiers("en-rUS-w360dp-h800dp-xxhdpi")
 
@@ -234,8 +234,8 @@ class ScreenAtlasTest {
     fun tearDown() {
         runCatching { defaultPagesFactory?.let { PdfViewerActivity.pagesFactory = it } }
         runCatching { RuntimeEnvironment.setFontScale(1.0f) }
-        runCatching { ProGate.setTestOverride(app, null) }
-        runCatching { ProGate.setPro(app, false) }
+        runCatching { LegacyAccessPrefs.setTestOverride(app, null) }
+        runCatching { LegacyAccessPrefs.setPro(app, false) }
     }
 
     private class FakePdfPages(override val pageCount: Int) : PdfViewerActivity.PdfPages {
@@ -557,8 +557,8 @@ class ScreenAtlasTest {
      * drift within the pass (reported as a press effect).
      */
     private fun resetInvariants(scale: Float) {
-        runCatching { ProGate.setPro(app, false) }
-        runCatching { ProGate.setTestOverride(app, false) }
+        runCatching { LegacyAccessPrefs.setPro(app, false) }
+        runCatching { LegacyAccessPrefs.setTestOverride(app, false) }
         runCatching {
             // Only pull the app back when a press switched it to Hindi. Do NOT force an explicit
             // "English" choice: that would turn the App language sheet's English row into a no-op.

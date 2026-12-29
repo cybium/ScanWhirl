@@ -16,7 +16,7 @@ import com.scanwhirl.app.store.ScanRepository
 import com.scanwhirl.app.ui.kit.ToolRegistry
 import com.scanwhirl.app.ui.kit.ToolStatus
 import com.scanwhirl.app.ui.shell.ShellActivity
-import com.scanwhirl.app.util.ProGate
+import com.scanwhirl.app.util.LegacyAccessPrefs
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -50,14 +50,14 @@ class BatchUiTest {
 
     @Before
     fun setUp() {
-        ProGate.setTestOverride(app, true)
+        LegacyAccessPrefs.setTestOverride(app, true)
         DocFixtures.saved(repo, app, pages = 1, name = "One")
         DocFixtures.saved(repo, app, pages = 1, name = "Two")
     }
 
     @After
     fun tearDown() {
-        ProGate.setTestOverride(app, null)
+        LegacyAccessPrefs.setTestOverride(app, null)
     }
 
     private fun idle() = shadowOf(Looper.getMainLooper()).idle()
@@ -74,10 +74,10 @@ class BatchUiTest {
     }
 
     @Test
-    fun `the registry entry is a Pro Ready tool`() {
+    fun `the batch registry entry is ready without payment`() {
         val tool = requireNotNull(ToolRegistry.byId("batch_tools"))
         assertEquals(ToolStatus.READY, tool.status)
-        assertTrue(tool.pro)
+        assertTrue(!tool.pro)
     }
 
     @Test
@@ -104,8 +104,8 @@ class BatchUiTest {
     }
 
     @Test
-    fun `free lands on the shell Pro offer with real billing`() {
-        ProGate.setTestOverride(app, false)
+    fun `batch opens for a legacy free install`() {
+        LegacyAccessPrefs.setTestOverride(app, false)
         val controller = Robolectric.buildActivity(
             BatchActivity::class.java,
             BatchActivity.intent(app, emptyList())
@@ -113,16 +113,8 @@ class BatchUiTest {
         val activity = controller.get()
         idle()
 
-        assertTrue("a Free direct Batch intent closes itself", activity.isFinishing)
-        assertNull("no local Pro screen with a dead Buy path", activity.findViewById<View>(R.id.swProScreen))
-        val started = requireNotNull(shadowOf(activity).nextStartedActivity) {
-            "closing Batch must open the Pro offer"
-        }
-        assertEquals(ShellActivity::class.java.name, started.component?.className)
-        assertTrue(
-            "the shell shows its Pro screen",
-            started.getBooleanExtra(ShellActivity.EXTRA_OPEN_PRO, false)
-        )
+        assertTrue(!activity.isFinishing)
+        assertNotNull(activity.findViewById<View>(R.id.batchList))
         controller.pause().stop().destroy()
     }
 

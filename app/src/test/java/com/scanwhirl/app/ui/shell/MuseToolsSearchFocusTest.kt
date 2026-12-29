@@ -25,7 +25,7 @@ import com.scanwhirl.app.ui.kit.ToolTile
 import com.scanwhirl.app.ui.tools.IdCardActivity
 import com.scanwhirl.app.ui.tools.ToolSetupActivity
 import com.scanwhirl.app.ui.tools.form.FormReadyActivity
-import com.scanwhirl.app.util.ProGate
+import com.scanwhirl.app.util.LegacyAccessPrefs
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -48,7 +48,7 @@ class MuseToolsSearchFocusTest {
 
     @After
     fun clearEntitlementOverride() {
-        ProGate.setTestOverride(app, null)
+        LegacyAccessPrefs.setTestOverride(app, null)
     }
 
     @Test
@@ -211,7 +211,7 @@ class MuseToolsSearchFocusTest {
 
     @Test
     fun `a Pro result still states its entitlement and routes through the same gate`() {
-        ProGate.setTestOverride(app, false)
+        LegacyAccessPrefs.setTestOverride(app, false)
         val host = RecordingHost(app)
         val hub = ToolsHubScreen(host, host)
         hub.searchInput.setText("sign")
@@ -227,7 +227,7 @@ class MuseToolsSearchFocusTest {
 
     @Test
     fun `only the four familiar commands share recognizable artwork across the grid and search`() {
-        ProGate.setTestOverride(app, false)
+        LegacyAccessPrefs.setTestOverride(app, false)
         val host = RecordingHost(app)
         val hub = ToolsHubScreen(host, host)
         val width = dp(host, 412)

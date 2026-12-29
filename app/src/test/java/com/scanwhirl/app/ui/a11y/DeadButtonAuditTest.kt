@@ -33,7 +33,7 @@ import com.scanwhirl.app.ui.tools.ToolResultActivity
 import com.scanwhirl.app.ui.tools.ToolSetupActivity
 import com.scanwhirl.app.ui.vault.VaultActivity
 import com.scanwhirl.app.util.ImportFixtures
-import com.scanwhirl.app.util.ProGate
+import com.scanwhirl.app.util.LegacyAccessPrefs
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertTrue
@@ -98,8 +98,8 @@ class DeadButtonAuditTest {
     fun setUp() {
         app = ApplicationProvider.getApplicationContext()
         repo = ScanRepository(app)
-        ProGate.setTestOverride(app, null)
-        ProGate.setPro(app, false)
+        LegacyAccessPrefs.setTestOverride(app, null)
+        LegacyAccessPrefs.setPro(app, false)
         problems.clear()
         RuntimeEnvironment.setFontScale(1.0f)
         if (runBlocking { repo.listDocuments() }.isEmpty()) {
@@ -128,7 +128,7 @@ class DeadButtonAuditTest {
     @After
     fun tearDown() {
         destroyLaunched()
-        ProGate.setTestOverride(app, null)
+        LegacyAccessPrefs.setTestOverride(app, null)
         RuntimeEnvironment.setFontScale(1.0f)
         // The audit really clicks the Library theme toggle, which sets AppCompat's JVM-wide
         // night mode. Put the harness default back so no later class inherits it.
@@ -212,13 +212,13 @@ class DeadButtonAuditTest {
 
     private fun auditBothProStates(vararg screens: Screen) {
         for (pro in booleanArrayOf(false, true)) {
-            ProGate.setTestOverride(app, pro)
+            LegacyAccessPrefs.setTestOverride(app, pro)
             for (screen in screens) {
                 if (screen.proOnly && !pro) continue
                 audit(screen)
             }
         }
-        ProGate.setTestOverride(app, null)
+        LegacyAccessPrefs.setTestOverride(app, null)
     }
 
     private fun audit(screen: Screen) {

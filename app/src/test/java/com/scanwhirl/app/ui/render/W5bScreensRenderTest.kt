@@ -21,7 +21,7 @@ import com.scanwhirl.app.ui.result.ResultSpec
 import com.scanwhirl.app.ui.shell.ShellActivity
 import com.scanwhirl.app.ui.tools.ToolResultActivity
 import com.scanwhirl.app.ui.tools.form.FormReadyActivity
-import com.scanwhirl.app.util.ProGate
+import com.scanwhirl.app.util.LegacyAccessPrefs
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -63,8 +63,8 @@ class W5bScreensRenderTest {
     fun setUp() {
         app = ApplicationProvider.getApplicationContext()
         AppCompatDelegate.setApplicationLocales(LocaleListCompat.getEmptyLocaleList())
-        ProGate.setPro(app, true)
-        ProGate.setTestOverride(app, null)
+        LegacyAccessPrefs.setPro(app, true)
+        LegacyAccessPrefs.setTestOverride(app, null)
         RuntimeEnvironment.setFontScale(1f)
         listOf("documents", "drafts", "vault2").forEach {
             File(app.filesDir, it).deleteRecursively()
@@ -78,8 +78,8 @@ class W5bScreensRenderTest {
     @After
     fun tearDown() {
         RuntimeEnvironment.setFontScale(1f)
-        ProGate.setTestOverride(app, null)
-        ProGate.setPro(app, true)
+        LegacyAccessPrefs.setTestOverride(app, null)
+        LegacyAccessPrefs.setPro(app, true)
     }
 
     private fun idle() = shadowOf(Looper.getMainLooper()).idle()
@@ -295,34 +295,6 @@ class W5bScreensRenderTest {
                 }
             }
         )
-    }
-
-    @Test(timeout = 600_000)
-    fun `pro offer keeps its CTA whole and clear of the disc in both states`() {
-        for ((screen, pro) in listOf("w5b-pro" to true, "w5b-pro-free" to false)) {
-            RenderMatrix.render(
-                screen = screen,
-                // PR1: without a Play price there is no Get Pro surface; the page's only filled
-                // action is the counted "All 15 Pro tools" row. Name it as the primary in both
-                // states so the gate still checks the real CTA against the Scan disc.
-                primary = listOf(R.id.swProMore),
-                actions = listOf(R.id.swProMore),
-                // The offer page paints the CTA link and (when free) the Unlock action; both
-                // are intentional, so this screen allows at most those two. The result screens
-                // keep the strict one-filled-primary contract.
-                minFilledPrimaries = 0,
-                maxFilledPrimaries = 2,
-                launch = { Robolectric.buildActivity(ShellActivity::class.java).setup() },
-                prepare = { activity ->
-                    ProGate.setPro(app, pro)
-                    ProGate.setTestOverride(app, if (pro) null else false)
-                    (activity as ShellActivity).showPro()
-                    idle()
-                }
-            )
-        }
-        ProGate.setPro(app, true)
-        ProGate.setTestOverride(app, null)
     }
 
     @Test(timeout = 600_000)

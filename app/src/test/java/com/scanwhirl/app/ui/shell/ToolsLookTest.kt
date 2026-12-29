@@ -18,7 +18,7 @@ import com.scanwhirl.app.ui.kit.ToolRegistry
 import com.scanwhirl.app.ui.kit.ToolStatus
 import com.scanwhirl.app.ui.kit.ToolTile
 import com.scanwhirl.app.util.Prefs
-import com.scanwhirl.app.util.ProGate
+import com.scanwhirl.app.util.LegacyAccessPrefs
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -57,8 +57,8 @@ abstract class ToolsLookBase {
     fun setUp() {
         app = ApplicationProvider.getApplicationContext()
         val repo = ScanRepository(app)
-        ProGate.setPro(app, false)
-        ProGate.setTestOverride(app, false) // a Free build draws every PRO badge
+        LegacyAccessPrefs.setPro(app, false)
+        LegacyAccessPrefs.setTestOverride(app, false) // a Free build draws every PRO badge
         Prefs.clearRecentTools(app)
         DocFixtures.saved(repo, app, pages = 1, name = "Look doc")
         RuntimeEnvironment.setFontScale(1.0f)
@@ -67,7 +67,7 @@ abstract class ToolsLookBase {
     @After
     fun tearDown() {
         RuntimeEnvironment.setFontScale(1.0f)
-        ProGate.setTestOverride(app, null)
+        LegacyAccessPrefs.setTestOverride(app, null)
     }
 
     private fun idle() = shadowOf(Looper.getMainLooper()).idle()
@@ -307,8 +307,8 @@ class ToolsDensityTest {
     fun setUp() {
         app = ApplicationProvider.getApplicationContext()
         val repo = ScanRepository(app)
-        ProGate.setPro(app, false)
-        ProGate.setTestOverride(app, null)
+        LegacyAccessPrefs.setPro(app, false)
+        LegacyAccessPrefs.setTestOverride(app, null)
         Prefs.clearRecentTools(app)
         DocFixtures.saved(repo, app, pages = 1, name = "Density doc")
         RuntimeEnvironment.setFontScale(1.0f)
@@ -317,7 +317,7 @@ class ToolsDensityTest {
     @After
     fun tearDown() {
         RuntimeEnvironment.setFontScale(1.0f)
-        ProGate.setTestOverride(app, null)
+        LegacyAccessPrefs.setTestOverride(app, null)
     }
 
     @Test

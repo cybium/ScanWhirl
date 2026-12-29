@@ -244,37 +244,21 @@ class SwThemeGalleryTest {
     // ---- (d2) the Pro-locked Gold Leaf card --------------------------------
 
     @Test
-    fun aLockedProThemeOpensTheOfferInsteadOfApplying() {
-        com.scanwhirl.app.util.ProGate.setTestOverride(app, false)
+    fun legacyFreeUserCanApplyGold() {
+        com.scanwhirl.app.util.LegacyAccessPrefs.setTestOverride(app, false)
         Prefs.setThemeId(app, SwThemeDef.SIGNATURE.id)
         val activity = launch()
         card(activity, SwThemeDef.AMBER).performClick()
         idle()
-        assertEquals(
-            "a locked palette is never stored",
-            SwThemeDef.SIGNATURE.id, Prefs.themeId(app)
-        )
-        val started = requireNotNull(shadowOf(activity).nextStartedActivity) {
-            "the Pro offer opens"
-        }
-        assertEquals(
-            com.scanwhirl.app.ui.shell.ShellActivity::class.java.name,
-            started.component?.className
-        )
-        assertTrue(
-            "the offer is the Pro screen",
-            started.getBooleanExtra(
-                com.scanwhirl.app.ui.shell.ShellActivity.EXTRA_OPEN_PRO, false
-            )
-        )
+        assertEquals(SwThemeDef.AMBER.id, Prefs.themeId(app))
     }
 
     @Test
     fun aProUserCanApplyTheGoldTheme() {
         // Pro in both configurations: a recorded purchase (release rule) and the
         // test-build preview override.
-        com.scanwhirl.app.util.ProGate.setPro(app, true)
-        com.scanwhirl.app.util.ProGate.setTestOverride(app, true)
+        com.scanwhirl.app.util.LegacyAccessPrefs.setPro(app, true)
+        com.scanwhirl.app.util.LegacyAccessPrefs.setTestOverride(app, true)
         Prefs.setThemeId(app, SwThemeDef.SIGNATURE.id)
         val before = launch()
         card(before, SwThemeDef.AMBER).performClick()

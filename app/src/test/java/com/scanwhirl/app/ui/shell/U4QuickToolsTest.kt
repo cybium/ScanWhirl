@@ -20,7 +20,7 @@ import com.scanwhirl.app.ui.kit.ToolRegistry
 import com.scanwhirl.app.ui.kit.ToolStatus
 import com.scanwhirl.app.ui.kit.ToolTile
 import com.scanwhirl.app.util.Prefs
-import com.scanwhirl.app.util.ProGate
+import com.scanwhirl.app.util.LegacyAccessPrefs
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -56,8 +56,8 @@ abstract class U4QuickToolsBase {
         app = ApplicationProvider.getApplicationContext()
         RuntimeEnvironment.setFontScale(1.0f)
         Prefs.resetQuickTools(app)
-        ProGate.setPro(app, false)
-        ProGate.setTestOverride(app, false)
+        LegacyAccessPrefs.setPro(app, false)
+        LegacyAccessPrefs.setTestOverride(app, false)
         DocFixtures.saved(ScanRepository(app), app, pages = 1, name = "Quick tools seed")
     }
 
@@ -65,7 +65,7 @@ abstract class U4QuickToolsBase {
     fun tearDown() {
         RuntimeEnvironment.setFontScale(1.0f)
         Prefs.resetQuickTools(app)
-        ProGate.setTestOverride(app, null)
+        LegacyAccessPrefs.setTestOverride(app, null)
     }
 
     protected fun idle() = shadowOf(Looper.getMainLooper()).idle()
@@ -440,7 +440,7 @@ abstract class U4QuickToolsBase {
     fun `pro is not spoken for a pro tool when the person has pro`() {
         val proId = ToolRegistry.all.first { it.pro && it.status == ToolStatus.READY }.id
         Prefs.setQuickTools(app, listOf(proId))
-        ProGate.setTestOverride(app, true)
+        LegacyAccessPrefs.setTestOverride(app, true)
         ActivityScenario.launch(ShellActivity::class.java).use { scenario ->
             scenario.onActivity { activity ->
                 idle()
@@ -449,7 +449,7 @@ abstract class U4QuickToolsBase {
                     tile.contentDescription.toString().contains(activity.getString(R.string.badge_pro)))
             }
         }
-        ProGate.setTestOverride(app, false)
+        LegacyAccessPrefs.setTestOverride(app, false)
         ActivityScenario.launch(ShellActivity::class.java).use { scenario ->
             scenario.onActivity { activity ->
                 idle()

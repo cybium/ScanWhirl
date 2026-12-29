@@ -175,14 +175,9 @@ class W5a2KitFixesTest {
     fun `Batch uses one glyph in the registry, the Pro tile and the selection chip`() {
         // V099 acceptance: the tool hub/result fixed it, but three glyphs were still
         // visible until the Pro and selection bindings were unified too.
-        val pro = source("java/com/scanwhirl/app/ui/shell/ProScreen.kt")
         val selection = source("java/com/scanwhirl/app/ui/shell/LibraryScreen.kt")
-        assertTrue("Pro Batch tile must bind ic_sw_batch",
-            pro.contains("R.drawable.ic_sw_batch to R.string.pro_feat_batch"))
         assertTrue("Selection Batch action must bind ic_sw_batch",
             selection.contains("R.id.swSelBatch, R.drawable.ic_sw_batch"))
-        assertFalse("Pro Batch tile must not use the old check-circle glyph",
-            pro.contains("R.drawable.ic_sym_check_circle to R.string.pro_feat_batch"))
         assertFalse("Selection Batch must not use the old page-grid glyph",
             selection.contains("R.id.swSelBatch, R.drawable.ic_sym_view_module"))
     }

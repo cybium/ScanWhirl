@@ -9,7 +9,7 @@ import com.scanwhirl.app.R
 import com.scanwhirl.app.store.ScanRepository
 import com.scanwhirl.app.ui.kit.SwProgress
 import com.scanwhirl.app.ui.shell.ShellActivity
-import com.scanwhirl.app.util.ProGate
+import com.scanwhirl.app.util.LegacyAccessPrefs
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Before
@@ -37,7 +37,7 @@ class ToolFailureWordingTest {
     @Before
     fun setUp() {
         app = ApplicationProvider.getApplicationContext()
-        ProGate.setTestOverride(app, null)
+        LegacyAccessPrefs.setTestOverride(app, null)
     }
 
     /** Only the failure paths below run, so the host is never asked for anything. */

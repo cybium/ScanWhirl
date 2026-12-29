@@ -13,7 +13,7 @@ import com.scanwhirl.app.ui.kit.ToolTile
 import com.scanwhirl.app.ui.shell.LibraryScreen
 import com.scanwhirl.app.ui.shell.ShellActivity
 import com.scanwhirl.app.util.Prefs
-import com.scanwhirl.app.util.ProGate
+import com.scanwhirl.app.util.LegacyAccessPrefs
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -47,8 +47,8 @@ class L1QuickToolsAccessTest {
     fun setUp() {
         app = ApplicationProvider.getApplicationContext()
         Prefs.resetQuickTools(app)
-        ProGate.setPro(app, false)
-        ProGate.setTestOverride(app, false)
+        LegacyAccessPrefs.setPro(app, false)
+        LegacyAccessPrefs.setTestOverride(app, false)
         Prefs.setIndexBackfillDone(app, true)
         Prefs.setShowGreeting(app, false)
         LibraryScreen.ioDispatcher = kotlinx.coroutines.Dispatchers.Unconfined

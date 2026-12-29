@@ -17,7 +17,7 @@ import com.scanwhirl.app.store.ScanRepository
 import com.scanwhirl.app.ui.kit.DocCard
 import com.scanwhirl.app.ui.shell.ShellActivity
 import com.scanwhirl.app.ui.tools.BatchActivity
-import com.scanwhirl.app.util.ProGate
+import com.scanwhirl.app.util.LegacyAccessPrefs
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -55,7 +55,7 @@ class MultiShareSitesFixShareTest {
     fun setUp() {
         app = ApplicationProvider.getApplicationContext()
         repo = ScanRepository(app)
-        ProGate.setTestOverride(app, true)
+        LegacyAccessPrefs.setTestOverride(app, true)
         // androidx FileProvider caches its path roots per authority in a static map; under
         // Robolectric every test class gets a fresh cacheDir, so a stale entry from an earlier
         // class makes getUriForFile fail with "Failed to find configured root". Reset it.
@@ -66,7 +66,7 @@ class MultiShareSitesFixShareTest {
 
     @After
     fun tearDown() {
-        ProGate.setTestOverride(app, null)
+        LegacyAccessPrefs.setTestOverride(app, null)
     }
 
     private fun idle() = shadowOf(Looper.getMainLooper()).idle()

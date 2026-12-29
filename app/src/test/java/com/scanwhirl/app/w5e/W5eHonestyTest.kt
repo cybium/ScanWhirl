@@ -24,7 +24,7 @@ import com.scanwhirl.app.ui.tools.ToolFirstScreenCopy
 import com.scanwhirl.app.ui.tools.ToolSetupActivity
 import com.scanwhirl.app.ui.kit.ToolRegistry
 import com.scanwhirl.app.util.PdfImportBudget
-import com.scanwhirl.app.util.ProGate
+import com.scanwhirl.app.util.LegacyAccessPrefs
 import com.scanwhirl.app.util.ResetDialogShadowsRule
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -62,14 +62,14 @@ class W5eHonestyTest {
         app = ApplicationProvider.getApplicationContext()
         VaultSession.close()
         File(app.filesDir, "vault2").deleteRecursively()
-        ProGate.setTestOverride(app, true)
+        LegacyAccessPrefs.setTestOverride(app, true)
     }
 
     @After
     fun tearDown() {
         VaultSession.close()
         File(app.filesDir, "vault2").deleteRecursively()
-        ProGate.setTestOverride(app, null)
+        LegacyAccessPrefs.setTestOverride(app, null)
     }
 
     private fun screenText(view: View): String {

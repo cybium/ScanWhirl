@@ -308,12 +308,6 @@ class SwThemeResolverTest {
             "the leaf is not the ScanWhirl mark (no accent/on-accent page geometry)",
             text.contains("?attr/swTokAccent") || text.contains("?attr/swTokOnAccent")
         )
-        val pro = File("src/main/java/com/scanwhirl/app/ui/shell/ProScreen.kt").readText()
-        assertTrue("the Pro hero uses the leaf", pro.contains("R.drawable.ic_pro_leaf"))
-        assertFalse(
-            "the Pro hero no longer draws the brand mark",
-            pro.contains("R.drawable.ic_brand_mark_gold")
-        )
     }
 
     private companion object {

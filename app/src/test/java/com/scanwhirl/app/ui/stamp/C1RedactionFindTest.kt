@@ -17,7 +17,7 @@ import com.scanwhirl.app.util.OcrEngine
 import com.scanwhirl.app.util.OcrRawLine
 import com.scanwhirl.app.util.OcrRawPage
 import com.scanwhirl.app.util.PageStamp
-import com.scanwhirl.app.util.ProGate
+import com.scanwhirl.app.util.LegacyAccessPrefs
 import com.scanwhirl.app.util.SensitiveScan
 import org.junit.After
 import org.junit.Assert.assertFalse
@@ -51,8 +51,8 @@ class C1RedactionFindTest {
     fun setUp() {
         app = ApplicationProvider.getApplicationContext()
         repo = ScanRepository(app)
-        ProGate.setPro(app, false)
-        ProGate.setTestOverride(app, null)
+        LegacyAccessPrefs.setPro(app, false)
+        LegacyAccessPrefs.setTestOverride(app, null)
     }
 
     @After

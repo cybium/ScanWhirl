@@ -14,7 +14,7 @@ import androidx.test.core.app.ApplicationProvider
 import com.scanwhirl.app.R
 import com.scanwhirl.app.store.DocFixtures
 import com.scanwhirl.app.store.ScanRepository
-import com.scanwhirl.app.util.ProGate
+import com.scanwhirl.app.util.LegacyAccessPrefs
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -48,8 +48,8 @@ abstract class DocumentActionsSheetFooterBase {
     fun setUp() {
         app = ApplicationProvider.getApplicationContext()
         app.getSharedPreferences("scanwhirl_prefs", 0).edit().clear().commit()
-        ProGate.setPro(app, false)
-        ProGate.setTestOverride(app, null)
+        LegacyAccessPrefs.setPro(app, false)
+        LegacyAccessPrefs.setTestOverride(app, null)
         repo = ScanRepository(app)
         val cache = androidx.core.content.FileProvider::class.java.getDeclaredField("sCache")
         cache.isAccessible = true

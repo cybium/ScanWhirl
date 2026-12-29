@@ -84,8 +84,8 @@ class PdfViewerFindTest {
     fun setUp() {
         app = ApplicationProvider.getApplicationContext()
         repo = ScanRepository(app)
-        com.scanwhirl.app.util.ProGate.setPro(app, false)
-        com.scanwhirl.app.util.ProGate.setTestOverride(app, null)
+        com.scanwhirl.app.util.LegacyAccessPrefs.setPro(app, false)
+        com.scanwhirl.app.util.LegacyAccessPrefs.setTestOverride(app, null)
         Prefs.setIndexBackfillDone(app, true)
         Prefs.setShowGreeting(app, false)
         Prefs.setSortMode(app, Prefs.SORT_DATE)

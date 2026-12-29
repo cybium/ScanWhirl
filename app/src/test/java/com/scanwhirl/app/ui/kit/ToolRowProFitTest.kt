@@ -4,7 +4,7 @@ import android.app.Activity
 import android.app.Application
 import android.view.View
 import androidx.test.core.app.ApplicationProvider
-import com.scanwhirl.app.util.ProGate
+import com.scanwhirl.app.util.LegacyAccessPrefs
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -37,9 +37,9 @@ class ToolRowProFitTest {
     @Before
     fun setUp() {
         app = ApplicationProvider.getApplicationContext()
-        ProGate.setPro(app, false)
+        LegacyAccessPrefs.setPro(app, false)
         // The test build defaults to Pro; force the Free UI so the marker is shown.
-        ProGate.setTestOverride(app, false)
+        LegacyAccessPrefs.setTestOverride(app, false)
         RuntimeEnvironment.setFontScale(1.0f)
     }
 
@@ -47,7 +47,7 @@ class ToolRowProFitTest {
     fun tearDown() {
         RuntimeEnvironment.setFontScale(1.0f)
         RuntimeEnvironment.setQualifiers("en-rUS-w320dp-h640dp-xhdpi")
-        ProGate.setTestOverride(app, null)
+        LegacyAccessPrefs.setTestOverride(app, null)
         controller?.destroy()
         controller = null    }
 
@@ -77,22 +77,9 @@ class ToolRowProFitTest {
         measure(row)
         val scale = RuntimeEnvironment.getFontScale()
         val label = "${swTool.id} @ ${scale}x"
-        assertTrue("$label shows the PRO marker in a Free build", row.proTag.visibility == View.VISIBLE)
+        assertTrue("$label has no paid marker", row.proTag.visibility != View.VISIBLE)
         assertEquals(activity.getString(swTool.title), row.labelView.text.toString())
-        assertEquals(activity.getString(com.scanwhirl.app.R.string.badge_pro), row.proTag.text.toString())
-
-        val overlap = minOf(row.labelView.bottom, row.proTag.bottom) -
-            maxOf(row.labelView.top, row.proTag.top)
-        assertTrue(
-            "$label: the PRO chip must share its tool's line (label ${row.labelView.top}.." +
-                "${row.labelView.bottom}, PRO ${row.proTag.top}..${row.proTag.bottom})",
-            overlap > 0
-        )
-        assertTrue(
-            "$label: the PRO chip follows the name on the same line",
-            row.proTag.left >= row.labelView.right - 1
-        )
-
+        assertEquals(row.labelView.text.toString(), row.contentDescription.toString())
         val layout = row.labelView.layout
         assertNotNull("$label: the name was laid out", layout)
         val lay = layout!!
@@ -112,7 +99,7 @@ class ToolRowProFitTest {
     }
 
     @Test
-    fun `PRO stays on its tool's line at 200 percent`() {
+    fun `Tool labels fit without paid markers at 200 percent`() {
         RuntimeEnvironment.setFontScale(2.0f)
         newActivity()
         check("watermark")
@@ -120,15 +107,11 @@ class ToolRowProFitTest {
     }
 
     @Test
-    fun `PRO stays on its tool's line in Hindi at 200 percent`() {
+    fun `Tool labels fit without paid markers in Hindi at 200 percent`() {
         RuntimeEnvironment.setFontScale(2.0f)
         RuntimeEnvironment.setQualifiers("hi-rIN-w320dp-h640dp-xhdpi")
         newActivity()
         check("watermark")
         // The Hindi build still names the marker "Pro" (values-hi badge_pro).
-        assertTrue(
-            "the Hindi marker keeps its word",
-            activity.getString(com.scanwhirl.app.R.string.pro_title_pro).isNotBlank()
-        )
     }
 }

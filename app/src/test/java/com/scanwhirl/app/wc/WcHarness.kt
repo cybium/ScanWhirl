@@ -42,7 +42,7 @@ import com.scanwhirl.app.ui.tools.linkindex.LinkIndexActivity
 import com.scanwhirl.app.ui.vault.VaultActivity
 import com.scanwhirl.app.util.FormUnit
 import com.scanwhirl.app.util.ImportFixtures
-import com.scanwhirl.app.util.ProGate
+import com.scanwhirl.app.util.LegacyAccessPrefs
 import com.scanwhirl.app.util.SwActivitySession
 import com.scanwhirl.app.util.UserContent
 import org.robolectric.RuntimeEnvironment
@@ -80,8 +80,8 @@ class WcHarness {
     fun setUp() {
         RuntimeEnvironment.setFontScale(1.0f)
         RuntimeEnvironment.setQualifiers("en-rUS-w360dp-h800dp-xxhdpi")
-        ProGate.setTestOverride(app, null)
-        ProGate.setPro(app, false)
+        LegacyAccessPrefs.setTestOverride(app, null)
+        LegacyAccessPrefs.setPro(app, false)
         docA = DocFixtures.saved(repo, app, pages = 2, name = "Physics notes")
         DocFixtures.saved(repo, app, pages = 1, name = "Receipt August")
         resultJpg = File(app.cacheDir, "wc_result.jpg").apply {
@@ -103,8 +103,8 @@ class WcHarness {
         runCatching { VaultActivity.biometricStatusOverride = null }
         runCatching { VaultActivity.fingerprintStarter = null }
         runCatching { VaultSession.close() }
-        runCatching { ProGate.setTestOverride(app, null) }
-        runCatching { ProGate.setPro(app, false) }
+        runCatching { LegacyAccessPrefs.setTestOverride(app, null) }
+        runCatching { LegacyAccessPrefs.setPro(app, false) }
         runCatching { RuntimeEnvironment.setFontScale(1.0f) }
     }
 
@@ -409,7 +409,7 @@ class WcHarness {
 
     private fun applyPro() {
         val pro = pendingPro
-        if (pro != null) ProGate.setTestOverride(app, pro)
+        if (pro != null) LegacyAccessPrefs.setTestOverride(app, pro)
         pendingPro = null
     }
 

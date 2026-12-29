@@ -15,7 +15,7 @@ import com.scanwhirl.app.R
 import com.scanwhirl.app.store.DocFixtures
 import com.scanwhirl.app.store.ScanRepository
 import com.scanwhirl.app.ui.MergePdfActivity
-import com.scanwhirl.app.util.ProGate
+import com.scanwhirl.app.util.LegacyAccessPrefs
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -52,11 +52,11 @@ class NameValidationCoTest {
         val repo = ScanRepository(app)
         DocFixtures.saved(repo, app, pages = 1, name = "First source")
         DocFixtures.saved(repo, app, pages = 1, name = "Second source")
-        ProGate.setTestOverride(app, true)
+        LegacyAccessPrefs.setTestOverride(app, true)
     }
 
     @After
-    fun tearDown() = ProGate.setTestOverride(app, null)
+    fun tearDown() = LegacyAccessPrefs.setTestOverride(app, null)
 
     private fun findByTag(root: View?, tag: String): View? {
         if (root == null) return null

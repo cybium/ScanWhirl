@@ -319,7 +319,7 @@ object ToolRegistry {
     internal val dormant: List<SwTool> = listOf(
         SwTool(
             "batch_rename", ToolGroup.ORGANIZE, R.string.tool_batch_rename,
-            R.drawable.ic_sym_drive_file_rename, true, ToolStatus.SOON,
+            R.drawable.ic_sym_drive_file_rename, false, ToolStatus.SOON,
             "batch rename many files", R.string.soon_batch_rename,
             launch = { host, tool -> host.comingSoon(tool) }
         ),

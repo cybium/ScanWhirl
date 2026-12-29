@@ -14,7 +14,7 @@ import com.scanwhirl.app.store.DocFixtures
 import com.scanwhirl.app.store.ScanRepository
 import com.scanwhirl.app.ui.TrashActions
 import com.scanwhirl.app.ui.kit.DocCard
-import com.scanwhirl.app.util.ProGate
+import com.scanwhirl.app.util.LegacyAccessPrefs
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -47,16 +47,16 @@ class LibraryRowActionsHindiTest {
     fun setUp() {
         app = ApplicationProvider.getApplicationContext()
         repo = ScanRepository(app)
-        ProGate.setPro(app, false)
-        ProGate.setTestOverride(app, null)
+        LegacyAccessPrefs.setPro(app, false)
+        LegacyAccessPrefs.setTestOverride(app, null)
         TrashActions.takePending()
     }
 
     @After
     fun tearDown() {
         TrashActions.takePending()
-        ProGate.setTestOverride(app, null)
-        ProGate.setPro(app, false)
+        LegacyAccessPrefs.setTestOverride(app, null)
+        LegacyAccessPrefs.setPro(app, false)
     }
 
     private fun idle() = shadowOf(Looper.getMainLooper()).idle()

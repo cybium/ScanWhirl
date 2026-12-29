@@ -12,7 +12,7 @@ import androidx.test.core.app.ApplicationProvider
 import com.scanwhirl.app.R
 import com.scanwhirl.app.store.DocFixtures
 import com.scanwhirl.app.store.ScanRepository
-import com.scanwhirl.app.util.ProGate
+import com.scanwhirl.app.util.LegacyAccessPrefs
 import org.junit.After
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -46,13 +46,13 @@ class DocumentViewerProtectFreeTest {
     fun setUp() {
         app = ApplicationProvider.getApplicationContext()
         repo = ScanRepository(app)
-        ProGate.setPro(app, false)
-        ProGate.setTestOverride(app, false) // Free: the state the audit describes
+        LegacyAccessPrefs.setPro(app, false)
+        LegacyAccessPrefs.setTestOverride(app, false) // Free: the state the audit describes
     }
 
     @After
     fun tearDown() {
-        ProGate.setTestOverride(app, null)
+        LegacyAccessPrefs.setTestOverride(app, null)
     }
 
     private fun idle() = shadowOf(android.os.Looper.getMainLooper()).idle()
@@ -82,7 +82,7 @@ class DocumentViewerProtectFreeTest {
             assertTrue("the document must load before More works", loaded)
 
             scenario.onActivity { activity ->
-                assertFalse("really Free", ProGate.isPro(activity))
+
                 activity.findViewById<View>(R.id.btnMore).performClick()
                 val more = ShadowDialog.getLatestDialog()
                 assertNotNull("the More sheet opens", more)

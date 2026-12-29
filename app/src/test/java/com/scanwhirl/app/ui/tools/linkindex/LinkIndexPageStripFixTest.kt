@@ -12,8 +12,8 @@ import androidx.test.core.app.ApplicationProvider
 import com.scanwhirl.app.R
 import com.scanwhirl.app.model.ScanDocument
 import com.scanwhirl.app.ui.pagegrid.PageThumbLoader
-import com.scanwhirl.app.util.LinkIndexTrial
-import com.scanwhirl.app.util.ProGate
+
+import com.scanwhirl.app.util.LegacyAccessPrefs
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -47,10 +47,10 @@ class LinkIndexPageStripFixTest {
     @Before
     fun setUp() {
         app = ApplicationProvider.getApplicationContext()
-        ProGate.setPro(app, false)
-        ProGate.setTestOverride(app, true)
-        LinkIndexTrial.autoAcceptForTests = true
-        LinkIndexTrial.resetForTests(app)
+        LegacyAccessPrefs.setPro(app, false)
+        LegacyAccessPrefs.setTestOverride(app, true)
+
+
     }
 
     @After
@@ -58,8 +58,8 @@ class LinkIndexPageStripFixTest {
         controller?.pause()?.stop()?.destroy()
         controller = null
         PageThumbLoader.keyStatProbe = null
-        LinkIndexTrial.resetForTests(app)
-        ProGate.setTestOverride(app, null)
+
+        LegacyAccessPrefs.setTestOverride(app, null)
     }
 
     private fun idle() = shadowOf(app.mainLooper).idle()

@@ -23,8 +23,8 @@ import com.scanwhirl.app.ui.SettingsActivity
 import com.scanwhirl.app.ui.TrashActivity
 import com.scanwhirl.app.ui.shell.ShellActivity
 import com.scanwhirl.app.ui.tools.ToolResultActivity
-import com.scanwhirl.app.util.ProBilling
-import com.scanwhirl.app.util.ProGate
+
+import com.scanwhirl.app.util.LegacyAccessPrefs
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -69,33 +69,21 @@ class SweepFixScreensTest {
     private lateinit var repo: ScanRepository
 
     /** Answers nothing: the Pro screen must not wait on (or invent) a Play price here. */
-    private class SilentGateway : ProBilling.Gateway {
-        override fun setListener(listener: ((ProBilling.Event) -> Unit)?) = Unit
-        override fun connect(onReady: (Boolean) -> Unit) = Unit
-        override fun price(onPrice: (String?) -> Unit) = Unit
-        override fun launch(activity: Activity?) = Unit
-        override fun queryPurchases(onResult: (List<ProBilling.Owned>?) -> Unit) = Unit
-        override fun acknowledge(purchase: ProBilling.Owned, onDone: (Boolean) -> Unit) = Unit
-        override fun close() = Unit
-    }
 
     @Before
     fun setUp() {
         app = ApplicationProvider.getApplicationContext()
         repo = ScanRepository(app)
         app.getSharedPreferences("scanwhirl_prefs", 0).edit().clear().commit()
-        ProBilling.resetForTests()
-        ProBilling.gatewayFactory = { SilentGateway() }
-        ProGate.setPro(app, false)
+        LegacyAccessPrefs.setPro(app, false)
         // Free: the paywall is the state the sweep photographed.
-        ProGate.setTestOverride(app, false)
+        LegacyAccessPrefs.setTestOverride(app, false)
         RuntimeEnvironment.setFontScale(1.0f)
     }
 
     @After
     fun tearDown() {
-        ProGate.setTestOverride(app, null)
-        ProBilling.resetForTests()
+        LegacyAccessPrefs.setTestOverride(app, null)
         RuntimeEnvironment.setFontScale(1.0f)
         app.getSharedPreferences("scanwhirl_prefs", 0).edit().clear().commit()
     }
@@ -225,99 +213,6 @@ class SweepFixScreensTest {
 
     // ------------------------------------------------------------------ H3 Pro
 
-    private fun openProFree(activity: ShellActivity) {
-        activity.findViewById<View>(R.id.swNavMe).performClick()
-        idle()
-        activity.findViewById<View>(R.id.swMePro).performClick()
-        idle()
-        pollUntil { activity.findViewById<View>(R.id.swProScreen) != null }
-    }
-
-    @Test(timeout = 60_000)
-    fun `pro free price and unlock are fully above the dock at 360dp font 1`() {
-        RuntimeEnvironment.setFontScale(1.0f)
-        ActivityScenario.launch(ShellActivity::class.java).use { s ->
-            s.onActivity { a ->
-                idle()
-                openProFree(a)
-                val root = contentRoot(a)
-                layoutAt360(a, root)
-
-                val status = a.findViewById<View>(R.id.swProPriceStatus)
-                val retry = a.findViewById<View>(R.id.swProPriceRetry)
-                val offer = a.findViewById<View>(R.id.swProOffer)
-                val pill = a.findViewById<View>(R.id.swShellNav)
-                assertNotNull("the Free paywall shows the price status", status)
-                assertNotNull("the Free paywall shows Try again", retry)
-                assertNotNull("the floating dock is on screen", pill)
-
-                val pillRect = rootBounds(pill)
-                val dockTop = minOf(
-                    pillRect.top,
-                    a.findViewById<View>(R.id.swNavScan)?.let { rootBounds(it).top } ?: pillRect.top
-                )
-
-                assertTrue(
-                    "Price unavailable is not shown without a swipe",
-                    fullyVisible(status)
-                )
-                assertTrue("Try again is not shown without a swipe", fullyVisible(retry))
-                val statusRect = rootBounds(status)
-                val retryRect = rootBounds(retry)
-                assertFalse(
-                    "the price status sits under the floating dock: " +
-                        "$statusRect vs dock top ${dockTop}",
-                    Rect.intersects(statusRect, pillRect) || statusRect.bottom > dockTop
-                )
-                assertFalse(
-                    "Try again sits under the floating dock: " +
-                        "$retryRect vs dock top ${dockTop}",
-                    Rect.intersects(retryRect, pillRect) || retryRect.bottom > dockTop
-                )
-                // PR1: no pinned offer and no disabled purchase surface without a real price.
-                assertFalse("no offer is painted without a Play price", offer != null && offer.isShown)
-                assertFalse(
-                    "no disabled purchase surface without a Play price",
-                    a.findViewById<View>(R.id.swProBuy)?.isShown == true
-                )
-                for (name in listOf("swProContinueFree", "swProRestoreAction")) {
-                    val action = a.findViewById<View>(a.resources.getIdentifier(name, "id", a.packageName))
-                    assertNotNull("$name is in the page flow", action)
-                    assertTrue("$name has a real target", action!!.height > 0)
-                }
-            }
-        }
-    }
-
-    @Test(timeout = 60_000)
-    fun `pro free unlock is still reachable at font 2`() {
-        RuntimeEnvironment.setFontScale(2.0f)
-        ActivityScenario.launch(ShellActivity::class.java).use { s ->
-            s.onActivity { a ->
-                idle()
-                openProFree(a)
-                val root = contentRoot(a)
-                layoutAt360(a, root)
-
-                val status = a.findViewById<View>(R.id.swProPriceStatus)
-                val retry = a.findViewById<View>(R.id.swProPriceRetry)
-                val offer = a.findViewById<View>(R.id.swProOffer)
-                assertTrue("Price unavailable is on screen at 2.0x", status.isShown)
-                assertTrue("Try again is on screen at 2.0x", retry.isShown)
-                // PR1: no pinned offer or disabled purchase surface without a Play price.
-                assertFalse("no offer is painted without a Play price", offer != null && offer.isShown)
-                assertFalse(
-                    "no disabled purchase surface without a Play price",
-                    a.findViewById<View>(R.id.swProBuy)?.isShown == true
-                )
-                for (name in listOf("swProContinueFree", "swProRestoreAction")) {
-                    val action = a.findViewById<View>(a.resources.getIdentifier(name, "id", a.packageName))
-                    assertNotNull("$name is reachable at 2.0x", action)
-                    assertTrue("$name has a real target", action!!.height >= Math.round(48f * a.resources.displayMetrics.density))
-                }
-            }
-        }
-    }
 
     // ------------------------------------------------------------------ M7 + M3 Settings
 

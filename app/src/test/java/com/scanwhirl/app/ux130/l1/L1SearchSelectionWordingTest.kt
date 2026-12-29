@@ -16,7 +16,7 @@ import com.scanwhirl.app.ui.kit.DocCard
 import com.scanwhirl.app.ui.shell.LibraryScreen
 import com.scanwhirl.app.ui.shell.ShellActivity
 import com.scanwhirl.app.util.Prefs
-import com.scanwhirl.app.util.ProGate
+import com.scanwhirl.app.util.LegacyAccessPrefs
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -52,8 +52,8 @@ class L1SearchSelectionWordingTest {
     fun setUp() {
         app = ApplicationProvider.getApplicationContext()
         repo = ScanRepository(app)
-        ProGate.setPro(app, false)
-        ProGate.setTestOverride(app, null)
+        LegacyAccessPrefs.setPro(app, false)
+        LegacyAccessPrefs.setTestOverride(app, null)
         Prefs.setLocaleTag(app, "")
         Prefs.setLibrarySort(app, Prefs.LIB_NEWEST)
         Prefs.setIndexBackfillDone(app, true)

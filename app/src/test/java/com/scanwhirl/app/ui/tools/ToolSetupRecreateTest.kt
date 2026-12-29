@@ -11,7 +11,7 @@ import androidx.test.core.app.ApplicationProvider
 import com.scanwhirl.app.R
 import com.scanwhirl.app.store.DocFixtures
 import com.scanwhirl.app.store.ScanRepository
-import com.scanwhirl.app.util.ProGate
+import com.scanwhirl.app.util.LegacyAccessPrefs
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -41,7 +41,7 @@ class ToolSetupRecreateTest {
 
     @Before
     fun setUp() {
-        ProGate.setTestOverride(app, null)
+        LegacyAccessPrefs.setTestOverride(app, null)
         older = DocFixtures.saved(repo, app, pages = 5, name = "Rent receipt")
         DocFixtures.saved(repo, app, pages = 3, name = "Offer letter")
         DocFixtures.saved(repo, app, pages = 1, name = "Newest scan")

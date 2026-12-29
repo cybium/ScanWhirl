@@ -21,7 +21,7 @@ import com.scanwhirl.app.ui.tools.BatchActivity
 import com.scanwhirl.app.ui.tools.ToolResultActivity
 import com.scanwhirl.app.util.DownloadSaver
 import com.scanwhirl.app.util.FakeMediaStore
-import com.scanwhirl.app.util.ProGate
+import com.scanwhirl.app.util.LegacyAccessPrefs
 import com.scanwhirl.app.util.ZipExporter
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -66,7 +66,7 @@ class ExportNamesWiringTest {
     fun setUp() {
         app = ApplicationProvider.getApplicationContext()
         repo = ScanRepository(app)
-        ProGate.setTestOverride(app, true)
+        LegacyAccessPrefs.setTestOverride(app, true)
         media = FakeMediaStore().also { provider ->
             provider.attachInfo(app, ProviderInfo().apply { authority = "media"; exported = true })
             ShadowContentResolver.registerProviderInternal("media", provider)
@@ -79,7 +79,7 @@ class ExportNamesWiringTest {
 
     @After
     fun tearDown() {
-        ProGate.setTestOverride(app, null)
+        LegacyAccessPrefs.setTestOverride(app, null)
         DownloadSaver.resetForTests()
         media.close()
     }

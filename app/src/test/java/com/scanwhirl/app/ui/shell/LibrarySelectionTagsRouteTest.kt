@@ -19,7 +19,7 @@ import com.scanwhirl.app.ui.kit.DocCard
 import com.scanwhirl.app.ui.kit.SwDock
 import com.scanwhirl.app.ui.kit.SwSheetActionRow
 import com.scanwhirl.app.util.Prefs
-import com.scanwhirl.app.util.ProGate
+import com.scanwhirl.app.util.LegacyAccessPrefs
 import com.scanwhirl.app.util.ResetDialogShadowsRule
 import kotlinx.coroutines.Dispatchers
 import org.junit.After
@@ -50,19 +50,19 @@ class LibrarySelectionTagsRouteTest {
         app = ApplicationProvider.getApplicationContext()
         repo = ScanRepository(app)
         Prefs.setIndexBackfillDone(app, true)
-        ProGate.setPro(app, false)
+        LegacyAccessPrefs.setPro(app, false)
         LibraryScreen.ioDispatcher = Dispatchers.Unconfined
         LibraryScreen.searchDebounceMs = 0L
     }
 
     @After fun teardown() {
-        ProGate.setTestOverride(app, null)
+        LegacyAccessPrefs.setTestOverride(app, null)
         LibraryScreen.ioDispatcher = oldIo
         LibraryScreen.searchDebounceMs = oldDebounce
     }
 
     @Test fun freeCanReadExistingTagsButActualSelectionActionStillOpensProWithoutWriting() {
-        ProGate.setTestOverride(app, false)
+        LegacyAccessPrefs.setTestOverride(app, false)
         val first = save("Alpha")
         val second = save("Beta")
         repo.addTag(listOf(first), "archive")
@@ -133,7 +133,7 @@ class LibrarySelectionTagsRouteTest {
     }
 
     @Test fun proActualTagsActionPersistsTwoSelectedFilesWithoutTouchingAThird() {
-        ProGate.setTestOverride(app, true)
+        LegacyAccessPrefs.setTestOverride(app, true)
         val first = save("Alpha")
         val second = save("Beta")
         val other = save("Gamma")
@@ -189,7 +189,7 @@ class LibrarySelectionTagsRouteTest {
     }
 
     @Test fun freeSearchFindsOrdinaryTagsAndVisibleLockedTitleButNotLockedTags() {
-        ProGate.setTestOverride(app, false)
+        LegacyAccessPrefs.setTestOverride(app, false)
         val ordinary = save("Monthly Statement")
         val locked = DocFixtures.locked(repo, app, pages = 1)
         val lockedName = requireNotNull(repo.getDocument(locked)).name
@@ -216,7 +216,7 @@ class LibrarySelectionTagsRouteTest {
     }
 
     @Test fun oneFullRecordRejectsAddsToAllSelectedRecordsAndRestoresTheTrueCheck() {
-        ProGate.setTestOverride(app, true)
+        LegacyAccessPrefs.setTestOverride(app, true)
         val full = save("Full document")
         val room = save("Room left")
         val outside = save("Not selected")
@@ -257,7 +257,7 @@ class LibrarySelectionTagsRouteTest {
     }
 
     @Test fun lockedRecordsDoNotSupplyPicksOrExposeTagMetadataAndMixedEditsAreDisabled() {
-        ProGate.setTestOverride(app, true)
+        LegacyAccessPrefs.setTestOverride(app, true)
         val ordinary = save("Alpha")
         val locked = DocFixtures.locked(repo, app, pages = 1)
         repo.addTag(listOf(ordinary), "public")
@@ -284,7 +284,7 @@ class LibrarySelectionTagsRouteTest {
     }
 
     @Test fun removingTheSearchTagReconcilesSelectionBeforeOpeningTrash() {
-        ProGate.setTestOverride(app, true)
+        LegacyAccessPrefs.setTestOverride(app, true)
         val byName = save("Scopeprobe receipt")
         val tagOnly = save("Travel receipt")
         repo.addTag(listOf(byName, tagOnly), "scopeprobe")
@@ -325,7 +325,7 @@ class LibrarySelectionTagsRouteTest {
     }
 
     @Test fun removingTheOnlySearchMatchExitsSelectionWithoutClearingSearch() {
-        ProGate.setTestOverride(app, true)
+        LegacyAccessPrefs.setTestOverride(app, true)
         val tagOnly = save("Travel receipt")
         repo.addTag(listOf(tagOnly), "scopeonly")
         val original = sourceFiles(tagOnly)

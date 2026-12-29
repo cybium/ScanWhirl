@@ -13,7 +13,7 @@ import com.scanwhirl.app.store.PendingScans
 import com.scanwhirl.app.util.ImageTools
 import com.scanwhirl.app.util.ImportFixtures
 import com.scanwhirl.app.util.Prefs
-import com.scanwhirl.app.util.ProGate
+import com.scanwhirl.app.util.LegacyAccessPrefs
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -47,7 +47,7 @@ class ImportFailureWordingTest {
     @Before
     fun setUp() {
         app = ApplicationProvider.getApplicationContext()
-        ProGate.setTestOverride(app, null)
+        LegacyAccessPrefs.setTestOverride(app, null)
         Prefs.setIndexBackfillDone(app, true)
         Prefs.setShowGreeting(app, false)
     }
@@ -173,7 +173,7 @@ class ImportFailureWordingHindiTest {
     @Before
     fun setUp() {
         app = ApplicationProvider.getApplicationContext()
-        ProGate.setTestOverride(app, null)
+        LegacyAccessPrefs.setTestOverride(app, null)
         Prefs.setIndexBackfillDone(app, true)
         Prefs.setShowGreeting(app, false)
     }

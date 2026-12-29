@@ -17,7 +17,7 @@ import com.scanwhirl.app.store.DocFixtures
 import com.scanwhirl.app.store.ScanRepository
 import com.scanwhirl.app.ui.tools.IdCardActivity
 import com.scanwhirl.app.util.Prefs
-import com.scanwhirl.app.util.ProGate
+import com.scanwhirl.app.util.LegacyAccessPrefs
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -58,8 +58,8 @@ class LibraryCreateSheetTest {
     fun setUp() {
         app = ApplicationProvider.getApplicationContext()
         repo = ScanRepository(app)
-        ProGate.setPro(app, false)
-        ProGate.setTestOverride(app, null)
+        LegacyAccessPrefs.setPro(app, false)
+        LegacyAccessPrefs.setTestOverride(app, null)
         Prefs.setLocaleTag(app, "")
         RuntimeEnvironment.setFontScale(1.0f)
         DocFixtures.saved(repo, app, pages = 2, name = "Create sheet doc")
@@ -69,7 +69,7 @@ class LibraryCreateSheetTest {
     fun tearDown() {
         RuntimeEnvironment.setFontScale(1.0f)
         Prefs.setLocaleTag(app, "")
-        ProGate.setTestOverride(app, null)
+        LegacyAccessPrefs.setTestOverride(app, null)
     }
 
     private fun idle() = shadowOf(Looper.getMainLooper()).idle()
@@ -360,7 +360,7 @@ class LibraryCreateSheetTest {
 
     @Test
     fun `QR stays Pro-gated for a Free user`() {
-        ProGate.setTestOverride(app, false)
+        LegacyAccessPrefs.setTestOverride(app, false)
         launch { activity ->
             val dialog = openSheet(activity)
             // The gold marker carries the word, never colour alone (UI_PLAN 0.11).
@@ -383,7 +383,7 @@ class LibraryCreateSheetTest {
 
     @Test
     fun `QR marker is absent once Pro is unlocked`() {
-        ProGate.setTestOverride(app, true)
+        LegacyAccessPrefs.setTestOverride(app, true)
         launch { activity ->
             val dialog = openSheet(activity)
             val badge = dialog.findViewById<TextView>(R.id.swCreateQrPro)

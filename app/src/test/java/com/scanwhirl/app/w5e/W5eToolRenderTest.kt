@@ -16,7 +16,7 @@ import com.scanwhirl.app.ui.protect.LockToolsActivity
 import com.scanwhirl.app.ui.qr.QrActivity
 import com.scanwhirl.app.ui.shell.ShellActivity
 import com.scanwhirl.app.ui.tools.ToolSetupActivity
-import com.scanwhirl.app.util.ProGate
+import com.scanwhirl.app.util.LegacyAccessPrefs
 import com.scanwhirl.app.util.ResetDialogShadowsRule
 import org.junit.After
 import org.junit.Assert.assertTrue
@@ -66,12 +66,12 @@ class W5eToolRenderTest {
     fun setUp() {
         outDir.mkdirs()
         written.clear()
-        ProGate.setTestOverride(ApplicationProvider.getApplicationContext(), true)
+        LegacyAccessPrefs.setTestOverride(ApplicationProvider.getApplicationContext(), true)
     }
 
     @After
     fun tearDown() {
-        ProGate.setTestOverride(ApplicationProvider.getApplicationContext(), null)
+        LegacyAccessPrefs.setTestOverride(ApplicationProvider.getApplicationContext(), null)
         RuntimeEnvironment.setQualifiers("")
         RuntimeEnvironment.setFontScale(1f)
     }

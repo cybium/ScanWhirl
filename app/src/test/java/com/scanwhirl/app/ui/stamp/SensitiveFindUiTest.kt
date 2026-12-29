@@ -13,7 +13,7 @@ import com.scanwhirl.app.R
 import com.scanwhirl.app.store.DocFixtures
 import com.scanwhirl.app.store.ScanRepository
 import com.scanwhirl.app.util.PageStamp
-import com.scanwhirl.app.util.ProGate
+import com.scanwhirl.app.util.LegacyAccessPrefs
 import com.scanwhirl.app.util.SensitiveScan
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -52,8 +52,8 @@ class SensitiveFindUiTest {
     fun setUp() {
         app = ApplicationProvider.getApplicationContext()
         repo = ScanRepository(app)
-        ProGate.setPro(app, false)
-        ProGate.setTestOverride(app, null)
+        LegacyAccessPrefs.setPro(app, false)
+        LegacyAccessPrefs.setTestOverride(app, null)
         // The Find sheets are process-wide ShadowDialog state. A dialog left by a previous
         // test made getLatestDialog() return the stale sheet on loaded runners.
         ShadowDialog.reset()

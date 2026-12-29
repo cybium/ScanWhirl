@@ -18,7 +18,7 @@ import com.scanwhirl.app.ui.kit.ToolRegistry
 import com.scanwhirl.app.ui.kit.ToolStatus
 import com.scanwhirl.app.util.AppLanguage
 import com.scanwhirl.app.util.Prefs
-import com.scanwhirl.app.util.ProGate
+import com.scanwhirl.app.util.LegacyAccessPrefs
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -61,8 +61,8 @@ abstract class LibraryFirstScreenBase {
     fun setUp() {
         app = ApplicationProvider.getApplicationContext()
         repo = ScanRepository(app)
-        ProGate.setPro(app, false)
-        ProGate.setTestOverride(app, null)
+        LegacyAccessPrefs.setPro(app, false)
+        LegacyAccessPrefs.setTestOverride(app, null)
         Prefs.setLibrarySort(app, Prefs.LIB_NEWEST)
         Prefs.setLocaleTag(app, "")
         RuntimeEnvironment.setFontScale(1.0f)
@@ -75,7 +75,7 @@ abstract class LibraryFirstScreenBase {
     fun tearDown() {
         RuntimeEnvironment.setFontScale(1.0f)
         Prefs.setLocaleTag(app, "")
-        ProGate.setTestOverride(app, null)
+        LegacyAccessPrefs.setTestOverride(app, null)
     }
 
     private fun idle() = shadowOf(Looper.getMainLooper()).idle()

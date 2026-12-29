@@ -9,7 +9,7 @@ import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import com.scanwhirl.app.R
 import com.scanwhirl.app.ui.shell.ShellActivity
-import com.scanwhirl.app.util.ProGate
+import com.scanwhirl.app.util.LegacyAccessPrefs
 import com.scanwhirl.app.util.ResetDialogShadowsRule
 import org.junit.After
 import org.junit.Assert.assertTrue
@@ -64,7 +64,7 @@ class Polish1HindiToolsRenderTest {
     fun tearDown() {
         RuntimeEnvironment.setFontScale(1f)
         RuntimeEnvironment.setQualifiers("en-rUS-w360dp-h800dp-xhdpi")
-        ProGate.setTestOverride(ApplicationProvider.getApplicationContext(), null)
+        LegacyAccessPrefs.setTestOverride(ApplicationProvider.getApplicationContext(), null)
         if (::outDir.isInitialized) {
             File(outDir, "hindi-manifest.txt").writeText(names.joinToString("\n") + "\n")
         }
@@ -102,7 +102,7 @@ class Polish1HindiToolsRenderTest {
     @Test(timeout = 180_000)
     fun `hindi hub and search render whole labels at 320 and 360 in both fonts`() {
         val app = ApplicationProvider.getApplicationContext<Application>()
-        ProGate.setTestOverride(app, true)
+        LegacyAccessPrefs.setTestOverride(app, true)
         for (leg in legs) {
             RuntimeEnvironment.setQualifiers(leg.qualifiers)
             RuntimeEnvironment.setFontScale(leg.scale)

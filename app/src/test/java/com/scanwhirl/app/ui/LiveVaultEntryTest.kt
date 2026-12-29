@@ -11,7 +11,7 @@ import androidx.test.core.app.ApplicationProvider
 import com.scanwhirl.app.R
 import com.scanwhirl.app.ui.vault.VaultActivity
 import com.scanwhirl.app.util.Prefs
-import com.scanwhirl.app.util.ProGate
+import com.scanwhirl.app.util.LegacyAccessPrefs
 import com.scanwhirl.app.util.ResetDialogShadowsRule
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -44,14 +44,14 @@ class LiveVaultEntryTest {
     @Before
     fun setUp() {
         app = ApplicationProvider.getApplicationContext()
-        ProGate.setPro(app, false)
-        ProGate.setTestOverride(app, false) // forced Free
+        LegacyAccessPrefs.setPro(app, false)
+        LegacyAccessPrefs.setTestOverride(app, false) // forced Free
         ShadowToast.reset()
     }
 
     @After
     fun tearDown() {
-        ProGate.setTestOverride(app, null)
+        LegacyAccessPrefs.setTestOverride(app, null)
     }
 
     private fun idle() = shadowOf(android.os.Looper.getMainLooper()).idle()
@@ -83,7 +83,7 @@ class LiveVaultEntryTest {
         Prefs.setVaultPin(app, "2580")
         ActivityScenario.launch<VaultActivity>(VaultActivity.intent(app)).use { scenario ->
             scenario.onActivity { activity ->
-                assertFalse("really Free", ProGate.isPro(activity))
+
                 val sheet = legacyPinSheet()
                 assertNotNull("the PIN prompt is shown to a Free user", sheet)
                 assertEquals("Old PIN Vault",

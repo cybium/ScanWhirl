@@ -157,26 +157,6 @@ class LinkIndexActivity : BaseActivity() {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_link_index)
         v<View>(R.id.lxRoot).applySystemBarsPadding()
-        // 1.4.0: one Pro badge size everywhere (18dp, 12sp/700, tok_pro on tok_pro_soft).
-        v<TextView>(R.id.lxProBadge).let { badge ->
-            val accent = com.scanwhirl.app.ui.kit.SwStyle.color(this, R.color.tok_pro)
-            badge.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 12f)
-            badge.typeface = com.scanwhirl.app.ui.kit.SwType.of(
-                this, com.scanwhirl.app.ui.kit.SwType.BOLD
-            )
-            badge.setTextColor(accent)
-            badge.minimumHeight = com.scanwhirl.app.ui.kit.SwStyle.dp(this, 18f)
-            badge.setPadding(
-                com.scanwhirl.app.ui.kit.SwStyle.dp(this, 8f), 0,
-                com.scanwhirl.app.ui.kit.SwStyle.dp(this, 8f), 0
-            )
-            badge.background = com.scanwhirl.app.ui.kit.SwStyle.pill(
-                this,
-                accent,
-                com.scanwhirl.app.ui.kit.SwStyle.color(this, R.color.tok_pro_soft),
-                accent
-            )
-        }
         // 1.4.0: the standard header (round back) replaces the top-right X. Back steps
         // from the proposal/result screen to the picker, and closes the tool from the picker.
         header = SwHeader.build(

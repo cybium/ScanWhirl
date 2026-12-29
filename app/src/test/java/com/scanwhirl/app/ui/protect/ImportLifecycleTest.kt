@@ -18,7 +18,7 @@ import com.scanwhirl.app.tools.LockFlow
 import com.scanwhirl.app.ui.kit.SwProgress
 import com.scanwhirl.app.util.ImportFixtures
 import com.scanwhirl.app.util.PdfDecryptor
-import com.scanwhirl.app.util.ProGate
+import com.scanwhirl.app.util.LegacyAccessPrefs
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -72,7 +72,7 @@ class ImportLifecycleTest {
     fun setUp() {
         app = ApplicationProvider.getApplicationContext()
         repo = ScanWhirlApp.from(app).repository
-        ProGate.setTestOverride(app, true)
+        LegacyAccessPrefs.setTestOverride(app, true)
         ShadowToast.reset()
     }
 
@@ -82,7 +82,7 @@ class ImportLifecycleTest {
         controller = null
         ScanRepository.resetTestSeams()
         PdfDecryptor.resetForTests()
-        ProGate.setTestOverride(app, null)
+        LegacyAccessPrefs.setTestOverride(app, null)
         ShadowDialog.reset()
     }
 

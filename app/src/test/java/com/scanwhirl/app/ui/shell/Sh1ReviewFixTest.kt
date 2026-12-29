@@ -38,7 +38,6 @@ import java.util.concurrent.atomic.AtomicReference
  *     background held until it is ready;
  *  P2 a translucent scrim keeps shell text readable over a photo, and only exists
  *     when a photo is actually shown;
- *  P2 a re-delivered EXTRA_OPEN_PRO (onNewIntent) must open Pro just like a cold start;
  *  P2 Trash's class doc must not claim nothing is ever purged automatically.
  *
  * Lifecycle note: these tests drive [ActivityController] explicitly and destroy it in a
@@ -171,7 +170,7 @@ class Sh1ReviewFixTest {
     }
 
     @Test(timeout = 30_000)
-    fun `a re-delivered open-pro extra opens the Pro screen`() {
+    fun `legacy purchase intents cannot resurrect an offer`() {
         val controller = shell()
         try {
             val activity = controller.get()
@@ -180,12 +179,9 @@ class Sh1ReviewFixTest {
             // onNewIntent is protected on Activity; invoke the override reflectively.
             val deliver = ShellActivity::class.java.getDeclaredMethod("onNewIntent", Intent::class.java)
             deliver.isAccessible = true
-            deliver.invoke(activity, Intent().putExtra(ShellActivity.EXTRA_OPEN_PRO, true))
+            deliver.invoke(activity, Intent().putExtra("open_pro", true))
             idle()
-            assertNotNull(
-                "onNewIntent must handle EXTRA_OPEN_PRO exactly like onCreate",
-                activity.findViewById(R.id.swProScreen)
-            )
+            assertNull(activity.findViewById<View>(R.id.swProScreen))
         } finally {
             controller.pause().stop().destroy()
         }

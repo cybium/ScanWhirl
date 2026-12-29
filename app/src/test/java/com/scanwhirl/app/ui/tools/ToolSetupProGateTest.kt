@@ -7,7 +7,7 @@ import com.scanwhirl.app.R
 import com.scanwhirl.app.store.DocFixtures
 import com.scanwhirl.app.store.ScanRepository
 import com.scanwhirl.app.ui.shell.ShellActivity
-import com.scanwhirl.app.util.ProGate
+import com.scanwhirl.app.util.LegacyAccessPrefs
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -43,14 +43,14 @@ class ToolSetupProGateTest {
         app = ApplicationProvider.getApplicationContext()
         repo = ScanRepository(app)
         DocFixtures.saved(repo, app, pages = 1, name = "Word source")
-        ProGate.setPro(app, false)
-        ProGate.setTestOverride(app, null)
+        LegacyAccessPrefs.setPro(app, false)
+        LegacyAccessPrefs.setTestOverride(app, null)
     }
 
     @After
     fun tearDown() {
-        ProGate.setTestOverride(app, null)
-        ProGate.setPro(app, false)
+        LegacyAccessPrefs.setTestOverride(app, null)
+        LegacyAccessPrefs.setPro(app, false)
     }
 
     private fun open(toolId: String): Pair<ActivityController<ToolSetupActivity>, ToolSetupActivity> {
@@ -64,29 +64,8 @@ class ToolSetupProGateTest {
     }
 
     @Test
-    fun `Free - a direct Pro tool intent offers Pro and builds no executable UI`() {
-        ProGate.setTestOverride(app, false)
-        val (controller, activity) = open("to_word")
-
-        assertTrue("the Free setup screen closes itself", activity.isFinishing)
-        assertNull(
-            "the Word export screen (and its Run button) is never built for Free",
-            activity.findViewById<View>(R.id.toolSetupRun)
-        )
-        val started = requireNotNull(shadowOf(activity).nextStartedActivity) {
-            "a Pro tool is not a dead tap"
-        }
-        assertEquals(ShellActivity::class.java.name, started.component?.className)
-        assertTrue(
-            "the shell shows its Pro screen",
-            started.getBooleanExtra(ShellActivity.EXTRA_OPEN_PRO, false)
-        )
-        controller.pause().stop().destroy()
-    }
-
-    @Test
     fun `Free - a Free tool still opens`() {
-        ProGate.setTestOverride(app, false)
+        LegacyAccessPrefs.setTestOverride(app, false)
         val (controller, activity) = open("compress")
 
         assertFalse("a Free tool is not gated", activity.isFinishing)
@@ -99,7 +78,7 @@ class ToolSetupProGateTest {
 
     @Test
     fun `Pro - a Pro tool opens`() {
-        ProGate.setTestOverride(app, true)
+        LegacyAccessPrefs.setTestOverride(app, true)
         val (controller, activity) = open("to_word")
 
         assertFalse(activity.isFinishing)
@@ -109,7 +88,7 @@ class ToolSetupProGateTest {
 
     @Test
     fun `default TEST_BUILD opens a Pro tool`() {
-        ProGate.setTestOverride(app, null)
+        LegacyAccessPrefs.setTestOverride(app, null)
         val (controller, activity) = open("to_word")
 
         assertFalse("the test build is Pro by default", activity.isFinishing)

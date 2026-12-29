@@ -8,7 +8,7 @@ import android.widget.TextView
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import com.scanwhirl.app.R
-import com.scanwhirl.app.util.ProGate
+import com.scanwhirl.app.util.LegacyAccessPrefs
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -43,8 +43,8 @@ class MeRowFitTest {
     fun setUp() {
         app = ApplicationProvider.getApplicationContext()
         app.getSharedPreferences("scanwhirl_prefs", 0).edit().clear().commit()
-        ProGate.setPro(app, false)
-        ProGate.setTestOverride(app, null)
+        LegacyAccessPrefs.setPro(app, false)
+        LegacyAccessPrefs.setTestOverride(app, null)
         RuntimeEnvironment.setFontScale(1.0f)
     }
 

@@ -200,7 +200,7 @@ class KitComponentsTest {
     @Test
     fun `ToolTile shows label and PRO tag for Pro tools`() {
         // A Free build draws the tag; a Pro build owns every tool and hides it.
-        com.scanwhirl.app.util.ProGate.setTestOverride(app, false)
+        com.scanwhirl.app.util.LegacyAccessPrefs.setTestOverride(app, false)
         val tile = ToolTile(app)
         val sign = ToolRegistry.byId("sign")!!
         tile.bind(sign)
@@ -208,7 +208,7 @@ class KitComponentsTest {
         assertTrue(tile.proTag.isVisible)
         assertFalse(tile.soonTag.isVisible)
 
-        com.scanwhirl.app.util.ProGate.setTestOverride(app, null)
+        com.scanwhirl.app.util.LegacyAccessPrefs.setTestOverride(app, null)
         tile.bind(sign)
         assertFalse("a Pro build hides the PRO tag", tile.proTag.isVisible)
 

@@ -11,7 +11,7 @@ import com.scanwhirl.app.store.DocFixtures
 import com.scanwhirl.app.store.ScanRepository
 import com.scanwhirl.app.ui.shell.ShellActivity
 import com.scanwhirl.app.ui.shell.ToolsHubScreen
-import com.scanwhirl.app.util.ProGate
+import com.scanwhirl.app.util.LegacyAccessPrefs
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -224,21 +224,9 @@ class ToolNamesCouncilRegistryTest {
     }
 
     @Test
-    fun `See all count is a format filled from proCount not a hard-coded number`() {
-        val n = ToolRegistry.proCount()
-        for (res in listOf(R.string.pro_see_all, R.string.pro_more_tools)) {
-            val shown = app.getString(res, n)
-            assertTrue(
-                "the shown number (${shown}) must equal proCount()=$n",
-                shown.contains(n.toString())
-            )
-            // A sentinel proves the number comes from the argument, not from the string.
-            val sentinel = app.getString(res, 4242)
-            assertTrue(
-                "the count slot must be a %1\$d argument, not hard-coded: $sentinel",
-                sentinel.contains("4242")
-            )
-        }
+    fun `all visible tools are free`() {
+        assertTrue(ToolRegistry.all.isNotEmpty())
+        assertTrue(ToolRegistry.all.none { it.pro })
     }
 }
 
@@ -250,8 +238,8 @@ abstract class ToolTileNameFitBase {
     @Before
     fun setUp() {
         app = ApplicationProvider.getApplicationContext()
-        ProGate.setPro(app, false)
-        ProGate.setTestOverride(app, false)
+        LegacyAccessPrefs.setPro(app, false)
+        LegacyAccessPrefs.setTestOverride(app, false)
         DocFixtures.saved(ScanRepository(app), app, pages = 1, name = "Names doc")
         RuntimeEnvironment.setFontScale(1.0f)
     }
@@ -259,7 +247,7 @@ abstract class ToolTileNameFitBase {
     @After
     fun tearDown() {
         RuntimeEnvironment.setFontScale(1.0f)
-        ProGate.setTestOverride(app, null)
+        LegacyAccessPrefs.setTestOverride(app, null)
     }
 
     private fun idle() = shadowOf(Looper.getMainLooper()).idle()

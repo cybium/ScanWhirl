@@ -106,30 +106,19 @@ class OcrTextScreenTest {
     }
 
     @Test
-    fun `Free - To Word opens the Pro offer instead of the Word tool`() {
-        com.scanwhirl.app.util.ProGate.setPro(app, false)
-        com.scanwhirl.app.util.ProGate.setTestOverride(app, false)
+    fun `To Word opens its setup without payment`() {
+        com.scanwhirl.app.util.LegacyAccessPrefs.setPro(app, false)
+        com.scanwhirl.app.util.LegacyAccessPrefs.setTestOverride(app, false)
         try {
             launch { activity ->
                 activity.findViewById<View>(R.id.btnToWord).performClick()
                 shadowOf(android.os.Looper.getMainLooper()).idle()
                 val started = shadowOf(activity).nextStartedActivity
                 assertNotNull("To Word is never a dead tap", started)
-                assertEquals(
-                    "Free lands on the shell's Pro screen, not the Pro tool setup",
-                    com.scanwhirl.app.ui.shell.ShellActivity::class.java.name,
-                    started.component?.className
-                )
-                assertTrue(
-                    "the shell is asked to open Pro",
-                    started.getBooleanExtra(
-                        com.scanwhirl.app.ui.shell.ShellActivity.EXTRA_OPEN_PRO,
-                        false
-                    )
-                )
+                assertEquals(com.scanwhirl.app.ui.tools.ToolSetupActivity::class.java.name, started.component?.className)
             }
         } finally {
-            com.scanwhirl.app.util.ProGate.setTestOverride(app, null)
+            com.scanwhirl.app.util.LegacyAccessPrefs.setTestOverride(app, null)
         }
     }
 

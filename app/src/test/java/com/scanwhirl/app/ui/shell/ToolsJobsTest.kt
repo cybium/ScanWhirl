@@ -18,7 +18,7 @@ import com.scanwhirl.app.ui.kit.ToolRegistry
 import com.scanwhirl.app.ui.kit.ToolRow
 import com.scanwhirl.app.ui.kit.ToolStatus
 import com.scanwhirl.app.util.Prefs
-import com.scanwhirl.app.util.ProGate
+import com.scanwhirl.app.util.LegacyAccessPrefs
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -57,8 +57,8 @@ abstract class ToolsJobsBase {
     fun setUp() {
         app = ApplicationProvider.getApplicationContext()
         val repo = ScanRepository(app)
-        ProGate.setPro(app, false)
-        ProGate.setTestOverride(app, false) // Free build: every Pro tool draws its chip
+        LegacyAccessPrefs.setPro(app, false)
+        LegacyAccessPrefs.setTestOverride(app, false) // Free build: every Pro tool draws its chip
         Prefs.clearRecentTools(app)
         DocFixtures.saved(repo, app, pages = 1, name = "Jobs doc")
         RuntimeEnvironment.setFontScale(1.0f)
@@ -67,7 +67,7 @@ abstract class ToolsJobsBase {
     @After
     fun tearDown() {
         RuntimeEnvironment.setFontScale(1.0f)
-        ProGate.setTestOverride(app, null)
+        LegacyAccessPrefs.setTestOverride(app, null)
     }
 
     private fun idle() = shadowOf(Looper.getMainLooper()).idle()

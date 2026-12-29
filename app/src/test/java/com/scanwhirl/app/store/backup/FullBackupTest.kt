@@ -11,7 +11,7 @@ import com.scanwhirl.app.store.vault.VaultCrypto
 import com.scanwhirl.app.store.vault.VaultPasscodeGate
 import com.scanwhirl.app.store.vault.VaultSession
 import com.scanwhirl.app.store.vault.VaultStore
-import com.scanwhirl.app.util.ProGate
+import com.scanwhirl.app.util.LegacyAccessPrefs
 import com.scanwhirl.app.util.Prefs
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -195,7 +195,7 @@ class FullBackupTest {
         )
         backup.restore(out, password)
 
-        assertFalse(ProGate.isPro(app, testBuild = false))
+        assertFalse(app.getSharedPreferences("scanwhirl_prefs", 0).contains("pro_unlocked"))
         assertEquals(mapOf("ocr_language" to "hi"), app.getSharedPreferences("scanwhirl_prefs", 0).all)
     }
 

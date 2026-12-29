@@ -74,7 +74,7 @@ class VaultPasswordsWiringTest {
             gate = VaultPasscodeGate(),
             iterations = 2_000
         )
-        com.scanwhirl.app.util.ProGate.setTestOverride(app, true)
+        com.scanwhirl.app.util.LegacyAccessPrefs.setTestOverride(app, true)
         ShadowToast.reset()
     }
 

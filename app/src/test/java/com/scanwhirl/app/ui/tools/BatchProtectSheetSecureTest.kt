@@ -10,7 +10,7 @@ import androidx.test.core.app.ApplicationProvider
 import com.scanwhirl.app.R
 import com.scanwhirl.app.store.DocFixtures
 import com.scanwhirl.app.store.ScanRepository
-import com.scanwhirl.app.util.ProGate
+import com.scanwhirl.app.util.LegacyAccessPrefs
 import com.scanwhirl.app.util.SecureView
 import org.junit.After
 import org.junit.Assert.assertTrue
@@ -39,14 +39,14 @@ class BatchProtectSheetSecureTest {
 
     @Before
     fun setUp() {
-        ProGate.setTestOverride(app, true)
+        LegacyAccessPrefs.setTestOverride(app, true)
         DocFixtures.saved(repo, app, pages = 1, name = "One")
         DocFixtures.saved(repo, app, pages = 1, name = "Two")
     }
 
     @After
     fun tearDown() {
-        ProGate.setTestOverride(app, null)
+        LegacyAccessPrefs.setTestOverride(app, null)
     }
 
     private fun idle() = shadowOf(Looper.getMainLooper()).idle()

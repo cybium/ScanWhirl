@@ -20,7 +20,7 @@ import com.scanwhirl.app.ui.kit.SwThemeDef
 import com.scanwhirl.app.ui.pagegrid.PageGridView
 import com.scanwhirl.app.ui.shell.ShellActivity
 import com.scanwhirl.app.util.Prefs
-import com.scanwhirl.app.util.ProGate
+import com.scanwhirl.app.util.LegacyAccessPrefs
 import com.scanwhirl.app.util.ResetDialogShadowsRule
 import org.junit.After
 import org.junit.AfterClass
@@ -106,8 +106,8 @@ class ThemeScreenMatrixRenderTest {
         app = ApplicationProvider.getApplicationContext()
         app.getSharedPreferences("scanwhirl_prefs", 0).edit().clear().commit()
         AppCompatDelegate.setApplicationLocales(LocaleListCompat.getEmptyLocaleList())
-        ProGate.setPro(app, true)
-        ProGate.setTestOverride(app, null)
+        LegacyAccessPrefs.setPro(app, true)
+        LegacyAccessPrefs.setTestOverride(app, null)
         RuntimeEnvironment.setFontScale(1f)
         RuntimeEnvironment.setQualifiers(BASE_QUALIFIERS)
         listOf("documents", "drafts", "vault2").forEach {
@@ -125,8 +125,8 @@ class ThemeScreenMatrixRenderTest {
         Prefs.setThemeMode(app, Prefs.THEME_DARK)
         RuntimeEnvironment.setFontScale(1f)
         RuntimeEnvironment.setQualifiers(BASE_QUALIFIERS)
-        ProGate.setTestOverride(app, null)
-        ProGate.setPro(app, true)
+        LegacyAccessPrefs.setTestOverride(app, null)
+        LegacyAccessPrefs.setPro(app, true)
     }
 
     // ---------------------------------------------------------------- screens

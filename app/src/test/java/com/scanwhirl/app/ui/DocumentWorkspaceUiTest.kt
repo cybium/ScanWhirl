@@ -23,7 +23,7 @@ import com.scanwhirl.app.store.ScanRepository
 import com.scanwhirl.app.ui.shell.ShellActivity
 import com.scanwhirl.app.ui.stamp.StampEditorActivity
 import com.scanwhirl.app.util.FakeMediaStore
-import com.scanwhirl.app.util.ProGate
+import com.scanwhirl.app.util.LegacyAccessPrefs
 import com.scanwhirl.app.util.ShareUtils
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
@@ -79,8 +79,8 @@ abstract class DocumentWorkspaceBase {
         app = ApplicationProvider.getApplicationContext()
         // A test build is Pro by default; every test starts from a known, neutral state.
         app.getSharedPreferences("scanwhirl_prefs", 0).edit().clear().commit()
-        ProGate.setPro(app, false)
-        ProGate.setTestOverride(app, null)
+        LegacyAccessPrefs.setPro(app, false)
+        LegacyAccessPrefs.setTestOverride(app, null)
         repo = ScanRepository(app)
         media = FakeMediaStore().also { provider ->
             provider.attachInfo(
@@ -570,37 +570,6 @@ abstract class DocumentWorkspaceBase {
      * label is "Sign · Pro" in Free and the gold span covers exactly the Pro word.
      */
     @Test
-    fun `the free Pro word on Sign keeps its own separator`() {
-        ProGate.setTestOverride(app, false)
-        val id = DocFixtures.saved(repo, app, pages = 1, name = "Sign me")
-        open(id) { activity, _ ->
-            val sign = buttonOf(activity, R.id.btnSign)
-            val label = sign.text as android.text.Spanned
-            val text = label.toString()
-            val word = activity.getString(R.string.tool_sign)
-            val pro = activity.getString(R.string.doc_action_pro)
-            assertEquals(
-                "Sign and the gold Pro word keep the screen's separator",
-                "$word · $pro",
-                text
-            )
-            val proAt = text.indexOf(pro)
-            assertTrue("the Pro word is on the label", proAt > 0)
-            val gold = label.getSpans(
-                proAt, proAt + pro.length, android.text.style.ForegroundColorSpan::class.java
-            )
-            assertTrue(
-                "only the Pro word is gold",
-                gold.any { it.foregroundColor == activity.getColor(R.color.pro_gold) }
-            )
-            val before = label.getSpans(0, proAt, android.text.style.ForegroundColorSpan::class.java)
-            assertTrue("the label itself is not gold", before.isEmpty())
-        }
-    }
-
-    // ------------------------------------------------------------------ 2. routing
-
-    @Test
     fun `every action targets the shown document, not the newest one`() {
         val shown = DocFixtures.saved(repo, app, pages = 3, name = "Rent receipt October")
         val decoy = DocFixtures.saved(repo, app, pages = 1, name = "Rent receipt Octobe")
@@ -644,44 +613,8 @@ abstract class DocumentWorkspaceBase {
     }
 
     @Test
-    fun `free sign shows the Pro screen and never the editor`() {
-        ProGate.setTestOverride(app, false)
-        val id = DocFixtures.saved(repo, app, pages = 1, name = "Sign me")
-        open(id) { activity, _ ->
-            val sign = buttonOf(activity, R.id.btnSign)
-            val label = sign.text as android.text.Spanned
-            val goldAt = label.toString().indexOf(activity.getString(R.string.doc_action_pro))
-            assertTrue("Free shows the word Pro on Sign, label was '${sign.text}'", goldAt >= 0)
-            val gold = label.getSpans(goldAt, goldAt + 3, android.text.style.ForegroundColorSpan::class.java)
-            assertTrue("the word Pro is gold", gold.any {
-                it.foregroundColor == activity.getColor(R.color.pro_gold)
-            })
-
-            sign.performClick()
-            // W1: Sign goes through the bound dispatcher, which re-reads the id off the main thread.
-            assertTrue(
-                "Free Sign opens the Pro screen",
-                pollUntil { shadowOf(activity).peekNextStartedActivity() != null }
-            )
-            val started = requireNotNull(shadowOf(activity).nextStartedActivity) {
-                "Free Sign opens the Pro screen"
-            }
-            assertEquals(ShellActivity::class.java.name, started.component?.className)
-            assertTrue(
-                "the shell is asked for the Pro screen",
-                started.getBooleanExtra(ShellActivity.EXTRA_OPEN_PRO, false)
-            )
-            assertNull(
-                "the stamp editor is never reached for free",
-                shadowOf(activity).peekNextStartedActivity()
-                    ?.takeIf { it.component?.className == StampEditorActivity::class.java.name }
-            )
-        }
-    }
-
-    @Test
     fun `pro sign opens the editor with this document and the sign tool`() {
-        ProGate.setTestOverride(app, true)
+        LegacyAccessPrefs.setTestOverride(app, true)
         val shown = DocFixtures.saved(repo, app, pages = 1, name = "Sign me")
         DocFixtures.saved(repo, app, pages = 1, name = "Sign me (2)")
         open(shown) { activity, _ ->

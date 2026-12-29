@@ -11,10 +11,10 @@ import androidx.test.core.app.ApplicationProvider
 import com.scanwhirl.app.R
 import com.scanwhirl.app.store.DocFixtures
 import com.scanwhirl.app.store.ScanRepository
-import com.scanwhirl.app.ui.kit.ProOffer
+
 import com.scanwhirl.app.ui.shell.ShellActivity
 import com.scanwhirl.app.ui.stamp.StampEditorActivity
-import com.scanwhirl.app.util.ProGate
+import com.scanwhirl.app.util.LegacyAccessPrefs
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -55,17 +55,17 @@ class PdfViewerProGateTest {
         repo = ScanRepository(app)
         defaultFactory = PdfViewerActivity.pagesFactory
         PdfViewerActivity.pagesFactory = { FakePages(2) }
-        ProGate.setPro(app, false)
-        ProGate.setTestOverride(app, null)
-        ProOffer.testBuildForTests = null
+        LegacyAccessPrefs.setPro(app, false)
+        LegacyAccessPrefs.setTestOverride(app, null)
+
     }
 
     @After
     fun tearDown() {
         PdfViewerActivity.pagesFactory = defaultFactory
-        ProGate.setTestOverride(app, null)
-        ProGate.setPro(app, false)
-        ProOffer.testBuildForTests = null
+        LegacyAccessPrefs.setTestOverride(app, null)
+        LegacyAccessPrefs.setPro(app, false)
+
     }
 
     private fun idle() = shadowOf(Looper.getMainLooper()).idle()
@@ -81,62 +81,9 @@ class PdfViewerProGateTest {
         assertTrue(message, condition())
     }
 
-    private fun assertProOffer(started: android.content.Intent, what: String) {
-        assertEquals("$what must open the Pro screen, not the editor", ShellActivity::class.java.name, started.component?.className)
-        assertTrue(
-            "$what must ask the shell for the Pro screen",
-            started.getBooleanExtra(ShellActivity.EXTRA_OPEN_PRO, false)
-        )
-    }
-
-    @Test(timeout = 60_000)
-    fun `Free - the reader dock Sign opens the Pro offer instead of the stamp editor`() {
-        ProGate.setTestOverride(app, false)
-        val id = DocFixtures.saved(repo, app, pages = 1, name = "Sign me")
-        ActivityScenario.launch<PdfViewerActivity>(PdfViewerActivity.intent(app, id, "Sign me")).use { scenario ->
-            scenario.onActivity { activity ->
-                idle()
-                pollUntil("the reader dock never bound") {
-                    activity.findViewById<View>(R.id.readerDockPages)?.isShown == true
-                }
-                activity.findViewById<View>(R.id.readerDockSign).performClick()
-                idle()
-                pollUntil("the Pro offer never started") {
-                    shadowOf(activity).peekNextStartedActivity() != null
-                }
-                val started = requireNotNull(shadowOf(activity).nextStartedActivity) {
-                    "Sign must not be a dead tap"
-                }
-                assertProOffer(started, "dock Sign")
-            }
-        }
-    }
-
-    @Test(timeout = 60_000)
-    fun `Free - the stamp editor refuses to open and offers Pro instead`() {
-        ProGate.setTestOverride(app, false)
-        val id = DocFixtures.saved(repo, app, pages = 1, name = "Sign me")
-        val controller = Robolectric.buildActivity(
-            StampEditorActivity::class.java,
-            StampEditorActivity.intent(app, id, StampEditorActivity.TOOL_SIGN)
-        ).setup()
-        val activity = controller.get()
-        idle()
-
-        pollUntil("the Pro offer never started") {
-            shadowOf(activity).peekNextStartedActivity() != null
-        }
-        assertTrue("the editor closes itself in Free", activity.isFinishing)
-        val started = requireNotNull(shadowOf(activity).nextStartedActivity) {
-            "closing the editor must open the Pro offer"
-        }
-        assertProOffer(started, "stamp editor backstop")
-        controller.pause().stop().destroy()
-    }
-
     @Test(timeout = 60_000)
     fun `Pro - the dock Sign still opens the stamp editor`() {
-        ProGate.setTestOverride(app, true)
+        LegacyAccessPrefs.setTestOverride(app, true)
         val id = DocFixtures.saved(repo, app, pages = 1, name = "Sign me")
         ActivityScenario.launch<PdfViewerActivity>(PdfViewerActivity.intent(app, id, "Sign me")).use { scenario ->
             scenario.onActivity { activity ->
@@ -168,8 +115,8 @@ class PdfViewerProGateTest {
 
     @Test(timeout = 60_000)
     fun `default TEST_BUILD really creates the stamp editor`() {
-        ProGate.setPro(app, false)
-        ProGate.setTestOverride(app, null)
+        LegacyAccessPrefs.setPro(app, false)
+        LegacyAccessPrefs.setTestOverride(app, null)
         val id = DocFixtures.saved(repo, app, pages = 1, name = "Sign me")
         ActivityScenario.launch<StampEditorActivity>(editorIntent(id)).use { scenario ->
             scenario.onActivity { activity ->
@@ -186,9 +133,9 @@ class PdfViewerProGateTest {
     @Test(timeout = 60_000)
     fun `a recorded production purchase opens the editor and survives recreation`() {
         // Release rule: only the recorded purchase counts (no test override, no test-build default).
-        ProOffer.testBuildForTests = false
-        ProGate.setTestOverride(app, null)
-        ProGate.setPro(app, true)
+
+        LegacyAccessPrefs.setTestOverride(app, null)
+        LegacyAccessPrefs.setPro(app, true)
         val id = DocFixtures.saved(repo, app, pages = 1, name = "Sign me")
         ActivityScenario.launch<StampEditorActivity>(editorIntent(id)).use { scenario ->
             scenario.onActivity { activity ->
@@ -205,24 +152,4 @@ class PdfViewerProGateTest {
         }
     }
 
-    @Test(timeout = 60_000)
-    fun `a release build without a recorded purchase refuses the editor`() {
-        ProOffer.testBuildForTests = false
-        ProGate.setTestOverride(app, null)
-        ProGate.setPro(app, false)
-        val id = DocFixtures.saved(repo, app, pages = 1, name = "Sign me")
-        val controller = Robolectric.buildActivity(
-            StampEditorActivity::class.java,
-            editorIntent(id)
-        ).setup()
-        val activity = controller.get()
-        idle()
-
-        assertTrue("the release Free editor closes itself", activity.isFinishing)
-        val started = requireNotNull(shadowOf(activity).nextStartedActivity) {
-            "closing the editor must open the Pro offer"
-        }
-        assertProOffer(started, "release stamp editor backstop")
-        controller.pause().stop().destroy()
-    }
 }
