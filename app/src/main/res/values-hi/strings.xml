@@ -608,7 +608,7 @@
     <string name="trash_row_description">%1$s, %2$s</string>
     <string name="trash_settings_empty">कोई नहीं</string>
     <string name="settings_library">कागज़ात</string>
-    <string name="delete_copies_unproven_note">जिन प्रतियों के लिए ScanWhirl साबित नहीं कर सकता कि वे इस दस्तावेज़ से बनी हैं, वे Documents/ScanWhirl में रहती हैं। आप उन्हें Files ऐप में संभाल सकते हैं।</string>
+    <string name="delete_copies_unproven_note">जिन प्रतियों का स्रोत पक्का नहीं है, वे Documents/ScanWhirl में रहेंगी। उन्हें Files ऐप में संभालें।</string>
     <string name="delete_vault_message">तिजोरी की चीज़ें हटाई गई फ़ाइलों में नहीं जातीं। “%1$s” और इसके सभी पन्ने हमेशा के लिए हट जाएँगे।</string>
     <!-- M07 P2: PDF import -->
     <plurals name="import_pdf_done">

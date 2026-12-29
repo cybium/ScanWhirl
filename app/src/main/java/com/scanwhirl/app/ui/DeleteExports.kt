@@ -81,10 +81,11 @@ object DeleteExports {
      */
     fun dialogBody(context: Context, copies: List<Copy>, unproven: List<Uri> = emptyList()): View {
         val density = context.resources.displayMetrics.density
-        val pad = (24 * density).toInt()
         return LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(pad, (4 * density).toInt(), pad, 0)
+            // The sheet supplies the horizontal gutters. Keep the copy warning aligned
+            // with the deletion message instead of indenting it another 24dp per side.
+            setPadding(0, (4 * density).toInt(), 0, 0)
             if (copies.isNotEmpty()) addView(checkboxRow(context, copies))
             addView(TextView(context).apply {
                 id = R.id.deleteCopiesNote
