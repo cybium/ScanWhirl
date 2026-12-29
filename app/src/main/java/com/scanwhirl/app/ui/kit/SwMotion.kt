@@ -2,7 +2,6 @@ package com.scanwhirl.app.ui.kit
 
 import android.animation.Animator
 import android.animation.AnimatorListenerAdapter
-import android.animation.AnimatorSet
 import android.animation.ObjectAnimator
 import android.app.Activity
 import android.content.Context
@@ -128,26 +127,32 @@ object SwMotion {
 
     /** Tabs: fade-through — old out 90 ms, swap, new in 210 ms from 0.92 scale. */
     fun fadeSwitch(host: ViewGroup, swap: () -> Unit) {
+        // Cancel before replacing the destination. cancel() also invokes onAnimationEnd.
+        val pending = host.getTag(R.id.swTabTransition) as? Animator
+        host.setTag(R.id.swTabTransition, null)
+        pending?.cancel()
+        // Animate the host, not the cached scroll views or their independent dock overlay.
+        host.animate().cancel()
         if (!enabled(host.context) || host.childCount == 0) {
+            host.alpha = 1f
+            host.scaleX = 1f
+            host.scaleY = 1f
             swap()
             return
         }
-        val old = (0 until host.childCount).map { host.getChildAt(it) }
-        val out = AnimatorSet()
-        out.playTogether(old.map {
-            ObjectAnimator.ofFloat(it, View.ALPHA, 1f, 0f).setDuration(duration(host.context, 90))
-        })
+        // Property animators already apply Android's duration scale.
+        val out = ObjectAnimator.ofFloat(host, View.ALPHA, host.alpha, 0f).setDuration(90L)
+        host.setTag(R.id.swTabTransition, out)
         out.addListener(object : AnimatorListenerAdapter() {
             override fun onAnimationEnd(animation: Animator) {
+                if (host.getTag(R.id.swTabTransition) !== animation) return
+                host.setTag(R.id.swTabTransition, null)
                 swap()
-                host.alpha = 1f
-                val first = host.getChildAt(0) ?: return
-                first.alpha = 0f
-                first.scaleX = 0.92f
-                first.scaleY = 0.92f
-                first.animate()
+                host.scaleX = 0.92f
+                host.scaleY = 0.92f
+                host.animate()
                     .alpha(1f).scaleX(1f).scaleY(1f)
-                    .setDuration(duration(host.context, 210))
+                    .setDuration(210L)
                     .setInterpolator(AccelerateDecelerateInterpolator())
                     .start()
             }

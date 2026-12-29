@@ -130,7 +130,7 @@ object ToolRegistry {
         // its document chooser keeps the honest empty-library state.
         ready(
             "organize_pages", ToolGroup.ORGANIZE, R.string.tool_organize_pages,
-            R.drawable.ic_sym_view_module, "organize organize pages reorder rearrange move add pages insert pages insert क्रम बदलें फिर से सजाएँ",
+            R.drawable.ic_tool_reorder, "organize organize pages reorder rearrange move add pages insert pages insert क्रम बदलें फिर से सजाएँ",
             launch = { host, tool ->
                 val activity = host as? android.app.Activity
                 if (activity != null) {
@@ -156,10 +156,10 @@ object ToolRegistry {
         // "छोटा करें" / "आकार घटाएँ" all land here, not only the jargon word "compress".
         ready("compress", ToolGroup.OPTIMIZE, R.string.tool_compress, R.drawable.ic_library_quick_compress,
             "compress smaller size reduce mb make smaller reduce size छोटा छोटा करें आकार घटाएँ", launch = { host, tool -> ToolLaunch.start(host, tool.id) }),
-        ready("resize", ToolGroup.OPTIMIZE, R.string.tool_resize, R.drawable.ic_sym_aspect_ratio, "resize dimensions pixels"),
+        ready("resize", ToolGroup.OPTIMIZE, R.string.tool_resize, R.drawable.ic_tool_resize, "resize dimensions pixels"),
         // The tile value lives in lane N's strings; strings_form1.xml (lane F) keeps the
         // longer setup-screen header. Both are "Form photo" / "फ़ॉर्म फ़ोटो".
-        ready("form_ready", ToolGroup.OPTIMIZE, R.string.tool_form_ready_tile, R.drawable.ic_sym_photo_camera,
+        ready("form_ready", ToolGroup.OPTIMIZE, R.string.tool_form_ready_tile, R.drawable.ic_tool_form_photo,
             "form form ready form-ready photo signature thumb declaration exam government passport पासपोर्ट फ़ॉर्म हस्ताक्षर",
             launch = { host, tool -> ToolLaunch.start(host, tool.id) }),
 

@@ -1,12 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- ScanWhirl: one source sheet and two independent output leaves. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="24dp" android:height="24dp"
     android:viewportWidth="24" android:viewportHeight="24">
-    <path
-        android:strokeColor="#FFFFFFFF"
-        android:strokeWidth="1.65"
-        android:strokeLineCap="round"
-        android:strokeLineJoin="round"
-        android:pathData="M3,6h4l2,2v10H3zM5,10h2M5,13h2M11.5,12h1.2M13,9v6M13,9h1.4M13,15h1.4M17,3.6h3.2l1.8,1.8v5.2h-5zM17,13.4h3.2l1.8,1.8v5.2h-5z" />
+    <path android:fillColor="#00000000" android:strokeColor="#FFFFFFFF"
+        android:strokeLineCap="round" android:strokeLineJoin="round"
+        android:strokeWidth="1.9" android:strokeAlpha="1"
+        android:pathData="M12,21 V16 C12,11 4,13 4,7 V3 M12,16 C12,11 20,13 20,7 V3 M1,6 L4,3 L7,6 M17,6 L20,3 L23,6" />
 </vector>

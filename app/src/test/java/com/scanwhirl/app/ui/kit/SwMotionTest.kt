@@ -110,6 +110,29 @@ class SwMotionTest {
     }
 
     @Test
+    fun `rapid tab changes discard stale swaps and leave cached content untouched`() {
+        motion(true)
+        val host = FrameLayout(app)
+        val page = TextView(app)
+        val overlay = View(app).apply { alpha = 0.35f }
+        host.addView(page)
+        host.addView(overlay)
+        val swaps = mutableListOf<String>()
+        SwMotion.fadeSwitch(host) { swaps.add("tools") }
+        SwMotion.fadeSwitch(host) { swaps.add("library") }
+        (host.getTag(R.id.swTabTransition) as android.animation.Animator).end()
+        assertEquals(listOf("library"), swaps)
+        assertEquals(1f, page.alpha, 0f)
+        assertEquals(0.35f, overlay.alpha, 0f)
+        motion(false)
+        SwMotion.fadeSwitch(host) { swaps.add("settings") }
+        assertEquals(1f, host.alpha, 0f)
+        assertEquals(1f, host.scaleX, 0f)
+        assertEquals(1f, host.scaleY, 0f)
+        assertEquals(listOf("library", "settings"), swaps)
+    }
+
+    @Test
     fun `an endless breath starts only when attached and is cancelled on detach`() {
         motion(true)
         val controller = org.robolectric.Robolectric

@@ -95,6 +95,7 @@
     <item name="swNoMatches" type="id" />
     <item name="swListHost" type="id" />
     <item name="swMotionTag" type="id" />
+    <item name="swTabTransition" type="id" />
     <item name="rowBlockScreenshots" type="id" />
     <item name="switchBlockScreenshots" type="id" />
     <item name="swSelBatch" type="id" />
