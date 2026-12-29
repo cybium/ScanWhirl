@@ -16,13 +16,22 @@ jobs:
         include:
           - {profile: normal, scale: 1.0, size: 720x1440}
           - {profile: large, scale: 1.5, size: 640x1136}
+          # Separate non-shipping debug probes. Never use these as release evidence.
+          - {profile: probe150, scale: 1.5, size: 640x1136, lang: en, mode: light}
+          - {profile: probe200, scale: '2.0', size: 640x1136, lang: hi, mode: dark}
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
-          ref: e71d05ddfa6b9216a64aef39284b7bdfa8c4dbc4
+          ref: 5a9758cf4b98735abc8675d8b41fa1238b32c1f5
+      - name: Raise only the isolated debug probe ceiling
+        if: startsWith(matrix.profile, 'probe')
+        run: |
+          cap=app/src/main/java/com/scanwhirl/app/util/FontScaleCap.kt
+          grep -F 'const val MAX_FONT_SCALE = 1.3f' "$cap"
+          sed -i 's/const val MAX_FONT_SCALE = 1.3f/const val MAX_FONT_SCALE = 2.0f/' "$cap"
       - name: Compile app and isolated visual fixture
         run: |
           export JAVA_HOME="$JAVA_HOME_17_X64"
@@ -284,7 +293,12 @@ jobs:
                   screen("pdf",PdfViewerActivity.intent(ctx,d.id,d.name))
                   screen("page",PageViewerActivity.intent(ctx,d.id,0))
                   screen("readInitial",open("OcrEditorActivity").putExtra(OcrEditorActivity.EXTRA_DOC_ID,d.id))
-                  screen("editor",StampEditorActivity.intent(ctx,d.id))
+                  screen("editor",StampEditorActivity.intent(ctx,d.id)){a->
+                      main {
+                          val canvas=a.findViewById<View>(com.scanwhirl.app.R.id.canvas)
+                          log("STAMP_CANVAS_DP "+canvas.height/a.resources.displayMetrics.density)
+                      }
+                  }
                   screen("export",ExportResultActivity.intent(ctx,pages[0].path,pages[0].path,"image/jpeg","Field.jpg",100000,pages[0].length(),640,880,"Field",null))
                   screen("result",ToolResultActivity.intent(ctx,"merge",listOf(d.id)))
                   for(id in "merge pages_by_range organize_pages folders compress resize pdf_to_images long_image to_word to_powerpoint to_excel zip searchable_pdf pdfa sign add_text draw highlight watermark page_numbers stamp redact remove_metadata read_text batch_rename insert_pages".split(" ")){
@@ -382,6 +396,11 @@ jobs:
                   }
                   repo.moveToTrash(d.id)
                   screen("trashPopulated",open("TrashActivity")){a->
+                      main {
+                          val title=a.findViewById<TextView>(com.scanwhirl.app.R.id.swHeaderTitle)
+                          log("TRASH_LINES "+title.lineCount)
+                          if(lang=="en" && a.resources.configuration.fontScale<=1.3f) check(title.lineCount==1)
+                      }
                       tap(a,"swHeaderAction","trashConfirm")
                       runner.uiAutomation.performGlobalAction(1)
                       pause()
@@ -460,6 +479,11 @@ jobs:
           grep NAME_EDIT_OK proof/screens/report.txt
           grep OCR_EDIT_OK proof/screens/report.txt
           grep MERGE_NAME_OK proof/screens/report.txt
+          grep STAMP_CANVAS_DP proof/screens/report.txt
+          grep TRASH_LINES proof/screens/report.txt
+          if [[ "${{ matrix.profile }}" == probe* ]]; then
+            grep -F 'FRAME empty ShellActivity ${{ matrix.lang }} ${{ matrix.scale }} night=' proof/screens/report.txt
+          fi
           grep NOTICE proof/screens/report.txt
           grep RESTORE_OK proof/screens/report.txt
           grep FINISHED proof/screens/report.txt
@@ -503,7 +527,7 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
-          ref: e71d05ddfa6b9216a64aef39284b7bdfa8c4dbc4
+          ref: 5a9758cf4b98735abc8675d8b41fa1238b32c1f5
       - name: Validate minified release packaging and run Android lint without production credentials
         run: |
           export JAVA_HOME="$JAVA_HOME_17_X64"
@@ -542,7 +566,7 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
-          ref: e71d05ddfa6b9216a64aef39284b7bdfa8c4dbc4
+          ref: 5a9758cf4b98735abc8675d8b41fa1238b32c1f5
       - name: Exercise affected tests against the staged tree
         run: |
           export JAVA_HOME="$JAVA_HOME_17_X64"
@@ -575,7 +599,7 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
-          ref: e71d05ddfa6b9216a64aef39284b7bdfa8c4dbc4
+          ref: 5a9758cf4b98735abc8675d8b41fa1238b32c1f5
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
@@ -772,7 +796,7 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
-          ref: e71d05ddfa6b9216a64aef39284b7bdfa8c4dbc4
+          ref: 5a9758cf4b98735abc8675d8b41fa1238b32c1f5
       - name: Check app and build the debug variant
         run: |
           export JAVA_HOME="$JAVA_HOME_17_X64"
@@ -1025,7 +1049,7 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
-          ref: e71d05ddfa6b9216a64aef39284b7bdfa8c4dbc4
+          ref: 5a9758cf4b98735abc8675d8b41fa1238b32c1f5
       - name: Run all release unit tests without production credentials
         run: |
           export JAVA_HOME="$JAVA_HOME_17_X64"
