@@ -75,6 +75,8 @@ class TrashActivity : BaseActivity() {
                 ViewGroup.LayoutParams.WRAP_CONTENT
             )
         )
+        // Keep the full localized title beside the labelled destructive action.
+        findViewById<android.widget.TextView>(R.id.swHeaderTitle).maxLines = Int.MAX_VALUE
         findViewById<View>(R.id.swHeaderAction)?.contentDescription = getString(R.string.trash_empty_action)
         binding.trashList.layoutManager = LinearLayoutManager(this)
         binding.trashList.adapter = adapter

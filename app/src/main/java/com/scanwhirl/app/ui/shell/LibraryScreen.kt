@@ -2243,7 +2243,7 @@ class LibraryScreen(
             // Council §7: the helper line becomes the field's placeholder. At 2.0x the
             // full sentence cannot fit the field, so large text keeps the short form.
             hint = context.getString(
-                if (largeFont()) R.string.cb_search_hint_short else R.string.ux130_l1_search_help
+                if (bandStacked() || largeFont()) R.string.cb_search_hint_short else R.string.ux130_l1_search_help
             )
             setHintTextColor(SwStyle.color(context, R.color.text_hologram_dim))
             setTextColor(SwStyle.color(context, R.color.text_hologram_hi))
