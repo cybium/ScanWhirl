@@ -132,6 +132,7 @@ class PassportActivity : BaseActivity() {
 
         cropView = CropView(this).apply {
             id = R.id.toolCropView
+            keepPageHandlesInside(0, 0)
             aspectRatio = 35f / 45f
             background = SwStyle.rounded(this@PassportActivity, 0xFF000000.toInt(), radiusDp = 14f)
         }

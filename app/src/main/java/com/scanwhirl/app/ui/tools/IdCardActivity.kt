@@ -857,6 +857,7 @@ class IdCardActivity : BaseActivity() {
         // The Passport crop surface, unchanged: four draggable corners and edge handles.
         val view = CropView(this).apply {
             id = R.id.toolCropView
+            keepPageHandlesInside(0, 0)
             background = SwStyle.rounded(this@IdCardActivity, 0xFF000000.toInt(), radiusDp = 14f)
         }
         column.addView(view, LinearLayout.LayoutParams(

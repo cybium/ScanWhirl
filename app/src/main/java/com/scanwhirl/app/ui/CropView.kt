@@ -338,7 +338,7 @@ class CropView @JvmOverloads constructor(
     }
 
     /**
-     * Only the full-screen page editor opts in. Keep the whole CropView available to hit
+     * Full-screen page and photo editors opt in. Keep the whole CropView available to hit
      * test; reserve space inside it so a handle never needs to be drawn on the window edge.
      */
     internal fun keepPageHandlesInside(leftSystemPx: Int, rightSystemPx: Int) {
