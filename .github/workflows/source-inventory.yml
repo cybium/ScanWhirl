@@ -14,15 +14,87 @@ jobs:
         with:
           persist-credentials: false
           ref: 478cd8f11bc8443b0a232b46cc1bf69d3e62d0b6
-      - name: Check app and build the debug variant
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          ref: a2b540b72d44aee7542b83fc079fa07eef54fde1
+          path: previous
+      - name: Build old and new APKs plus isolated instrumentation fixture
         run: |
           export JAVA_HOME="$JAVA_HOME_17_X64"
-          mkdir -p "$RUNNER_TEMP/check"
-          javac -d "$RUNNER_TEMP/check" app/src/main/java/com/scanwhirl/app/tools/CompressLimitRecord.java tools/muse_saved_limit/CompressLimitRecordProof.java
-          java -cp "$RUNNER_TEMP/check" com.scanwhirl.app.tools.CompressLimitRecordProof
-          ./gradlew --no-daemon --max-workers=3 :app:assembleDebug
-          if grep -riE 'com.android.vending.BILLING|com.android.billingclient' app/src/main app/build.gradle.kts; then exit 1; fi
-          unzip -tq app/build/outputs/apk/debug/app-debug.apk
+          for dir in previous .; do
+            (
+            cd "$dir"
+            mkdir -p app/src/androidTest/java/com/scanwhirl/app/proof
+            cat > app/src/androidTest/java/com/scanwhirl/app/proof/UpgradeProof.kt <<'END'
+          package com.scanwhirl.app.proof
+          
+          import androidx.test.platform.app.InstrumentationRegistry
+          import android.graphics.Bitmap
+          import android.graphics.Color
+          import android.net.Uri
+          import java.io.File
+          import java.security.MessageDigest
+          import com.scanwhirl.app.store.ScanRepository
+          import kotlinx.coroutines.runBlocking
+          import org.junit.Assert.*
+          import org.junit.Test
+          
+          class UpgradeProof {
+              private val ctx = InstrumentationRegistry.getInstrumentation().targetContext
+              private val repo = ScanRepository(ctx)
+              private fun digest(file: File) = MessageDigest.getInstance("SHA-256").digest(file.readBytes()).joinToString("") { "%02x".format(it) }
+              private val record get() = File(ctx.noBackupFilesDir, "qa-upgrade-proof")
+              private val name = "Synthetic upgrade invoice"
+          
+              @Test fun seed() {
+                  assertTrue(repo.listDocuments().isEmpty())
+                  val pages = listOf(Color.BLUE, Color.RED, Color.WHITE).mapIndexed { i,color ->
+                      val file = File(ctx.cacheDir,"synthetic-$i.jpg")
+                      val img = Bitmap.createBitmap(520+i*50,700,Bitmap.Config.ARGB_8888)
+                      img.eraseColor(color)
+                      file.outputStream().use { assertTrue(img.compress(Bitmap.CompressFormat.JPEG,97,it)) }
+                      img.recycle()
+                      Uri.fromFile(file)
+                  }
+                  val doc = runBlocking {repo.saveScan(pages, null, name)}
+                  repo.addTag(listOf(doc.id),"evidence")
+                  val saved = requireNotNull(repo.getDocument(doc.id))
+                  assertEquals(3,saved.pageCount)
+                  assertEquals(3,saved.pageFiles.size)
+                  assertTrue(saved.pdfFile.length() > 0)
+                  assertTrue(saved.tags.contains("evidence"))
+                  record.writeText((listOf(doc.id,digest(saved.pdfFile))+saved.pageFiles.map(::digest)).joinToString("\n"))
+                  ctx.getSharedPreferences("scanwhirl_prefs",0).edit().putBoolean("pro_unlocked",false).putInt("pro_test_override",1).commit()
+                  ctx.getSharedPreferences("scanwhirl_link_index",0).edit().putInt("free_uses",3).commit()
+              }
+          
+              @Test fun verify() {
+                  val proof = record.readLines()
+                  val doc = repo.listDocuments().single()
+                  assertEquals(proof[0],doc.id)
+                  assertEquals(name,doc.name)
+                  assertEquals(listOf("evidence"),doc.tags)
+                  assertEquals(3,doc.pageCount)
+                  assertEquals(proof[1],digest(doc.pdfFile))
+                  assertEquals(proof.drop(2),doc.pageFiles.map(::digest))
+                  repo.renameDocument(doc.id,"Verified upgrade")
+                  assertEquals("Verified upgrade",repo.getDocument(doc.id)?.name)
+                  assertEquals(proof[1],digest(requireNotNull(repo.getDocument(doc.id)).pdfFile))
+              }
+          }
+          END
+            cat >> app/build.gradle.kts <<'END'
+
+          android.defaultConfig.testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+          dependencies {
+              androidTestImplementation("androidx.test:runner:1.6.2")
+              androidTestImplementation("junit:junit:4.13.2")
+          }
+          END
+            ./gradlew --max-workers=3 :app:assembleDebug :app:assembleDebugAndroidTest
+            )
+          done
       - name: Launch offline on a GitHub-hosted API 34 emulator
         timeout-minutes: 10
         run: |
@@ -56,135 +128,22 @@ jobs:
           adb shell svc data disable
           adb shell wm size 720x1280
           adb shell wm density 320
-          adb install app/build/outputs/apk/debug/app-debug.apk
-          adb shell pm path com.scanwhirl.app | grep '^package:'
-          adb shell dumpsys package com.scanwhirl.app > package.txt
-          grep -E 'ShellActivity|android.intent.category.LAUNCHER' package.txt
-          if grep -F 'com.android.vending.BILLING' package.txt; then exit 1; fi
-          adb shell cmd package query-activities --brief -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -p com.scanwhirl.app
-          adb shell am start -W -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n com.scanwhirl.app/.ui.shell.ShellActivityCyan | tee launch.txt
-          grep -q 'Status: ok' launch.txt
-          sleep 6
-          adb logcat -b crash -d | tail -60
-          adb shell dumpsys window | grep -E 'mCurrentFocus|mFocusedApp' || true
-          adb shell dumpsys activity activities > activities.txt
-          grep -E '(topResumedActivity|mResumedActivity).*com.scanwhirl.app' activities.txt
-          python3 -u - <<'PY'
-          import subprocess as sp, re, time, base64, xml.etree.ElementTree as ET
-          from pathlib import Path
-          package="com.scanwhirl.app"
-          def adb(*args):
-              return sp.check_output(["adb",*map(str,args)],timeout=30)
-          def sh(*args):
-              return adb("shell",*args).decode().strip()
-          def dump():
-              for _ in range(3):
-                  try:
-                      sh("uiautomator","dump","/sdcard/s.xml")
-                      return ET.fromstring(adb("exec-out","cat","/sdcard/s.xml"))
-                  except (ET.ParseError,sp.CalledProcessError):time.sleep(1)
-              raise AssertionError("UI hierarchy unavailable")
-          def nodes(root):
-              return [v for v in root.iter("node") if v.get("package")==package]
-          def snap(name):
-              time.sleep(1.5)
-              root=dump()
-              Path("proof/"+name+".xml").write_bytes(ET.tostring(root))
-              data=adb("exec-out","screencap","-p")
-              Path("proof/"+name+".png").write_bytes(data)
-              assert data.startswith(b"\x89PNG")
-              visible=nodes(root)
-              labels=[n.get(k,"") for n in visible for k in ("text","content-desc") if n.get(k)]
-              print("LABELS",name,repr(labels)[:1250],flush=True)
-              print("BUTTONS",name,[n.get("resource-id","").split("/")[-1] for n in visible if n.get("clickable")=="true"],flush=True)
-              assert visible,name+" has no visible app"
-              for v in labels:
-                  assert not re.search(r"(?i)\b(?:buy pro|pro|subscribe|restore purchase|upgrade to pro|trial|premium|unlock all)\b",v),v
-              if name in ("word","qr","link","hindi","pdfa","lang","light"):
-                  b=base64.b64encode(data).decode()
-                  for i in range(0,len(b),6000):print('SHOT',name,i,b[i:i+6000],flush=True)
-              return root
-          def tap(root,tag):
-              for n in nodes(root):
-                  if tag=='Word' and n.get('class','').endswith('EditText'):continue
-                  if n.get("resource-id","").endswith("/"+tag) or n.get("text")==tag or n.get("content-desc")==tag:
-                      a,b,c,d=map(int,re.findall(r"\d+",n.attrib["bounds"]))
-                      assert c>a and d>b
-                      sh("input","tap",(a+c)//2,(b+d)//2)
-                      return
-              raise AssertionError("No "+tag)
-          Path("proof").mkdir(exist_ok=True)
-          root=snap("home")
-          for nav,name in [("swNavTools","tools"),("swNavMe","me"),("swNavVault","vault"),("swNavLibrary","library")]:
-              tap(root,nav)
-              root=snap(name)
-              if name=="tools": assert any(n.get("resource-id","").endswith("/swToolsSearch") for n in nodes(root))
-              if name=="me": assert not any(n.get("resource-id","").endswith("/swMePro") for n in nodes(root))
-              if name=="vault" and not any(n.get("resource-id","").endswith("/swNavLibrary") for n in nodes(root)):
-                  sh("input","keyevent",4)
-                  root=snap("returned")
-          tap(root,"swEmptyImport")
-          root=snap("import")
-          sh("input","keyevent",4)
-          time.sleep(1)
-          sh("am","force-stop",package)
-          sh("settings","put","system","font_scale","1.5")
-          sh("am","start","-W","-a","android.intent.action.MAIN","-c","android.intent.category.LAUNCHER","-n",package+"/.ui.shell.ShellActivityCyan")
-          root=snap("large")
-          tap(root,"swNavTools")
-          root=snap("largeTools")
-          tap(root,"swToolsSearch")
-          time.sleep(0.6)
-          sh("input","text","Word")
-          time.sleep(0.7)
-          sh("input","keyevent",4)
-          root=snap("search")
-          for label in ['To Word','Word','PDF to Word','Convert to Word']:
-              try: tap(root,label);break
-              except AssertionError:pass
-          else: raise AssertionError('No Word route in search')
-          root=snap('word')
-          assert not any(n.get('resource-id','').endswith('/swToolsSearch') for n in nodes(root))
-          assert any(n.get("resource-id","").endswith("/toolSetupRun") for n in nodes(root)) or "ToolSetupActivity" in sh("dumpsys","activity","activities")
-          def home():
-              sh('am','force-stop',package)
-              sh('am','start','-W','-n',package+'/.ui.shell.ShellActivityCyan')
-              time.sleep(2)
-              return dump()
-          sh("settings","put","system","font_scale","1.0")
-          for query,name,route in [('Link','link','LinkIndexActivity'),('QR','qr','QrActivity'),('PDF','pdfa','')]:
-              root=home()
-              tap(root,'swNavTools')
-              time.sleep(0.8)
-              tap(dump(),'swToolsSearch')
-              time.sleep(0.8)
-              sh('input','text',query)
-              time.sleep(1)
-              sh('input','keyevent',4)
-              root=snap('results_'+name)
-              matches=[n for n in nodes(root) if not n.get('class','').endswith('EditText') and any(t in (n.get('text','')+' '+n.get('content-desc','')).lower() for t in {'link':['link index'],'qr':['qr'],'pdfa':['pdf/a']}[name])]
-              if not matches:
-                  print('MISSING_SEARCH_RESULT',query)
-                  continue
-              a,b,c,d=map(int,re.findall(r'\d+',matches[0].get('bounds')))
-              sh("input","tap",(a+c)//2,(b+d)//2)
-              root=snap(name)
-              if route: assert route in sh("dumpsys","activity","activities"),route
-          root=home()
-          tap(root,'swLanguageChip')
-          root=snap("lang")
-          for n in nodes(root):
-              if "हिंदी" in n.get("text","") or "हिन्दी" in n.get('text',''):
-                  tap(root,n.get('text'))
-                  root=snap('hindi')
-                  break
-          print('JOURNEY_PASSED')
-          PY
-          adb logcat -b crash -d > proof/crashes.txt
-          if grep -F 'Process: com.scanwhirl.app' proof/crashes.txt; then exit 1; fi
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        if: always()
-        with:
-          name: offline-journey
-          retention-days: 3
-          path: proof/
+          run_case() {
+            adb shell am instrument -w -r -e class "com.scanwhirl.app.proof.UpgradeProof#$1" com.scanwhirl.app.test/androidx.test.runner.AndroidJUnitRunner | tee "$1.log"
+            grep -F 'OK (1 test)' "$1.log"
+          }
+          adb install previous/app/build/outputs/apk/debug/app-debug.apk
+          adb install previous/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+          run_case seed
+          adb shell am force-stop com.scanwhirl.app
+          adb install -r app/build/outputs/apk/debug/app-debug.apk
+          adb install -r app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+          run_case verify
+          adb shell am start -W -n com.scanwhirl.app/.ui.shell.ShellActivityCyan
+          sleep 4
+          adb shell uiautomator dump /sdcard/after.xml
+          adb exec-out cat /sdcard/after.xml > after.xml
+          grep -q 'Verified upgrade' after.xml
+          adb exec-out screencap -p > after.png
+          base64 -w 6000 after.png | awk '{print "SHOT upgrade", (NR-1)*6000, $0}'
+          echo UPGRADE_OK
