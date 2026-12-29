@@ -28,7 +28,7 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
-          ref: &gallery_candidate 79558de1b930f9f586fb2650a80429778cde3cf9
+          ref: &gallery_candidate 73e58870fbb6728e8e961824e0059554370a55d1
       - uses: gradle/actions/setup-gradle@da187c8e6ffbd3802e00f2477aa5a822b25f2dda
         with:
           cache-read-only: false
@@ -76,6 +76,22 @@ jobs:
               fun pause(ms:Long=630) { Thread.sleep(ms); runner.waitForIdleSync() }
               fun snap(a:Activity, label:String) {
                   pause()
+                  if (label in listOf("tools", "me", "back")) {
+                      val host=a.findViewById<View>(com.scanwhirl.app.R.id.swTabContent)
+                      var settled=false
+                      var attempts=0
+                      while (!settled && attempts++ < 40) {
+                          main {
+                              settled=host.alpha==1f && host.scaleX==1f && host.scaleY==1f &&
+                                  host.getTag(com.scanwhirl.app.R.id.swTabTransition)==null &&
+                                  (label!="tools" || a.findViewById<View>(com.scanwhirl.app.R.id.swToolsSearch)?.isShown==true)
+                          }
+                          if (!settled) pause(50)
+                      }
+                      check(settled) { "Unsettled tab: $label" }
+                      log("TAB_SETTLED $label checks=$attempts")
+                      pause(100)
+                  }
                   main {
                       val conf=a.resources.configuration
                       log("FRAME $label "+a.javaClass.simpleName+" "+conf.locales[0]+" "+conf.fontScale+" night="+(conf.uiMode and 48))
@@ -147,6 +163,16 @@ jobs:
                   pause()
                   screen("empty",ShellActivity.intent(ctx)) { a ->
                       tap(a,"swNavTools","tools")
+                      main {
+                          val body=a.findViewById<ViewGroup>(com.scanwhirl.app.R.id.swToolsBody)
+                          val scroll=a.findViewById<ViewGroup>(com.scanwhirl.app.R.id.swTabContent).getChildAt(0) as ScrollView
+                          val card=body.getChildAt(1)
+                          val rect=Rect()
+                          card.getDrawingRect(rect)
+                          scroll.offsetDescendantRectToMyCoords(card,rect)
+                          scroll.scrollTo(0,rect.top)
+                      }
+                      snap(a,"toolsPages")
                       bottom(a,"tools")
                       tap(a,"swNavMe","me")
                       bottom(a,"me")
@@ -487,6 +513,8 @@ jobs:
           grep MERGE_NAME_OK proof/screens/report.txt
           grep STAMP_CANVAS_DP proof/screens/report.txt
           grep TRASH_LINES proof/screens/report.txt
+          grep 'TAB_SETTLED tools' proof/screens/report.txt
+          test -s proof/screens/toolsPages.png
           if [[ "${{ matrix.profile }}" == probe* ]]; then
             grep -F 'FRAME empty ShellActivity ${{ matrix.lang }} ${{ matrix.scale }} night=' proof/screens/report.txt
           fi
