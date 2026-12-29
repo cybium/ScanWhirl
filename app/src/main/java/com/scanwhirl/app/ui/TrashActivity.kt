@@ -65,7 +65,7 @@ class TrashActivity : BaseActivity() {
                 actions = listOf(
                     SwHeader.Action(
                         R.drawable.ic_sym_delete,
-                        getString(R.string.trash_empty_action)
+                        getString(R.string.trash_empty_header)
                     ) { confirmEmptyTrash() }
                 )
             ),
@@ -75,6 +75,7 @@ class TrashActivity : BaseActivity() {
                 ViewGroup.LayoutParams.WRAP_CONTENT
             )
         )
+        findViewById<View>(R.id.swHeaderAction)?.contentDescription = getString(R.string.trash_empty_action)
         binding.trashList.layoutManager = LinearLayoutManager(this)
         binding.trashList.adapter = adapter
         binding.trashList.itemAnimator = com.scanwhirl.app.ui.kit.SwItemAnimator(this)

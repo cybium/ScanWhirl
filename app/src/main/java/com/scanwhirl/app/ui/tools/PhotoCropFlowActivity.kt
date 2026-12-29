@@ -325,7 +325,11 @@ class PhotoCropFlowActivity : BaseActivity() {
     private fun showCropScreen() {
         val shown = bitmap ?: return
         val saved = savedRect
-        val view = CropView(this).apply { id = R.id.toolCropView }
+        val view = CropView(this).apply {
+            id = R.id.toolCropView
+            // Keep the full drag targets inside the matte, including edge-to-edge photos.
+            keepPageHandlesInside(0, 0)
+        }
         cropView = view
         view.setImage(shown)
         // A prepared photo already has the automatic crop; its frame starts full-size.

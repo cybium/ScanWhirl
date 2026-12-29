@@ -623,6 +623,7 @@
     <string name="trash_delete_forever_named">Delete %1$s permanently</string>
     <string name="trash_delete_forever_title">Delete permanently?</string>
     <string name="trash_delete_forever_message">ScanWhirl’s copy of \"%1$s\" and all its pages leave this phone for good. This cannot be undone.</string>
+    <string name="trash_empty_header">Empty Trash</string>
     <string name="trash_empty_action">Empty Trash</string>
     <string name="trash_empty_confirm_title">Empty Trash?</string>
     <plurals name="trash_empty_confirm_message">
