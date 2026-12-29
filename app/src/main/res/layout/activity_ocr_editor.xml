@@ -300,7 +300,8 @@
                     <com.google.android.material.button.MaterialButton
                         android:id="@+id/btnUndo"
                         style="@style/Widget.Material3.Button.TextButton"
-                        android:layout_width="wrap_content"
+                        android:layout_width="0dp"
+                        android:layout_weight="1"
                         android:layout_height="wrap_content"
                         android:minHeight="48dp"
                         android:minWidth="48dp"
@@ -315,11 +316,14 @@
                     <com.google.android.material.button.MaterialButton
                         android:id="@+id/btnRedo"
                         style="@style/Widget.Material3.Button.TextButton"
-                        android:layout_width="wrap_content"
+                        android:layout_width="0dp"
+                        android:layout_weight="1"
                         android:layout_height="wrap_content"
                         android:layout_marginStart="4dp"
                         android:minHeight="48dp"
                         android:minWidth="48dp"
+                        android:paddingStart="4dp"
+                        android:paddingEnd="4dp"
                         android:text="@string/stamp_redo"
                         android:textColor="?attr/swTokAccent"
                         android:textSize="13sp"
@@ -327,17 +331,18 @@
                         app:iconGravity="textStart"
                         app:iconPadding="6dp"
                         app:iconTint="?attr/swTokAccent" />
-
-                    <TextView
-                        android:id="@+id/wordCount"
-                        android:layout_width="0dp"
-                        android:layout_height="wrap_content"
-                        android:layout_marginStart="10dp"
-                        android:layout_weight="1"
-                        android:gravity="end"
-                        android:textColor="?attr/swTokText3"
-                        android:textSize="12sp" />
                 </LinearLayout>
+
+                <!-- The edited count grows on the first keystroke. Give it the full width
+                     so a translated label cannot collapse the weighted text pane. -->
+                <TextView
+                    android:id="@+id/wordCount"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:gravity="end"
+                    android:textColor="?attr/swTokText3"
+                    android:textSize="12sp"
+                    android:visibility="gone" />
             </LinearLayout>
 
             <!-- v2 UI: 08_text_ocr — the honest footer, one short line. -->

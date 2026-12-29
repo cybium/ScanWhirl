@@ -1089,6 +1089,7 @@ class OcrEditorActivity : BaseActivity() {
         // Read-first keeps one 48dp action line: the edit bar (Undo/Redo/word count)
         // replaces the read line only while the person is editing.
         binding.ocrEditBar.isVisible = edit
+        binding.wordCount.isVisible = edit
         arrangeEditor(edit)
         updateUndoRedoState()
         updateActionAvailability()
@@ -1116,7 +1117,7 @@ class OcrEditorActivity : BaseActivity() {
             ))
         }
         binding.ocrCard.layoutParams = binding.ocrCard.layoutParams.apply {
-            height = SwStyle.dp(this@OcrEditorActivity, if (edit) 320f else 200f)
+            height = SwStyle.dp(this@OcrEditorActivity, if (edit) 352f else 200f)
         }
         if (edit) {
             editText.post {
