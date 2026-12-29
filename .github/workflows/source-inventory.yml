@@ -22,7 +22,7 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
-          ref: 6f8811914b8f041eaf2fea4b361caa6da7cde7f1
+          ref: 6493907b07abe8418680b6ecb0a8c86ae68020b3
       - name: Compile app and isolated visual fixture
         run: |
           export JAVA_HOME="$JAVA_HOME_17_X64"
@@ -224,6 +224,7 @@ jobs:
                       check(repo.ocrDoc(d.id)[d.pageFiles.first().name]?.endsWith("xyz42")==true)
                       check(a.findViewById<EditText>(a.resources.getIdentifier("editText","id",pkg)).text.endsWith("xyz42"))
                       log("OCR_EDIT_OK")
+                      bottom(a,"reopened")
                   }
                   for(n in listOf("SettingsActivity","ThemeGalleryActivity","backup.BackupActivity","vault.VaultActivity","tools.linkindex.LinkIndexActivity","protect.LockToolsActivity","TrashActivity")){
                       val name=n.substringAfterLast('.').removeSuffix("Activity")
@@ -268,6 +269,13 @@ jobs:
                       screen("MergePdf",open("MergePdfActivity")){a->
                           check(a.findViewById<View>(com.scanwhirl.app.R.id.btnMerge).isEnabled)
                           tap(a,"btnMerge","mergeName")
+                          main {
+                              val field=android.view.inspector.WindowInspector.getGlobalWindowViews()
+                                  .mapNotNull { it.findViewById<EditText>(com.scanwhirl.app.R.id.swNameInput) }
+                                  .single { it.isShown && it.hasWindowFocus() }
+                              check(field.text.isNotBlank() && field.scrollX==0 && field.scrollY==0)
+                              log("MERGE_NAME_OK lines="+field.lineCount)
+                          }
                           runner.uiAutomation.performGlobalAction(1)
                           pause()
                       }
@@ -451,6 +459,7 @@ jobs:
           grep -F 'OK (1 test)' test.log
           grep NAME_EDIT_OK proof/screens/report.txt
           grep OCR_EDIT_OK proof/screens/report.txt
+          grep MERGE_NAME_OK proof/screens/report.txt
           grep NOTICE proof/screens/report.txt
           grep RESTORE_OK proof/screens/report.txt
           grep FINISHED proof/screens/report.txt
@@ -494,7 +503,7 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
-          ref: 6f8811914b8f041eaf2fea4b361caa6da7cde7f1
+          ref: 6493907b07abe8418680b6ecb0a8c86ae68020b3
       - name: Validate minified release packaging and run Android lint without production credentials
         run: |
           export JAVA_HOME="$JAVA_HOME_17_X64"
@@ -529,7 +538,7 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
-          ref: 6f8811914b8f041eaf2fea4b361caa6da7cde7f1
+          ref: 6493907b07abe8418680b6ecb0a8c86ae68020b3
       - name: Exercise affected tests against the staged tree
         run: |
           export JAVA_HOME="$JAVA_HOME_17_X64"
@@ -562,7 +571,7 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
-          ref: 6f8811914b8f041eaf2fea4b361caa6da7cde7f1
+          ref: 6493907b07abe8418680b6ecb0a8c86ae68020b3
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
@@ -759,7 +768,7 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
-          ref: 6f8811914b8f041eaf2fea4b361caa6da7cde7f1
+          ref: 6493907b07abe8418680b6ecb0a8c86ae68020b3
       - name: Check app and build the debug variant
         run: |
           export JAVA_HOME="$JAVA_HOME_17_X64"
@@ -997,7 +1006,7 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
-          ref: 6f8811914b8f041eaf2fea4b361caa6da7cde7f1
+          ref: 6493907b07abe8418680b6ecb0a8c86ae68020b3
       - name: Run all release unit tests without production credentials
         run: |
           export JAVA_HOME="$JAVA_HOME_17_X64"
