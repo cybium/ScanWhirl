@@ -38,7 +38,7 @@
     <string name="pc_saved_bytes">%1$s B  ·  मूल फ़ाइल नहीं बदली</string>
     <string name="pc_open_copy">प्रति खोलें</string>
     <string name="pc_lookup_copy">फिर कोशिश करने से पहले नई प्रति कागज़ात में देखें।</string>
-    <string name="pc_searchable">इस PDF में खोजने योग्य टेक्स्ट है। कोई प्रति नहीं सहेजी गई।</string>
+    <string name="pc_searchable">इस PDF में शब्द खोजे जा सकते हैं। कोई प्रति नहीं सहेजी गई।</string>
     <string name="pc_finish_edits">पहले इस दस्तावेज़ में बदलाव पूरे करें। कोई प्रति नहीं सहेजी गई।</string>
     <string name="pc_changed">दस्तावेज़ बदल गया। सीमा जाँचने के लिए इसे बंद करके फिर खोलें।</string>
     <string name="pc_unavailable">इस दस्तावेज़ की जाँच नहीं हो सकी। कोई प्रति नहीं सहेजी गई।</string>

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <item type="id" name="qrPickImage" />
+    <string name="qr_image_pick">Read QR from a photo</string>
+    <string name="qr_image_error">Could not read a QR code. Choose a clear photo up to 12 MB.</string>
+</resources>

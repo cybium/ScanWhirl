@@ -1,5 +1,11 @@
 package com.scanwhirl.app.ui.qr
 
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.CancellationException
 import android.content.ActivityNotFoundException
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -64,6 +70,37 @@ class QrActivity : BaseActivity() {
     private lateinit var titleBar: TextView
 
     private var current: QrContent? = null
+    private var readingImage = false
+    private val imagePicker = registerForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri == null || readingImage || scanning) return@registerForActivityResult
+        if (uri.scheme != "content") {
+            showError(getString(R.string.qr_image_error))
+            return@registerForActivityResult
+        }
+        readingImage = true
+        lifecycleScope.launch {
+            try {
+                val raw = withContext(Dispatchers.IO) {
+                    try {
+                        contentResolver.openInputStream(uri)?.use { QrImageReader.read(it) }
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (_: Exception) { null }
+                }
+                if (!isFinishing && !isDestroyed) {
+                    if (raw == null) showError(getString(R.string.qr_image_error))
+                    else onScanOutcome(QrScanOutcome.Found(raw, QrKind.TEXT))
+                }
+            } finally { readingImage = false }
+        }
+    }
+
+    private fun pickImage() {
+        if (scanning || readingImage) return
+        try { imagePicker.launch("image/*") }
+        catch (_: ActivityNotFoundException) { showError(getString(R.string.qr_no_app)) }
+    }
+
     private var scanning = false
     private var scanToken = 0
     private var scanAwaitingResume = false
@@ -170,7 +207,7 @@ class QrActivity : BaseActivity() {
     // ------------------------------------------------------------------
 
     private fun scanNow() {
-        if (scanning) return
+        if (scanning || readingImage) return
         scanning = true
         val token = ++scanToken
         // A scanner that never reports back must not leave Scan as a dead tap. But its Play-
@@ -237,7 +274,12 @@ class QrActivity : BaseActivity() {
                 }
             }
             is QrScanOutcome.Failed -> {
-                showError(outcome.message)
+                SwSheet.builder(this)
+                    .setTitle(R.string.qr_title)
+                    .setMessage(outcome.message)
+                    .setPrimary(R.string.qr_image_pick) { pickImage() }
+                    .setSecondary(R.string.sheet_got_it)
+                    .build().show()
                 render()
             }
         }
@@ -298,6 +340,12 @@ class QrActivity : BaseActivity() {
             },
             LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, SwStyle.dp(this, 56f))
                 .apply { topMargin = SwStyle.dp(this@QrActivity, 18f) }
+        )
+        card.addView(
+            outlineButton(R.string.qr_image_pick, R.drawable.ic_sym_qr_code_scanner).apply {
+                id = R.id.qrPickImage
+                setOnClickListener { pickImage() }
+            }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = SwStyle.dp(this@QrActivity, 12f) }
         )
         return card
     }

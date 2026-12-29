@@ -666,10 +666,10 @@ class FormReadyActivity : BaseActivity() {
             maxLines = Int.MAX_VALUE
             setPadding(0, SwStyle.dp(this@FormReadyActivity, 4f), 0, 0)
         }
+        column.addView(presetStatusView)
         column.addView(action(getString(R.string.form_paste_rules), R.id.formPasteRules, false) {
             showPasteRulesSheet()
         })
-        column.addView(presetStatusView)
 
         // One dock owns the single primary in both states: Choose photo before a source exists,
         // Make file after. A docked primary is reachable at 2.0 font, where an in-flow primary
