@@ -1558,6 +1558,11 @@ class ToolSetupActivity : BaseActivity() {
         setPadding(pad, pad, pad, pad)
         this.inputType = inputType
         isSingleLine = true
+        if (id == R.id.toolSetupTarget) {
+            // Keep the unit and example visible even when Hindi needs a second line.
+            setHorizontallyScrolling(false)
+            maxLines = 3
+        }
         // Tapping a field with the IME open scrolls it clear of the pinned Continue button.
         setOnFocusChangeListener { v, focused -> if (focused) keepFieldAboveBar(v) }
         setText(initial)

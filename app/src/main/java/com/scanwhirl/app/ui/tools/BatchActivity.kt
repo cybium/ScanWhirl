@@ -260,6 +260,9 @@ class BatchActivity : BaseActivity() {
             val pad = SwStyle.dp(this@BatchActivity, 12f)
             setPadding(pad, pad, pad, pad)
             isSingleLine = true
+            // Wrap the localized example without enabling newline input.
+            setHorizontallyScrolling(false)
+            maxLines = 3
             inputType = InputType.TYPE_CLASS_TEXT
             setText(query)
             addTextChangedListener(object : TextWatcher {

@@ -509,6 +509,28 @@ class ToolSetupPickerUiTest {
         assertHintFits(R.string.tools_pick_custom_size)
     }
 
+    @Test(timeout = 60_000)
+    @Config(qualifiers = "hi-w320dp-h568dp-xhdpi")
+    @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
+    fun `compact Hindi size field grows to show the KB example`() {
+        org.robolectric.RuntimeEnvironment.setFontScale(1.3f)
+        try {
+            ActivityScenario.launch<ToolSetupActivity>(ToolSetupActivity.intent(app, "compress")).use { scenario ->
+                scenario.onActivity { activity ->
+                    layoutScreen(activity)
+                    val field = activity.findViewById<EditText>(R.id.toolSetupTarget)
+                    assertTrue(field.hint.toString().endsWith("500 KB"))
+                    assertTrue(field.paint.measureText(field.hint.toString()) >
+                        field.width - field.compoundPaddingLeft - field.compoundPaddingRight)
+                    assertTrue("the hint needs at least two visible lines",
+                        field.height - field.compoundPaddingTop - field.compoundPaddingBottom >= 2 * field.lineHeight - 2)
+                }
+            }
+        } finally {
+            org.robolectric.RuntimeEnvironment.setFontScale(1f)
+        }
+    }
+
     private fun assertHintFits(hintRes: Int) {
         ActivityScenario.launch<ToolSetupActivity>(ToolSetupActivity.intent(app, "compress")).use { scenario ->
             scenario.onActivity { activity ->
