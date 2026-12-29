@@ -13,11 +13,12 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
-          ref: 8c2a50e437433fb71d25c96dcc3b2b1848f6cda0
+          ref: 8e2bf2a7021371366e169a5b0286cda62e0bd467
       - name: Exercise affected tests against the staged tree
         run: |
           export JAVA_HOME="$JAVA_HOME_17_X64"
-          ./gradlew --no-daemon --max-workers=3 -PtestHeap=4g -PtestForkEvery=180 :app:testDebugUnitTest --tests '*FormRuleParserTest*' --tests '*FormReady*' --tests '*FreeEditionTest*' --tests '*CompressSavedLimitRouteTest*' --tests '*CropPanelTest*' --tests '*LinkIndexActivityTest*'
+          bash tools/ci/prefetch_robolectric.sh
+          ./gradlew -I tools/ci/offline.gradle --no-daemon --max-workers=3 -PtestHeap=4g -PtestForkEvery=180 :app:testDebugUnitTest --tests '*FormRuleParserTest*' --tests '*FormReady*' --tests '*FreeEditionTest*' --tests '*CompressSavedLimitRouteTest*' --tests '*CropPanelTest*' --tests '*LinkIndexActivityTest*'
       - name: Summarize results
         if: always()
         run: |
