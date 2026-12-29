@@ -92,6 +92,6 @@ class F3HuntFixesTest {
         val vault = app.getString(R.string.vault_stats_body)
         assertFalse("no unverified hardware claim", vault.contains("chip"))
         assertTrue("the 2-minute relock is stated", vault.contains("2 minutes"))
-        assertEquals("folders are free; only tags are Pro", "Tags", app.getString(R.string.pro_feat_folders))
+        assertFalse(requireNotNull(ToolRegistry.byId("folders")).pro)
     }
 }

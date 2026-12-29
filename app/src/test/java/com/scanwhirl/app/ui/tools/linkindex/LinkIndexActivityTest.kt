@@ -101,3 +101,4 @@ class LinkIndexActivityTest {
         assertEquals("Link index", app.getString(tool.title))
     }
 
+}

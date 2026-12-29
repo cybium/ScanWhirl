@@ -243,12 +243,6 @@ class AccessibilityAuditTest {
                 a.findViewById<View>(R.id.swNavMe).performClick()
                 idle()
             }
-            auditShell("Pro") { a ->
-                a.findViewById<View>(R.id.swNavMe).performClick()
-                idle()
-                a.findViewById<View>(R.id.swMePro).performClick()
-                idle()
-            }
             auditShell("Shell vault") { a ->
                 a.findViewById<View>(R.id.swNavVault).performClick()
                 idle()

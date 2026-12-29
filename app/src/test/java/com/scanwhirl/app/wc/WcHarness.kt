@@ -149,9 +149,6 @@ class WcHarness {
             Spec("Settings", "Free · EN · 100%") { h ->
                 h.activity(SettingsActivity.intent(h.app))
             },
-            Spec("Pro", "Free · EN · 100% · purchase state", pro = false) { h ->
-                h.proScreen()
-            },
             Spec("Trash", "Free · EN · 100%") { h ->
                 h.activity(TrashActivity.intent(h.app))
             },
@@ -316,14 +313,6 @@ class WcHarness {
         else -> a.findViewById<View>(R.id.swDocList) != null
     }
 
-    private fun proScreen(): Session {
-        val s = shell(R.id.swNavMe)
-        s.activity?.findViewById<View>(R.id.swMePro)?.performClick()
-        idle()
-        waitUntil { s.activity?.findViewById<View>(R.id.swProScreen) != null }
-        s.activity?.window?.decorView?.let { layout(it, W, H); markUserContent(it) }
-        return s
-    }
 
     private fun documentViewer(): Session {
         val s = activity(DocumentViewerActivity.intent(app, docA))

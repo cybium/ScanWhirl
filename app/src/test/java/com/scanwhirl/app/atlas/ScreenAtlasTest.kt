@@ -513,13 +513,6 @@ class ScreenAtlasTest {
                     )
                 )
             },
-            ScreenSpec("pro_screen", "ScanWhirl Pro", "Me > ScanWhirl Pro") {
-                val s = shell(R.id.swNavMe)
-                s.activity.findViewById<View>(R.id.swMePro)?.performClick()
-                idle()
-                waitUntil(3000) { s.activity.findViewById<View>(R.id.swProScreen) != null }
-                s
-            },
             ScreenSpec("vault", "Vault (not set up)", "Me > Vault") { launch(VaultActivity.intent(app)) },
             ScreenSpec("scan_review", "Review", "Scan > photos > Review") {
                 launch(ScanReviewActivity.intent(app, stageDir.path, null, "Fiction notes"))

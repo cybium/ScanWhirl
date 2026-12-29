@@ -137,7 +137,6 @@ class ShellLookTest {
             activity.findViewById<View>(R.id.swNavMe).performClick()
             idle()
             val expected = mapOf(
-                R.id.swMePro to R.drawable.ic_sym_star_filled,
                 R.id.swMeSettings to R.drawable.ic_sym_settings,
                 R.id.swMeTrash to R.drawable.ic_sym_delete,
                 R.id.swMeAbout to R.drawable.ic_sym_info

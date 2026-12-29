@@ -267,22 +267,15 @@ abstract class T1RecentToolsBase {
     }
 
     @Test
-    fun `a Free persons Pro tool is still gated and never recorded`() {
+    fun `Watermark is recorded when launched without a purchase`() {
         toolsTab { activity, body ->
             // A visible Pro tool (Watermark) is still gated for a Free person.
             val watermark = toolTile(body, "watermark")
             assertNotNull("Watermark is a Pro tile", watermark)
             watermark!!.performClick()
             idle()
-            assertTrue(
-                "a Free tap on a Pro tool still opens the Pro screen",
-                activity.findViewById<View>(R.id.swProScreen)?.isVisible == true
-            )
-            assertTrue(
-                "a gated tool never ran, so it is never recent: ${Prefs.recentTools(app)}",
-                Prefs.recentTools(app).isEmpty()
-            )
-            assertNull("no Recent card is built from a gated tap", recentCard(body))
+            assertTrue(Prefs.recentTools(app).contains("watermark"))
+            assertTrue(activity.findViewById<View>(R.id.swProScreen) == null)
         }
     }
 

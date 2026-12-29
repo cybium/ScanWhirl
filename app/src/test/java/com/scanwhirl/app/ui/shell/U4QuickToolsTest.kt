@@ -216,21 +216,16 @@ abstract class U4QuickToolsBase {
     }
 
     @Test(timeout = 60_000)
-    fun `a Pro quick tile is gated for a free person`() {
+    fun `the quick tile launches without a subscription`() {
         Prefs.setQuickTools(app, listOf("to_word"))
         ActivityScenario.launch(ShellActivity::class.java).use { scenario ->
             scenario.onActivity { activity ->
                 idle()
                 val tile = quickTiles(activity).first { it.tool?.id == "to_word" }
-                assertTrue("the Pro badge is drawn in Free", tile.proTag.isVisible)
+                assertFalse(tile.proTag.isVisible)
                 tile.performClick()
                 idle()
-                assertNotNull(
-                    "the one Pro screen opens from the Home quick row",
-                    activity.findViewById<View>(R.id.swProScreen)
-                )
-                assertNull("a gated tile starts no tool activity", shadowOf(activity).nextStartedActivity)
-                activity.findViewById<View>(R.id.swProClose).performClick()
+                assertNotNull(shadowOf(activity).nextStartedActivity)
                 idle()
             }
         }
@@ -437,8 +432,8 @@ abstract class U4QuickToolsBase {
     }
 
     @Test(timeout = 60_000)
-    fun `pro is not spoken for a pro tool when the person has pro`() {
-        val proId = ToolRegistry.all.first { it.pro && it.status == ToolStatus.READY }.id
+    fun `no paid marker is announced regardless of old settings`() {
+        val proId = "to_word"
         Prefs.setQuickTools(app, listOf(proId))
         LegacyAccessPrefs.setTestOverride(app, true)
         ActivityScenario.launch(ShellActivity::class.java).use { scenario ->
@@ -454,7 +449,7 @@ abstract class U4QuickToolsBase {
             scenario.onActivity { activity ->
                 idle()
                 val tile = quickTiles(activity).first { it.tool?.id == proId }
-                assertTrue("Free still hears PRO on a gated tile",
+                assertFalse("No spoken marker after an upgrade",
                     tile.contentDescription.toString().contains(activity.getString(R.string.badge_pro)))
             }
         }

@@ -154,7 +154,7 @@ abstract class ToolsJobsBase {
             listOf("compress", "resize", "form_ready"),
             jobs.first().second.map { it.id }
         )
-        assertTrue("Sign and mark up is the Pro job", jobs.first { it.first == ToolJob.MARKUP }.first.pro)
+        assertFalse(jobs.first { it.first == ToolJob.MARKUP }.first.pro)
     }
 
     @Test
@@ -328,29 +328,11 @@ abstract class ToolsJobsBase {
     }
 
     @Test
-    fun `every Pro tool shows the gold Pro word`() {
+    fun `every available tool has a row without a paid badge`() {
         toolsTab { _, body ->
             val rows = ToolsHubScreen.rows(body)
-            for (tool in ToolRegistry.all.filter { it.pro && it.status != ToolStatus.SOON }) {
-                val row = rows.firstOrNull { it.tool?.id == tool.id }
-                assertNotNull("Pro tool ${tool.id} has no row", row)
-                assertTrue("${tool.id} shows no Pro marker", row!!.proTag.isVisible)
-                assertEquals(
-                    "${tool.id} marker wording",
-                    app.getString(R.string.badge_pro),
-                    row.proTag.text.toString()
-                )
-                assertEquals(
-                    "${tool.id} marker uses the Pro token",
-                    com.scanwhirl.app.ui.kit.SwStyle.color(app, R.color.tok_pro),
-                    row.proTag.currentTextColor
-                )
-                assertTrue(
-                    "${tool.id} talkback says Pro",
-                    row.contentDescription.contains(app.getString(R.string.badge_pro))
-                )
-            }
-            for (tool in ToolRegistry.all.filter { !it.pro && it.status != ToolStatus.SOON }) {
+            assertTrue(ToolRegistry.all.none { it.pro })
+            for (tool in ToolRegistry.all.filter { it.status != ToolStatus.SOON }) {
                 val row = rows.firstOrNull { it.tool?.id == tool.id }
                 assertNotNull("${tool.id} has no row", row)
                 assertFalse("Free tool ${tool.id} shows a Pro marker", row!!.proTag.isVisible)
@@ -388,7 +370,7 @@ abstract class ToolsJobsBase {
     // ---- search ------------------------------------------------------------
 
     @Test
-    fun `search results are full-width actions with the Pro marker`() {
+    fun `search results are full width and free`() {
         toolsTab { activity, body ->
             val search = activity.findViewById<android.widget.EditText>(R.id.swToolsSearch)
             search.setText("word")
@@ -401,8 +383,7 @@ abstract class ToolsJobsBase {
             assertEquals("one result per matching tool", hitIds.size, hitIds.toSet().size)
             val word = rows.firstOrNull { it.tool?.id == "to_word" }
             assertNotNull("To Word is a search hit", word)
-            assertTrue("To Word keeps its Pro marker in search", word!!.proTag.isVisible)
-            assertEquals("To Word is Pro", app.getString(R.string.badge_pro), word.proTag.text.toString())
+            assertFalse(word!!.proTag.isVisible)
             for (row in rows) {
                 assertTrue("the command fills the available parent row", fillsSearchRow(row))
                 assertTrue("the whole command has a 56dp tap target",

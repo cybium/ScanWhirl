@@ -61,7 +61,7 @@ class LibrarySelectionTagsRouteTest {
         LibraryScreen.searchDebounceMs = oldDebounce
     }
 
-    @Test fun freeCanReadExistingTagsButActualSelectionActionStillOpensProWithoutWriting() {
+    @Test fun openingTagsWithLegacyFreeSettingsDoesNotChangeFiles() {
         LegacyAccessPrefs.setTestOverride(app, false)
         val first = save("Alpha")
         val second = save("Beta")
@@ -82,8 +82,9 @@ class LibrarySelectionTagsRouteTest {
             val menu = openLibrarySelectionMore(a)
             assertTrue(findLibrarySelectionTags(a, menu).performClick())
             layoutLibraryTagsWindow(a, a.window.decorView)
-            assertFalse("the previous command sheet must not cover Pro", menu.isShowing)
-            assertTrue(a.findViewById<View>(R.id.swProScreen).isShown)
+            assertFalse(menu.isShowing)
+            assertTrue(a.findViewById<View>(R.id.swProScreen) == null)
+            assertTrue(org.robolectric.shadows.ShadowDialog.getLatestDialog()?.isShowing == true)
             assertEquals(listOf("archive"), repo.getDocument(first)!!.tags)
             assertTrue(repo.getDocument(second)!!.tags.isEmpty())
             assertSources(first, firstBefore)

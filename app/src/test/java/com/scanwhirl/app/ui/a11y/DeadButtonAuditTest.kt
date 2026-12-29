@@ -147,7 +147,6 @@ class DeadButtonAuditTest {
             Screen("Library selection") { shellSelection() },
             Screen("Tools") { shellTab(R.id.swNavTools) },
             Screen("Me") { shellTab(R.id.swNavMe) },
-            Screen("Pro") { proScreen() },
             Screen("Shell vault") { shellTab(R.id.swNavVault) }
         )
         assertNoProblems()
@@ -214,7 +213,6 @@ class DeadButtonAuditTest {
         for (pro in booleanArrayOf(false, true)) {
             LegacyAccessPrefs.setTestOverride(app, pro)
             for (screen in screens) {
-                if (screen.proOnly && !pro) continue
                 audit(screen)
             }
         }
@@ -483,14 +481,6 @@ class DeadButtonAuditTest {
         return a to contentRoot(a)
     }
 
-    private fun proScreen(): Pair<Activity, View> {
-        val (a, _) = shellHost()
-        a.findViewById<View>(R.id.swNavMe).performClick()
-        idle()
-        a.findViewById<View>(R.id.swMePro).performClick()
-        idle()
-        return a to contentRoot(a)
-    }
 
     private fun document(id: String): Pair<Activity, View> {
         val a = Robolectric.buildActivity(

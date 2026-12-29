@@ -359,25 +359,17 @@ class LibraryCreateSheetTest {
     }
 
     @Test
-    fun `QR stays Pro-gated for a Free user`() {
+    fun `QR opens the scanner with no paid marker`() {
         LegacyAccessPrefs.setTestOverride(app, false)
         launch { activity ->
             val dialog = openSheet(activity)
             // The gold marker carries the word, never colour alone (UI_PLAN 0.11).
             val badge = dialog.findViewById<TextView>(R.id.swCreateQrPro)
-            assertTrue("QR is marked Pro in Free", badge.isVisible)
-            assertEquals("Pro", badge.text.toString())
+            assertTrue(badge == null || !badge.isVisible)
             entry(dialog, R.id.swCreateQr).performClick()
             idle()
-            assertNull(
-                "a Free QR tap must not open the QR tool",
-                shadowOf(activity).nextStartedActivity
-            )
-            assertTrue(
-                "a Free QR tap opens the Pro screen",
-                activity.findViewById<View>(R.id.swProScreen)?.isVisible == true
-            )
-            activity.findViewById<View>(R.id.swProClose).performClick()
+            assertEquals(com.scanwhirl.app.ui.qr.QrActivity::class.java.name,
+                shadowOf(activity).nextStartedActivity?.component?.className)
         }
     }
 

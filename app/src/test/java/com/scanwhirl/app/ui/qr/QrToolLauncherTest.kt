@@ -49,8 +49,8 @@ class QrToolLauncherTest {
     private fun host(): Activity = Robolectric.buildActivity(Activity::class.java).setup().get()
 
     @Test
-    fun `Pro QR tile opens the scanner screen`() {
-        LegacyAccessPrefs.setTestOverride(app, true)
+    fun `QR tile opens the scanner with legacy free preferences`() {
+        LegacyAccessPrefs.setTestOverride(app, false)
         val activity = host()
 
         QrToolLauncher.open(activity)

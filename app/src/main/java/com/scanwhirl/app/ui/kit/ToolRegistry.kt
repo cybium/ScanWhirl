@@ -102,7 +102,7 @@ object ToolRegistry {
         ready("import_pdf", ToolGroup.CREATE, R.string.tool_import_pdf, R.drawable.ic_sym_download, "import pdf file open"),
         SwTool(
             "qr_code", ToolGroup.CREATE, R.string.tool_qr_code, R.drawable.ic_sym_qr_code_scanner,
-            true, ToolStatus.READY, "qr code reader scan link wifi contact phone email text",
+            false, ToolStatus.READY, "qr code reader scan link wifi contact phone email text",
             launch = { host, tool ->
                 val activity = host as? android.app.Activity
                 if (activity != null) {
@@ -178,7 +178,7 @@ object ToolRegistry {
             // Council §2: PDF/A owns `archive`; Stamp keeps `approval`.
             // W5a-2 (V101): PDF/A no longer shares the ZIP/Backup archive glyph.
             "pdfa", ToolGroup.CONVERT, R.string.tool_pdfa, R.drawable.ic_sw_pdfa,
-            true, ToolStatus.READY, "pdf a archive long term pdfa 2b",
+            false, ToolStatus.READY, "pdf a archive long term pdfa 2b",
             launch = { host, tool ->
                 val activity = host as? androidx.appcompat.app.AppCompatActivity
                 if (activity != null) {

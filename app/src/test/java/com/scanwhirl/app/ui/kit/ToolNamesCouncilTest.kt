@@ -116,16 +116,13 @@ class ToolNamesCouncilParityTest {
         "ocr_title" to ("Extract text (OCR)" to "लिखा हुआ निकालें (OCR)"),
         "ocr_screen_title" to ("OCR" to "OCR"),
         // Settings - COUNCIL §1 "Settings"
-        "me_pro_summary" to ("All Pro tools" to "सभी Pro काम"),
         "me_settings_summary" to ("Look & language" to "रंग-रूप और भाषा"),
         "settings_font" to ("Font" to "फ़ॉन्ट"),
         "settings_greeting" to ("Home status line" to "मुख्य पन्ने की स्थिति-पंक्ति"),
         "settings_searchable_pdf" to ("Searchable PDFs" to "खोजने लायक PDF"),
         "settings_auto_copy_to_documents" to ("Also save to Documents" to "Documents में भी सहेजें"),
         "settings_block_screenshots" to ("Block screenshots" to "दस्तावेज़ों की तस्वीर रोकें"),
-        "settings_pro_summary" to ("All Pro tools" to "सभी Pro काम"),
         // counts and empty states
-        "pro_see_all" to ("See all %1\$d Pro tools ›" to "Pro के सभी %1\$d काम ›"),
         "create_disc_desc" to ("Scan or import a document" to "स्कैन करें या दस्तावेज़ आयात करें"),
         "home_empty_title" to ("No documents yet" to "अभी कोई दस्तावेज़ नहीं"),
         "home_empty_body" to ("Your scans stay on this phone. No account, no upload." to "आपके स्कैन इसी फ़ोन पर रहते हैं। कोई खाता नहीं, फ़ाइलें बाहर नहीं जातीं।"),
@@ -219,8 +216,8 @@ class ToolNamesCouncilRegistryTest {
         assertEquals(34, ToolRegistry.all.size)
         assertEquals(34, ToolRegistry.all.count { it.status == ToolStatus.READY })
         assertEquals(0, ToolRegistry.all.count { it.status == ToolStatus.SOON })
-        assertEquals(15, ToolRegistry.all.count { it.pro })
-        assertEquals(15, ToolRegistry.proCount())
+        assertTrue(ToolRegistry.all.none { it.pro })
+        assertEquals(0, ToolRegistry.proCount())
     }
 
     @Test

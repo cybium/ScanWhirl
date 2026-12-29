@@ -108,7 +108,7 @@ class ShellScreenTest {
             val me = activity.findViewById<android.view.ViewGroup>(R.id.swMeList)
             assertEquals("Me displays two grouped cards", 2, me.childCount)
             for (row in listOf(
-                R.id.swMePro, R.id.swMeAlsoSave, R.id.swMeSettings,
+                R.id.swMeAlsoSave, R.id.swMeSettings,
                 R.id.swMeBackup, R.id.swMeTrash, R.id.swMeAbout
             )) {
                 assertTrue("Me row $row is available", me.findViewById<View>(row).isShown)

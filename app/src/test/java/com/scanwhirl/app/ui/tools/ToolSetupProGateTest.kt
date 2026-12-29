@@ -77,8 +77,8 @@ class ToolSetupProGateTest {
     }
 
     @Test
-    fun `Pro - a Pro tool opens`() {
-        LegacyAccessPrefs.setTestOverride(app, true)
+    fun `To Word is usable with legacy overrides set to free`() {
+        LegacyAccessPrefs.setTestOverride(app, false)
         val (controller, activity) = open("to_word")
 
         assertFalse(activity.isFinishing)
@@ -87,11 +87,11 @@ class ToolSetupProGateTest {
     }
 
     @Test
-    fun `default TEST_BUILD opens a Pro tool`() {
+    fun `fresh install opens To Word directly`() {
         LegacyAccessPrefs.setTestOverride(app, null)
         val (controller, activity) = open("to_word")
 
-        assertFalse("the test build is Pro by default", activity.isFinishing)
+        assertFalse("the tool must remain open", activity.isFinishing)
         assertNotNull(activity.findViewById<View>(R.id.toolSetupRun))
         controller.pause().stop().destroy()
     }
