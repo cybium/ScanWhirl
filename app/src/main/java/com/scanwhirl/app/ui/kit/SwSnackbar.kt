@@ -47,6 +47,9 @@ object SwSnackbar {
             snackbar.setActionTextColor(SwStyle.color(activity, R.color.cyan_primary))
         }
         snackbar.setTextColor(SwStyle.color(activity, R.color.text_hologram_hi))
+        // Material tints replacement drawables with its inverse surface by default.
+        // The custom shape and its text both use the current app palette.
+        snackbar.view.backgroundTintList = null
         snackbar.view.background = SwStyle.rounded(
             activity,
             SwStyle.color(activity, R.color.tok_surface_2),
