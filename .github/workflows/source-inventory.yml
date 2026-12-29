@@ -14,28 +14,20 @@ jobs:
         with:
           persist-credentials: false
           ref: 478cd8f11bc8443b0a232b46cc1bf69d3e62d0b6
-      - name: Validate minified release packaging and run Android lint without production credentials
-        run: |
-          export JAVA_HOME="$JAVA_HOME_17_X64"
-          ./gradlew --no-daemon --max-workers=2 -Dorg.gradle.jvmargs="-Xmx5g -Dfile.encoding=UTF-8" -PciUnsignedRelease --continue :app:bundleRelease :app:lintRelease
-      - name: Inspect build and report lint issues
-        if: always()
+      - name: Inventory distributed assets and count license markers
         run: |
           python3 - <<'PY'
-          import zipfile, pathlib, collections, xml.etree.ElementTree as et
-          p=pathlib.Path("app/build")
-          for bundle in p.glob("outputs/bundle/release/*.aab"):
-              z=zipfile.ZipFile(bundle)
-              assert z.testzip() is None and "base/manifest/AndroidManifest.xml" in z.namelist()
-              manifest=z.read("base/manifest/AndroidManifest.xml")
-              assert b'com.android.vending.BILLING' not in manifest
-              print('BUNDLE_OK',bundle.name,bundle.stat().st_size,'debug signing only')
-          for xml in p.glob('reports/lint-results-release.xml'):
-              issues=list(et.parse(xml).iter('issue'))
-              print('LINT',collections.Counter(i.get('severity') for i in issues))
-              print('FREQUENT',collections.Counter(i.get('id') for i in issues).most_common(20))
-              for i in issues:
-                  if i.get('severity') in ['Error','Fatal']:
-                      l=i.find('location')
-                      print('LINT_BLOCK', i.get('id'),i.get('message')[:150],l.get('file','').split('/')[-1] if l is not None else '',l.get('line','') if l is not None else '')
+          from pathlib import Path
+          import collections,re
+          root=Path('app/src/main')
+          counts=collections.Counter()
+          for p in root.rglob('*'):
+              if p.suffix.lower() in ['.ttf','.otf','.icc','.jar','.aar','.tflite','.so','.zip','.traineddata','.bin']:
+                  print('ASSET',p.as_posix(),p.stat().st_size)
+              if p.suffix in ['.java','.kt','.xml']:
+                  header=p.read_text()[:2600].lower()
+                  for term in ['copyright','spdx-license-identifier','licensed under','apache license','mit license','gnu general','redistribution and use']:
+                      if term in header: counts[term]+=1
+          print('LICENSE_MARKERS',counts)
+          print('BINARY_COUNTS',collections.Counter(p.suffix for p in root.rglob('*') if p.is_file()))
           PY
