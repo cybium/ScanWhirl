@@ -101,31 +101,29 @@ class SwThemeApplierTest {
     }
 
     @Test
-    fun proOnlyThemeFallsBackToSignatureForFree() {
+    fun storedAmberThemeIgnoresLegacyAccessFlags() {
         Prefs.setThemeId(app, SwThemeDef.AMBER.id)
-        // The test build is Pro by default; force Free for this check.
         com.scanwhirl.app.util.LegacyAccessPrefs.setTestOverride(app, false)
         try {
             assertEquals(
-                "a Pro-only palette is refused for a Free user",
-                SwThemeDef.SIGNATURE, SwThemeApplier.currentDef(app)
+                "stored theme survives an old free profile",
+                SwThemeDef.AMBER, SwThemeApplier.currentDef(app)
             )
             assertEquals(
-                "and the applier resolves Signature's style",
-                R.style.Theme_ScanWhirl_Signature,
+                "resolve the stored theme style",
+                SwThemeApplier.styleFor(SwThemeDef.AMBER, night = false),
                 SwThemeApplier.styleFor(SwThemeApplier.currentDef(app), night = false)
             )
             assertEquals(
-                "the stored id is left untouched so a purchase re-applies it",
+                "preserve the stored theme id",
                 SwThemeDef.AMBER.id, Prefs.themeId(app)
             )
         } finally {
             com.scanwhirl.app.util.LegacyAccessPrefs.setTestOverride(app, null)
         }
-        // Pro in both configurations: the test-build default, or a recorded purchase.
         com.scanwhirl.app.util.LegacyAccessPrefs.setPro(app, true)
         assertEquals(
-            "a Pro user gets the stored Gold Leaf def",
+            "retain the same theme with a historical purchase",
             SwThemeDef.AMBER, SwThemeApplier.currentDef(app)
         )
     }

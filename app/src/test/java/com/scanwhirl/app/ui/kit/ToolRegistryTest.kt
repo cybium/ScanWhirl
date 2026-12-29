@@ -84,17 +84,8 @@ class ToolRegistryTest {
     }
 
     @Test
-    fun `the See all count only counts Pro tools that are on sale`() {
-        assertEquals(
-            "a Coming-soon Pro tile must not be advertised as a Pro tool",
-            ToolRegistry.all.count { it.pro && it.status != ToolStatus.SOON },
-            ToolRegistry.proCount()
-        )
-        assertEquals(
-            "folder creation and move are FREE (PRO_PLAN line 10-11); LX adds link index Pro with one free use",
-            15,
-            ToolRegistry.proCount()
-        )
+    fun `See all reports zero restricted tools`() {
+        assertEquals(0, ToolRegistry.proCount())
     }
 
     // LAUNCH DECISION 29 Nov: the visible catalogue is 34 entries: Batch rename is held off,
@@ -113,9 +104,8 @@ class ToolRegistryTest {
     }
 
     @Test
-    fun `fifteen tools are Pro`() {
-        // Old -> new: 17 -> 15 (batch rename held off, Split merged into free Pages by range).
-        assertEquals(15, ToolRegistry.all.count { it.pro })
+    fun `all catalogue entries are unlocked`() {
+        assertEquals(0, ToolRegistry.all.count { it.pro })
     }
 
     @Test
@@ -221,7 +211,7 @@ class ToolRegistryTest {
         val app = ApplicationProvider.getApplicationContext<Application>()
         val tool = requireNotNull(ToolRegistry.byId("form_ready"))
         assertEquals(ToolStatus.READY, tool.status)
-        assertEquals("PRO_PLAN.md has no form entry: Free is the documented default", false, tool.pro)
+        assertEquals("Form ready must stay unlocked", false, tool.pro)
         assertEquals(ToolGroup.OPTIMIZE, tool.group)
         assertEquals(ToolJob.SMALLER, ToolRegistry.jobOf(tool))
         assertTrue("Tools search finds it", ToolRegistry.search(app, "form").any { it.id == "form_ready" })

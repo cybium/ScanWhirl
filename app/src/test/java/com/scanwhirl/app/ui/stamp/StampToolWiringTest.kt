@@ -28,7 +28,7 @@ import org.robolectric.shadows.ShadowDialog
 import org.robolectric.shadows.ShadowToast
 
 /**
- * L5 Phase B: the eight Edit & sign catalogue entries are READY, are Pro, and each opens the
+ * L5 Phase B: the eight Edit & sign catalogue entries are READY, are unlocked, and each opens the
  * stamp editor with its own tool already armed after a library document is picked.
  */
 @RunWith(RobolectricTestRunner::class)
@@ -83,7 +83,7 @@ class StampToolWiringTest {
         for ((toolId, editorTool) in editTools) {
             val tool = requireNotNull(ToolRegistry.byId(toolId)) { "$toolId is registered" }
             assertEquals("$toolId must be built now", ToolStatus.READY, tool.status)
-            assertTrue("$toolId is a Pro tool", tool.pro)
+            assertTrue("$toolId must be unlocked", !tool.pro)
 
             tool.launch(host, tool)
             val chooser = requireNotNull(ShadowDialog.getLatestDialog()) {

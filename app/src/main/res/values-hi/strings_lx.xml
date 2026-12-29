@@ -36,7 +36,6 @@
     <string name="lx_protected">सुरक्षित दस्तावेज़ में लिंक नहीं बनेगा। मूल दस्तावेज़ नहीं बदला है।</string>
     <string name="lx_vault">तिजोरी के दस्तावेज़ में लिंक नहीं बनेगा।</string>
     <string name="lx_pdfa">PDF/A प्रति में लिंक नहीं बनते।</string>
-    <!-- PRO_PLAN item 3: Play's localized price in %1$s, none shown when it is unavailable. -->
     <string name="lx_not_now">अभी नहीं</string>
     <string name="lx_open">खोलें</string>
     <string name="lx_share">साझा करें</string>
