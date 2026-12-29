@@ -21,7 +21,7 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
-          ref: 5bf9aceb093b51c3e6ec81229e95479e2e0a726c
+          ref: fa7ca629f96d832a88f2e36a702ef78255891ee0
       - name: Compile app and isolated visual fixture
         run: |
           export JAVA_HOME="$JAVA_HOME_17_X64"
@@ -150,7 +150,13 @@ jobs:
                           pause(240)
                       }
                   }
+                  screen("library",ShellActivity.intent(ctx))
                   screen("crop",PhotoCropFlowActivity.intent(ctx,pages))
+                  for(id in listOf("merge","to_word","pdf_to_images","remove_metadata","read_text","compress","pages_by_range")){
+                      screen("tool_"+id,ToolSetupActivity.intent(ctx,id,d.id)){a->bottom(a,"tool_"+id)}
+                  }
+                  screen("business",open("tools.BusinessCardActivity")){a->runner.uiAutomation.performGlobalAction(1);pause()}
+                  screen("qr",open("qr.QrActivity")){a->runner.uiAutomation.performGlobalAction(1);pause()}
                   screen("ocr",open("OcrEditorActivity").putExtra(OcrEditorActivity.EXTRA_DOC_ID,d.id)){a->bottom(a,"ocr")}
                   screen("idcard",open("tools.IdCardActivity")) { a->
                       runner.uiAutomation.performGlobalAction(1)
@@ -270,7 +276,7 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
-          ref: 5bf9aceb093b51c3e6ec81229e95479e2e0a726c
+          ref: fa7ca629f96d832a88f2e36a702ef78255891ee0
       - name: Run all release unit tests without production credentials
         run: |
           export JAVA_HOME="$JAVA_HOME_17_X64"
