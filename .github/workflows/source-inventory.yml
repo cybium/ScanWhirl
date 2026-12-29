@@ -1,4 +1,4 @@
-name: ScanWhirl source inventory
+name: Hosted emulator diagnostic
 on:
   push:
     branches: [scanwhirl-source-audit-v1]
@@ -11,25 +11,27 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
-      - name: Compare public app trees without executing repository code
+      - name: Verify KVM and boot API 34
         run: |
           set -eu
-          git init -q
-          for repo in ScanWhirl scanwhirl-3 scanwhirl-privacy; do
-            git fetch --quiet --no-tags "https://github.com/cybium/$repo.git" "+refs/heads/*:refs/remotes/$repo/*" "+refs/tags/*:refs/inventory/$repo/*"
+          export PATH="$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          test -c /dev/kvm
+          sudo chown "$(id -un)" /dev/kvm
+          sdkmanager "platform-tools" "emulator" "system-images;android-34;google_apis;x86_64" >/dev/null
+          echo no | avdmanager create avd -n scancheck -k "system-images;android-34;google_apis;x86_64" --device pixel_2
+          df -h /home
+          emulator -version
+          emulator -list-avds
+          emulator -accel-check
+          adb start-server
+          emulator -avd scancheck -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect -no-snapshot -accel on -memory 2048 -cores 2 -partition-size 1536 -camera-back none -camera-front none -no-metrics > "$RUNNER_TEMP/emulator.log" 2>&1 &
+          pid=$!
+          trap 'tail -80 "$RUNNER_TEMP/emulator.log"; adb emu kill || true' EXIT
+          for i in {1..100}; do
+            kill -0 "$pid" || exit 1
+            if adb devices | grep -qE '^emulator-[0-9]+[[:space:]]+device'; then break; fi
+            sleep 2
           done
-          python3 - <<'PY'
-          import subprocess as sp,collections as c,json,os
-          def git(*args):
-              return sp.check_output(['git',*args],text=True,errors='replace')
-          ref="refs/remotes/ScanWhirl/cybium/scanwhirl-cybium"
-          base='a2b540b72d44aee7542b83fc079fa07eef54fde1'
-          common=git("merge-base",base,ref).strip()
-          for p in git("diff","--name-only",common,ref,"--","app/src/main").splitlines():
-              if p.endswith(('ShellActivity.kt','MeScreen.kt','PageViewerActivity.kt','PdfViewerActivity.kt','FormReadyActivity.kt','LibraryScreen.kt','ToolResultActivity.kt')):
-                  print("FILE",p)
-                  delta=git('diff','-U0',common,ref,'--',p)
-                  for ln in delta.splitlines():
-                      if ln.startswith(('+','-')) and any(k in ln for k in ('Pro','pro ','pro.', 'onAppearance','onTheme','showTab','override fun','SendCheck','import ','R.string.pro','ShellActivity','Callbacks','Tab.','FormRuleParser','launch','onClick')):
-                          print('CHANGE',ln[:160])
-          PY
+          timeout 180 bash -c 'until adb shell getprop sys.boot_completed | grep -q 1; do sleep 3; done'
