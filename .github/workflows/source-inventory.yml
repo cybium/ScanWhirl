@@ -22,26 +22,17 @@ jobs:
           import subprocess as sp,collections as c,json,os
           def git(*args):
               return sp.check_output(['git',*args],text=True,errors='replace')
-          groups=c.defaultdict(list)
-          rows=git('for-each-ref','--format=%(refname)','refs/remotes','refs/inventory').splitlines()
-          for ref in rows:
-              root={s.split('\t',1)[1]:s.split()[2] for s in git('ls-tree',ref).splitlines()}
-              groups[root.get('app','non-app')].append(ref)
-          print('INVENTORY',len(rows),len(groups),flush=True)
-          out=[]
-          for tree,refs in groups.items():
-              ref=refs[0]
-              print('REFMAP',tree,json.dumps(refs))
-              if tree=='non-app': continue
-              main=sp.run(['git','rev-parse','--verify',ref+':app/src/main'],stdout=sp.PIPE,stderr=sp.DEVNULL,text=True).stdout.strip()
-              stamp,sha=git('log','-1','--format=%ct %H',*refs,'--','app/src/main').strip().split() if main else ('0','none')
-              files=git('ls-tree','-r','--name-only',tree).splitlines()
-              gates=[p for p in files if any(k in p.lower() for k in ('paywall','entitlement','billing','prounlock','premium'))]
-              out.append((int(stamp),main,tree,len(refs),len(files),len(gates),ref,sha))
-          seen=set()
-          for item in sorted(out,reverse=True):
-              if item[1] not in seen:
-                  seen.add(item[1])
-                  if len(seen)<=15: print('LEADER',json.dumps(item))
-          print('TOTALS',len(rows),len(groups)-int('non-app' in groups),len(seen))
+          base='a2b540b72d44aee7542b83fc079fa07eef54fde1'
+          for ref in ['ci/muse-picture-cap-proof-t','review/muse-saved-limit-focus-v1','cybium/scanwhirl-cybium','integration','master']:
+              ref='refs/remotes/ScanWhirl/'+ref
+              diff=git('diff','--name-only',base,ref,'--','app/src/main').splitlines()
+              print('DELTA',ref,len(diff),json.dumps([p.split('/')[-1] for p in diff[:14]]))
+          files=git('ls-tree','-r','--name-only',base,'app/src/main/java').splitlines()
+          import re
+          for path in files:
+              lines=git('show',base+':'+path).splitlines()
+              hits=[str(i)+' '+s.strip()[:108] for i,s in enumerate(lines,1) if re.search(r'\b(ProBilling|isPro|requirePro|showPaywall|proUnlocked|isPremium|showPro|ProGate|BillingClient|hasPro|showUpgrade|proEnabled|proOnly)\w*',s) and not s.strip().startswith(('/','*'))]
+              if hits: print('GATES',path.split('/')[-1],len(hits),json.dumps(hits[:6]))
+          for ref in ['refs/remotes/ScanWhirl/ci/muse-checked-page-screen-t','refs/remotes/scanwhirl-3/main',base]:
+              print('APP',ref,git('rev-parse',ref+':app').strip(),git('rev-parse',ref+':app/src/main').strip())
           PY
