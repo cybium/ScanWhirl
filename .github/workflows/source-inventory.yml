@@ -21,7 +21,7 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
-          ref: 9b42403e4c9fc0205345a9f3714435a412dd16f5
+          ref: 5bf9aceb093b51c3e6ec81229e95479e2e0a726c
       - name: Compile app and isolated visual fixture
         run: |
           export JAVA_HOME="$JAVA_HOME_17_X64"
@@ -90,7 +90,7 @@ jobs:
                       current=a
                       pause(400)
                       if(a.isFinishing||a.isDestroyed) log("CLOSED $label") else {
-                          snap(a,label)
+                          if(!label.startsWith("start_"))snap(a,label)
                           block(a)
                       }
                   } catch(t:Exception) { log("PROBLEM $label "+t.toString().take(170)) }
@@ -124,17 +124,6 @@ jobs:
                       AppLanguage.apply(ctx,lang)
                   }
                   pause()
-                  screen("empty",ShellActivity.intent(ctx)) { a ->
-                      tap(a,"swNavTools","tools")
-                      bottom(a,"tools")
-                      tap(a,"swNavMe","me")
-                      bottom(a,"me")
-                      tap(a,"swNavLibrary","back")
-                      tap(a,"swEmptyImport","import")
-                      runner.uiAutomation.performGlobalAction(1)
-                  }
-                  screen("language",ShellActivity.intent(ctx)){ a->tap(a,"swLanguageChip","languages");runner.uiAutomation.performGlobalAction(1)}
-                  screen("scan",ShellActivity.intent(ctx)){a->tap(a,"swNavScan","scanSheet");runner.uiAutomation.performGlobalAction(1)}
                   val pages=(1..3).map { i->
                       val file=File(ctx.cacheDir,"sample-$i.jpg")
                       val b=Bitmap.createBitmap(640,880,Bitmap.Config.ARGB_8888)
@@ -154,31 +143,43 @@ jobs:
                   val d=runBlocking { repo.saveScan(pages.map { Uri.fromFile(it) },null,"Field notes 2026") }
                   runBlocking { repo.saveScan(listOf(Uri.fromFile(pages[0])),null,"Long document name for checking labels and navigation") }
                   repo.updateOcrPage(d.id,d.pageFiles.first().name,"Field notes 01\nSynthetic sample for visual review")
-                  screen("library",ShellActivity.intent(ctx))
-                  for(n in listOf("SettingsActivity","ThemeGalleryActivity","TrashActivity","backup.BackupActivity","vault.VaultActivity","PictureCapActivity","MergePdfActivity","tools.PassportActivity","tools.IdCardActivity","tools.form.FormReadyActivity","tools.linkindex.LinkIndexActivity","tools.BusinessCardActivity","tools.BatchActivity","protect.LockToolsActivity","qr.QrActivity")){
-                      val name=n.substringAfterLast('.').removeSuffix("Activity")
-                      screen(name,open(n)){a->
-                          if(name=="Qr"||name=="IdCard"){runner.uiAutomation.performGlobalAction(1);pause();if(!a.isFinishing)snap(a,name+"Open")}
-                          else {
-                              bottom(a,name)
-                              if(name=="FormReady"){tap(a,"formPasteRules","paste");runner.uiAutomation.performGlobalAction(1);runner.uiAutomation.performGlobalAction(1)}
-                          }
+                  fun dialog(tag:String, intent:Intent, id:String) {
+                      screen("start_"+tag,intent){ a->
+                          tap(a,id,tag)
+                          runner.uiAutomation.performGlobalAction(1)
+                          pause(240)
                       }
                   }
-                  screen("viewer",DocumentViewerActivity.intent(ctx,d.id))
-                  screen("pdf",PdfViewerActivity.intent(ctx,d.id,d.name))
-                  screen("page",PageViewerActivity.intent(ctx,d.id,0))
-                  screen("ocr",open("OcrEditorActivity").putExtra(OcrEditorActivity.EXTRA_DOC_ID,d.id)){a->bottom(a,"ocr")}
-                  screen("editor",StampEditorActivity.intent(ctx,d.id))
-                  screen("export",ExportResultActivity.intent(ctx,pages[0].path,pages[0].path,"image/jpeg","Field.jpg",100000,pages[0].length(),640,880,"Field",null,beforePreviewPath=pages[0].path)){a->bottom(a,"export")}
-                  screen("result",ToolResultActivity.intent(ctx,"merge",listOf(d.id)))
-                  for(id in "merge pages_by_range organize_pages folders compress resize pdf_to_images long_image to_word to_powerpoint to_excel zip searchable_pdf pdfa sign add_text draw highlight watermark page_numbers stamp redact remove_metadata read_text batch_rename insert_pages".split(" ")){
-                      screen("tool_"+id,ToolSetupActivity.intent(ctx,id)){a->bottom(a,"tool_"+id)}
-                  }
-                  val stage=File(ctx.cacheDir,"visual_review").apply{mkdirs()}
-                  pages[0].copyTo(File(stage,"page_000.jpg"),true)
-                  screen("review",ScanReviewActivity.intent(ctx,stage.path,null,"Field notes"))
                   screen("crop",PhotoCropFlowActivity.intent(ctx,pages))
+                  screen("ocr",open("OcrEditorActivity").putExtra(OcrEditorActivity.EXTRA_DOC_ID,d.id)){a->bottom(a,"ocr")}
+                  screen("idcard",open("tools.IdCardActivity")) { a->
+                      runner.uiAutomation.performGlobalAction(1)
+                      pause()
+                      if(!a.isFinishing)snap(a,"idcardReturn")
+                  }
+                  screen("form",open("tools.form.FormReadyActivity")){ a->
+                      tap(a,"formReadyAboutToggle","formAbout")
+                      tap(a,"formReadyModeRange","formRange")
+                      bottom(a,"formRange")
+                      tap(a,"formReadyUsePreset","presetEmpty")
+                      tap(a,"formPasteRules","pasteSheet")
+                      runner.uiAutomation.performGlobalAction(1)
+                      pause()
+                      if(!a.hasWindowFocus())runner.uiAutomation.performGlobalAction(1)
+                      pause()
+                  }
+                  screen("batch",open("tools.BatchActivity")) { a->
+                      tap(a,"batchSelectAll","batchSelected")
+                      tap(a,"batchContinue","batchAction")
+                      runner.uiAutomation.performGlobalAction(1)
+                      pause()
+                  }
+                  repo.moveToTrash(d.id)
+                  screen("trash",open("TrashActivity")){a->
+                      tap(a,"swHeaderAction","trashConfirm")
+                      runner.uiAutomation.performGlobalAction(1)
+                      pause()
+                  }
                   log("FINISHED")
               }
           }
@@ -262,26 +263,26 @@ jobs:
           retention-days: 7
           path: proof/
 
-  debugTests:
+  releaseTests:
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
-          ref: 9b42403e4c9fc0205345a9f3714435a412dd16f5
-      - name: Run all debug unit tests without production credentials
+          ref: 5bf9aceb093b51c3e6ec81229e95479e2e0a726c
+      - name: Run all release unit tests without production credentials
         run: |
           export JAVA_HOME="$JAVA_HOME_17_X64"
           bash tools/ci/prefetch_robolectric.sh
-          ./gradlew -I tools/ci/offline.gradle --no-daemon --max-workers=3 -PtestHeap=4g -PtestForkEvery=180  :app:testDebugUnitTest
+          ./gradlew -I tools/ci/offline.gradle --no-daemon --max-workers=3 -PtestHeap=4g -PtestForkEvery=180  -PciUnsignedRelease :app:testReleaseUnitTest
       - name: Summarize results
         if: always()
         run: |
           python3 - <<'PY'
           from pathlib import Path
           import xml.etree.ElementTree as ET
-          reports=list(Path('app/build/test-results/testDebugUnitTest').glob('TEST-*.xml'))
+          reports=list(Path('app/build/test-results/testReleaseUnitTest').glob('TEST-*.xml'))
           tests=bad=skip=0
           for p in sorted(reports):
               root=ET.parse(p)
