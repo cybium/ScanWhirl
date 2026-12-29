@@ -22,18 +22,14 @@ jobs:
           import subprocess as sp,collections as c,json,os
           def git(*args):
               return sp.check_output(['git',*args],text=True,errors='replace')
+          ref="refs/remotes/ScanWhirl/cybium/scanwhirl-cybium"
           base='a2b540b72d44aee7542b83fc079fa07eef54fde1'
-          prod='refs/remotes/ScanWhirl/free-edition-candidate'
-          import re
-          root='app/src/main'
-          for ref in ['review/muse-saved-limit-focus-v1','cybium/scanwhirl-cybium','ci/muse-picture-cap-proof-t']:
-              r='refs/remotes/ScanWhirl/'+ref
-              print('ANCESTRY',ref,git('rev-list','--left-right','--count',base+'...'+r).strip())
-              print('UNIQUE',ref,git('log','--oneline','--cherry-pick','--right-only','-8',base+'...'+r,'--',root))
-          for regex in [r'pro[._-]?(price|buy|subscribe|paywall|upgrade|purchase|trial)|buy_pro|restore_purchase|trial_msg|[Uu]nlock Pro|[Uu]pgrade to Pro|[Bb]uy Pro|[Pp]lay [Bb]illing|[Rr]estore purchase',r'\bproOnly\b|\bpro_unlocked\b|pro_test_override|\bProGate\b']:
-              found=sp.run(['git','grep','-nE',regex,prod,'--',root],stdout=sp.PIPE,text=True)
-              for line in found.stdout.splitlines():
-                  print('UIREF',json.dumps(line.split(':',1)[1][:195]))
-          for r in ['refs/remotes/scanwhirl-3/main',base]:
-              print('AUTHORS',r,git('shortlog','-sn',r,'--','app/src/main').count('\n'))
+          common=git("merge-base",base,ref).strip()
+          for p in git("diff","--name-only",common,ref,"--","app/src/main").splitlines():
+              if p.endswith(('ShellActivity.kt','MeScreen.kt','PageViewerActivity.kt','PdfViewerActivity.kt','FormReadyActivity.kt','LibraryScreen.kt','ToolResultActivity.kt')):
+                  print("FILE",p)
+                  delta=git('diff','-U0',common,ref,'--',p)
+                  for ln in delta.splitlines():
+                      if ln.startswith(('+','-')) and any(k in ln for k in ('Pro','pro ','pro.', 'onAppearance','onTheme','showTab','override fun','SendCheck','import ','R.string.pro','ShellActivity','Callbacks','Tab.','FormRuleParser','launch','onClick')):
+                          print('CHANGE',ln[:160])
           PY
