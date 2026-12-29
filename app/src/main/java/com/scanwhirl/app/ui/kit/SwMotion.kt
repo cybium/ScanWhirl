@@ -125,7 +125,7 @@ object SwMotion {
         }
     }
 
-    /** Tabs: fade-through — old out 90 ms, swap, new in 210 ms from 0.92 scale. */
+    /** Keep text visible while the incoming tab performs its first layout. */
     fun fadeSwitch(host: ViewGroup, swap: () -> Unit) {
         // Cancel before replacing the destination. cancel() also invokes onAnimationEnd.
         val pending = host.getTag(R.id.swTabTransition) as? Animator
@@ -141,19 +141,17 @@ object SwMotion {
             return
         }
         // Property animators already apply Android's duration scale.
-        val out = ObjectAnimator.ofFloat(host, View.ALPHA, host.alpha, 0f).setDuration(90L)
+        val out = ObjectAnimator.ofFloat(host, View.ALPHA, host.alpha, 0.82f).setDuration(60L)
         host.setTag(R.id.swTabTransition, out)
         out.addListener(object : AnimatorListenerAdapter() {
             override fun onAnimationEnd(animation: Animator) {
                 if (host.getTag(R.id.swTabTransition) !== animation) return
                 host.setTag(R.id.swTabTransition, null)
                 swap()
-                host.scaleX = 0.92f
-                host.scaleY = 0.92f
                 host.animate()
-                    .alpha(1f).scaleX(1f).scaleY(1f)
-                    .setDuration(210L)
-                    .setInterpolator(AccelerateDecelerateInterpolator())
+                    .alpha(1f)
+                    .setDuration(MEDIUM)
+                    .setInterpolator(standard())
                     .start()
             }
         })

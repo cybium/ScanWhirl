@@ -225,6 +225,19 @@ class MuseToolsSearchFocusTest {
     }
 
     @Test
+    fun `returning to unfiltered tools reuses the grid and clears a real query`() {
+        val host = RecordingHost(app)
+        val hub = ToolsHubScreen(host, host)
+        val first = ToolsHubScreen.tiles(hub.body).first()
+        hub.clearSearch()
+        assertTrue(first === ToolsHubScreen.tiles(hub.body).first())
+        hub.searchInput.setText("merge")
+        hub.clearSearch()
+        assertTrue(hub.searchInput.text.isEmpty())
+        assertTrue(ToolsHubScreen.tiles(hub.body).any { it.tool?.id == "compress" })
+    }
+
+    @Test
     fun `only the four familiar commands share recognizable artwork across the grid and search`() {
         LegacyAccessPrefs.setTestOverride(app, false)
         val host = RecordingHost(app)

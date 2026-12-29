@@ -99,6 +99,7 @@ class ShellActivity : com.scanwhirl.app.ui.BaseActivity(), ToolHost, HomeHost {
     private var lookRecreateIssued = false
 
     private var lastShown: View? = null
+    private var updateDockFade: (() -> Unit)? = null
 
     /** L1-06: one searchable-PDF operation per instance; a second tap is a no-op. */
     private var searchableInFlight = false
@@ -262,6 +263,8 @@ class ShellActivity : com.scanwhirl.app.ui.BaseActivity(), ToolHost, HomeHost {
             )
         }
         contentHost = FrameLayout(this).apply { id = R.id.swTabContent }
+        // Observe once for the shell lifetime without replacing Library's scroll listener.
+        contentHost.viewTreeObserver.addOnScrollChangedListener { updateDockFade?.invoke() }
         root.addView(contentHost, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
         // 1.4.0 B: the Library's selection dock is hosted here, above the nav, and replaces it
         // while a selection is active (prototype `selDock`). It is not part of the scrolling page.
@@ -768,6 +771,7 @@ class ShellActivity : com.scanwhirl.app.ui.BaseActivity(), ToolHost, HomeHost {
                 // G6: the dock grows with wrapped labels, so re-measure on every layout pass.
                 // Applied directly (not posted) so a growing dock cannot leave stale clearance.
                 syncBottomPadding(v, largeExtra)
+                if (lastShown === v) updateDockFade?.invoke()
             }
             addView(
                 child,
@@ -893,17 +897,17 @@ class ShellActivity : com.scanwhirl.app.ui.BaseActivity(), ToolHost, HomeHost {
                 if (compactTools) SwStyle.dp(this, 8f) else resources.getDimensionPixelSize(R.dimen.sw_space_6)
             ).apply { gravity = Gravity.BOTTOM }
         )
+        lastShown = view
+        updateDockFade = null
         if (view is ScrollView) {
             // Keep the fade laid out (a GONE fade has no rect and pushes the clearance checks
             // off the end of the page); vanish it only visually at the scroll end.
             val updateFade = {
                 fade.alpha = if (overlayAllowed() && view.canScrollVertically(1)) 1f else 0f
             }
-            view.viewTreeObserver.addOnScrollChangedListener { updateFade() }
-            view.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> updateFade() }
-            view.post { updateFade() }
+            updateDockFade = updateFade
+            view.post { if (lastShown === view) updateDockFade?.invoke() }
         }
-        lastShown = view
     }
 
     private fun paintNav() {

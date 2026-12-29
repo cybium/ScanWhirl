@@ -54,6 +54,7 @@ class ToolsHubScreen(
     private lateinit var clearButton: ImageButton
     private lateinit var searchBox: LinearLayout
     val body: LinearLayout
+    private var showingJobs = false
     private val compactCatalogue get() = resources.configuration.screenWidthDp in 1 until 360
 
     init {
@@ -135,8 +136,6 @@ class ToolsHubScreen(
             isVisible = false
             setOnClickListener {
                 searchInput.setText("")
-                render("")
-                isVisible = false
             }
         }
         box.addView(clearButton)
@@ -172,6 +171,7 @@ class ToolsHubScreen(
      *  - catalogue failure: "tools could not load" with Try again, never an empty page.
      */
     fun render(query: String) {
+        showingJobs = false
         if (::clearButton.isInitialized) clearButton.isVisible = query.isNotBlank()
         body.removeAllViews()
         try {
@@ -207,6 +207,7 @@ class ToolsHubScreen(
                 return
             }
             for ((job, tools) in jobs) body.addView(jobCard(job, tools))
+            showingJobs = true
             return
         }
         // Browse stays in catalogue order. For search, the best matching tool must also
@@ -279,8 +280,10 @@ class ToolsHubScreen(
      * must not steal focus or raise the keyboard.
      */
     fun clearSearch(keepFocus: Boolean) {
-        searchInput.setText("")
-        render("")
+        // The text watcher already rebuilds the grid when a query is cleared.
+        // Keep a populated, unfiltered grid on dock re-entry; retry errors/empty states.
+        if (searchInput.text.isNotEmpty()) searchInput.setText("")
+        else if (!showingJobs) render("")
         if (::clearButton.isInitialized) clearButton.isVisible = false
         post { ancestorScroll()?.scrollTo(0, 0) }
         if (keepFocus) focusAndAnnounce(searchInput)

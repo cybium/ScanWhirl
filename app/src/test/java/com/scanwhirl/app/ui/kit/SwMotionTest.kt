@@ -122,6 +122,7 @@ class SwMotionTest {
         SwMotion.fadeSwitch(host) { swaps.add("library") }
         (host.getTag(R.id.swTabTransition) as android.animation.Animator).end()
         assertEquals(listOf("library"), swaps)
+        assertTrue("slow incoming layouts never leave an empty frame", host.alpha >= 0.8f)
         assertEquals(1f, page.alpha, 0f)
         assertEquals(0.35f, overlay.alpha, 0f)
         motion(false)
