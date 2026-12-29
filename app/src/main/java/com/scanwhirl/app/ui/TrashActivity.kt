@@ -65,7 +65,8 @@ class TrashActivity : BaseActivity() {
                 actions = listOf(
                     SwHeader.Action(
                         R.drawable.ic_sym_delete,
-                        getString(R.string.trash_empty_header)
+                        getString(if (resources.configuration.run { screenWidthDp <= 340 && fontScale >= 1.15f })
+                            R.string.trash_empty_header_compact else R.string.trash_empty_header)
                     ) { confirmEmptyTrash() }
                 )
             ),
@@ -318,7 +319,10 @@ class TrashActivity : BaseActivity() {
             listOf(b.btnTrashDelete, b.btnTrashRestore).forEach { v ->
                 (v.layoutParams as LinearLayout.LayoutParams).apply {
                     width = if (stacked) ViewGroup.LayoutParams.MATCH_PARENT else ViewGroup.LayoutParams.WRAP_CONTENT
-                    marginStart = if (stacked || v === b.btnTrashDelete) 0 else (8 * resources.displayMetrics.density).toInt()
+                    val gap = (8 * resources.displayMetrics.density).toInt()
+                    marginStart = if (!stacked && v === b.btnTrashDelete) gap else 0
+                    topMargin = if (stacked && v === b.btnTrashDelete) gap else 0
+                    weight = if (!stacked && v === b.btnTrashDelete) 1f else 0f
                 }
             }
 

@@ -578,6 +578,7 @@
     <string name="trash_delete_forever_title">हमेशा के लिए मिटाएँ?</string>
     <string name="trash_delete_forever_message">ScanWhirl में “%1$s” की प्रति और उसके पन्ने, लिखा हुआ और बदलाव हमेशा के लिए मिट जाएँगे। इन्हें वापस नहीं ला सकते।</string>
     <string name="trash_empty_header">सभी मिटाएँ</string>
+    <string name="trash_empty_header_compact">सभी मिटाएँ</string>
     <string name="trash_empty_action">हटाई गई सभी फ़ाइलें हमेशा के लिए हटाएँ</string>
     <string name="trash_empty_confirm_title">हटाई गई सभी फ़ाइलें हमेशा के लिए हटाएँ?</string>
     <plurals name="trash_empty_confirm_message">
