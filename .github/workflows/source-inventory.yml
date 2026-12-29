@@ -17,12 +17,12 @@ jobs:
           - {profile: normal, scale: 1.0, size: 720x1440}
           - {profile: large, scale: 1.5, size: 640x1136}
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
-          ref: bfae79026839dea2397f9c64d4277553c8fc97f5
+          ref: 6f8811914b8f041eaf2fea4b361caa6da7cde7f1
       - name: Compile app and isolated visual fixture
         run: |
           export JAVA_HOME="$JAVA_HOME_17_X64"
@@ -94,7 +94,7 @@ jobs:
                   try {
                       val a=runner.startActivitySync(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                       current=a
-                      pause(700)
+                      pause(800)
                       if(a.isFinishing||a.isDestroyed) log("CLOSED $label") else {
                           if(!label.startsWith("start_"))snap(a,label)
                           block(a)
@@ -140,8 +140,9 @@ jobs:
                       runner.uiAutomation.performGlobalAction(1)
                   }
                   pause(800)
-                  screen("language",ShellActivity.intent(ctx)){ a->tap(a,"swLanguageChip","languages");runner.uiAutomation.performGlobalAction(1)}
-                  screen("scan",ShellActivity.intent(ctx)){a->tap(a,"swNavScan","scanSheet");runner.uiAutomation.performGlobalAction(1)}
+                  screen("language",ShellActivity.intent(ctx)){ a->tap(a,"swLanguageChip","languages");runner.uiAutomation.performGlobalAction(1);pause()}
+                  pause(850)
+                  screen("scan",ShellActivity.intent(ctx)){a->tap(a,"swNavScan","scanSheet");runner.uiAutomation.performGlobalAction(1);pause()}
                   val pages=(1..3).map { i->
                       val file=File(ctx.cacheDir,"sample-$i.jpg")
                       val b=Bitmap.createBitmap(640,880,Bitmap.Config.ARGB_8888)
@@ -159,7 +160,7 @@ jobs:
                       file
                   }
                   val d=runBlocking { repo.saveScan(pages.map { Uri.fromFile(it) },null,"Field notes 2026") }
-                  runBlocking { repo.saveScan(listOf(Uri.fromFile(pages[0])),null,"Long document name for checking labels and navigation") }
+                  val second=runBlocking { repo.saveScan(listOf(Uri.fromFile(pages[0])),null,"Long document name for checking labels and navigation") }
                   repo.updateOcrPage(d.id,d.pageFiles.first().name,"Field notes 01\nSynthetic sample for visual review")
                   fun dialog(tag:String, intent:Intent, id:String) {
                       screen("start_"+tag,intent){ a->
@@ -224,7 +225,7 @@ jobs:
                       check(a.findViewById<EditText>(a.resources.getIdentifier("editText","id",pkg)).text.endsWith("xyz42"))
                       log("OCR_EDIT_OK")
                   }
-                  for(n in listOf("SettingsActivity","ThemeGalleryActivity","backup.BackupActivity","vault.VaultActivity","MergePdfActivity","tools.PassportActivity","tools.linkindex.LinkIndexActivity","protect.LockToolsActivity","TrashActivity")){
+                  for(n in listOf("SettingsActivity","ThemeGalleryActivity","backup.BackupActivity","vault.VaultActivity","tools.linkindex.LinkIndexActivity","protect.LockToolsActivity","TrashActivity")){
                       val name=n.substringAfterLast('.').removeSuffix("Activity")
                       screen(name,open(n)){a->
                           if(name=="LinkIndex")runner.uiAutomation.performGlobalAction(1)
@@ -232,6 +233,43 @@ jobs:
                               bottom(a,name)
 
                           }
+                      }
+                  }
+                  // Supply only the picker result. Exercise the application's real URI readers.
+                  fun fixtureUri(file:File):Uri {
+                      val copy=File(File(ctx.cacheDir,"documents").apply{mkdirs()},"fixture-"+System.nanoTime()+"."+file.extension)
+                      file.copyTo(copy,overwrite=true)
+                      return androidx.core.content.FileProvider.getUriForFile(ctx,pkg+".fileprovider",copy)
+                  }
+                  fun fromPicker(action:String, result:Intent, test:()->Unit) {
+                      val filter=android.content.IntentFilter(action).apply {
+                          addCategory(Intent.CATEGORY_OPENABLE)
+                          addDataType("*/*")
+                      }
+                      val monitor=runner.addMonitor(filter,android.app.Instrumentation.ActivityResult(Activity.RESULT_OK,result),true)
+                      try { test();check(monitor.hits>0) { "Picker result not consumed" } }
+                      finally { runner.removeMonitor(monitor) }
+                  }
+                  val photos=Intent().setData(fixtureUri(pages.first()))
+                  fromPicker(Intent.ACTION_GET_CONTENT,photos){
+                      screen("Passport",open("tools.PassportActivity")){a->
+                          pause(1100)
+                          check(a.findViewById<View>(com.scanwhirl.app.R.id.toolCropApply).isEnabled)
+                          snap(a,"passportLoaded")
+                          bottom(a,"passportLoaded")
+                      }
+                  }
+                  val pdfs=Intent().apply {
+                      clipData=android.content.ClipData.newRawUri("first",fixtureUri(d.pdfFile)).apply {
+                          addItem(android.content.ClipData.Item(fixtureUri(second.pdfFile)))
+                      }
+                  }
+                  fromPicker(Intent.ACTION_OPEN_DOCUMENT,pdfs){
+                      screen("MergePdf",open("MergePdfActivity")){a->
+                          check(a.findViewById<View>(com.scanwhirl.app.R.id.btnMerge).isEnabled)
+                          tap(a,"btnMerge","mergeName")
+                          runner.uiAutomation.performGlobalAction(1)
+                          pause()
                       }
                   }
                   screen("viewer",DocumentViewerActivity.intent(ctx,d.id))
@@ -369,7 +407,7 @@ jobs:
           END
           ./gradlew --max-workers=3 :app:assembleDebug :app:assembleDebugAndroidTest
       - name: Launch offline on a GitHub-hosted API 32 emulator
-        timeout-minutes: 20
+        timeout-minutes: 30
         run: |
           set -euo pipefail
           sudo apt-get update -qq
@@ -416,6 +454,9 @@ jobs:
           grep NOTICE proof/screens/report.txt
           grep RESTORE_OK proof/screens/report.txt
           grep FINISHED proof/screens/report.txt
+          for frame in passportLoaded MergePdf mergeName nameTyped ocrEditTyped afterSave reopened trashPopulated restoreNotice languages scanSheet; do
+            test -s "proof/screens/$frame.png"
+          done
           if grep -E '^(MISSING|CLOSED|PROBLEM|CARET_OBSCURED)' proof/screens/report.txt; then exit 1; fi
       - name: Render numbered contact sheets on hosted runner
         if: always()
@@ -453,7 +494,7 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
-          ref: bfae79026839dea2397f9c64d4277553c8fc97f5
+          ref: 6f8811914b8f041eaf2fea4b361caa6da7cde7f1
       - name: Validate minified release packaging and run Android lint without production credentials
         run: |
           export JAVA_HOME="$JAVA_HOME_17_X64"
@@ -488,7 +529,7 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
-          ref: bfae79026839dea2397f9c64d4277553c8fc97f5
+          ref: 6f8811914b8f041eaf2fea4b361caa6da7cde7f1
       - name: Exercise affected tests against the staged tree
         run: |
           export JAVA_HOME="$JAVA_HOME_17_X64"
@@ -521,7 +562,7 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
-          ref: bfae79026839dea2397f9c64d4277553c8fc97f5
+          ref: 6f8811914b8f041eaf2fea4b361caa6da7cde7f1
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
@@ -718,7 +759,7 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
-          ref: bfae79026839dea2397f9c64d4277553c8fc97f5
+          ref: 6f8811914b8f041eaf2fea4b361caa6da7cde7f1
       - name: Check app and build the debug variant
         run: |
           export JAVA_HOME="$JAVA_HOME_17_X64"
@@ -956,7 +997,7 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
-          ref: bfae79026839dea2397f9c64d4277553c8fc97f5
+          ref: 6f8811914b8f041eaf2fea4b361caa6da7cde7f1
       - name: Run all release unit tests without production credentials
         run: |
           export JAVA_HOME="$JAVA_HOME_17_X64"
