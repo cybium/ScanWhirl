@@ -10,7 +10,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        sdk: [36]
+        sdk: [28]
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
@@ -189,10 +189,16 @@ jobs:
                   if retry==2: tap(tree,'swNavTools')
                   time.sleep(1)
               else: raise AssertionError('Tools search unavailable')
-              time.sleep(0.8)
-              sh('input','text',query)
-              time.sleep(1)
-              sh('input','keyevent',4)
+              for attempt in range(4):
+                  time.sleep(1)
+                  fields=[n for n in nodes(dump()) if n.get('resource-id','').endswith('/swToolsSearch')]
+                  if fields and fields[0].get('focused')=='true':
+                      sh('input','text',query)
+                      time.sleep(1)
+                      if any(n.get('text')==query for n in nodes(dump())): break
+                  tap(dump(),'swToolsSearch')
+              else: raise AssertionError('Cannot type query '+query)
+              if 'mInputShown=true' in sh('dumpsys','input_method'): sh('input','keyevent',4)
               root=snap('results_'+name)
               matches=[n for n in nodes(root) if not n.get('class','').endswith('EditText') and any(t in (n.get('text','')+' '+n.get('content-desc','')).lower() for t in {'link':['link index'],'qr':['qr'],'pdfa':['pdf/a']}[name])]
               if not matches:
