@@ -85,19 +85,6 @@ class MeScreen(
 
     private fun buildRows() {
         list.removeAllViews()
-        val pro = com.scanwhirl.app.util.ProGate.isPro(context)
-        val proCard = groupCard()
-        proCard.addView(
-            row(
-                R.drawable.ic_sym_star_filled,
-                context.getString(if (pro) R.string.me_pro_active else R.string.me_pro),
-                context.getString(if (pro) R.string.me_pro_active_summary else R.string.me_pro_summary),
-                R.id.swMePro,
-                gold = true
-            ) { callbacks.onPro() }
-        )
-        list.addView(proCard, cardParams(top = 4f))
-
         val card = groupCard()
         val switchRow = toggleRow(
             R.drawable.ic_sw_save_documents,

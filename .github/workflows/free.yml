@@ -1,0 +1,23 @@
+name: Free edition validation
+on:
+  push:
+    branches: [free-edition-candidate]
+permissions:
+  contents: read
+concurrency:
+  group: free-edition-candidate
+  cancel-in-progress: true
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Check app and build the debug variant
+        run: |
+          export JAVA_HOME="$JAVA_HOME_17_X64"
+          ./gradlew --no-daemon --max-workers=3 :app:assembleDebug :app:compileReleaseKotlin
+          ! grep -riE 'com.android.vending.BILLING|com.android.billingclient' app/src/main app/build.gradle.kts
+          unzip -tq app/build/outputs/apk/debug/app-debug.apk

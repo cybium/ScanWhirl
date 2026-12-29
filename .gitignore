@@ -1,44 +1,11 @@
-# Gradle / Android build outputs
-build/
 .gradle/
 .kotlin/
+.idea/
+**/build/
 local.properties
-captures/
+keystore.properties
+*.jks
+*.keystore
+*.p12
 *.apk
 *.aab
-*.ap_
-
-# Signing material — never commit secrets
-keystore/
-keystore.properties
-*.keystore
-*.jks
-*.p12
-*.pepk
-
-# Release artifacts
-dist/
-
-# IDE
-.idea/
-*.iml
-.vscode/
-
-# OS
-.DS_Store
-Thumbs.db
-
-# Local build artifacts kept out of Git
-builds/
-
-# Real-Android E2E output (tools/e2e/smoke.sh writes screenshots here on the runner)
-artifacts/
-
-docs/audit/*/evidence/
-
-
-docs/competitive/*/screenshots/
-docs/competitive/*/apk-analysis/
-
-# Python bytecode (tools/ci)
-__pycache__/

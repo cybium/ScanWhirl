@@ -98,17 +98,12 @@ class ShellActivity : com.scanwhirl.app.ui.BaseActivity(), ToolHost, HomeHost {
     /** Fail-closed guard: one look change can trigger at most one recreate per instance. */
     private var lookRecreateIssued = false
 
-    private var proOpen = false
-    private var proRequest = 0
-    private var buying = false
     private var lastProState: Boolean? = null
     private var lastShown: View? = null
 
     /** L1-06: one searchable-PDF operation per instance; a second tap is a no-op. */
     private var searchableInFlight = false
 
-    /** L1-06: a bounded restore action; the X/Close on the sheet is always available. */
-    private var restoreInFlight = false
 
     private lateinit var library: LibraryScreen
     private lateinit var toolsHub: ToolsHubScreen
@@ -140,7 +135,7 @@ class ShellActivity : com.scanwhirl.app.ui.BaseActivity(), ToolHost, HomeHost {
     private fun ensureMeScreen() {
         if (meScreenCreated) return
         meScreen = MeScreen(this, object : MeScreen.Callbacks {
-            override fun onPro() = showPro()
+        override fun onPro() = showAbout()
             override fun onSettings() = startActivity(SettingsActivity.intent(this@ShellActivity))
             override fun onBackup() =
                 startActivity(com.scanwhirl.app.ui.backup.BackupActivity.intent(this@ShellActivity))
@@ -149,7 +144,6 @@ class ShellActivity : com.scanwhirl.app.ui.BaseActivity(), ToolHost, HomeHost {
         })
         meScreenCreated = true
     }
-    private lateinit var proScreen: ProScreen
 
     private val scanLauncher: ScanLauncher by lazy {
         ScanLauncher(
@@ -310,14 +304,10 @@ class ShellActivity : com.scanwhirl.app.ui.BaseActivity(), ToolHost, HomeHost {
         // PERF 6: only Library is visible at cold start. The other three tabs are built on
         // their first showTab, so their view trees and fonts are not paid for up front.
         skipFirstResumeReload = true
-        // Play's localized price: this query only fills ProBilling's cache. No Pro screen exists
-        // yet, and the callback may arrive before or after one does, so it must never touch UI.
-        com.scanwhirl.app.util.ProBilling.prefetchPrice(this)
 
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
                 when {
-                    proOpen -> closePro()
                     tab != Tab.LIBRARY -> showTab(Tab.LIBRARY)
                     else -> {
                         isEnabled = false
@@ -396,7 +386,6 @@ class ShellActivity : com.scanwhirl.app.ui.BaseActivity(), ToolHost, HomeHost {
     private fun openProFromIntent(source: Intent?) {
         if (source?.getBooleanExtra(EXTRA_OPEN_PRO, false) == true) {
             source.removeExtra(EXTRA_OPEN_PRO)
-            showPro()
         }
     }
 
@@ -450,29 +439,6 @@ class ShellActivity : com.scanwhirl.app.ui.BaseActivity(), ToolHost, HomeHost {
         library.revealDocument(doc.id)
     }
 
-    private var billingUnsub: (() -> Unit)? = null
-
-    override fun onStart() {
-        super.onStart()
-        // Replay lands first: a recreated screen catches Busy/Owned without a second sheet.
-        billingUnsub = com.scanwhirl.app.util.ProBilling.subscribe { state, replay ->
-            if (isFinishing || isDestroyed) return@subscribe
-            if (replay) {
-                setBuying(com.scanwhirl.app.util.ProBilling.isPurchaseInFlight())
-                if (state == com.scanwhirl.app.util.ProBilling.State.Owned) {
-                    syncProState()
-                    // A purchase that finished while this screen was stopped (behind Play's sheet,
-                    // or before a rotation) must not leave a Free paywall on screen: redraw it.
-                    if (proOpen && com.scanwhirl.app.util.ProGate.isPro(this)) showPro()
-                }
-                return@subscribe
-            }
-            showBillingState(state)
-        }
-        // p2pro #1: a silent foreground reconcile changes Pro without publishing a purchase
-        // State. Rebind the cached Free/Pro tiles whenever an authoritative answer changes it.
-        com.scanwhirl.app.util.ProBilling.setEntitlementChangedListener { syncProState() }
-    }
 
     override fun onResume() {
         super.onResume()
@@ -509,9 +475,6 @@ class ShellActivity : com.scanwhirl.app.ui.BaseActivity(), ToolHost, HomeHost {
             applyDiscGap()
         }
         hasResumed = true
-        // Cheap once-per-process ownership check: a purchase on another phone / after a reinstall
-        // unlocks, and a refund locks Pro again (release builds only).
-        com.scanwhirl.app.util.ProBilling.refreshOwned(this)
         // PERF 6: onCreate's showTab already listed the library once on a cold start.
         if (skipFirstResumeReload) {
             skipFirstResumeReload = false
@@ -538,9 +501,6 @@ class ShellActivity : com.scanwhirl.app.ui.BaseActivity(), ToolHost, HomeHost {
     }
 
     override fun onStop() {
-        billingUnsub?.invoke()
-        billingUnsub = null
-        com.scanwhirl.app.util.ProBilling.setEntitlementChangedListener(null)
         // Endless motion must not follow the user onto another screen.
         findViewById<View>(R.id.swNavScan)?.let { com.scanwhirl.app.ui.kit.SwMotion.stop(it) }
         super.onStop()
@@ -614,7 +574,7 @@ class ShellActivity : com.scanwhirl.app.ui.BaseActivity(), ToolHost, HomeHost {
             cell.accessibilityDelegate = object : View.AccessibilityDelegate() {
                 override fun onInitializeAccessibilityNodeInfo(host: View, info: AccessibilityNodeInfo) {
                     super.onInitializeAccessibilityNodeInfo(host, info)
-                    info.isSelected = this@ShellActivity.tab == destination && !proOpen
+                    info.isSelected = this@ShellActivity.tab == destination
                     info.addAction(AccessibilityNodeInfo.ACTION_SELECT)
                 }
 
@@ -770,7 +730,6 @@ class ShellActivity : com.scanwhirl.app.ui.BaseActivity(), ToolHost, HomeHost {
 
     fun showTab(next: Tab) {
         endShellSelection()
-        proOpen = false
         tab = next
         val view: View = when (next) {
             Tab.LIBRARY -> {
@@ -988,7 +947,7 @@ class ShellActivity : com.scanwhirl.app.ui.BaseActivity(), ToolHost, HomeHost {
         val active = SwStyle.color(this, R.color.cyan_primary)
         val idle = SwStyle.color(this, R.color.text_hologram_dim)
         for ((key, cell) in navItems) {
-            val on = key == tab && !proOpen
+            val on = key == tab
             cell.isSelected = on
             val plate = navPlates[key]
             val glyph = (plate as? android.view.ViewGroup)?.getChildAt(0) as? ImageView
@@ -1026,125 +985,6 @@ class ShellActivity : com.scanwhirl.app.ui.BaseActivity(), ToolHost, HomeHost {
         Tab.ME to R.drawable.ic_sym_person
     )
 
-    // ---- Pro --------------------------------------------------------------
-
-    fun showPro() {
-        endShellSelection()
-        proOpen = true
-        val request = ++proRequest
-        val proActive = com.scanwhirl.app.util.ProGate.isPro(this)
-        val screen = ProScreen(this, object : ProScreen.Callbacks {
-            override fun onClose() = closePro()
-            override fun onBuy() = startBilling()
-            override fun onRestore() = restoreBilling()
-            override fun onSeeAllProTools() = showTab(Tab.TOOLS)
-        }, active = proActive)
-        proScreen = screen
-        // Play's localized price: the launch-time query usually finishes before this screen
-        // exists, so apply the cached answer now and refresh it on this exact instance.
-        com.scanwhirl.app.util.ProBilling.cachedPrice(this)?.let { screen.setPrice(it) }
-        // A purchase may still be in flight after a rotation; keep its Buy row disabled.
-        screen.setBuying(com.scanwhirl.app.util.ProBilling.isPurchaseInFlight())
-        // H3 (device sweep 2026-11-19): the Pro screen owns its own scroll area and pins the price
-        // and Unlock row above the dock, so the offer is readable on entry. It therefore replaces
-        // the shell's generic scroll wrapper instead of sitting inside it.
-        // S2/D6: at 200 % the disc is lifted over the page bottom. An active build pins the CTA
-        // there, so its page clears exactly the disc's own intrusion (not the whole dock, which
-        // left the CTA floating mid-screen); a free build keeps its pinned price card as before.
-        screen.keepClearOfDock {
-            if (proActive && resources.configuration.fontScale >= 1.6f) discClearancePx()
-            else dockOverlapPx()
-        }
-        setContent(screen)
-        paintNav()
-        com.scanwhirl.app.util.ProBilling.price(this) { price ->
-            // An older response (or a screen that is gone) must not overwrite this one.
-            if (price != null && request == proRequest && proOpen &&
-                !isFinishing && !isDestroyed
-            ) {
-                screen.setPrice(price)
-            }
-        }
-    }
-
-    private fun closePro() {
-        proOpen = false
-        proRequest++
-        showTab(tab)
-    }
-
-    private fun startBilling() {
-        // One in-flight purchase: a double tap must not open two Play sheets.
-        // The outcome is delivered to the onStart subscriber, not a callback that
-        // would keep this Activity alive after rotation.
-        if (buying || com.scanwhirl.app.util.ProBilling.isPurchaseInFlight()) return
-        setBuying(true)
-        com.scanwhirl.app.util.ProBilling.buy(this) { }
-    }
-
-    private fun setBuying(busy: Boolean) {
-        buying = busy
-        if (::proScreen.isInitialized) proScreen.setBuying(busy)
-    }
-
-    private fun restoreBilling() {
-        // L1-06: one restore in flight; the outcome still reaches the R1 subscriber.
-        if (restoreInFlight) return
-        restoreInFlight = true
-        com.scanwhirl.app.util.ProBilling.restore(this) { restoreInFlight = false }
-    }
-
-    /** One short sheet per outcome; a cancel stays silent. */
-    private fun showBillingState(state: com.scanwhirl.app.util.ProBilling.State) {
-        when (state) {
-            com.scanwhirl.app.util.ProBilling.State.Owned -> {
-                setBuying(false)
-                restoreInFlight = false
-                // p2pro #1: Tools/Library/Me cache Free/Pro; a successful Buy must rebind them
-                // now, not only after the next resume or app restart.
-                syncProState()
-                Toast.makeText(this, R.string.pro_unlocked, Toast.LENGTH_SHORT).show()
-                showPro()
-            }
-            com.scanwhirl.app.util.ProBilling.State.Pending -> {
-                setBuying(false)
-                SwSheet.builder(this)
-                    .setTitle(getString(R.string.pro_pending_title))
-                    .setMessage(getString(R.string.pro_pending))
-                    .setPrimary(R.string.sheet_got_it)
-                    .build().show()
-            }
-            com.scanwhirl.app.util.ProBilling.State.Finishing ->
-                Toast.makeText(this, R.string.pro_finishing, Toast.LENGTH_SHORT).show()
-            com.scanwhirl.app.util.ProBilling.State.Busy -> setBuying(true)
-            com.scanwhirl.app.util.ProBilling.State.None -> {
-                setBuying(com.scanwhirl.app.util.ProBilling.isPurchaseInFlight())
-                restoreInFlight = false
-                if (proOpen &&
-                    com.scanwhirl.app.util.ProBilling.lastOperation() ==
-                    com.scanwhirl.app.util.ProBilling.Op.RESTORE
-                ) {
-                    SwSheet.builder(this)
-                        .setTitle(getString(R.string.pro_restore_title))
-                        .setMessage(getString(R.string.pro_restore_none))
-                        .setPrimary(R.string.sheet_got_it)
-                        .build().show()
-                }
-            }
-            is com.scanwhirl.app.util.ProBilling.State.Failed -> {
-                setBuying(false)
-                restoreInFlight = false
-                // L1-06: no dead end. Retry and Restore call the existing bounded methods;
-                // the sheet's own Close (swSheetClose) dismisses without either action.
-                SwSheet.builder(this)
-                    .setTitle(getString(R.string.ux130_l1_purchase_failed))
-                    .setMessage(state.message)
-                    .setPrimary(R.string.ux130_l1_purchase_retry) { startBilling() }
-                    .setSecondary(R.string.ux130_l1_purchase_restore) { restoreBilling() }
-                    .build().show()
-            }
-        }
-    }
 
     private fun showAbout() {
         // UI-B1 (#1): the Home trust pill moved here, so the promise is one tap away
@@ -1251,7 +1091,7 @@ class ShellActivity : com.scanwhirl.app.ui.BaseActivity(), ToolHost, HomeHost {
         override fun onOpenDoc(doc: ScanDocument) = openDocument(doc.id)
         override fun onShareDoc(doc: ScanDocument) = shareRow(doc)
         override fun onShareDocs(docs: List<ScanDocument>) = shareDocuments(docs)
-        override fun onProRequired() = showPro()
+        override fun onProRequired() = showAbout()
         override fun onMoreDoc(doc: ScanDocument) = showDocActions(doc)
         // T40-FIX-SNACK-ANCHOR: the same anchored notice the single-row path uses.
         override fun onMovedToTrash(moved: TrashActions.Moved) = showMovedNotice(moved)
@@ -1680,18 +1520,7 @@ class ShellActivity : com.scanwhirl.app.ui.BaseActivity(), ToolHost, HomeHost {
         SwSheet.comingSoon(this, tool).show()
     }
 
-    /** v2 UI: 06_pro — a Pro tool in a Free build opens the Pro screen. */
-    override fun proGate(tool: SwTool): Boolean {
-        // LX: Link index is Pro with one free successful use. The tile keeps its Pro
-        // badge and count; only a spent free use is gated here. The Activity itself
-        // shows the disclosure before the first run and gates later launches too.
-        if (tool.id == com.scanwhirl.app.ui.tools.linkindex.LinkIndexActivity.TOOL_ID &&
-            !com.scanwhirl.app.util.LinkIndexTrial.needsPro(this)
-        ) return false
-        if (com.scanwhirl.app.util.ProGate.isPro(this)) return false
-        showPro()
-        return true
-    }
+    override fun proGate(tool: SwTool): Boolean = false
 
     private fun openText(doc: ScanDocument) {
         startActivity(

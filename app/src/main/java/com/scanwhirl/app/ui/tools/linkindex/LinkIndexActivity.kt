@@ -37,11 +37,9 @@ import com.scanwhirl.app.ui.kit.SwHeader
 import com.scanwhirl.app.ui.pagegrid.PageThumbLoader
 import com.scanwhirl.app.util.BoundedReads
 import com.scanwhirl.app.util.LinkIndexDetector
-import com.scanwhirl.app.util.LinkIndexTrial
 import com.scanwhirl.app.util.OcrEngine
 import com.scanwhirl.app.util.OcrLanguageSettings
 import com.scanwhirl.app.util.OutputNames
-import com.scanwhirl.app.util.ProBilling
 import com.scanwhirl.app.util.PdfGenerator
 import com.scanwhirl.app.util.PdfProtection
 import com.scanwhirl.app.util.PdfVerifier
@@ -136,7 +134,6 @@ class LinkIndexActivity : BaseActivity() {
     private var step = STEP_PICK
     private var busy = false
     private var createdCount = 0
-    private var trialDialog: androidx.appcompat.app.AlertDialog? = null
     private lateinit var header: SwHeader
 
     /** R07 NEW-1: bind and decode only the page cards the strip actually shows. */
@@ -205,19 +202,10 @@ class LinkIndexActivity : BaseActivity() {
             adapter = pageAdapter
         }
 
-        // A recreation after a successful use must still be able to show its receipt:
-        // only a fresh launch is gated.
-        if (savedInstanceState == null && LinkIndexTrial.needsPro(this)) {
-            ProOffer.require(this)
-            finish()
-            return
-        }
-
         restore(savedInstanceState)
         wireButtons()
         applyStep(step)
 
-        if (savedInstanceState == null && LinkIndexTrial.shouldOffer(this)) showTrialOffer()
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -275,38 +263,6 @@ class LinkIndexActivity : BaseActivity() {
         v<View>(R.id.lxDone).setOnClickListener { finish() }
     }
 
-    /** PRO_PLAN item 3: Play's localized price when known, otherwise the no-price copy. */
-    private fun trialMessage(price: String?): String =
-        if (price.isNullOrBlank()) getString(R.string.lx_trial_msg_no_price)
-        else getString(R.string.lx_trial_msg, price)
-
-    private fun showTrialOffer() {
-        if (trialDialog?.isShowing == true) return
-        val cached = ProBilling.cachedPrice(this)
-        val dialog = MaterialAlertDialogBuilder(this)
-            .setTitle(R.string.lx_trial_title)
-            .setMessage(trialMessage(cached))
-            .setPositiveButton(R.string.lx_try_free) { d, _ ->
-                d.dismiss()
-                applyStep(STEP_PICK)
-            }
-            .setNegativeButton(R.string.lx_not_now) { d, _ ->
-                d.dismiss()
-                finish()
-            }
-            .setCancelable(false)
-            .show()
-        trialDialog = dialog
-        if (cached.isNullOrBlank()) {
-            // Offline / Play has not answered yet: show the honest no-price copy now
-            // and fill in the real price if Play answers while the sheet is still up.
-            ProBilling.price(this) { fresh ->
-                if (!fresh.isNullOrBlank() && dialog.isShowing && !isFinishing) {
-                    dialog.findViewById<TextView>(android.R.id.message)?.text = trialMessage(fresh)
-                }
-            }
-        }
-    }
 
     private fun applyStep(next: Int) {
         step = next
@@ -692,7 +648,6 @@ class LinkIndexActivity : BaseActivity() {
                         throw t
                     }
                 }
-                LinkIndexTrial.recordSuccess(this@LinkIndexActivity)
                 newCopy = copy
                 createdCount = chosen.size
                 v<TextView>(R.id.lxSkipped).isVisible = chosen.size < rows.size
