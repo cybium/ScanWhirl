@@ -138,7 +138,31 @@ class AdditionalDialogs {
             }
         }
 
-        dialog("ocrLangChip", ocr, R.id.ocrLangChip, R.string.ocr_lang_title)
+        scenario("ocrLangChip", ocr) { activity ->
+            click(activity, R.id.ocrLangChip)
+            val title = activity.getString(R.string.ocr_lang_title)
+            val panel = waitFor("OCR language options") { sheet(title, R.id.swSheetItems) }
+            capture("ocrLangChip", activity) { sheet(title, R.id.swSheetItems)?.takeIf { it === panel } }
+            val hindi = onMain {
+                val items = panel.findViewById<ViewGroup>(R.id.swSheetItems)
+                check(items.childCount == 3)
+                val selected = (0 until items.childCount).single { items.getChildAt(it).isSelected }
+                val current = com.scanwhirl.app.util.OcrLanguageSettings.get(activity)
+                check(listOf("ENGLISH","ENGLISH_HINDI","HINDI")[selected] == current.name)
+                val option = descendants(items).filterIsInstance<TextView>().single {
+                    it.text.toString() == activity.getString(R.string.ocr_lang_hindi)
+                }
+                option.requestRectangleOnScreen(Rect(0, 0, option.width, option.height), true)
+                option
+            }
+            capture("ocrLanguageHindi", activity) {
+                val rect = Rect()
+                panel.takeIf {
+                    focusedWindow() === panel && !secure(panel) && hindi.getGlobalVisibleRect(rect) &&
+                        rect.height() == hindi.height && rect.width() == hindi.width
+                }
+            }
+        }
         dialog("btnTidyText", ocr, R.id.btnTidyText, R.string.ocr_tidy_text)
         dialog("btnSave", ocr, R.id.btnSave, R.string.ed14_save_text_title, R.id.swSheetPrimary)
         scenario("unsavedConfirm", ocr, diagnose = ::diagnoseUnsavedConfirm) { activity ->

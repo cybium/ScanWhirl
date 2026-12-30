@@ -5,6 +5,7 @@ on:
     paths:
       - .github/workflows/source-inventory.yml
       - .github/fixtures/AdditionalDialogs.kt
+      - .github/fixtures/ExportProof.kt
 permissions:
   contents: read
 jobs:
@@ -28,7 +29,7 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
-          ref: &gallery_candidate 63d2b2ed05b4efb0b2c9c46125123ade80bad50e
+          ref: &gallery_candidate 806ff152f9deb1eef918816b08750ab0d8347126
       - uses: gradle/actions/setup-gradle@da187c8e6ffbd3802e00f2477aa5a822b25f2dda
         with:
           cache-read-only: false
@@ -552,6 +553,67 @@ jobs:
                       log("RESTORE_OK")
                   }
                   screen("libraryRestored",ShellActivity.intent(ctx))
+                  // Only remove fresh synthetic copies on the clean CI emulator. Preserve
+                  // the restored document and refuse to proceed with any unrelated trash.
+                  val restoredBytes=checkNotNull(repo.getDocument(d.id)).pdfFile.readBytes()
+                  fun verifyRemoval(label:String,count:Int) {
+                      check(repo.listTrash().isEmpty())
+                      val copies=(1..count).map { index ->
+                          runBlocking { repo.saveScan(listOf(Uri.fromFile(pages[0])),null,"Test removal $index") }
+                      }
+                      val keys=copies.map { checkNotNull(repo.moveToTrash(it.id)) }.toSet()
+                      check(keys.size==count && repo.listTrash().map { it.key }.toSet()==keys)
+                      screen("start_"+label,open("TrashActivity")) { a ->
+                          val trigger=if(count==1) com.scanwhirl.app.R.id.btnTrashDelete else com.scanwhirl.app.R.id.swHeaderAction
+                          val title=if(count==1) com.scanwhirl.app.R.string.trash_delete_forever_title else com.scanwhirl.app.R.string.trash_empty_confirm_title
+                          val action=if(count==1) com.scanwhirl.app.R.string.trash_delete_forever else com.scanwhirl.app.R.string.trash_empty_action
+                          main {
+                              val button=checkNotNull(a.findViewById<View>(trigger))
+                              button.requestRectangleOnScreen(Rect(0,0,button.width,button.height),true)
+                          }
+                          snap(a,label+"Before")
+                          main {
+                              val button=a.findViewById<View>(trigger)
+                              check(button.getGlobalVisibleRect(Rect()) && button.isEnabled && button.performClick())
+                          }
+                          pause(900)
+                          fun confirmation():View = android.view.inspector.WindowInspector.getGlobalWindowViews().single {
+                              it.hasWindowFocus() && it!==a.window.decorView &&
+                                  ((it.layoutParams as? WindowManager.LayoutParams)?.flags ?: 0) and WindowManager.LayoutParams.FLAG_SECURE == 0 &&
+                                  it.findViewById<TextView>(com.scanwhirl.app.R.id.swSheetTitle)?.text?.toString()==a.getString(title)
+                          }
+                          main {
+                              val root=confirmation()
+                              val text=root.findViewById<TextView>(com.scanwhirl.app.R.id.swSheetTitle)
+                              check(text.getGlobalVisibleRect(Rect()))
+                          }
+                          snap(a,label+"Confirm")
+                          check(repo.listTrash().map { it.key }.toSet()==keys)
+                          main {
+                              val root=confirmation()
+                              check(root.findViewById<android.widget.CheckBox>(com.scanwhirl.app.R.id.deleteCopiesBox)?.isChecked!=true)
+                              val ok=root.findViewById<TextView>(com.scanwhirl.app.R.id.swSheetPrimary)
+                              check(ok.text.toString()==a.getString(action) && ok.getGlobalVisibleRect(Rect()) && ok.performClick())
+                          }
+                          var verified=false
+                          for(i in 1..50) {
+                              pause(100)
+                              main {
+                                  val msg=a.window.decorView.findViewById<TextView>(com.google.android.material.R.id.snackbar_text)
+                                  verified=msg!=null && msg.getGlobalVisibleRect(Rect()) &&
+                                      msg.text.toString()==a.resources.getQuantityString(com.scanwhirl.app.R.plurals.trash_deleted,count,count)
+                              }
+                              if(verified)break
+                          }
+                          check(verified) { "Missing deletion receipt: $label" }
+                          snap(a,label+"Receipt")
+                          check(repo.listTrash().isEmpty() && copies.all { repo.getDocument(it.id)==null })
+                          check(restoredBytes.contentEquals(checkNotNull(repo.getDocument(d.id)).pdfFile.readBytes()))
+                          log("TRASH_REMOVAL_OK $label $count")
+                      }
+                  }
+                  verifyRemoval("deleteOne",1)
+                  verifyRemoval("emptyTwo",2)
                   log("FINISHED")
               }
           }
@@ -624,6 +686,11 @@ jobs:
           fi
           grep NOTICE proof/screens/report.txt
           grep RESTORE_OK proof/screens/report.txt
+          grep -Fx 'TRASH_REMOVAL_OK deleteOne 1' proof/screens/report.txt
+          grep -Fx 'TRASH_REMOVAL_OK emptyTwo 2' proof/screens/report.txt
+          for state in deleteOne emptyTwo; do
+            for stage in Before Confirm Receipt; do test -s "proof/screens/$state$stage.png"; done
+          done
           grep FINISHED proof/screens/report.txt
           for frame in passportLoaded MergePdf mergeName nameTyped ocrEditTyped afterSave reopened trashPopulated restoreNotice languages scanSheet; do
             test -s "proof/screens/$frame.png"
@@ -836,7 +903,7 @@ jobs:
           grep -Fx 'FINISHED' "$report"
           if grep -q '^PROBLEM ' "$report"; then exit 1; fi
           for view in swSort swQuickEdit swAllFolders foldersBeforeCreate newFolder selection selectionMore searchNoResults\
-            pdfPageIndicator readerDockMore readerDockPages ocrLangChip btnTidyText btnSave unsavedEditor unsavedConfirm\
+            pdfPageIndicator readerDockMore readerDockPages ocrLangChip ocrLanguageHindi btnTidyText btnSave unsavedEditor unsavedConfirm\
             toolMore toolText toolStamp toolWatermark toolDate toolSuggest toolSignature toolPageNumbers\
             batchActionCompressSelection batchActionCompressMenu batchActionCompress\
             batchActionImagesSelection batchActionImagesMenu batchActionImages\
@@ -891,6 +958,12 @@ jobs:
           persist-credentials: false
           ref: a2b540b72d44aee7542b83fc079fa07eef54fde1
           path: previous
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          ref: ${{ github.sha }}
+          path: audit-fixture
+          sparse-checkout: .github/fixtures
       - name: Build old and new APKs plus isolated instrumentation fixture
         run: |
           export JAVA_HOME="$JAVA_HOME_17_X64"
@@ -898,6 +971,9 @@ jobs:
             (
             cd "$dir"
             mkdir -p app/src/androidTest/java/com/scanwhirl/app/proof
+            if [[ "$dir" == "." ]]; then
+              cp audit-fixture/.github/fixtures/ExportProof.kt app/src/androidTest/java/com/scanwhirl/app/proof/
+            fi
             cat > app/src/androidTest/java/com/scanwhirl/app/proof/UpgradeProof.kt <<'END'
           package com.scanwhirl.app.proof
 
@@ -1070,6 +1146,21 @@ jobs:
           adb exec-out screencap -p > after.png
           base64 -w 6000 after.png | awk '{print "SHOT upgrade", (NR-1)*6000, $0}'
           echo UPGRADE_OK
+          mkdir -p office-results
+          adb shell am force-stop com.scanwhirl.app
+          adb shell am instrument -w -r -e class com.scanwhirl.app.proof.ExportProof \
+            com.scanwhirl.app.test/androidx.test.runner.AndroidJUnitRunner | tee office-results/test.log
+          adb exec-out run-as com.scanwhirl.app tar -C cache -cf - export-proof | tar -xf - -C office-results
+          cat office-results/export-proof/report.txt
+          grep -F 'OK (1 test)' office-results/test.log
+          grep -Fx 'FINISHED' office-results/export-proof/report.txt
+          for ext in docx xlsx pptx; do test -s "office-results/export-proof/sample.$ext"; done
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: office-exports-api34
+          retention-days: 7
+          path: office-results/
 
   journeys:
     strategy:
