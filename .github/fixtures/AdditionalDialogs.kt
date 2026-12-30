@@ -10,7 +10,6 @@ import android.graphics.Paint
 import android.graphics.Rect
 import android.net.Uri
 import android.os.SystemClock
-import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowInsets
@@ -142,7 +141,7 @@ class AdditionalDialogs {
         dialog("ocrLangChip", ocr, R.id.ocrLangChip, R.string.ocr_lang_title)
         dialog("btnTidyText", ocr, R.id.btnTidyText, R.string.ocr_tidy_text)
         dialog("btnSave", ocr, R.id.btnSave, R.string.ed14_save_text_title, R.id.swSheetPrimary)
-        scenario("unsavedConfirm", ocr) { activity ->
+        scenario("unsavedConfirm", ocr, diagnose = ::diagnoseUnsavedConfirm) { activity ->
             click(activity, R.id.btnEditText)
             capture("unsavedEditor", activity) {
                 activityWindow(activity, R.id.editText)?.takeIf { hasControl(it, R.id.btnSaveEdits) }
@@ -170,7 +169,8 @@ class AdditionalDialogs {
 
             val optionLabels = listOf(R.string.ux130_l4_save_as_txt, R.string.ux130_l4_discard_edits)
                 .map { activity.getString(it) }
-            runner.sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
+            // The header Back calls the same handler as system Back without routing through the IME.
+            click(activity, R.id.swHeaderBack)
             capture("unsavedConfirm", activity) {
                 val root = sheet(activity.getString(R.string.ocr_unsaved_title), R.id.swSheetPrimary)
                     ?: return@capture null
@@ -220,7 +220,8 @@ class AdditionalDialogs {
     }
 
     private fun batch(label: String, action: Int, title: Int, control: Int, protected: Boolean = false) {
-        scenario(label, Intent(context, BatchActivity::class.java)) { activity ->
+        val diagnose = if (action == R.id.batchActionCompress) ::diagnoseCompression else null
+        scenario(label, Intent(context, BatchActivity::class.java), diagnose = diagnose) { activity ->
             val selected = activity.resources.getString(R.string.tools_batch_count, 2, 2)
             waitFor("two batch source documents") {
                 val count = activity.findViewById<TextView>(R.id.batchCount)
@@ -252,7 +253,15 @@ class AdditionalDialogs {
                     check(sheet(optionsTitle, control) === options) { "Missing $label options before checking for overflow" }
                     descendants(options).filterIsInstance<NestedScrollView>()
                         .firstOrNull { visible(it) && it.canScrollVertically(1) }
-                        ?.apply { scrollTo(0, Int.MAX_VALUE) }
+                        ?.apply {
+                            val child = getChildAt(0)
+                            val margins = child.layoutParams as ViewGroup.MarginLayoutParams
+                            val viewportHeight = height - paddingTop - paddingBottom
+                            // NestedScrollView adds the viewport to the requested offset when clamping.
+                            // An Int.MAX_VALUE offset overflows that addition.
+                            val bottom = child.height + margins.topMargin + margins.bottomMargin - viewportHeight
+                            scrollTo(scrollX, bottom)
+                        }
                 }
                 if (scrolled != null) capture("${label}_end", activity) {
                     if (focusedWindow() !== options || secure(options) || !visible(scrolled) ||
@@ -316,7 +325,12 @@ class AdditionalDialogs {
         }
     }
 
-    private fun scenario(label: String, intent: Intent, exercise: (Activity) -> Unit) {
+    private fun scenario(
+        label: String,
+        intent: Intent,
+        diagnose: ((Activity) -> String)? = null,
+        exercise: (Activity) -> Unit
+    ) {
         var activity: Activity? = null
         try {
             val launched = runner.startActivitySync(Intent(intent).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
@@ -329,6 +343,20 @@ class AdditionalDialogs {
             val message = "$label: ${error.javaClass.simpleName}: ${error.message}"
             failures += message
             log("PROBLEM $message")
+            val launched = activity
+            if (diagnose != null && launched != null) {
+                val details = runCatching {
+                    onMain {
+                        val secureActivity = launched.window.attributes.flags and WindowManager.LayoutParams.FLAG_SECURE != 0
+                        if (secureActivity || WindowInspector.getGlobalWindowViews().any { visible(it) && secure(it) }) {
+                            "withheld: secure window"
+                        } else {
+                            diagnose(launched)
+                        }
+                    }
+                }.getOrElse { "unavailable: ${it.javaClass.simpleName}" }
+                log("DIAGNOSTIC $label $details")
+            }
         } finally {
             activity?.let { launched ->
                 onMain { launched.finish() }
@@ -337,6 +365,48 @@ class AdditionalDialogs {
                 }
             }
         }
+    }
+
+    private fun diagnoseUnsavedConfirm(activity: Activity): String {
+        val root = focusedWindow()
+        val decor = activity.window.decorView
+        val title = root?.findViewById<TextView>(R.id.swSheetTitle)
+        val primary = root?.findViewById<TextView>(R.id.swSheetPrimary)
+        val secondary = root?.findViewById<TextView>(R.id.swSheetSecondary)
+        val items = root?.findViewById<ViewGroup>(R.id.swSheetItems)
+        val options = listOf(R.string.ux130_l4_save_as_txt, R.string.ux130_l4_discard_edits)
+        val rows = items?.let { list ->
+            (0 until list.childCount).map { index ->
+                val label = descendants(list.getChildAt(index)).filterIsInstance<TextView>().firstOrNull()
+                val expected = options.getOrNull(index)?.let(activity::getString)
+                "visible=${label?.let(::visible)} matches=${expected != null && label?.text?.toString() == expected}"
+            }
+        }
+        return "focused=${root != null} activityFocused=${root === decor} finishing=${activity.isFinishing} " +
+            "ime=${decor.rootWindowInsets?.isVisible(WindowInsets.Type.ime())} " +
+            "editing=${decor.findViewById<View>(R.id.btnSaveEdits)?.isShown} " +
+            "undoEnabled=${decor.findViewById<View>(R.id.btnUndo)?.isEnabled} " +
+            "backVisible=${decor.findViewById<View>(R.id.swHeaderBack)?.let(::visible)} " +
+            "titleVisible=${title?.let(::visible)} titleMatches=${title?.text?.toString() == activity.getString(R.string.ocr_unsaved_title)} " +
+            "primaryVisible=${primary?.let(::visible)} primaryMatches=${primary?.text?.toString() == activity.getString(R.string.ocr_w5_save_edits)} " +
+            "secondaryVisible=${secondary?.let(::visible)} secondaryMatches=${secondary?.text?.toString() == activity.getString(R.string.ocr_w5_keep_editing)} " +
+            "rows=$rows"
+    }
+
+    private fun diagnoseCompression(activity: Activity): String {
+        val root = focusedWindow()
+        val title = root?.findViewById<TextView>(R.id.swSheetTitle)
+        val scroll = root?.let { descendants(it).filterIsInstance<NestedScrollView>().firstOrNull() }
+        val target = root?.findViewById<EditText>(R.id.batchTarget)
+        val targetBounds = Rect()
+        target?.getGlobalVisibleRect(targetBounds)
+        return "focused=${root != null} activityFocused=${root === activity.window.decorView} " +
+            "ime=${root?.rootWindowInsets?.isVisible(WindowInsets.Type.ime())} " +
+            "titleShown=${title?.isShown} titleMatches=${title?.text?.toString() == activity.getString(R.string.tool_compress)} " +
+            "scrollVisible=${scroll?.let(::visible)} scrollY=${scroll?.scrollY} canScrollDown=${scroll?.canScrollVertically(1)} " +
+            "bodyHeight=${scroll?.getChildAt(0)?.height} viewportHeight=${scroll?.height} " +
+            "targetVisible=${target?.let(::visible)} targetVisibleHeight=${targetBounds.height()} targetHeight=${target?.height} " +
+            "hintMatches=${target?.hint?.toString() == activity.getString(R.string.tools_pick_custom_size)}"
     }
 
     private fun click(activity: Activity, id: Int) {
