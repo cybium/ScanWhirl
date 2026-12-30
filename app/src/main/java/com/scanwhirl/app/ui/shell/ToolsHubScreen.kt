@@ -30,15 +30,9 @@ import com.scanwhirl.app.ui.kit.launchTool
 import java.util.Locale
 
 /**
- * T1 (1.3.0 look, restored): the Tools tab is a horizontal icon grid grouped by job.
- *
- * Each job is one rounded card: a title, a 1dp hairline, then rows of square icon tiles with
- * the label centred under the glyph and a gold PRO pill on the tile's top edge. At 100% the
- * grid is five columns at 412dp and four at 360dp (three on the legacy 320dp leg), shedding
- * columns at the 1.3x cap so every label fits whole at 13sp with `textScaleX = 1`. One column
- * count applies to every card; every column has the same width and the last row stays
- * left-aligned. Tapping a tile takes the one launch path ([ToolHost.launchTool]), so Pro
- * gating is unchanged.
+ * The Tools tab groups tiles under accessible job headings. All sections use the same
+ * column count for a given width and font scale, with incomplete rows aligned to the start.
+ * Tapping a tile takes the shared launch path ([ToolHost.launchTool]).
  *
  * Every tool the catalogue ships appears exactly once: membership comes from
  * [ToolRegistry.jobs], and there is no "Recent tools" card any more (1.3.1's Recent card
@@ -293,20 +287,23 @@ class ToolsHubScreen(
     private fun catalogue(): List<Pair<ToolJob, List<SwTool>>> =
         catalogueSource?.invoke() ?: ToolRegistry.jobs()
 
-    /** One job: its title, hairline and every shipping tile in the equal-width grid. */
+    /** One job: a heading and every shipping tile in the equal-width grid. */
     private fun jobCard(job: ToolJob, tools: List<SwTool>): View {
-        val card = card()
+        val card = section().apply {
+            // Keep labels readable when the shell uses a photo wallpaper.
+            background = SwStyle.rounded(
+                context, SwStyle.color(context, R.color.tok_surface), SwStyle.RADIUS_CONTROL_DP
+            )
+        }
         // The card remembers its job, so a rebuild keeps its place and tests can find it.
         card.tag = job
         card.addView(jobHeader(context.getString(job.title)))
-        card.addView(headRule())
         val grid = ToolGrid()
         grid.id = R.id.swToolsJobRows
         for (tool in tools) {
             grid.addView(tile(tool), LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
         }
-        // 1.3.0 grid inset: 8dp inside the card, starting 4dp below the divider and ending
-        // 12dp below the last label.
+        // Preserve label width across sections; put the larger gap between jobs.
         card.addView(
             grid,
             LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
@@ -466,7 +463,7 @@ class ToolsHubScreen(
         actionTag: String? = null,
         onAction: (() -> Unit)? = null
     ): View {
-        val card = card()
+        val card = section().apply { background = SwStyle.card(context) }
         card.setPadding(
             SwStyle.dp(context, 16f), SwStyle.dp(context, 16f),
             SwStyle.dp(context, 16f), SwStyle.dp(context, 16f)
@@ -519,22 +516,16 @@ class ToolsHubScreen(
         return card
     }
 
-    /**
-     * 1.3.0 job card: radius 18, tok_surface fill, a 1dp tok_line border and 12dp between
-     * cards. The page gutter is 8dp; the header/divider carry their own 12dp inset so the
-     * grid can use the wider 8dp inset.
-     */
-    private fun card(): LinearLayout = LinearLayout(context).apply {
+    /** Only the individual tools are interactive. Keep their wells as the visual targets. */
+    private fun section(): LinearLayout = LinearLayout(context).apply {
         orientation = VERTICAL
-        background = SwStyle.card(context)
-        setPadding(0, 0, 0, 0)
         val gutter = SwStyle.dp(context, SwStyle.RAIL_DP)
         layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
             setMargins(gutter, 0, gutter, SwStyle.dp(context, if (compactCatalogue) 8f else 12f))
         }
     }
 
-    /** 16sp semibold sentence case, one TalkBack heading per job, in a 32dp title band. */
+    /** One TalkBack heading per job. */
     private fun jobHeader(title: String, searchResult: Boolean = false): View {
         val inset = SwStyle.dp(context, 12f)
         val header = LinearLayout(context).apply {
@@ -567,15 +558,6 @@ class ToolsHubScreen(
             LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f)
         )
         return header
-    }
-
-    /** 1dp tok_line divider, 4dp below the title band and inset 12dp. */
-    private fun headRule(): View = View(context).apply {
-        setBackgroundColor(SwStyle.color(context, R.color.tok_line))
-        val inset = SwStyle.dp(context, 12f)
-        layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, SwStyle.dp(context, 1f).coerceAtLeast(1)).apply {
-            setMargins(inset, SwStyle.dp(context, 4f), inset, 0)
-        }
     }
 
     /** Keyboard and TalkBack focus in one stop: a list that rebuilds must not drop either. */

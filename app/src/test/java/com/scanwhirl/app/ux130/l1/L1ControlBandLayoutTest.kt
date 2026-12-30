@@ -75,6 +75,20 @@ class L1ControlBandLayoutTest {
             val band = activity.findViewById<View>(R.id.uxL1ControlBand)
             assertNotNull("the single band exists", band)
             val density = dm.density
+            if (scale == 1.3f) {
+                val folders = activity.findViewById<android.widget.TextView>(R.id.swAllFolders)
+                val sort = activity.findViewById<android.widget.TextView>(R.id.swSort)
+                val count = activity.findViewById<View>(R.id.swDocCount)
+                assertTrue("separate actions on one line", folders.parent === sort.parent &&
+                    folders.right < sort.left && topIn(folders, root) == topIn(sort, root))
+                assertTrue("count below actions", topIn(count, root) >= topIn(sort, root) + sort.height)
+                for (action in listOf(folders, sort)) {
+                    assertTrue("48dp target", action.height >= 48 * density && action.width >= 48 * density)
+                    assertTrue("complete default label", action.lineCount == 1 &&
+                        action.layout.getEllipsisCount(0) == 0 &&
+                        action.layout.getLineWidth(0) <= action.layout.width + 1)
+                }
+            }
             // Device reflow stacks caption over full-width value at 200 %, so the band is
             // legitimately taller; the readable control wins over packing density.
             val heightBound = if (scale >= 2f) 360f else 180f
@@ -115,6 +129,12 @@ class L1ControlBandLayoutTest {
 
     @Test(timeout = 30_000)
     fun `the band keeps documents on the first screen at 100 percent Hindi`() = measure(1f, "hi")
+
+    @Test(timeout = 30_000)
+    fun `folder and sort share a row at 130 percent Hindi`() = measure(1.3f, "hi")
+
+    @Test(timeout = 30_000)
+    fun `folder and sort share a row at 130 percent English`() = measure(1.3f, "en")
 
     @Test(timeout = 30_000)
     fun `the band keeps the document heading on screen at 200 percent Hindi`() = measure(2f, "hi")

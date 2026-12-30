@@ -421,8 +421,6 @@ class LibraryScreen(
         // right heading; renderSortLabel() ran while docHeading was not yet initialised.
         renderSortLabel()
         quickHeader = quickToolsHeader().apply {
-            // Keep the header quiet; the All tools and Edit targets paint their own readable surfaces.
-            background = android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT)
             layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT)
         }
         // One row on Home. Four saved tools fit as equal-width centred cells inside the same
@@ -456,10 +454,11 @@ class LibraryScreen(
         quickGroup = LinearLayout(context).apply {
             orientation = VERTICAL
             val compact = compactLibrary()
-            if (compact) background = SwStyle.card(context)
+            // Share one wallpaper-safe surface across the heading, actions and shortcuts.
+            background = readableBand()
             val side = SwStyle.dp(context, if (compact) 8f else 4f)
             setPadding(side, SwStyle.dp(context, if (compact) 2f else 0f),
-                side, SwStyle.dp(context, if (compact) 4f else 2f))
+                side, SwStyle.dp(context, 4f))
             layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
                 val m = SwStyle.dp(context, 16f)
                 setMargins(m, SwStyle.dp(context, if (compact) 12f else 4f), m,
@@ -468,12 +467,6 @@ class LibraryScreen(
         }
         quickGroup.addView(quickHeader)
         quickGroup.addView(quickRow)
-        if (!compactLibrary()) {
-            quickGroup.addView(View(context).apply {
-                setBackgroundColor(SwStyle.color(context, R.color.tok_line))
-                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
-            }, LayoutParams(LayoutParams.MATCH_PARENT, SwStyle.dp(context, 1f)))
-        }
         addView(quickGroup)
         addView(docHeading)
 
@@ -828,9 +821,17 @@ class LibraryScreen(
                 setMargins(m, SwStyle.dp(context, 4f), m, 0)
             }
         }
-        fun controlParams(): LayoutParams = if (bandStacked()) {
-            // Compact stacked rows: exactly the 48dp touch target, no extra vertical gap.
-            LayoutParams(LayoutParams.MATCH_PARENT, SwStyle.dp(context, 48f))
+        // At 130% the count needs its own line. The two actions can share the
+        // remaining width and grow vertically for longer translated sort labels.
+        val paired = bandStacked() && !largeFont()
+        val actions = if (paired) LinearLayout(context).apply {
+            orientation = HORIZONTAL
+            isBaselineAligned = false
+            gravity = Gravity.CENTER_VERTICAL
+            band.addView(this, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
+        } else band
+        fun controlParams(stacked: Boolean): LayoutParams = if (stacked) {
+            LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT)
         } else {
             LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f)
         }
@@ -842,7 +843,7 @@ class LibraryScreen(
             this.id = id
             minimumHeight = SwStyle.dp(context, 48f)
             gravity = Gravity.CENTER_VERTICAL
-            maxLines = if (largeFont()) Int.MAX_VALUE else 1
+            maxLines = if (bandStacked()) Int.MAX_VALUE else 1
             ellipsize = null
             hyphenationFrequency = android.text.Layout.HYPHENATION_FREQUENCY_NONE
             //noinspection WrongConstant
@@ -855,10 +856,12 @@ class LibraryScreen(
 
         val folderControl = control(R.id.swAllFolders, R.string.cb_folder_talkback) { showAllFolders() }
         folderControl.text = context.getString(R.string.cb_all_folders_control)
-        band.addView(folderControl, controlParams())
+        actions.addView(folderControl, controlParams(largeFont()))
 
         sortAction = control(R.id.swSort, R.string.cb_sort_talkback) { showSortSheet() }
-        band.addView(sortAction, controlParams())
+        actions.addView(sortAction, controlParams(largeFont()).apply {
+            if (paired) marginStart = SwStyle.dp(context, SwStyle.INDEPENDENT_ACTION_GAP_DP)
+        })
 
         // S3: the live count is functional information, so it uses the secondary ink rather
         // than the quietest dim token (which sat below the links beside it).
@@ -874,7 +877,7 @@ class LibraryScreen(
             ellipsize = TextUtils.TruncateAt.END
             contentDescription = context.getString(R.string.cb_count_talkback)
         }
-        band.addView(countLabel, controlParams())
+        band.addView(countLabel, controlParams(bandStacked()))
 
         controlBand = band
         listHeader = band
@@ -2388,10 +2391,10 @@ class LibraryScreen(
         return row
     }
 
-    /** Keep small labels readable over wallpapers without painting another shelf-sized card. */
-    private fun View.paintQuickShelfAction() {
+    /** Header actions share the shelf surface. The scrolling catalogue tile keeps its outline. */
+    private fun View.paintQuickShelfAction(outlined: Boolean = false) {
         val radius = SwStyle.RADIUS_CONTROL_DP
-        background = SwStyle.rounded(
+        if (outlined) background = SwStyle.rounded(
             context,
             SwStyle.color(context, R.color.tok_surface),
             radius,
@@ -2414,7 +2417,7 @@ class LibraryScreen(
     private fun allToolsTile(inHeader: Boolean = false): View {
         val tile = LinearLayout(context).apply {
             id = R.id.swQuickAll
-            paintQuickShelfAction()
+            paintQuickShelfAction(outlined = !inHeader)
             orientation = if (inHeader) HORIZONTAL else VERTICAL
             gravity = if (inHeader) Gravity.CENTER else Gravity.CENTER_HORIZONTAL
             isClickable = true
