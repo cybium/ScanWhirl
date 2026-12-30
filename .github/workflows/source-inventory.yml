@@ -29,7 +29,7 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
-          ref: &gallery_candidate 806ff152f9deb1eef918816b08750ab0d8347126
+          ref: &gallery_candidate 9e035daac50244d7e21bd0e850726b1a6bf928a3
       - uses: gradle/actions/setup-gradle@da187c8e6ffbd3802e00f2477aa5a822b25f2dda
         with:
           cache-read-only: false
@@ -410,7 +410,39 @@ jobs:
                   val stage=File(ctx.cacheDir,"visual_review").apply{mkdirs()}
                   pages[0].copyTo(File(stage,"page_000.jpg"),true)
                   screen("review",ScanReviewActivity.intent(ctx,stage.path,null,"Field notes"))
-                  screen("library",ShellActivity.intent(ctx))
+                  screen("library",ShellActivity.intent(ctx)) { a ->
+                      main {
+                          val density=a.resources.displayMetrics.density
+                          val scale=a.resources.configuration.fontScale
+                          val band=a.findViewById<View>(com.scanwhirl.app.R.id.uxL1ControlBand)
+                          val folders=a.findViewById<TextView>(com.scanwhirl.app.R.id.swAllFolders)
+                          val sort=a.findViewById<TextView>(com.scanwhirl.app.R.id.swSort)
+                          val count=a.findViewById<TextView>(com.scanwhirl.app.R.id.swDocCount)
+                          fun bounds(v:TextView):Rect {
+                              val r=Rect()
+                              check(v.getGlobalVisibleRect(r) && r.width()==v.width && r.height()==v.height)
+                              check(v.height>=48*density && v.width>=48*density)
+                              val layout=checkNotNull(v.layout)
+                              check(layout.height<=v.height-v.compoundPaddingTop-v.compoundPaddingBottom+1)
+                              check((0 until layout.lineCount).all {
+                                  layout.getEllipsisCount(it)==0 && layout.getLineWidth(it)<=layout.width+2
+                              })
+                              return r
+                          }
+                          val f=bounds(folders)
+                          val s=bounds(sort)
+                          val c=bounds(count)
+                          check(!Rect.intersects(f,s) && !Rect.intersects(f,c) && !Rect.intersects(s,c))
+                          if(scale in 1.3f..1.5f) {
+                              check(f.right<s.left && f.top<s.bottom && s.top<f.bottom)
+                              check(c.top>=maxOf(f.bottom,s.bottom))
+                          }
+                          val first=checkNotNull(a.findViewById<ViewGroup>(com.scanwhirl.app.R.id.swDocList).getChildAt(0))
+                          val visible=Rect()
+                          first.getGlobalVisibleRect(visible)
+                          log("LIBRARY_BAND_OK scale=$scale heightDp=${band.height/density} firstVisibleDp=${visible.height()/density}")
+                      }
+                  }
                   screen("crop",PhotoCropFlowActivity.intent(ctx,pages))
                   for(id in listOf("merge","to_word","pdf_to_images","remove_metadata","read_text","compress","pages_by_range")){
                       screen("tool_"+id,ToolSetupActivity.intent(ctx,id,d.id)){a->bottom(a,"tool_"+id)}
@@ -680,6 +712,8 @@ jobs:
           grep DRAFT_ACTIONS_OK proof/screens/report.txt
           test -s proof/screens/draftActions.png
           grep 'TAB_SETTLED tools' proof/screens/report.txt
+          grep '^LIBRARY_BAND_OK ' proof/screens/report.txt
+          test -s proof/screens/library.png
           test -s proof/screens/toolsPages.png
           if [[ "${{ matrix.profile }}" == probe* ]]; then
             grep -F 'FRAME empty ShellActivity ${{ matrix.lang }} ${{ matrix.scale }} night=' proof/screens/report.txt
