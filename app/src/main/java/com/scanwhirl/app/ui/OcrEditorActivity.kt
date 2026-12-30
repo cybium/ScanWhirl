@@ -667,7 +667,10 @@ class OcrEditorActivity : BaseActivity() {
         com.scanwhirl.app.ui.kit.SwSheet.builder(this)
             .setTitle(R.string.ocr_lang_title)
             .setMessage(R.string.ocr_lang_note)
-            .setOptions(languages.map { getString(languageLabel(it)) }) { which, _ ->
+            .setOptions(
+                languages.map { getString(languageLabel(it)) },
+                checked = languages.indexOf(OcrLanguageSettings.get(this))
+            ) { which, _ ->
                 onLanguagePicked(languages[which.coerceIn(0, languages.lastIndex)])
             }
             .setSecondary(android.R.string.cancel)

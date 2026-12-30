@@ -267,6 +267,12 @@ class OcrReadFirstTest {
             shadowOf(Looper.getMainLooper()).idle()
             val languageSheet = ShadowDialog.getLatestDialog()
             assertNotNull("the language sheet opens", languageSheet)
+            val items = languageSheet.findViewById<android.view.ViewGroup>(R.id.swSheetItems)
+            val languages = listOf(OcrLanguage.ENGLISH, OcrLanguage.ENGLISH_HINDI, OcrLanguage.HINDI)
+            assertEquals(languages.size, items.childCount)
+            languages.forEachIndexed { index, language ->
+                assertEquals("selection for $language", beforeLanguage == language, items.getChildAt(index).isSelected)
+            }
             (languageSheet.findViewById<android.view.ViewGroup>(R.id.swSheetItems)
                 .getChildAt(2) as View).performClick()
             shadowOf(Looper.getMainLooper()).idle()
