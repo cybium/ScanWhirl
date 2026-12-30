@@ -260,9 +260,6 @@ class BatchActivity : BaseActivity() {
             val pad = SwStyle.dp(this@BatchActivity, 12f)
             setPadding(pad, pad, pad, pad)
             isSingleLine = true
-            // Wrap the localized example without enabling newline input.
-            setHorizontallyScrolling(false)
-            maxLines = 3
             inputType = InputType.TYPE_CLASS_TEXT
             setText(query)
             addTextChangedListener(object : TextWatcher {
@@ -506,6 +503,10 @@ class BatchActivity : BaseActivity() {
             val pad = SwStyle.dp(this@BatchActivity, 12f)
             setPadding(pad, pad, pad, pad)
             isSingleLine = true
+            // Wrap the localized hint without enabling newline input.
+            setHorizontallyScrolling(false)
+            maxLines = 3
+            minimumHeight = SwStyle.dp(this@BatchActivity, 48f)
         }
         // v2 UI: 03_tools_setup_picker — the same four levels as the document compress sheet and
         // the Compress setup page (one row each, so no Hindi label can be squeezed or clipped).
@@ -537,7 +538,7 @@ class BatchActivity : BaseActivity() {
             ).apply { if (index < levels.lastIndex) bottomMargin = SwStyle.dp(this@BatchActivity, 8f) })
         }
         content.addView(target, LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, SwStyle.dp(this@BatchActivity, 48f)
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
         ).apply { topMargin = SwStyle.dp(this@BatchActivity, 4f) })
         paint()
         sheet.setContent(content)

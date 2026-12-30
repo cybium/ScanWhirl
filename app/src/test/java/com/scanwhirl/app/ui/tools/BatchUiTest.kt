@@ -257,6 +257,36 @@ class BatchUiTest {
     }
 
     @Test
+    @Config(qualifiers = "hi-w320dp-h568dp-xhdpi")
+    fun `compact Hindi batch compression shows the full custom size example`() {
+        org.robolectric.RuntimeEnvironment.setFontScale(1.3f)
+        try {
+            val ids = repo.listDocuments().map { it.id }
+            ActivityScenario.launch<BatchActivity>(BatchActivity.intent(app, ids)).use { scenario ->
+                assertTrue(waitUntil {
+                    ShadowDialog.getLatestDialog()?.findViewById<View>(R.id.batchActionCompress) != null
+                })
+                scenario.onActivity {
+                    ShadowDialog.getLatestDialog().findViewById<View>(R.id.batchActionCompress).performClick()
+                    idle()
+                    val field = ShadowDialog.getLatestDialog().findViewById<EditText>(R.id.batchTarget)
+                    assertEquals(LinearLayout.LayoutParams.WRAP_CONTENT, field.layoutParams.height)
+                    val width = (288 * field.resources.displayMetrics.density).toInt()
+                    field.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
+                        View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+                    assertTrue(field.hint.toString().endsWith("500 KB"))
+                    assertTrue(field.paint.measureText(field.hint.toString()) >
+                        width - field.compoundPaddingLeft - field.compoundPaddingRight)
+                    assertTrue(field.measuredHeight - field.compoundPaddingTop - field.compoundPaddingBottom >=
+                        2 * field.lineHeight - 2)
+                }
+            }
+        } finally {
+            org.robolectric.RuntimeEnvironment.setFontScale(1f)
+        }
+    }
+
+    @Test
     fun `a selected document that cannot be read is refused, not silently skipped`() {
         val ids = repo.listDocuments().map { it.id }
         assertEquals(2, ids.size)
