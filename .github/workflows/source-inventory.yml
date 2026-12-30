@@ -29,7 +29,7 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
-          ref: &gallery_candidate 9e035daac50244d7e21bd0e850726b1a6bf928a3
+          ref: &gallery_candidate af2cdf5e6ffcd84580ce5ca833371d73eb25ba99
       - uses: gradle/actions/setup-gradle@da187c8e6ffbd3802e00f2477aa5a822b25f2dda
         with:
           cache-read-only: false
@@ -441,6 +441,7 @@ jobs:
                           val visible=Rect()
                           first.getGlobalVisibleRect(visible)
                           log("LIBRARY_BAND_OK scale=$scale heightDp=${band.height/density} firstVisibleDp=${visible.height()/density}")
+                          if (scale<=1.3f) check(visible.height()>=48*density) { "Too little of first document is visible" }
                       }
                   }
                   screen("crop",PhotoCropFlowActivity.intent(ctx,pages))
@@ -935,6 +936,7 @@ jobs:
           test "$instrumentation_status" -eq 0
           grep -F 'OK (1 test)' proof/test.log
           grep -Fx 'FINISHED' "$report"
+          grep '^BATCH_HINT_OK ' "$report"
           if grep -q '^PROBLEM ' "$report"; then exit 1; fi
           for view in swSort swQuickEdit swAllFolders foldersBeforeCreate newFolder selection selectionMore searchNoResults\
             pdfPageIndicator readerDockMore readerDockPages ocrLangChip ocrLanguageHindi btnTidyText btnSave unsavedEditor unsavedConfirm\

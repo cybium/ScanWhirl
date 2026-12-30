@@ -181,14 +181,22 @@ class AdditionalDialogs {
             }
             // Finish editing preserves the draft. Back from read mode then prompts for the unsaved change.
             click(activity, R.id.btnEditText)
+            var settledSince = 0L
             waitFor("OCR read mode with the unsaved draft and IME dismissed") {
-                val root = activityWindow(activity, R.id.editText) ?: return@waitFor null
-                val field = root.findViewById<EditText>(R.id.editText)
-                Unit.takeIf {
-                    root.rootWindowInsets?.isVisible(WindowInsets.Type.ime()) == false &&
-                        !root.findViewById<View>(R.id.btnSaveEdits).isShown &&
-                        field.text.toString() == editedText
+                val root = activityWindow(activity, R.id.editText) ?: run {
+                    settledSince = 0L
+                    return@waitFor null
                 }
+                val field = root.findViewById<EditText>(R.id.editText)
+                if (root.rootWindowInsets?.isVisible(WindowInsets.Type.ime()) != false ||
+                    root.findViewById<View>(R.id.btnSaveEdits).isShown ||
+                    field.text.toString() != editedText) {
+                    settledSince = 0L
+                    return@waitFor null
+                }
+                val now = SystemClock.uptimeMillis()
+                if (settledSince == 0L) settledSince = now
+                Unit.takeIf { now - settledSince >= 600L }
             }
 
             val optionLabels = listOf(R.string.ux130_l4_save_as_txt, R.string.ux130_l4_discard_edits)
@@ -202,7 +210,8 @@ class AdditionalDialogs {
                 val secondary = root.findViewById<TextView>(R.id.swSheetSecondary) ?: return@capture null
                 val items = root.findViewById<ViewGroup>(R.id.swSheetItems) ?: return@capture null
                 root.takeIf {
-                    primary.text.toString() == activity.getString(R.string.ocr_w5_save_edits) &&
+                    root.rootWindowInsets?.isVisible(WindowInsets.Type.ime()) == false &&
+                        primary.text.toString() == activity.getString(R.string.ocr_w5_save_edits) &&
                         visible(secondary) &&
                         secondary.text.toString() == activity.getString(R.string.ocr_w5_keep_editing) &&
                         items.childCount == optionLabels.size && optionLabels.indices.all { index ->
@@ -302,6 +311,23 @@ class AdditionalDialogs {
                             target != null && visible(target) &&
                             target.hint?.toString() == activity.getString(R.string.tools_pick_custom_size)
                     }
+                }
+                if (action == R.id.batchActionCompress) onMain {
+                    check(focusedWindow() === options && !secure(options))
+                    val field = options.findViewById<EditText>(R.id.batchTarget)
+                    val rect = Rect()
+                    check(field.getGlobalVisibleRect(rect) && rect.width() == field.width &&
+                        rect.height() == field.height) { "Incomplete Batch size field" }
+                    val example = activity.getString(R.string.tools_pick_custom_size)
+                    check(field.hint.toString() == example && field.text.isEmpty())
+                    val width = field.width - field.compoundPaddingLeft - field.compoundPaddingRight
+                    val height = field.height - field.compoundPaddingTop - field.compoundPaddingBottom
+                    if (field.paint.measureText(example) > width) {
+                        check(field.maxLines >= 2 && height >= 2 * field.lineHeight - 2) {
+                            "Batch size example needs wrapping: width=$width height=$height"
+                        }
+                    }
+                    log("BATCH_HINT_OK width=$width height=$height")
                 }
             }
         }
@@ -498,12 +524,11 @@ class AdditionalDialogs {
     private fun visible(view: View) = view.isAttachedToWindow && view.isShown && view.getGlobalVisibleRect(Rect())
 
     private fun capture(label: String, activity: Activity, expectedWindow: () -> View?) {
-        waitFor("$label state", expectedWindow)
+        val original = waitFor("$label state", expectedWindow)
         val bitmap = checkNotNull((1..3).firstNotNullOfOrNull {
             // Allow the confirmed hierarchy to reach the compositor. Recheck after each wait.
             SystemClock.sleep(550)
-            onMain {
-                checkNotNull(expectedWindow()) { "$label state disappeared before capture" }
+            val ready = onMain {
                 check(activity.window.attributes.flags and WindowManager.LayoutParams.FLAG_SECURE == 0)
                 check(WindowInspector.getGlobalWindowViews().none { visible(it) && secure(it) }) {
                     "$label has a visible secure window; screenshot withheld"
@@ -513,6 +538,12 @@ class AdditionalDialogs {
                 val expectedNight = if (mode == "light") Configuration.UI_MODE_NIGHT_NO else Configuration.UI_MODE_NIGHT_YES
                 check(configuration.locales[0].language == language) { "Expected locale $language, got ${configuration.locales[0]}" }
                 check(night == expectedNight) { "Expected $mode, got uiMode=$night" }
+                expectedWindow() === original
+            }
+            if (!ready) {
+                check(label == "unsavedConfirm") { "$label state disappeared before capture" }
+                log("TRANSIENT $label waiting for the same focused confirmation")
+                return@firstNotNullOfOrNull null
             }
             runner.uiAutomation.takeScreenshot()
         }) { "Android returned no screenshot for $label" }
@@ -520,6 +551,7 @@ class AdditionalDialogs {
             val findings = onMain {
                 val configuration = activity.resources.configuration
                 val root = checkNotNull(expectedWindow()) { "$label state disappeared during capture" }
+                check(root === original) { "$label window changed during capture" }
                 check(activity.window.attributes.flags and WindowManager.LayoutParams.FLAG_SECURE == 0 && !secure(root))
                 buildList {
                     val imeVisible = root.rootWindowInsets?.isVisible(WindowInsets.Type.ime()) == true
