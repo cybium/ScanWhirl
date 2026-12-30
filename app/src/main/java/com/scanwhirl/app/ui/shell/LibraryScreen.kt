@@ -2063,9 +2063,19 @@ class LibraryScreen(
                 SwStyle.dp(context, if (large) 2f else 4f)
             )
         }
-        val inlineWidth = 2 * padH + SwStyle.dp(context, 98f) + languageWidth +
-            kotlin.math.ceil(wordmark.paint.measureText(wordmark.text.toString())).toInt()
-        if (large || inlineWidth > resources.displayMetrics.widthPixels) {
+        // Keep both 48dp controls and their labels intact. Only the logo changes size.
+        var markDp = 32f
+        var gapDp = 10f
+        fun fitsInline() = 2 * padH + SwStyle.dp(context, markDp + gapDp + 56f) + languageWidth +
+            kotlin.math.ceil(wordmark.paint.measureText(wordmark.text.toString())).toInt() <=
+            resources.displayMetrics.widthPixels
+        if (!large && !fitsInline()) {
+            markDp = 24f
+            gapDp = 4f
+            wordmark.textSize = 17f
+        }
+        if (large || !fitsInline()) {
+            wordmark.textSize = 22f
             // Keep the brand and both existing quick actions whole at narrow, enlarged text.
             val brandRow = LinearLayout(context).apply {
                 orientation = HORIZONTAL
@@ -2094,8 +2104,8 @@ class LibraryScreen(
         }
         row.addView(
             mark,
-            LayoutParams(SwStyle.dp(context, 32f), SwStyle.dp(context, 32f))
-                .apply { marginEnd = SwStyle.dp(context, 10f) }
+            LayoutParams(SwStyle.dp(context, markDp), SwStyle.dp(context, markDp))
+                .apply { marginEnd = SwStyle.dp(context, gapDp) }
         )
         row.addView(wordmark, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT))
         row.addView(android.view.View(context), LayoutParams(0, 1, 1f))

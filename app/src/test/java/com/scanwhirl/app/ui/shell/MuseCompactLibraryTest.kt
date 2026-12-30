@@ -83,6 +83,25 @@ class MuseCompactLibraryTest {
         assertTrue("first-screen content must clear the real dock: $box vs $dock", box.bottom <= dock.top)
     }
 
+    @Test
+    @Config(sdk = [35], qualifiers = "en-w320dp-h568dp-xhdpi")
+    fun `enlarged English header leaves the document name visible`() {
+        RuntimeEnvironment.setFontScale(1.3f)
+        DocFixtures.saved(ScanRepository(app), app, pages = 1, name = "Receipt 42")
+        launch(heightDp = 528) { a ->
+            val mark = a.findViewById<View>(R.id.swBrandMark)
+            val language = a.findViewById<TextView>(R.id.swLanguageChip)
+            val title = a.findViewById<ViewGroup>(R.id.swDocList).getChildAt(0)
+                .findViewById<TextView>(R.id.swDocName)
+            val logo = Rect()
+            val action = Rect()
+            assertTrue(mark.getGlobalVisibleRect(logo) && language.getGlobalVisibleRect(action))
+            assertTrue("header actions share the logo row", logo.centerY() in action.top..action.bottom)
+            onFirstScreen(a, language)
+            onFirstScreen(a, title)
+        }
+    }
+
     private fun proveIndependentShelfActions(a: ShellActivity) {
         val catalogue = a.findViewById<View>(R.id.swQuickAll)
         val customize = a.findViewById<TextView>(R.id.swQuickEdit)

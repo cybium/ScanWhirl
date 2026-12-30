@@ -1053,6 +1053,7 @@ class OcrEditorActivity : BaseActivity() {
      */
     private fun setEditing(edit: Boolean) {
         if (edit && rereading) return
+        val leavingEditor = editing && !edit
         editing = edit
         val field = editText
         // setTextIsSelectable() re-applies the current text; without this guard the
@@ -1080,10 +1081,15 @@ class OcrEditorActivity : BaseActivity() {
         if (edit) {
             field.requestFocus()
             field.post {
+                if (!editing || !field.hasFocus() || !field.hasWindowFocus()) return@post
                 val imm = getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
                 imm.showSoftInput(field, InputMethodManager.SHOW_IMPLICIT)
             }
         } else {
+            if (leavingEditor) {
+                val imm = getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
+                imm.hideSoftInputFromWindow(field.windowToken, 0)
+            }
             field.clearFocus()
         }
         // UX-L4-02: the decided wording, drawn and spoken, with no legacy token.
