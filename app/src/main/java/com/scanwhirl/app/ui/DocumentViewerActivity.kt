@@ -2817,6 +2817,27 @@ class DocumentViewerActivity : BaseActivity(), HomeHost {
         binding.draftBar.background = SwStyle.card(this, 18f)
         binding.draftHeader.setTextColor(SwStyle.color(this, R.color.text_hologram_hi))
         binding.draftHeader.typeface = Typeface.create("sans-serif", Typeface.BOLD)
+        if (!organize && resources.configuration.fontScale > 1.5f) {
+            // Keep the draft and dock reachable even when the name and metadata
+            // occupy several lines. The heading and document commands scroll together.
+            val controls = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+            for (child in listOf(binding.headerHost, binding.docHeader)) {
+                binding.contentRoot.removeView(child)
+                controls.addView(child)
+            }
+            val viewport = android.widget.ScrollView(this).apply {
+                isScrollbarFadingEnabled = false
+                addView(controls)
+            }
+            binding.contentRoot.addView(viewport, 0, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(112f)
+            ))
+            (binding.draftBar.layoutParams as LinearLayout.LayoutParams).apply {
+                leftMargin = dp(4f)
+                rightMargin = dp(4f)
+            }
+            binding.draftBar.setPadding(dp(4f), dp(4f), dp(4f), dp(4f))
+        }
 
         fun paint(view: android.widget.TextView, fill: Int, ink: Int) {
             view.background = SwStyle.rounded(this, fill, radiusDp = 14f)
@@ -2827,7 +2848,7 @@ class DocumentViewerActivity : BaseActivity(), HomeHost {
             view.minHeight = dp(48f)
             view.minimumWidth = dp(48f)
             view.setPadding(dp(10f), 0, dp(10f), 0)
-            if (resources.configuration.run { screenWidthDp <= 340 || fontScale > 1.1f }) {
+            if (resources.configuration.run { screenWidthDp <= 340 || fontScale > 1.1f || locales[0].language == "hi" }) {
                 // Keep the full action names on narrow screens, especially the longer
                 // Hindi replacement warning. Keep the three controls in their original order.
                 view.setCompoundDrawablesRelative(null, null, null, null)
