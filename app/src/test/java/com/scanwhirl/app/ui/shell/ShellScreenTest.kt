@@ -106,7 +106,9 @@ class ShellScreenTest {
             activity.findViewById<View>(R.id.swNavMe).performClick()
             idle()
             val me = activity.findViewById<android.view.ViewGroup>(R.id.swMeList)
-            assertEquals("Me groups settings in a single card", 1, me.childCount)
+            assertEquals("save destination is separate from the settings list", 2, me.childCount)
+            assertTrue(me.getChildAt(0).findViewById<View>(R.id.swMeAlsoSave).isShown)
+            assertTrue(me.getChildAt(1).findViewById<View>(R.id.swMeSettings).isShown)
             for (row in listOf(
                 R.id.swMeAlsoSave, R.id.swMeSettings,
                 R.id.swMeBackup, R.id.swMeTrash, R.id.swMeAbout

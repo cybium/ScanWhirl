@@ -473,7 +473,7 @@ class DocCard(context: Context) : LinearLayout(context) {
         background = recordFace(false)
         val config = resources.configuration
         if (config.screenWidthDp >= 390 && config.screenHeightDp >= 760 && config.fontScale <= 1.05f) {
-            thumbFrame.layoutParams = LayoutParams(SwStyle.dp(context, 82f), SwStyle.dp(context, 116f)).apply {
+            thumbFrame.layoutParams = LayoutParams(SwStyle.dp(context, 76f), SwStyle.dp(context, 106f)).apply {
                 marginEnd = SwStyle.dp(context, 16f)
             }
             thumbView.scaleType = ImageView.ScaleType.FIT_CENTER
@@ -483,7 +483,7 @@ class DocCard(context: Context) : LinearLayout(context) {
     private fun recordFace(checked: Boolean) = SwStyle.rounded(
         context,
         // Keep selection recognizable by its outline and check, never a competing filled action.
-        SwStyle.color(context, R.color.tok_surface),
+        android.graphics.Color.TRANSPARENT,
         radiusDp = 14f,
         stroke = SwStyle.color(context, if (checked) R.color.cyan_primary else R.color.tok_line)
     )

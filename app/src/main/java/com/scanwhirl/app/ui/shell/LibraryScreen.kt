@@ -3277,7 +3277,7 @@ class LibraryScreen(
     }
 
     private fun newCard(doc: ScanDocument): DocCard = DocCard(context).also { card ->
-        if (!compactLibrary()) card.asLibraryRecord()
+        card.asLibraryRecord()
         bindCard(card, doc)
     }
 

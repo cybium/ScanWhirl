@@ -204,7 +204,15 @@ class StampEditorState(
             PageStamp.Box(requested.left, requested.top, requested.left + w, requested.top + w / ratio)
         }
         val resized = when (mark) {
-            is PageStamp.Mark.Text -> mark.copy(box = fitted)
+            is PageStamp.Mark.Text -> {
+                // Scale from the start of the drag, so hitting a size limit and
+                // returning to the original box restores the original type size.
+                val start = gestureSnapshot?.pages?.getOrNull(currentPage)?.getOrNull(index)
+                    as? PageStamp.Mark.Text ?: mark
+                val height = (start.box.bottom - start.box.top).coerceAtLeast(EPSILON)
+                val scale = (fitted.bottom - fitted.top) / height
+                mark.copy(box = fitted, size = (start.size * scale).coerceIn(.005f, .5f))
+            }
             is PageStamp.Mark.Signature -> mark.copy(box = fitted)
             is PageStamp.Mark.Picture -> mark.copy(box = fitted)
             is PageStamp.Mark.Highlight -> mark.copy(box = fitted)

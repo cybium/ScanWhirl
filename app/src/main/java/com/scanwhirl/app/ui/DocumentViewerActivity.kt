@@ -1402,7 +1402,8 @@ class DocumentViewerActivity : BaseActivity(), HomeHost {
         // Pages that vanished (deleted/screen closed) must not stay checked.
         selected.retainAll(visiblePages.map { it.path }.toSet())
         binding.pageList.spanCount = if (visiblePages.size == 1 && !organize &&
-            resources.configuration.screenWidthDp < 600) 1 else 2
+            resources.configuration.screenWidthDp in 360..599 &&
+            resources.configuration.screenHeightDp >= 740) 1 else 2
         binding.pageList.submit(visiblePages)
         pendingOrganizePage?.let { key ->
             pendingOrganizePage = null

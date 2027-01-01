@@ -329,6 +329,21 @@ class StampEditorActivity : BaseActivity() {
         binding.deleteMark.setOnClickListener {
             if (editor.removeSelected()) refresh()
         }
+        binding.selectionHint.apply {
+            setText(R.string.select_done)
+            gravity = Gravity.CENTER
+            minimumHeight = SwStyle.dp(context, 48f)
+            setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 15f)
+            setTextColor(SwStyle.color(context, R.color.tok_accent))
+            typeface = SwType.bold(context)
+            foreground = SwStyle.pressRipple(context, 12f)
+            SwStyle.asButton(this)
+            setOnClickListener {
+                binding.canvas.cancelActiveGesture()
+                editor.select(null)
+                refreshSelection()
+            }
+        }
         binding.saveCopy.setOnClickListener { save() }
 
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
@@ -1502,7 +1517,8 @@ class StampEditorActivity : BaseActivity() {
         binding.selectionArea.visibility = if (chrome) View.VISIBLE else View.GONE
         binding.deleteMark.visibility = if (chrome) View.VISIBLE else View.GONE
         binding.deleteMark.isEnabled = selected != null
-        binding.selectionHint.setText(R.string.ed14_drag_hint)
+        // Formatting replaces the insertion palette until the user taps Done.
+        (binding.stampToolRow.parent as View).visibility = if (text != null) View.GONE else View.VISIBLE
         updateFormatBar(text)
         paintToolStrip()
     }

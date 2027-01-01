@@ -4,6 +4,6 @@
     <string name="scan_capture_desc">स्कैन। कैमरा खोलें।</string>
     <string name="scan_more_sources">स्कैन और फ़ाइल जोड़ने के अन्य विकल्प</string>
     <string name="capture_new">नई PDF</string>
-    <string name="capture_destination">कागज़ात में सेव होगी</string>
+    <string name="capture_destination">कागज़ात में सहेजें</string>
     <string name="capture_destination_copy">कागज़ात और Documents में</string>
 </resources>

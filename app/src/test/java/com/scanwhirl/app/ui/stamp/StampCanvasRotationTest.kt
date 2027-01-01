@@ -96,9 +96,9 @@ class StampCanvasRotationTest {
         val rotatedRect = rotatedView.selectionRectForTest(0)!!
 
         // The top-left handle now sits where the rotation put it.
-        val corner = rotated(rotatedView, rotatedRect, rotatedRect.left, rotatedRect.top, 90f)
+        val corner = rotatedView.gripsForTest(0).getValue(SelectionHandle.BOTTOM_RIGHT)
         // Pull it away from the centre: the box must grow along its own local axes.
-        drag(rotatedView, corner, dp(40f), -dp(40f))
+        drag(rotatedView, corner, -dp(40f), dp(40f))
 
         assertTrue("the rotated corner must resize", rotatedRecorder.resizes > 0)
         assertEquals("a resize is not a move", 0, rotatedRecorder.moves)
@@ -111,9 +111,12 @@ class StampCanvasRotationTest {
             "the box grows along its own y axis",
             grown.bottom - grown.top > box.bottom - box.top + 0.001f
         )
-        // The opposite (bottom-right) corner stays put in the mark's local frame.
-        assertEquals(box.right, grown.right, 0.001f)
-        assertEquals(box.bottom, grown.bottom, 0.001f)
+        val fixed = rotated(rotatedView, rotatedRect, rotatedRect.left, rotatedRect.top, 90f)
+        rotatedView.marks = listOf(rotatedMark.copy(box = grown))
+        val after = rotatedView.selectionRectForTest(0)!!
+        val anchor = rotated(rotatedView, after, after.left, after.top, 90f)
+        assertEquals(fixed.x, anchor.x, 1f)
+        assertEquals(fixed.y, anchor.y, 1f)
 
         // The same screen point that used to be the unrotated corner is outside the mark now.
         val (plainView, plainRecorder) = canvas(listOf(rotatedMark))
@@ -251,7 +254,8 @@ class StampCanvasRotationTest {
         val rect = view.selectionRectForTest(0)!!
         val image = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
         view.draw(Canvas(image))
-        val anchor = PointF(rect.centerX(), rect.bottom + dp(12f))
+        val anchor = view.gripsForTest(0).getValue(SelectionHandle.ROTATE)
+        assertTrue(anchor.x <= rect.left && anchor.y >= rect.bottom)
         assertEquals(0xFF006873.toInt(), image.getPixel(anchor.x.toInt(), anchor.y.toInt()))
         drag(view, anchor, dp(42f), 0f)
         assertTrue("the re-anchored knob rotates the mark", recorder.rotations > 0)
@@ -261,8 +265,8 @@ class StampCanvasRotationTest {
     fun `an unrotated mark keeps its axis-aligned handles`() {
         val (view, recorder) = canvas(listOf(PageStamp.Mark.Text("PLAIN", textBox())))
         val rect = view.selectionRectForTest(0)!!
-        drag(view, PointF(rect.left + dp(15f), rect.top + dp(15f)), -dp(30f), -dp(30f))
-        assertTrue("the top-left corner still resizes", recorder.resizes > 0)
+        drag(view, view.gripsForTest(0).getValue(SelectionHandle.BOTTOM_RIGHT), dp(30f), dp(30f))
+        assertTrue("the diagonal grip resizes", recorder.resizes > 0)
         assertEquals(0, recorder.moves)
 
         // A touch outside the 48 dp region is not a handle: it grabs the mark's body instead.
@@ -274,33 +278,21 @@ class StampCanvasRotationTest {
     }
 
     @Test
-    fun `the handle hit helper rotates with the mark`() {
-        val rect = RectF(100f, 100f, 300f, 200f)
-        val centreX = rect.centerX()
-        val centreY = rect.centerY()
-
-        fun hitAtScreen(x: Float, y: Float, degrees: Float): SelectionHandle {
-            val local = rotatePoint(x, y, centreX, centreY, -degrees)
-            return selectionHandleAt(
-                rect, local.x, local.y, touchRadius = 24f, knobOffset = 12f,
-                resizable = true, rotatable = true
-            )
+    fun `short text fields have four distinct operations after rotation`() {
+        for (angle in listOf(0f, 35f, 90f)) {
+            val (view, recorder) = canvas(listOf(PageStamp.Mark.Text("गणित",
+                PageStamp.Box(.32f, .4f, .79f, .44f), rotation = angle)))
+            val grips = view.gripsForTest(0)
+            assertEquals(4, grips.size)
+            for ((key, p) in grips) for ((other, q) in grips) if (key != other) {
+                assertTrue(kotlin.math.hypot(p.x - q.x, p.y - q.y) >= dp(48f) - .01f)
+            }
+            drag(view, grips.getValue(SelectionHandle.MOVE), dp(20f), dp(30f))
+            assertEquals(1, recorder.moves)
+            assertEquals(0, recorder.resizes)
+            assertEquals(0, recorder.rotations)
+            assertTrue(recorder.deletes.isEmpty())
         }
-
-        val rotatedCorner = rotatePoint(rect.left, rect.top, centreX, centreY, 90f)
-        assertEquals(SelectionHandle.TOP_LEFT, hitAtScreen(rotatedCorner.x, rotatedCorner.y, 90f))
-        assertEquals(
-            "the unrotated corner is not a handle once the mark turns",
-            SelectionHandle.NONE, hitAtScreen(rect.left, rect.top, 90f)
-        )
-        assertEquals(
-            "without rotation the same corner is the handle",
-            SelectionHandle.TOP_LEFT, hitAtScreen(rect.left, rect.top, 0f)
-        )
-        assertEquals(
-            "the X wins at the local top-end corner",
-            SelectionHandle.DELETE, hitAtScreen(rect.right, rect.top, 0f)
-        )
     }
 
     @Test

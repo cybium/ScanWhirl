@@ -154,7 +154,7 @@ class VaultScreen(
             text = context.getString(R.string.vault_tab_status_loading)
         }
         emblem.addView(
-            statusView, 1,
+            statusView,
             LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT)
                 .apply { topMargin = SwStyle.dp(context, 6f) }
         )

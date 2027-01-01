@@ -8,6 +8,9 @@ import android.graphics.Canvas
 import android.graphics.Rect
 import android.os.Looper
 import android.view.View
+import android.view.MotionEvent
+import com.scanwhirl.app.ui.stamp.SelectionHandle
+import com.scanwhirl.app.ui.stamp.StampCanvasView
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatDelegate
 import androidx.test.core.app.ApplicationProvider
@@ -174,6 +177,49 @@ class OrdinaryScreensTest {
                     color = 0xff194596.toInt(), align = PageStamp.TextAlign.LEFT))
                 screen.refresh()
                 capture(screen, "annotated", R.id.saveCopy)
+                val canvas = screen.findViewById<StampCanvasView>(R.id.canvas)
+                fun text() = screen.editor.marks().single() as PageStamp.Mark.Text
+                fun gesture(key: SelectionHandle, dx: Float, dy: Float, cancel: Boolean = false) {
+                    val p = canvas.gripsForTest(0).getValue(key)
+                    val start = android.os.SystemClock.uptimeMillis()
+                    fun send(action: Int, t: Long, scale: Float) {
+                        val event = MotionEvent.obtain(start, start + t, action,
+                            p.x + dx * scale, p.y + dy * scale, 0)
+                        try { assertTrue(canvas.dispatchTouchEvent(event)) } finally { event.recycle() }
+                    }
+                    send(MotionEvent.ACTION_DOWN, 0, 0f)
+                    if (dx != 0f || dy != 0f) {
+                        send(MotionEvent.ACTION_MOVE, 30, .5f)
+                        send(MotionEvent.ACTION_MOVE, 60, 1f)
+                    }
+                    send(if (cancel) MotionEvent.ACTION_CANCEL else MotionEvent.ACTION_UP, 90, 1f)
+                }
+                val original = text()
+                gesture(SelectionHandle.MOVE, -38f, 88f, cancel = true)
+                assertEquals(original, text())
+                gesture(SelectionHandle.MOVE, -38f, 88f)
+                val moved = text()
+                assertTrue(moved.box.left < original.box.left && moved.box.top > original.box.top)
+                capture(screen, "moved", R.id.canvas)
+                gesture(SelectionHandle.BOTTOM_RIGHT, 44f, 38f)
+                val enlarged = text()
+                assertTrue(enlarged.size > moved.size && enlarged.box.right > moved.box.right)
+                capture(screen, "enlarged", R.id.canvas)
+                gesture(SelectionHandle.ROTATE, 16f, 62f)
+                val rotated = text()
+                assertTrue(kotlin.math.abs(rotated.rotation) > 5f)
+                capture(screen, "rotated", R.id.canvas)
+                gesture(SelectionHandle.DELETE, 0f, 0f)
+                assertTrue(screen.editor.isEmpty())
+                capture(screen, "removed", R.id.canvas)
+                for (prior in listOf(rotated, enlarged, moved, original)) {
+                    assertTrue(screen.findViewById<View>(R.id.undo).performClick())
+                    assertEquals(prior, text())
+                }
+                assertTrue(screen.findViewById<View>(R.id.selectionHint).performClick())
+                assertNull(screen.editor.selected)
+                assertEquals(original, text())
+                capture(screen, "placed", R.id.canvas)
             }
             Robolectric.buildActivity(ToolSetupActivity::class.java, ToolSetupActivity.intent(app, "zip")).setup().use {
                 capture(it.get(), "zip", R.id.toolSetupDocRow)

@@ -2,5 +2,6 @@
 <shape xmlns:android="http://schemas.android.com/apk/res/android"
     android:shape="rectangle">
     <corners android:radius="16dp" />
-    <solid android:color="?attr/swTokSurface" />
+    <gradient android:angle="270" android:startColor="?attr/swTokSurface2"
+        android:endColor="?attr/swTokSurface" />
 </shape>

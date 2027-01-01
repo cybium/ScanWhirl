@@ -37,9 +37,9 @@ import kotlin.math.sin
 
 /**
  * The handles a selected mark shows, all in the mark's own (unrotated) frame.
- * [DELETE] sits at the top-right corner (E2); the other three corners resize (E5).
+ * Rotatable marks have one operation per corner. Other shapes retain corner resizing.
  */
-internal enum class SelectionHandle { NONE, DELETE, ROTATE, TOP_LEFT, BOTTOM_RIGHT, BOTTOM_LEFT }
+internal enum class SelectionHandle { NONE, MOVE, DELETE, ROTATE, TOP_LEFT, BOTTOM_RIGHT, BOTTOM_LEFT }
 
 /**
  * Rotates [x],[y] about ([cx],[cy]) by [degrees], with the same sign convention as
@@ -55,33 +55,6 @@ internal fun rotatePoint(x: Float, y: Float, cx: Float, cy: Float, degrees: Floa
     val dx = x - cx
     val dy = y - cy
     return PointF(cx + dx * cosine - dy * sine, cy + dx * sine + dy * cosine)
-}
-
-/**
- * Which selection handle accepts a touch at [x],[y] (already inverse-rotated into the
- * mark's local frame) for the inset selection [rect]. Every handle has a 48 dp interaction
- * region; when those overlap, the nearest handle wins and the visible X wins against the
- * resize dot it replaced.
- */
-internal fun selectionHandleAt(
-    rect: RectF,
-    x: Float,
-    y: Float,
-    touchRadius: Float,
-    knobOffset: Float,
-    resizable: Boolean,
-    rotatable: Boolean
-): SelectionHandle {
-    val anchors = buildMap {
-        put(SelectionHandle.DELETE, PointF(rect.right, rect.top))
-        if (rotatable) put(SelectionHandle.ROTATE, PointF(rect.centerX(), rect.top - knobOffset))
-        if (resizable) {
-            put(SelectionHandle.TOP_LEFT, PointF(rect.left, rect.top))
-            put(SelectionHandle.BOTTOM_RIGHT, PointF(rect.right, rect.bottom))
-            put(SelectionHandle.BOTTOM_LEFT, PointF(rect.left, rect.bottom))
-        }
-    }
-    return selectionHandleAt(anchors, x, y, touchRadius, deleteVisibleRadius = touchRadius / 3f)
 }
 
 private fun selectionHandleAt(
@@ -256,9 +229,8 @@ class StampCanvasView @JvmOverloads constructor(
 
     /** Visible sizes; the 48 dp touch regions are separate and never drawn. */
     private val handleRadius = dp(4f)
-    private val knobRadius = dp(5f)
+    private val gripRadius = dp(13f)
     private val handleTouchRadius = dp(24f)
-    private val knobOffset = dp(12f)
     private val deleteRadius = dp(8f)
     private val previewHandleRadius = dp(6f)
 
@@ -273,12 +245,6 @@ class StampCanvasView @JvmOverloads constructor(
         color = Color.WHITE
     }
     private val outerTrace = Path()
-    /** 1 dp stem joining the rotate knob to the box. */
-    private val stemPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        style = Paint.Style.STROKE
-        strokeWidth = dp(1f)
-        color = selectionInk
-    }
     private val handlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.FILL
         color = selectionInk
@@ -622,15 +588,13 @@ class StampCanvasView @JvmOverloads constructor(
         }
         if (tool == Tool.SELECT) {
             val controls = selectionControls(mark, rect, rotation)
-            controls.stemStart?.let { start ->
-                val knob = controls.anchors.getValue(SelectionHandle.ROTATE)
-                canvas.drawLine(start.x, start.y, knob.x, knob.y, stemPaint)
-            }
             controls.anchors.forEach { (handle, point) ->
-                when (handle) {
-                    SelectionHandle.DELETE -> drawDeleteHandle(canvas, point.x, point.y)
-                    SelectionHandle.ROTATE -> drawHandle(canvas, knobRadius, point.x, point.y)
-                    else -> drawHandle(canvas, handleRadius, point.x, point.y)
+                if (canRotate(mark)) {
+                    drawGrip(canvas, handle, point, rotation)
+                } else if (handle == SelectionHandle.DELETE) {
+                    drawDeleteHandle(canvas, point.x, point.y)
+                } else {
+                    drawHandle(canvas, handleRadius, point.x, point.y)
                 }
             }
         }
@@ -679,8 +643,7 @@ class StampCanvasView @JvmOverloads constructor(
     }
 
     private data class SelectionControls(
-        val anchors: Map<SelectionHandle, PointF>,
-        val stemStart: PointF?
+        val anchors: Map<SelectionHandle, PointF>
     )
 
     /** Draw and hit-test the same viewport-safe anchors; the box and the mark never move. */
@@ -695,33 +658,79 @@ class StampCanvasView @JvmOverloads constructor(
             return PointF(point.x.coerceIn(rim, width - rim), point.y.coerceIn(rim, height - rim))
         }
         val anchors = LinkedHashMap<SelectionHandle, PointF>()
+        if (canRotate(mark)) {
+            // Thin form fields need space outside the ink. Keep a 48dp pitch
+            // even when the type itself occupies only a few pixels.
+            val halfW = max(dp(24f), rect.width() / 2f + dp(6f))
+            val halfH = max(dp(24f), rect.height() / 2f + dp(6f))
+            val rim = gripRadius + dp(1f)
+            if (width < 2 * rim || height < 2 * rim) return SelectionControls(anchors)
+            fun grip(key: SelectionHandle, x: Float, y: Float) {
+                val pt = project(rect.centerX() + x * halfW, rect.centerY() + y * halfH)
+                if (pt.x !in -dp(48f)..(width + dp(48f)) || pt.y !in -dp(48f)..(height + dp(48f))) return
+                anchors[key] = PointF(pt.x.coerceIn(rim, width - rim), pt.y.coerceIn(rim, height - rim))
+            }
+            grip(SelectionHandle.MOVE, -1f, -1f)
+            grip(SelectionHandle.DELETE, 1f, -1f)
+            grip(SelectionHandle.ROTATE, -1f, 1f)
+            grip(SelectionHandle.BOTTOM_RIGHT, 1f, 1f)
+            return SelectionControls(anchors)
+        }
         if (canResize(mark)) {
             corner(rect.left, rect.top, handleRadius)?.let { anchors[SelectionHandle.TOP_LEFT] = it }
             corner(rect.right, rect.bottom, handleRadius)?.let { anchors[SelectionHandle.BOTTOM_RIGHT] = it }
             corner(rect.left, rect.bottom, handleRadius)?.let { anchors[SelectionHandle.BOTTOM_LEFT] = it }
         }
-        var stemStart: PointF? = null
-        if (canRotate(mark)) {
-            val rim = knobRadius + selectionHandleRing.strokeWidth / 2f
-            val topClearance = dp(16f)
-            fun placeKnob(edge: Float, offset: Float): Boolean {
-                val start = project(rect.centerX(), edge)
-                val knob = project(rect.centerX(), edge + offset)
-                if (start.x !in 0f..width.toFloat() ||
-                    start.y !in topClearance..height.toFloat() ||
-                    knob.x !in rim..(width - rim) ||
-                    knob.y !in (topClearance + rim)..(height - rim)
-                ) return false
-                stemStart = start
-                anchors[SelectionHandle.ROTATE] = knob
-                return true
-            }
-            // Prefer the local top anchor. If a short canvas (e.g. IME) clips it, use
-            // the opposite edge instead of drawing a half knob against the app bar.
-            if (!placeKnob(rect.top, -knobOffset)) placeKnob(rect.bottom, knobOffset)
-        }
         corner(rect.right, rect.top, deleteRadius)?.let { anchors[SelectionHandle.DELETE] = it }
-        return SelectionControls(anchors, stemStart)
+        return SelectionControls(anchors)
+    }
+
+    private val gripInk = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.WHITE
+        style = Paint.Style.STROKE
+        strokeWidth = 1.8f
+        strokeCap = Paint.Cap.ROUND
+        strokeJoin = Paint.Join.ROUND
+    }
+    private val removeFill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xffad302e.toInt() }
+
+    private fun drawGrip(canvas: Canvas, key: SelectionHandle, point: PointF, rotation: Float) {
+        val fill = if (key == SelectionHandle.DELETE) removeFill else handlePaint
+        canvas.drawCircle(point.x, point.y, gripRadius, fill)
+        canvas.drawCircle(point.x, point.y, gripRadius, selectionHandleRing)
+        canvas.save()
+        canvas.translate(point.x, point.y)
+        canvas.scale(density, density)
+        fun line(x: Float, y: Float, u: Float, v: Float) = canvas.drawLine(x, y, u, v, gripInk)
+        fun head() {
+            line(4.5f, -2.5f, 7f, 0f)
+            line(4.5f, 2.5f, 7f, 0f)
+        }
+        when (key) {
+            SelectionHandle.MOVE -> repeat(4) {
+                line(0f, 0f, 7f, 0f)
+                head()
+                canvas.rotate(90f)
+            }
+            SelectionHandle.DELETE -> {
+                line(-4f, -4f, 4f, 4f)
+                line(-4f, 4f, 4f, -4f)
+            }
+            SelectionHandle.ROTATE -> {
+                canvas.drawArc(-6f, -6f, 6f, 6f, 20f, 292f, false, gripInk)
+                line(4.8f, -7.2f, 4.8f, -3.6f)
+                line(4.8f, -3.6f, 1.2f, -3.6f)
+            }
+            SelectionHandle.BOTTOM_RIGHT -> {
+                canvas.rotate(rotation + 45f)
+                line(-7f, 0f, 7f, 0f)
+                head()
+                canvas.rotate(180f)
+                head()
+            }
+            else -> Unit
+        }
+        canvas.restore()
     }
 
     private fun drawHandle(canvas: Canvas, radius: Float, x: Float, y: Float) {
@@ -940,7 +949,7 @@ class StampCanvasView @JvmOverloads constructor(
                 gestureChanged = false
                 snapY = null
                 snapResidualY = 0f
-                if (allowParentScrollAtOneX && zoom <= 1f &&
+                if (allowParentScrollAtOneX && zoom <= 1f && selectedIndex == null &&
                     (placement == null) && hitTest(event.x, event.y, page) < 0
                 ) {
                     parent?.requestDisallowInterceptTouchEvent(false)
@@ -1043,6 +1052,16 @@ class StampCanvasView @JvmOverloads constructor(
                                 box = PageStamp.Box(l, t, l + w, t + h)
                             }
                         }
+                        // The renderer turns about the changing centre. Offset
+                        // the centre so the opposite corner stays fixed on glass.
+                        if (rotation != 0f) {
+                            val cx = (box.left + box.right - resizeAnchor.x - resizeCorner.x) * page.width() / 2f
+                            val cy = (box.top + box.bottom - resizeAnchor.y - resizeCorner.y) * page.height() / 2f
+                            val shift = rotatePoint(cx, cy, 0f, 0f, rotation)
+                            val dx = (shift.x - cx) / page.width()
+                            val dy = (shift.y - cy) / page.height()
+                            box = PageStamp.Box(box.left + dx, box.top + dy, box.right + dx, box.bottom + dy)
+                        }
                         listener?.onResize(resizeIndex, box)
                         gestureChanged = true
                     }
@@ -1134,7 +1153,8 @@ class StampCanvasView @JvmOverloads constructor(
                     }
                     // E2: deleting is a completed tap only; a drag that started on the X
                     // neither deletes nor moves.
-                    Mode.DELETE -> if (!cancelled && !dragged && deleteIndex >= 0) {
+                    Mode.DELETE -> if (!cancelled && !dragged && deleteIndex >= 0 &&
+                        distanceTo(event.x, event.y, down) <= slop) {
                         listener?.onDelete(deleteIndex)
                     }
                     else -> Unit
@@ -1170,10 +1190,17 @@ class StampCanvasView @JvmOverloads constructor(
                 val rect = selectionRect(mark, page)
                 if (rect != null) {
                     val controls = selectionControls(mark, rect, rotationOf(mark))
+                    val local = rotatePoint(event.x, event.y, rect.centerX(), rect.centerY(), -rotationOf(mark))
+                    val body = canRotate(mark) && rect.contains(local.x, local.y)
                     val handle = selectionHandleAt(
-                        controls.anchors, event.x, event.y, handleTouchRadius, deleteRadius
+                        controls.anchors, event.x, event.y, if (body) gripRadius else handleTouchRadius, deleteRadius
                     )
                     when (handle) {
+                        SelectionHandle.MOVE -> {
+                            mode = Mode.MOVE
+                            moveIndex = selected
+                            return
+                        }
                         SelectionHandle.DELETE -> {
                             mode = Mode.DELETE
                             deleteIndex = selected
@@ -1204,7 +1231,12 @@ class StampCanvasView @JvmOverloads constructor(
                             if (bounds != null) beginResize(selected, bounds, handle)
                             return
                         }
-                        SelectionHandle.NONE -> Unit
+                        SelectionHandle.NONE -> if (body) {
+                            listener?.onSelect(selected)
+                            moveIndex = selected
+                            mode = Mode.MOVE
+                            return
+                        }
                     }
                 }
             }
@@ -1333,6 +1365,11 @@ class StampCanvasView @JvmOverloads constructor(
     /** Test seam: the page geometry the canvas uses (needs a laid-out view and page bitmap). */
     @androidx.annotation.VisibleForTesting
     internal fun pageRectForTest(): RectF = pageRect()
+
+    internal fun gripsForTest(index: Int): Map<SelectionHandle, PointF> {
+        val mark = marks[index]
+        return selectionControls(mark, requireNotNull(selectionRectForTest(index)), rotationOf(mark)).anchors
+    }
 
     /** Test seam: the exact 6 dp-outset selection box shared by drawing and touch. */
     @androidx.annotation.VisibleForTesting
