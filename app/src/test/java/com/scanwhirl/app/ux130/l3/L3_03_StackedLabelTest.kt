@@ -1,7 +1,14 @@
 package com.scanwhirl.app.ux130.l3
 
 import android.app.Application
-import android.content.res.Configuration
+import android.os.Looper
+import com.scanwhirl.app.store.DocFixtures
+import com.scanwhirl.app.store.ScanRepository
+import com.scanwhirl.app.util.FontScaleCap
+import com.scanwhirl.app.util.TextSizePrefs
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
+import org.junit.Assert.assertEquals
 import android.view.View
 import android.view.ViewGroup
 import android.widget.TextView
@@ -30,17 +37,13 @@ class L3_03_StackedLabelTest {
 
     @Before
     fun largeFont() {
-        val config = Configuration(app.resources.configuration).apply { fontScale = 2f }
-        @Suppress("DEPRECATION")
-        app.resources.updateConfiguration(config, app.resources.displayMetrics)
+        RuntimeEnvironment.setFontScale(2f)
+        TextSizePrefs.setMode(app, TextSizePrefs.MODE_DEFAULT)
+        DocFixtures.saved(ScanRepository(app), app, pages=2, name="Compression source")
     }
 
     @After
-    fun resetFont() {
-        val config = Configuration(app.resources.configuration).apply { fontScale = 1f }
-        @Suppress("DEPRECATION")
-        app.resources.updateConfiguration(config, app.resources.displayMetrics)
-    }
+    fun resetFont() { RuntimeEnvironment.setFontScale(1f) }
 
     private fun labels(activity: ToolSetupActivity): List<TextView> {
         val root = activity.findViewById<ViewGroup>(android.R.id.content)
@@ -64,6 +67,14 @@ class L3_03_StackedLabelTest {
             ToolSetupActivity.intent(app, "compress")
         ).use { scenario ->
             scenario.onActivity { activity ->
+                // The level controls are downstream of actual input, not part of the empty intake.
+                val end=System.nanoTime()+10_000_000_000L
+                while (activity.findViewById<View>(R.id.toolSetupLevelLabel)==null && System.nanoTime()<end) {
+                    shadowOf(Looper.getMainLooper()).idle()
+                    Thread.sleep(15)
+                }
+                assertEquals("requested 200%, record actual effective scale",
+                    FontScaleCap.apply(2f),activity.resources.configuration.fontScale,0.001f)
                 val labels = labels(activity)
                 assertTrue("four level labels exist", labels.size == 4)
                 for (label in labels) {

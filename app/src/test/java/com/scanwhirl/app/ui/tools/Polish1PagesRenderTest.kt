@@ -8,6 +8,10 @@ import android.view.View
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import com.scanwhirl.app.R
+import com.scanwhirl.app.store.DocFixtures
+import com.scanwhirl.app.store.ScanRepository
+import com.scanwhirl.app.util.FontScaleCap
+import org.junit.Assert.assertEquals
 import com.scanwhirl.app.util.LegacyAccessPrefs
 import com.scanwhirl.app.util.ResetDialogShadowsRule
 import org.junit.After
@@ -79,6 +83,9 @@ class Polish1PagesRenderTest {
     fun `merged pages default state renders at 320 and 360 in both fonts and themes`() {
         val app = ApplicationProvider.getApplicationContext<Application>()
         LegacyAccessPrefs.setTestOverride(app, true)
+        // This screenshot verifies actual Pages options once there is something to split.
+        // An empty Library has a separately checked input acquisition screen.
+        DocFixtures.saved(ScanRepository(app),app,pages=3,name="Three-page exercise")
 
         for (leg in legs) {
             RuntimeEnvironment.setQualifiers(leg.qualifiers)
@@ -87,7 +94,13 @@ class Polish1PagesRenderTest {
                 ToolSetupActivity.intent(app, "pages_by_range")
             ).use { scenario ->
                 scenario.onActivity { activity ->
-                    idle()
+                    val until = System.nanoTime()+10_000_000_000L
+                    while (activity.findViewById<View>(R.id.toolSetupRangeMode)==null && System.nanoTime()<until) {
+                        idle()
+                        Thread.sleep(15)
+                    }
+                    val effective=activity.resources.configuration.fontScale
+                    assertEquals("requested vs effective on this build", FontScaleCap.apply(leg.scale),effective,0.001f)
                     val density = activity.resources.displayMetrics.density
                     val w = (leg.widthDp * density).toInt()
                     val h = (800 * density).toInt()
@@ -120,7 +133,7 @@ class Polish1PagesRenderTest {
                     for (y in 0 until h step 20) for (x in 0 until w step 20) colours += bmp.getPixel(x, y)
                     assertTrue("$name rendered blank", colours.size > 4)
                     bmp.recycle()
-                    names += name
+                    names += "$name requested=${leg.scale} effective=$effective"
                 }
             }
         }

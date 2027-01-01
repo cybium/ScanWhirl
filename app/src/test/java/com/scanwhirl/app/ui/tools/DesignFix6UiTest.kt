@@ -189,24 +189,32 @@ class DesignFix6UiTest {
     // ---- ET2: Pages follows the real source and range ----------------------
 
     @Test(timeout = 60_000)
-    fun `pages with no document shows its hint and a disabled Continue`() {
+    fun `empty Pages can acquire input before showing range or Continue`() {
         ActivityScenario.launch<ToolSetupActivity>(
             ToolSetupActivity.intent(app, "pages_by_range")
         ).use { scenario ->
             scenario.onActivity { activity ->
-                val source = requireNotNull(activity.findViewById<LinearLayout>(R.id.toolSetupSource))
-                assertTrue(
-                    "the no-document hint arrives",
-                    waitUntil {
-                        source.childCount == 1 &&
-                            (source.getChildAt(0) as? TextView)?.text?.toString() ==
-                            app.getString(R.string.tools_setup_no_docs)
-                    }
-                )
+                val root = activity.findViewById<ViewGroup>(android.R.id.content)
+                assertTrue("real intake actions arrive", waitUntil {
+                    root.findViewWithTag<View>("tool-source-pdf")?.isShown == true
+                })
+                for (tag in listOf("tool-source-camera","tool-source-photos","tool-source-pdf")) {
+                    val action = requireNotNull(root.findViewWithTag<View>(tag))
+                    assertTrue("$tag must be actionable", action.isShown && action.isEnabled && action.isClickable)
+                }
+                assertFalse("no fake Continue before source", activity.findViewById<View>(R.id.toolSetupRun)?.isShown == true)
+                assertFalse("no range input before a real document", activity.findViewById<View>(R.id.toolSetupRanges)?.isShown == true)
+            }
+            val saved = DocFixtures.saved(repo, app, pages=3, name="New intake for Pages")
+            scenario.onActivity { activity ->
+                activity.scanSaved(requireNotNull(repo.getDocument(saved)),null)
+                assertTrue("resume the same tool with the actual input",waitUntil {
+                    activity.findViewById<View>(R.id.toolSetupRanges)?.isShown == true
+                })
                 val run = requireNotNull(activity.findViewById<View>(R.id.toolSetupRun))
-                assertFalse("no document, no Continue", run.isEnabled)
-                assertFalse("a disabled Continue cannot be tapped", run.isClickable)
-                assertEquals("the button is visibly greyed", 0.38f, run.alpha, 0.01f)
+                assertFalse("newly acquired source still needs a valid range",run.isEnabled)
+                assertFalse("disabled Continue cannot be tapped",run.isClickable)
+                assertEquals("disabled action retains restrained emphasis",0.38f,run.alpha,0.01f)
             }
         }
     }
