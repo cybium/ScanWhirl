@@ -1,6 +1,7 @@
 package com.scanwhirl.app.util
 
 import android.content.Context
+import kotlin.math.roundToInt
 
 /**
  * Lane Z (council §8): the in-app text-size choice.
@@ -54,7 +55,16 @@ object TextSizePrefs {
     }
 
     /** The honest percent shown under the row: the multiplier, not a redesign promise. */
-    fun percent(mode: String): Int = (factor(mode) * 100f).toInt()
+    fun percent(mode: String): Int = scalePercent(factor(mode))
+
+    /** Configuration scale, relative to the Android default; not a claim of linear pixel sizing. */
+    fun scalePercent(scale: Float): Int = (scale * 100f).roundToInt()
+
+    fun requestedFontScale(phone: Float, mode: String): Float =
+        phone.takeIf { it.isFinite() && it > 0f }?.times(factor(mode)) ?: factor(mode)
+
+    fun effectiveFontScale(phone: Float, mode: String): Float =
+        FontScaleCap.apply(requestedFontScale(phone, mode).coerceAtLeast(MIN_FONT_SCALE))
 
     /** The phone's own scale, guarded against a missing or nonsensical value. */
     fun systemFontScale(c: Context): Float {
@@ -68,9 +78,7 @@ object TextSizePrefs {
      * already set above 130 %.
      */
     fun effectiveFontScale(c: Context): Float =
-        FontScaleCap.apply(
-            (systemFontScale(c) * factor(mode(c))).coerceAtLeast(MIN_FONT_SCALE)
-        )
+        effectiveFontScale(systemFontScale(c), mode(c))
 
     private fun prefs(c: Context) = c.getSharedPreferences(FILE, Context.MODE_PRIVATE)
 }

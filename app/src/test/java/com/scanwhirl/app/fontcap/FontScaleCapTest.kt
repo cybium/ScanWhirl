@@ -153,6 +153,63 @@ class FontScaleCapTest {
         }
     }
 
+    @Test(timeout = 60_000)
+    fun `Settings identifies the real phone and applied scale and previews capped modes honestly`() {
+        TextSizePrefs.setMode(app, TextSizePrefs.MODE_DEFAULT)
+        for (phone in listOf(1.5f, 2f)) {
+            RuntimeEnvironment.setFontScale(phone)
+            val controller = openSettings()
+            try {
+                val activity = controller.get()
+                val applied = activity.resources.configuration.fontScale
+                assertEquals(TextSizePrefs.MAX_FONT_SCALE, applied, 0.001f)
+                val appliedPct = TextSizePrefs.scalePercent(applied)
+                val phonePct = TextSizePrefs.scalePercent(phone)
+                val summary = activity.findViewById<TextView>(R.id.textSizePercent)
+                assertEquals(activity.getString(R.string.astra_font_scale_max, appliedPct, phonePct),
+                    summary.text.toString())
+                val target = activity.findViewById<View>(R.id.rowTextSize)
+                assertTrue(target.contentDescription.toString().contains(summary.text))
+                assertEquals(activity.getString(R.string.astra_font_phone),
+                    activity.findViewById<TextView>(R.id.subTextSize).text)
+                target.performClick()
+                idle()
+                val sheet = requireNotNull(ShadowDialog.getLatestDialog())
+                val items = requireNotNull(sheet.findViewById<android.view.ViewGroup>(R.id.swSheetItems))
+                assertEquals(4, items.childCount)
+                val textSizes = (0 until items.childCount).map { index ->
+                    val row = items.getChildAt(index) as android.view.ViewGroup
+                    val option = row.getChildAt(0) as TextView
+                    assertTrue(option.text.toString().contains(appliedPct.toString()))
+                    assertEquals(option.text.toString(), row.contentDescription.toString())
+                    option.textSize
+                }
+                for (size in textSizes) assertEquals(textSizes.first(), size, 0.01f)
+                sheet.dismiss()
+            } finally {
+                controller.pause().stop().destroy()
+                RuntimeEnvironment.setFontScale(1f)
+            }
+        }
+    }
+
+    @Test(timeout = 60_000)
+    fun `a low phone scale reports the minimum rather than a false multiplier`() {
+        RuntimeEnvironment.setFontScale(0.9f)
+        TextSizePrefs.setMode(app, TextSizePrefs.MODE_SMALL)
+        val controller = openSettings()
+        try {
+            val activity = controller.get()
+            assertEquals(0.85f, activity.resources.configuration.fontScale, 0.001f)
+            assertEquals(activity.getString(R.string.astra_font_scale_min, 85, 90),
+                activity.findViewById<TextView>(R.id.textSizePercent).text.toString())
+        } finally {
+            controller.pause().stop().destroy()
+            TextSizePrefs.setMode(app, TextSizePrefs.MODE_DEFAULT)
+            RuntimeEnvironment.setFontScale(1f)
+        }
+    }
+
     private fun manifestFile(): File {
         var dir = File(System.getProperty("user.dir") ?: ".").absoluteFile
         repeat(8) {

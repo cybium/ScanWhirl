@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="astra_font_phone">Phone setting</string>
+    <string name="astra_font_scale_applied">App %1$d%% · phone %2$d%%</string>
+    <string name="astra_font_scale_max">App %1$d%% (limit) · phone %2$d%%</string>
+    <string name="astra_font_scale_min">App %1$d%% (minimum) · phone %2$d%%</string>
+    <string name="astra_font_choice">%1$s · %2$d%%</string>
+</resources>

@@ -535,11 +535,25 @@ class SettingsActivity : BaseActivity() {
             findViewById<View>(R.id.rowOcrLanguage)?.contentDescription =
                 "${getString(R.string.cdf1_ocr_language)}, ${subOcrLanguage.text}"
         }
-        // Lane Z item 1: the label plus the honest multiplier under it.
+        // The app Activity is wrapped; the application context still has the phone setting.
+        // Report the applied scale, not a multiplier that may have been clamped.
         val sizeMode = TextSizePrefs.mode(this)
+        val phone = TextSizePrefs.systemFontScale(applicationContext)
+        val applied = resources.configuration.fontScale
+        val requested = TextSizePrefs.requestedFontScale(phone, sizeMode)
         binding.subTextSize.setText(textSizeLabel(sizeMode))
-        binding.textSizePercent.text =
-            getString(R.string.cdf1_text_size_preview, TextSizePrefs.percent(sizeMode))
+        binding.textSizePercent.text = getString(
+            when {
+                requested > applied + 0.001f -> R.string.astra_font_scale_max
+                requested < applied - 0.001f -> R.string.astra_font_scale_min
+                else -> R.string.astra_font_scale_applied
+            },
+            TextSizePrefs.scalePercent(applied),
+            TextSizePrefs.scalePercent(phone)
+        )
+        binding.rowTextSize.contentDescription = listOf(
+            getString(R.string.cz_text_size_title), binding.subTextSize.text, binding.textSizePercent.text
+        ).joinToString(", ")
     }
 
     // ---- Lane Z: Text size ---------------------------------------------------
@@ -548,7 +562,7 @@ class SettingsActivity : BaseActivity() {
         TextSizePrefs.MODE_SMALL -> R.string.cz_text_size_small
         TextSizePrefs.MODE_LARGE -> R.string.cz_text_size_large
         TextSizePrefs.MODE_LARGEST -> R.string.cz_text_size_largest
-        else -> R.string.cdf1_text_size_default
+        else -> R.string.astra_font_phone
     }
 
     /**
@@ -643,12 +657,25 @@ class SettingsActivity : BaseActivity() {
     /** Persist the choice and recreate: BaseActivity reads it in attachBaseContext. */
     private fun chooseTextSize() {
         val modes = TextSizePrefs.MODES
-        val labels = modes.map { getString(textSizeLabel(it)) }
+        val phone = TextSizePrefs.systemFontScale(applicationContext)
+        val actual = modes.map { TextSizePrefs.effectiveFontScale(phone, it) }
+        val labels = modes.mapIndexed { index, mode ->
+            getString(R.string.astra_font_choice, getString(textSizeLabel(mode)),
+                TextSizePrefs.scalePercent(actual[index]))
+        }
         val checked = modes.indexOf(TextSizePrefs.mode(this)).coerceAtLeast(0)
-        // A visible scale, not four identically sized words (V058).
-        val sizes = floatArrayOf(12f, 15f, 19f, 23f)
+        // Draw the actual scale of a common 15sp sample in each target configuration,
+        // including Android nonlinear font scaling, rather than a theatrical 12/15/19/23.
         showPreviewChoice(R.string.cz_text_size_title, labels, checked,
-            decorate = { view, index -> view.textSize = sizes[index.coerceIn(0, sizes.lastIndex)] },
+            decorate = { view, index ->
+                val config = android.content.res.Configuration(resources.configuration).apply {
+                    fontScale = actual[index]
+                }
+                val preview = createConfigurationContext(config)
+                val px = android.util.TypedValue.applyDimension(android.util.TypedValue.COMPLEX_UNIT_SP,
+                    15f, preview.resources.displayMetrics)
+                view.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, px)
+            },
             onPick = { index ->
                 TextSizePrefs.setMode(this, modes[index])
                 recreate()

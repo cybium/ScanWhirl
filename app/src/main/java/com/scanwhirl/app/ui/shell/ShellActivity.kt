@@ -663,12 +663,35 @@ class ShellActivity : com.scanwhirl.app.ui.BaseActivity(), ToolHost, HomeHost {
             ).apply { topMargin = SwStyle.dp(ctx, 3f) }
         )
 
-        // Five equal slots: Library, Tools, Scan, Vault, Me.
-        bar.addView(libraryItem, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        bar.addView(toolsItem, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        bar.addView(scanItem, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        bar.addView(vaultItem, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        bar.addView(meItem, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        // Normal: five equal slots unchanged. In a true high-scale, narrow viewport,
+        // keep every destination visible at its selected size instead of splitting Hindi
+        // words, shrinking type or hiding actions. This is currently a diagnostic-only
+        // path until the app-wide 130% cap can safely be lifted.
+        val narrowLarge = resources.configuration.fontScale >= 1.6f &&
+            resources.configuration.screenWidthDp in 1..440
+        fun addItems(row: LinearLayout, vararg cells: LinearLayout) {
+            cells.forEach { row.addView(it, LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)) }
+        }
+        if (narrowLarge) {
+            bar.orientation = LinearLayout.VERTICAL
+            val top = LinearLayout(ctx).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+            }
+            val bottom = LinearLayout(ctx).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+            }
+            addItems(top, libraryItem, toolsItem)
+            addItems(bottom, vaultItem, scanItem, meItem)
+            bar.addView(top, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+            bar.addView(bottom, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        } else {
+            addItems(bar, libraryItem, toolsItem, scanItem, vaultItem, meItem)
+        }
         navItems = items
 
         val column = LinearLayout(this).apply {
