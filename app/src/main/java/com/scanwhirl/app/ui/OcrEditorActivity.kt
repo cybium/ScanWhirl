@@ -92,6 +92,49 @@ class OcrEditorActivity : BaseActivity() {
 
     private val draftRoot get() = File(noBackupFilesDir, "ocr-editor-drafts")
     private var checkpoint: Bundle? = null
+    private data class PreparedDraft(val base: Map<String, String>, val edits: Map<String, String>, val token: Bundle)
+    private var preparedDraft: PreparedDraft? = null
+    private var draftWorkerBusy = false
+    private var disposedDrafts = false
+    private val draftHandler = android.os.Handler(android.os.Looper.getMainLooper())
+    private val prepareDraft = Runnable {
+        if (!draftWorkerBusy && !disposedDrafts && !rereading && !isFinishing) {
+            val hasLargeEdit = pageTexts.entries.asSequence()
+                .filter { it.value != originalTexts[it.key].orEmpty() }
+                .sumOf { it.value.length.toLong() + originalTexts[it.key].orEmpty().length } > 4096L
+            if (hasLargeEdit && preparedDraft?.let { it.base == originalTexts && it.edits == pageTexts } != true) {
+                val base = originalTexts
+                val edits = pageTexts.toMap()
+                val owner = draftOwner()
+                val root = draftRoot
+                draftWorkerBusy = true
+                DRAFT_IO.execute {
+                    val token = try { OcrEditCheckpoint.save(root, owner, base, edits) } catch (_: Exception) { null }
+                    draftHandler.post {
+                        draftWorkerBusy = false
+                        if (!disposedDrafts && !isFinishing && !rereading && base == originalTexts && edits == pageTexts && token != null) {
+                            OcrEditCheckpoint.discard(root, preparedDraft?.token)
+                            preparedDraft = PreparedDraft(base, edits, token)
+                        } else {
+                            OcrEditCheckpoint.discard(root, token)
+                            if (!disposedDrafts && (base != originalTexts || edits != pageTexts)) queueDraft()
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private fun queueDraft() {
+        draftHandler.removeCallbacks(prepareDraft)
+        if (!isDirty) {
+            // Prepared scratch is ours. A previously handed-off state token remains valid
+            // until superseded by onSaveInstanceState (or the Activity actually finishes).
+            OcrEditCheckpoint.discard(draftRoot, preparedDraft?.token)
+            preparedDraft = null
+        } else if (!disposedDrafts) draftHandler.postDelayed(prepareDraft, 450L)
+    }
+
     private fun draftOwner() = docId?.let { "document:$it" }
         ?: "temporary:" + intent.getStringExtra(EXTRA_TEXT_PATH).orEmpty()
 
@@ -332,7 +375,14 @@ class OcrEditorActivity : BaseActivity() {
             return
         }
         try {
-            val fresh = OcrEditCheckpoint.save(draftRoot, draftOwner(), originalTexts, pageTexts)
+            // Reuse only an exact, durably finished snapshot. An immediate background after
+            // typing still uses the synchronous streaming path: never restore yesterday's edit.
+            val staged = preparedDraft
+            val matches = staged != null && staged.base == originalTexts && staged.edits == pageTexts
+            val fresh = if (matches) staged?.token
+                else OcrEditCheckpoint.save(draftRoot, draftOwner(), originalTexts, pageTexts)
+            if (!matches) OcrEditCheckpoint.discard(draftRoot, staged?.token)
+            preparedDraft = null
             fresh?.let { outState.putBundle(OcrEditCheckpoint.STATE, it) }
             OcrEditCheckpoint.discard(draftRoot, checkpoint)
             checkpoint = fresh
@@ -856,6 +906,7 @@ class OcrEditorActivity : BaseActivity() {
 
     private fun recomputeDirty() {
         isDirty = pageTexts.any { (k, v) -> v != (originalTexts[k] ?: "") }
+        queueDraft()
         updateFootnote()
     }
 
@@ -2054,6 +2105,10 @@ class OcrEditorActivity : BaseActivity() {
     }
 
     override fun onDestroy() {
+        disposedDrafts = true
+        draftHandler.removeCallbacks(prepareDraft)
+        OcrEditCheckpoint.discard(draftRoot, preparedDraft?.token)
+        preparedDraft = null
         super.onDestroy()
         // #7 (audit): recognized text and its undo history do not outlive this screen.
         pageTexts.clear()
@@ -2076,6 +2131,9 @@ class OcrEditorActivity : BaseActivity() {
         const val EXTRA_READ_PROBLEM = "com.scanwhirl.app.extra.READ_PROBLEM"
         const val PROBLEM_UNAVAILABLE = "unavailable"
         const val PROBLEM_FAILED = "failed"
+        private val DRAFT_IO = java.util.concurrent.Executors.newSingleThreadExecutor { task ->
+            Thread(task, "ocr-draft-save").apply { isDaemon = true }
+        }
         private const val STATE_DRAFT_MISSING = "ocr-draft-not-recoverable"
         private const val STATE_PROBLEM = "readProblem"
         /** D9-1: the text this session was loaded against, kept across a rotation. */
