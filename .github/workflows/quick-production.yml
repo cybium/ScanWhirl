@@ -9,7 +9,7 @@ concurrency:
   group: scanwhirl-quick-evaluation-${{ github.ref }}
   cancel-in-progress: true
 env:
-  APP_SHA: &candidate 546293e0db484ed2d684f267c7468cfad2700b46
+  APP_SHA: &candidate cb7f8e500c35f0eb029c4cc03148da0d3e2b59c7
   BASE_SHA: af2cdf5e6ffcd84580ce5ca833371d73eb25ba99
 jobs:
   focused:
@@ -41,7 +41,8 @@ jobs:
                     "OcrPartialEditTest", "FontScaleCapTest", "FreeEditionTest", "CzTextSizePrefsTest",
                     "CzSettingsLifecycleTest", "W5dSettingsCopyTest", "ShellNavigationScaleContractTest",
                     "C1CropPrecisionTest", "ToolSourceAcquisitionTest", "XlsxNumericIntegrityTest",
-                    "StampChromeLayoutTest", "OcrEditCheckpointTest"}
+                    "StampChromeLayoutTest", "OcrEditCheckpointTest", "InsertPhotosCropFixInsertCropTest",
+                    "ImageImportPipelineTest", "U4QuickToolsEnTest", "U4QuickToolsHiTest"}
           changed = subprocess.check_output(["git", "diff", "--name-only", "--diff-filter=ACMR",
                      os.environ["BASE_SHA"], os.environ["APP_SHA"], "--", "app/src/test/"], text=True).splitlines()
           for name in changed:
