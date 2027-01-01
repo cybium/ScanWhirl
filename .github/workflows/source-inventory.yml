@@ -444,7 +444,7 @@ jobs:
                           main{v.requestRectangleOnScreen(Rect(0,0,v.width,v.height),true)}
                           pause(220)
                           val measured=Rect();var fraction=0.0
-                          main{if(v.getGlobalVisibleRect(measured))fraction=measured.width().toDouble()*measured.height()/(v.width.toDouble()*v.height()).coerceAtLeast(1.0)}
+                          main{if(v.getGlobalVisibleRect(measured))fraction=measured.width().toDouble()*measured.height()/(v.width.toDouble()*v.height).coerceAtLeast(1.0)}
                           check(fraction>=0.5){"Corresponding image is inaccessible ($fraction)"}
                           snap(a,if(index==0)"actualResizeBefore" else "actualResizeAfter")
                           log("ACTUAL_RESIZE_PANEL index=$index visible=$measured fraction=$fraction")
