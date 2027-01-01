@@ -94,7 +94,8 @@ jobs:
               assert seen and not any(c.find(k) is not None for c in seen for k in ("failure","error","skipped")),cls
               for c in seen: print("DIAGNOSTIC_200_CASE",cls,c.get('name'),"PASS")
           PY
-          python3 - 2.0 proof/diagnostic-pages-robolectric <<'PY'\n          import pathlib,re,struct,sys,shutil
+          python3 - 2.0 proof/diagnostic-pages-robolectric <<'PY'
+          import pathlib,re,struct,sys,shutil
           cap,output=sys.argv[1:];src=pathlib.Path('gate-result/polish1-renders')
           rows=(src/'pages-manifest.txt').read_text().strip().splitlines()
           expected={(w,t,k) for w in (320,360) for t in ('light','dark') for k in (100,200)}
@@ -1887,7 +1888,8 @@ jobs:
           PY
       - name: Require eight actual stock-cap Pages leg receipts
         run: |
-          python3 - 1.3 font-stock/pages-robolectric <<'PY'\n          import pathlib,re,struct,sys,shutil
+          python3 - 1.3 font-stock/pages-robolectric <<'PY'
+          import pathlib,re,struct,sys,shutil
           cap,output=sys.argv[1:];src=pathlib.Path('gate-result/polish1-renders')
           rows=(src/'pages-manifest.txt').read_text().strip().splitlines()
           expected={(w,t,k) for w in (320,360) for t in ('light','dark') for k in (100,200)}
