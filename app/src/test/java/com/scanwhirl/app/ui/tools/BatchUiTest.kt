@@ -319,6 +319,51 @@ class BatchUiTest {
     }
 
     @Test
+    fun `batch action copy describes the real effect and a target miss is not done`() {
+        val ids = repo.listDocuments().map { it.id }
+        val before = ids.associateWith { requireNotNull(repo.getDocument(it)).pdfFile.readBytes() }
+        ActivityScenario.launch<BatchActivity>(BatchActivity.intent(app, ids)).use { scenario ->
+            assertTrue(waitUntil {
+                ShadowDialog.getLatestDialog()?.findViewById<View>(R.id.batchActionCompress) != null
+            })
+            scenario.onActivity { activity ->
+                val action = ShadowDialog.getLatestDialog()
+                val msg = action.findViewById<TextView>(R.id.swSheetMessage).text.toString()
+                assertTrue(msg.contains(activity.getString(R.string.tools_batch_action_effect)))
+                assertFalse(msg.contains(activity.getString(R.string.co_new_copy_receipt)))
+                action.findViewById<View>(R.id.batchActionCompress).performClick()
+                idle()
+                val specific = ShadowDialog.getLatestDialog()
+                specific.findViewById<EditText>(R.id.batchTarget).setText("1 B")
+                specific.findViewById<View>(R.id.swSheetPrimary).performClick()
+            }
+            assertTrue("real summary arrives", waitUntil {
+                ShadowDialog.getLatestDialog()?.findViewById<View>(R.id.batchSummary) != null
+            })
+            scenario.onActivity { activity ->
+                val summary = ShadowDialog.getLatestDialog()
+                val rows = summary.findViewById<LinearLayout>(R.id.batchSummary)
+                val copies = repo.listDocuments().filter { it.id !in ids }
+                assertEquals(2, copies.size)
+                assertEquals(activity.getString(R.string.tools_batch_summary_with_misses, 0, 2, 0, 0),
+                    summary.findViewById<TextView>(R.id.swSheetTitle).text.toString())
+                assertEquals(2, rows.childCount)
+                val rowLabels = (0 until rows.childCount).map { (rows.getChildAt(it) as TextView).text.toString() }
+                ids.forEach { id ->
+                    val src = requireNotNull(repo.getDocument(id))
+                    val copy = copies.single { it.name == src.name + " - compressed" }
+                    assertTrue(before.getValue(id).contentEquals(src.pdfFile.readBytes()))
+                    assertTrue(copy.pdfFile.length() in 2 until src.pdfFile.length())
+                    assertTrue(rowLabels.contains(activity.getString(R.string.tools_batch_limit_miss,
+                        src.name, copy.pdfFile.length(), 1L)))
+                }
+                assertEquals(activity.getString(R.string.tools_batch_share_all),
+                    summary.findViewById<TextView>(R.id.swSheetPrimary).text.toString())
+            }
+        }
+    }
+
+    @Test
     fun `running compress from the action sheet ends in a summary`() {
         val ids = repo.listDocuments().map { it.id }
         ActivityScenario.launch<BatchActivity>(BatchActivity.intent(app, ids)).use { scenario ->

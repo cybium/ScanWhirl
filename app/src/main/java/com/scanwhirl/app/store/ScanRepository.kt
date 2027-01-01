@@ -2964,13 +2964,14 @@ class ScanRepository(private val context: Context) {
         id: String,
         quality: Int,
         maxDim: Int?,
-        rejectNotSmaller: Boolean = false
+        rejectNotSmaller: Boolean = false,
+        recordRejectionReceipt: Boolean = true
     ): ScanDocument = withContext(Dispatchers.IO) {
         val doc = loadDocument(rasterDir(id)) ?: throw IllegalStateException("Scan not found")
         refuseLockedSources(listOf(doc))
         val ctx = currentCoroutineContext()
         buildAndPublish(outputName(doc.name, "Compressed"), null, doc.pageFiles.sumOf { it.length() },
-            validateOutput = { if (rejectNotSmaller) rejectGrownStagedPdf(doc, it, null) }) { staging ->
+            validateOutput = { if (rejectNotSmaller) rejectGrownStagedPdf(doc, it, null, recordRejectionReceipt) }) { staging ->
             // H3-5: the words survive compression; text and rescaled geometry are carried to the
             // copy so it is searchable right away (CP1).
             stageCompressedPages(id, doc, staging) { _, file ->
@@ -2993,6 +2994,7 @@ class ScanRepository(private val context: Context) {
         id: String,
         targetBytes: Long,
         rejectNotSmaller: Boolean = false,
+        recordRejectionReceipt: Boolean = true,
         onPage: (done: Int, total: Int) -> Unit = { _, _ -> }
     ): ScanDocument = withContext(Dispatchers.IO) {
             require(targetBytes > 0) { "Target size must be positive" }
@@ -3004,7 +3006,7 @@ class ScanRepository(private val context: Context) {
             val budget = (targetBytes - (doc.pageFiles.size * 600L + 1000L)).coerceAtLeast(2048L)
             buildAndPublish(
                 outputName(doc.name, "Compressed"), null, doc.pageFiles.sumOf { it.length() },
-                validateOutput = { if (rejectNotSmaller) rejectGrownStagedPdf(doc, it, targetBytes) }
+                validateOutput = { if (rejectNotSmaller) rejectGrownStagedPdf(doc, it, targetBytes, recordRejectionReceipt) }
             ) { staging ->
                 stageCompressedPages(id, doc, staging, onPage = onPage) { i, file ->
                     val share = (budget * sizes[i] / sum).coerceAtLeast(1024L)
@@ -3031,17 +3033,21 @@ class ScanRepository(private val context: Context) {
     /** Thrown when a staged compress output is not smaller than its source; nothing was published. */
     class NotSmaller(val before: Long = 0L, val target: Long? = null) : IOException()
 
-    private fun rejectGrownStagedPdf(source: ScanDocument, stagedPdf: File, target: Long?) =
-        rejectGrownStaged(source.pdfFile.length(), stagedPdf, target, source.id)
+    private fun rejectGrownStagedPdf(
+        source: ScanDocument, stagedPdf: File, target: Long?, recordRejectionReceipt: Boolean
+    ) = rejectGrownStaged(source.pdfFile.length(), stagedPdf, target, source.id, recordRejectionReceipt)
 
     /**
      * Staged rejection shared by library and external/device-PDF compression: measured inside
      * staging, before any publish. [sourceId] is null for an external file.
      */
-    private fun rejectGrownStaged(before: Long, stagedPdf: File, target: Long?, sourceId: String?) {
+    private fun rejectGrownStaged(
+        before: Long, stagedPdf: File, target: Long?, sourceId: String?, recordRejectionReceipt: Boolean = true
+    ) {
         if (before <= 0L || stagedPdf.length() < before) return
-        // Persist BEFORE returning to the Activity, and before any atomic publish or recovery seal.
-        V2tResultReceiptStore(context).save(V2tResultReceiptStore.Receipt(
+        // Single-result routes persist BEFORE returning. Batch owns its own per-item receipt and
+        // must never replace the last single-document result on behalf of a rejected item.
+        if (recordRejectionReceipt) V2tResultReceiptStore(context).save(V2tResultReceiptStore.Receipt(
             toolId = "compress", docIds = emptyList(), files = emptyList(),
             mime = "application/pdf", note = null, targetBytes = target, beforeBytes = before,
             outputIdentity = null, receiptSourceId = sourceId, sourceKept = sourceId != null,
@@ -6006,8 +6012,14 @@ class ScanRepository(private val context: Context) {
         val reason: String? = null,
         val outputId: String? = null,
         val files: List<File> = emptyList(),
-        val savedName: String? = null
-    )
+        val savedName: String? = null,
+        val targetBytes: Long? = null,
+        val outputBytes: Long? = null
+    ) {
+        /** A smaller real copy remains usable and shareable, but it did not satisfy the limit. */
+        val targetMissed: Boolean
+            get() = ok && targetBytes != null && outputBytes != null && outputBytes > targetBytes
+    }
 
     /**
      * Runs [action] over [ids], one document at a time. Every output goes through the same publish
@@ -6045,12 +6057,23 @@ class ScanRepository(private val context: Context) {
             results += try {
                 when (action) {
                     is BatchAction.Compress -> {
-                        if (action.targetBytes != null) {
-                            val out = compressScanToTarget(doc.id, action.targetBytes)
-                            BatchItem(id, name, true, outputId = out.id)
-                        } else {
-                            val out = compressScan(doc.id, action.quality, action.maxDim)
-                            BatchItem(id, name, true, outputId = out.id)
+                        try {
+                            val out = if (action.targetBytes != null) {
+                                compressScanToTarget(doc.id, action.targetBytes, rejectNotSmaller = true,
+                                    recordRejectionReceipt = false)
+                            } else {
+                                compressScan(doc.id, action.quality, action.maxDim, rejectNotSmaller = true,
+                                    recordRejectionReceipt = false)
+                            }
+                            val measured = out.pdfFile.length()
+                            if (measured <= 0L) {
+                                BatchItem(id, name, false, reason = context.getString(R.string.compress_result_size_unknown))
+                            } else {
+                                BatchItem(id, name, true, outputId = out.id,
+                                    targetBytes = action.targetBytes, outputBytes = measured)
+                            }
+                        } catch (_: NotSmaller) {
+                            BatchItem(id, name, false, reason = context.getString(R.string.tools_batch_no_shrink))
                         }
                     }
                     BatchAction.ExportPdf -> {

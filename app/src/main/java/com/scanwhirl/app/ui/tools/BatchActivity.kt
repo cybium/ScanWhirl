@@ -430,11 +430,10 @@ class BatchActivity : BaseActivity() {
     private fun showActionSheet() {
         val sheet = SwSheet.builder(this)
             .setTitle(R.string.tools_batch_action_title)
-            // Council §5: every batch result is a new copy under the source stem, and the source
-            // is kept. Say so before the run, not only on the result screen.
+            // Protect changes the selected documents. Do not claim a copy already exists.
             .setMessage(
                 getString(R.string.tools_batch_action_note) + "\n" +
-                    getString(R.string.co_new_copy_receipt)
+                    getString(R.string.tools_batch_action_effect)
             )
             .setSecondary(R.string.sheet_cancel)
             .build()
@@ -771,12 +770,16 @@ class BatchActivity : BaseActivity() {
     }
 
     private fun showSummary(results: List<ScanRepository.BatchItem>) {
-        val done = results.count { it.ok }
-        val failed = results.size - done
+        val missed = results.count { it.targetMissed }
+        val done = results.count { it.ok && !it.targetMissed }
+        val failed = results.count { !it.ok }
         // T1: a cancelled run stops early; the remaining requested documents were not processed.
         val notProcessed = notProcessedCount(requestedIds, results)
         val sheet = SwSheet.builder(this)
-            .setTitle(getString(R.string.tools_batch_summary_title_t1, done, failed, notProcessed))
+            .setTitle(
+                if (missed == 0) getString(R.string.tools_batch_summary_title_t1, done, failed, notProcessed)
+                else getString(R.string.tools_batch_summary_with_misses, done, missed, failed, notProcessed)
+            )
             .build()
         val list = LinearLayout(this).apply {
             id = R.id.batchSummary
@@ -785,10 +788,15 @@ class BatchActivity : BaseActivity() {
         results.forEach { item ->
             val line = SwStyle.text(
                 this, 13f,
-                SwStyle.color(this, if (item.ok) R.color.ok_green else R.color.laser_danger)
+                SwStyle.color(this, if (item.ok && !item.targetMissed) R.color.ok_green else R.color.laser_danger)
             ).apply {
-                text = if (item.ok) item.name
-                else getString(R.string.tools_batch_line_failed, item.name, item.reason ?: "")
+                text = when {
+                    item.targetMissed -> getString(
+                        R.string.tools_batch_limit_miss, item.name, item.outputBytes, item.targetBytes
+                    )
+                    item.ok -> item.name
+                    else -> getString(R.string.tools_batch_line_failed, item.name, item.reason ?: "")
+                }
                 setLineSpacing(0f, 1.2f)
                 setPadding(0, SwStyle.dp(this@BatchActivity, 6f), 0, 0)
             }

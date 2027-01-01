@@ -1,0 +1,6 @@
+<resources>
+    <string name="tools_batch_action_effect">पासवर्ड लगाना चुनी हुई PDF फ़ाइलों को बदलता है। बाकी काम नई फ़ाइलें बनाते हैं; चुनी हुई PDF नहीं बदलतीं।</string>
+    <string name="tools_batch_no_shrink">फ़ाइल छोटी नहीं हो सकी। नई फ़ाइल नहीं सहेजी गई।</string>
+    <string name="tools_batch_summary_with_misses">%1$d पूरे, %2$d सीमा से बड़े, %3$d नहीं हुए, %4$d बाकी</string>
+    <string name="tools_batch_limit_miss">%1$s: %2$d B (सीमा %3$d B)। सीमा से बड़ी नई फ़ाइल सहेजी गई।</string>
+</resources>

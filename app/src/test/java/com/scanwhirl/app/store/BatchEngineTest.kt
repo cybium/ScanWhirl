@@ -1,12 +1,19 @@
 package com.scanwhirl.app.store
 
 import android.app.Application
+import android.graphics.Bitmap
+import android.graphics.Color
+import com.scanwhirl.app.util.Prefs
+import java.io.ByteArrayOutputStream
+import java.util.Random
 import androidx.test.core.app.ApplicationProvider
 import com.scanwhirl.app.util.OutputNames
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -86,12 +93,73 @@ class BatchEngineTest {
     }
 
     @Test
+    fun `target miss keeps a smaller copy and a no-shrink retry publishes nothing`() {
+        val priorPref = Prefs.makeSearchable(app)
+        Prefs.setMakeSearchable(app, false)
+        try {
+            // A textured synthetic page at high JPEG quality makes the shrink positive control
+            // robust. No artificial source length, result flag, or staged file is substituted.
+            val image = Bitmap.createBitmap(300, 400, Bitmap.Config.ARGB_8888)
+            val random = Random(17L)
+            val encoded = try {
+                val pixels = IntArray(300 * 400) {
+                    val shade = random.nextInt(256)
+                    Color.rgb(shade, shade, shade)
+                }
+                image.setPixels(pixels, 0, 300, 0, 0, 300, 400)
+                ByteArrayOutputStream().also { assertTrue(image.compress(Bitmap.CompressFormat.JPEG, 97, it)) }.toByteArray()
+            } finally { image.recycle() }
+            val source = runBlocking { repo.createDocument("Synthetic batch", listOf(encoded)) }
+            val before = PdfInvariants.dirDigest(java.io.File(repo.docsDir, source.id))
+            val store = V2tResultReceiptStore(app)
+            store.save(V2tResultReceiptStore.Receipt(
+                toolId = "resize", docIds = listOf(source.id), files = emptyList(), mime = "application/pdf",
+                note = "unrelated result", targetBytes = null, beforeBytes = null, outputIdentity = null,
+                receiptSourceId = null, sourceKept = false, chosenLocationName = null,
+                documentsExistingName = null, undone = false, savedAt = 41
+            ))
+            val receipt = store.load()
+            assertNotNull(receipt)
+            val missed = runBlocking {
+                repo.runBatch(listOf(source.id), ScanRepository.BatchAction.Compress(60, null, targetBytes = 1L))
+            }.single()
+            assertTrue(missed.ok)
+            assertTrue("smaller, but the actual measured limit was missed", missed.targetMissed)
+            val copy = requireNotNull(repo.getDocument(requireNotNull(missed.outputId)))
+            assertTrue(copy.id != source.id)
+            assertTrue(copy.pdfFile.length() in 2 until source.pdfFile.length())
+            assertEquals(1L, missed.targetBytes)
+            assertEquals(copy.pdfFile.length(), missed.outputBytes)
+            assertEquals(before, PdfInvariants.dirDigest(java.io.File(repo.docsDir, source.id)))
+            val live = repo.listDocuments().map { it.id }.toSet()
+            val copyDigest = PdfInvariants.dirDigest(java.io.File(repo.docsDir, copy.id))
+            // With room for every original JPEG, the target fitter reuses the exact bytes;
+            // publishing another identical-size PDF would create an unnecessary copy.
+            val rejected = runBlocking {
+                repo.runBatch(listOf(copy.id),
+                    ScanRepository.BatchAction.Compress(60, null, targetBytes = copy.pdfFile.length() + 500_000L))
+            }.single()
+            assertFalse(rejected.ok)
+            assertFalse(rejected.targetMissed)
+            assertNull(rejected.outputId)
+            assertEquals(app.getString(com.scanwhirl.app.R.string.tools_batch_no_shrink), rejected.reason)
+            assertEquals(live, repo.listDocuments().map { it.id }.toSet())
+            assertEquals(copyDigest, PdfInvariants.dirDigest(java.io.File(repo.docsDir, copy.id)))
+            assertEquals("Batch rejection must not replace a single-result receipt", receipt, store.load())
+        } finally {
+            Prefs.setMakeSearchable(app, priorPref)
+        }
+    }
+
+    @Test
     fun `protect applies one password to every document and verifies it`() {
         val ids = docs(2)
         val results = runBlocking {
             repo.runBatch(ids, ScanRepository.BatchAction.Protect("1234"))
         }
         assertEquals(2, results.count { it.ok })
+        assertEquals("Protect changes the chosen documents in place", ids, results.map { it.outputId })
+        assertEquals(ids.toSet(), repo.listDocuments().map { it.id }.toSet())
         for (id in ids) {
             val doc = repo.getDocument(id)!!
             assertTrue("$id is locked", doc.isLocked)
