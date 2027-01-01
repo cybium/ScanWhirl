@@ -95,7 +95,7 @@ class DesignFix6UiTest {
                 idle()
                 assertEquals(
                     "only the source heading remains",
-                    listOf(app.getString(R.string.tools_pick_choose_doc)),
+                    listOf(app.getString(R.string.tl14_zip_selected, 1)),
                     sectionLabels(activity)
                 )
                 val options = requireNotNull(activity.findViewById<View>(R.id.toolSetupOptions))

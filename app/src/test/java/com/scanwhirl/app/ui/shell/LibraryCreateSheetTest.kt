@@ -85,10 +85,10 @@ class LibraryCreateSheetTest {
 
     /** Opens the Create sheet the way a person does and returns its dialog. */
     private fun openSheet(activity: ShellActivity): Dialog {
-        activity.findViewById<View>(R.id.swNavScan).performClick()
+        activity.findViewById<View>(R.id.swNavScan).performLongClick()
         idle()
         val dialog = ShadowDialog.getLatestDialog()
-        assertNotNull("the centre Scan action opens a sheet instead of the scanner", dialog)
+        assertNotNull("holding Scan opens the alternate sources", dialog)
         assertTrue("the Create sheet is showing", dialog!!.isShowing)
         return dialog
     }
@@ -418,7 +418,7 @@ class LibraryCreateSheetTest {
     }
 
     @Test
-    fun `the Scan button announces that it opens Create`() {
+    fun `the Scan button announces the camera`() {
         launch { activity ->
             val disc = activity.findViewById<View>(R.id.swNavScan)
             assertEquals(

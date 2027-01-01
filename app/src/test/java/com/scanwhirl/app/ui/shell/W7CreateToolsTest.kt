@@ -160,7 +160,7 @@ class W7CreateImportRoutingTest : W7CreateBase() {
 
 
     private fun openCreate(activity: ShellActivity): Dialog {
-        activity.findViewById<View>(R.id.swNavScan).performClick()
+        activity.findViewById<View>(R.id.swNavScan).performLongClick()
         idle()
         val dialog = ShadowDialog.getLatestDialog()
         assertNotNull("the centre Scan action opens the Create sheet", dialog)
@@ -817,7 +817,7 @@ class W7CreateNarrowTest : W7CreateBase() {
                     0.001f
                 )
                 layoutRoot(activity)
-                activity.findViewById<View>(R.id.swNavScan).performClick()
+                activity.findViewById<View>(R.id.swNavScan).performLongClick()
                 idle()
                 val sheet = ShadowDialog.getLatestDialog()!!
                 val decor = sheet.window!!.decorView

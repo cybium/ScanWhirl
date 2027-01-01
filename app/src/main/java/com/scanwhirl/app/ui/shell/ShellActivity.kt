@@ -144,7 +144,7 @@ class ShellActivity : com.scanwhirl.app.ui.BaseActivity(), ToolHost, HomeHost {
         meScreenCreated = true
     }
 
-    private val scanLauncher: ScanLauncher by lazy {
+    internal val scanLauncher: ScanLauncher by lazy {
         ScanLauncher(
             activity = this, repo = repo, host = this,
             startScanning = { sender ->
@@ -610,8 +610,7 @@ class ShellActivity : com.scanwhirl.app.ui.BaseActivity(), ToolHost, HomeHost {
             R.drawable.ic_sym_person, R.string.shell_nav_me
         ).apply { id = R.id.swNavMe }
 
-        // The middle Scan slot: a filled accent pill. It is a destination of its own
-        // (the Create sheet), not a tab: no plate highlight, no selected state.
+        // A tap goes straight to camera. Long press retains the other creation routes.
         // U1: 60x36 by owner request (was 52x30; the shipped 1.4.0 ratio was identical,
         // so this is an enlargement, not a restore). The 72dp slot keeps the 48dp target.
         val scanItem = LinearLayout(ctx).apply {
@@ -626,9 +625,14 @@ class ShellActivity : com.scanwhirl.app.ui.BaseActivity(), ToolHost, HomeHost {
             setPadding(0, SwStyle.dp(ctx, 2f), 0, SwStyle.dp(ctx, 2f))
             foreground = SwStyle.pressRipple(ctx, 12f)
             SwStyle.asButton(this)
-            setOnClickListener {
-                com.scanwhirl.app.ui.kit.SwMotion.expandFrom(this) { showCreateSheet() }
+            setOnClickListener { scanLauncher.launchScanner() }
+            setOnLongClickListener {
+                showCreateSheet()
+                true
             }
+            androidx.core.view.ViewCompat.replaceAccessibilityAction(this,
+                androidx.core.view.accessibility.AccessibilityNodeInfoCompat.AccessibilityActionCompat.ACTION_LONG_CLICK,
+                getString(R.string.scan_more_sources)) { _, _ -> performLongClick() }
         }
         val scanPlate = FrameLayout(ctx).apply {
             id = R.id.swNavScanPlate

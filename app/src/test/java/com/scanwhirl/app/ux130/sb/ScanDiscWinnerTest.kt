@@ -184,13 +184,13 @@ class ScanDiscWinnerTest {
     }
 
     @Test(timeout = 120_000)
-    fun `TalkBack hears one Button named for opening Create in both languages`() {
+    fun `TalkBack hears one Button named for opening the camera in both languages`() {
         measure("en-w360dp-h800dp-xhdpi", 1f) { activity, disc, icon ->
             assertEquals(
                 activity.getString(R.string.scan_capture_desc),
                 disc.contentDescription?.toString()
             )
-            assertEquals("Scan. Open scan and import options.", disc.contentDescription.toString())
+            assertEquals("Scan. Open camera.", disc.contentDescription.toString())
             val info = AccessibilityNodeInfo.obtain()
             androidx.core.view.ViewCompat.onInitializeAccessibilityNodeInfo(
                 disc, androidx.core.view.accessibility.AccessibilityNodeInfoCompat.wrap(info)
@@ -204,22 +204,28 @@ class ScanDiscWinnerTest {
         }
         measure("hi-w360dp-h800dp-xhdpi", 1f) { activity, disc, _ ->
             assertEquals(
-                "स्कैन। स्कैन और फ़ाइल जोड़ने के विकल्प खोलें।",
+                "स्कैन। कैमरा खोलें।",
                 disc.contentDescription.toString()
             )
         }
     }
 
     @Test(timeout = 60_000)
-    fun `Scan has press feedback and a tap opens Create without an ambient animation`() {
+    fun `one Scan tap requests the camera and only a long press opens Create`() {
         measure("en-w360dp-h800dp-xhdpi", 1f) { activity, slot, _ ->
             assertTrue("the slot has a stateful press ripple", slot.foreground is RippleDrawable)
             assertNull("no ambient animator on Scan", SwMotion.ambientAnimator(slot))
             assertFalse("Scan is an action rather than a selected tab", slot.isSelected)
+            var requests = 0
+            activity.scanLauncher.cameraRequestForTest = { requests++ }
             assertTrue(slot.performClick())
+            assertEquals("camera requested on first click", 1, requests)
+            assertFalse(org.robolectric.shadows.ShadowDialog.getLatestDialog()?.isShowing == true)
+            assertTrue(slot.performLongClick())
+            assertEquals(1, requests)
             shadowOf(Looper.getMainLooper()).idle()
             val sheet = requireNotNull(org.robolectric.shadows.ShadowDialog.getLatestDialog())
-            assertTrue("Scan opens the Create sheet", sheet.isShowing)
+            assertTrue("holding Scan opens Create", sheet.isShowing)
         }
     }
 }

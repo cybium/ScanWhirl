@@ -24,7 +24,8 @@ jobs:
             --tests '*ExcelStoredTextTest' --tests '*Xlsx*' --tests '*CompressResultHonesty*' \
             --tests '*OcrEditCheckpointTest' --tests '*OcrLiveReloadTest' --tests '*OcrStatusTest' \
             --tests '*BatchUiTest' --tests '*OrdinaryScreensTest' --tests '*MuseCompactLibraryTest' \
-            --tests '*T2ToolsGrid*' --tests '*U4QuickTools*'
+            --tests '*T2ToolsGrid*' --tests '*U4QuickTools*' --tests '*ScanDiscWinnerTest' \
+            --tests '*LibraryCreateSheetTest' --tests '*LibraryFirstScreenTest' --tests '*W7CreateTools*'
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:

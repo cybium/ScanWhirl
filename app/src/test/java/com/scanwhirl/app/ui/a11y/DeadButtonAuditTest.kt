@@ -467,7 +467,7 @@ class DeadButtonAuditTest {
     /** UI-B1 #2: the Create sheet behind the centre Scan action. */
     private fun createSheet(): Pair<Activity, View> {
         val (a, _) = shellHost()
-        a.findViewById<View>(R.id.swNavScan).performClick()
+        a.findViewById<View>(R.id.swNavScan).performLongClick()
         idle()
         val dialog = requireNotNull(ShadowDialog.getLatestDialog()) { "no Create sheet" }
         return a to (dialog.window?.decorView ?: throw IOException("no Create decor"))

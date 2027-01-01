@@ -125,7 +125,7 @@ class MuseCompactLibraryTest {
     }
 
     private fun proveIndependentShelfActions(a: ShellActivity) {
-        val catalogue = a.findViewById<View>(R.id.swQuickAll)
+        val catalogue = a.findViewById<View>(R.id.swQuickImport)
         val customize = a.findViewById<TextView>(R.id.swQuickEdit)
         onFirstScreen(a, catalogue)
         onFirstScreen(a, customize)
@@ -197,7 +197,7 @@ class MuseCompactLibraryTest {
             assertEquals(com.scanwhirl.app.util.FontScaleCap.apply(2f),
                 a.resources.configuration.fontScale, 0.001f)
             proveQuickLabelsFit(cells.filterIsInstance<ToolTile>())
-            onFirstScreen(a, a.findViewById(R.id.swQuickAll))
+            onFirstScreen(a, a.findViewById(R.id.swQuickImport))
             onFirstScreen(a, a.findViewById(R.id.swQuickEdit))
             assertEquals(1, cells.map { it.top }.distinct().size)
             val last = cells.last()
@@ -206,7 +206,7 @@ class MuseCompactLibraryTest {
             val rect = Rect()
             assertTrue("last shortcut is reachable", last.getGlobalVisibleRect(rect))
             assertEquals("last shortcut fully inside shelf", last.width, rect.width())
-            assertTrue(a.findViewById<View>(R.id.swQuickAll).performClick())
+            assertTrue(a.findViewById<View>(R.id.swNavTools).performClick())
             shadowOf(Looper.getMainLooper()).idle()
             assertTrue(a.findViewById<View>(R.id.swToolsBody).isShown)
         }
@@ -263,7 +263,7 @@ class MuseCompactLibraryTest {
             assertEquals(a.getString(R.string.cb_customize_desc), customize.contentDescription)
             onFirstScreen(a, customize)
             assertTrue(customize.isFocusable && customize.isClickable && customize.width >= 48 * density)
-            val catalogue = a.findViewById<View>(R.id.swQuickAll)
+            val catalogue = a.findViewById<View>(R.id.swQuickImport)
             // The catalogue and edit actions are always on screen, independent of the
             // horizontally scrolling personalized commands.
             onFirstScreen(a, catalogue)
@@ -307,11 +307,11 @@ class MuseCompactLibraryTest {
             assertTrue("overflow is signalled without a permanent scrollbar trough",
                 shelf.isHorizontalFadingEdgeEnabled && shelf.isHorizontalScrollBarEnabled &&
                     shelf.isScrollbarFadingEnabled)
-            onFirstScreen(a, a.findViewById(R.id.swQuickAll))
+            onFirstScreen(a, a.findViewById(R.id.swQuickImport))
             onFirstScreen(a, a.findViewById(R.id.swQuickEdit))
             shelf.scrollTo(row.width, 0)
             onFirstScreen(a, cells.last())
-            onFirstScreen(a, a.findViewById(R.id.swQuickAll))
+            onFirstScreen(a, a.findViewById(R.id.swQuickImport))
             onFirstScreen(a, a.findViewById(R.id.swQuickEdit))
             onFirstScreen(a, card)
         }
@@ -338,11 +338,9 @@ class MuseCompactLibraryTest {
             assertTrue(a.findViewById<View>(R.id.swHomeEmpty).isShown)
             assertFalse("there are no documents to search", a.findViewById<View>(R.id.swHomeSearch).isShown)
             assertFalse(a.findViewById<View>(R.id.swQuickRow).isShown)
-            onFirstScreen(a, a.findViewById(R.id.swEmptyScan))
+            assertTrue(a.findViewById<View>(R.id.swNavScan).isShown)
             onFirstScreen(a, a.findViewById(R.id.swEmptyImport))
-            val note = a.findViewById<TextView>(R.id.swEmptyTrust)
-            assertEquals(a.getString(R.string.library_empty_local_note), note.text.toString())
-            onFirstScreen(a, note)
+            assertNull(a.findViewById<View>(R.id.swEmptyTrust))
             val illustration = a.findViewById<ImageView>(R.id.swLibraryEmptyAperture)
             onFirstScreen(a, illustration)
             assertEquals(View.IMPORTANT_FOR_ACCESSIBILITY_NO, illustration.importantForAccessibility)
@@ -359,7 +357,7 @@ class MuseCompactLibraryTest {
             onFirstScreen(a, illustration)
             assertEquals(View.IMPORTANT_FOR_ACCESSIBILITY_NO, illustration.importantForAccessibility)
             val ink = paintedBounds(illustration)
-            assertTrue("actual illustration ink spans beyond the view height: $ink", ink.width() > illustration.height)
+            assertTrue("proof fills the available height: $ink", ink.height() >= illustration.height * .8f)
         }
     }
 }

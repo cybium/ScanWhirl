@@ -222,7 +222,7 @@ class AccessibilityAuditTest {
             }
             // UI-B1 #2: the Create sheet, opened from the centre Scan action.
             auditSheet("Create sheet") { host ->
-                host.findViewById<View>(R.id.swNavScan).performClick()
+                host.findViewById<View>(R.id.swNavScan).performLongClick()
                 idle()
                 requireNotNull(ShadowDialog.getLatestDialog()) { "no Create sheet" }
             }

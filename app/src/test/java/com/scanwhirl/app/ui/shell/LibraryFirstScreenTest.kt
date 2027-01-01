@@ -178,8 +178,8 @@ abstract class LibraryFirstScreenBase {
                 activity.findViewById<View>(R.id.swQuickEdit)
             )
             assertNotNull(
-                "UX-008: the All tools link is in the header",
-                activity.findViewById<View>(R.id.swQuickAll)
+                "Import remains accessible after the first save",
+                activity.findViewById<View>(R.id.swQuickImport)
             )
             assertNull(
                 "UX-008: no second quick-tool row on Home",
@@ -210,7 +210,7 @@ abstract class LibraryFirstScreenBase {
     }
 
     @Test
-    fun `empty library keeps a visible import shortcut and the trust line`() {
+    fun `empty library keeps a visible import shortcut and a single scan entry`() {
         // An empty library: remove this test's seeded fixtures before the shell starts.
         runBlocking { repo.listDocuments().forEach { repo.deleteDocument(it.id) } }
         launch { activity ->
@@ -224,9 +224,8 @@ abstract class LibraryFirstScreenBase {
                 "an empty library offers the import shortcut \"${activity.getString(R.string.empty_import_button)}\"",
                 import
             )
-            val trust = findText(empty, activity.getString(R.string.library_empty_local_note))
-            assertNotNull("the empty Library still says scans stay on this phone with no ads or account", trust)
-            assertTrue("the one trust statement belongs to the empty Library", trust!!.isShown)
+            assertNull(activity.findViewById<View>(R.id.swEmptyScan))
+            assertTrue(activity.findViewById<View>(R.id.swNavScan).isShown)
         }
     }
 

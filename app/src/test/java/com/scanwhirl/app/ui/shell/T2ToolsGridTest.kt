@@ -109,8 +109,7 @@ abstract class T2ToolsGridBase {
                         val gridDp = card.findViewById<View>(R.id.swToolsJobRows).width / dm.density
                         val scale = dm.scaledDensity / dm.density
                         val columns = ToolsHubScreen.columnsFor(gridDp, scale)
-                        val expectedRows = ToolsHubScreen.balancedRows(tools.size, columns)
-                        assertEquals("$job balances its first row", expectedRows.first(), ToolsHubScreen.gridColumns(card))
+                        assertEquals("$job uses the shared column tracks", columns, ToolsHubScreen.gridColumns(card))
 
                         val tiles = ToolsHubScreen.tiles(card)
                         assertEquals("every tool in registry order", tools.map { it.id }, tiles.map { it.tool!!.id })
@@ -326,12 +325,13 @@ abstract class ToolsHubColumnsBase {
                     rows.forEach { row ->
                         assertTrue(row.size in 1..expectedColumns)
                         assertEquals("entire row starts at the rail", 0, row.first().left)
-                        assertTrue("fills available width (only integer rounding remains)",
-                            grid.width - row.last().right in 0 until row.size)
-                        val expectedWidth = (grid.width - (row.size - 1) * 4 * dm.density) / row.size
-                        row.forEach { assertEquals(expectedWidth, it.width.toFloat(), 1.5f) }
+                        val expectedWidth = (grid.width - (expectedColumns - 1) * 4 * dm.density) / expectedColumns
+                        row.forEachIndexed { index, tile ->
+                            assertEquals(expectedWidth, tile.width.toFloat(), 1.5f)
+                            assertEquals("track $index aligned", rows.first()[index].left, tile.left)
+                        }
                     }
-                    assertEquals(rows.first().size, ToolsHubScreen.gridColumns(card))
+                    assertEquals(expectedColumns, ToolsHubScreen.gridColumns(card))
                 }
 
                 // Every label in the hub fits whole at its normal glyph width.
@@ -366,12 +366,12 @@ abstract class ToolsHubColumnsBase {
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [35], qualifiers = "w360dp-h740dp-xhdpi")
 class ToolsHubColumns360Test : ToolsHubColumnsBase() {
-    override val expectedColumns: Int = 4
+    override val expectedColumns: Int = 3
 }
 
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [35], qualifiers = "w412dp-h915dp-xhdpi")
 class ToolsHubColumns412Test : ToolsHubColumnsBase() {
-    override val expectedColumns: Int = 4
+    override val expectedColumns: Int = 3
 }

@@ -102,7 +102,7 @@ class L1WallpaperContrastTest {
                 activity.findViewById(R.id.swDocCount),
                 activity.findViewById<View>(R.id.swNoMatches),
                 activity.findViewById<View>(R.id.swActiveFilter),
-                activity.findViewById<View>(R.id.swQuickAll),
+                activity.findViewById<View>(R.id.swQuickImport),
                 activity.findViewById(R.id.swSort),
                 activity.findViewById(R.id.swHomeSearch),
                 activity.findViewById<View>(R.id.uxL1SearchStatus)

@@ -178,7 +178,7 @@ abstract class HomeLargeFontBase {
 
                 // The Create sheet replaces the tiles: at 200 % it must use full width rows
                 // with whole labels.
-                activity.findViewById<View>(R.id.swNavScan).performClick()
+                activity.findViewById<View>(R.id.swNavScan).performLongClick()
                 idle()
                 val dialog = ShadowDialog.getLatestDialog()
                 assertNotNull("the Create sheet opens from Scan", dialog)

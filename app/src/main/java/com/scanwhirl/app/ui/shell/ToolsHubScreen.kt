@@ -412,14 +412,14 @@ class ToolsHubScreen(
             val available = MeasureSpec.getSize(widthMeasureSpec)
             val cap = columnsFor(available / resources.displayMetrics.density, resources.configuration.fontScale)
             rowSizes = balancedRows(childCount, cap)
-            columnCount = rowSizes.firstOrNull() ?: 0
+            columnCount = cap
             var index = 0
             rowHeights = rowSizes.map { count ->
                 var tallest = 0
                 repeat(count) {
                     val child = getChildAt(index++)
                     child.measure(
-                        MeasureSpec.makeMeasureSpec(cellWidth(available, count), MeasureSpec.EXACTLY),
+                        MeasureSpec.makeMeasureSpec(cellWidth(available, columnCount), MeasureSpec.EXACTLY),
                         MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
                     )
                     tallest = maxOf(tallest, child.measuredHeight)
@@ -433,7 +433,7 @@ class ToolsHubScreen(
             var y = 0
             var index = 0
             rowSizes.forEachIndexed { row, count ->
-                val w = cellWidth(width, count)
+                val w = cellWidth(width, columnCount)
                 val h = rowHeights[row]
                 repeat(count) { column ->
                     val x = if (layoutDirection == View.LAYOUT_DIRECTION_RTL)
@@ -592,8 +592,7 @@ class ToolsHubScreen(
             fontScale >= 1.8f -> if (gridWidthDp >= 280f) 2 else 1
             fontScale >= 1.25f ->
                 if (gridWidthDp >= GRID_FOUR_COLUMN_MIN_DP) 3 else 2
-            // 1.4.0: four equal columns on a phone (360dp), three on the legacy 320dp leg.
-            gridWidthDp >= GRID_FOUR_COLUMN_MIN_DP -> 4
+            gridWidthDp >= 480f -> 4
             else -> 3
         }
 

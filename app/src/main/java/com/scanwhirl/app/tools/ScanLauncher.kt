@@ -273,6 +273,7 @@ class ScanLauncher(
         // pages until the owner resumes or discards them.
         if (offerResumeFromScanEntry()) return
         val options = cameraOptions()
+        cameraRequestForTest?.let { request -> request(options); return }
         try {
             GmsDocumentScanning.getClient(options)
                 .getStartScanIntent(activity)
@@ -306,6 +307,9 @@ class ScanLauncher(
             .build()
             .show()
     }
+
+    /** Device boundary for tests that cannot start the Play services camera. */
+    internal var cameraRequestForTest: ((GmsDocumentScannerOptions) -> Unit)? = null
 
     /** The camera scan's options, shared with the gallery auto-crop entry. */
     internal fun cameraOptions(): GmsDocumentScannerOptions {

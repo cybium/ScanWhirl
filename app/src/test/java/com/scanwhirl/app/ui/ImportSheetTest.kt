@@ -88,7 +88,7 @@ abstract class ImportSheetBase {
     private fun withCreateSheet(block: (ShellActivity, Dialog) -> Unit) {
         ActivityScenario.launch(ShellActivity::class.java).use { scenario ->
             scenario.onActivity { activity ->
-                activity.findViewById<View>(R.id.swNavScan).performClick()
+                activity.findViewById<View>(R.id.swNavScan).performLongClick()
                 val sheet = ShadowDialog.getLatestDialog()
                 assertNotNull("Create sheet opens", sheet)
                 block(activity, sheet!!)

@@ -284,14 +284,13 @@ class W5bScreensRenderTest {
         File(app.filesDir, "documents").deleteRecursively()
         RenderMatrix.render(
             screen = "w5b-library-empty",
-            primary = listOf(R.id.swEmptyScan),
-            actions = listOf(R.id.swEmptyScan),
-            minFilledPrimaries = 1,
+            primary = listOf(R.id.swNavScan),
+            actions = listOf(R.id.swEmptyImport),
             launch = { Robolectric.buildActivity(ShellActivity::class.java).setup() },
             prepare = { activity ->
                 forceLayout(activity)
                 await("the empty state") {
-                    activity.findViewById<View>(R.id.swEmptyScan)?.isShown == true
+                    activity.findViewById<View>(R.id.swEmptyImport)?.isShown == true
                 }
             }
         )

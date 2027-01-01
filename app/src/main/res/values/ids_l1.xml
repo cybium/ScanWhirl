@@ -107,7 +107,7 @@
     <item name="swQuickEdit" type="id" />
     <item name="swQuickDone" type="id" />
     <item name="swQuickCancel" type="id" />
-    <item name="swQuickAll" type="id" />
+    <item name="swQuickImport" type="id" />
     <item name="rowTestFree" type="id" />
     <item name="switchTestFree" type="id" />
     <item name="swProScroll" type="id" />

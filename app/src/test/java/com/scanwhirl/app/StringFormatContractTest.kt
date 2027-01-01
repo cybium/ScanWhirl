@@ -29,7 +29,7 @@ class StringFormatContractTest {
 
     private val resDir = File("src/main/res")
 
-    private val positioned = Regex("""^%(\d+)\$([a-zA-Z])""")
+    private val positioned = Regex("""^%(\d+)\$,?([a-zA-Z])""")
     private val bare = Regex("""^%([a-zA-Z])""")
 
     private data class Arg(val index: Int, val type: Char)

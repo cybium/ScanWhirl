@@ -490,13 +490,11 @@ class ShellQaFixesTest {
         val empty = activity.findViewById<ViewGroup>(R.id.swHomeEmpty)
         assertTrue("the empty state is shown", empty.isVisible)
         val children = (0 until empty.childCount).map { empty.getChildAt(it) }
-        assertEquals("one aperture, title, trust statement and exactly two named actions",
-            listOf(R.id.swLibraryEmptyAperture, R.id.swEmptyTitle, R.id.swEmptyTrust,
-                R.id.swEmptyScan, R.id.swEmptyImport), children.map { it.id })
-        assertEquals(listOf(R.id.swEmptyScan, R.id.swEmptyImport),
+        assertEquals("one paper demonstration and import link",
+            listOf(R.id.swLibraryEmptyAperture, R.id.swEmptyImport), children.map { it.id })
+        assertEquals(listOf(R.id.swEmptyImport),
             children.filter { it.isClickable }.map { it.id })
-        assertEquals(activity.getString(R.string.library_empty_local_note),
-            empty.findViewById<TextView>(R.id.swEmptyTrust).text.toString())
+        assertTrue(activity.findViewById<View>(R.id.swNavScan).isClickable)
     }
 
     @Test

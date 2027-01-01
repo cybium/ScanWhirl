@@ -60,7 +60,10 @@ object ToolNaming {
         toolId: String,
         sourceName: String,
         existingNames: Collection<String>
-    ): String = OutputNames.forTool(sourceName, verb(context, toolId), existingNames)
+    ): String = if (toolId == "zip") {
+        // The field already displays .zip. Source PDFs do not collide with the archive.
+        OutputNames.forNewCopy(sourceName, existingNames.filter { it.endsWith(".zip", ignoreCase = true) })
+    } else OutputNames.forTool(sourceName, verb(context, toolId), existingNames)
 
     /** A chosen verb for a file that has no tool id (Compress from the viewer, Resize). */
     fun suggestedWithVerb(

@@ -410,7 +410,7 @@ class ScreenAtlasTest {
                 ready = { latestDialog() != null }
             ) {
                 val s = shell()
-                s.activity.findViewById<View>(R.id.swNavScan)?.performClick()
+                s.activity.findViewById<View>(R.id.swNavScan)?.performLongClick()
                 idle()
                 waitUntil(4000) { latestDialog() != null }
                 val d = latestDialog() ?: error("the Create sheet did not open")

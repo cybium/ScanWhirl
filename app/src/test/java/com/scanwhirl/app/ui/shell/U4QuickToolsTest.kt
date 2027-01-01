@@ -141,16 +141,15 @@ abstract class U4QuickToolsBase {
     )
 
     @Test(timeout = 60_000)
-    fun `defaults visible with title and distinct All tools and Customize buttons`() {
+    fun `defaults visible with title and distinct Import and Customize buttons`() {
         ActivityScenario.launch(ShellActivity::class.java).use { scenario ->
             scenario.onActivity { activity ->
                 idle()
                 val header = activity.findViewById<View>(R.id.swQuickEdit).parent as ViewGroup
-                val all = activity.findViewById<ViewGroup>(R.id.swQuickAll)
+                val all = activity.findViewById<ViewGroup>(R.id.swQuickImport)
                 val allLabel = all.getChildAt(1) as TextView
-                val catalogueName = activity.getString(R.string.home_all_tools)
-                assertEquals(catalogueName.substringBefore('›').trim(), allLabel.text.toString())
-                assertEquals("the catalogue retains its accessible name", catalogueName, all.contentDescription.toString())
+                assertEquals(activity.getString(R.string.import_title), allLabel.text.toString())
+                assertEquals(activity.getString(R.string.empty_import_button), all.contentDescription.toString())
                 val customize = activity.findViewById<TextView>(R.id.swQuickEdit)
                 val title = header.getChildAt(0) as TextView
                 assertEquals(activity.getString(R.string.home_quick_tools), title.text.toString())

@@ -88,9 +88,40 @@ class OrdinaryScreensTest {
             File(dir, "bounds.txt").writeText("")
             Robolectric.buildActivity(ShellActivity::class.java).setup().use {
                 capture(it.get(), "first", R.id.swEmptyImport)
+                var cameraRequests = 0
+                it.get().scanLauncher.cameraRequestForTest = { cameraRequests++ }
+                val scan = it.get().findViewById<View>(R.id.swNavScan)
+                assertTrue(scan.isShown && scan.performClick())
+                assertEquals(1, cameraRequests)
+                assertFalse(org.robolectric.shadows.ShadowDialog.getLatestDialog()?.isShowing == true)
             }
-            val source = DocFixtures.saved(repo, app, 1, "Receipt 42")
-            DocFixtures.saved(repo, app, 2, "Registration")
+            fun savePaper(title: String, form: Boolean) {
+                val image = Bitmap.createBitmap(420, 600, Bitmap.Config.ARGB_8888)
+                val canvas = Canvas(image)
+                val pen = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+                canvas.drawColor(if (form) 0xfff8faff.toInt() else 0xfffff9ea.toInt())
+                pen.color = if (form) 0xff214678.toInt() else 0xff352c27.toInt()
+                if (form) canvas.drawRect(0f, 0f, 420f, 92f, pen)
+                pen.textSize = 30f
+                if (form) pen.color = android.graphics.Color.WHITE
+                canvas.drawText(title, 26f, 60f, pen)
+                pen.color = 0xff253345.toInt()
+                pen.textSize = 18f
+                val lines = if (form) listOf("Course", "Name", "Student ID", "Date", "Signature")
+                    else listOf("Item                         Amount", "Paper                        120.00",
+                        "Pens                           45.00", "Total                         165.00")
+                lines.forEachIndexed { i, line ->
+                    val y = 140f + i * 78f
+                    canvas.drawText(line, 26f, y, pen)
+                    canvas.drawLine(26f, y + 20f, 390f, y + 20f, pen)
+                }
+                val file = File(app.cacheDir, "review-$form.jpg")
+                file.outputStream().use { image.compress(Bitmap.CompressFormat.JPEG, 94, it) }
+                image.recycle()
+                runBlocking { repo.saveScan(listOf(android.net.Uri.fromFile(file)), null, title) }
+            }
+            savePaper(if (language == "hi") "किताबों की रसीद" else "Stationery receipt", false)
+            savePaper(if (language == "hi") "परीक्षा पंजीकरण फ़ॉर्म" else "Exam registration", true)
             Robolectric.buildActivity(ShellActivity::class.java).setup().use {
                 capture(it.get(), "library", R.id.swDocName)
                 it.get().showTab(ShellActivity.Tab.TOOLS)
@@ -111,6 +142,7 @@ class OrdinaryScreensTest {
                 capture(it.get(), "zip-selected", R.id.toolSetupRun)
             }
             // Ask for one byte less than the smallest output of the same saved scan.
+            val source = DocFixtures.saved(repo, app, 1, "Receipt 42")
             val before = requireNotNull(repo.getDocument(source)).pdfFile.length()
             val target = runBlocking { repo.compressScanToTarget(source, 1L) }.pdfFile.length() - 1L
             val copy = requireNotNull(runBlocking { repo.compressScanToTargetForResult(source, target) })

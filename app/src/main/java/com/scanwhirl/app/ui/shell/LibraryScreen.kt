@@ -193,6 +193,7 @@ class LibraryScreen(
     /** 1.4.0 B: the flat selection dock (Move / Share / Rename / Trash / More), hosted by the shell. */
     private lateinit var selectionDockView: SwDock
     private lateinit var appBarView: View
+    private var headerContent: ((Boolean, Boolean) -> Unit)? = null
     private lateinit var searchWrap: View
     private lateinit var selectAllAction: TextView
     /** T32: the scroll hook that keeps the selection bar pinned in the viewport. */
@@ -322,10 +323,10 @@ class LibraryScreen(
         // rv_bg fill here painted over it from the list down, so Home's tint looked cut
         // (Tools, Vault and Me already leave their page transparent).
 
+        searchWrap = searchBox()
         appBarView = appBar()
         addView(appBarView)
-        searchWrap = searchBox()
-        addView(searchWrap)
+        if (searchWrap.parent == null) addView(searchWrap)
         noMatchView = SwStyle.text(
             context, 14f, SwStyle.color(context, R.color.text_hologram_mid), bold = true
         ).apply {
@@ -499,88 +500,35 @@ class LibraryScreen(
             orientation = VERTICAL
             gravity = Gravity.CENTER
             isVisible = false
-            // At 200 % the empty state is taller than a 320 dp phone's viewport and the Scan
-            // button landed on the fold; the illustration and outer paddings give way so the
-            // one primary action is whole at first paint.
-            val large = resources.configuration.fontScale >= 1.6f
-            setPadding(
-                SwStyle.dp(context, 24f), SwStyle.dp(context, if (large) 4f else 14f),
-                SwStyle.dp(context, 24f), SwStyle.dp(context, if (large) 4f else 10f)
-            )
-            val compactArtwork = compactLibrary() || resources.configuration.fontScale >= 1.25f
+            val height = resources.configuration.screenHeightDp
+            val roomy = height >= 660 && resources.configuration.fontScale < 1.25f
+            val side = SwStyle.dp(context, if (compactLibrary()) 16f else 20f)
+            setPadding(side, SwStyle.dp(context, if (roomy) 30f else 8f), side, 0)
             addView(
                 ImageView(context).apply {
                     id = R.id.swLibraryEmptyAperture
-                    isVisible = !large
-                    setImageResource(R.drawable.library_first_scan)
                     scaleType = ImageView.ScaleType.FIT_CENTER
                     importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
                 },
-                LayoutParams(LayoutParams.MATCH_PARENT, SwStyle.dp(context, when {
-                    compactArtwork || resources.configuration.screenHeightDp < 640 -> 106f
-                    else -> (resources.configuration.screenHeightDp * 0.34f).coerceAtMost(300f)
-                }))
+                LayoutParams(LayoutParams.MATCH_PARENT, SwStyle.dp(context,
+                    if (roomy) (height * .54f).coerceAtMost(470f)
+                    else (height - 345f).coerceIn(96f, 300f)))
             )
+            // The dock already has the one primary Scan action.
             addView(
-                SwStyle.text(context, 24f, SwStyle.color(context, R.color.text_hologram_hi), bold = true).apply {
-                    id = R.id.swEmptyTitle
-                    text = context.getString(R.string.home_empty_title)
-                    gravity = Gravity.CENTER
-                    // S1-2: the title stays at every font scale; only the illustration and
-                    // the long body give way at 200 %.
-                },
-                LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT)
-                    .apply { topMargin = SwStyle.dp(context, if (large) 12f else 14f) }
-            )
-            addView(
-                SwStyle.text(context, 13.5f, SwStyle.color(context, R.color.text_hologram_mid)).apply {
-                    id = R.id.swEmptyTrust
-                    isVisible = !large
-                    text = context.getString(R.string.library_empty_local_note)
-                    gravity = Gravity.CENTER
-                    setLineSpacing(0f, 1.15f)
-                },
-                LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT)
-                    .apply { topMargin = SwStyle.dp(context, 6f) }
-            )
-            // UI-B1 (#1): an empty library still offers both starting routes, not just the disc:
-            // the camera scan and the import chooser.
-            addView(
-                SwStyle.text(context, 16f, SwStyle.color(context, R.color.sw_disc_ink), bold = true).apply {
-                    id = R.id.swEmptyScan
-                    text = context.getString(R.string.create_scan)
-                    gravity = Gravity.CENTER
-                    background = SwStyle.rounded(
-                        context, SwStyle.color(context, R.color.cyan_primary),
-                        radiusDp = SwStyle.PRIMARY_RADIUS_DP
-                    )
-                    minimumHeight = SwStyle.dp(context, SwStyle.PRIMARY_HEIGHT_DP)
-                    maxLines = 2
-                    setPadding(
-                        SwStyle.dp(context, 12f), SwStyle.dp(context, 8f),
-                        SwStyle.dp(context, 12f), SwStyle.dp(context, 8f)
-                    )
-                    isClickable = true
-                    isFocusable = true
-                    setOnClickListener { callbacks.onScan() }
-                },
-                LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT)
-                    .apply { topMargin = SwStyle.dp(context, 18f) }
-            )
-            addView(
-                SwStyle.text(context, 14f, SwStyle.color(context, R.color.cyan_primary), bold = true).apply {
+                SwStyle.text(context, 16f, SwStyle.color(context, R.color.cyan_primary), bold = true).apply {
                     id = R.id.swEmptyImport
                     text = context.getString(R.string.empty_import_button)
-                    background = SwStyle.rounded(context, SwStyle.color(context, R.color.tok_accent_soft),
-                        SwStyle.PRIMARY_RADIUS_DP)
+                    foreground = SwStyle.pressRipple(context, 12f)
+                    SwStyle.asButton(this)
                     gravity = Gravity.CENTER
                     minimumHeight = SwStyle.dp(context, 48f)
                     isClickable = true
                     isFocusable = true
                     setOnClickListener { callbacks.onCreateImport() }
                 },
-                LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT)
-                    .apply { topMargin = SwStyle.dp(context, 4f) }
+                LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT)
+                    .apply { topMargin = SwStyle.dp(context, if (roomy) 16f else 4f) }
             )
         }
         // v2 UI: 01_home_A — the selection bar OVERLAYS the list (it never
@@ -2119,7 +2067,19 @@ class LibraryScreen(
                 .apply { marginEnd = SwStyle.dp(context, gapDp) }
         )
         row.addView(wordmark, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT))
-        row.addView(android.view.View(context), LayoutParams(0, 1, 1f))
+        if (inlineCommands()) {
+            val spacer = View(context)
+            row.addView(searchWrap, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f).apply {
+                marginEnd = SwStyle.dp(context, 8f)
+            })
+            headerContent = { empty, editing ->
+                mark.isVisible = empty
+                wordmark.isVisible = empty
+                actions.isVisible = !editing
+                spacer.isVisible = empty
+            }
+            row.addView(spacer, LayoutParams(0, 1, 1f))
+        } else row.addView(View(context), LayoutParams(0, 1, 1f))
         row.addView(
             actions,
             LayoutParams(LayoutParams.WRAP_CONTENT, SwStyle.dp(context, 48f))
@@ -2267,7 +2227,7 @@ class LibraryScreen(
             // Council §7: the helper line becomes the field's placeholder. At 2.0x the
             // full sentence cannot fit the field, so large text keeps the short form.
             hint = context.getString(
-                if (bandStacked() || largeFont()) R.string.cb_search_hint_short else R.string.ux130_l1_search_help
+                if (inlineCommands() || bandStacked() || largeFont()) R.string.cb_search_hint_short else R.string.ux130_l1_search_help
             )
             setHintTextColor(SwStyle.color(context, R.color.text_hologram_dim))
             setTextColor(SwStyle.color(context, R.color.text_hologram_hi))
@@ -2375,7 +2335,7 @@ class LibraryScreen(
             LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f)
         )
         row.addView(
-            allToolsTile(),
+            importTile(),
             if (roomyText) LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT)
             else LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f)
         )
@@ -2439,10 +2399,10 @@ class LibraryScreen(
         )
     }
 
-    /** Catalogue stays in the utility strip; the glyph and label are one accessible action. */
-    private fun allToolsTile(): View {
+    /** Import stays available as the library fills; Tools already has its own tab. */
+    private fun importTile(): View {
         val tile = LinearLayout(context).apply {
-            id = R.id.swQuickAll
+            id = R.id.swQuickImport
             paintQuickShelfAction()
             orientation = if (inlineCommands()) VERTICAL else HORIZONTAL
             gravity = Gravity.CENTER
@@ -2454,14 +2414,14 @@ class LibraryScreen(
             val y = 0
             setPadding(x, y, x, y)
             SwStyle.asButton(this)
-            contentDescription = context.getString(R.string.home_all_tools)
-            setOnClickListener { callbacks.onAllTools() }
+            contentDescription = context.getString(R.string.empty_import_button)
+            setOnClickListener { callbacks.onCreateImport() }
         }
         val plate = FrameLayout(context)
         val glyph = SwStyle.dp(context, if (inlineCommands()) 26f else 16f)
         plate.addView(
             ImageView(context).apply {
-                setImageResource(R.drawable.ic_sym_apps)
+                setImageResource(R.drawable.ic_sym_upload_file)
                 imageTintList = ColorStateList.valueOf(SwStyle.color(context, R.color.cyan_primary))
                 scaleType = ImageView.ScaleType.CENTER_INSIDE
                 importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
@@ -2472,7 +2432,7 @@ class LibraryScreen(
         val label = SwStyle.text(
             context, 14f, SwStyle.color(context, R.color.tok_text_2), bold = false
         ).apply {
-            text = context.getString(R.string.home_all_tools).substringBefore('›').trim()
+            text = context.getString(R.string.import_title)
             gravity = Gravity.CENTER
             maxLines = 2
             ellipsize = null
@@ -3422,6 +3382,10 @@ class LibraryScreen(
         // Search has its own empty-result text. Library's empty state has fixed artwork
         // and disclosure; loading/searching must not replace them by positional child.
         emptyView.isVisible = loaded && docs.isEmpty() && !filtering
+        val paper = emptyView.findViewById<ImageView>(R.id.swLibraryEmptyAperture)
+        if (emptyView.isVisible && paper.drawable == null) {
+            paper.setImageResource(R.drawable.paper_proof)
+        } else if (!emptyView.isVisible) paper.setImageDrawable(null)
         updateChrome()
         if (!listStaggered && shown.isNotEmpty()) {
             listStaggered = true
@@ -3474,6 +3438,7 @@ class LibraryScreen(
         // to the "N selected" contextual header (and the flat dock at the bottom).
         if (::appBarView.isInitialized) appBarView.isVisible = !selectionMode
         if (::searchWrap.isInitialized) searchWrap.isVisible = !selectionMode && !firstRun
+        headerContent?.invoke(firstRun, searching)
         controlBand.isVisible = !selectionMode && !searching && !firstRun
         filterRow.isVisible = !selectionMode && !searching && (folder != null || category != null)
         if (::quickGroup.isInitialized) {
@@ -3531,7 +3496,7 @@ class LibraryScreen(
         // line breaker then split inside "Today" at 200 % on a 320 dp phone.
         // N2: commas bind to the preceding fact, so a wrap never leaves a leading or
         // trailing "·" and the date remains a discrete token.
-        return "$pages, ${size(doc)}  ${whenDay(doc)}$tags"
+        return "$pages, ${size(doc)}, ${whenDay(doc)}$tags"
     }
 
     /**

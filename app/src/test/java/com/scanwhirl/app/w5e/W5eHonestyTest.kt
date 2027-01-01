@@ -149,7 +149,7 @@ class W5eHonestyTest {
                 importSheet.dismiss()
 
                 // Door 2: Scan FAB -> Import PDF shows the same notice before the picker.
-                activity.findViewById<View>(R.id.swNavScan).performClick()
+                activity.findViewById<View>(R.id.swNavScan).performLongClick()
                 shadowOf(android.os.Looper.getMainLooper()).idle()
                 val create = ShadowDialog.getLatestDialog()!!
                 create.findViewById<View>(R.id.swCreateImport).performClick()

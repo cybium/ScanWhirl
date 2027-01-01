@@ -98,7 +98,7 @@ class ShellProGateTest {
     fun `Free - a Free Create entry still runs instead of the Pro screen`() {
         LegacyAccessPrefs.setTestOverride(app, false)
         launch { activity ->
-            activity.findViewById<View>(R.id.swNavScan).performClick()
+            activity.findViewById<View>(R.id.swNavScan).performLongClick()
             idle()
             val dialog = ShadowDialog.getLatestDialog()
             assertNotNull("the Create sheet opens", dialog)
