@@ -1441,6 +1441,8 @@ jobs:
           time.sleep(0.7)
           sh("input","keyevent",4)
           root=snap("search")
+          results={t for n in nodes(root) if not n.get("class","").endswith("EditText") for t in (n.get("text",""),n.get("content-desc",""))}
+          assert results.isdisjoint({"Protect","Unlock"}), "Word query still matches password tools"
           for label in ['To Word','Word','PDF to Word','Convert to Word']:
               try: tap(root,label);break
               except AssertionError:pass
