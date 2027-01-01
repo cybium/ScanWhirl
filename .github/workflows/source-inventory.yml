@@ -1200,6 +1200,7 @@ jobs:
             if [[ "$dir" == "." ]]; then
               cp audit-fixture/.github/fixtures/ExportProof.kt app/src/androidTest/java/com/scanwhirl/app/proof/
               cp audit-fixture/.github/fixtures/RedactionLifecycleProofTest.kt app/src/androidTest/java/com/scanwhirl/app/proof/
+              cp audit-fixture/.github/fixtures/CompressionArtifactProofTest.kt app/src/androidTest/java/com/scanwhirl/app/proof/
             fi
             cat > app/src/androidTest/java/com/scanwhirl/app/proof/UpgradeProof.kt <<'END'
           package com.scanwhirl.app.proof
@@ -1320,7 +1321,7 @@ jobs:
             )
           done
       - name: Launch offline on a GitHub-hosted API 34 emulator
-        timeout-minutes: 10
+        timeout-minutes: 14
         run: |
           set -euo pipefail
           sudo apt-get update -qq
@@ -1387,8 +1388,33 @@ jobs:
           grep -F 'OK (1 test)' office-results/redaction-test.log
           adb exec-out run-as com.scanwhirl.app tar -C cache -cf - redaction-proof | tar -xf - -C office-results
           for f in source.pdf redacted.pdf manifest.json; do test -s "office-results/redaction-proof/$f"; done
+          # Snapshot even incomplete synthetic outputs; do not skip Office checks if this new probe fails.
+          set +e
+          timeout 200 adb shell am instrument -w -r -e class com.scanwhirl.app.tools.CompressionArtifactProofTest com.scanwhirl.app.test/androidx.test.runner.AndroidJUnitRunner | tee office-results/compression-instrumentation.log
+          printf '%s\n' "${PIPESTATUS[*]}" > office-results/compression-command-status.txt
+          adb exec-out run-as com.scanwhirl.app tar -C cache -cf - compress-proof | tar -xf - -C office-results
+          printf '%s\n' "${PIPESTATUS[*]}" > office-results/compression-pull-status.txt
+          set -e
       - name: Independently check Office packages and a known-bad control
         run: python3 -I -B audit-fixture/.github/fixtures/check-office-exports.py office-results/export-proof
+      - name: Independently verify synthetic compression bytes, recovery and JPEG band witnesses
+        run: |
+          grep -Fx '0 0' office-results/compression-command-status.txt
+          grep -Fx '0 0' office-results/compression-pull-status.txt
+          grep -F 'OK (1 test)' office-results/compression-instrumentation.log
+          python3 - <<'PY'
+          from pathlib import Path
+          import json,hashlib
+          root=Path('office-results/compress-proof');m=json.loads((root/'manifest.json').read_text())
+          for k in ('source','hit','nearMiss','impossible','retry','formBelow','formAbove','formWithin'):
+              r=m[k];p=root/r.get('file',r.get('pdf'))
+              assert p.parent==root and p.is_file() and p.stat().st_size==r['bytes'] and hashlib.sha256(p.read_bytes()).hexdigest()==r['sha256']
+          assert m['nearMiss']['bytes']==m['nearMiss']['target']+1 and m['impossible']['bytes']>m['impossible']['target']
+          assert all(m[k]['bytes']<=m[k]['target'] and m[k]['bytes']<m['source']['bytes'] for k in ('hit','retry'))
+          assert all(m[k]['unchangedLibraryIDs'] and m[k]['sourceUnchanged'] for k in ('cancel','notSmaller'))
+          assert (m['formBelow']['bytes']<m['formBelow']['minimum'] and m['formAbove']['bytes']>m['formAbove']['maximum'] and m['formWithin']['minimum']<=m['formWithin']['bytes']<=m['formWithin']['maximum'])
+          print('COMPRESS_BYTES',[(k,m[k].get('target'),m[k]['bytes']) for k in ('source','hit','nearMiss','impossible','retry')])
+          PY
       - name: Attach exact checkout identity to the evidence
         if: always()
         run: |
