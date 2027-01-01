@@ -46,7 +46,9 @@ jobs:
                     "C1CropPrecisionTest", "ToolSourceAcquisitionTest", "XlsxNumericIntegrityTest",
                     "StampChromeLayoutTest", "OcrEditCheckpointTest", "InsertPhotosCropFixInsertCropTest",
                     "ImageImportPipelineTest", "U4QuickToolsEnTest", "U4QuickToolsHiTest",
-                    "ResultClarityContractTest", "CompareViewEnTest", "CompareViewHiTest"}
+                    "ResultClarityContractTest", "CompareViewEnTest", "CompareViewHiTest",
+                    "HindiGlossaryTermsTest", "CameraPageCapConsistencyTest", "ToolsJobsTest", "ToolsJobsHindiTest",
+                    "DesignFix6UiTest", "Polish1PagesRenderTest", "L3_03_StackedLabelTest", "PptxWriterTest"}
           changed = subprocess.check_output(["git", "diff", "--name-only", "--diff-filter=ACMR",
                      os.environ["BASE_SHA"], os.environ["APP_SHA"], "--", "app/src/test/"], text=True).splitlines()
           for name in changed:
