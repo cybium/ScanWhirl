@@ -152,16 +152,11 @@ abstract class U4QuickToolsBase {
                 assertEquals(catalogueName.substringBefore('›').trim(), allLabel.text.toString())
                 assertEquals("the catalogue retains its accessible name", catalogueName, all.contentDescription.toString())
                 val customize = activity.findViewById<TextView>(R.id.swQuickEdit)
-                if (activity.resources.configuration.screenWidthDp >= 360 &&
-                    activity.resources.configuration.fontScale < 1.15f) {
-                    assertEquals(activity.getString(R.string.edit), customize.text.toString())
-                    assertNotNull("inline edit has its own glyph", customize.compoundDrawablesRelative[1])
-                } else {
-                    val title = header.getChildAt(0) as TextView
-                    assertEquals(activity.getString(R.string.home_quick_tools), title.text.toString())
-                    assertEquals(activity.getString(R.string.cb_customize), customize.text.toString())
-                    assertNotNull(customize.compoundDrawablesRelative[0])
-                }
+                val title = header.getChildAt(0) as TextView
+                assertEquals(activity.getString(R.string.home_quick_tools), title.text.toString())
+                assertEquals(activity.getString(R.string.edit), customize.text.toString())
+                assertNotNull("edit has its own glyph", customize.compoundDrawablesRelative[0])
+                assertEquals("the two utility commands share a separate row", all.parent, customize.parent)
                 assertTrue("customization retains one focusable button", customize.isClickable && customize.isFocusable)
                 assertEquals(
                     if (hi) "झटपट काम बदलें" else "Customize quick tools",

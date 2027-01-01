@@ -102,6 +102,28 @@ class MuseCompactLibraryTest {
         }
     }
 
+    private fun proveQuickLabelsFit(cells: List<ToolTile>) {
+        cells.forEach { cell ->
+            val label = cell.labelView
+            val layout = requireNotNull(label.layout)
+            val value = label.text.toString()
+            assertEquals("no clipped characters in $value", value.length, layout.getLineEnd(layout.lineCount - 1))
+            for (line in 0 until layout.lineCount) {
+                assertEquals("no ellipsis in $value", 0, layout.getEllipsisCount(line))
+                assertTrue("$value stays inside its measured cell",
+                    layout.getLineMax(line) <= label.width - label.totalPaddingLeft - label.totalPaddingRight + 1f)
+                // A line may wrap at a space, never through the middle of a word.
+                val end = layout.getLineEnd(line)
+                if (line < layout.lineCount - 1 && end > 0 && end < value.length) {
+                    assertTrue("mid-word wrap in '$value' at $end",
+                        value[end - 1].isWhitespace() || value[end].isWhitespace())
+                }
+            }
+            assertTrue(cell.width >= 48 * cell.resources.displayMetrics.density)
+            assertTrue(cell.height >= 48 * cell.resources.displayMetrics.density)
+        }
+    }
+
     private fun proveIndependentShelfActions(a: ShellActivity) {
         val catalogue = a.findViewById<View>(R.id.swQuickAll)
         val customize = a.findViewById<TextView>(R.id.swQuickEdit)
@@ -122,7 +144,7 @@ class MuseCompactLibraryTest {
         val gap = maxOf(second.left - first.right, first.left - second.right)
         assertTrue("the independent outlines do not touch: $first, $second",
             gap >= com.scanwhirl.app.ui.kit.SwStyle.dp(a, com.scanwhirl.app.ui.kit.SwStyle.INDEPENDENT_ACTION_GAP_DP))
-        assertEquals(a.getString(R.string.cb_customize), customize.text.toString())
+        assertEquals(a.getString(R.string.edit), customize.text.toString())
         assertEquals(a.getString(R.string.cb_customize_desc), customize.contentDescription.toString())
     }
 
@@ -139,6 +161,7 @@ class MuseCompactLibraryTest {
             val cells = (0 until strip.childCount).map { strip.getChildAt(it) as ToolTile }
             assertEquals(Prefs.DEFAULT_QUICK_TOOLS, cells.map { it.tool!!.id })
             cells.forEach { onFirstScreen(a, it) }
+            proveQuickLabelsFit(cells)
             proveIndependentShelfActions(a)
             assertTrue(card.performClick())
             val opened = shadowOf(a).nextStartedActivity
@@ -164,6 +187,11 @@ class MuseCompactLibraryTest {
             val cells = (0 until strip.childCount).map { strip.getChildAt(it) }
             assertEquals(LinearLayout.HORIZONTAL, strip.orientation)
             assertEquals(custom, cells.filterIsInstance<ToolTile>().map { it.tool!!.id })
+            assertEquals(com.scanwhirl.app.util.FontScaleCap.apply(2f),
+                a.resources.configuration.fontScale, 0.001f)
+            proveQuickLabelsFit(cells.filterIsInstance<ToolTile>())
+            onFirstScreen(a, a.findViewById(R.id.swQuickAll))
+            onFirstScreen(a, a.findViewById(R.id.swQuickEdit))
             assertEquals(1, cells.map { it.top }.distinct().size)
             val last = cells.last()
             assertTrue("an overflowing shelf has more to the right", row.canScrollHorizontally(1))
@@ -174,6 +202,25 @@ class MuseCompactLibraryTest {
             assertTrue(a.findViewById<View>(R.id.swQuickAll).performClick())
             shadowOf(Looper.getMainLooper()).idle()
             assertTrue(a.findViewById<View>(R.id.swToolsBody).isShown)
+        }
+    }
+
+    @Test @Config(sdk = [35], qualifiers = "en-w360dp-h740dp-xhdpi")
+    fun normalEnglishHasFullQuickLabelsAndSeparateUtilityActions() = proveModernLibraryAt(360)
+
+    @Test @Config(sdk = [35], qualifiers = "hi-w360dp-h740dp-xhdpi")
+    fun normalHindiHasFullQuickLabelsAndSeparateUtilityActions() = proveModernLibraryAt(360)
+
+    private fun proveModernLibraryAt(width: Int) {
+        DocFixtures.saved(ScanRepository(app), app, pages = 1, name = "Filed note")
+        launch(width, 740) { a ->
+            val shelf = a.findViewById<HorizontalScrollView>(R.id.swQuickRow)
+            val strip = shelf.getChildAt(0) as LinearLayout
+            val cells = (0 until strip.childCount).map { strip.getChildAt(it) }.filterIsInstance<ToolTile>()
+            proveQuickLabelsFit(cells)
+            cells.forEach { onFirstScreen(a, it) }
+            proveIndependentShelfActions(a)
+            assertTrue(shelf.isScrollbarFadingEnabled)
         }
     }
 
@@ -194,6 +241,7 @@ class MuseCompactLibraryTest {
                 shelf.height <= 72 * density)
             val cells = (0 until row.childCount).map { row.getChildAt(it) }.filterIsInstance<ToolTile>()
             assertEquals(Prefs.DEFAULT_QUICK_TOOLS, cells.map { it.tool!!.id })
+            proveQuickLabelsFit(cells)
             for (cell in cells) {
                 onFirstScreen(a, cell)
                 assertTrue(cell.width >= 48 * density && cell.height >= 48 * density)
