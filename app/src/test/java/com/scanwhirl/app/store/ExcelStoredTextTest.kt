@@ -74,6 +74,19 @@ class ExcelStoredTextTest {
         OcrLine(text, left, top, left + width, top + height)
 
     @Test
+    fun plainOcrFallbackStillExtractsLabeledValues() {
+        val id = DocFixtures.saved(repo, app, pages = 1, name = "Balance")
+        val page = repo.getDocument(id)!!.pageFiles.single()
+        repo.ocrStore.putTexts(id, mapOf(page.name to "Balance 1234.56"))
+        val out = File(work, "balance.xlsx")
+        val result = runBlocking { repo.exportExcel(id, out, tablesOnly = false) }
+        assertEquals(0, result.tablePages)
+        val xml = sheet(out, 1)
+        assertTrue(xml, xml.contains(">Balance</t>"))
+        assertTrue(xml, xml.contains("r=\"B1\" s=\"2\"><v>1234.56</v>"))
+    }
+
+    @Test
     fun detectedTableKeepsItemAndQuantityColumns() {
         val id = DocFixtures.saved(repo, app, pages = 1, name = "Stock")
         val page = repo.getDocument(id)!!.pageFiles.single()

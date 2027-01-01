@@ -98,10 +98,16 @@ class OrdinaryScreensTest {
             }
             Robolectric.buildActivity(ToolSetupActivity::class.java, ToolSetupActivity.intent(app, "zip")).setup().use {
                 capture(it.get(), "zip", R.id.toolSetupDocRow)
-                it.get().findViewById<View>(R.id.toolSetupDocRow).performClick()
+                val list = it.get().findViewById<android.view.ViewGroup>(R.id.toolSetupSource)
+                val rows = (0 until list.childCount).map { i -> list.getChildAt(i) }
+                assertEquals(2, rows.size)
+                assertTrue(rows.all { row -> row.id == R.id.toolSetupDocRow })
+                assertTrue(rows.last().performClick())
                 val action = it.get().findViewById<TextView>(R.id.toolSetupRun)
                 assertEquals(it.get().getString(R.string.tl14_zip_create), action.text.toString())
                 assertTrue(action.isEnabled)
+                assertEquals(it.get().getString(R.string.tl14_zip_selected, 2),
+                    it.get().findViewById<TextView>(R.id.toolSetupSection).text.toString())
                 capture(it.get(), "zip-selected", R.id.toolSetupRun)
             }
             // Ask for one byte less than the smallest output of the same saved scan.

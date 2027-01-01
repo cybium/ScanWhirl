@@ -2,6 +2,15 @@ package com.scanwhirl.app.ui
 
 import android.content.Context
 import android.os.Parcel
+import android.os.Bundle
+import android.os.Looper
+import android.widget.EditText
+import com.scanwhirl.app.R
+import com.scanwhirl.app.util.Durable
+import org.robolectric.Robolectric
+import org.robolectric.Shadows.shadowOf
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import androidx.test.core.app.ApplicationProvider
 import org.junit.Assert.*
 import org.junit.Test
@@ -69,5 +78,54 @@ class OcrEditCheckpointTest {
             assertEquals("before" to "after", OcrEditCheckpoint.restore(dir, "doc", token)["p"])
             assertTrue(runCatching { OcrEditCheckpoint.save(dir, "doc", emptyMap(), mapOf("p" to "x".repeat(64000))) }.isFailure)
         } finally { dir.delete() }
+    }
+
+    @Test fun immediateSaveAndColdRestoreReturnWhileDraftSyncIsBlocked() {
+        val ctx = ApplicationProvider.getApplicationContext<Context>()
+        val src = File.createTempFile("draft-cold-", ".txt", ctx.cacheDir).apply { writeText("original") }
+        val intent = android.content.Intent(ctx, OcrEditorActivity::class.java)
+            .putExtra(OcrEditorActivity.EXTRA_TEXT_PATH, src.path)
+        val changed = "corrected पाठ ".repeat(5000)
+        val started = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        val state = Bundle()
+        val originalSync = Durable.beforeFileSync
+        try {
+            Durable.beforeFileSync = { file ->
+                if (file.parentFile?.name == "ocr-editor-drafts") {
+                    check(Thread.currentThread() !== Looper.getMainLooper().thread)
+                    started.countDown()
+                    check(release.await(15, TimeUnit.SECONDS))
+                }
+            }
+            val old = Robolectric.buildActivity(OcrEditorActivity::class.java, intent).setup()
+            old.get().findViewById<EditText>(R.id.editText).setText(changed)
+            old.saveInstanceState(state).pause().stop().destroy()
+            assertTrue(started.await(5, TimeUnit.SECONDS))
+            val id = requireNotNull(state.getBundle(OcrEditCheckpoint.STATE)?.getString("id"))
+            val file = File(ctx.noBackupFilesDir, "ocr-editor-drafts/$id")
+            assertFalse(file.exists())
+            Robolectric.buildActivity(OcrEditorActivity::class.java, intent).setup(state).use { next ->
+                val entry = next.get().findViewById<EditText>(R.id.editText)
+                assertFalse("edits unavailable until authenticated", entry.isShown)
+                val again = Bundle()
+                next.saveInstanceState(again)
+                assertEquals(id, again.getBundle(OcrEditCheckpoint.STATE)?.getString("id"))
+                release.countDown()
+                val end = System.nanoTime() + TimeUnit.SECONDS.toNanos(8)
+                while (!entry.isShown && System.nanoTime() < end) {
+                    shadowOf(Looper.getMainLooper()).idle()
+                    Thread.sleep(10)
+                }
+                assertTrue(file.isFile)
+                assertTrue(entry.isShown)
+                assertEquals(changed, entry.text.toString())
+                assertEquals("original", src.readText())
+            }
+        } finally {
+            release.countDown()
+            Durable.beforeFileSync = originalSync
+            src.delete()
+        }
     }
 }

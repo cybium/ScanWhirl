@@ -130,11 +130,18 @@ class MuseCompactLibraryTest {
         onFirstScreen(a, catalogue)
         onFirstScreen(a, customize)
         assertEquals("exact inline row", catalogue.parent, customize.parent)
-        val heading = (customize.parent as ViewGroup).getChildAt(0) as TextView
-        onFirstScreen(a, heading)
-        val layout = requireNotNull(heading.layout)
-        assertTrue("the extra action gap does not hide the Quick tools heading",
-            layout.lineCount > 0 && layout.getLineEnd(layout.lineCount - 1) == heading.text.length)
+        val firstChild = (customize.parent as ViewGroup).getChildAt(0)
+        val label = if (firstChild === catalogue) {
+            val shelf = a.findViewById<View>(R.id.swQuickRow)
+            val rail = Rect().also { assertTrue(shelf.getGlobalVisibleRect(it)) }
+            val tools = Rect().also { assertTrue(catalogue.getGlobalVisibleRect(it)) }
+            assertTrue("one row, no overlap", tools.centerY() in rail.top..rail.bottom && rail.right <= tools.left)
+            (catalogue as ViewGroup).getChildAt(1) as TextView
+        } else firstChild as TextView
+        onFirstScreen(a, label)
+        val layout = requireNotNull(label.layout)
+        assertTrue("the utility label is whole",
+            layout.lineCount > 0 && layout.getLineEnd(layout.lineCount - 1) == label.text.length)
         val first = Rect()
         val second = Rect()
         assertTrue(catalogue.getGlobalVisibleRect(first) && customize.getGlobalVisibleRect(second))

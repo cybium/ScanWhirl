@@ -154,12 +154,13 @@ class XlsxWriterTest {
                 XlsxWriter.Sheet(
                     "Page 1",
                     listOf(
-                        listOf("Percentage: 85.50% Result: PASS"),
-                        listOf("Opening balance 24,500.00"),
-                        listOf("Total 1,23,456.00"),
-                        listOf("A4 copier paper"),
-                        listOf("Class X, March 2026")
-                    )
+                        "Percentage: 85.50% Result: PASS",
+                        "Opening balance 24,500.00",
+                        "Total 1,23,456.00",
+                        "A4 copier paper",
+                        "Class X, March 2026",
+                        "+-42.50"
+                    ).map(XlsxWriter::splitCell)
                 )
             )
         )
@@ -173,6 +174,7 @@ class XlsxWriterTest {
         assertTrue("balance is one number", sheet.contains("<v>24500</v>"))
         assertTrue("A4 is not split into letter and number", sheet.contains("A4 copier paper"))
         assertTrue("a plain year stays text", sheet.contains("Class X, March 2026"))
+        assertTrue("a malformed sign remains literal", sheet.contains(">+-42.50<"))
     }
 
     @Test

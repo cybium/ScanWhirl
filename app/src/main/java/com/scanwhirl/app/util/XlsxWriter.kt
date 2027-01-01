@@ -172,14 +172,11 @@ object XlsxWriter {
     private fun worksheet(sheet: Sheet): String = buildString {
         append(XML_DECL)
         append("<worksheet xmlns=\"$MAIN_NS\" xmlns:r=\"$R_NS\"><cols>")
-        // Only free-form OCR lines lack column boundaries. Even a sparse row in a
-        // detected table must retain the same coordinates as its header.
-        val rows = if (sheet.rows.all { it.size == 1 }) sheet.rows.map { splitCell(it.single()) }
-            else sheet.rows
-        val columns = (rows.maxOfOrNull { it.size } ?: 1).coerceAtLeast(1)
+        // Column boundaries have already been resolved by the export producer.
+        val columns = (sheet.rows.maxOfOrNull { it.size } ?: 1).coerceAtLeast(1)
         append("<col min=\"1\" max=\"").append(columns).append("\" width=\"22\" customWidth=\"1\"/>")
         append("</cols><sheetData>")
-        rows.forEachIndexed { rowIndex, cells ->
+        sheet.rows.forEachIndexed { rowIndex, cells ->
             append("<row r=\"").append(rowIndex + 1).append("\">")
             cells.forEachIndexed { columnIndex, text ->
                 val reference = "${columnName(columnIndex)}${rowIndex + 1}"
@@ -234,7 +231,7 @@ object XlsxWriter {
             val after = text.substring(end)
             if (parseNumeric(token) == null) continue
             if (token.none { it == '%' || it == ',' || it == '.' || it in "\u20B9$\u20AC\u00A3\u00A5" }) continue
-            if (before.lastOrNull()?.isLetterOrDigit() == true) continue
+            if (before.lastOrNull()?.let { it.isLetterOrDigit() || it == '+' || it == '-' } == true) continue
             if (after.firstOrNull()?.isLetterOrDigit() == true) continue
             val cells = mutableListOf<String>()
             if (before.isNotBlank()) cells += before.trim()

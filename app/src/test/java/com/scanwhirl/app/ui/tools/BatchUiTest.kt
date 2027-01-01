@@ -318,8 +318,13 @@ class BatchUiTest {
         }
     }
 
-    @Test
-    fun originalPdfWarningRemainsAtAuthorizationAfterInvalidPassword() {
+    @Test @Config(qualifiers = "en-w360dp-h640dp-xhdpi")
+    fun originalPdfWarningRemainsAtAuthorizationAfterInvalidPassword() = verifyProtectionWarning()
+
+    @Test @Config(qualifiers = "hi-w360dp-h640dp-xhdpi")
+    fun hindiProtectionWarningRemainsAtAuthorization() = verifyProtectionWarning()
+
+    private fun verifyProtectionWarning() {
         val ids = repo.listDocuments().map { it.id }
         ActivityScenario.launch<BatchActivity>(BatchActivity.intent(app, ids)).use { scenario ->
             assertTrue(waitUntil { ShadowDialog.getLatestDialog()?.findViewById<View>(R.id.batchActionProtect) != null })
@@ -339,6 +344,8 @@ class BatchUiTest {
                 assertEquals(button.height, visible.height())
                 assertEquals(button.width, visible.width())
                 assertEquals(0, button.layout.getEllipsisCount(button.lineCount - 1))
+                assertEquals(button.text.length, button.layout.getLineEnd(button.lineCount - 1))
+                assertTrue(button.layout.height + button.totalPaddingTop + button.totalPaddingBottom <= button.height)
             }
         }
     }

@@ -5296,7 +5296,8 @@ class ScanRepository(private val context: Context) {
                 index in unreadPages -> XlsxWriter.Sheet("Page ${index + 1}", listOf(listOf(unreadNoteText)))
                 else -> XlsxWriter.Sheet(
                     "Page ${index + 1}",
-                    ocr.lines.filter { it.text.isNotBlank() }.map { listOf(it.text) }
+                    // Only the plain OCR fallback lacks recognized cell boundaries.
+                    ocr.lines.filter { it.text.isNotBlank() }.map { XlsxWriter.splitCell(it.text) }
                         .ifEmpty { listOf(listOf(noTableNoteText)) }
                 )
             }

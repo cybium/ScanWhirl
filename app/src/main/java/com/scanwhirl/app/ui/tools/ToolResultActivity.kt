@@ -1257,63 +1257,45 @@ class ToolResultActivity : BaseActivity() {
         val pages = docs.sumOf { it.pageCount }
         resultSpec = resultSpec.copy(facts = ResultSpec.Facts(measured, pages = pages.takeIf { it > 0 }))
         if (isCompressResult) {
-            val before = beforeBytes
+            val before = beforeBytes?.takeIf { it > 0 }
             val limitBytes = targetBytes
-            val exact = measured > 0 && limitBytes != null && measured != limitBytes &&
-                StatusLine.formatBytes(measured) == StatusLine.formatBytes(limitBytes)
+            val rounded = StatusLine.formatBytes(measured)
+            val limit = limitBytes?.let(StatusLine::formatBytes)
+            val exact = measured > 0 && measured != limitBytes && rounded == limit
             val hero = summary.parent as LinearLayout
             hero.orientation = if (exact) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
             summary.layoutParams = LinearLayout.LayoutParams(
                 if (exact) ViewGroup.LayoutParams.MATCH_PARENT else 0,
                 ViewGroup.LayoutParams.WRAP_CONTENT, if (exact) 0f else 1f
             )
-            val outputSize = if (exact) getString(R.string.rs_bytes, measured) else StatusLine.formatBytes(measured)
+            val outputSize = if (exact) getString(R.string.rs_bytes, measured) else rounded
             if (measured <= 0L) {
                 summary.text = getString(R.string.compress_result_size_unknown)
                 summary.contentDescription = summary.text
                 chipView.visibility = View.GONE
-            } else if (before != null && before > 0L) {
+            } else if (before != null) {
                 val from = StatusLine.formatBytes(before)
-                val to = outputSize
-                summary.text = getString(R.string.rs_size_hero, from, to)
+                summary.text = getString(R.string.rs_size_hero, from, outputSize)
                 summary.contentDescription = getString(
-                    R.string.rs_hero_a11y_size, from, to, reductionA11y(before, measured)
+                    R.string.rs_hero_a11y_size, from, outputSize, reductionA11y(before, measured)
                 )
-                val target = targetBytes
-                chipView.text = target?.let { t ->
-                    val limit = StatusLine.formatBytes(t)
-                    when {
-                        measured > t -> getString(R.string.rs_over_limit, limit)
-                        measured == t -> getString(R.string.rs_at_limit, limit)
-                        else -> getString(R.string.rs_under_limit, limit)
-                    }
-                } ?: reductionChip(before, measured)
-                setStatusIcon(chipView, measured < before && (target == null || measured <= target))
-                chipView.visibility = View.VISIBLE
             } else {
                 summary.text = getString(R.string.compress_result_size, outputSize)
                 summary.contentDescription = summary.text
-                val target = targetBytes
-                if (target != null) {
-                    val limit = StatusLine.formatBytes(target)
-                    chipView.text = when {
-                        measured > target -> getString(R.string.rs_over_limit, limit)
-                        measured == target -> getString(R.string.rs_at_limit, limit)
-                        else -> getString(R.string.rs_under_limit, limit)
-                    }
-                    setStatusIcon(chipView, measured <= target)
-                    chipView.visibility = View.VISIBLE
-                } else {
-                    chipView.visibility = View.GONE
-                }
             }
-            if (exact && limitBytes != null) {
-                val excess = measured - limitBytes
+            chipView.isVisible = measured > 0 && (before != null || limitBytes != null)
+            if (chipView.isVisible) {
                 chipView.text = when {
-                    excess < 0 -> getString(R.string.rs_exact_under, limitBytes)
-                    excess == 1L -> getString(R.string.rs_exact_one_over, limitBytes)
-                    else -> getString(R.string.rs_exact_over, limitBytes, excess)
+                    limitBytes == null -> reductionChip(requireNotNull(before), measured)
+                    exact && measured < limitBytes -> getString(R.string.rs_exact_under, limitBytes)
+                    exact && measured - limitBytes == 1L -> getString(R.string.rs_exact_one_over, limitBytes)
+                    exact -> getString(R.string.rs_exact_over, limitBytes, measured - limitBytes)
+                    measured > limitBytes -> getString(R.string.rs_over_limit, limit)
+                    measured == limitBytes -> getString(R.string.rs_at_limit, limit)
+                    else -> getString(R.string.rs_under_limit, limit)
                 }
+                setStatusIcon(chipView, (before == null || measured < before) &&
+                    (limitBytes == null || measured <= limitBytes))
             }
         } else {
             // UX_RULES_SCANNER: the hero is numbers only. A producer note (Form photo's six-line

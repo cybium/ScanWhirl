@@ -2352,11 +2352,9 @@ class LibraryScreen(
 
     // ---- Home quick tools (owner decision UX-008) ------------------------
 
-    // Only compact Library changes. Wider screens retain their judged grid and hit targets.
     private fun compactLibrary() = resources.configuration.screenWidthDp in 1 until 360
 
-    // At large text give utility commands their own weighted cells; never hide the catalogue.
-    /** Separate full-width utility strip, even when personalized shortcuts scroll. */
+    /** Reserve a separate utility row when labels need the full viewport. */
     private fun inlineCommands() = !compactLibrary() && resources.configuration.fontScale <= 1.05f
 
     private fun quickToolsHeader(): View {
@@ -2414,7 +2412,7 @@ class LibraryScreen(
         row.addView(quickCustomize, (if (roomyText)
             LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT)
             else LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f)).apply {
-            marginStart = SwStyle.dp(context, if (inlineCommands()) 0f else SwStyle.INDEPENDENT_ACTION_GAP_DP)
+            marginStart = SwStyle.dp(context, SwStyle.INDEPENDENT_ACTION_GAP_DP)
         })
         return row
     }

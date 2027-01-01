@@ -71,10 +71,9 @@ import java.io.File
  * Dirty-state: any edit to the current page's text marks the activity dirty.
  * Back while dirty shows a Save/Discard/Cancel SwSheet.
  *
- * Rotation safety: `currentPageKey` and the dirty pages (text differing from
- * `originalTexts`) are saved in `onSaveInstanceState` and restored on top of
- * freshly loaded originals. The temp cache file is deleted only when the
- * activity finishes (not on a configuration change).
+ * Rotation reuses immutable edits in a ViewModel. Android receives a token for
+ * an encrypted checkpoint. A cold recreation queues its read behind any write;
+ * an interrupted write is reported as unavailable and cannot trigger an export.
  */
 class OcrEditorActivity : BaseActivity() {
 
@@ -284,17 +283,35 @@ class OcrEditorActivity : BaseActivity() {
             restoringState = savedInstanceState
             if (savedInstanceState.containsKey(STATE_GRANT)) deferredGrant = savedInstanceState.getBoolean(STATE_GRANT)
             binding.root.visibility = View.INVISIBLE
+            val loading = android.widget.ProgressBar(this).apply {
+                contentDescription = getString(R.string.review_page_loading)
+            }
+            val content = findViewById<android.widget.FrameLayout>(android.R.id.content)
+            content.addView(loading, android.widget.FrameLayout.LayoutParams(
+                android.view.ViewGroup.LayoutParams.WRAP_CONTENT, android.view.ViewGroup.LayoutParams.WRAP_CONTENT,
+                android.view.Gravity.CENTER
+            ))
+            val backWhileLoading = object : OnBackPressedCallback(true) {
+                override fun handleOnBackPressed() {
+                    // Resolve dirty state first so Back cannot silently discard a correction.
+                    goBackAfterLoad = true
+                }
+            }
+            onBackPressedDispatcher.addCallback(this, backWhileLoading)
             val root = draftRoot
             DRAFT_IO.execute {
                 val changes = try { OcrEditCheckpoint.restore(root, owner, token) } catch (_: Exception) { null }
                 draftHandler.post {
                     if (!disposedDrafts && !isFinishing) {
                         restoringState = null
+                        backWhileLoading.remove()
+                        content.removeView(loading)
                         finishLoading(savedInstanceState, changes)
                         if (isFinishing) return@post
                         binding.root.visibility = View.VISIBLE
                         deferredGrant?.let { handleGrant(it) }
                         deferredGrant = null
+                        if (goBackAfterLoad && !isFinishing) back()
                     }
                 }
             }
@@ -302,6 +319,8 @@ class OcrEditorActivity : BaseActivity() {
         }
         finishLoading(savedInstanceState, null)
     }
+
+    private var goBackAfterLoad = false
 
     private fun finishLoading(savedInstanceState: Bundle?, restored: Map<String, Pair<String, String>>?) {
         var lostDraft = savedInstanceState?.getBoolean(STATE_DRAFT_MISSING) == true
@@ -2038,19 +2057,19 @@ class OcrEditorActivity : BaseActivity() {
         }
 
     private fun handleGrant(granted: Boolean) {
-            val action = pendingExport
-            val denied = pendingDenied
-            pendingExport = null
-            pendingDenied = null
-            pendingKind = null
-            pendingTarget = null
-            if (granted) {
-                action?.invoke()
-            } else {
-                Toast.makeText(this, R.string.storage_perm_needed, Toast.LENGTH_LONG).show()
-                denied?.invoke()
-            }
+        val action = pendingExport
+        val denied = pendingDenied
+        pendingExport = null
+        pendingDenied = null
+        pendingKind = null
+        pendingTarget = null
+        if (granted) {
+            action?.invoke()
+        } else {
+            Toast.makeText(this, R.string.storage_perm_needed, Toast.LENGTH_LONG).show()
+            denied?.invoke()
         }
+    }
 
     /**
      * Before Android 10 the public Documents folder needs the storage permission.
