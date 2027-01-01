@@ -148,7 +148,9 @@ abstract class U4QuickToolsBase {
                 val header = activity.findViewById<View>(R.id.swQuickEdit).parent as ViewGroup
                 val all = activity.findViewById<ViewGroup>(R.id.swQuickAll)
                 val allLabel = all.getChildAt(1) as TextView
-                assertEquals(activity.getString(R.string.home_all_tools).substringBefore('>').trim(), allLabel.text.toString())
+                val catalogueName = activity.getString(R.string.home_all_tools)
+                assertEquals(catalogueName.substringBefore('›').trim(), allLabel.text.toString())
+                assertEquals("the catalogue retains its accessible name", catalogueName, all.contentDescription.toString())
                 val customize = activity.findViewById<TextView>(R.id.swQuickEdit)
                 if (activity.resources.configuration.screenWidthDp >= 360 &&
                     activity.resources.configuration.fontScale < 1.15f) {
