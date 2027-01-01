@@ -156,7 +156,7 @@ class LockFlow(
      * The import dead-end fix: a password-protected PDF opens the Unlock sheet, then its
      * decrypted pages become a new document. The source file is only read.
      */
-    fun importProtectedPdf(uri: Uri, suggestedName: String?) {
+    fun importProtectedPdf(uri: Uri, suggestedName: String?, onImported: ((ScanDocument) -> Unit)? = null) {
         activity.lifecycleScope.launch {
             // If this is a ScanWhirl export of a library document, its remembered password can
             // fill the sheet (same hash index the device unlock uses).
@@ -202,8 +202,12 @@ class LockFlow(
                         withContext(Dispatchers.Main) {
                             dismissProgress()
                             if (hostAlive()) {
-                                host.refreshList()
-                                activity.startActivity(DocumentViewerActivity.intent(activity, doc.id))
+                                // A tool that requested input consumes the same committed Library
+                                // document in place. A normal Library import keeps its viewer route.
+                                if (onImported != null) onImported(doc) else {
+                                    host.refreshList()
+                                    activity.startActivity(DocumentViewerActivity.intent(activity, doc.id))
+                                }
                             }
                             done(ImportUnlockSheet.Result.OK)
                         }

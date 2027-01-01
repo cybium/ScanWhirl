@@ -135,7 +135,7 @@ class ToolSetupActivity : BaseActivity(), HomeHost, com.scanwhirl.app.tools.Sour
             val importJob = coroutineContext[kotlinx.coroutines.Job]
             try {
                 name = withContext(Dispatchers.IO) { com.scanwhirl.app.tools.FlowUtil.devicePdfName(repo, uri) }
-                val doc = repo.importPdfAsScanPlanned(uri, name, onPlan = { plan ->
+                repo.importPdfAsScanPlanned(uri, name, onPlan = { plan ->
                     val choice = DevicePdfGate.decide(this@ToolSetupActivity, plan)
                     if (choice != ScanRepository.ImportDecision.Cancel) withContext(Dispatchers.Main) {
                         progress = DevicePdfGate.progress(this@ToolSetupActivity) { importJob?.cancel() }
@@ -144,18 +144,25 @@ class ToolSetupActivity : BaseActivity(), HomeHost, com.scanwhirl.app.tools.Sour
                     choice
                 }, onPage = { done, total ->
                     runOnUiThread { progress?.setMessage(DevicePdfGate.progressText(this@ToolSetupActivity, done, total)) }
+                }, onCommitted = { committed ->
+                    // Index the actual committed item, even if late cancellation suppresses the
+                    // suspend function's return. Never present a rolled-back temporary file.
+                    ScanWhirlApp.from(this@ToolSetupActivity).indexer.enqueue(committed.id)
+                    runOnUiThread {
+                        if (!isFinishing && !isDestroyed) {
+                            loadDocs(firstLoad = false, acquired = committed.id)
+                        }
+                    }
                 })
-                if (doc != null) {
-                    ScanWhirlApp.from(this@ToolSetupActivity).indexer.enqueue(doc.id)
-                    loadDocs(firstLoad = false, acquired = doc.id)
-                }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (problem: Exception) {
                 val reason = (problem as? com.scanwhirl.app.util.PdfImport.ImportException)?.reason
                 if (reason == com.scanwhirl.app.util.PdfImport.Reason.PASSWORD) {
                     com.scanwhirl.app.tools.LockFlow(this@ToolSetupActivity, repo, this@ToolSetupActivity,
-                        { docs }, { _ -> }).importProtectedPdf(uri, name)
+                        { docs }, { _ -> }).importProtectedPdf(uri, name) { saved ->
+                            loadDocs(firstLoad = false, acquired = saved.id)
+                        }
                 } else {
                     SwSheet.note(this@ToolSetupActivity, getString(R.string.tool_import_pdf),
                         getString(when (reason) {

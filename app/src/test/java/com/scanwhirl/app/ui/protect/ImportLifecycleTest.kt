@@ -199,6 +199,26 @@ class ImportLifecycleTest {
     }
 
     @Test
+    fun `required tool input gets the actual committed source without pushing a viewer`() {
+        val page = ImportFixtures.image(width = 160, height = 220)
+        val uri = Uri.parse("content://scanwhirl-import/tool.pdf")
+        register(uri)
+        val activity = host()
+        var received: String? = null
+        LockFlow(
+            activity, repo, activity, { emptyList() }, { _ -> },
+            importProtected = { _, name, _ -> repo.createDocument(name ?: "Tool", listOf(page)) }
+        ).importProtectedPdf(uri, "Tool input") { saved -> received = saved.id }
+
+        assertTrue("the standard authorization sheet is still required", pollUntil { sheet() != null })
+        assertNull("no input selected before authorization", received)
+        submit(sheet()!!, "1234")
+        assertTrue("the tool receives the real saved id", pollUntil { received != null })
+        assertTrue(repo.listDocuments().any { it.id == received && it.name == "Tool input" })
+        assertNull("stays inside the requesting tool", shadowOf(activity).peekNextStartedActivity())
+    }
+
+    @Test
     fun `a damaged protected PDF reports a damaged file, not an unsupported password format`() {
         val uri = Uri.parse("content://scanwhirl-import/damaged.pdf")
         register(uri)
