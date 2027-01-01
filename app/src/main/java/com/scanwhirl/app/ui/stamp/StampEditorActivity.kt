@@ -578,6 +578,7 @@ class StampEditorActivity : BaseActivity() {
         R.id.toolDraw -> R.string.stamp_sign_rail_draw
         R.id.toolWatermark -> R.string.stamp_sign_rail_watermark
         R.id.toolPageNumbers -> R.string.stamp_sign_rail_page_numbers
+        R.id.toolMore -> if (spec.label == R.string.astra_page_mark_options) R.string.astra_mark_options_short else spec.label
         else -> spec.label
     }
 

@@ -4,4 +4,5 @@
     <string name="astra_page_mark_options">पन्ने और निशान के विकल्प</string>
     <string name="astra_file_actions">फ़ाइल के विकल्प</string>
     <string name="astra_save_as">इस रूप में सहेजें…</string>
+    <string name="astra_mark_options_short">विकल्प</string>
 </resources>

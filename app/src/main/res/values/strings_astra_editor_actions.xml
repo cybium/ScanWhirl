@@ -4,4 +4,5 @@
     <string name="astra_page_mark_options">Page and mark options</string>
     <string name="astra_file_actions">File actions</string>
     <string name="astra_save_as">Save as…</string>
+    <string name="astra_mark_options_short">Options</string>
 </resources>
