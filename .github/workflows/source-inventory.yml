@@ -17,7 +17,7 @@ concurrency:
   group: astra-production-validation-${{ github.ref }}
   cancel-in-progress: false
 env:
-  CANDIDATE_SHA: &gallery_candidate c6c1a7317dbe5c0648b1ab5306f494069c3e929a
+  CANDIDATE_SHA: &gallery_candidate affec93e96629eb17496b2dfe5cc490930e0aac9
 jobs:
   identify:
     runs-on: ubuntu-24.04
@@ -1731,12 +1731,18 @@ jobs:
           groups={}
           for p in reports:
               for c in ET.parse(p).iter('testcase'): groups.setdefault(c.get('classname','').split('.')[-1],[]).append(c)
-          required='C1CropPrecisionTest CameraPageCapConsistencyTest CompareViewEnTest CompareViewHiTest CompressResultHonestyEnTest CompressResultHonestyHiTest CompressTargetParseTest CzSettingsLifecycleTest CzTextSizePrefsTest DesignFix6UiTest FontScaleCapTest FreeEditionTest HindiGlossaryTermsTest ImageImportPipelineTest ImportLifecycleTest InsertPhotosCropFixInsertCropTest L3_03_StackedLabelTest LibraryFirstScreenEnTest LibraryFirstScreenHiTest MuseCompactLibraryTest MuseFormPhotoProofTest MuseResultPagingTest OcrEditCheckpointTest OcrPartialEditTest Polish1PagesRenderTest PptxWriterTest QuickToolsFixUiTest ResultClarityContractTest ScannerFallbackResumeTest Sh2SheetPolicyEnTest Sh2SheetPolicyHiTest ShellNavigationScaleContractTest StampChromeLayoutTest T2ToolsGridHindiTest T2ToolsGridNarrowHindiTest T2ToolsGridNarrowTest T2ToolsGridTest ToolRegistryTest ToolSetupRecreateTest ToolSourceAcquisitionTest ToolsDensityTest ToolsHubColumns360Test ToolsHubColumns412Test ToolsJobsHindiTest ToolsJobsTest ToolsLookHindiTest ToolsLookTest U4QuickToolsEnTest U4QuickToolsHiTest W5dSettingsCopyTest XlsxNumericIntegrityTest'.split()
+          required='C1CropPrecisionTest CameraPageCapConsistencyTest CompareViewEnTest CompareViewHiTest CompressCp1HonestyEnTest CompressCp1HonestyHiTest CompressReadabilityTest CompressResultFlowTest CompressResultHonestyEnTest CompressResultHonestyHiTest CompressSearchablePdfTest CompressTargetMemoryTest CompressTargetParseTest CzSettingsLifecycleTest CzTextSizePrefsTest DesignFix6UiTest FontScaleCapTest FormFEncoderTest FormPdfSizeCheckTest FreeEditionTest HindiGlossaryTermsTest ImageImportPipelineTest ImportLifecycleTest InsertPhotosCropFixInsertCropTest L3_03_StackedLabelTest LibraryFirstScreenEnTest LibraryFirstScreenHiTest MuseCompactLibraryTest MuseFormPhotoProofTest MuseResultPagingTest OcrEditCheckpointTest OcrPartialEditTest OpPublishTest Polish1PagesRenderTest PptxWriterTest QuickToolsFixUiTest ResultClarityContractTest RsExternalCompressRejectTest SafePublishTest ScannerFallbackResumeTest Sh2SheetPolicyEnTest Sh2SheetPolicyHiTest ShellNavigationScaleContractTest StampChromeLayoutTest T2ToolsGridHindiTest T2ToolsGridNarrowHindiTest T2ToolsGridNarrowTest T2ToolsGridTest ToolRegistryTest ToolSetupRecreateTest ToolSourceAcquisitionTest ToolsDensityTest ToolsHubColumns360Test ToolsHubColumns412Test ToolsJobsHindiTest ToolsJobsTest ToolsLookHindiTest ToolsLookTest U4QuickToolsEnTest U4QuickToolsHiTest W5dSettingsCopyTest XlsxNumericIntegrityTest'.split()
           for cls in required:
               cases=groups.get(cls,[])
               errors=sum(any(c.find(k) is not None for k in ('failure','error')) for c in cases)
               skips=sum(c.find('skipped') is not None for c in cases)
               print('REQUIRED_CLASS',cls,len(cases),errors,skips)
+          qualified={}
+          for family in groups.values():
+              for item in family:
+                  q=qualified.setdefault(item.get('classname',''),[0,0,0]);q[0]+=1
+                  q[1]+=int(any(item.find(k) is not None for k in ('failure','error')));q[2]+=int(item.find('skipped') is not None)
+          for name,counts in sorted(qualified.items()): print('CLASS_COUNT',name,*counts)
           missing=set(required)-set(groups)
           if missing: raise SystemExit('Missing required test classes: '+repr(sorted(missing)))
           for cls in ['FullBackupTest','ExportAuthorizationMatrixTest']:
@@ -1869,12 +1875,18 @@ jobs:
           groups={}
           for p in reports:
               for c in ET.parse(p).iter('testcase'): groups.setdefault(c.get('classname','').split('.')[-1],[]).append(c)
-          required='C1CropPrecisionTest CameraPageCapConsistencyTest CompareViewEnTest CompareViewHiTest CompressResultHonestyEnTest CompressResultHonestyHiTest CompressTargetParseTest CzSettingsLifecycleTest CzTextSizePrefsTest DesignFix6UiTest FontScaleCapTest FreeEditionTest HindiGlossaryTermsTest ImageImportPipelineTest ImportLifecycleTest InsertPhotosCropFixInsertCropTest L3_03_StackedLabelTest LibraryFirstScreenEnTest LibraryFirstScreenHiTest MuseCompactLibraryTest MuseFormPhotoProofTest MuseResultPagingTest OcrEditCheckpointTest OcrPartialEditTest Polish1PagesRenderTest PptxWriterTest QuickToolsFixUiTest ResultClarityContractTest ScannerFallbackResumeTest Sh2SheetPolicyEnTest Sh2SheetPolicyHiTest ShellNavigationScaleContractTest StampChromeLayoutTest T2ToolsGridHindiTest T2ToolsGridNarrowHindiTest T2ToolsGridNarrowTest T2ToolsGridTest ToolRegistryTest ToolSetupRecreateTest ToolSourceAcquisitionTest ToolsDensityTest ToolsHubColumns360Test ToolsHubColumns412Test ToolsJobsHindiTest ToolsJobsTest ToolsLookHindiTest ToolsLookTest U4QuickToolsEnTest U4QuickToolsHiTest W5dSettingsCopyTest XlsxNumericIntegrityTest'.split()
+          required='C1CropPrecisionTest CameraPageCapConsistencyTest CompareViewEnTest CompareViewHiTest CompressCp1HonestyEnTest CompressCp1HonestyHiTest CompressReadabilityTest CompressResultFlowTest CompressResultHonestyEnTest CompressResultHonestyHiTest CompressSearchablePdfTest CompressTargetMemoryTest CompressTargetParseTest CzSettingsLifecycleTest CzTextSizePrefsTest DesignFix6UiTest FontScaleCapTest FormFEncoderTest FormPdfSizeCheckTest FreeEditionTest HindiGlossaryTermsTest ImageImportPipelineTest ImportLifecycleTest InsertPhotosCropFixInsertCropTest L3_03_StackedLabelTest LibraryFirstScreenEnTest LibraryFirstScreenHiTest MuseCompactLibraryTest MuseFormPhotoProofTest MuseResultPagingTest OcrEditCheckpointTest OcrPartialEditTest OpPublishTest Polish1PagesRenderTest PptxWriterTest QuickToolsFixUiTest ResultClarityContractTest RsExternalCompressRejectTest SafePublishTest ScannerFallbackResumeTest Sh2SheetPolicyEnTest Sh2SheetPolicyHiTest ShellNavigationScaleContractTest StampChromeLayoutTest T2ToolsGridHindiTest T2ToolsGridNarrowHindiTest T2ToolsGridNarrowTest T2ToolsGridTest ToolRegistryTest ToolSetupRecreateTest ToolSourceAcquisitionTest ToolsDensityTest ToolsHubColumns360Test ToolsHubColumns412Test ToolsJobsHindiTest ToolsJobsTest ToolsLookHindiTest ToolsLookTest U4QuickToolsEnTest U4QuickToolsHiTest W5dSettingsCopyTest XlsxNumericIntegrityTest'.split()
           for cls in required:
               cases=groups.get(cls,[])
               errors=sum(any(c.find(k) is not None for k in ('failure','error')) for c in cases)
               skips=sum(c.find('skipped') is not None for c in cases)
               print('REQUIRED_CLASS',cls,len(cases),errors,skips)
+          qualified={}
+          for family in groups.values():
+              for item in family:
+                  q=qualified.setdefault(item.get('classname',''),[0,0,0]);q[0]+=1
+                  q[1]+=int(any(item.find(k) is not None for k in ('failure','error')));q[2]+=int(item.find('skipped') is not None)
+          for name,counts in sorted(qualified.items()): print('CLASS_COUNT',name,*counts)
           missing=set(required)-set(groups)
           if missing: raise SystemExit('Missing required test classes: '+repr(sorted(missing)))
           for cls in ['FullBackupTest','ExportAuthorizationMatrixTest']:
