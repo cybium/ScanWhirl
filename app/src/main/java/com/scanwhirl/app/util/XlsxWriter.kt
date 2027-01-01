@@ -95,9 +95,15 @@ object XlsxWriter {
         if (negative) text = text.drop(1).trim()
         if (percent && kind != null) return null // a currency and a percent together is not a number
         if (text.any { it.isLetter() || it == '@' || it == '#' }) return null
-        if (!Regex("^\\d{1,3}(?:,\\d{2,3})*(?:\\.\\d+)?$|^\\d+(?:\\.\\d+)?$").matches(text)) return null
+        // Only canonical Western or Indian grouping. Ambiguous decimal commas remain literal text.
+        if (!GROUPED_OR_PLAIN.matches(text)) return null
         val plain = text.replace(",", "")
-        val value = plain.toDoubleOrNull() ?: return null
+        val decimal = plain.toBigDecimalOrNull() ?: return null
+        // Excel numeric cells have 15 significant digits. An identifier with more
+        // precision must remain text rather than being rounded to a different number.
+        if (decimal.stripTrailingZeros().precision() > 15) return null
+        val value = (if (percent) decimal.movePointLeft(2) else decimal).toDouble()
+        if (!value.isFinite() || (value == 0.0 && decimal.signum() != 0)) return null
         val hasGrouping = ',' in text
         val hasDecimal = '.' in text
         if (!negative && kind == null && !percent && !hasGrouping && !hasDecimal) {
@@ -112,7 +118,7 @@ object XlsxWriter {
             hasDecimal || hasGrouping -> NumberKind.DECIMAL
             else -> NumberKind.INTEGER
         }
-        return Numeric(if (percent) signed / 100.0 else signed, resolved)
+        return Numeric(signed, resolved)
     }
 
     // ---- parts ------------------------------------------------------------
@@ -194,8 +200,11 @@ object XlsxWriter {
     }
 
     /** A value with a unit or separator (%, currency, grouping or decimal point) inside a text cell. */
+    private val GROUPED_OR_PLAIN =
+        Regex("(?:\\d+|\\d{1,3}(?:,\\d{3})+|\\d{1,2}(?:,\\d{2})+,\\d{3})(?:\\.\\d+)?")
+
     private val valueToken = Regex(
-        "[-+]?(?:\\u20B9|\\$|\\u20AC|\\u00A3|\\u00A5)?\\s?\\d{1,3}(?:,\\d{2,3})*(?:\\.\\d+)?%?"
+        "[-+]?(?:\\u20B9|\\$|\\u20AC|\\u00A3|\\u00A5)?\\s?\\d+(?:,\\d+)*(?:\\.\\d+)?%?"
     )
 
     /**
@@ -242,8 +251,7 @@ object XlsxWriter {
     private fun styleIndex(kind: NumberKind): Int = NumberKind.entries.indexOf(kind) + 1
 
     private fun number(value: Double): String =
-        if (value == value.toLong().toDouble()) value.toLong().toString()
-        else String.format(Locale.ROOT, "%.6f", value).trimEnd('0').trimEnd('.')
+        java.math.BigDecimal.valueOf(value).stripTrailingZeros().toPlainString()
 
     private fun columnName(index: Int): String {
         var n = index + 1

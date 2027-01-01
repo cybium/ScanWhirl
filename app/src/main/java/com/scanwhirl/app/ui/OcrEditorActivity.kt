@@ -90,6 +90,11 @@ class OcrEditorActivity : BaseActivity() {
     /** pageKey → original text (for dirty detection). */
     private var originalTexts = mapOf<String, String>()
 
+    private val draftRoot get() = File(noBackupFilesDir, "ocr-editor-drafts")
+    private var checkpoint: Bundle? = null
+    private fun draftOwner() = docId?.let { "document:$it" }
+        ?: "temporary:" + intent.getStringExtra(EXTRA_TEXT_PATH).orEmpty()
+
     private var currentPageKey: String = ""
     private var isDirty: Boolean = false
     private var cacheFileToDelete: File? = null
@@ -139,6 +144,8 @@ class OcrEditorActivity : BaseActivity() {
         super.onCreate(savedInstanceState)
         binding = ActivityOcrEditorBinding.inflate(layoutInflater)
         setContentView(binding.root)
+        // EditText normally freezes its full contents independently of our state bundle.
+        binding.editText.isSaveEnabled = false
 
         // Edge-to-edge: let the system insets (nav bar, IME) be applied to the
         // root view so content never lands under the gesture bar or keyboard.
@@ -208,25 +215,28 @@ class OcrEditorActivity : BaseActivity() {
             finish()
             return
         }
+        var lostDraft = savedInstanceState?.getBoolean(STATE_DRAFT_MISSING) == true
         savedInstanceState?.let { state ->
-            val baseline = state.getBundle(STATE_BASELINE)
-            val dirtyPages = state.getBundle("dirtyPages") ?: Bundle()
-            if (baseline != null) {
-                val fresh = originalTexts
-                val restored = baseline.keySet().associateWith { baseline.getString(it) ?: "" }
-                // Pages the person did not touch keep the store's current text; only the
-                // baseline they were loaded against is restored.
-                for ((key, value) in restored) {
-                    if (!dirtyPages.containsKey(key)) pageTexts[key] = fresh[key] ?: value
+            checkpoint = state.getBundle(OcrEditCheckpoint.STATE)
+            checkpoint?.let { token ->
+                try {
+                    // A moved or deleted document must not reappear from a previous edit checkpoint.
+                    val visible = docId?.let { repo.getDocument(it) }
+                    check(docId == null || (visible != null && !visible.isLocked && !visible.isVaulted))
+                    val changes = OcrEditCheckpoint.restore(draftRoot, draftOwner(), token)
+                    originalTexts = originalTexts + changes.mapValues { it.value.first }
+                    changes.forEach { (key, change) -> pageTexts[key] = change.second }
+                } catch (_: Exception) {
+                    lostDraft = true
                 }
-                // Only pages the person actually edited retain their old baseline.
-                // For untouched pages, a completed OCR re-read (or a background update)
-                // is already the new saved truth. Restoring every old baseline would
-                // mark freshly recognized Hindi as an unsaved edit after recreation.
-                originalTexts = fresh + restored.filterKeys { dirtyPages.containsKey(it) }
-            }
-            for (key in dirtyPages.keySet()) {
-                pageTexts[key] = dirtyPages.getString(key) ?: ""
+            } ?: run {
+                // Accept state saved by the previous app version, but never write it again.
+                val legacy = state.getBundle("dirtyPages")
+                val baseline = state.getBundle(STATE_BASELINE)
+                legacy?.keySet()?.forEach { key ->
+                    baseline?.getString(key)?.let { originalTexts = originalTexts + (key to it) }
+                    pageTexts[key] = legacy.getString(key).orEmpty()
+                }
             }
             state.getString("currentPageKey")?.takeIf { it in pageTexts }?.let { currentPageKey = it }
         }
@@ -237,8 +247,9 @@ class OcrEditorActivity : BaseActivity() {
         // B2: a storage answer may be re-delivered after a rotation. Rebuild the export from
         // the token (kind + file name only); the text itself comes from the restored pageTexts,
         // never from the Bundle. This keeps secrets out of saved state.
+        if (lostDraft) Toast.makeText(this, R.string.ocr_draft_unavailable, Toast.LENGTH_LONG).show()
         PendingSaveAction.restore(
-            savedInstanceState,
+            savedInstanceState.takeUnless { lostDraft },
             ACTION_TEMP_TXT, ACTION_TEMP_TXT_FINISH, ACTION_TEMP_TXT_ALL,
             ACTION_DOC_TXT_RETRY, ACTION_DOC_TXT_RETRY_FINISH
         )?.let { (kind, fileName) ->
@@ -320,18 +331,15 @@ class OcrEditorActivity : BaseActivity() {
             outState.putString(STATE_PROBLEM, readProblem)
             return
         }
-        val dirtyPages = Bundle()
-        for ((key, value) in pageTexts) {
-            val orig = originalTexts[key] ?: ""
-            if (value != orig) dirtyPages.putString(key, value)
+        try {
+            val fresh = OcrEditCheckpoint.save(draftRoot, draftOwner(), originalTexts, pageTexts)
+            fresh?.let { outState.putBundle(OcrEditCheckpoint.STATE, it) }
+            OcrEditCheckpoint.discard(draftRoot, checkpoint)
+            checkpoint = fresh
+        } catch (_: Exception) {
+            // Never replay a stale export or pretend edits survived a full disk.
+            outState.putBoolean(STATE_DRAFT_MISSING, true)
         }
-        outState.putBundle("dirtyPages", dirtyPages)
-        // D9-1: the baseline this session loaded, not the store's current text. After a
-        // rotation a page read again meanwhile must still be reported as changed, never
-        // silently written over by Save.
-        val baseline = Bundle()
-        for ((key, value) in originalTexts) baseline.putString(key, value)
-        outState.putBundle(STATE_BASELINE, baseline)
         outState.putString(STATE_PROBLEM, readProblem)
     }
 
@@ -2054,6 +2062,7 @@ class OcrEditorActivity : BaseActivity() {
         // Only delete the temp cache file when the activity is truly finishing,
         // not when it's being destroyed for a configuration change (rotation).
         if (isFinishing && !isChangingConfigurations) {
+            OcrEditCheckpoint.discard(draftRoot, checkpoint)
             cacheFileToDelete?.let { it.delete() }
         }
         cacheFileToDelete = null
@@ -2067,6 +2076,7 @@ class OcrEditorActivity : BaseActivity() {
         const val EXTRA_READ_PROBLEM = "com.scanwhirl.app.extra.READ_PROBLEM"
         const val PROBLEM_UNAVAILABLE = "unavailable"
         const val PROBLEM_FAILED = "failed"
+        private const val STATE_DRAFT_MISSING = "ocr-draft-not-recoverable"
         private const val STATE_PROBLEM = "readProblem"
         /** D9-1: the text this session was loaded against, kept across a rotation. */
         private const val STATE_BASELINE = "baselineTexts"
