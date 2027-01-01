@@ -280,6 +280,29 @@ jobs:
                       runner.uiAutomation.performGlobalAction(1)
                       pause()
                   }
+                  screen("start_emptyWord",ToolSetupActivity.intent(ctx,"to_word")) { a ->
+                      val tags=listOf("tool-source-camera","tool-source-photos","tool-source-pdf")
+                      var ready=false
+                      var tries=0
+                      while(!ready && tries++ < 30) {
+                          main {
+                              ready=tags.all { tag ->
+                                  a.window.decorView.findViewWithTag<View>(tag)?.let {
+                                      it.isShown && it.isEnabled && it.isClickable
+                                  } == true
+                              }
+                          }
+                          if(!ready) pause(100)
+                      }
+                      check(ready) { "Missing or unavailable tool-source intake control" }
+                      main {
+                          check(a.findViewById<View>(com.scanwhirl.app.R.id.toolSetupBar)?.isShown == false)
+                          val pdf=checkNotNull(a.window.decorView.findViewWithTag<TextView>("tool-source-pdf"))
+                          check(pdf.text.toString()==a.getString(com.scanwhirl.app.R.string.tool_import_pdf))
+                      }
+                      snap(a,"emptyWord")
+                      log("WORD_INTAKE_GALLERY_OK "+a.resources.configuration.locales[0])
+                  }
                   val pages=(1..3).map { i->
                       val file=File(ctx.cacheDir,"sample-$i.jpg")
                       val b=Bitmap.createBitmap(640,880,Bitmap.Config.ARGB_8888)
@@ -736,6 +759,8 @@ jobs:
           grep CREATE_QR_VISIBLE proof/screens/report.txt
           test "$(grep -c '^CREATE_ACTION_OK ' proof/screens/report.txt)" -eq 6
           test -s proof/screens/scanSheetBottom.png
+          grep '^WORD_INTAKE_GALLERY_OK ' proof/screens/report.txt
+          test -s proof/screens/emptyWord.png
           grep DRAFT_ACTIONS_OK proof/screens/report.txt
           test -s proof/screens/draftActions.png
           grep 'TAB_SETTLED tools' proof/screens/report.txt
