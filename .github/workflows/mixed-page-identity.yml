@@ -1,0 +1,151 @@
+name: ScanWhirl mixed-page presented pixel witnesses
+on:
+  push:
+    branches: [astra/mixed-paper-identity-20270101]
+    paths: ['.github/workflows/mixed-page-identity.yml', '.github/fixtures/MixedPaperProof.kt']
+permissions:
+  contents: read
+# Set the exact integrated app commit here, then push the application ref before this validation ref.
+# The audit checkout and the upgrade seed intentionally use different commits.
+concurrency:
+  group: astra-mixed-presentation-${{ github.ref }}
+  cancel-in-progress: false
+env:
+  CANDIDATE_SHA: &gallery_candidate 38df5a5055b06def50e921e207b31afa4635b09d
+jobs:
+  identify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Require an immutable candidate distinct from the December baseline
+        shell: bash
+        run: |
+          [[ "$CANDIDATE_SHA" =~ ^[0-9a-f]{40}$ ]]
+          [[ "$CANDIDATE_SHA" != af2cdf5e6ffcd84580ce5ca833371d73eb25ba99 ]]
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          ref: *gallery_candidate
+      - name: Record actual application and harness commits
+        run: |
+          test "$(git rev-parse HEAD)" = "$CANDIDATE_SHA"
+          printf 'app=%s\nharness=%s\nrun=%s\nattempt=%s\n' "$CANDIDATE_SHA" "$GITHUB_SHA" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" | tee "$GITHUB_STEP_SUMMARY"
+  mixedPaper:
+    needs: identify
+    strategy:
+      fail-fast: false
+      max-parallel: 3
+      matrix:
+        lang: [en, hi]
+        mode: [light]
+        profile: [normal]
+        include:
+          - {profile: normal, scale: 1.0, size: 720x1440}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    defaults:
+      run:
+        working-directory: candidate
+    steps:
+      - name: Check out the audit fixture
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          ref: ${{ github.sha }}
+          path: audit-fixture
+          sparse-checkout: .github/fixtures
+      - name: Check out the same candidate as the primary gates
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          ref: *gallery_candidate
+          path: candidate
+      - uses: gradle/actions/setup-gradle@da187c8e6ffbd3802e00f2477aa5a822b25f2dda
+        with:
+          cache-read-only: false
+      - name: Compile isolated mixed-paper instrumentation
+        run: |
+          export JAVA_HOME="$JAVA_HOME_17_X64"
+          mkdir -p app/src/androidTest/java/com/scanwhirl/app/proof
+          cp ../audit-fixture/.github/fixtures/MixedPaperProof.kt app/src/androidTest/java/com/scanwhirl/app/proof/
+          cat >> app/build.gradle.kts <<'END'
+          android.defaultConfig.testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+          dependencies {
+              androidTestImplementation("androidx.test:runner:1.6.2")
+              androidTestImplementation("junit:junit:4.13.2")
+          }
+          END
+          ./gradlew --max-workers=3 :app:assembleDebug :app:assembleDebugAndroidTest
+      - name: Check exact presented paper offline on standard API 32
+        timeout-minutes: 20
+        env:
+          AUDIT_LANG: ${{ matrix.lang }}
+          AUDIT_MODE: ${{ matrix.mode }}
+          DISPLAY_SIZE: ${{ matrix.size }}
+          FONT_SCALE: ${{ matrix.scale }}
+        run: |
+          set -euo pipefail
+          mkdir -p proof
+          git rev-parse HEAD > proof/candidate.txt
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends fonts-dejavu-core python3-pil libpulse0 libxkbcommon-x11-0 libxcb-cursor0 libnss3 libgl1 libegl1 libxcomposite1 libxcursor1 libxrandr2 libxi6 libxtst6 libasound2t64
+          export PATH="$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          test -c /dev/kvm
+          sudo chown "$(id -un)" /dev/kvm
+          sdkmanager "platform-tools" "emulator" "system-images;android-32;google_apis;x86_64" >/dev/null
+          echo no | avdmanager create avd -n scancheck -k "system-images;android-32;google_apis;x86_64" --device pixel_2
+          adb start-server
+          emulator -avd scancheck -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect -no-snapshot -accel on -memory 2048 -cores 2 -partition-size 1536 -camera-back none -camera-front none -no-metrics > proof/emulator.log 2>&1 &
+          pid=$!
+          trap 'tail -80 proof/emulator.log; adb emu kill || true' EXIT
+          for i in {1..100}; do
+            kill -0 "$pid" || exit 1
+            if adb devices | grep -qE '^emulator-[0-9]+[[:space:]]+device'; then break; fi
+            sleep 2
+          done
+          timeout 180 bash -c 'until adb shell getprop sys.boot_completed | grep -q 1; do sleep 3; done'
+          adb shell input keyevent 82
+          adb shell settings put secure show_ime_with_hard_keyboard 1
+          adb shell cmd connectivity airplane-mode enable
+          adb shell svc wifi disable
+          adb shell svc data disable
+          adb shell wm size "$DISPLAY_SIZE"
+          adb shell wm density 320
+          adb shell settings put system font_scale "$FONT_SCALE"
+          adb shell 'wm size; wm density; settings get system font_scale' > proof/device-profile.txt
+          adb install app/build/outputs/apk/debug/app-debug.apk
+          adb install app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+          instrumentation_status=0
+          timeout 240 adb shell am instrument -w -r -e lang "$AUDIT_LANG" -e mode "$AUDIT_MODE" -e class com.scanwhirl.app.proof.MixedPaperProof com.scanwhirl.app.test/androidx.test.runner.AndroidJUnitRunner | tee proof/test.log || instrumentation_status=$?
+          adb exec-out run-as com.scanwhirl.app tar -C cache -cf - mixed-paper-proof | tar -xf - -C proof
+          report=proof/mixed-paper-proof/report.txt
+          cat "$report"
+          test "$instrumentation_status" -eq 0
+          grep -F 'OK (1 test)' proof/test.log
+          grep -Eq '^SOURCE_UNCHANGED [0-9a-f]{64} [0-9a-f]{64} [0-9a-f]{64}$' "$report"
+          case "$AUDIT_MODE" in light) night=16 ;; dark) night=32 ;; *) exit 1 ;; esac
+          for label in mixed-document mixed-notebook mixed-table mixed-assignment mixed-stamp mixed-crop; do
+            grep -E "^FRAME $label [[:alnum:]]+ $AUDIT_LANG 1.0 night=$night pixels=720x1440$" "$report"
+            test -s "proof/mixed-paper-proof/$label.png"
+          done
+          labels=(mixed-notebook mixed-table mixed-assignment)
+          for i in 1 2 3; do
+            test -s "proof/mixed-paper-proof/synthetic-page-$i.jpg"
+            grep -E "^PRESENTED_PAGE ${labels[i-1]} page=$i count=3 expectedInputSha=[a-f0-9]{64} " "$report"
+          done
+      - name: Attach exact checkout identity to the evidence
+        if: always()
+        run: |
+          actual=$(git rev-parse HEAD)
+          test "$actual" = "$CANDIDATE_SHA"
+          mkdir -p proof
+          printf 'app=%s\nharness=%s\nrun=%s\nattempt=%s\n' "$actual" "$GITHUB_SHA" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" > proof/CANDIDATE.txt
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: mixed-pages-${{ matrix.profile }}-${{ matrix.lang }}-${{ matrix.mode }}
+          retention-days: 7
+          path: candidate/proof/
+

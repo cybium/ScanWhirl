@@ -95,7 +95,7 @@ class MixedPaperProof {
         b.recycle();return f
     }
     private fun hash(f:File)=MessageDigest.getInstance("SHA-256").digest(f.readBytes()).joinToString(""){"%02x".format(it)}
-    private fun shot(label:String,intent:Intent){
+    private fun shot(label:String,intent:Intent,index:Int=-1,files:List<File> = emptyList()){
       val a:Activity=inst.startActivitySync(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
       try{
         var ready=false
@@ -109,7 +109,83 @@ class MixedPaperProof {
           check(a.window.attributes.flags and WindowManager.LayoutParams.FLAG_SECURE==0)
           check(WindowInspector.getGlobalWindowViews().none{it.isShown && ((it.layoutParams as? WindowManager.LayoutParams)?.flags?:0) and WindowManager.LayoutParams.FLAG_SECURE!=0}){"protected content: no image"}
         }
-        val snap=checkNotNull(inst.uiAutomation.takeScreenshot())
+        val snap=if(index<0) checkNotNull(inst.uiAutomation.takeScreenshot()) else {
+          // The previous Activity may still be on the compositor after the new view reports focus.
+          // Do not move or force the pager, synthesize the screenshot, or relabel a different page.
+          val refs=files.map { com.scanwhirl.app.util.ImageTools.decodeSampled(it.readBytes(),2048) }
+          var accepted:Bitmap?=null
+          var reason="no presented page"
+          var lastScores=""
+          try {
+            for(attempt in 1..30){
+              var rect:RectF?=null
+              inst.runOnMainSync {
+                check(a.window.attributes.flags and WindowManager.LayoutParams.FLAG_SECURE==0)
+                check(WindowInspector.getGlobalWindowViews().none{it.isShown && ((it.layoutParams as? WindowManager.LayoutParams)?.flags?:0) and WindowManager.LayoutParams.FLAG_SECURE!=0})
+                val pager=a.findViewById<androidx.recyclerview.widget.RecyclerView>(com.scanwhirl.app.R.id.pager)
+                val title=a.findViewById<android.widget.TextView>(com.scanwhirl.app.R.id.pageIndicator)
+                val item=pager.layoutManager?.findViewByPosition(index)
+                val image=item?.findViewById<android.widget.ImageView>(com.scanwhirl.app.R.id.pageImage)
+                val drawable=image?.drawable as? android.graphics.drawable.BitmapDrawable
+                val holder=if(item==null) -1 else pager.getChildAdapterPosition(item)
+                val first=IntArray(2);val host=IntArray(2);item?.getLocationOnScreen(first);pager.getLocationOnScreen(host)
+                val centered=item!=null && abs((first[0]+item.width/2)-(host[0]+pager.width/2))<=2
+                reason="indicator="+title.text+" expected="+(index+1)+" adapter="+holder+" centered="+centered+" idle="+(pager.scrollState==0)
+                if(a.hasWindowFocus() && pager.scrollState==0 && holder==index && centered && image!=null && image.isShown &&
+                  title.text.toString()==a.getString(com.scanwhirl.app.R.string.page_indicator,index+1,files.size) &&
+                  (image.tag as? String)?.substringBefore('|')==files[index].path && drawable!=null &&
+                  !drawable.bitmap.isRecycled && drawable.bitmap.sameAs(refs[index])) {
+                  val box=RectF(0f,0f,drawable.intrinsicWidth.toFloat(),drawable.intrinsicHeight.toFloat())
+                  image.imageMatrix.mapRect(box);val xy=IntArray(2);image.getLocationOnScreen(xy)
+                  box.offset((xy[0]+image.paddingLeft).toFloat(),(xy[1]+image.paddingTop).toFloat())
+                  if(box.width()>0f && box.height()>0f)rect=box
+                }
+              }
+              val box=rect
+              if(box!=null) {
+                val actual=checkNotNull(inst.uiAutomation.takeScreenshot())
+                fun lum(p:Int)=(Color.red(p)*77+Color.green(p)*150+Color.blue(p)*29)/256
+                fun mean(b:Bitmap,x:Int,y:Int):Int {
+                  var sum=0
+                  for(yy in -1..1)for(xx in -1..1)sum+=lum(b.getPixel((x+xx).coerceIn(0,b.width-1),(y+yy).coerceIn(0,b.height-1)))
+                  return sum/9
+                }
+                val target=refs[index];var correct=true;val scores=mutableListOf<String>()
+                for(j in refs.indices)if(j!=index) {
+                  val other=refs[j];var n=0;var e=0L;var alt=0L
+                  for(y in target.height/10 until target.height*87/100 step 5)
+                    for(x in target.width/10 until target.width*9/10 step 5){
+                      val wanted=mean(target,x,y);val rival=mean(other,x*other.width/target.width,y*other.height/target.height)
+                      if(abs(wanted-rival)<45)continue
+                      val sx=(box.left+(x+.5f)*box.width()/target.width).toInt()
+                      val sy=(box.top+(y+.5f)*box.height()/target.height).toInt()
+                      if(sx !in 1 until actual.width-1 || sy !in 1 until actual.height-1)continue
+                      val observed=mean(actual,sx,sy)
+                      e+=abs(observed-wanted);alt+=abs(observed-rival);n++
+                    }
+                  if(n<32 || e+10L*n>=alt || e>42L*n)correct=false
+                  scores.add("alt="+(j+1)+",n="+n+",mae="+(if(n>0)e/n else -1)+",altMae="+(if(n>0)alt/n else -1))
+                }
+                lastScores=scores.joinToString(";")
+                if(correct) {accepted=actual;File(out,"report.txt").appendText("PRESENTED_PAGE $label page="+(index+1)+" count="+files.size+" expectedInputSha="+hash(files[index])+" area="+box+" attempts="+attempt+" scores="+lastScores+"\n");break}
+                actual.recycle()
+              }
+              Thread.sleep(200);inst.waitForIdleSync()
+            }
+            if(accepted==null) {
+                var permitted=false
+                inst.runOnMainSync {
+                    permitted=a.hasWindowFocus() && a.window.attributes.flags and WindowManager.LayoutParams.FLAG_SECURE==0 &&
+                        WindowInspector.getGlobalWindowViews().none{it.isShown && ((it.layoutParams as? WindowManager.LayoutParams)?.flags?:0) and WindowManager.LayoutParams.FLAG_SECURE!=0}
+                }
+                if(permitted)inst.uiAutomation.takeScreenshot()?.let { wrong ->
+                    File(out,"unmatched-"+label+".png").outputStream().use{wrong.compress(Bitmap.CompressFormat.PNG,100,it)};wrong.recycle()
+                }
+                File(out,"report.txt").appendText("NOT_PRESENTED "+label+" "+reason+" scores="+lastScores+"\n")
+            }
+            checkNotNull(accepted) { "Incorrect or unsettled actual pixels for "+label+": "+reason+" "+lastScores }
+          } finally { refs.forEach { it.recycle() } }
+        }
         File(out,"$label.png").outputStream().use{check(snap.compress(Bitmap.CompressFormat.PNG,100,it))}
         val conf=a.resources.configuration
         File(out,"report.txt").appendText("FRAME $label ${a.javaClass.simpleName} ${conf.locales[0]} ${conf.fontScale} night=${conf.uiMode and 48} pixels=${snap.width}x${snap.height}\n")
@@ -117,6 +193,15 @@ class MixedPaperProof {
       }finally{inst.runOnMainSync{if(!a.isDestroyed)a.finish()};inst.waitForIdleSync()}
     }
     @Test fun actualAppRendersMixedPaper(){
+      val args=InstrumentationRegistry.getArguments()
+      val lang=requireNotNull(args.getString("lang"));val mode=requireNotNull(args.getString("mode"))
+      check(lang in setOf("en","hi") && mode in setOf("light","dark"))
+      inst.runOnMainSync {
+          com.scanwhirl.app.util.Prefs.setThemeMode(ctx,mode)
+          androidx.appcompat.app.AppCompatDelegate.setDefaultNightMode(if(mode=="light") 1 else 2)
+          com.scanwhirl.app.util.AppLanguage.apply(ctx,lang)
+      }
+      Thread.sleep(500);inst.waitForIdleSync()
       val pages=(0..2).map(::photo)
       val hashes=pages.map(::hash)
       File(out,"report.txt").writeText("INVENTED_INPUTS no people; no actual IDs or coursework; no OCR accuracy claim\n")
@@ -124,9 +209,11 @@ class MixedPaperProof {
       val doc=runBlocking{repo.saveScan(pages.map{Uri.fromFile(it)},null,"Measurement workbook – समय और इकाइयाँ – worked examples")}
       check(doc.pageCount==3 && doc.pdfFile.isFile && doc.pdfFile.length()>0)
       shot("mixed-document",DocumentViewerActivity.intent(ctx,doc.id))
-      shot("mixed-notebook",PageViewerActivity.intent(ctx,doc.id,0))
-      shot("mixed-table",PageViewerActivity.intent(ctx,doc.id,1))
-      shot("mixed-assignment",PageViewerActivity.intent(ctx,doc.id,2))
+      val shownFiles=runBlocking{repo.draftPages(doc.id)}
+      check(shownFiles.size==3)
+      shot("mixed-notebook",PageViewerActivity.intent(ctx,doc.id,0),0,shownFiles)
+      shot("mixed-table",PageViewerActivity.intent(ctx,doc.id,1),1,shownFiles)
+      shot("mixed-assignment",PageViewerActivity.intent(ctx,doc.id,2),2,shownFiles)
       shot("mixed-stamp",StampEditorActivity.intent(ctx,doc.id))
       // The correction route semantically owns its intake *copies*, not the held source.
       val staging=File(ctx.cacheDir,"mixed-crop-input").apply{mkdirs()}
