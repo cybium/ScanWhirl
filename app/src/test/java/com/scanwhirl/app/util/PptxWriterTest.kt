@@ -178,6 +178,44 @@ class PptxWriterTest {
     }
 
     @Test
+    fun `native PowerPoint requires a layout on every slide and a separate notes theme part`() {
+        for (withNotes in listOf(false, true)) {
+            val file = out("nativeNotes-$withNotes.pptx")
+            PptxWriter.write(file, 2, true, { jpeg() }, { i ->
+                if (withNotes && i == 0) "Keep लेबल & 0042" else null
+            })
+            val parts = entries(file)
+            assertPackageValid(parts)
+            fun target(owner: String, suffix: String): String {
+                val rels = owner.substringBeforeLast('/') + "/_rels/" + owner.substringAfterLast('/') + ".rels"
+                val rel = children(xml(parts, rels), "Relationship").single {
+                    it.getAttribute("Type") == "http://schemas.openxmlformats.org/officeDocument/2006/relationships/$suffix"
+                }
+                return resolve(owner, rel.getAttribute("Target"))
+            }
+            for (i in 1..2) {
+                assertEquals("ppt/slideLayouts/slideLayout1.xml", target("ppt/slides/slide$i.xml", "slideLayout"))
+                assertEquals("ppt/media/image$i.jpeg", target("ppt/slides/slide$i.xml", "image"))
+            }
+            val normal = target("ppt/slideMasters/slideMaster1.xml", "theme")
+            if (withNotes) {
+                val notes = target("ppt/notesMasters/notesMaster1.xml", "theme")
+                assertTrue("A shared theme part is rejected by desktop PowerPoint", notes != normal)
+                val declaredThemes = children(xml(parts, "[Content_Types].xml"), "Override")
+                    .filter { it.getAttribute("ContentType") == "application/vnd.openxmlformats-officedocument.theme+xml" }
+                    .map { it.getAttribute("PartName").trimStart('/') }
+                assertTrue(declaredThemes.containsAll(listOf(normal, notes)))
+                assertTrue(text(parts, notes).contains("<a:theme "))
+                assertTrue(text(parts, "ppt/notesSlides/notesSlide1.xml").contains("लेबल &amp; 0042"))
+                assertFalse(parts.containsKey("ppt/notesSlides/notesSlide2.xml"))
+            } else {
+                assertFalse(parts.containsKey("ppt/theme/theme2.xml"))
+                assertFalse(parts.containsKey("ppt/notesMasters/notesMaster1.xml"))
+            }
+        }
+    }
+
+    @Test
     fun `landscape decks swap the A4 slide size`() {
         val file = out("landscape.pptx")
         PptxWriter.write(file, pageCount = 1, portrait = false, pageJpeg = { jpeg(200, 100) })

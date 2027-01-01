@@ -91,6 +91,9 @@ object PptxWriter {
                 entry(zip, "ppt/slideLayouts/_rels/slideLayout1.xml.rels", SLIDE_LAYOUT_RELS)
                 entry(zip, "ppt/theme/theme1.xml", THEME)
                 if (withNotes) {
+                    // Native PowerPoint refuses a notes master sharing the slide master's theme part.
+                    // The design can be identical, but the notes master needs its own package part.
+                    entry(zip, "ppt/theme/theme2.xml", THEME)
                     entry(zip, "ppt/notesMasters/notesMaster1.xml", NOTES_MASTER)
                     entry(zip, "ppt/notesMasters/_rels/notesMaster1.xml.rels", NOTES_MASTER_RELS)
                 }
@@ -175,6 +178,10 @@ object PptxWriter {
         }
         if (notes.any { it != null }) {
             append(
+                "<Override PartName=\"/ppt/theme/theme2.xml\" " +
+                    "ContentType=\"application/vnd.openxmlformats-officedocument.theme+xml\"/>"
+            )
+            append(
                 "<Override PartName=\"/ppt/notesMasters/notesMaster1.xml\" " +
                     "ContentType=\"application/vnd.openxmlformats-officedocument.presentationml.notesMaster+xml\"/>"
             )
@@ -250,7 +257,9 @@ object PptxWriter {
 
     private fun slideRels(index: Int, hasNotes: Boolean): String {
         val items = mutableListOf(
-            Triple("rId1", "$R_NS/image", "../media/image$index.jpeg")
+            Triple("rId1", "$R_NS/image", "../media/image$index.jpeg"),
+            // The slide-to-layout edge is mandatory even for a page containing only an image.
+            Triple("rId3", "$R_NS/slideLayout", "../slideLayouts/slideLayout1.xml")
         )
         if (hasNotes) {
             items += Triple("rId2", "$R_NS/notesSlide", "../notesSlides/notesSlide$index.xml")
@@ -360,7 +369,7 @@ object PptxWriter {
     )
 
     private val NOTES_MASTER_RELS = relationships(
-        Triple("rId1", "$R_NS/theme", "../theme/theme1.xml")
+        Triple("rId1", "$R_NS/theme", "../theme/theme2.xml")
     )
 
     private val NOTES_MASTER: String = buildString {
