@@ -133,7 +133,8 @@ abstract class CompareViewBase {
     @Test
     fun `before and after are both visible as full width stacked labels`() {
         val view = CompareView(app)
-        bindAndWait(view, model())
+        bindAndWait(view, model(beforePath = jpeg("before", 100, 140).path,
+            afterPath = jpeg("after", 100, 140).path))
         assertEquals(View.VISIBLE, view.beforeButton().visibility)
         assertEquals(View.VISIBLE, view.afterButton().visibility)
         assertEquals(app.getString(R.string.cc_before), view.beforeCaptionText())
@@ -168,6 +169,25 @@ abstract class CompareViewBase {
         assertEquals(app.getString(R.string.cc_no_before_image), view.emptyLabel().text.toString())
         assertEquals(View.GONE, view.beforeImageView().visibility)
         assertEquals(View.VISIBLE, view.pageImageView().visibility)
+        assertEquals("no phantom Before card", View.GONE, view.findViewById<View>(R.id.ccBeforeFrame).visibility)
+        assertEquals("a single page cannot be a zoom comparison", View.GONE, view.findViewById<View>(R.id.rsZoomCaption).visibility)
+        assertEquals(Rect(0, 0, 100, 140), view.zoomRects().second)
+    }
+
+    @Test
+    fun `independent comparison regions do not follow changed ink after resizing`() {
+        val before = jpeg("empty", 400, 600)
+        val after = Bitmap.createBitmap(200, 300, Bitmap.Config.ARGB_8888)
+        after.eraseColor(Color.WHITE)
+        for (y in 20..55) for (x in 124..175) after.setPixel(x,y,Color.BLACK)
+        val path = File(app.cacheDir, "region-change.jpg")
+        path.outputStream().use { after.compress(Bitmap.CompressFormat.JPEG,95,it) }
+        after.recycle()
+        val view = CompareView(app)
+        bindAndWait(view, model(beforePath=before.path, afterPath=path.path))
+        val (b,a)=view.zoomRects()
+        val r=requireNotNull(b)
+        assertEquals(Rect((r.left+1)/2,(r.top+1)/2,(r.right+1)/2,(r.bottom+1)/2),a)
     }
 
     @Test

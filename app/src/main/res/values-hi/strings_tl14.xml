@@ -22,7 +22,7 @@
     <string name="tl14_verb_copy">प्रतिलिपि</string>
 
     <!-- One-line purposes used as the setup header subtitle. -->
-    <string name="tl14_purpose_compress">PDF को भेजने लायक छोटा बनाता है।</string>
+    <string name="tl14_purpose_compress">फ़ाइल चुनी हुई सीमा से बड़ी हो सकती है।</string>
     <string name="tl14_purpose_merge">दस्तावेज़ों को एक PDF में जोड़ता है।</string>
     <string name="tl14_purpose_duplicate">दूसरी प्रति सहेजता है जिसका नाम बदल सकते हैं।</string>
     <string name="tl14_purpose_pdf_to_images">हर पन्ने को तस्वीर के रूप में सहेजता है।</string>

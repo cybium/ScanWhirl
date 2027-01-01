@@ -48,6 +48,26 @@ class ResultClarityContractTest {
     }
 
     @Test
+    fun plainReceiptShowsWholeFirstPageWithoutTheSecondTextOverlay() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val repo = ScanRepository(app)
+        val id = DocFixtures.saved(repo, app, pages = 3, name = "Synthetic ledger")
+        ActivityScenario.launch<ToolResultActivity>(
+            ToolResultActivity.intent(app, "merge", docIds = listOf(id))
+        ).use { scenario ->
+            scenario.onActivity { activity ->
+                val proof = activity.findViewById<View>(R.id.rsVisualHost)
+                waitFor("real thumbnail made interactive") { proof.isShown && proof.isClickable &&
+                    !proof.contentDescription.isNullOrBlank() &&
+                    activity.findViewById<android.widget.ImageView>(R.id.toolResultPreview).drawable != null }
+                assertFalse("nothing painted over the page", activity.findViewById<View>(R.id.rsPreviewHint).isShown)
+                assertTrue("use available height rather than 248dp on this tall profile",
+                    proof.layoutParams.height > SwStyle.dp(activity,248f))
+            }
+        }
+    }
+
+    @Test
     fun wholeActionRailRejectsContainedVerticalDragButAcceptsTapAndHorizontalScroll() {
         val controller = Robolectric.buildActivity(Activity::class.java).setup()
         try {

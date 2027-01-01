@@ -1388,7 +1388,10 @@ class ToolResultActivity : BaseActivity() {
         visualHost.contentDescription =
             if (!canExpand) null else getString(if (photoProof == PhotoProof.STANDARD)
                 R.string.rs_preview_expand else R.string.muse_form_photo_view)
-        previewHint.isVisible = canExpand
+        // The ordinary Library result already has a visible Open action. Keep the sheet
+        // itself tappable and named for screen readers without obscuring the bottom of the
+        // actual page with a duplicate text overlay. Other result modes keep their own cues.
+        previewHint.isVisible = canExpand && !plainLibraryReceipt()
         if (!idCardFlow && photoProof == PhotoProof.STANDARD &&
             visualHost.layoutParams is LinearLayout.LayoutParams) {
             visualHost.layoutParams = (visualHost.layoutParams as LinearLayout.LayoutParams).apply {
@@ -1399,6 +1402,9 @@ class ToolResultActivity : BaseActivity() {
                     this@ToolResultActivity,
                     when {
                         resources.configuration.fontScale >= 1.8f -> 130f
+                        plainLibraryReceipt() && resources.configuration.fontScale <= 1.15f &&
+                            resources.configuration.screenHeightDp >= 620 ->
+                            (resources.configuration.screenHeightDp * 0.44f).coerceIn(248f, 328f)
                         plainLibraryReceipt() && resources.configuration.screenHeightDp >= 620 -> 248f
                         else -> PREVIEW_COMPACT_DP
                     }

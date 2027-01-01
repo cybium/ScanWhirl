@@ -22,7 +22,7 @@
     <string name="tl14_verb_copy">copy</string>
 
     <!-- One-line purposes used as the setup header subtitle. -->
-    <string name="tl14_purpose_compress">Makes the PDF smaller to share.</string>
+    <string name="tl14_purpose_compress">The output can exceed your limit.</string>
     <string name="tl14_purpose_merge">Joins documents into one PDF.</string>
     <string name="tl14_purpose_duplicate">Saves a second copy you can rename.</string>
     <string name="tl14_purpose_pdf_to_images">Saves each page as a picture.</string>

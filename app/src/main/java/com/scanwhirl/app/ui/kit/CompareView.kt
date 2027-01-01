@@ -450,19 +450,35 @@ class CompareView @JvmOverloads constructor(
         val afterPath = model.after.imagePath?.takeIf { it.isNotBlank() }
         // Missing-source facts are known now, not after asynchronous image decoding.
         renderEmpty()
+        if (model.mode == CompareMode.ZOOM_STACKED) {
+            setStackedPresence(beforePath != null, afterPath != null)
+        }
         if (beforePath == null && afterPath == null) {
             onDecodeComplete?.invoke()
             return
         }
         val generation = decodeGeneration
-        decodeJob = scope.launch {
+        decodeJob = scope.launch(Dispatchers.IO) {
             val before = decode(beforePath, canDecode)
             val after = decode(afterPath, canDecode)
-            // Crop both on their own ink so no word is sliced, off Main, then free the pages.
-            val bc = before?.let { textBlockRect(it) }
-            val ac = after?.let {
-                if (model.mode == CompareMode.AFTER_ONLY) Rect(0, 0, it.width, it.height)
-                else textBlockRect(it)
+            // A meaningful zoom pair must compare the SAME part of the resized document.
+            // The source selects the region; scale its coordinates, not an independent crop
+            // around new ink in the output. Only one available? Show that entire real page.
+            val bc = before?.let {
+                if (after == null) Rect(0, 0, it.width, it.height) else textBlockRect(it)
+            }
+            val ac = after?.let { output ->
+                if (model.mode == CompareMode.AFTER_ONLY || before == null || bc == null)
+                    Rect(0, 0, output.width, output.height)
+                else {
+                    fun scale(v: Int, src: Int, dst: Int) =
+                        ((v.toLong() * dst + src / 2) / src).toInt().coerceIn(0, dst)
+                    val left = scale(bc.left, before.width, output.width).coerceAtMost(output.width - 1)
+                    val top = scale(bc.top, before.height, output.height).coerceAtMost(output.height - 1)
+                    Rect(left, top,
+                        scale(bc.right, before.width, output.width).coerceAtLeast(left + 1),
+                        scale(bc.bottom, before.height, output.height).coerceAtLeast(top + 1))
+                }
             }
             val beforeCropBitmap = if (before != null && bc != null) crop(before, bc) else null
             val afterCropBitmap = if (after != null && ac != null) crop(after, ac) else null
@@ -554,13 +570,31 @@ class CompareView @JvmOverloads constructor(
         }
     }
 
-    private fun renderEmpty() {
+    private fun setStackedPresence(hasBefore: Boolean, hasAfter: Boolean) {
+        beforeLabel.visibility = if (hasBefore) VISIBLE else GONE
+        beforeFrame.visibility = beforeLabel.visibility
+        afterLabel.visibility = if (hasAfter) VISIBLE else GONE
+        afterFrame.visibility = afterLabel.visibility
+        zoomCaption.visibility = if (hasBefore && hasAfter) VISIBLE else GONE
+        val pane = if (hasBefore && hasAfter) paneHeightDp else 220f
+        for (frame in listOf(beforeFrame, afterFrame)) {
+            val size = SwStyle.dp(context, pane)
+            (frame.layoutParams as? LayoutParams)?.let { params ->
+                if (params.height != size) { params.height = size; frame.layoutParams = params }
+            }
+        }
+    }
+
+    private fun renderEmpty(decoded: Boolean = false) {
         val lines = mutableListOf<String>()
         model?.let { m ->
-            if (m.mode == CompareMode.ZOOM_STACKED && m.before.imagePath == null) {
-                m.before.emptyText?.let { lines.add(it) }
+            if (m.mode == CompareMode.ZOOM_STACKED &&
+                (m.before.imagePath == null || (decoded && beforeBitmap == null))) {
+                lines.add(m.before.emptyText ?: context.getString(R.string.cc_no_before_image))
             }
-            if (m.after.imagePath == null) m.after.emptyText?.let { lines.add(it) }
+            if (m.after.imagePath == null || (decoded && afterBitmap == null)) {
+                lines.add(m.after.emptyText ?: context.getString(R.string.cc_no_after_image))
+            }
         }
         detail.text = lines.joinToString("\n")
         detail.visibility = if (lines.isEmpty()) GONE else VISIBLE
@@ -652,7 +686,8 @@ class CompareView @JvmOverloads constructor(
                 R.string.cc_after_image_a11y, current.after.caption
             )
         }
-        renderEmpty()
+        if (current.mode == CompareMode.ZOOM_STACKED) setStackedPresence(beforeBitmap != null, afterBitmap != null)
+        renderEmpty(decoded = true)
     }
 
     // ---- test seams -------------------------------------------------------
