@@ -9,7 +9,7 @@ concurrency:
   group: scanwhirl-quick-evaluation-${{ github.ref }}
   cancel-in-progress: true
 env:
-  APP_SHA: &candidate SET_FOR_FOCUSED_RUN
+  APP_SHA: &candidate 546293e0db484ed2d684f267c7468cfad2700b46
   BASE_SHA: af2cdf5e6ffcd84580ce5ca833371d73eb25ba99
 jobs:
   focused:
@@ -38,7 +38,10 @@ jobs:
           # Always probe the changed user journeys; also require each changed top-level Test-class to actually run.
           wanted = {"ToolRegistryTest", "QuickToolsFixUiTest", "ToolSetupRecreateTest",
                     "LibraryFirstScreenEnTest", "LibraryFirstScreenHiTest", "MuseResultPagingTest", "CompressResultHonestyEnTest", "CompressResultHonestyHiTest",
-                    "OcrPartialEditTest", "FontScaleCapTest", "FreeEditionTest"}
+                    "OcrPartialEditTest", "FontScaleCapTest", "FreeEditionTest", "CzTextSizePrefsTest",
+                    "CzSettingsLifecycleTest", "W5dSettingsCopyTest", "ShellNavigationScaleContractTest",
+                    "C1CropPrecisionTest", "ToolSourceAcquisitionTest", "XlsxNumericIntegrityTest",
+                    "StampChromeLayoutTest", "OcrEditCheckpointTest"}
           changed = subprocess.check_output(["git", "diff", "--name-only", "--diff-filter=ACMR",
                      os.environ["BASE_SHA"], os.environ["APP_SHA"], "--", "app/src/test/"], text=True).splitlines()
           for name in changed:
