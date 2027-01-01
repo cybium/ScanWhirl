@@ -55,7 +55,8 @@ class O1OfficeXlsxDateTest {
         assertTrue(sheet, sheet.contains("<t xml:space=\"preserve\">19/05/2025</t>"))
         assertFalse(sheet, sheet.contains(">12.05<"))
         assertFalse(sheet, sheet.contains(">.2025<"))
-        assertTrue("Indian amount stays one number", sheet.contains("<v>123456</v>"))
+        assertTrue("label and amount stay in B2", sheet.contains("r=\"B2\" t=\"inlineStr\"><is><t xml:space=\"preserve\">Total 1,23,456.00</t>"))
+        assertFalse(sheet, sheet.contains("r=\"C2\""))
         assertTrue("rupee amount stays numeric", sheet.contains("<v>4560</v>"))
     }
 

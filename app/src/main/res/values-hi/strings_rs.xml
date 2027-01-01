@@ -47,6 +47,10 @@
 
     <string name="rs_under_limit"> %1$s से कम</string>
     <string name="rs_over_limit"> %1$s से ज़्यादा</string>
+    <string name="rs_bytes">%1$,d बाइट</string>
+    <string name="rs_exact_over">सीमा: %1$,d बाइट · %2$,d बाइट ज़्यादा</string>
+    <string name="rs_exact_one_over">सीमा: %1$,d बाइट · 1 बाइट ज़्यादा</string>
+    <string name="rs_exact_under">%1$,d बाइट की सीमा से कम</string>
     <string name="rs_at_limit"> %1$s पर</string>
     <string name="rs_pixels_ok"> %1$d × %2$d पिक्सेल</string>
     <string name="rs_dpi_ok"> %1$d DPI</string>

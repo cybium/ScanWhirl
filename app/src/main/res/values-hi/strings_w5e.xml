@@ -8,7 +8,7 @@
     <string name="w5e_purpose_to_excel">तालिकाओं को Excel शीट में बदलें।</string>
     <string name="w5e_purpose_to_powerpoint">पन्नों को स्लाइडें बनाएँ।</string>
     <string name="w5e_purpose_long_image">पन्नों को एक लंबी तस्वीर में जोड़ें।</string>
-    <string name="w5e_purpose_zip">दस्तावेज़ों को एक ZIP में रखें।</string>
+    <string name="w5e_purpose_zip">ZIP में हर PDF अलग फ़ाइल रहेगी।</string>
     <string name="w5e_purpose_pdfa">लंबे समय के लिए प्रति बनाएँ।</string>
     <string name="w5e_purpose_batch_tools">कई दस्तावेज़ों पर एक काम करें।</string>
     <string name="w5e_purpose_searchable_pdf">PDF में शब्द खोजने लायक बनाएँ।</string>

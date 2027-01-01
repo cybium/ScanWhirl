@@ -169,7 +169,7 @@ abstract class CompressResultHonestyBase {
     @Test
     fun `a rounded size never contradicts the above-limit verdict`() {
         val id = doc("Boundary")
-        val target = 100_000L // 100 KB in decimal bytes: 100 KB + 1 byte renders as "100 KB"
+        val target = 142_755L
         val measured = target + 1
         val pdf = requireNotNull(repo.getDocument(id)).pdfFile
         pdf.writeBytes(ByteArray(measured.toInt()))
@@ -179,13 +179,10 @@ abstract class CompressResultHonestyBase {
             scenario.onActivity { activity ->
                 idle()
                 val first = summaryLines(activity).first()
-                val measuredShown = app.getString(
-                    R.string.w3_size_with_exact_bytes, fmt(measured), measured
-                )
-                assertEquals(
-                    "RS: the one hero line is the measured size, no target sentence",
-                    fmt(measured), first
-                )
+                assertEquals(app.getString(R.string.rs_bytes, measured), first.replace('\u00A0', ' '))
+                val chip = activity.findViewById<TextView>(R.id.rsChip)
+                assertEquals(app.getString(R.string.rs_exact_one_over, target), chip.text.toString().replace('\u00A0', ' '))
+                assertEquals(chip.text.toString(), chip.contentDescription.toString())
                 assertFalse("no old above-limit sentence: $first", first.contains(overTail()))
             }
         }
@@ -204,13 +201,9 @@ abstract class CompressResultHonestyBase {
             scenario.onActivity { activity ->
                 idle()
                 val first = summaryLines(activity).first()
-                val measuredShown = app.getString(
-                    R.string.w3_size_with_exact_bytes, fmt(measured), measured
-                )
-                assertEquals(
-                    "RS: the one hero line is the measured size, no target sentence",
-                    fmt(measured), first
-                )
+                assertEquals(app.getString(R.string.rs_bytes, measured), first.replace('\u00A0', ' '))
+                assertEquals(app.getString(R.string.rs_exact_under, target),
+                    activity.findViewById<TextView>(R.id.rsChip).text.toString().replace('\u00A0', ' '))
                 assertFalse("no old under-limit sentence: $first", first.contains(underTail()))
             }
         }

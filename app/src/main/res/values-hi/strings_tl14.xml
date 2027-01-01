@@ -30,7 +30,8 @@
     <!-- Setup sections and source picker. -->
     <string name="tl14_change">बदलें</string>
     <string name="tl14_merge_order_note">2 या ज़्यादा दस्तावेज़ क्रम में चुनें।</string>
-    <string name="tl14_zip_select_note">बंडल करने के लिए दस्तावेज़ चुनें।</string>
+    <string name="tl14_zip_selected">दस्तावेज़ (%1$d चुने गए)</string>
+    <string name="tl14_zip_create">ZIP बनाएँ</string>
     <string name="tl14_add_documents">दस्तावेज़ जोड़ें</string>
     <string name="tl14_done">हो गया</string>
     <string name="tl14_nothing_selected">अभी कुछ नहीं चुना।</string>

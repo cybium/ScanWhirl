@@ -303,7 +303,7 @@ class ToolsHubScreen(
             grid,
             LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
                 val inset = SwStyle.dp(context, 8f)
-                setMargins(inset, SwStyle.dp(context, 2f), inset, SwStyle.dp(context, 8f))
+                setMargins(inset, SwStyle.dp(context, 10f), inset, SwStyle.dp(context, 8f))
             }
         )
         return card
@@ -404,7 +404,7 @@ class ToolsHubScreen(
         private var rowSizes = emptyList<Int>()
         private var rowHeights = emptyList<Int>()
         private val columnGap = SwStyle.dp(context, 4f)
-        private val rowGap = SwStyle.dp(context, 5f)
+        private val rowGap = SwStyle.dp(context, 12f)
         private fun cellWidth(width: Int, count: Int) =
             ((width - columnGap * (count - 1)) / count).coerceAtLeast(0)
 
@@ -520,7 +520,7 @@ class ToolsHubScreen(
 
     /** One TalkBack heading per job. */
     private fun jobHeader(title: String, searchResult: Boolean = false): View {
-        val inset = SwStyle.dp(context, 12f)
+        val inset = SwStyle.dp(context, if (searchResult) 12f else 0f)
         val header = LinearLayout(context).apply {
             orientation = HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -548,8 +548,15 @@ class ToolsHubScreen(
                 gravity = Gravity.START or Gravity.CENTER_VERTICAL
                 androidx.core.view.ViewCompat.setAccessibilityHeading(this, true)
             },
-            LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f)
+            LayoutParams(if (searchResult) 0 else LayoutParams.WRAP_CONTENT,
+                LayoutParams.WRAP_CONTENT, if (searchResult) 1f else 0f)
         )
+        if (!searchResult) header.addView(View(context).apply {
+            setBackgroundColor(SwStyle.color(context, R.color.tok_line))
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        }, LayoutParams(0, SwStyle.dp(context, 1f), 1f).apply {
+            marginStart = SwStyle.dp(context, 12f)
+        })
         return header
     }
 

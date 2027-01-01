@@ -319,6 +319,31 @@ class BatchUiTest {
     }
 
     @Test
+    fun originalPdfWarningRemainsAtAuthorizationAfterInvalidPassword() {
+        val ids = repo.listDocuments().map { it.id }
+        ActivityScenario.launch<BatchActivity>(BatchActivity.intent(app, ids)).use { scenario ->
+            assertTrue(waitUntil { ShadowDialog.getLatestDialog()?.findViewById<View>(R.id.batchActionProtect) != null })
+            scenario.onActivity { activity ->
+                ShadowDialog.getLatestDialog().findViewById<View>(R.id.batchActionProtect).performClick()
+                idle()
+                val dialog = ShadowDialog.getLatestDialog()
+                val button = dialog.findViewById<TextView>(R.id.swSheetPrimary)
+                button.performClick()
+                idle()
+                assertTrue(dialog.isShowing)
+                assertEquals(activity.getString(R.string.tools_batch_protect_originals), button.text.toString())
+                assertEquals(activity.getString(R.string.tools_batch_protect_effect),
+                    dialog.findViewById<TextView>(R.id.swSheetMessage).text.toString())
+                val visible = android.graphics.Rect()
+                assertTrue(button.getGlobalVisibleRect(visible))
+                assertEquals(button.height, visible.height())
+                assertEquals(button.width, visible.width())
+                assertEquals(0, button.layout.getEllipsisCount(button.lineCount - 1))
+            }
+        }
+    }
+
+    @Test
     fun `batch action copy describes the real effect and a target miss is not done`() {
         val ids = repo.listDocuments().map { it.id }
         val before = ids.associateWith { requireNotNull(repo.getDocument(it)).pdfFile.readBytes() }

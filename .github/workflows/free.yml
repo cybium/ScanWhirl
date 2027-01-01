@@ -1,12 +1,12 @@
 name: Free edition validation
 on:
   push:
-    branches: [free-edition-candidate]
+    branches: [free-edition-candidate, review-fixes-20270102]
 permissions:
   contents: read
 concurrency:
-  group: free-edition-hosted-kvm
-  cancel-in-progress: false
+  group: free-edition-hosted-kvm-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref_name == 'review-fixes-20270102' }}
 jobs:
   build:
     runs-on: ubuntu-24.04

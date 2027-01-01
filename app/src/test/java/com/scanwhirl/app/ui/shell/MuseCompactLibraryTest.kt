@@ -274,8 +274,8 @@ class MuseCompactLibraryTest {
                 assertTrue(a.findViewById<View>(R.id.swHomeSearch).getGlobalVisibleRect(it))
             }
             val firstPaper = Rect().also { assertTrue(card.getGlobalVisibleRect(it)) }
-            assertTrue("move paper up; measured old gap was 184dp, now ${(firstPaper.top - search.bottom) / density}dp",
-                firstPaper.top - search.bottom <= 181 * density)
+            assertTrue("search to first document: ${(firstPaper.top - search.bottom) / density}dp",
+                firstPaper.top - search.bottom <= 140 * density)
             assertTrue(card.performClick())
             val intent = requireNotNull(shadowOf(a).nextStartedActivity)
             assertEquals(id, intent.getStringExtra(DocumentViewerActivity.EXTRA_DOC_ID))

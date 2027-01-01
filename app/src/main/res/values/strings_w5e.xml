@@ -9,7 +9,7 @@
     <string name="w5e_purpose_to_excel">Turn tables into an Excel sheet.</string>
     <string name="w5e_purpose_to_powerpoint">Turn pages into slides.</string>
     <string name="w5e_purpose_long_image">Join pages into one long picture.</string>
-    <string name="w5e_purpose_zip">Put documents in one ZIP file.</string>
+    <string name="w5e_purpose_zip">Each PDF stays separate inside the ZIP.</string>
     <string name="w5e_purpose_pdfa">Make a copy for long-term use.</string>
     <string name="w5e_purpose_batch_tools">Do one action on many documents.</string>
     <string name="w5e_purpose_searchable_pdf">Make words in the PDF findable.</string>

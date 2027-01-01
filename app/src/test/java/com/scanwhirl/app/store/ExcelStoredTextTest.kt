@@ -74,6 +74,29 @@ class ExcelStoredTextTest {
         OcrLine(text, left, top, left + width, top + height)
 
     @Test
+    fun detectedTableKeepsItemAndQuantityColumns() {
+        val id = DocFixtures.saved(repo, app, pages = 1, name = "Stock")
+        val page = repo.getDocument(id)!!.pageFiles.single()
+        val lines = listOf(
+            ocrLine("Item", 50, 100), ocrLine("Qty", 400, 100),
+            ocrLine("Pen 0.5 mm", 50, 170), ocrLine("2", 400, 170),
+            ocrLine("Paper 80%", 50, 240), ocrLine("1234.56", 400, 240),
+            ocrLine("Book", 50, 310), ocrLine("+-42", 400, 310)
+        )
+        repo.ocrStore.putPage(id, page.name, lines.joinToString("\n") { it.text }, OcrPage(1200, 1600, lines))
+        val out = File(work, "stock.xlsx")
+        val result = runBlocking { repo.exportExcel(id, out, tablesOnly = true) }
+        assertEquals(1, result.tablePages)
+        val xml = sheet(out, 1)
+        val cells = javax.xml.parsers.DocumentBuilderFactory.newInstance().newDocumentBuilder()
+            .parse(xml.byteInputStream()).getElementsByTagName("c")
+        val data = (0 until cells.length).map { cells.item(it) as org.w3c.dom.Element }
+        assertEquals(listOf("A1","B1","A2","B2","A3","B3","A4","B4"), data.map { it.getAttribute("r") })
+        assertEquals(listOf("Item","Qty","Pen 0.5 mm","2","Paper 80%","1234.56","Book","+-42"), data.map { it.textContent })
+        assertEquals(listOf("B2","B3"), data.filter { it.getElementsByTagName("v").length == 1 }.map { it.getAttribute("r") })
+    }
+
+    @Test
     fun `to excel uses the stored text when a page has no geometry`() {
         val id = DocFixtures.saved(repo, app, pages = 1, name = "Typed page")
         val page = repo.getDocument(id)!!.pageFiles.single()

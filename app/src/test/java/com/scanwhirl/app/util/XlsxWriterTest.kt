@@ -137,6 +137,12 @@ class XlsxWriterTest {
         assertNull("a reference with a leading zero is text", XlsxWriter.parseNumeric("007"))
         assertNull("words are text", XlsxWriter.parseNumeric("₹12 each"))
         assertNull(XlsxWriter.parseNumeric(""))
+        for (text in listOf("+-42", "-+42", "++42", "--42", "+ -42", "₹+-42")) {
+            assertNull(text, XlsxWriter.parseNumeric(text))
+        }
+        assertEquals(123.45, XlsxWriter.parseNumeric("123.45")!!.value, 0.0)
+        assertEquals(1234.56, XlsxWriter.parseNumeric("1234.56")!!.value, 0.0)
+        assertEquals(XlsxWriter.parseNumeric("1,234.56"), XlsxWriter.parseNumeric("1234.56"))
     }
 
     @Test

@@ -466,10 +466,15 @@ class LibraryScreen(
                     SwStyle.dp(context, if (compact) 0f else 3f))
             }
         }
-        // Full-width controls above the full-width shortcut rail. A utility action
-        // must not steal pixels from a tool label, even on a 320dp phone.
-        quickGroup.addView(quickHeader)
-        quickGroup.addView(quickRow)
+        if (inlineCommands()) {
+            quickGroup.orientation = HORIZONTAL
+            quickGroup.isBaselineAligned = false
+            quickGroup.addView(quickRow, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
+            quickGroup.addView(quickHeader, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT))
+        } else {
+            quickGroup.addView(quickHeader)
+            quickGroup.addView(quickRow)
+        }
         addView(quickGroup)
         addView(docHeading)
 
@@ -507,17 +512,20 @@ class LibraryScreen(
                 ImageView(context).apply {
                     id = R.id.swLibraryEmptyAperture
                     isVisible = !large
-                    setImageResource(R.drawable.astra_paper_register)
+                    setImageResource(R.drawable.library_first_scan)
                     scaleType = ImageView.ScaleType.FIT_CENTER
                     importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
                 },
-                LayoutParams(LayoutParams.MATCH_PARENT, SwStyle.dp(context, if (compactArtwork) 86f else 118f))
+                LayoutParams(LayoutParams.MATCH_PARENT, SwStyle.dp(context, when {
+                    compactArtwork || resources.configuration.screenHeightDp < 640 -> 106f
+                    else -> (resources.configuration.screenHeightDp * 0.34f).coerceAtMost(300f)
+                }))
             )
             addView(
                 SwStyle.text(context, 24f, SwStyle.color(context, R.color.text_hologram_hi), bold = true).apply {
                     id = R.id.swEmptyTitle
                     text = context.getString(R.string.home_empty_title)
-                    gravity = Gravity.START
+                    gravity = Gravity.CENTER
                     // S1-2: the title stays at every font scale; only the illustration and
                     // the long body give way at 200 %.
                 },
@@ -529,7 +537,7 @@ class LibraryScreen(
                     id = R.id.swEmptyTrust
                     isVisible = !large
                     text = context.getString(R.string.library_empty_local_note)
-                    gravity = Gravity.START
+                    gravity = Gravity.CENTER
                     setLineSpacing(0f, 1.15f)
                 },
                 LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT)
@@ -563,6 +571,8 @@ class LibraryScreen(
                 SwStyle.text(context, 14f, SwStyle.color(context, R.color.cyan_primary), bold = true).apply {
                     id = R.id.swEmptyImport
                     text = context.getString(R.string.empty_import_button)
+                    background = SwStyle.rounded(context, SwStyle.color(context, R.color.tok_accent_soft),
+                        SwStyle.PRIMARY_RADIUS_DP)
                     gravity = Gravity.CENTER
                     minimumHeight = SwStyle.dp(context, 48f)
                     isClickable = true
@@ -2347,16 +2357,19 @@ class LibraryScreen(
 
     // At large text give utility commands their own weighted cells; never hide the catalogue.
     /** Separate full-width utility strip, even when personalized shortcuts scroll. */
+    private fun inlineCommands() = !compactLibrary() && resources.configuration.fontScale <= 1.05f
+
     private fun quickToolsHeader(): View {
         val roomyText = !bandStacked() && !largeFont() &&
             resources.configuration.screenWidthDp >= 320
-        val pad = SwStyle.dp(context, 8f)
+        val pad = SwStyle.dp(context, if (inlineCommands()) 0f else 8f)
         val row = LinearLayout(context).apply {
             orientation = HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
+            isBaselineAligned = false
             setPadding(pad, 0, pad, 0)
         }
-        if (roomyText) row.addView(
+        if (roomyText && !inlineCommands()) row.addView(
             SwStyle.text(context, 16f, SwStyle.color(context, R.color.text_hologram_hi), bold = true).apply {
                 text = context.getString(R.string.home_quick_tools)
                 maxLines = 2
@@ -2377,11 +2390,14 @@ class LibraryScreen(
             contentDescription = context.getString(R.string.cb_customize_desc)
             val glyph = androidx.appcompat.content.res.AppCompatResources
                 .getDrawable(context, R.drawable.ic_sym_tune)?.mutate()
-            val size = SwStyle.dp(context, 18f)
+            val size = SwStyle.dp(context, if (inlineCommands()) 26f else 18f)
             glyph?.setBounds(0, 0, size, size)
             glyph?.setTint(currentTextColor)
-            setCompoundDrawablesRelative(glyph, null, null, null)
-            compoundDrawablePadding = SwStyle.dp(context, SwStyle.SPACE_2_DP)
+            if (inlineCommands()) {
+                textSize = 13f
+                setCompoundDrawablesRelative(null, glyph, null, null)
+            } else setCompoundDrawablesRelative(glyph, null, null, null)
+            compoundDrawablePadding = SwStyle.dp(context, if (inlineCommands()) 6f else SwStyle.SPACE_2_DP)
             minimumHeight = SwStyle.dp(context, 48f)
             minimumWidth = SwStyle.dp(context, 48f)
             gravity = Gravity.CENTER
@@ -2398,7 +2414,7 @@ class LibraryScreen(
         row.addView(quickCustomize, (if (roomyText)
             LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT)
             else LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f)).apply {
-            marginStart = SwStyle.dp(context, SwStyle.INDEPENDENT_ACTION_GAP_DP)
+            marginStart = SwStyle.dp(context, if (inlineCommands()) 0f else SwStyle.INDEPENDENT_ACTION_GAP_DP)
         })
         return row
     }
@@ -2430,13 +2446,13 @@ class LibraryScreen(
         val tile = LinearLayout(context).apply {
             id = R.id.swQuickAll
             paintQuickShelfAction()
-            orientation = HORIZONTAL
+            orientation = if (inlineCommands()) VERTICAL else HORIZONTAL
             gravity = Gravity.CENTER
             isClickable = true
             isFocusable = true
             minimumHeight = SwStyle.dp(context, 48f)
             minimumWidth = SwStyle.dp(context, 48f)
-            val x = SwStyle.dp(context, 4f)
+            val x = SwStyle.dp(context, if (inlineCommands()) 0f else 4f)
             val y = 0
             setPadding(x, y, x, y)
             SwStyle.asButton(this)
@@ -2444,7 +2460,7 @@ class LibraryScreen(
             setOnClickListener { callbacks.onAllTools() }
         }
         val plate = FrameLayout(context)
-        val glyph = SwStyle.dp(context, 16f)
+        val glyph = SwStyle.dp(context, if (inlineCommands()) 26f else 16f)
         plate.addView(
             ImageView(context).apply {
                 setImageResource(R.drawable.ic_sym_apps)
@@ -2454,8 +2470,7 @@ class LibraryScreen(
             },
             FrameLayout.LayoutParams(glyph, glyph, Gravity.CENTER)
         )
-        val plateSize = SwStyle.dp(context, 16f)
-        tile.addView(plate, LayoutParams(plateSize, plateSize))
+        tile.addView(plate, LayoutParams(glyph, glyph))
         val label = SwStyle.text(
             context, 14f, SwStyle.color(context, R.color.tok_text_2), bold = false
         ).apply {
@@ -2463,7 +2478,10 @@ class LibraryScreen(
             gravity = Gravity.CENTER
             maxLines = 2
             ellipsize = null
-            setPaddingRelative(SwStyle.dp(context, 4f), 0, 0, 0)
+            if (inlineCommands()) {
+                textSize = 13f
+                setPadding(0, SwStyle.dp(context, 6f), 0, 0)
+            } else setPaddingRelative(SwStyle.dp(context, 4f), 0, 0, 0)
             // The tile is the one 48dp target and focus stop; the label is not a second
             // (undersized) tap target and must not double-announce with the tile's name.
             importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
@@ -2564,6 +2582,7 @@ class LibraryScreen(
             else -> 4
         }
         val defaultWidth = maxOf(SwStyle.dp(context, 48f), viewport / slots)
+        val widths = IntArray(quickStrip.childCount)
         for (i in 0 until quickStrip.childCount) {
             val cell = quickStrip.getChildAt(i) as ToolTile
             val label = cell.labelView
@@ -2572,8 +2591,14 @@ class LibraryScreen(
             val wordWidth = label.text.toString().split(Regex("\\s+")).maxOfOrNull {
                 kotlin.math.ceil(label.paint.measureText(it).toDouble()).toInt()
             } ?: 0
-            val width = maxOf(defaultWidth, wordWidth + label.totalPaddingLeft +
+            widths[i] = maxOf(SwStyle.dp(context, 48f), wordWidth + label.totalPaddingLeft +
                 label.totalPaddingRight + SwStyle.dp(context, 2f)).coerceAtMost(viewport)
+        }
+        val distribute = inlineCommands() && widths.size == slots && widths.any { it > defaultWidth }
+        val extra = (viewport - widths.sum()).coerceAtLeast(0) / slots
+        for (i in widths.indices) {
+            val cell = quickStrip.getChildAt(i)
+            val width = if (distribute) widths[i] + extra else maxOf(defaultWidth, widths[i])
             val params = cell.layoutParams
             if (params.width != width) {
                 params.width = width

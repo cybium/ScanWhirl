@@ -30,7 +30,8 @@
     <!-- Setup sections and source picker. -->
     <string name="tl14_change">Change</string>
     <string name="tl14_merge_order_note">Select 2+ documents in merge order.</string>
-    <string name="tl14_zip_select_note">Select the documents to bundle.</string>
+    <string name="tl14_zip_selected">Documents (%1$d selected)</string>
+    <string name="tl14_zip_create">Create ZIP</string>
     <string name="tl14_add_documents">Add documents</string>
     <string name="tl14_done">Done</string>
     <string name="tl14_nothing_selected">Nothing selected yet.</string>

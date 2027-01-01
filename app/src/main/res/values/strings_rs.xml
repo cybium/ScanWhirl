@@ -54,6 +54,10 @@
     <!-- COPY_DIET §2 Results rows: exact replacement copy and one-argument limit chips. -->
     <string name="rs_under_limit"> Under %1$s</string>
     <string name="rs_over_limit"> Above %1$s</string>
+    <string name="rs_bytes">%1$,d bytes</string>
+    <string name="rs_exact_over">Limit: %1$,d bytes · %2$,d bytes over</string>
+    <string name="rs_exact_one_over">Limit: %1$,d bytes · 1 byte over</string>
+    <string name="rs_exact_under">Below the %1$,d byte limit</string>
     <string name="rs_at_limit"> At %1$s</string>
     <string name="rs_pixels_ok"> %1$d × %2$d px</string>
     <string name="rs_dpi_ok"> %1$d DPI</string>

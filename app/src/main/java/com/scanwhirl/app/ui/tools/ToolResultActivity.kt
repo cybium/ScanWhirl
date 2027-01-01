@@ -1258,13 +1258,23 @@ class ToolResultActivity : BaseActivity() {
         resultSpec = resultSpec.copy(facts = ResultSpec.Facts(measured, pages = pages.takeIf { it > 0 }))
         if (isCompressResult) {
             val before = beforeBytes
+            val limitBytes = targetBytes
+            val exact = measured > 0 && limitBytes != null && measured != limitBytes &&
+                StatusLine.formatBytes(measured) == StatusLine.formatBytes(limitBytes)
+            val hero = summary.parent as LinearLayout
+            hero.orientation = if (exact) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
+            summary.layoutParams = LinearLayout.LayoutParams(
+                if (exact) ViewGroup.LayoutParams.MATCH_PARENT else 0,
+                ViewGroup.LayoutParams.WRAP_CONTENT, if (exact) 0f else 1f
+            )
+            val outputSize = if (exact) getString(R.string.rs_bytes, measured) else StatusLine.formatBytes(measured)
             if (measured <= 0L) {
                 summary.text = getString(R.string.compress_result_size_unknown)
                 summary.contentDescription = summary.text
                 chipView.visibility = View.GONE
             } else if (before != null && before > 0L) {
                 val from = StatusLine.formatBytes(before)
-                val to = StatusLine.formatBytes(measured)
+                val to = outputSize
                 summary.text = getString(R.string.rs_size_hero, from, to)
                 summary.contentDescription = getString(
                     R.string.rs_hero_a11y_size, from, to, reductionA11y(before, measured)
@@ -1281,7 +1291,7 @@ class ToolResultActivity : BaseActivity() {
                 setStatusIcon(chipView, measured < before && (target == null || measured <= target))
                 chipView.visibility = View.VISIBLE
             } else {
-                summary.text = getString(R.string.compress_result_size, StatusLine.formatBytes(measured))
+                summary.text = getString(R.string.compress_result_size, outputSize)
                 summary.contentDescription = summary.text
                 val target = targetBytes
                 if (target != null) {
@@ -1295,6 +1305,14 @@ class ToolResultActivity : BaseActivity() {
                     chipView.visibility = View.VISIBLE
                 } else {
                     chipView.visibility = View.GONE
+                }
+            }
+            if (exact && limitBytes != null) {
+                val excess = measured - limitBytes
+                chipView.text = when {
+                    excess < 0 -> getString(R.string.rs_exact_under, limitBytes)
+                    excess == 1L -> getString(R.string.rs_exact_one_over, limitBytes)
+                    else -> getString(R.string.rs_exact_over, limitBytes, excess)
                 }
             }
         } else {
@@ -1315,7 +1333,7 @@ class ToolResultActivity : BaseActivity() {
         summary.text = keepUnits(summary.text.toString())
         summary.contentDescription = keepUnits(summary.contentDescription?.toString().orEmpty())
         chipView.text = keepUnits(chipView.text.toString())
-        chipView.contentDescription = keepUnits(chipView.contentDescription?.toString().orEmpty())
+        chipView.contentDescription = chipView.text
 
         val name = when {
             docs.size == 1 -> docs.first().name

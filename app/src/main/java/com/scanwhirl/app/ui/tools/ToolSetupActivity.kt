@@ -453,7 +453,7 @@ class ToolSetupActivity : BaseActivity(), HomeHost, com.scanwhirl.app.tools.Sour
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
         ))
         val primary = com.scanwhirl.app.ui.kit.SwPrimaryBar(this).apply {
-            setPrimary(getString(R.string.tools_setup_run)) { run() }
+            setPrimary(getString(if (tool.id == "zip") R.string.tl14_zip_create else R.string.tools_setup_run)) { run() }
         }
         primary.primaryButton.id = R.id.toolSetupRun
         runButton = primary.primaryButton
@@ -567,7 +567,8 @@ class ToolSetupActivity : BaseActivity(), HomeHost, com.scanwhirl.app.tools.Sour
             return
         }
         // The standard header already carries the tool name and its one-line purpose.
-        column.addView(sectionLabel(getString(R.string.tools_pick_choose_doc)))
+        column.addView(sectionLabel(if (tool.id == "zip") getString(R.string.tl14_zip_selected, selected.size)
+            else getString(R.string.tools_pick_choose_doc)))
         column.addView(documentSource())
         if (isMultiSource() && docs.size < 2) {
             addIntakeActions()
@@ -783,12 +784,9 @@ class ToolSetupActivity : BaseActivity(), HomeHost, com.scanwhirl.app.tools.Sour
             }
             return list
         }
-        list.addView(
+        if (tool.id == "merge") list.addView(
             SwStyle.text(this, 12f, SwStyle.color(this, R.color.tok_text_3)).apply {
-                text = getString(
-                    if (tool.id == "merge") R.string.tl14_merge_order_note
-                    else R.string.tl14_zip_select_note
-                )
+                text = getString(R.string.tl14_merge_order_note)
                 setPadding(0, 0, 0, SwStyle.dp(this@ToolSetupActivity, 8f))
             },
             LinearLayout.LayoutParams(
@@ -824,7 +822,7 @@ class ToolSetupActivity : BaseActivity(), HomeHost, com.scanwhirl.app.tools.Sour
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
                 ).apply { bottomMargin = SwStyle.dp(this@ToolSetupActivity, 8f) })
             }
-            list.addView(
+            if (tool.id == "merge") list.addView(
                 SwStyle.text(this, 14f, SwStyle.color(this, R.color.tok_accent), bold = true).apply {
                     text = getString(R.string.tl14_done)
                     gravity = Gravity.CENTER
@@ -1867,9 +1865,9 @@ class ToolSetupActivity : BaseActivity(), HomeHost, com.scanwhirl.app.tools.Sour
             nameText = suggestedNameForSelection()
             autoName = nameText
         }
-        // A single-source tool folds to the chosen document. Merge/ZIP must keep the list open
-        // while the person is still adding sources; their "Done"/"Add documents" control folds.
+        // ZIP keeps the picker open, including after expanding a preselected source.
         sourceExpanded = false
+        if (tool.id == "zip") foldSources = false
         if (!isMultiSource()) foldSources = true
         render()
     }

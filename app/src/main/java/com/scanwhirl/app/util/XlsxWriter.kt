@@ -90,9 +90,8 @@ object XlsxWriter {
             kind = NumberKind.RUPEE
             text = text.drop(3).trim()
         }
-        text = text.removePrefix("+").trim()
         val negative = text.startsWith("-")
-        if (negative) text = text.drop(1).trim()
+        if (negative || text.startsWith("+")) text = text.drop(1).trim()
         if (percent && kind != null) return null // a currency and a percent together is not a number
         if (text.any { it.isLetter() || it == '@' || it == '#' }) return null
         // Only canonical Western or Indian grouping. Ambiguous decimal commas remain literal text.
@@ -110,7 +109,6 @@ object XlsxWriter {
             // A plain digit run: small counts are numbers, long runs are phone/reference numbers.
             if (plain.length > 6 || (plain.length > 1 && plain.startsWith("0"))) return null
         }
-        if (!negative && kind == null && !percent && plain.length > 6 && !hasGrouping) return null
         val signed = if (negative) -value else value
         val resolved = when {
             percent -> NumberKind.PERCENT
@@ -174,14 +172,14 @@ object XlsxWriter {
     private fun worksheet(sheet: Sheet): String = buildString {
         append(XML_DECL)
         append("<worksheet xmlns=\"$MAIN_NS\" xmlns:r=\"$R_NS\"><cols>")
-        val columns = (sheet.rows.maxOfOrNull { it.size } ?: 1).coerceAtLeast(1)
+        // Only free-form OCR lines lack column boundaries. Even a sparse row in a
+        // detected table must retain the same coordinates as its header.
+        val rows = if (sheet.rows.all { it.size == 1 }) sheet.rows.map { splitCell(it.single()) }
+            else sheet.rows
+        val columns = (rows.maxOfOrNull { it.size } ?: 1).coerceAtLeast(1)
         append("<col min=\"1\" max=\"").append(columns).append("\" width=\"22\" customWidth=\"1\"/>")
         append("</cols><sheetData>")
-        sheet.rows.forEachIndexed { rowIndex, row ->
-            // OCR often returns a label and its value on one line ("Percentage: 85.50% Result:
-            // PASS"). Split the unambiguous value out so Excel gets a real number cell while
-            // the words stay in their own cells.
-            val cells = row.flatMap(::splitCell)
+        rows.forEachIndexed { rowIndex, cells ->
             append("<row r=\"").append(rowIndex + 1).append("\">")
             cells.forEachIndexed { columnIndex, text ->
                 val reference = "${columnName(columnIndex)}${rowIndex + 1}"

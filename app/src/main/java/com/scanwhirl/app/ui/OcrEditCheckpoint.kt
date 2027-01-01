@@ -35,7 +35,14 @@ internal object OcrEditCheckpoint {
         }
     }
 
-    fun save(root: File, owner: String, initial: Map<String, String>, current: Map<String, String>): Bundle? {
+    // The state bundle can be handed to Android before the worker opens the file.
+    fun reserve() = Bundle().apply {
+        putString("id", UUID.randomUUID().toString())
+        putByteArray("key", VaultCrypto.newKey())
+    }
+
+    fun save(root: File, owner: String, initial: Map<String, String>, current: Map<String, String>,
+             reserved: Bundle? = null): Bundle? {
         val rows = current.filter { (key, text) -> text != initial[key].orEmpty() }
         if (rows.isEmpty()) return null
         fun length(s: String) = 4L + 2L * s.length
@@ -49,10 +56,10 @@ internal object OcrEditCheckpoint {
             override fun hasMoreElements() = segments.hasNext()
             override fun nextElement(): InputStream = ByteArrayInputStream(segments.next())
         })
-        val key = VaultCrypto.newKey()
+        val key = reserved?.getByteArray("key") ?: VaultCrypto.newKey()
         return Bundle().apply {
             putByteArray("key", key)
-            if (size <= INLINE) {
+            if (reserved == null && size <= INLINE) {
                 val out = ByteArrayOutputStream()
                 VaultCrypto.encryptStream(input, size, out, key)
                 putByteArray("blob", out.toByteArray())
@@ -60,7 +67,7 @@ internal object OcrEditCheckpoint {
                 check(root.isDirectory || root.mkdirs())
                 val cut = System.currentTimeMillis() - RETENTION
                 root.listFiles()?.filter { safeId.matches(it.name.removeSuffix(".tmp")) && it.lastModified() < cut }?.forEach { it.delete() }
-                val id = UUID.randomUUID().toString()
+                val id = reserved?.let { requireNotNull(file(root, it)).name } ?: UUID.randomUUID().toString()
                 val file = File(root, id)
                 val tmp = File(root, "$id.tmp")
                 try {

@@ -1,5 +1,7 @@
 <resources>
-    <string name="tools_batch_action_effect">Protect changes the selected PDFs themselves. Other actions make copies or exports and keep the PDFs unchanged.</string>
+    <string name="tools_batch_action_effect">Only Protect changes the original PDFs.</string>
+    <string name="tools_batch_protect_effect">This changes the original PDFs. You’ll need this password to open each one.</string>
+    <string name="tools_batch_protect_originals">Protect original PDFs</string>
     <string name="tools_batch_no_shrink">Could not make it smaller. No copy was saved.</string>
     <string name="tools_batch_summary_with_misses">%1$d done, %2$d above limit, %3$d failed, %4$d not processed</string>
     <string name="tools_batch_limit_miss">%1$s: %2$d B (limit %3$d B). Copy saved above limit.</string>

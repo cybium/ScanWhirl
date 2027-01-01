@@ -1,0 +1,132 @@
+package com.scanwhirl.app.ui
+
+import android.app.Activity
+import android.app.Application
+import android.content.res.Configuration
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Rect
+import android.os.Looper
+import android.view.View
+import android.widget.TextView
+import androidx.appcompat.app.AppCompatDelegate
+import androidx.test.core.app.ApplicationProvider
+import com.scanwhirl.app.R
+import com.scanwhirl.app.store.DocFixtures
+import com.scanwhirl.app.store.ScanRepository
+import com.scanwhirl.app.ui.shell.LibraryScreen
+import com.scanwhirl.app.ui.shell.ShellActivity
+import com.scanwhirl.app.ui.tools.ToolResultActivity
+import com.scanwhirl.app.ui.tools.ToolSetupActivity
+import com.scanwhirl.app.util.Prefs
+import com.scanwhirl.app.util.StatusLine
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.*
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import java.io.File
+import java.time.Duration
+
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [35])
+class OrdinaryScreensTest {
+    @Test fun englishLight() = exercise("en", false)
+    @Test fun englishDark() = exercise("en", true)
+    @Test fun hindiLight() = exercise("hi", false)
+    @Test fun hindiDark() = exercise("hi", true)
+
+    private fun exercise(language: String, dark: Boolean) {
+        val mode = if (dark) "night" else "notnight"
+        val dir = File("build/review/$language-$mode").apply { mkdirs() }
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val repo = ScanRepository(app)
+        val oldIo = LibraryScreen.ioDispatcher
+        val oldMode = AppCompatDelegate.getDefaultNightMode()
+        val oldTheme = Prefs.themeMode(app)
+        fun capture(a: Activity, name: String, id: Int) {
+            val root = a.window.decorView
+            val config = a.resources.configuration
+            assertEquals(language, config.locales[0].language)
+            assertEquals(1f, config.fontScale, 0.01f)
+            assertEquals(dark, config.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES)
+            val main = shadowOf(Looper.getMainLooper())
+            val end = System.nanoTime() + 8_000_000_000L
+            do {
+                main.idleFor(Duration.ofMillis(50))
+                if (a.findViewById<View>(id)?.isShown == true) break
+                Thread.sleep(15)
+            } while (System.nanoTime() < end)
+            main.idleFor(Duration.ofMillis(500))
+            root.measure(View.MeasureSpec.makeMeasureSpec(822, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(1640, View.MeasureSpec.EXACTLY))
+            root.layout(0, 0, 822, 1640)
+            val bitmap = Bitmap.createBitmap(root.width, root.height, Bitmap.Config.ARGB_8888)
+            root.draw(Canvas(bitmap))
+            File(dir, "$name.png").outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+            bitmap.recycle()
+            val view = requireNotNull(a.findViewById<View>(id)) { name }
+            val bounds = Rect()
+            assertTrue(name, view.getGlobalVisibleRect(bounds))
+            assertEquals(name, view.height, bounds.height())
+            assertEquals(name, view.width, bounds.width())
+            File(dir, "bounds.txt").appendText("$name $bounds\n")
+        }
+        try {
+            LibraryScreen.ioDispatcher = Dispatchers.Unconfined
+            RuntimeEnvironment.setQualifiers("$language-w411dp-h820dp-$mode-xhdpi")
+            RuntimeEnvironment.setFontScale(1f)
+            Prefs.setThemeMode(app, if (dark) Prefs.THEME_DARK else Prefs.THEME_LIGHT)
+            AppCompatDelegate.setDefaultNightMode(Prefs.nightMode(Prefs.themeMode(app)))
+            File(dir, "bounds.txt").writeText("")
+            Robolectric.buildActivity(ShellActivity::class.java).setup().use {
+                capture(it.get(), "first", R.id.swEmptyImport)
+            }
+            val source = DocFixtures.saved(repo, app, 1, "Receipt 42")
+            DocFixtures.saved(repo, app, 2, "Registration")
+            Robolectric.buildActivity(ShellActivity::class.java).setup().use {
+                capture(it.get(), "library", R.id.swDocName)
+                it.get().showTab(ShellActivity.Tab.TOOLS)
+                capture(it.get(), "tools", R.id.swToolsSearch)
+            }
+            Robolectric.buildActivity(ToolSetupActivity::class.java, ToolSetupActivity.intent(app, "zip")).setup().use {
+                capture(it.get(), "zip", R.id.toolSetupDocRow)
+                it.get().findViewById<View>(R.id.toolSetupDocRow).performClick()
+                val action = it.get().findViewById<TextView>(R.id.toolSetupRun)
+                assertEquals(it.get().getString(R.string.tl14_zip_create), action.text.toString())
+                assertTrue(action.isEnabled)
+                capture(it.get(), "zip-selected", R.id.toolSetupRun)
+            }
+            // Ask for one byte less than the smallest output of the same saved scan.
+            val before = requireNotNull(repo.getDocument(source)).pdfFile.length()
+            val target = runBlocking { repo.compressScanToTarget(source, 1L) }.pdfFile.length() - 1L
+            val copy = requireNotNull(runBlocking { repo.compressScanToTargetForResult(source, target) })
+            val actual = copy.pdfFile.length()
+            File(dir, "compression.txt").writeText("source=$before target=$target output=$actual over=${actual-target}")
+            assertEquals(target + 1L, actual)
+            assertEquals(StatusLine.formatBytes(target), StatusLine.formatBytes(actual))
+            val intent = ToolResultActivity.intent(app, "compress", docIds = listOf(copy.id),
+                targetBytes = target, beforeBytes = before, sourceKept = true, compressTargetMissed = true,
+                outputIdentity = ToolResultActivity.captureOutputIdentityBlocking(app, listOf(copy.id), emptyList()))
+            Robolectric.buildActivity(ToolResultActivity::class.java, intent).setup().use {
+                val a = it.get()
+                capture(a, "miss", R.id.rsChip)
+                val chip = a.findViewById<TextView>(R.id.rsChip)
+                assertEquals(a.getString(R.string.rs_exact_one_over, target), chip.text.toString().replace('\u00a0', ' '))
+                val summary = a.findViewById<TextView>(R.id.toolResultSummary)
+                assertTrue(summary.text.toString().replace('\u00a0', ' ').contains(a.getString(R.string.rs_bytes, actual)))
+            }
+        } finally {
+            LibraryScreen.ioDispatcher = oldIo
+            Prefs.setThemeMode(app, oldTheme)
+            AppCompatDelegate.setDefaultNightMode(oldMode)
+        }
+    }
+}

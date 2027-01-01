@@ -92,6 +92,21 @@ class OcrEditorActivity : BaseActivity() {
 
     private val draftRoot get() = File(noBackupFilesDir, "ocr-editor-drafts")
     private var checkpoint: Bundle? = null
+    // Same-process rotations can reuse immutable strings without waiting for disk.
+    class DraftRotation : androidx.lifecycle.ViewModel() {
+        var id: String? = null
+        var owner: String? = null
+        var changes = emptyMap<String, Pair<String, String>>()
+    }
+    private val rotation by lazy { androidx.lifecycle.ViewModelProvider(this)[DraftRotation::class.java] }
+    private var restoringState: Bundle? = null
+    private var deferredGrant: Boolean? = null
+
+    private fun discardDraft(token: Bundle?) {
+        if (token == null) return
+        val root = draftRoot
+        DRAFT_IO.execute { OcrEditCheckpoint.discard(root, token) }
+    }
     private data class PreparedDraft(val base: Map<String, String>, val edits: Map<String, String>, val token: Bundle)
     private var preparedDraft: PreparedDraft? = null
     private var draftWorkerBusy = false
@@ -113,10 +128,10 @@ class OcrEditorActivity : BaseActivity() {
                     draftHandler.post {
                         draftWorkerBusy = false
                         if (!disposedDrafts && !isFinishing && !rereading && base == originalTexts && edits == pageTexts && token != null) {
-                            OcrEditCheckpoint.discard(root, preparedDraft?.token)
+                            discardDraft(preparedDraft?.token)
                             preparedDraft = PreparedDraft(base, edits, token)
                         } else {
-                            OcrEditCheckpoint.discard(root, token)
+                            discardDraft(token)
                             if (!disposedDrafts && (base != originalTexts || edits != pageTexts)) queueDraft()
                         }
                     }
@@ -130,7 +145,7 @@ class OcrEditorActivity : BaseActivity() {
         if (!isDirty) {
             // Prepared scratch is ours. A previously handed-off state token remains valid
             // until superseded by onSaveInstanceState (or the Activity actually finishes).
-            OcrEditCheckpoint.discard(draftRoot, preparedDraft?.token)
+            discardDraft(preparedDraft?.token)
             preparedDraft = null
         } else if (!disposedDrafts) draftHandler.postDelayed(prepareDraft, 450L)
     }
@@ -258,15 +273,48 @@ class OcrEditorActivity : BaseActivity() {
             finish()
             return
         }
+        checkpoint = savedInstanceState?.getBundle(OcrEditCheckpoint.STATE)
+        val token = checkpoint
+        if (token != null && savedInstanceState != null) {
+            val owner = draftOwner()
+            if (rotation.id != null && rotation.id == token.getString("id") && rotation.owner == owner) {
+                finishLoading(savedInstanceState, rotation.changes)
+                return
+            }
+            restoringState = savedInstanceState
+            if (savedInstanceState.containsKey(STATE_GRANT)) deferredGrant = savedInstanceState.getBoolean(STATE_GRANT)
+            binding.root.visibility = View.INVISIBLE
+            val root = draftRoot
+            DRAFT_IO.execute {
+                val changes = try { OcrEditCheckpoint.restore(root, owner, token) } catch (_: Exception) { null }
+                draftHandler.post {
+                    if (!disposedDrafts && !isFinishing) {
+                        restoringState = null
+                        finishLoading(savedInstanceState, changes)
+                        if (isFinishing) return@post
+                        binding.root.visibility = View.VISIBLE
+                        deferredGrant?.let { handleGrant(it) }
+                        deferredGrant = null
+                    }
+                }
+            }
+            return
+        }
+        finishLoading(savedInstanceState, null)
+    }
+
+    private fun finishLoading(savedInstanceState: Bundle?, restored: Map<String, Pair<String, String>>?) {
         var lostDraft = savedInstanceState?.getBoolean(STATE_DRAFT_MISSING) == true
         savedInstanceState?.let { state ->
-            checkpoint = state.getBundle(OcrEditCheckpoint.STATE)
-            checkpoint?.let { token ->
+            checkpoint?.let {
                 try {
                     // A moved or deleted document must not reappear from a previous edit checkpoint.
                     val visible = docId?.let { repo.getDocument(it) }
-                    check(docId == null || (visible != null && !visible.isLocked && !visible.isVaulted))
-                    val changes = OcrEditCheckpoint.restore(draftRoot, draftOwner(), token)
+                    if (docId != null && (visible == null || visible.isLocked || visible.isVaulted)) {
+                        finish()
+                        return
+                    }
+                    val changes = requireNotNull(restored)
                     originalTexts = originalTexts + changes.mapValues { it.value.first }
                     changes.forEach { (key, change) -> pageTexts[key] = change.second }
                 } catch (_: Exception) {
@@ -361,8 +409,25 @@ class OcrEditorActivity : BaseActivity() {
         )
     }
 
+    override fun onResume() {
+        super.onResume()
+        rotation.changes = emptyMap()
+        rotation.id = null
+    }
+
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
+        restoringState?.let { state ->
+            outState.putBundle(OcrEditCheckpoint.STATE, checkpoint)
+            outState.putString("currentPageKey", state.getString("currentPageKey"))
+            outState.putString(STATE_PROBLEM, readProblem)
+            PendingSaveAction.restore(state, ACTION_TEMP_TXT, ACTION_TEMP_TXT_FINISH, ACTION_TEMP_TXT_ALL,
+                ACTION_DOC_TXT_RETRY, ACTION_DOC_TXT_RETRY_FINISH)?.let { (kind, file) ->
+                PendingSaveAction.save(outState, kind, file)
+            }
+            deferredGrant?.let { outState.putBoolean(STATE_GRANT, it) }
+            return
+        }
         // B2: persist only the operation token, before the rereading early return below.
         PendingSaveAction.save(outState, pendingKind, pendingTarget)
         outState.putString("currentPageKey", currentPageKey)
@@ -375,16 +440,31 @@ class OcrEditorActivity : BaseActivity() {
             return
         }
         try {
-            // Reuse only an exact, durably finished snapshot. An immediate background after
-            // typing still uses the synchronous streaming path: never restore yesterday's edit.
+            draftHandler.removeCallbacks(prepareDraft)
             val staged = preparedDraft
             val matches = staged != null && staged.base == originalTexts && staged.edits == pageTexts
-            val fresh = if (matches) staged?.token
-                else OcrEditCheckpoint.save(draftRoot, draftOwner(), originalTexts, pageTexts)
-            if (!matches) OcrEditCheckpoint.discard(draftRoot, staged?.token)
+            val base = originalTexts
+            val edits = pageTexts.filter { (k, v) -> v != base[k].orEmpty() }
+            val owner = draftOwner()
+            val fresh = when {
+                matches -> staged?.token
+                edits.isEmpty() -> null
+                else -> OcrEditCheckpoint.reserve().also { token ->
+                    val root = draftRoot
+                    DRAFT_IO.execute {
+                        // An unpublished sidecar is treated as an unavailable draft on cold restore.
+                        try { OcrEditCheckpoint.save(root, owner, base, edits, token) }
+                        catch (_: Exception) { OcrEditCheckpoint.discard(root, token) }
+                    }
+                }
+            }
+            rotation.id = fresh?.getString("id")
+            rotation.owner = owner
+            rotation.changes = edits.mapValues { (key, value) -> base[key].orEmpty() to value }
+            if (!matches) discardDraft(staged?.token)
             preparedDraft = null
             fresh?.let { outState.putBundle(OcrEditCheckpoint.STATE, it) }
-            OcrEditCheckpoint.discard(draftRoot, checkpoint)
+            discardDraft(checkpoint)
             checkpoint = fresh
         } catch (_: Exception) {
             // Never replay a stale export or pretend edits survived a full disk.
@@ -1954,6 +2034,10 @@ class OcrEditorActivity : BaseActivity() {
     private var pendingTarget: String? = null
     private val permissionLauncher =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+            if (restoringState != null) deferredGrant = granted else handleGrant(granted)
+        }
+
+    private fun handleGrant(granted: Boolean) {
             val action = pendingExport
             val denied = pendingDenied
             pendingExport = null
@@ -2107,7 +2191,7 @@ class OcrEditorActivity : BaseActivity() {
     override fun onDestroy() {
         disposedDrafts = true
         draftHandler.removeCallbacks(prepareDraft)
-        OcrEditCheckpoint.discard(draftRoot, preparedDraft?.token)
+        discardDraft(preparedDraft?.token)
         preparedDraft = null
         super.onDestroy()
         // #7 (audit): recognized text and its undo history do not outlive this screen.
@@ -2117,7 +2201,7 @@ class OcrEditorActivity : BaseActivity() {
         // Only delete the temp cache file when the activity is truly finishing,
         // not when it's being destroyed for a configuration change (rotation).
         if (isFinishing && !isChangingConfigurations) {
-            OcrEditCheckpoint.discard(draftRoot, checkpoint)
+            discardDraft(checkpoint)
             cacheFileToDelete?.let { it.delete() }
         }
         cacheFileToDelete = null
@@ -2135,6 +2219,7 @@ class OcrEditorActivity : BaseActivity() {
             Thread(task, "ocr-draft-save").apply { isDaemon = true }
         }
         private const val STATE_DRAFT_MISSING = "ocr-draft-not-recoverable"
+        private const val STATE_GRANT = "ocr-draft-grant"
         private const val STATE_PROBLEM = "readProblem"
         /** D9-1: the text this session was loaded against, kept across a rotation. */
         private const val STATE_BASELINE = "baselineTexts"

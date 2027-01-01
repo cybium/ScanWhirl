@@ -1,13 +1,37 @@
 name: Free app unit tests
 on:
   push:
-    branches: [free-edition-candidate]
+    branches: [free-edition-candidate, review-fixes-20270102]
 permissions:
   contents: read
 concurrency:
-  group: free-edition-unit
+  group: free-edition-unit-${{ github.ref }}
   cancel-in-progress: true
 jobs:
+  review:
+    if: github.ref_name == 'review-fixes-20270102'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Exercise export, receipt, draft, authorization and ordinary screens
+        run: |
+          export JAVA_HOME="$JAVA_HOME_17_X64"
+          bash tools/ci/prefetch_robolectric.sh
+          ./gradlew -I tools/ci/offline.gradle --no-daemon --max-workers=3 -PtestHeap=4g :app:testDebugUnitTest \
+            --tests '*ExcelStoredTextTest' --tests '*Xlsx*' --tests '*CompressResultHonesty*' \
+            --tests '*OcrEditCheckpointTest' --tests '*OcrLiveReloadTest' --tests '*OcrStatusTest' \
+            --tests '*BatchUiTest' --tests '*OrdinaryScreensTest' --tests '*MuseCompactLibraryTest' \
+            --tests '*T2ToolsGrid*' --tests '*U4QuickTools*'
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: review-evidence
+          path: |
+            app/build/review
+            app/build/test-results/testDebugUnitTest/*.xml
   tests:
     runs-on: ubuntu-24.04
     timeout-minutes: 40
@@ -39,3 +63,8 @@ jobs:
           print('TEST_TOTALS',tests,bad,skip)
           if not tests or bad or skip: raise SystemExit(1)
           PY
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: failure()
+        with:
+          name: unit-test-results
+          path: app/build/test-results/testDebugUnitTest/*.xml

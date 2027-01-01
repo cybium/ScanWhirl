@@ -633,7 +633,7 @@ class BatchActivity : BaseActivity() {
     private fun showProtectOptions() {
         val sheet = SwSheet.builder(this)
             .setTitle(R.string.tool_protect)
-            .setMessage(R.string.tools_batch_password)
+            .setMessage(R.string.tools_batch_protect_effect)
             .setSecondary(R.string.sheet_cancel)
             .build()
             // A password is on screen: block screenshots, recents and casting like every
@@ -641,12 +641,12 @@ class BatchActivity : BaseActivity() {
             .secure()
         val password = PasswordField(this).apply { id = R.id.batchPassword; showStrength = false }
         sheet.setContent(password)
-        sheet.setPrimary(R.string.tools_batch_start)
+        sheet.setPrimary(R.string.tools_batch_protect_originals)
         sheet.keepOpenOnPrimary()
         sheet.primaryButton.setOnClickListener {
             val text = password.editText.text.toString()
             if (text.length < 6) {
-                sheet.setMessage(R.string.tools_batch_password_short)
+                password.editText.error = getString(R.string.tools_batch_password_short)
             } else {
                 sheet.dismiss()
                 start(ScanRepository.BatchAction.Protect(text))
