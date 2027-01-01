@@ -1433,6 +1433,31 @@ jobs:
           root=snap('word')
           assert not any(n.get('resource-id','').endswith('/swToolsSearch') for n in nodes(root))
           assert any(n.get("resource-id","").endswith("/toolSetupRun") for n in nodes(root)) or "ToolSetupActivity" in sh("dumpsys","activity","activities")
+          def intake_labels(root):
+              return {value for n in nodes(root) for value in (n.get('text',''),n.get('content-desc','')) if value}
+          def find_intake():
+              # Wait for asynchronous library listing, then inspect the actual controls (not an Activity name).
+              for _ in range(12):
+                  tree=dump()
+                  if 'Import PDF' in intake_labels(tree): return tree
+                  time.sleep(.3)
+              raise AssertionError('Missing tool-first PDF intake route')
+          root=find_intake()
+          labels=intake_labels(root)
+          assert {'Scan','Add photos','Import PDF'} <= labels, 'Expected three intake routes: '+repr(labels)
+          assert not any(n.get('class','').endswith('EditText') or n.get('resource-id','').endswith('/toolSetupRun') for n in nodes(root)), 'Premature filename or Continue control'
+          root=snap('wordIntake')
+          tap(root,'Import PDF')
+          for _ in range(12):
+              picker=dump()
+              if any(n.get('package','').endswith('documentsui') for n in picker.iter('node')): break
+              time.sleep(.4)
+          else: raise AssertionError('System document picker did not open')
+          sh('input','keyevent',4)
+          root=find_intake()
+          assert 'ToolSetupActivity' in sh('dumpsys','activity','activities') and 'Import PDF' in intake_labels(root)
+          snap('wordPickerCancelled')
+          print('WORD_INTAKE_PDF_PICKER_CANCEL_OK',flush=True)
           def home():
               sh('am','force-stop',package)
               sh('am','start','-W','-n',package+'/.ui.shell.ShellActivityCyan')

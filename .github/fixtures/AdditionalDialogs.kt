@@ -464,20 +464,34 @@ class AdditionalDialogs {
             waitFor("stamp tool rail") {
                 activityWindow(activity)?.findViewById<View>(id)?.takeIf { it.width > 0 }
             }
-            repeat(10) {
-                val shown = onMain {
-                    val tool = activity.findViewById<View>(id)
-                    val bounds = Rect()
-                    visible(tool) && tool.getGlobalVisibleRect(bounds) && bounds.width() >= tool.width
-                }
-                if (shown) {
-                    clickInWindow(id, { activityWindow(activity) })
-                    return
-                }
-                clickInWindow(R.id.stampToolRailPager, { activityWindow(activity) })
-                runner.waitForIdleSync()
+            val label = onMain {
+                val source = checkNotNull(activity.findViewById<View>(id))
+                val bounds = Rect()
+                val fullyShown = visible(source) && source.getGlobalVisibleRect(bounds) &&
+                    bounds.width() == source.width && bounds.height() == source.height
+                if (fullyShown) null else checkNotNull(source.contentDescription).toString()
             }
-            error("Stamp tool ${activity.resources.getResourceEntryName(id)} never reached a visible rail page")
+            if (label == null) {
+                clickInWindow(id, { activityWindow(activity) })
+                return
+            }
+            // Overflow now opens one titled action chooser; do not cycle invisible rail pages.
+            clickInWindow(R.id.stampToolRailPager, { activityWindow(activity) })
+            val title = activity.getString(R.string.astra_editing_tools)
+            val row = waitFor("named action $label in the editor chooser") {
+                sheet(title)?.findViewById<TextView>(id)?.takeIf {
+                    it.isShown && it.isEnabled && it.isClickable && it.text.toString() == label
+                }
+            }
+            onMain { row.requestRectangleOnScreen(Rect(0, 0, row.width, row.height), true) }
+            waitFor("complete named action in the focused chooser") {
+                val bounds = Rect()
+                row.takeIf { sheet(title)?.findViewById<View>(id) === row &&
+                    row.getGlobalVisibleRect(bounds) && bounds.width() == row.width &&
+                    bounds.height() == row.height }
+            }
+            clickInWindow(id, { sheet(title) })
+            return
         }
         clickInWindow(id, { activityWindow(activity) }, reveal = true)
     }
