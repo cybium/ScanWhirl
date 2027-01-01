@@ -1911,7 +1911,11 @@ class ScanReviewActivity : BaseActivity() {
                 } catch (_: OutOfMemoryError) {
                     // Do not turn background OCR scheduling into a failed save on low memory.
                 }
-                startActivity(DocumentViewerActivity.afterReviewSaveIntent(this@ScanReviewActivity, doc.id))
+                if (intent.getBooleanExtra(RETURN_SOURCE, false) && callingActivity?.packageName == packageName) {
+                    setResult(RESULT_OK, android.content.Intent().putExtra(SAVED_SOURCE_ID, doc.id))
+                } else {
+                    startActivity(DocumentViewerActivity.afterReviewSaveIntent(this@ScanReviewActivity, doc.id))
+                }
                 finish()
             } catch (e: CancellationException) {
                 // Not a failed save: the transaction already cleaned up (or had committed).
@@ -1995,6 +1999,8 @@ class ScanReviewActivity : BaseActivity() {
     }
 
     companion object {
+        internal const val RETURN_SOURCE = "sw.RETURN_SOURCE"
+        internal const val SAVED_SOURCE_ID = "sw.SAVED_SOURCE_ID"
         /**
          * Test seam: where this screen's disk work runs (the review state, page edits, the
          * export). Null in the app, which keeps [Dispatchers.IO]. Robolectric tests install a

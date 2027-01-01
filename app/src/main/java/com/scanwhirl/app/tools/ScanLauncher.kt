@@ -33,6 +33,10 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import java.util.Locale
 
+interface SourceReviewHost {
+    fun reviewSource(intent: android.content.Intent)
+}
+
 /**
  * test26 T2.8 — scanning entry points, moved verbatim out of `MainActivity`
  * (`showScanChooser` and the `scannerLauncher` registration stay behind:
@@ -47,6 +51,11 @@ class ScanLauncher(
     private val host: HomeHost,
     private val startScanning: (IntentSender) -> Unit
 ) {
+
+    private fun openReview(intent: android.content.Intent) {
+        val receiver = activity as? SourceReviewHost
+        if (receiver == null) activity.startActivity(intent) else receiver.reviewSource(intent)
+    }
 
     companion object {
         const val PERF_TAG = "ScanPerf"
@@ -172,7 +181,7 @@ class ScanLauncher(
             .setTitle(R.string.resume_scan_title)
             .setMessage(activity.getString(R.string.resume_scan_msg, found.pageCount))
             .setPrimary(R.string.resume_scan_resume) {
-                activity.startActivity(
+                openReview(
                     ScanReviewActivity.intent(activity, pending.path, null, repo.nextDocumentName())
                 )
             }
@@ -236,7 +245,7 @@ class ScanLauncher(
                     activity.startActivity(DocumentViewerActivity.intent(activity, committed.id))
                     pending.deleteRecursively()
                 } else {
-                    activity.startActivity(
+                    openReview(
                         ScanReviewActivity.intent(activity, pending.path, null, repo.nextDocumentName())
                     )
                 }
@@ -435,7 +444,7 @@ class ScanLauncher(
                 ),
                 Toast.LENGTH_LONG
             )
-            activity.startActivity(ScanReviewActivity.intent(activity, kept.path, null, repo.nextDocumentName()))
+            openReview(ScanReviewActivity.intent(activity, kept.path, null, repo.nextDocumentName()))
         } else {
             host.toast(
                 activity.getString(if (large) R.string.s1_scan_too_large else R.string.stage_failed, reason),
@@ -509,7 +518,7 @@ class ScanLauncher(
                         throw t
                     }
                 }
-                activity.startActivity(
+                openReview(
                     ScanReviewActivity.intent(
                         activity,
                         dir.path,

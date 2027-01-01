@@ -1,5 +1,13 @@
 package com.scanwhirl.app.ui.tools
 
+import androidx.activity.result.IntentSenderRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import android.net.Uri
+import android.widget.Toast
+import com.google.mlkit.vision.documentscanner.GmsDocumentScanningResult
+import com.scanwhirl.app.tools.ScanLauncher
+import com.scanwhirl.app.tools.HomeHost
+import com.scanwhirl.app.ui.kit.SwProgress
 import android.app.Activity
 import android.content.Context
 import android.content.Intent
@@ -69,7 +77,97 @@ import java.util.UUID
  * (`SwStyle`) on the ink background.
  * Running the tool publishes through `ScanRepository` and opens [ToolResultActivity].
  */
-class ToolSetupActivity : BaseActivity() {
+class ToolSetupActivity : BaseActivity(), HomeHost, com.scanwhirl.app.tools.SourceReviewHost {
+    private var pendingAcquired: String? = null
+    private val reviewResult = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        if (result.resultCode == RESULT_OK) {
+            result.data?.getStringExtra(com.scanwhirl.app.ui.ScanReviewActivity.SAVED_SOURCE_ID)
+                ?.let { loadDocs(firstLoad = false, acquired = it) }
+        }
+    }
+    override fun reviewSource(intent: Intent) {
+        reviewResult.launch(intent.putExtra(com.scanwhirl.app.ui.ScanReviewActivity.RETURN_SOURCE, true))
+    }
+    private val pickPhotos = registerForActivityResult(ActivityResultContracts.GetMultipleContents()) { uris ->
+        if (uris.isNotEmpty()) scanner.stageAndReview(uris)
+    }
+    private var listingVersion = 0
+    private var listingFailed = false
+    private val scannerResult = registerForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { result ->
+        if (result.resultCode == RESULT_OK) {
+            val pages = result.data?.let { GmsDocumentScanningResult.fromActivityResultIntent(it) }?.pages.orEmpty()
+                .mapNotNull { it.imageUri }
+            scanner.saveScanned(pages)
+        }
+    }
+    private val scanner: ScanLauncher by lazy {
+        ScanLauncher(this, repo, this) { sender ->
+            scannerResult.launch(IntentSenderRequest.Builder(sender).build())
+        }
+    }
+    private val pickPdf = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) confirmToolImport(uri)
+    }
+    private fun confirmToolImport(uri: Uri) {
+        SwSheet.builder(this)
+            .setTitle(R.string.tool_import_pdf)
+            .setMessage(R.string.source_intake_pdf_loss)
+            .setPrimary(R.string.tool_import_pdf) { importForTool(uri) }
+            .setSecondary(android.R.string.cancel)
+            .build().show()
+    }
+
+    override fun refreshList() = loadDocs(firstLoad = false)
+    override fun showProgress(titleRes: Int): SwProgress = SwProgress.show(this, getString(titleRes))
+    override fun toast(res: Int, duration: Int) = Toast.makeText(this, res, duration).show()
+    override fun toast(message: CharSequence, duration: Int) = Toast.makeText(this, message, duration).show()
+    override fun scanSaved(doc: ScanDocument, exportNote: String?) {
+        loadDocs(firstLoad = false, acquired = doc.id)
+        if (!exportNote.isNullOrBlank()) toast(exportNote)
+    }
+
+    private fun importForTool(uri: Uri) {
+        var progress: SwSheet? = null
+        var name: String? = null
+        lifecycleScope.launch {
+            val importJob = coroutineContext[kotlinx.coroutines.Job]
+            try {
+                name = withContext(Dispatchers.IO) { com.scanwhirl.app.tools.FlowUtil.devicePdfName(repo, uri) }
+                val doc = repo.importPdfAsScanPlanned(uri, name, onPlan = { plan ->
+                    val choice = DevicePdfGate.decide(this@ToolSetupActivity, plan)
+                    if (choice != ScanRepository.ImportDecision.Cancel) withContext(Dispatchers.Main) {
+                        progress = DevicePdfGate.progress(this@ToolSetupActivity) { importJob?.cancel() }
+                            .also { it.show() }
+                    }
+                    choice
+                }, onPage = { done, total ->
+                    runOnUiThread { progress?.setMessage(DevicePdfGate.progressText(this@ToolSetupActivity, done, total)) }
+                })
+                if (doc != null) {
+                    ScanWhirlApp.from(this@ToolSetupActivity).indexer.enqueue(doc.id)
+                    loadDocs(firstLoad = false, acquired = doc.id)
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (problem: Exception) {
+                val reason = (problem as? com.scanwhirl.app.util.PdfImport.ImportException)?.reason
+                if (reason == com.scanwhirl.app.util.PdfImport.Reason.PASSWORD) {
+                    com.scanwhirl.app.tools.LockFlow(this@ToolSetupActivity, repo, this@ToolSetupActivity,
+                        { docs }, { _ -> }).importProtectedPdf(uri, name)
+                } else {
+                    SwSheet.note(this@ToolSetupActivity, getString(R.string.tool_import_pdf),
+                        getString(when (reason) {
+                            com.scanwhirl.app.util.PdfImport.Reason.NO_SPACE -> R.string.import_failed_no_space
+                            com.scanwhirl.app.util.PdfImport.Reason.LOW_MEMORY -> R.string.import_failed_low_memory
+                            com.scanwhirl.app.util.PdfImport.Reason.NO_ACCESS -> R.string.import_failed_no_access
+                            com.scanwhirl.app.util.PdfImport.Reason.EMPTY -> R.string.import_failed_empty
+                            else -> R.string.import_failed_read
+                        })).show()
+                }
+            } finally { progress?.dismiss() }
+        }
+    }
+
 
     private lateinit var repo: ScanRepository
     private lateinit var tool: SwTool
@@ -176,6 +274,7 @@ class ToolSetupActivity : BaseActivity() {
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         if (!::tool.isInitialized) return
+        outState.putString("pending-source", pendingAcquired)
         outState.putStringArrayList(KEY_SELECTED, ArrayList(selected))
         outState.putString(KEY_FORMAT, format.name)
         outState.putInt(KEY_QUALITY, quality)
@@ -190,6 +289,7 @@ class ToolSetupActivity : BaseActivity() {
 
     private fun restoreSetupState(saved: Bundle) {
         selected.clear()
+        pendingAcquired = saved.getString("pending-source")
         saved.getStringArrayList(KEY_SELECTED)?.let { selected.addAll(it) }
         format = saved.getString(KEY_FORMAT)
             ?.let { name ->
@@ -219,13 +319,23 @@ class ToolSetupActivity : BaseActivity() {
      * C07: `listDocuments` stats every page of every document. It runs in the caller's lifecycle
      * scope on IO; the setup chrome is already on screen while it works.
      */
-    private fun loadDocs(firstLoad: Boolean) {
+    private fun loadDocs(firstLoad: Boolean, acquired: String? = null) {
+        if (acquired != null) pendingAcquired = acquired
+        val version = ++listingVersion
         lifecycleScope.launch {
             val (fresh, drafts) = withContext(Dispatchers.IO) {
-                val listed = runCatching { repo.listDocuments() }.getOrDefault(emptyList())
-                listed to openDraftsIn(listed)
+                val listed = try { repo.listDocuments() } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) { null }
+                listed to if (listed != null) openDraftsIn(listed) else emptySet()
             }
-            if (isFinishing || isDestroyed || !::tool.isInitialized) return@launch
+            if (version != listingVersion || isFinishing || isDestroyed || !::tool.isInitialized) return@launch
+            listingFailed = fresh == null
+            if (fresh == null) {
+                docsLoaded = true
+                render()
+                return@launch
+            }
             docs = fresh
             draftIds = drafts
             if (firstLoad) {
@@ -241,7 +351,11 @@ class ToolSetupActivity : BaseActivity() {
                 selected.retainAll { id -> docs.any { it.id == id } }
             }
             docsLoaded = true
-            render()
+            val received = pendingAcquired
+            pendingAcquired = null
+            if (received != null && docs.any { it.id == received } && received !in selected) {
+                choose(received)
+            } else render()
         }
     }
 
@@ -389,15 +503,64 @@ class ToolSetupActivity : BaseActivity() {
         )
     }
 
+    private fun addIntakeActions() {
+        val scan = com.scanwhirl.app.ui.kit.SwPrimaryBar(this)
+        scan.setPrimary(getString(R.string.shell_nav_scan)) { scanner.launchScanner() }
+        scan.primaryButton.tag = "tool-source-camera"
+        column.addView(scan)
+        fun secondary(label: Int, tagValue: String, click: () -> Unit) {
+            column.addView(SwStyle.text(this, 16f, SwStyle.color(this, R.color.tok_accent), bold = true).apply {
+                text = getString(label)
+                tag = tagValue
+                gravity = Gravity.CENTER
+                minimumHeight = gapDp(52f)
+                isFocusable = true
+                accessibilityDelegate = object : View.AccessibilityDelegate() {
+                    override fun onInitializeAccessibilityNodeInfo(host: View, info: android.view.accessibility.AccessibilityNodeInfo) {
+                        super.onInitializeAccessibilityNodeInfo(host, info)
+                        info.className = android.widget.Button::class.java.name
+                    }
+                }
+                setOnClickListener { click() }
+            }, LinearLayout.LayoutParams(-1, -2))
+        }
+        secondary(R.string.photos_add_title, "tool-source-photos") { pickPhotos.launch("image/*") }
+        secondary(R.string.tool_import_pdf, "tool-source-pdf") { pickPdf.launch(arrayOf("application/pdf")) }
+    }
+
     private fun render() {
         column.removeAllViews()
         levelRows.clear()
         levelSizes.clear()
         nameField = null
         nameErrorView = null
+        // A missing source is a choice, not a failed filename. Keep all normal setup
+        // controls, and the current tool on the back stack, until acquisition returns.
+        findViewById<View>(R.id.toolSetupBar)?.isVisible = !listingFailed && docs.isNotEmpty()
+        if (listingFailed) {
+            column.addView(SwStyle.text(this, 16f, SwStyle.color(this, R.color.tok_text)).apply {
+                text = getString(R.string.source_library_unavailable)
+            })
+            column.addView(com.scanwhirl.app.ui.kit.SwPrimaryBar(this).apply {
+                setPrimary(getString(R.string.source_retry)) { loadDocs(firstLoad = false) }
+            })
+            runButton.isEnabled = false
+            return
+        }
+        if (docs.isEmpty()) {
+            if (!docsLoaded) {
+                column.addView(ProgressBar(this))
+            } else {
+                column.addView(sectionLabel(getString(R.string.tools_pick_choose_doc)))
+                addIntakeActions()
+            }
+            runButton.isEnabled = false
+            return
+        }
         // The standard header already carries the tool name and its one-line purpose.
         column.addView(sectionLabel(getString(R.string.tools_pick_choose_doc)))
         column.addView(documentSource())
+        if (isMultiSource() && docs.size < 2) addIntakeActions()
         // Compress keeps its only editable name with the source rather than
         // after both compression sections, where the fixed footer could clip it.
         val compressNameAboveOptions = toolId == "compress" && nameFieldVisible()
@@ -468,7 +631,7 @@ class ToolSetupActivity : BaseActivity() {
 
     /** The same facts the run would check, asked before the tap. */
     private fun runReady(): Boolean {
-        if (tool.id == "merge" && selected.size < 2) return false
+        if (selected.isEmpty() || (tool.id == "merge" && selected.size < 2)) return false
         // A name is mandatory wherever the screen offers an editable name field: an erased field
         // must never silently fall back to an auto-generated name.
         if (nameFieldVisible() && nameText.isBlank()) return false
@@ -496,7 +659,7 @@ class ToolSetupActivity : BaseActivity() {
      * range field) changes. A blank name is shown at the field itself, never only after a tap.
      */
     private fun refreshNameError() {
-        val blank = nameFieldVisible() && nameText.isBlank() && (docsLoaded || docs.isNotEmpty())
+        val blank = nameFieldVisible() && nameText.isBlank() && selected.isNotEmpty()
         nameErrorView?.isVisible = blank
         applyRunEnabled()
     }

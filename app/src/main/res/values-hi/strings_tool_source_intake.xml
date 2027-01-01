@@ -1,0 +1,5 @@
+<resources>
+    <string name="source_intake_pdf_loss">पेज इमेज के रूप में कॉपी होंगे। चुना जा सकने वाला टेक्स्ट, लिंक और फ़ॉर्म कॉपी में काम नहीं करेंगे। मूल PDF नहीं बदलेगी।</string>
+    <string name="source_library_unavailable">लाइब्रेरी पढ़ी नहीं जा सकी।</string>
+    <string name="source_retry">फिर कोशिश करें</string>
+</resources>
