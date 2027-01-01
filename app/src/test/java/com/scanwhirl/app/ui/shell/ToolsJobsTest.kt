@@ -140,8 +140,8 @@ abstract class ToolsJobsBase {
                 "job names, in reading order",
                 listOf(
                     "Size",
-                    "Pages & folders",
-                    "Sign & mark",
+                    "Organise",
+                    "Markup",
                     "Privacy",
                     "Read & search",
                     "Convert",

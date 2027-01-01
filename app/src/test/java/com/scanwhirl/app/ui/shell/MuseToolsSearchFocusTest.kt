@@ -254,9 +254,16 @@ class MuseToolsSearchFocusTest {
         val browseMasks = mutableMapOf<String, IntArray>()
         for ((id, art) in familiar) {
             val row = browse.single { it.tool?.id == id }
-            assertEquals(dp(host, 48), row.iconBox.width)
-            assertEquals(dp(host, 48), row.iconBox.height)
-            assertTrue("the whole tool remains its target", row.isClickable && row.isFocusable)
+            // The catalogue no longer paints oversized empty wells. The distinctive
+            // 32dp glyph must remain whole, and the enclosing command is the touch target.
+            assertEquals(dp(host, 36), row.iconBox.width)
+            assertEquals(dp(host, 36), row.iconBox.height)
+            assertTrue("the compact glyph well still contains the artwork",
+                row.iconBox.width >= row.iconView.width && row.iconBox.height >= row.iconView.height)
+            assertTrue("whole command remains clickable and focusable", row.isClickable && row.isFocusable)
+            assertTrue("whole command remains at least 48dp in both directions",
+                minOf(row.width, row.height) >= dp(host, 48))
+            assertWhole(row.labelView)
             browseMasks[id] = assertArtwork(row, art, glyphDp = 32)
             if (row.proTag.visibility == View.VISIBLE) {
                 val pixels = Rect(0, 0, row.iconView.width, row.iconView.height)

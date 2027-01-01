@@ -86,10 +86,10 @@ class ToolNamesCouncilParityTest {
         "tools_group_text" to ("OCR" to "OCR"),
         "tools_job_smaller" to ("Size" to "आकार"),
         // The page job groups splitting, extracting, reordering and folders, not just merging.
-        "tools_job_organise" to ("Pages & folders" to "पन्ने और फ़ोल्डर"),
+        "tools_job_organise" to ("Organise" to "पन्ने और फ़ोल्डर"),
         "tool_pages_by_range" to ("Split or extract" to "बाँटें या निकालें"),
         // B3 word budget: one word shorter, same plain meaning.
-        "tools_job_markup" to ("Sign & mark" to "हस्ताक्षर और निशान"),
+        "tools_job_markup" to ("Markup" to "हस्ताक्षर और निशान"),
         "tools_job_private" to ("Privacy" to "निजता"),
         "tools_job_text" to ("Read & search" to "पढ़ें और खोजें"),
         "tools_job_format" to ("Convert" to "फ़ॉर्मैट बदलें"),
