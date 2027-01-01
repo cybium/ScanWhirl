@@ -7,6 +7,7 @@ on:
       - .github/fixtures/AdditionalDialogs.kt
       - .github/fixtures/ExportProof.kt
       - .github/fixtures/check-office-exports.py
+      - .github/fixtures/MixedPaperProof.kt
 permissions:
   contents: read
 # Set the exact integrated app commit here, then push the application ref before this validation ref.
@@ -59,6 +60,19 @@ jobs:
       - uses: gradle/actions/setup-gradle@da187c8e6ffbd3802e00f2477aa5a822b25f2dda
         with:
           cache-read-only: false
+      - name: Checkout only synthetic supplemental fixture source from the harness
+        if: matrix.profile == 'normal'
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          ref: ${{ github.sha }}
+          path: supplemental-fixture
+          sparse-checkout: .github/fixtures
+      - name: Include the mixed-paper fixture only in normal gallery test APKs
+        if: matrix.profile == 'normal'
+        run: |
+          mkdir -p app/src/androidTest/java/com/scanwhirl/app/proof
+          cp supplemental-fixture/.github/fixtures/MixedPaperProof.kt app/src/androidTest/java/com/scanwhirl/app/proof/
       - name: Raise only the isolated debug probe ceiling
         if: startsWith(matrix.profile, 'probe')
         run: |
@@ -810,6 +824,19 @@ jobs:
             test -s "proof/screens/$frame.png"
           done
           if grep -E '^(MISSING|CLOSED|PROBLEM|CARET_OBSCURED)' proof/screens/report.txt; then exit 1; fi
+          # All original checks have already run and their captures were pulled from the AVD.
+          if [[ '${{ matrix.profile }}' == normal ]]; then
+            adb shell am instrument -w -r -e class com.scanwhirl.app.proof.MixedPaperProof com.scanwhirl.app.test/androidx.test.runner.AndroidJUnitRunner | tee proof/mixed-paper-test.log
+            grep -F 'OK (1 test)' proof/mixed-paper-test.log
+            adb exec-out run-as com.scanwhirl.app tar -C cache -cf - mixed-paper-proof | tar -xf - -C proof
+            report=proof/mixed-paper-proof/report.txt
+            grep -Eq '^SOURCE_UNCHANGED [0-9a-f]{64} [0-9a-f]{64} [0-9a-f]{64}$' "$report"
+            for state in mixed-document mixed-notebook mixed-table mixed-assignment mixed-stamp mixed-crop; do
+              grep -E "^FRAME ${state} [A-Za-z0-9_]+ ${{ matrix.lang }} 1.0 night=${night} pixels=720x1440$" "$report"
+              test -s "proof/mixed-paper-proof/${state}.png"
+            done
+            for page in 1 2 3; do test -s "proof/mixed-paper-proof/synthetic-page-$page.jpg"; done
+          fi
       - name: Render numbered contact sheets on hosted runner
         if: always()
         run: |
