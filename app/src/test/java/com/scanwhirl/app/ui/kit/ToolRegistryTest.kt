@@ -25,6 +25,17 @@ import org.robolectric.annotation.GraphicsMode
 class ToolRegistryTest {
 
     @Test
+    fun `word is not a password suffix and valid password searches remain`() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        fun ids(q: String) = ToolRegistry.search(app, q).map { it.id }
+        assertEquals(listOf("to_word"), ids("WORD"))
+        assertTrue(ids("passw").containsAll(listOf("protect", "unlock")))
+        assertTrue(ids("पासपोर्ट").contains("form_ready"))
+        assertTrue(ids("reduce-size").contains("compress"))
+        assertTrue(ids("   ! ").isEmpty())
+    }
+
+    @Test
     fun `organize pages routes to its real viewer and the merged pages tool is live`() {
         // LAUNCH DECISION 29 Nov: Batch rename is not in this launch. It stays in the code
         // (ToolRegistry.dormant) but has no tile, no Soon badge and no search result.

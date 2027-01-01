@@ -501,30 +501,39 @@ object ToolRegistry {
     /**
      * v2 UI: 03_tools_hub — the hub's search with the real (localised) titles.
      * Ranking: title starts-with, then a title word starts-with, then a keyword
-     * word starts-with, then any substring; ties keep catalogue order.
+     * word starts-with, then token combinations; ties keep catalogue order.
      */
     fun search(context: android.content.Context, query: String): List<SwTool> =
         rankedSearch(query) { context.getString(it.title) }
 
+    private val searchWords = Regex("""[\p{L}\p{M}\p{N}]+""")
+    private fun tokens(value: String): List<String> =
+        searchWords.findAll(java.text.Normalizer.normalize(value, java.text.Normalizer.Form.NFC)
+            .lowercase(Locale.ROOT)).map { it.value }.toList()
+
     private fun rankedSearch(query: String, titleOf: (SwTool) -> String?): List<SwTool> {
-        val q = query.trim().lowercase(Locale.getDefault())
-        if (q.isEmpty()) return emptyList()
+        val terms = tokens(query)
+        if (terms.isEmpty()) return emptyList()
+        val q = terms.joinToString(" ")
         val hits = all.withIndex().mapNotNull { (index, tool) ->
-            // A Coming-soon entry has no working tool to open: it is not a search result.
             if (tool.status == ToolStatus.SOON) return@mapNotNull null
-            val title = (titleOf(tool) ?: tool.id.replace('_', ' ')).lowercase(Locale.getDefault())
-            val idWords = tool.id.replace('_', ' ')
-            val keywords = tool.keywords.lowercase(Locale.getDefault())
-            val keywordWords = (keywords + " " + idWords).split(' ')
+            val title = tokens(titleOf(tool) ?: tool.id)
+            val aliases = tokens(tool.keywords + " " + tool.id)
+            val allWords = title + aliases
+            // Word starts only: "word" in "password" is not an Office tool.
+            // Preserve combining marks in Devanagari and stable catalogue tie order.
+            fun startsAt(words: List<String>, at: Int): Boolean =
+                at + terms.size <= words.size && terms.indices.all { i ->
+                    if (i == terms.lastIndex) words[at + i].startsWith(terms[i])
+                    else words[at + i] == terms[i]
+                }
             val rank = when {
-                title.startsWith(q) -> 0
-                title.split(' ').any { it.startsWith(q) } -> 1
-                // An exact alias ("read" for OCR) outranks a merely longer word that
-                // starts with it ("reader" in the QR tool). Renamed tools keep their
-                // old names as aliases, so old habits still land on the right tile.
-                keywordWords.any { it == q } -> 2
-                keywordWords.any { it.startsWith(q) } -> 3
-                title.contains(q) || keywords.contains(q) || idWords.contains(q) -> 4
+                title == terms -> 0
+                startsAt(title, 0) -> 1
+                title.indices.any { startsAt(title, it) } -> 2
+                terms.size == 1 && terms[0] in aliases -> 3
+                aliases.indices.any { startsAt(aliases, it) } -> 4
+                terms.size > 1 && terms.all { term -> allWords.any { it.startsWith(term) } } -> 5
                 else -> null
             }
             rank?.let { index to it }
