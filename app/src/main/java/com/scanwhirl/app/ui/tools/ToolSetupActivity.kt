@@ -569,7 +569,39 @@ class ToolSetupActivity : BaseActivity(), HomeHost, com.scanwhirl.app.tools.Sour
         // The standard header already carries the tool name and its one-line purpose.
         column.addView(sectionLabel(getString(R.string.tools_pick_choose_doc)))
         column.addView(documentSource())
-        if (isMultiSource() && docs.size < 2) addIntakeActions()
+        if (isMultiSource() && docs.size < 2) {
+            addIntakeActions()
+        } else if (sourceExpanded || !foldSources) {
+            // Existing documents need not be the right input. Keep this out of the folded
+            // summary; Change/Add documents or the unselected source list exposes it.
+            column.addView(SwStyle.text(this, 14f, SwStyle.color(this, R.color.tok_accent), bold = true).apply {
+                tag = "tool-source-acquire-another"
+                text = getString(R.string.source_acquire_another)
+                minimumHeight = gapDp(48f)
+                gravity = Gravity.CENTER_VERTICAL
+                isFocusable = true
+                SwStyle.asButton(this)
+                setOnClickListener {
+                    val commands = listOf(
+                        com.scanwhirl.app.ui.kit.SwSheetCommand("camera", getString(R.string.shell_nav_scan), R.drawable.ic_document_scanner),
+                        com.scanwhirl.app.ui.kit.SwSheetCommand("photos", getString(R.string.photos_add_title), R.drawable.ic_gallery),
+                        com.scanwhirl.app.ui.kit.SwSheetCommand("pdf", getString(R.string.tool_import_pdf), R.drawable.ic_sym_folder_open)
+                    )
+                    lateinit var menu: SwSheet
+                    menu = SwSheet.builder(this@ToolSetupActivity).setTitle(R.string.source_acquire_another)
+                        .setCommands(listOf(com.scanwhirl.app.ui.kit.SwSheetCommandGroup(null, commands))) { key ->
+                            menu.dismiss()
+                            when (key) {
+                                "camera" -> scanner.launchScanner()
+                                "photos" -> pickPhotos.launch("image/*")
+                                "pdf" -> pickPdf.launch(arrayOf("application/pdf"))
+                            }
+                        }.setSecondary(android.R.string.cancel).build()
+                    if (com.scanwhirl.app.util.SecureView.isSecure(window)) menu.secure()
+                    menu.show()
+                }
+            })
+        }
         // Compress keeps its only editable name with the source rather than
         // after both compression sections, where the fixed footer could clip it.
         val compressNameAboveOptions = toolId == "compress" && nameFieldVisible()

@@ -58,6 +58,35 @@ class ToolSourceAcquisitionTest {
         }
     }
 
+    @Test fun anUnsuitablePopulatedLibraryCanAcquireAnotherFileWithoutLeavingWord() {
+        val app=ApplicationProvider.getApplicationContext<Application>()
+        val repo=ScanRepository(app)
+        val preselected=DocFixtures.saved(repo,app,1,"Not the file I need")
+        ActivityScenario.launch<ToolSetupActivity>(
+            ToolSetupActivity.intent(app,"to_word",preselected)
+        ).use { scenario -> scenario.onActivity { activity ->
+            val root=activity.findViewById<ViewGroup>(android.R.id.content)
+            awaitUi { root.findViewWithTag<View>(preselected)!=null }
+            fun find(v: View, text: String): View? {
+                if (v is TextView && v.text.toString()==text) return v
+                if (v is ViewGroup) for(i in 0 until v.childCount) find(v.getChildAt(i),text)?.let { return it }
+                return null
+            }
+            requireNotNull(find(root,activity.getString(R.string.tl14_change))).performClick()
+            val another=requireNotNull(root.findViewWithTag<View>("tool-source-acquire-another"))
+            assertTrue(another.isShown && another.performClick())
+            val dlg=requireNotNull(org.robolectric.shadows.ShadowDialog.getLatestDialog())
+            shadowOf(Looper.getMainLooper()).idle()
+            val rows=requireNotNull(dlg.findViewById<ViewGroup>(R.id.swSheetCommands))
+            assertEquals(3,rows.childCount)
+            val pdf=requireNotNull(rows.findViewWithTag<View>("pdf"))
+            assertTrue("command enabled",pdf.isEnabled && pdf.isClickable)
+            assertTrue(pdf.performClick())
+            val started=shadowOf(activity).nextStartedActivity
+            assertEquals(android.content.Intent.ACTION_OPEN_DOCUMENT,started.action)
+        } }
+    }
+
     @Test fun emptyWordToolOffersSourcesInsteadOfUnusableForm() {
         val app = ApplicationProvider.getApplicationContext<Application>()
         ActivityScenario.launch<ToolSetupActivity>(ToolSetupActivity.intent(app, "to_word")).use { scenario ->

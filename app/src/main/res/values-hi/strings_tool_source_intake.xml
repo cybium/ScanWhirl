@@ -2,4 +2,5 @@
     <string name="source_intake_pdf_loss">पन्ने तस्वीरें बनेंगे। नई प्रति में शब्द चुनना, लिंक खोलना या फ़ॉर्म भरना संभव नहीं होगा। डिजिटल हस्ताक्षर भी नहीं रहेंगे। मूल PDF नहीं बदलेगी।</string>
     <string name="source_library_unavailable">कागज़ात अभी नहीं खुल सके।</string>
     <string name="source_retry">फिर कोशिश करें</string>
+    <string name="source_acquire_another">नया दस्तावेज़ स्कैन करें या फ़ाइल जोड़ें</string>
 </resources>

@@ -2,4 +2,5 @@
     <string name="source_intake_pdf_loss">Pages become images. Selectable text, links, fillable forms and digital signatures do not carry over. Your original PDF stays unchanged.</string>
     <string name="source_library_unavailable">Couldn’t read your Library.</string>
     <string name="source_retry">Try again</string>
+    <string name="source_acquire_another">Scan or import another document</string>
 </resources>
