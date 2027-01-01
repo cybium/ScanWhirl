@@ -167,6 +167,9 @@ abstract class CompareViewBase {
         val view = CompareView(app)
         bindAndWait(view, model(afterPath = jpeg("after", 100, 140).path))
         assertEquals(app.getString(R.string.cc_no_before_image), view.emptyLabel().text.toString())
+        assertEquals(View.VISIBLE, view.emptyLabel().visibility)
+        assertTrue("missing-original explanation precedes the remaining paper, never a hidden footer",
+            view.indexOfChild(view.emptyLabel()) < view.indexOfChild(view.compareFrame()))
         assertEquals(View.GONE, view.beforeImageView().visibility)
         assertEquals(View.VISIBLE, view.pageImageView().visibility)
         assertEquals("no phantom Before card", View.GONE, view.findViewById<View>(R.id.ccBeforeFrame).visibility)

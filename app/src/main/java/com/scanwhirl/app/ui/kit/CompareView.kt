@@ -217,7 +217,13 @@ class CompareView @JvmOverloads constructor(
             maxLines = Int.MAX_VALUE
             visibility = GONE
         }
-        addView(detail, LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = SwStyle.dp(context, 2f) })
+        // Source or output unavailable is a decision-relevant fact, even on short screens.
+        // Put it ahead of the paper rather than after a page that can extend under the dock.
+        addView(detail, indexOfChild(beforeLabel),
+            LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                topMargin = SwStyle.dp(context, 8f)
+                bottomMargin = SwStyle.dp(context, 4f)
+            })
 
         zoomCaption = SwStyle.text(
             // 14 sp metadata needs 4.5:1 on the canvas; the secondary ink measured 4.33:1.
