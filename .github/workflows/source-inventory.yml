@@ -1094,10 +1094,10 @@ jobs:
       - name: Attach exact checkout identity to the evidence
         if: always()
         run: |
-          actual=$(git -C candidate rev-parse HEAD)
+          actual=$(git rev-parse HEAD)
           test "$actual" = "$CANDIDATE_SHA"
-          mkdir -p candidate/proof
-          printf 'app=%s\nharness=%s\nrun=%s\nattempt=%s\n' "$actual" "$GITHUB_SHA" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" > candidate/proof/CANDIDATE.txt
+          mkdir -p proof
+          printf 'app=%s\nharness=%s\nrun=%s\nattempt=%s\n' "$actual" "$GITHUB_SHA" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" > proof/CANDIDATE.txt
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
