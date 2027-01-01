@@ -3,9 +3,10 @@ Reads only this public project. Saves status, concrete test/build/fixture marker
 omits base64 screenshot chunks and unrestricted logs. An individual witness is not whole-app coverage.
 """
 from pathlib import Path
-import argparse,csv,json,re,subprocess,tempfile
+import argparse,csv,json,re,subprocess,tempfile,sys
+sys.stdout.reconfigure(errors="backslashreplace")
 def get(p):
-    return subprocess.check_output(["gh","api","repos/cybium/ScanWhirl/"+p],timeout=120)
+    return subprocess.check_output(["gh","api","--allow-escape-sequences","repos/cybium/ScanWhirl/"+p],timeout=120)
 P=argparse.ArgumentParser();P.add_argument('run',type=int);P.add_argument('app');P.add_argument('harness');P.add_argument('out',type=Path);a=P.parse_args()
 if not (a.run>0 and all(re.fullmatch('[0-9a-f]{40}',s) for s in [a.app,a.harness])):raise SystemExit('invalid identity')
 run=json.loads(get(f'actions/runs/{a.run}'))
@@ -26,6 +27,7 @@ for j in jobs:
             m=re.match(r'^\d{4}-\d\d-\d\dT[0-9:.]+Z\s(.*)$',raw)
             if not m:continue
             line=re.sub(r'\x1b\[[0-9;]*m','',m.group(1)).strip()
+            line=''.join(c for c in line if c.isprintable())
             if marker.match(line) and not any(x in line for x in ['##[','SHOT ','cat /',"' if", 'print(', 'tee ']):
                 row['evidence'].append(line[:500])
             elif j['conclusion']=='failure' and line.startswith('##[error]') and len(row['evidence'])<60:
