@@ -42,6 +42,55 @@ def validate_package(blob):
                 require(dest in names, f"{name}: missing internal part {dest}")
         return docs
 
+def ppt_graph(docs):
+    # Known native incompatibilities for this synthetic two-slide deck, not a general
+    # PowerPoint interoperability proof or a claim about all ISO-conforming packages.
+    def unique_part(source, role):
+        relname=posixpath.join(posixpath.dirname(source), "_rels", posixpath.basename(source)+".rels")
+        edges=[r for r in docs[relname] if r.get("Type","").endswith("/"+role)]
+        require(len(edges)==1, f"{source}: expected one {role} relationship")
+        target=edges[0].get("Target","")
+        return target.lstrip("/") if target.startswith("/") else posixpath.normpath(posixpath.join(posixpath.dirname(source),target))
+    for index in (1,2):
+        slide=f"ppt/slides/slide{index}.xml"
+        layout=unique_part(slide,"slideLayout")
+        slide_master=unique_part(layout,"slideMaster")
+        page_theme=unique_part(slide_master,"theme")
+        notes_slide=unique_part(slide,"notesSlide")
+        notes_master=unique_part(notes_slide,"notesMaster")
+        notes_theme=unique_part(notes_master,"theme")
+        require(page_theme!=notes_theme, "notes and slide masters share a theme part")
+        overrides={c.get("PartName"):c.get("ContentType","") for c in docs["[Content_Types].xml"] if c.tag.endswith("Override")}
+        for part in (page_theme,notes_theme):
+            require(part in docs and overrides.get("/"+part,"").endswith(".theme+xml"),"missing declared native theme part")
+    return True
+
+def ppt_negative_controls(blob):
+    # Both broken graphs still have entirely resolvable OPC edges. These controls
+    # demonstrate why a simple zip/XML/relationship check cannot establish compatibility.
+    for mode,expected in [("omit_layout","expected one slideLayout"),("reuse_theme","share a theme part")]:
+        target="ppt/slides/_rels/slide1.xml.rels" if mode=="omit_layout" else "ppt/notesMasters/_rels/notesMaster1.xml.rels"
+        changed=BytesIO()
+        with ZipFile(BytesIO(blob)) as inp,ZipFile(changed,"w") as out:
+            for entry in inp.infolist():
+                b=inp.read(entry)
+                if entry.filename==target:
+                    root=ET.fromstring(b)
+                    if mode=="omit_layout":
+                        for e in list(root):
+                            if e.get("Type","").endswith("/slideLayout"): root.remove(e)
+                    else:
+                        master=ET.fromstring(inp.read("ppt/slideMasters/_rels/slideMaster1.xml.rels"))
+                        src=next(e for e in master if e.get("Type","").endswith("/theme"))
+                        next(e for e in root if e.get("Type","").endswith("/theme")).set("Target",src.get("Target"))
+                    b=ET.tostring(root,encoding="utf-8",xml_declaration=True)
+                out.writestr(entry,b)
+        secondary=validate_package(changed.getvalue())
+        try: ppt_graph(secondary)
+        except ValueError as e: require(expected in str(e),f"unexpected {mode} diagnostic: {e}")
+        else: raise AssertionError(f"known-bad graph accepted: {mode}")
+        print(f"PASS PPT control {mode}: generic OPC passes, specific native-compatibility graph check rejects")
+
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("fixture_dir", type=Path)
@@ -52,6 +101,8 @@ def main():
         blob = path.read_bytes()
         docs = validate_package(blob)
         if ext == "pptx":
+            ppt_graph(docs)
+            ppt_negative_controls(blob)
             slides = docs["ppt/presentation.xml"].findall(".//{*}sldId")
             require(len(slides) == 2, "slide count")
             for i, expected in enumerate(EXPECT, 1):
