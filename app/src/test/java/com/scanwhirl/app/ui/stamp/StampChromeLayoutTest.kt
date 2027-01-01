@@ -193,7 +193,7 @@ class StampChromeLayoutTest {
         val markIds = List(contents.childCount) { contents.getChildAt(it).id }
         val allGroups = (markIds.size + expectedAtFirst - 1) / expectedAtFirst
         val moreAction = activity.findViewById<View>(R.id.toolMore)
-        val moreLabel = activity.getString(R.string.j34_more)
+        val moreLabel = activity.getString(R.string.astra_page_mark_options)
         assertEquals(moreLabel, moreAction.contentDescription.toString())
         val shortAndSpoken = listOf(
             Triple(R.id.toolDraw, R.string.stamp_sign_rail_draw, R.string.stamp_tool_draw),
@@ -229,15 +229,8 @@ class StampChromeLayoutTest {
                     label.getGlobalVisibleRect(bounds) &&
                         bounds.width() == label.width && bounds.height() == label.height)
             }
-            val expectedPager = activity.getString(
-                if (group < allGroups) R.string.stamp_next_tool_group else R.string.stamp_first_tool_group
-            )
-            assertEquals(expectedPager, pager.contentDescription.toString())
-            assertTrue("navigation is not the separate More action", expectedPager != moreLabel)
-            assertEquals(activity.getString(R.string.page_indicator, group, allGroups),
-                position.text.toString())
-            assertEquals(activity.getString(R.string.stamp_tool_group_position, group, allGroups),
-                androidx.core.view.ViewCompat.getStateDescription(pager).toString())
+            assertEquals(activity.getString(R.string.astra_editing_tools), pager.contentDescription)
+            assertNull("only the document pager should have a page number", position)
         }
         assertEquals(11, markIds.size)
         assertTrue(pager.width >= dp(48) && pager.height >= dp(48))
@@ -261,8 +254,9 @@ class StampChromeLayoutTest {
         val undoEnabled = undo.isEnabled
         val saveEnabled = save.isEnabled
         assertTrue(save.height >= dp(56))
+        // The rail still supports direct scrolling and exposes complete, readable tool cells.
         for (group in 2..allGroups) {
-            assertTrue(pager.performClick())
+            scroll.scrollTo((group - 1) * scroll.width, 0)
             assertGroup(group)
             if (R.id.toolWatermark in markIds.drop((group - 1) * expectedAtFirst).take(expectedAtFirst)) {
                 assertTrue(activity.findViewById<View>(R.id.toolWatermark).performClick())
@@ -279,14 +273,27 @@ class StampChromeLayoutTest {
                 assertGroup(group)
             }
         }
-        assertEquals(activity.getString(R.string.stamp_first_tool_group), pager.contentDescription)
-        assertTrue(activity.findViewById<View>(R.id.toolMore).performClick())
+        // From the last swipe position, every action is addressable by name in one sheet.
+        assertTrue(pager.performClick())
+        val chooser = requireNotNull(org.robolectric.shadows.ShadowDialog.getLatestDialog())
+        assertEquals(activity.getString(R.string.astra_editing_tools),
+            chooser.findViewById<TextView>(R.id.swSheetTitle).text)
+        for (id in markIds) {
+            val original = activity.findViewById<View>(id)
+            val row = requireNotNull(chooser.findViewById<TextView>(id))
+            assertEquals(original.contentDescription, row.text)
+            assertEquals(original.isEnabled, row.isEnabled)
+            assertEquals(original.isSelected, row.isSelected)
+            assertTrue(row.minimumHeight >= dp(48))
+        }
+        assertTrue(chooser.findViewById<View>(R.id.toolMore).performClick())
         val more = requireNotNull(org.robolectric.shadows.ShadowDialog.getLatestDialog())
         assertEquals(activity.getString(R.string.j34_more),
             more.findViewById<TextView>(R.id.swSheetTitle).text.toString())
         assertTrue(more.findViewById<View>(R.id.swSheetClose).performClick())
+        assertFalse(chooser.isShowing)
         assertGroup(allGroups)
-        assertTrue(pager.performClick())
+        scroll.scrollTo(0, 0)
         assertGroup(1)
         assertEquals(before, activity.editor.marks().toList())
         assertEquals(page, activity.editor.currentPage)

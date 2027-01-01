@@ -90,6 +90,7 @@ class SwToolStrip private constructor(
         val position: TextView
     )
     private var pager: ActionPager? = null
+    private var chooserTitle = 0
     private var wholeActionPages = false
     private var wholeToolPages = false
     private var boundTools = emptyList<ToolItem>()
@@ -293,15 +294,17 @@ class SwToolStrip private constructor(
     }
 
     /** Non-destructive navigation. A result can opt into complete, measured action pages. */
-    fun enableActionPaging(wholeActions: Boolean = false) {
+    fun enableActionPaging(wholeActions: Boolean = false, chooserTitleRes: Int = 0) {
         if (kind != Kind.CHIPS || pager != null) return
+        chooserTitle = chooserTitleRes
         wholeActionPages = wholeActions
         attachPager()
     }
 
     /** Sign uses fixed-width whole tool groups; ordinary tool strips remain swipe-only. */
-    fun enableWholeToolPaging() {
+    fun enableWholeToolPaging(chooserTitleRes: Int = 0) {
         if (kind != Kind.TOOLS || pager != null) return
+        chooserTitle = chooserTitleRes
         wholeToolPages = true
         attachPager()
     }
@@ -310,7 +313,7 @@ class SwToolStrip private constructor(
         val host = scroller.parent as FrameLayout
         val size = SwStyle.dp(context, SwStyle.TOUCH_MIN_DP)
         val arrow = ImageView(context).apply {
-            setImageResource(R.drawable.ic_sym_chevron_right)
+            setImageResource(if (chooserTitle != 0) R.drawable.ic_sym_more_horiz else R.drawable.ic_sym_chevron_right)
             imageTintList = ColorStateList.valueOf(SwStyle.color(context, R.color.tok_accent))
             scaleType = ImageView.ScaleType.FIT_CENTER
             importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
@@ -344,14 +347,26 @@ class SwToolStrip private constructor(
                     else SwStyle.pressRipple(context, 12f)
             }
             SwStyle.asButton(this)
-            if (wholeActionPages) {
+            if (chooserTitle != 0) {
+                contentDescription = context.getString(chooserTitle)
+                val glyph = SwStyle.dp(context, 20f)
+                addView(arrow, LayoutParams(glyph, glyph))
+                // An icon stays usable at very large type; its full spoken name never shrinks.
+                if (resources.configuration.fontScale <= 1.3f) {
+                    addView(cue, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
+                }
+            } else if (wholeActionPages) {
                 addView(cue, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
             } else {
                 val glyph = SwStyle.dp(context, 16f)
                 addView(arrow, LayoutParams(glyph, glyph))
             }
-            addView(position, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
+            if (chooserTitle == 0) addView(position, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
             setOnClickListener {
+                if (chooserTitle != 0) {
+                    showActionChooser()
+                    return@setOnClickListener
+                }
                 val rtl = scroller.layoutDirection == View.LAYOUT_DIRECTION_RTL
                 val direction = if (rtl) -1 else 1
                 val maxX = railScrollRange()
@@ -373,11 +388,68 @@ class SwToolStrip private constructor(
         // Results show two real lines. Let both set the height at the existing font size;
         // a fixed 48dp cuts the lower line's Hindi font metrics on compact screens.
         // Keep the 48dp width so rail page boundaries and swipe thresholds do not move.
-        val height = if (wholeActionPages || (wholeToolPages && resources.configuration.fontScale > 1.3f))
+        val height = if (chooserTitle != 0 || wholeActionPages || (wholeToolPages && resources.configuration.fontScale > 1.3f))
             LayoutParams.WRAP_CONTENT else size
         host.addView(button, FrameLayout.LayoutParams(size, height, Gravity.END or Gravity.CENTER_VERTICAL))
         host.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> syncPager() }
         post { syncPager() }
+    }
+
+    /** Every action is one selection away, even if its full-size cell is outside the viewport.
+     * Read the live cells on each open: export labels, availability and editor selection change.
+     * The original view dispatches the action, so file checks and confirmations are not copied. */
+    private fun showActionChooser() {
+        lateinit var sheet: SwSheet
+        val rows = LinearLayout(context).apply { orientation = VERTICAL }
+        for (index in 0 until content.childCount) {
+            val source = content.getChildAt(index)
+            if (source.visibility != View.VISIBLE) continue
+            val title = source.contentDescription ?: continue
+            val on = source.isEnabled && source.isClickable
+            val ink = SwStyle.color(context, if (source.isSelected) R.color.tok_accent else R.color.tok_text)
+            val label = source.findViewById<TextView>(R.id.swStripLabel)
+            val tint = label?.currentTextColor ?: ink
+            val row = SwStyle.text(context, SwType.BODY_SP, tint, bold = source.isSelected).apply {
+                id = source.id
+                text = title
+                gravity = Gravity.CENTER_VERTICAL or Gravity.START
+                minimumHeight = SwStyle.dp(context, SwStyle.TOUCH_MIN_DP)
+                val pad = SwStyle.dp(context, 12f)
+                setPaddingRelative(pad, pad / 2, pad, pad / 2)
+                val drawable = (source.findViewById<ImageView>(if (kind == Kind.TOOLS)
+                    R.id.swStripIcon else R.id.swChipIcon))?.drawable?.constantState?.newDrawable()?.mutate()
+                if (drawable != null) {
+                    val edge = SwStyle.dp(context, 22f)
+                    drawable.setBounds(0, 0, edge, edge)
+                    drawable.setTint(tint)
+                    setCompoundDrawablesRelative(drawable, null, null, null)
+                    compoundDrawablePadding = pad
+                }
+                isSelected = source.isSelected
+                if (isSelected) background = SwStyle.rounded(context,
+                    SwStyle.color(context, R.color.tok_accent_soft), 8f)
+                isEnabled = on
+                alpha = if (on) 1f else 0.45f
+                isFocusable = on
+                foreground = SwStyle.pressRipple(context, 8f)
+                SwStyle.asButton(this)
+                setOnClickListener {
+                    if (source.parent === content && source.isEnabled && source.isClickable) {
+                        sheet.dismiss()
+                        source.performClick()
+                    }
+                }
+                isClickable = on
+            }
+            rows.addView(row, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
+        }
+        val body = androidx.core.widget.NestedScrollView(context).apply { addView(rows) }
+        sheet = SwSheet.builder(context).setTitle(chooserTitle).setContent(body).build()
+        // The sheet must not open an unprotected window on a protected document.
+        val activity = context as? android.app.Activity
+        if (activity != null && (activity.window.attributes.flags and
+                android.view.WindowManager.LayoutParams.FLAG_SECURE) != 0) sheet.secure()
+        sheet.show()
     }
 
     private fun railScrollRange(): Int = (content.width - scroller.width).coerceAtLeast(0)
@@ -558,6 +630,7 @@ class SwToolStrip private constructor(
     }
 
     private fun syncPager() {
+        if (chooserTitle != 0) return // The chooser is not a document or tool page.
         val indicator = pager?.takeIf { it.control.isVisible } ?: return
         val rtl = scroller.layoutDirection == View.LAYOUT_DIRECTION_RTL
         val next = scroller.canScrollHorizontally(if (rtl) -1 else 1)

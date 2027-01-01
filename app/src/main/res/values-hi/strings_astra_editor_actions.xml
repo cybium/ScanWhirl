@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="astra_editing_tools">संपादन के औज़ार</string>
+    <string name="astra_page_mark_options">पन्ने और निशान के विकल्प</string>
+    <string name="astra_file_actions">फ़ाइल के विकल्प</string>
+    <string name="astra_save_as">इस रूप में सहेजें…</string>
+</resources>

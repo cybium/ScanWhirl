@@ -569,7 +569,7 @@ class StampEditorActivity : BaseActivity() {
             },
             item(R.id.toolDate, R.drawable.ic_sym_calendar, R.string.j34_date, false) { promptDate() },
             item(R.id.toolSuggest, R.drawable.ic_sym_auto_fix_high, R.string.stamp_suggest, false) { openFindSheet() },
-            item(R.id.toolMore, R.drawable.ic_sw_more, R.string.j34_more, false) { openMore() }
+            item(R.id.toolMore, R.drawable.ic_sw_more, R.string.astra_page_mark_options, false) { openMore() }
         )
     }
 
@@ -594,7 +594,7 @@ class StampEditorActivity : BaseActivity() {
     private fun buildToolStrip() {
         val specs = toolSpecs()
         val strip = SwToolStrip.tools(this, specs.map { toToolItem(it, enabled = true) })
-        if (!hideJourney) strip.enableWholeToolPaging()
+        if (!hideJourney) strip.enableWholeToolPaging(R.string.astra_editing_tools)
         binding.stampToolRow.removeAllViews()
         binding.stampToolRow.addView(
             strip,

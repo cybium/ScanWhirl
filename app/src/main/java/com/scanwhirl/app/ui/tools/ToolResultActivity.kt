@@ -456,7 +456,13 @@ class ToolResultActivity : BaseActivity() {
         )
     }
 
+    // Routine Library PDF receipts don't need a second filing card above the actual page.
+    // Other outcomes retain their specialized warnings, comparisons, and destination receipts.
+    private fun plainLibraryReceipt() = docIds.size == 1 && !isCompressResult && !alreadyCompact &&
+        !idCardFlow && outcomeClass == null && note.isNullOrBlank() && resultSpec.kind != ResultSpec.Kind.IMAGE
+
     private fun buildRoot(): View {
+        val plainReceipt = plainLibraryReceipt()
         val hi = SwStyle.color(this, R.color.text_hologram_hi)
         val mid = SwStyle.color(this, R.color.text_hologram_mid)
         val root = LinearLayout(this).apply {
@@ -495,7 +501,7 @@ class ToolResultActivity : BaseActivity() {
             ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f
         ))
 
-        column.addView(SwStyle.text(this, SwType.RESULT_TITLE_SP, hi, bold = true).apply {
+        column.addView(SwStyle.text(this, if (plainReceipt) SwType.LABEL_SP else SwType.RESULT_TITLE_SP, hi, bold = true).apply {
             tag = "result-headline"
             typeface = SwType.extraBold(this@ToolResultActivity)
             text = if (outcomeClass == OutcomeClass.BELOW_MIN) {
@@ -551,7 +557,7 @@ class ToolResultActivity : BaseActivity() {
         heroBlock.orientation = LinearLayout.HORIZONTAL
         heroBlock.gravity = Gravity.CENTER_VERTICAL
 
-        savedLine = SwStyle.text(this, 15f, hi, bold = true).apply {
+        savedLine = SwStyle.text(this, if (plainReceipt) 21f else 15f, hi, bold = true).apply {
             id = R.id.toolResultName
             // Result naming card: the status is a quiet 12sp line, the name is the 15sp bold H2.
             letterSpacing = -0.02f
@@ -697,7 +703,7 @@ class ToolResultActivity : BaseActivity() {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
             ))
         }
-        column.addView(heroBlock, LinearLayout.LayoutParams(
+        if (!plainReceipt) column.addView(heroBlock, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
         ).apply { topMargin = SwStyle.dp(this@ToolResultActivity, SwStyle.SPACE_3_DP) })
         // Naming flow B: a real File name card (label, big name, visible Rename, caption and the
@@ -705,7 +711,7 @@ class ToolResultActivity : BaseActivity() {
         // older receipt used, so tests and TalkBack keep their target.
         val nameCard = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            background = SwStyle.card(this@ToolResultActivity, 16f)
+            if (!plainReceipt) background = SwStyle.card(this@ToolResultActivity, 16f)
             val pad = SwStyle.dp(this@ToolResultActivity, 16f)
             val compactCompress = isCompressResult && !alreadyCompact && screen.screenWidthDp in 1..359
             val top = when {
@@ -714,7 +720,7 @@ class ToolResultActivity : BaseActivity() {
                 else -> pad
             }
             val bottom = if (compactCompress) top else pad
-            setPadding(pad, top, pad, bottom)
+            if (!plainReceipt) setPadding(pad, top, pad, bottom)
         }
         val nameHead = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -742,12 +748,12 @@ class ToolResultActivity : BaseActivity() {
             }
             moreNote = nameLabel
         }
-        nameHead.addView(nameLabel, LinearLayout.LayoutParams(
+        nameHead.addView(if (plainReceipt) savedLine else nameLabel, LinearLayout.LayoutParams(
             0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f
         ))
         val suffix = ToolNaming.suffix(toolId)
             ?: files.firstOrNull()?.extension?.takeIf { it.isNotBlank() }?.let { ".$it" }
-        if (!suffix.isNullOrBlank() && photoProof == PhotoProof.STANDARD) {
+        if (!plainReceipt && !suffix.isNullOrBlank() && photoProof == PhotoProof.STANDARD) {
             val suffixBadge = SwStyle.text(this, 12f, SwStyle.color(this, R.color.tok_text_2), bold = true).apply {
                 text = ToolNaming.extensionLabel(suffix)
                 setPadding(
@@ -816,7 +822,7 @@ class ToolResultActivity : BaseActivity() {
             nameCard.addView(fileReceipt, LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
             ).apply { topMargin = SwStyle.dp(this@ToolResultActivity, 4f) })
-        } else {
+        } else if (!plainReceipt) {
             nameCard.addView(savedLine, LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
             ).apply { topMargin = SwStyle.dp(this@ToolResultActivity, 6f) })
@@ -836,6 +842,8 @@ class ToolResultActivity : BaseActivity() {
             topMargin = SwStyle.dp(this@ToolResultActivity,
                 if (photoProof == PhotoProof.RECEIPT) 8f else SwStyle.SPACE_3_DP)
         })
+
+        if (plainReceipt) column.addView(heroBlock)
 
         errorView = SwStyle.text(this, 14f, SwStyle.color(this, R.color.laser_danger), bold = true).apply {
             id = R.id.toolResultError
@@ -977,9 +985,14 @@ class ToolResultActivity : BaseActivity() {
         ) { alsoSave() }
         chipIds += R.id.toolResultAlsoSave
         chipItems += com.scanwhirl.app.ui.kit.SwToolStrip.ChipItem(
-            R.drawable.ic_sym_folder_filled, getString(R.string.tools_result_choose_location)
+            R.drawable.ic_sym_folder_filled, getString(if (plainReceipt) R.string.astra_save_as else R.string.tools_result_choose_location)
         ) { save() }
         chipIds += R.id.toolResultSave
+        if (plainReceipt) {
+            // Open and Save as… are the common handoffs; keep their cells adjacent.
+            java.util.Collections.swap(chipItems, 1, 2)
+            java.util.Collections.swap(chipIds, 1, 2)
+        }
         if (!isExportOnlyResult()) {
             chipItems += com.scanwhirl.app.ui.kit.SwToolStrip.ChipItem(
                 R.drawable.ic_sym_description, getString(R.string.tools_result_library)
@@ -1015,7 +1028,7 @@ class ToolResultActivity : BaseActivity() {
         ).apply {
             id = R.id.toolResultMore
             tag = "result-secondary"
-            enableActionPaging(wholeActions = true)
+            enableActionPaging(wholeActions = true, chooserTitleRes = R.string.astra_file_actions)
         }
         val content0 = strip.findViewById<ViewGroup>(R.id.swStripContent)
         chipIds.forEachIndexed { index, id ->
@@ -1384,7 +1397,11 @@ class ToolResultActivity : BaseActivity() {
                 // page stays whole (MATCH_PARENT), it is just drawn smaller.
                 else SwStyle.dp(
                     this@ToolResultActivity,
-                    if (resources.configuration.fontScale >= 1.8f) 130f else PREVIEW_COMPACT_DP
+                    when {
+                        resources.configuration.fontScale >= 1.8f -> 130f
+                        plainLibraryReceipt() && resources.configuration.screenHeightDp >= 620 -> 248f
+                        else -> PREVIEW_COMPACT_DP
+                    }
                 )
             }
         }
@@ -1483,7 +1500,7 @@ class ToolResultActivity : BaseActivity() {
                 0, status.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
             )
             styled.setSpan(
-                android.text.style.RelativeSizeSpan(12f / 15f),
+                android.text.style.RelativeSizeSpan(12f / if (plainLibraryReceipt()) 21f else 15f),
                 0, status.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
             )
             styled.setSpan(

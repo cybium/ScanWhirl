@@ -91,22 +91,24 @@ class MuseFormPhotoProofTest {
                 val scroller = rail.findViewById<android.widget.HorizontalScrollView>(R.id.swStripScroll)
                 val finalAction = rail.findViewById<View>(R.id.toolResultUndo)
                 val start = scroller.scrollX
-                var advance = 0
-                while (scroller.canScrollHorizontally(1) && advance < 12) {
-                    val before = scroller.scrollX
-                    assertTrue("the pager, not a file action, advances", pager.performClick())
-                    assertTrue(scroller.scrollX > before)
-                    advance++
-                }
-                assertTrue(advance > 0 && !scroller.canScrollHorizontally(1))
+                assertTrue(scroller.canScrollHorizontally(1))
+                assertTrue(pager.performClick())
+                val actions = requireNotNull(ShadowDialog.getLatestDialog())
+                assertEquals(activity.getString(R.string.astra_file_actions),
+                    actions.findViewById<TextView>(R.id.swSheetTitle).text)
+                assertTrue("document sheet remains protected", SecureView.isSecure(actions.window))
+                val remove = requireNotNull(actions.findViewById<TextView>(R.id.toolResultUndo))
+                assertEquals(finalAction.contentDescription, remove.text)
+                assertTrue(remove.isEnabled && remove.isClickable && remove.minimumHeight >= SwStyle.dp(activity, 48f))
+                assertTrue(actions.findViewById<View>(R.id.swSheetClose).performClick())
+                assertEquals("opening the menu neither scrolls nor runs a file operation", start, scroller.scrollX)
+                scroller.scrollTo(finalAction.right, 0)
                 val edge = Rect()
                 val terminal = Rect()
                 assertTrue(scroller.getGlobalVisibleRect(edge) && finalAction.getGlobalVisibleRect(terminal))
-                assertTrue("the final action fits wholly in the inset rail",
-                    edge.contains(terminal) && terminal.width() == finalAction.width &&
-                        terminal.height() == finalAction.height)
-                assertTrue(pager.performClick())
-                assertEquals("page wrap sends no action and returns to start", start, scroller.scrollX)
+                assertTrue(edge.contains(terminal) && terminal.width() == finalAction.width &&
+                    terminal.height() == finalAction.height)
+                scroller.scrollTo(start, 0)
                 assertTrue(details.performClick())
                 val detailsSheet = requireNotNull(ShadowDialog.getLatestDialog())
                 assertEquals(activity.getString(R.string.rs_details_title),

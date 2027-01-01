@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="astra_editing_tools">Editing tools</string>
+    <string name="astra_page_mark_options">Page and mark options</string>
+    <string name="astra_file_actions">File actions</string>
+    <string name="astra_save_as">Save as…</string>
+</resources>
