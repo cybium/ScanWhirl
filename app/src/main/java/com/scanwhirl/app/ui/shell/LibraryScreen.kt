@@ -2389,7 +2389,7 @@ class LibraryScreen(
             setPadding(side, 0, side, 0)
             ellipsize = null
             hyphenationFrequency = android.text.Layout.HYPHENATION_FREQUENCY_NONE
-            breakStrategy = android.text.Layout.BREAK_STRATEGY_SIMPLE
+            breakStrategy = android.graphics.text.LineBreaker.BREAK_STRATEGY_SIMPLE
             isClickable = true
             isFocusable = true
             SwStyle.asButton(this)
