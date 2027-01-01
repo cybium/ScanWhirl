@@ -287,6 +287,89 @@ abstract class CompressResultHonestyBase {
         }
     }
 
+    private fun assertMissingCompression(activity: ToolResultActivity, canRetry: Boolean) {
+        idle()
+        assertEquals(app.getString(R.string.compress_result_size_unknown), summaryLines(activity).first())
+        assertEquals(app.getString(R.string.astra_compress_missing_file),
+            activity.window.decorView.findViewWithTag<TextView>("result-headline").text.toString())
+        assertEquals("no positive target status", View.GONE,
+            activity.findViewById<View>(R.id.rsChip).visibility)
+        assertFalse("no stale saved location/name",
+            activity.findViewById<View>(R.id.toolResultName).isShown)
+        for (id in listOf(R.id.toolResultShare, R.id.toolResultOpen, R.id.toolResultSave,
+            R.id.toolResultAlsoSave, R.id.toolResultRename, R.id.toolResultUndo)) {
+            assertFalse("no handoff of vanished output: $id",
+                activity.findViewById<View>(id)?.isShown == true)
+        }
+        assertTrue(activity.findViewById<View>(R.id.rsDone).isShown)
+        assertEquals(canRetry, activity.findViewById<View>(R.id.rsTryStrong)?.isShown == true)
+    }
+
+    @Test
+    fun `known before and target never turn a zero-length output into a successful reduction`() {
+        val id = doc("Zero-length result")
+        val bytes = bytesOf(id)
+        assertTrue(bytes > 0L)
+        requireNotNull(repo.getDocument(id)).pdfFile.writeBytes(byteArrayOf())
+        ActivityScenario.launch<ToolResultActivity>(ToolResultActivity.intent(
+            app, "compress", docIds = listOf(id), beforeBytes = bytes + 1024,
+            targetBytes = bytes + 128
+        )).use { scenario ->
+            scenario.onActivity { assertMissingCompression(it, canRetry = false) }
+        }
+        assertEquals("OUTPUT_UNAVAILABLE",
+            com.scanwhirl.app.store.V2tResultReceiptStore(app).load()?.outcomeClass)
+    }
+
+    @Test
+    fun `last result rechecks disappearance of a formerly measured compressed PDF`() {
+        val source = doc("Source kept")
+        val output = doc("Finished copy")
+        val original = requireNotNull(repo.getDocument(source)).pdfFile
+        val originalBytes = original.readBytes()
+        val file = requireNotNull(repo.getDocument(output)).pdfFile
+        val measured = file.length()
+        assertTrue(measured > 0L)
+        ActivityScenario.launch<ToolResultActivity>(ToolResultActivity.intent(
+            app, "compress", docIds = listOf(output), beforeBytes = measured + 4096,
+            targetBytes = measured + 1, sourceKept = true, receiptSourceId = source,
+            outputIdentity = identityOf(output)
+        )).use { scenario ->
+            scenario.onActivity { activity ->
+                idle()
+                assertEquals(View.VISIBLE, activity.findViewById<View>(R.id.rsChip).visibility)
+                assertTrue(activity.findViewById<View>(R.id.toolResultShare).isShown)
+                assertEquals("SMALLER", com.scanwhirl.app.store.V2tResultReceiptStore(app).load()?.outcomeClass)
+            }
+        }
+        assertTrue("simulate disappearance after a successful result", file.delete())
+        ActivityScenario.launch<ToolResultActivity>(ToolResultActivity.intentLastResult(app)).use { scenario ->
+            scenario.onActivity { assertMissingCompression(it, canRetry = true) }
+            scenario.recreate()
+            scenario.onActivity { assertMissingCompression(it, canRetry = true) }
+        }
+        assertEquals("OUTPUT_UNAVAILABLE",
+            com.scanwhirl.app.store.V2tResultReceiptStore(app).load()?.outcomeClass)
+        assertTrue("original unchanged; unavailable receipt is not a deletion or an export",
+            originalBytes.contentEquals(original.readBytes()))
+        assertNotNull("remaining output page metadata was not deleted", repo.getDocument(output))
+    }
+
+    @Test
+    fun `partial compression output set cannot use a surviving PDF as the total`() {
+        val one = doc("First result")
+        val two = doc("Second result")
+        val total = bytesOf(one) + bytesOf(two)
+        assertTrue(requireNotNull(repo.getDocument(two)).pdfFile.delete())
+        ActivityScenario.launch<ToolResultActivity>(ToolResultActivity.intent(
+            app, "compress", docIds = listOf(one, two), beforeBytes = total + 4096,
+            targetBytes = total - 1
+        )).use { scenario ->
+            scenario.onActivity { assertMissingCompression(it, canRetry = false) }
+        }
+        assertTrue("surviving PDF untouched", requireNotNull(repo.getDocument(one)).pdfFile.length() > 0L)
+    }
+
     // ---- #9-now: the original is named, Undo names what it removes --------
 
     @Test

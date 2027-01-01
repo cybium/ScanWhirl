@@ -113,7 +113,7 @@ class ToolResultActivity : BaseActivity() {
     private var note: String? = null
 
     /** Lane RS: the persisted outcome class, so a reopened Last result tells the truth. */
-    private enum class OutcomeClass { SMALLER, NOT_SMALLER, TARGET_MISSED, BELOW_MIN }
+    private enum class OutcomeClass { SMALLER, NOT_SMALLER, TARGET_MISSED, BELOW_MIN, OUTPUT_UNAVAILABLE }
     private var outcomeClass: OutcomeClass? = null
     /** The form's minimum KB when the output could not reach it; null for every other result. */
     private var formMinKb: Int? = null
@@ -170,6 +170,8 @@ class ToolResultActivity : BaseActivity() {
 
     /** UI-B3: Compress leads with the measured size and an honest target status. */
     private val isCompressResult: Boolean get() = toolId == "compress"
+    private val compressionUnavailable: Boolean get() =
+        isCompressResult && outcomeClass == OutcomeClass.OUTPUT_UNAVAILABLE
 
     private enum class PhotoProof { STANDARD, RECEIPT, LARGE }
     private var photoProof = PhotoProof.STANDARD
@@ -247,11 +249,12 @@ class ToolResultActivity : BaseActivity() {
         noStrongerPreset = intent.getBooleanExtra(EXTRA_NO_STRONGER_PRESET, false)
         if (isCompressResult) {
             val grew = intent.getBooleanExtra(EXTRA_COMPRESS_GREW, false)
-            val measured = measuredOutputBytes()
+            val measured = completeCompressionOutputBytes()
             alreadyCompact = outcomeClass == OutcomeClass.NOT_SMALLER ||
-                grew || (beforeBytes?.let { measured >= it } == true)
+                grew || (measured != null && beforeBytes?.let { measured >= it } == true)
             if (alreadyCompact) outcomeClass = OutcomeClass.NOT_SMALLER
-            else if (outcomeClass == null) {
+            else if (measured == null) outcomeClass = OutcomeClass.OUTPUT_UNAVAILABLE
+            else if (outcomeClass == null || compressionUnavailable) {
                 outcomeClass = if (
                     intent.getBooleanExtra(EXTRA_COMPRESS_MISSED, false) ||
                     targetBytes?.let { measured > it } == true
@@ -300,14 +303,16 @@ class ToolResultActivity : BaseActivity() {
                 // Lane RS: an older receipt has no class. Derive it from real bytes so a grown
                 // output can never reopen titled "Compressed".
                 if (toolId == "compress") {
-                    outcomeClass = saved.outcomeClass?.let { runCatching { OutcomeClass.valueOf(it) }.getOrNull() }
-                        ?: if (saved.beforeBytes?.let { measuredOutputBytes() >= it } == true) {
-                            OutcomeClass.NOT_SMALLER
-                        } else if (targetBytes?.let { measuredOutputBytes() > it } == true) {
-                            OutcomeClass.TARGET_MISSED
-                        } else {
-                            OutcomeClass.SMALLER
-                        }
+                    val recorded = saved.outcomeClass?.let { runCatching { OutcomeClass.valueOf(it) }.getOrNull() }
+                    val measured = completeCompressionOutputBytes()
+                    outcomeClass = when {
+                        recorded == OutcomeClass.NOT_SMALLER -> recorded
+                        measured == null -> OutcomeClass.OUTPUT_UNAVAILABLE
+                        recorded != null && recorded != OutcomeClass.OUTPUT_UNAVAILABLE -> recorded
+                        saved.beforeBytes?.let { measured >= it } == true -> OutcomeClass.NOT_SMALLER
+                        targetBytes?.let { measured > it } == true -> OutcomeClass.TARGET_MISSED
+                        else -> OutcomeClass.SMALLER
+                    }
                     alreadyCompact = outcomeClass == OutcomeClass.NOT_SMALLER
                     if (alreadyCompact && (docIds.isNotEmpty() || files.isNotEmpty())) {
                         grownOutputIds = docIds.toList()
@@ -319,7 +324,7 @@ class ToolResultActivity : BaseActivity() {
                 }
             }
         }
-        if (docIds.isNotEmpty() || files.isNotEmpty() || alreadyCompact) persistReceipt()
+        if (docIds.isNotEmpty() || files.isNotEmpty() || alreadyCompact || compressionUnavailable) persistReceipt()
         // W3: a rotation must not lose what this run already learned. The saved Documents copy
         // stays undoable (it is still the same copy, still verified by its fingerprint), and an
         // already-undone result never offers the actions again as if nothing happened.
@@ -349,7 +354,7 @@ class ToolResultActivity : BaseActivity() {
         if (savedCopy != null || documentsExistingName != null) markDocumentsSaved()
         if (chosenLocationName != null) phonePrimary?.isEnabled = false
         render()
-        if (!undone && !alreadyCompact && savedInstanceState == null &&
+        if (!undone && !alreadyCompact && !compressionUnavailable && savedInstanceState == null &&
             !intent.getBooleanExtra(EXTRA_USE_LAST_RECEIPT, false) &&
             docIds.size == 1 && com.scanwhirl.app.util.Prefs.autoCopyToDocuments(this) &&
             repo.getDocument(docIds.single())?.contentKind != com.scanwhirl.app.model.ContentKind.DIGITAL
@@ -363,8 +368,16 @@ class ToolResultActivity : BaseActivity() {
         if (undone) showAlreadyUndone()
         // v2 UI: 74_motion — the one success moment call for every tool result.
         if (savedInstanceState == null && !intent.getBooleanExtra(EXTRA_USE_LAST_RECEIPT, false) &&
-            !undone && docIds.any { repo.getDocument(it)?.pdfFile?.isFile == true })
+            !undone && !compressionUnavailable && docIds.any { repo.getDocument(it)?.pdfFile?.isFile == true })
             com.scanwhirl.app.ui.kit.SwMotion.success(this)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (::rootView.isInitialized && isCompressResult && !alreadyCompact && !undone &&
+            !compressionUnavailable && completeCompressionOutputBytes() == null) {
+            renderMissingCompression()
+        }
     }
 
     /** V2T T1: write the honest fact record after every verified state change. */
@@ -395,6 +408,24 @@ class ToolResultActivity : BaseActivity() {
             .sumOf { doc -> if (doc.pdfFile.isFile) doc.pdfFile.length() else 0L }
         files.isNotEmpty() -> files.sumOf { file -> if (file.isFile) file.length() else 0L }
         else -> 0L
+    }
+
+    /**
+     * A partial set, absent PDF, or zero-length file is not a measurement of a successful
+     * compressed output. Use the same document/file precedence as the producer receipt.
+     */
+    private fun completeCompressionOutputBytes(): Long? {
+        val outputs = if (docIds.isNotEmpty()) {
+            docIds.map { id -> runCatching { repo.getDocument(id) }.getOrNull()?.pdfFile ?: return null }
+        } else files
+        if (outputs.isEmpty()) return null
+        var total = 0L
+        for (output in outputs) {
+            val bytes = output.takeIf { it.isFile }?.length() ?: return null
+            if (bytes <= 0L || Long.MAX_VALUE - total < bytes) return null
+            total += bytes
+        }
+        return total
     }
 
     /**
@@ -512,6 +543,7 @@ class ToolResultActivity : BaseActivity() {
             } else {
                 getString(when {
                     alreadyCompact -> R.string.rs_already_compact_title
+                    compressionUnavailable -> R.string.astra_compress_missing_file
                     outcomeClass == OutcomeClass.TARGET_MISSED -> R.string.cp1_compress_header_missed
                     resultSpec.kind == ResultSpec.Kind.IMAGE -> R.string.rs_photo_ready
                     docIds.isNotEmpty() -> R.string.rs_copy_ready
@@ -710,6 +742,7 @@ class ToolResultActivity : BaseActivity() {
         // inline collision note when the save auto-numbered). The name is the same view id the
         // older receipt used, so tests and TalkBack keep their target.
         val nameCard = LinearLayout(this).apply {
+            tag = "result-name-card"
             orientation = LinearLayout.VERTICAL
             if (!plainReceipt) background = SwStyle.card(this@ToolResultActivity, 16f)
             val pad = SwStyle.dp(this@ToolResultActivity, 16f)
@@ -1209,9 +1242,14 @@ class ToolResultActivity : BaseActivity() {
             renderAlreadyCompact()
             return
         }
+        val completeBytes = if (isCompressResult) completeCompressionOutputBytes() else null
+        if (isCompressResult && (completeBytes == null || compressionUnavailable) && !undone) {
+            renderMissingCompression()
+            return
+        }
         // R3: only a real image decode fills this line; a PDF/file/state result never inherits it.
         val docs = docIds.mapNotNull { runCatching { repo.getDocument(it) }.getOrNull() }
-        val measured = when {
+        val measured = completeBytes ?: when {
             docs.isNotEmpty() -> docs.sumOf { if (it.pdfFile.isFile) it.pdfFile.length() else 0L }
             files.isNotEmpty() -> files.sumOf { if (it.isFile) it.length() else 0L }
             else -> 0L
@@ -1220,7 +1258,11 @@ class ToolResultActivity : BaseActivity() {
         resultSpec = resultSpec.copy(facts = ResultSpec.Facts(measured, pages = pages.takeIf { it > 0 }))
         if (isCompressResult) {
             val before = beforeBytes
-            if (before != null && before > 0L) {
+            if (measured <= 0L) {
+                summary.text = getString(R.string.compress_result_size_unknown)
+                summary.contentDescription = summary.text
+                chipView.visibility = View.GONE
+            } else if (before != null && before > 0L) {
                 val from = StatusLine.formatBytes(before)
                 val to = StatusLine.formatBytes(measured)
                 summary.text = getString(R.string.rs_size_hero, from, to)
@@ -1238,10 +1280,6 @@ class ToolResultActivity : BaseActivity() {
                 } ?: reductionChip(before, measured)
                 setStatusIcon(chipView, measured < before && (target == null || measured <= target))
                 chipView.visibility = View.VISIBLE
-            } else if (measured <= 0L) {
-                summary.text = getString(R.string.compress_result_size_unknown)
-                summary.contentDescription = summary.text
-                chipView.visibility = View.GONE
             } else {
                 summary.text = getString(R.string.compress_result_size, StatusLine.formatBytes(measured))
                 summary.contentDescription = summary.text
@@ -1336,6 +1374,10 @@ class ToolResultActivity : BaseActivity() {
 
     /** The compact proof opens the real output at full size in a sheet (design #6). */
     private fun showPreviewSheet() {
+        if (isCompressResult && !alreadyCompact && completeCompressionOutputBytes() == null) {
+            renderMissingCompression()
+            return
+        }
         val drawable = preview.drawable ?: return
         val image = ImageView(this).apply {
             setImageDrawable(drawable.constantState?.newDrawable(resources)?.mutate() ?: drawable)
@@ -1377,6 +1419,10 @@ class ToolResultActivity : BaseActivity() {
      */
     private fun syncProofVisibility() {
         if (!::visualHost.isInitialized) return
+        if (compressionUnavailable) {
+            visualHost.visibility = View.GONE
+            return
+        }
         val proofIsCompare = compareView?.isVisible == true
         val proofIsImage = previewHost.isVisible && preview.isVisible && preview.drawable != null
         visualHost.isVisible = proofIsCompare || proofIsImage
@@ -1414,6 +1460,7 @@ class ToolResultActivity : BaseActivity() {
     }
 
     private fun renderMoreLocation() {
+        if (compressionUnavailable) return
         val name = docIds.firstOrNull()?.let { repo.getDocument(it)?.name }
             ?: files.firstOrNull()?.name.orEmpty()
         renderSavedLine(name)
@@ -1456,6 +1503,56 @@ class ToolResultActivity : BaseActivity() {
         d?.setTint(SwStyle.color(this, if (ok) R.color.rv_accent else R.color.laser_danger))
         view.setCompoundDrawablesRelative(d, null, null, null)
         view.compoundDrawablePadding = SwStyle.dp(this, 6f)
+    }
+
+    /**
+     * Never present vanished or incomplete compressed output as a zero-byte achievement,
+     * even when Last result remembers a hit. Original pages are not deleted or exported here.
+     */
+    private fun renderMissingCompression() {
+        if (outcomeClass != OutcomeClass.OUTPUT_UNAVAILABLE) {
+            outcomeClass = OutcomeClass.OUTPUT_UNAVAILABLE
+            persistReceipt()
+        }
+        resultSpec = resultSpec.copy(facts = null)
+        rootView.findViewWithTag<TextView>("result-headline")?.apply {
+            text = getString(R.string.astra_compress_missing_file)
+            setTextColor(SwStyle.color(this@ToolResultActivity, R.color.f2_danger))
+            isVisible = true
+        }
+        summary.text = getString(R.string.compress_result_size_unknown)
+        summary.contentDescription = summary.text
+        v2tStatus?.apply {
+            text = summary.text
+            contentDescription = text
+            visibility = View.GONE
+        }
+        chipView.text = ""
+        chipView.contentDescription = null
+        chipView.visibility = View.GONE
+        rootView.findViewWithTag<View>("result-name-card")?.visibility = View.GONE
+        savedLine.visibility = View.GONE
+        visualHost.visibility = View.GONE
+        previewHost.visibility = View.GONE
+        compareView?.visibility = View.GONE
+        moreLocation?.visibility = View.GONE
+        moreNote?.visibility = View.GONE
+        saveAnotherCopy?.visibility = View.GONE
+        if (!::bottomBar.isInitialized) return
+        bottomBar.removeAllViews()
+        bottomBar.orientation = LinearLayout.HORIZONTAL
+        val sourceExists = receiptSourceId?.let { id ->
+            runCatching { repo.getDocument(id) }.getOrNull()?.pdfFile?.let { it.isFile && it.length() > 0L }
+        } == true
+        if (sourceExists) {
+            bottomBar.addView(button(getString(R.string.rs_retry), R.id.rsTryStrong, primary = true) { tryStrong() },
+                LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                    marginEnd = SwStyle.dp(this@ToolResultActivity, 8f)
+                })
+        }
+        bottomBar.addView(button(getString(R.string.tools_result_done), R.id.rsDone,
+            primary = !sourceExists) { showInLibrary() },
+            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
     }
 
     private fun renderAlreadyCompact() {
@@ -1708,7 +1805,10 @@ class ToolResultActivity : BaseActivity() {
                     }.getOrNull()
                 }
             } ?: return@launch
-            if (isFinishing || undone) { rendered.first.recycle(); return@launch }
+            if (isFinishing || undone || compressionUnavailable) {
+                rendered.first.recycle()
+                return@launch
+            }
             previewHost.removeViews(1, (previewHost.childCount - 1).coerceAtLeast(0))
             previewHost.layoutParams = previewHost.layoutParams.apply {
                 height = SwStyle.dp(this@ToolResultActivity, SwStyle.SPACE_6_DP * 9)
@@ -2056,6 +2156,10 @@ class ToolResultActivity : BaseActivity() {
 
     /** Result bytes leave only when their current source authority allows this route. */
     private fun authorizeRoute(route: ExportAuthorization.Route): Boolean {
+        if (isCompressResult && !alreadyCompact && completeCompressionOutputBytes() == null) {
+            renderMissingCompression()
+            return false
+        }
         val docs = docIds.mapNotNull { runCatching { repo.getDocument(it) }.getOrNull() }
         if (docs.size != docIds.size) {
             fail(getString(R.string.sharegate_refused_unreadable))
@@ -2207,6 +2311,10 @@ class ToolResultActivity : BaseActivity() {
     }
 
     private fun save() {
+        if (isCompressResult && !alreadyCompact && completeCompressionOutputBytes() == null) {
+            renderMissingCompression()
+            return
+        }
         retrySave = { save() }
         val name = suggestedName() ?: return fail(getString(R.string.tools_result_nothing))
         saveAs.launch(name)
@@ -2504,7 +2612,7 @@ class ToolResultActivity : BaseActivity() {
         }
     }
     private fun showInLibrary() {
-        val docId = docIds.firstOrNull()
+        val docId = if (compressionUnavailable) receiptSourceId else docIds.firstOrNull()
         startActivity(
             ShellActivity.intent(this, docId).addFlags(
                 Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP

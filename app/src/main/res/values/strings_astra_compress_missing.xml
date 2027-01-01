@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="astra_compress_missing_file">Compressed file unavailable</string>
+</resources>
