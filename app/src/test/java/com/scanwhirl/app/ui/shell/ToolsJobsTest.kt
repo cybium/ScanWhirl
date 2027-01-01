@@ -98,10 +98,12 @@ abstract class ToolsJobsBase {
 
     private fun dp(value: Float): Int = (value * density).toInt()
 
-    /** The width one grid cell gets inside its job card (5 cells at 100%, fewer at the cap). */
+    /** A balanced partial row can have a different width than the first row. */
     private fun cardContentWidth(tile: View): Int {
         val grid = tile.parent as ViewGroup
-        return grid.getChildAt(0).width
+        val count = (0 until grid.childCount).count { grid.getChildAt(it).top == tile.top }
+        val gap = com.scanwhirl.app.ui.kit.SwStyle.dp(tile.context, 4f)
+        return (grid.width - gap * (count - 1)) / count
     }
 
     /** Search has no grid columns. The tap target spans the whole results container. */
@@ -523,7 +525,8 @@ abstract class ToolsJobsBase {
     }
 
     @Test
-    fun `200 percent uses wrapping tiles and the last job clears the dock`() {
+    fun `200 percent requested keeps balanced wrapping tiles and the last job clears the dock`() {
+        com.scanwhirl.app.util.TextSizePrefs.setMode(app, com.scanwhirl.app.util.TextSizePrefs.MODE_DEFAULT)
         RuntimeEnvironment.setFontScale(2.0f)
         toolsTab { activity, body ->
             // T2 owner 2026-11-21: icon grid
@@ -533,17 +536,42 @@ abstract class ToolsJobsBase {
                 ToolRegistry.all.count { it.status != ToolStatus.SOON },
                 rows.size
             )
+            val applied = activity.resources.configuration.fontScale
+            assertEquals("the production scale reports the requested 200% after its documented cap",
+                com.scanwhirl.app.util.FontScaleCap.apply(2f), applied, 0.001f)
+            for (grid in rows.map { it.parent as ViewGroup }.distinct()) {
+                val packed = (0 until grid.childCount).map(grid::getChildAt).groupBy { it.top }.values
+                assertTrue("partial rows are balanced", packed.maxOf { it.size } - packed.minOf { it.size } <= 1)
+                packed.forEach { row ->
+                    val cells = row.sortedBy { it.left }
+                    val gap = com.scanwhirl.app.ui.kit.SwStyle.dp(grid.context, 4f)
+                    assertTrue("row stays within available grid width",
+                        cells.first().left >= 0 && cells.last().right <= grid.width)
+                    assertEquals("no unintended gaps or overlaps", List(cells.size - 1) { gap },
+                        cells.zipWithNext().map { (a, b) -> b.left - a.right })
+                    assertTrue("row fills the grid except integer rounding",
+                        cells.first().left + grid.width - cells.last().right in 0 until cells.size)
+                }
+            }
             for (row in rows) {
-                assertTrue("a tile fits its grid", row.width <= cardContentWidth(row) + 1)
+                val grid = row.parent as ViewGroup
+                assertTrue("a tile fits its actual row, not the first row",
+                    row.left >= 0 && row.right <= grid.width)
+                assertEquals("a tile fills its row-specific measured cell", cardContentWidth(row), row.width)
+                assertTrue("the whole tile is at least 48dp in both directions",
+                    row.width >= dp(48f) && row.height >= dp(48f))
                 val label = row.labelView
-                val layout = label.layout ?: continue
+                val layout = requireNotNull(label.layout) { "No label layout for ${row.tool?.id} at ${applied}x" }
+                assertEquals("all characters visible at ${applied}x", label.text.length, layout.getLineEnd(layout.lineCount - 1))
                 val maxLines = if (Locale.getDefault().language == "hi") 3 else 2
                 assertTrue("${label.text} uses at most $maxLines lines", layout.lineCount in 1..maxLines)
                 for (line in 0 until layout.lineCount) {
                     assertTrue(
-                        "${label.text} is ellipsized at 200%",
+                        "${label.text} is ellipsized at ${applied}x",
                         layout.getEllipsisCount(line) == 0
                     )
+                    assertTrue("${label.text} fits its measured text width",
+                        layout.getLineMax(line) <= label.width - label.totalPaddingLeft - label.totalPaddingRight + 0.5f)
                 }
                 assertTrue(
                     "${label.text} is clipped",

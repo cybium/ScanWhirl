@@ -1,5 +1,6 @@
 package com.scanwhirl.app.tools
 
+import com.scanwhirl.app.ui.ScanReviewActivity
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -19,7 +20,8 @@ import java.io.File
  *
  * Single-card tools (ID card, business card) capture one page per session by design; they are
  * listed in [notTheCameraCap] with the reason, so adding another exception is a visible,
- * reviewable edit rather than a silent 30.
+ * reviewable edit rather than a silent 30. A review Retake replaces exactly one
+ * existing page; it is restricted to launchRetake and verified independently.
  *
  * Complements [CameraPageCapTest] (behaviour: 60 shows the calm prompt) with the source
  * invariant: no camera path can drift back to its own number.
@@ -79,7 +81,7 @@ class CameraPageCapConsistencyTest {
     fun `every camera add pages session uses the shared cap`() {
         val hits = pageLimitHits()
         for (name in cameraAddPagesFiles) {
-            val inFile = hits.filter { it.file.name == name && it.call == "setPageLimit" }
+            val inFile = hits.filter { it.file.name == name && it.call == "setPageLimit" && !isRetakeCapture(it) }
             assertTrue(
                 "$name no longer opens a camera session with setPageLimit — this guard would " +
                     "be testing nothing; update the guard with the new entry point",
@@ -104,7 +106,7 @@ class CameraPageCapConsistencyTest {
             val documented = (notTheCameraCap + configDerived).any {
                 it.file == name && it.call == hit.call && it.arg == hit.arg
             }
-            !symbolic && !documented
+            !symbolic && !documented && !isRetakeCapture(hit)
         }
         assertTrue(
             "a camera session asks for its own page limit instead of ScanLauncher.CAMERA_PAGE_LIMIT " +
@@ -112,6 +114,25 @@ class CameraPageCapConsistencyTest {
                 "documented in notTheCameraCap):\n" + offenders.joinToString("\n"),
             offenders.isEmpty()
         )
+    }
+
+    @Test
+    fun `retake is one page only and cannot change the shared add-page cap`() {
+        assertEquals("Retake replaces one existing page", 1, ScanReviewActivity.RETAKE_PAGE_LIMIT)
+        assertEquals("exactly one scanner call belongs to that retake entry", 1,
+            pageLimitHits().count(::isRetakeCapture))
+        assertEquals(60, ScanLauncher.CAMERA_PAGE_LIMIT)
+    }
+
+    /** A single known operation, not a file-wide exemption for hardcoded caps. */
+    private fun isRetakeCapture(hit: Hit): Boolean {
+        if (hit.file.name != "ScanReviewActivity.kt" || hit.call != "setPageLimit" ||
+            hit.arg != "RETAKE_PAGE_LIMIT") return false
+        val lines = codeLines(hit.file)
+        val start = lines.firstOrNull { it.second.contains("private fun launchRetake(") }?.first ?: return false
+        val end = lines.firstOrNull { it.first > start &&
+            Regex("^    (?:private |internal )?fun ").containsMatchIn(it.second) }?.first ?: return false
+        return hit.line in start until end
     }
 
     @Test

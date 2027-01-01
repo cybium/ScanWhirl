@@ -1751,7 +1751,7 @@ class ScanReviewActivity : BaseActivity() {
             .setResultFormats(GmsDocumentScannerOptions.RESULT_FORMAT_JPEG)
             // A retake replaces precisely one page. Let the external scanner enforce
             // that contract before the user spends time photographing another page.
-            .setPageLimit(1)
+            .setPageLimit(RETAKE_PAGE_LIMIT)
             .build()
         retakeTargetIndex = index
         try {
@@ -2091,6 +2091,7 @@ class ScanReviewActivity : BaseActivity() {
         private const val STATE_FILTERS_EDITED = "review_filters_edited"
         private const val STATE_EDITED = "review_edited"
         private const val STATE_RETAKE_INDEX = "v2c_retake_index"
+        internal const val RETAKE_PAGE_LIMIT = 1
 
         /** Filmstrip thumb decode target (px); also the instant Focus placeholder. */
         private const val FILM_THUMB_PX = 200
