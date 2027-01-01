@@ -38,6 +38,31 @@ class C1CropPrecisionTest {
     private val rightEdge = 6 // virtual id for edge index 1
 
     @Test
+    fun `corner loupe disappears on cancel without changing the crop or source`() {
+        val view = cropView()
+        val source = Bitmap.createBitmap(400, 600, Bitmap.Config.ARGB_8888).apply { eraseColor(android.graphics.Color.WHITE) }
+        view.setImage(source)
+        val beforeRect = view.getCropRect()
+        fun rendering() = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888).also {
+            view.draw(android.graphics.Canvas(it))
+        }
+        val before = rendering()
+        val point = view.handlePoints()
+        fun touch(action: Int) {
+            val event = android.view.MotionEvent.obtain(0, 0, action, point[0], point[1], 0)
+            try { assertTrue(view.onTouchEvent(event)) } finally { event.recycle() }
+        }
+        touch(android.view.MotionEvent.ACTION_DOWN)
+        val during = rendering()
+        assertFalse("a finger holding the corner exposes a separate detail window", before.sameAs(during))
+        touch(android.view.MotionEvent.ACTION_CANCEL)
+        val after = rendering()
+        assertTrue("no overlay is left on the resting page", before.sameAs(after))
+        assertEquals(beforeRect, view.getCropRect())
+        assertEquals(android.graphics.Color.WHITE, source.getPixel(0, 0))
+    }
+
+    @Test
     fun `fine move is a small step and coarse move is a larger step`() {
         val fine = cropView()
         val beforeFine = fine.getCropRect().left

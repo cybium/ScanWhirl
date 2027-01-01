@@ -57,6 +57,14 @@ class CropView @JvmOverloads constructor(
 
     /** Which edge is being dragged: 0 top, 1 right, 2 bottom, 3 left; -1 none. */
     private var activeEdge = -1
+    // The inspection window stays in the same corner throughout a drag. It never
+    // changes the crop geometry, writes the source bitmap, or covers the active corner.
+    private var lensOnRight = true
+    private var lensOnTop = true
+    private val lensBounds = RectF()
+    private val lensFill = Paint().apply { color = android.graphics.Color.DKGRAY }
+    private val lensImage = Paint(Paint.FILTER_BITMAP_FLAG)
+
 
     /**
      * Fixed aspect ratio (width / height). Setting a preset reshapes the frame at once; null is a
@@ -423,6 +431,39 @@ class CropView @JvmOverloads constructor(
                 handleRadius + 5f * density, focusRingPaint
             )
         }
+        if (activeCorner in 0..3) drawCornerDetail(canvas, bmp, c)
+    }
+
+    private fun drawCornerDetail(canvas: Canvas, bmp: Bitmap, frame: RectF) {
+        val w = 84f * density
+        val h = 68f * density
+        val margin = 8f * density
+        if (width < 2 * w + 3 * margin || height < 2 * h + 3 * margin) return
+        val x = if (activeCorner == 0 || activeCorner == 3) frame.left else frame.right
+        val y = if (activeCorner <= 1) frame.top else frame.bottom
+        val left = if (lensOnRight) width - margin - w else margin
+        val top = if (lensOnTop) margin else height - margin - h
+        lensBounds.set(left, top, left + w, top + h)
+        if (lensBounds.contains(x, y)) return
+        val cx = lensBounds.centerX()
+        val cy = lensBounds.centerY()
+        val count = canvas.save()
+        try {
+            canvas.clipRect(lensBounds)
+            canvas.drawRect(lensBounds, lensFill)
+            // Magnify the exact displayed upright image, not a second decode.
+            canvas.translate(cx, cy)
+            canvas.scale(2.5f, 2.5f)
+            canvas.translate(-x, -y)
+            canvas.drawBitmap(bmp, null, imageRect, lensImage)
+        } finally { canvas.restoreToCount(count) }
+        canvas.drawRect(lensBounds, borderPaint)
+        // Leave the actual intersection open so faint paper edges stay visible.
+        val d = 3f * density
+        canvas.drawLine(cx - 4 * d, cy, cx - d, cy, borderPaint)
+        canvas.drawLine(cx + d, cy, cx + 4 * d, cy, borderPaint)
+        canvas.drawLine(cx, cy - 4 * d, cx, cy - d, borderPaint)
+        canvas.drawLine(cx, cy + d, cx, cy + 4 * d, borderPaint)
     }
 
     private fun drawEdgeBar(canvas: Canvas, x: Float, y: Float, horizontal: Boolean) {
@@ -640,7 +681,10 @@ class CropView @JvmOverloads constructor(
                     }
                 }
                 if (best < 0) return false
+                lensOnRight = event.x < width * .5f
+                lensOnTop = event.y > height * .5f
                 if (best < 4) activeCorner = best else activeEdge = best - 4
+                invalidate()
                 parent?.requestDisallowInterceptTouchEvent(true)
                 return true
             }
@@ -659,6 +703,7 @@ class CropView @JvmOverloads constructor(
                 val wasDragging = activeCorner >= 0 || activeEdge >= 0
                 activeCorner = -1
                 activeEdge = -1
+                if (wasDragging) invalidate()
                 return wasDragging
             }
         }
