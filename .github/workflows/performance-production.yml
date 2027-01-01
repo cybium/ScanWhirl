@@ -1,0 +1,116 @@
+name: Isolated synthetic journey measurements
+on:
+  push:
+    branches: [astra/performance-20270101]
+    paths: ['.github/workflows/performance-production.yml', '.github/fixtures/AstraPerformance.kt', '.github/fixtures/cold_launch.py']
+permissions:
+  contents: read
+concurrency:
+  group: scanwhirl-journey-perf-${{ github.ref }}
+  cancel-in-progress: false
+env:
+  APP_SHA: &candidate cb7f8e500c35f0eb029c4cc03148da0d3e2b59c7
+jobs:
+  synthetic:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 28
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          ref: *candidate
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          ref: ${{ github.sha }}
+          path: harness
+          sparse-checkout: .github/fixtures
+      - name: Build debug app and isolated opt-in test fixture at pinned hashes
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$APP_SHA"
+          test "$(git -C harness rev-parse HEAD)" = "$GITHUB_SHA"
+          export JAVA_HOME="$JAVA_HOME_17_X64"
+          mkdir -p app/src/androidTest/java/com/scanwhirl/app/proof
+          cp harness/.github/fixtures/AstraPerformance.kt app/src/androidTest/java/com/scanwhirl/app/proof/
+          cat >> app/build.gradle.kts <<'END'
+          android.defaultConfig.testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+          dependencies {
+              androidTestImplementation("androidx.test:runner:1.6.2")
+              androidTestImplementation("junit:junit:4.13.2")
+          }
+          END
+          ./gradlew --max-workers=3 :app:assembleDebug :app:assembleDebugAndroidTest
+      - name: Collect cold and warm measurements on an offline disposable API32 emulator
+        timeout-minutes: 15
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends fonts-dejavu-core python3-pil libpulse0 libxkbcommon-x11-0 libxcb-cursor0 libnss3 libgl1 libegl1 libxcomposite1 libxcursor1 libxrandr2 libxi6 libxtst6 libasound2t64
+          export PATH="$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          test -c /dev/kvm
+          sudo chown "$(id -un)" /dev/kvm
+          sdkmanager "platform-tools" "emulator" "system-images;android-32;google_apis;x86_64" >/dev/null
+          echo no | avdmanager create avd -n scancheck -k "system-images;android-32;google_apis;x86_64" --device pixel_2
+          df -h /home
+          emulator -version
+          emulator -list-avds
+          emulator -accel-check
+          adb start-server
+          emulator -avd scancheck -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect -no-snapshot -accel on -memory 2048 -cores 2 -partition-size 1536 -camera-back none -camera-front none -no-metrics > "$RUNNER_TEMP/emulator.log" 2>&1 &
+          pid=$!
+          trap 'tail -80 "$RUNNER_TEMP/emulator.log"; adb emu kill || true' EXIT
+          for i in {1..100}; do
+            kill -0 "$pid" || exit 1
+            if adb devices | grep -qE '^emulator-[0-9]+[[:space:]]+device'; then break; fi
+            sleep 2
+          done
+          timeout 180 bash -c 'until adb shell getprop sys.boot_completed | grep -q 1; do sleep 3; done'
+          adb shell input keyevent 82
+          adb shell settings put secure show_ime_with_hard_keyboard 1
+          adb shell cmd connectivity airplane-mode enable
+          adb shell svc wifi disable
+          adb shell svc data disable
+          adb shell wm size 720x1440
+          adb shell wm density 320
+          adb shell settings put system font_scale 1.0
+          adb install app/build/outputs/apk/debug/app-debug.apk
+          adb install app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+          mkdir -p proof
+          sha256sum app/build/outputs/apk/debug/app-debug.apk app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk > proof/apk-sha256.txt
+          adb shell wm size | grep 'Override size: 720x1440'
+          adb shell settings get system font_scale | tr -d '\r' | grep -Fx '1.0'
+          # Brand-new AVD + new debug APK; no phone or user data, and no need to clear storage.
+          python3 harness/.github/fixtures/cold_launch.py --state empty --app-sha "$APP_SHA" --out proof/cold-empty --confirm scanwhirl-synthetic-only
+          adb shell am force-stop com.scanwhirl.app
+          set +e
+          timeout 240 adb shell am instrument -w -r -e perfOptIn scanwhirl-synthetic-only -e appSha "$APP_SHA" -e class com.scanwhirl.app.proof.AstraPerformance com.scanwhirl.app.test/androidx.test.runner.AndroidJUnitRunner | tee proof/instrumentation.log
+          rc=${PIPESTATUS[0]}
+          set -e
+          adb exec-out run-as com.scanwhirl.app tar -C cache -cf - astra-performance | tar -xf - -C proof
+          test "$rc" -eq 0
+          grep -F 'OK (1 test)' proof/instrumentation.log
+          grep -Fx 'PROBE_FINISHED' proof/astra-performance/metadata.txt
+          grep -Fx "app_sha=$APP_SHA" proof/astra-performance/metadata.txt
+          grep -Fx 'failures=' proof/astra-performance/metadata.txt
+          grep -Fx 'actual_font_scale=1.0' proof/astra-performance/metadata.txt
+          grep -Fx 'actual_locale=en' proof/astra-performance/metadata.txt
+          grep -Fx 'actual_night=16' proof/astra-performance/metadata.txt
+          test -s proof/astra-performance/quantiles.csv && test -s proof/astra-performance/warm-tab-frames.txt
+          python3 harness/.github/fixtures/cold_launch.py --state synthetic8 --app-sha "$APP_SHA" --out proof/cold-populated --confirm scanwhirl-synthetic-only
+          adb logcat -b crash -d > proof/crashes.txt
+          if grep -F 'Process: com.scanwhirl.app' proof/crashes.txt; then exit 1; fi
+      - name: Record checkout identity
+        if: always()
+        run: |
+          test "$(git rev-parse HEAD)" = "$APP_SHA"
+          mkdir -p proof
+          printf 'app=%s\nharness=%s\nrun=%s\nattempt=%s\n' "$APP_SHA" "$GITHUB_SHA" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" > proof/CANDIDATE.txt
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: performance-synthetic-en-light
+          retention-days: 3
+          path: proof/
