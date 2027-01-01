@@ -8,6 +8,7 @@ on:
       - .github/fixtures/ExportProof.kt
       - .github/fixtures/check-office-exports.py
       - .github/fixtures/MixedPaperProof.kt
+      - .github/fixtures/RedactionLifecycleProofTest.kt
 permissions:
   contents: read
 # Set the exact integrated app commit here, then push the application ref before this validation ref.
@@ -1133,6 +1134,7 @@ jobs:
             mkdir -p app/src/androidTest/java/com/scanwhirl/app/proof
             if [[ "$dir" == "." ]]; then
               cp audit-fixture/.github/fixtures/ExportProof.kt app/src/androidTest/java/com/scanwhirl/app/proof/
+              cp audit-fixture/.github/fixtures/RedactionLifecycleProofTest.kt app/src/androidTest/java/com/scanwhirl/app/proof/
             fi
             cat > app/src/androidTest/java/com/scanwhirl/app/proof/UpgradeProof.kt <<'END'
           package com.scanwhirl.app.proof
@@ -1315,6 +1317,11 @@ jobs:
           grep -F 'OK (1 test)' office-results/test.log
           grep -Fx 'FINISHED' office-results/export-proof/report.txt
           for ext in docx xlsx pptx; do test -s "office-results/export-proof/sample.$ext"; done
+          # Disposable synthetic source + redacted output, ordinary supported operations, no restricted inputs.
+          adb shell am instrument -w -r -e class com.scanwhirl.app.tools.RedactionLifecycleProofTest com.scanwhirl.app.test/androidx.test.runner.AndroidJUnitRunner | tee office-results/redaction-test.log
+          grep -F 'OK (1 test)' office-results/redaction-test.log
+          adb exec-out run-as com.scanwhirl.app tar -C cache -cf - redaction-proof | tar -xf - -C office-results
+          for f in source.pdf redacted.pdf manifest.json; do test -s "office-results/redaction-proof/$f"; done
       - name: Independently check Office packages and a known-bad control
         run: python3 -I -B audit-fixture/.github/fixtures/check-office-exports.py office-results/export-proof
       - name: Attach exact checkout identity to the evidence
