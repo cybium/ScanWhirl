@@ -1,1 +1,1 @@
-<resources><string name="ocr_draft_unavailable">बिना सहेजे गए बदलाव वापस नहीं मिल सके। पिछला सहेजा हुआ पाठ नहीं बदला है।</string></resources>
+<resources><string name="ocr_draft_unavailable">जो बदलाव सहेजे नहीं गए थे, वे वापस नहीं मिल सके। पहले सहेजे गए शब्द नहीं बदले हैं। अगर फ़ाइल बनाने का काम चल रहा था, तो उसे रोक दिया गया है।</string></resources>
