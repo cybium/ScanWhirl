@@ -742,9 +742,24 @@ jobs:
           grep '^LIBRARY_BAND_OK ' proof/screens/report.txt
           test -s proof/screens/library.png
           test -s proof/screens/toolsPages.png
-          if [[ "${{ matrix.profile }}" == probe* ]]; then
-            grep -F 'FRAME empty ShellActivity ${{ matrix.lang }} ${{ matrix.scale }} night=' proof/screens/report.txt
+          # Record the app's effective configuration, not just the emulator setting.
+          # Only the two probe variants alter the cap; do not describe them as shipped behavior.
+          variant=stock-debug
+          case '${{ matrix.profile }}' in
+            normal) effective=1.0 ;;
+            large) effective=1.3 ;;
+            probe150) effective=1.5; variant=modified-diagnostic ;;
+            probe200) effective=2.0; variant=modified-diagnostic ;;
+            *) exit 1 ;;
+          esac
+          case '${{ matrix.mode }}' in light) night=16 ;; dark) night=32 ;; *) exit 1 ;; esac
+          grep -Fx "FRAME empty ShellActivity ${{ matrix.lang }} $effective night=$night" proof/screens/report.txt
+          printf 'variant=%s\nprofile=%s\nsystem_scale=%s\nactivity_scale=%s\n' "$variant" '${{ matrix.profile }}' '${{ matrix.scale }}' "$effective" > proof/RENDER-CONTEXT.txt
+          if [[ "$variant" == modified-diagnostic ]]; then
+            git diff HEAD -- app/src/main/java/com/scanwhirl/app/util/FontScaleCap.kt > proof/diagnostic-font-change.patch
+            test -s proof/diagnostic-font-change.patch
           fi
+          sha256sum app/build/outputs/apk/debug/app-debug.apk app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk > proof/apk-sha256.txt
           grep NOTICE proof/screens/report.txt
           grep RESTORE_OK proof/screens/report.txt
           grep -Fx 'TRASH_REMOVAL_OK deleteOne 1' proof/screens/report.txt
