@@ -133,6 +133,16 @@ class LibrarySelectionTagsRouteTest {
         assertEquals(setOf(first, second, third), repo.listDocuments().map { it.id }.toSet())
     }
 
+    @Test fun threeDocumentMenusStayWholeWhenDockClearanceChanges() {
+        LegacyAccessPrefs.setTestOverride(app, true)
+        listOf("Alpha", "Beta", "Gamma").forEach { save(it) }
+        launch { a ->
+            val rows = cards(a)
+            assertEquals(3, rows.size)
+            rows.forEach { assertFullLibraryTagsTarget(a, it.moreButton) }
+        }
+    }
+
     @Test fun proActualTagsActionPersistsTwoSelectedFilesWithoutTouchingAThird() {
         LegacyAccessPrefs.setTestOverride(app, true)
         val first = save("Alpha")

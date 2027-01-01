@@ -501,6 +501,9 @@ class LibraryScreen(
         docList = LinearLayout(context).apply {
             id = R.id.swDocList
             orientation = VERTICAL
+            // Dock clearance is trailing scroll space. Its measured height can
+            // increase during layout; never clip the last row to the old height.
+            clipToPadding = false
             // L1-04: reserve the fast-scroll strip's gutter so its >=48dp target never covers
             // a card's Share/More hit area. The last card still clears the real dock (M5).
             setPadding(0, 0, 0, listBottomInset())
