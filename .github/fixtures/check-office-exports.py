@@ -84,7 +84,7 @@ def ppt_negative_controls(blob):
                         src=next(e for e in master if e.get("Type","").endswith("/theme"))
                         next(e for e in root if e.get("Type","").endswith("/theme")).set("Target",src.get("Target"))
                     b=ET.tostring(root,encoding="utf-8",xml_declaration=True)
-                out.writestr(entry,b)
+                out.writestr(entry.filename,b,compress_type=entry.compress_type)
         secondary=validate_package(changed.getvalue())
         try: ppt_graph(secondary)
         except ValueError as e: require(expected in str(e),f"unexpected {mode} diagnostic: {e}")
@@ -115,7 +115,7 @@ def main():
     with ZipFile(BytesIO(word)) as inp, ZipFile(changed, "w") as out:
         for entry in inp.infolist():
             if entry.filename != "word/document.xml":
-                out.writestr(entry, inp.read(entry))
+                out.writestr(entry.filename, inp.read(entry), compress_type=entry.compress_type)
     try:
         validate_package(changed.getvalue())
     except ValueError as exc:
