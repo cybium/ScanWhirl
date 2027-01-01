@@ -400,6 +400,55 @@ class InsertPhotosCropFixInsertCropTest {
     }
 
     @Test(timeout = 30_000)
+    fun `the original photo survives an automatic crop and recreation`() {
+        val target = DocFixtures.saved(repo, app, pages = 1)
+        val photo = photoOfPageOnTable(whitePage)
+        val source = photo.readBytes()
+        documentViewer(target) { _, viewer ->
+            val cropIntent = openPhotoBatch(viewer, photo)
+            var finished: PhotoCropFlowActivity? = null
+            launchCrop(cropIntent) { scenario, initial ->
+                assertTrue("detected crop offers recovery to the source", waitUntil {
+                    initial.findViewById<View>(R.id.astraCropSourceToggle)?.isShown == true
+                })
+                val cropBytes = requireNotNull(initial.shownBytesForTest())
+                val trimmed = requireNotNull(ImageTools.imageSize(cropBytes))
+                assertTrue(trimmed.first < 1200 && trimmed.second < 900)
+                scenario.onActivity {
+                    it.findViewById<View>(R.id.astraCropSourceToggle).performClick()
+                }
+                assertTrue("full source returns to the editor", waitUntil {
+                    initial.shownBytesForTest()?.let(ImageTools::imageSize) == (1200 to 900) &&
+                        initial.findViewById<View>(R.id.toolCropApply)?.isEnabled == true
+                })
+                var current = initial
+                scenario.recreate()
+                scenario.onActivity { current = it }
+                assertTrue("recreated editor does not silently crop again", waitUntil {
+                    current.shownBytesForTest()?.let(ImageTools::imageSize) == (1200 to 900) &&
+                        current.findViewById<View>(R.id.toolCropApply)?.isEnabled == true
+                })
+                assertEquals(current.getString(R.string.astra_crop_use_auto),
+                    current.findViewById<TextView>(R.id.astraCropSourceToggle).text.toString())
+                confirmPhoto(scenario, current, 0, 1)
+                assertTrue(waitUntil { current.isFinishing })
+                finished = current
+            }
+            deliverCropResult(viewer, cropIntent, requireNotNull(finished))
+            assertTrue(waitUntil { runBlocking { repo.draftPages(target) }.size == 2 })
+        }
+        val page = BitmapFactory.decodeFile(runBlocking { repo.draftPages(target) }.last().path)
+        try {
+            assertEquals(1200, page.width)
+            assertEquals(900, page.height)
+            assertTrue("the full source margins are really retained", tableFraction(page) > 0.5)
+        } finally {
+            page.recycle()
+        }
+        assertTrue(source.contentEquals(photo.readBytes()))
+    }
+
+    @Test(timeout = 30_000)
     fun `a photo of a page on a coloured table is inserted without the table colour`() {
         val target = DocFixtures.saved(repo, app, pages = 1)
         val photo = photoOfPageOnTable(whitePage)

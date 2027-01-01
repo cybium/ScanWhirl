@@ -55,6 +55,7 @@ class PhotoCropFlowActivity : BaseActivity() {
     private lateinit var progress: ProgressBar
     private lateinit var ordinal: TextView
     private lateinit var status: TextView
+    private lateinit var sourceToggle: TextView
     private lateinit var primarySlot: FrameLayout
     private lateinit var primary: TextView
 
@@ -68,6 +69,7 @@ class PhotoCropFlowActivity : BaseActivity() {
     /** The prepared (auto-cropped) JPEG of the current photo; the crop is taken from it. */
     private var currentBytes: ByteArray? = null
     private var detected = true
+    private var fullPhoto = false
     private var busy = false
 
     /** The person's adjusted frame (normalised 0..1), re-applied once the restored photo shows. */
@@ -104,6 +106,7 @@ class PhotoCropFlowActivity : BaseActivity() {
         onBackPressedDispatcher.addCallback(this, cropBack)
         if (savedInstanceState != null) {
             index = savedInstanceState.getInt(KEY_INDEX, 0).coerceIn(0, sources.lastIndex)
+            fullPhoto = savedInstanceState.getBoolean(KEY_FULL_PHOTO, false)
             val restored = savedInstanceState.getStringArrayList(KEY_OUTPUTS).orEmpty().map(::File)
             if (!isConfirmedPrefix(restored, index)) {
                 // Cache eviction can remove the confirmed page but leave the picked source.
@@ -141,7 +144,40 @@ class PhotoCropFlowActivity : BaseActivity() {
             setPadding(0, dp(4f), 0, dp(6f))
             accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
         }
-        column.addView(status, LinearLayout.LayoutParams(
+        // The unwarped source is still in this batch. A detector that guessed the
+        // wrong page must offer a real recovery route, not an inescapable clipped preview.
+        val compactActions = resources.configuration.screenWidthDp < 360 ||
+            resources.configuration.fontScale >= 1.25f
+        val statusRow = LinearLayout(this).apply {
+            orientation = if (compactActions) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        statusRow.addView(status, if (compactActions)
+            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+            else LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        sourceToggle = SwStyle.text(this, 14f, ink(R.color.cyan_primary), bold = true).apply {
+            id = R.id.astraCropSourceToggle
+            minimumHeight = dp(48f)
+            minimumWidth = dp(48f)
+            setPadding(dp(8f), 0, dp(8f), 0)
+            gravity = Gravity.CENTER
+            isVisible = false
+            setOnClickListener {
+                if (!busy && (detected || fullPhoto)) {
+                    fullPhoto = !fullPhoto
+                    savedRect = null
+                    prepare(index)
+                }
+            }
+        }
+        markAction(sourceToggle)
+        statusRow.addView(sourceToggle, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply {
+            if (compactActions) gravity = Gravity.END
+            else marginStart = dp(8f)
+        })
+        column.addView(statusRow, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
         ))
 
@@ -217,12 +253,15 @@ class PhotoCropFlowActivity : BaseActivity() {
         status.setText(when (state) {
             DeskState.PREPARING -> R.string.fixinsertcrop_preparing
             DeskState.ENCODING -> R.string.fixinsertcrop_confirming
-            DeskState.READY -> if (detected) R.string.fixinsertcrop_crop_hint
+            DeskState.READY -> if (detected || fullPhoto) R.string.fixinsertcrop_crop_hint
                 else R.string.fixinsertcrop_crop_hint_none
         })
         progress.isVisible = state == DeskState.PREPARING
 
         val ready = state == DeskState.READY
+        sourceToggle.isVisible = ready && (detected || fullPhoto)
+        sourceToggle.isEnabled = ready
+        sourceToggle.setText(if (fullPhoto) R.string.astra_crop_use_auto else R.string.astra_crop_use_original)
         primary.isEnabled = ready
         primary.isFocusable = ready
         primary.setTextColor(ink(if (ready) R.color.sw_disc_ink else R.color.text_hologram_mid))
@@ -268,6 +307,7 @@ class PhotoCropFlowActivity : BaseActivity() {
      */
     private fun prepare(index: Int) {
         val generation = ++generation
+        val useOriginal = fullPhoto
         busy = true
         clearPhoto()
         installPrimary()
@@ -280,7 +320,9 @@ class PhotoCropFlowActivity : BaseActivity() {
                 val raw = runCatching {
                     BoundedReads.readBytes(sources[index], IMAGE_CAP, "crop photo")
                 }.getOrNull()
-                if (raw == null) null else runCatching { PhotoAutoCrop.crop(raw) }
+                if (raw == null) null
+                else if (useOriginal) PhotoAutoCrop.Result(raw, false)
+                else runCatching { PhotoAutoCrop.crop(raw) }
                     .getOrDefault(PhotoAutoCrop.Result(raw, false))
             }
             if (generation != this@PhotoCropFlowActivity.generation) return@launch
@@ -436,6 +478,7 @@ class PhotoCropFlowActivity : BaseActivity() {
             outputs += file
             if (photoIndex + 1 < sources.size) {
                 index = photoIndex + 1
+                fullPhoto = false
                 savedRect = null
                 // prepare() removes the previous raster; the next action enables only after decode.
                 prepare(index)
@@ -498,6 +541,7 @@ class PhotoCropFlowActivity : BaseActivity() {
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         outState.putInt(KEY_INDEX, index)
+        outState.putBoolean(KEY_FULL_PHOTO, fullPhoto)
         outState.putStringArrayList(KEY_OUTPUTS, ArrayList(outputs.map { it.path }))
         // D2: a rectangle is only meaningful for the photo it was drawn on. Once a confirm has
         // advanced to the next photo the old surface is gone (no cropView/bitmap), so a rotation
@@ -560,6 +604,7 @@ class PhotoCropFlowActivity : BaseActivity() {
         private const val KEY_OUTPUTS = "crop_photo_outputs"
         private const val KEY_RECT = "crop_photo_rect"
         private const val KEY_RECT_INDEX = "crop_photo_rect_index"
+        private const val KEY_FULL_PHOTO = "crop_full_photo"
 
         /** Display/crop copy cap; the prepared page is never larger than the deskew warp. */
         private const val PREVIEW_DIM = 2400
