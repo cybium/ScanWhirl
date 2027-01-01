@@ -2443,7 +2443,7 @@ class LibraryScreen(
     private fun allToolsTile(inHeader: Boolean = false): View {
         val tile = LinearLayout(context).apply {
             id = R.id.swQuickAll
-            paintQuickShelfAction(outlined = !inHeader)
+            paintQuickShelfAction(outlined = !inHeader && !inlineQuickShelf())
             orientation = if (inHeader) HORIZONTAL else VERTICAL
             gravity = if (inHeader) Gravity.CENTER else Gravity.CENTER_HORIZONTAL
             isClickable = true
@@ -2451,14 +2451,14 @@ class LibraryScreen(
             minimumHeight = SwStyle.dp(context, 48f)
             minimumWidth = SwStyle.dp(context, 48f)
             val x = SwStyle.dp(context, if (inHeader) 4f else 0f)
-            val y = SwStyle.dp(context, if (inHeader) 0f else 6f)
+            val y = SwStyle.dp(context, if (inHeader || inlineQuickShelf()) 0f else 6f)
             setPadding(x, y, x, y)
             SwStyle.asButton(this)
             contentDescription = context.getString(R.string.home_all_tools)
             setOnClickListener { callbacks.onAllTools() }
         }
         val plate = FrameLayout(context).apply {
-            if (!inHeader) background = SwStyle.rounded(
+            if (!inHeader && !inlineQuickShelf()) background = SwStyle.rounded(
                 context, SwStyle.color(context, R.color.glass_surface_high), radiusDp = 14f
             )
         }
@@ -2472,7 +2472,7 @@ class LibraryScreen(
             },
             FrameLayout.LayoutParams(glyph, glyph, Gravity.CENTER)
         )
-        val plateSize = SwStyle.dp(context, if (inHeader) 16f else 48f)
+        val plateSize = SwStyle.dp(context, when { inHeader -> 16f; inlineQuickShelf() -> 32f; else -> 48f })
         tile.addView(plate, LayoutParams(plateSize, plateSize))
         val label = SwStyle.text(
             context, 13f, SwStyle.color(context, R.color.tok_text_2), bold = false

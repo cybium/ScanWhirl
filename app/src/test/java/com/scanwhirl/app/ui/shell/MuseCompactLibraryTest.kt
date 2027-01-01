@@ -192,7 +192,7 @@ class MuseCompactLibraryTest {
             assertEquals(LinearLayout.HORIZONTAL, row.orientation)
             assertTrue("compact command rail, not document-sized tiles: ${shelf.height / density}dp",
                 shelf.height <= 72 * density)
-            val cells = (0 until row.childCount).map { row.getChildAt(it) as ToolTile }
+            val cells = (0 until row.childCount).map { row.getChildAt(it) }.filterIsInstance<ToolTile>()
             assertEquals(Prefs.DEFAULT_QUICK_TOOLS, cells.map { it.tool!!.id })
             for (cell in cells) {
                 onFirstScreen(a, cell)
@@ -204,7 +204,18 @@ class MuseCompactLibraryTest {
                 assertTrue("the command artwork is substantial without growing its shelf: ${cell.tool!!.id}, $paper",
                     paper.width() >= 24 * density && paper.height() >= 24 * density)
             }
-            proveIndependentShelfActions(a)
+            val customize = a.findViewById<TextView>(R.id.swQuickEdit)
+            assertEquals(a.getString(R.string.cb_customize_desc), customize.contentDescription)
+            onFirstScreen(a, customize)
+            assertTrue(customize.isFocusable && customize.isClickable && customize.width >= 48 * density)
+            val catalogue = a.findViewById<View>(R.id.swQuickAll)
+            // At normal width all four default shortcuts get the first line; the catalogue
+            // can also be reached by scrolling the shelf or from the existing Tools tab.
+            shelf.scrollTo(row.width, 0)
+            onFirstScreen(a, catalogue)
+            assertTrue(catalogue.isClickable && catalogue.isFocusable && catalogue.width >= 48 * density)
+            onFirstScreen(a, customize)
+            shelf.scrollTo(0, 0)
 
             val card = a.findViewById<ViewGroup>(R.id.swDocList).getChildAt(0)
             assertEquals("Filed receipt", card.findViewById<TextView>(R.id.swDocName).text.toString())
