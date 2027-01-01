@@ -1,0 +1,191 @@
+name: ScanWhirl exact Batch picker reachability
+on:
+  push:
+    branches: [astra/dialog-reach-20270101]
+    paths: ['.github/workflows/dialog-reach.yml', '.github/fixtures/AdditionalDialogs.kt']
+permissions:
+  contents: read
+# Set the exact integrated app commit here, then push the application ref before this validation ref.
+# The audit checkout and the upgrade seed intentionally use different commits.
+concurrency:
+  group: astra-batch-dialog-reach-${{ github.ref }}
+  cancel-in-progress: false
+env:
+  CANDIDATE_SHA: &gallery_candidate 38df5a5055b06def50e921e207b31afa4635b09d
+jobs:
+  identify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Require an immutable candidate distinct from the December baseline
+        shell: bash
+        run: |
+          [[ "$CANDIDATE_SHA" =~ ^[0-9a-f]{40}$ ]]
+          [[ "$CANDIDATE_SHA" != af2cdf5e6ffcd84580ce5ca833371d73eb25ba99 ]]
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          ref: *gallery_candidate
+      - name: Record actual application and harness commits
+        run: |
+          test "$(git rev-parse HEAD)" = "$CANDIDATE_SHA"
+          printf 'app=%s\nharness=%s\nrun=%s\nattempt=%s\n' "$CANDIDATE_SHA" "$GITHUB_SHA" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" | tee "$GITHUB_STEP_SUMMARY"
+  additionalDialogs:
+    needs: identify
+    strategy:
+      fail-fast: false
+      max-parallel: 3
+      matrix:
+        lang: [en, hi]
+        mode: [light, dark]
+        profile: [large]
+        include:
+          - {profile: large, scale: 1.5, size: 640x1136}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    defaults:
+      run:
+        working-directory: candidate
+    steps:
+      - name: Check out the audit fixture
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          ref: ${{ github.sha }}
+          path: audit-fixture
+          sparse-checkout: .github/fixtures
+      - name: Check out the same candidate as the primary gates
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          ref: *gallery_candidate
+          path: candidate
+      - uses: gradle/actions/setup-gradle@da187c8e6ffbd3802e00f2477aa5a822b25f2dda
+        with:
+          cache-read-only: false
+      - name: Compile isolated dialog instrumentation
+        run: |
+          export JAVA_HOME="$JAVA_HOME_17_X64"
+          mkdir -p app/src/androidTest/java/com/scanwhirl/app/proof
+          cp ../audit-fixture/.github/fixtures/AdditionalDialogs.kt app/src/androidTest/java/com/scanwhirl/app/proof/
+          cat >> app/build.gradle.kts <<'END'
+          android.defaultConfig.testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+          dependencies {
+              androidTestImplementation("androidx.test:runner:1.6.2")
+              androidTestImplementation("junit:junit:4.13.2")
+          }
+          END
+          ./gradlew --max-workers=3 :app:assembleDebug :app:assembleDebugAndroidTest
+      - name: Audit dialogs offline on a GitHub-hosted API 32 emulator
+        timeout-minutes: 20
+        env:
+          AUDIT_LANG: ${{ matrix.lang }}
+          AUDIT_MODE: ${{ matrix.mode }}
+          DISPLAY_SIZE: ${{ matrix.size }}
+          FONT_SCALE: ${{ matrix.scale }}
+        run: |
+          set -euo pipefail
+          mkdir -p proof
+          git rev-parse HEAD > proof/candidate.txt
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends fonts-dejavu-core python3-pil libpulse0 libxkbcommon-x11-0 libxcb-cursor0 libnss3 libgl1 libegl1 libxcomposite1 libxcursor1 libxrandr2 libxi6 libxtst6 libasound2t64
+          export PATH="$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          test -c /dev/kvm
+          sudo chown "$(id -un)" /dev/kvm
+          sdkmanager "platform-tools" "emulator" "system-images;android-32;google_apis;x86_64" >/dev/null
+          echo no | avdmanager create avd -n scancheck -k "system-images;android-32;google_apis;x86_64" --device pixel_2
+          adb start-server
+          emulator -avd scancheck -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect -no-snapshot -accel on -memory 2048 -cores 2 -partition-size 1536 -camera-back none -camera-front none -no-metrics > proof/emulator.log 2>&1 &
+          pid=$!
+          trap 'tail -80 proof/emulator.log; adb emu kill || true' EXIT
+          for i in {1..100}; do
+            kill -0 "$pid" || exit 1
+            if adb devices | grep -qE '^emulator-[0-9]+[[:space:]]+device'; then break; fi
+            sleep 2
+          done
+          timeout 180 bash -c 'until adb shell getprop sys.boot_completed | grep -q 1; do sleep 3; done'
+          adb shell input keyevent 82
+          adb shell settings put secure show_ime_with_hard_keyboard 1
+          adb shell cmd connectivity airplane-mode enable
+          adb shell svc wifi disable
+          adb shell svc data disable
+          adb shell wm size "$DISPLAY_SIZE"
+          adb shell wm density 320
+          adb shell settings put system font_scale "$FONT_SCALE"
+          adb shell 'wm size; wm density; settings get system font_scale' > proof/device-profile.txt
+          adb install app/build/outputs/apk/debug/app-debug.apk
+          adb install app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+          instrumentation_status=0
+          timeout 240 adb shell am instrument -w -r \
+            -e lang "$AUDIT_LANG" -e mode "$AUDIT_MODE" -e requestedScale "$FONT_SCALE" \
+            -e class com.scanwhirl.app.proof.AdditionalDialogs \
+            com.scanwhirl.app.test/androidx.test.runner.AndroidJUnitRunner | tee proof/test.log || instrumentation_status=$?
+          pull_status=0
+          adb exec-out run-as com.scanwhirl.app tar -C cache -cf - additional-dialogs \
+            | tar -xf - -C proof || pull_status=$?
+          adb logcat -b crash -d > proof/crashes.txt
+          test "$pull_status" -eq 0
+          report=proof/additional-dialogs/report.txt
+          cat "$report"
+          test "$instrumentation_status" -eq 0
+          grep -F 'OK (1 test)' proof/test.log
+          grep -Fx 'FINISHED' "$report"
+          grep '^BATCH_HINT_OK ' "$report"
+          if grep -q '^PROBLEM ' "$report"; then exit 1; fi
+          for view in swSort swQuickEdit swAllFolders foldersBeforeCreate newFolder selection selectionMore searchNoResults\
+            pdfPageIndicator readerDockMore readerDockPages ocrLangChip ocrLanguageHindi btnTidyText btnSave unsavedEditor unsavedConfirm\
+            toolMore toolText toolStamp toolWatermark toolDate toolSuggest toolSignature toolPageNumbers\
+            batchActionCompressSelection batchActionCompressMenu batchActionCompress\
+            batchActionImagesSelection batchActionImagesMenu batchActionImages\
+            batchActionProtectSelection batchActionProtectMenu; do
+            test -s "proof/additional-dialogs/$view.png"
+            grep -q "^FRAME $view " "$report"
+          done
+          for cmd in batchActionCompress batchActionImages batchActionProtect; do
+            grep -E "^BATCH_MENU_REACH $cmd scrolls=[0-9]+ whole=true consequence=true$" "$report"
+          done
+          grep -E '^BATCH_MENU_REACH batchActionProtect scrolls=[1-8] whole=true consequence=true$' "$report"
+          test -s proof/additional-dialogs/batchActionProtectMenuScrolled.png
+          grep -Fx 'PROTECTED batchActionProtect FLAG_SECURE' "$report"
+          test ! -e proof/additional-dialogs/batchActionProtect.png
+      - name: Render contact sheets from captured evidence
+        if: always()
+        run: |
+          /usr/bin/python3 - <<'PY'
+          from pathlib import Path
+
+          files = sorted(Path("proof/additional-dialogs").glob("*.png"))
+          if not files:
+              raise SystemExit(0)
+
+          from PIL import Image, ImageDraw, ImageFont
+
+          font = ImageFont.truetype("DejaVuSans.ttf", 15)
+          for start in range(0, len(files), 12):
+              group = files[start:start + 12]
+              sheet = Image.new("RGB", (1120, ((len(group) + 3) // 4) * 526), "#62676a")
+              draw = ImageDraw.Draw(sheet)
+              for index, path in enumerate(group):
+                  x, y = index % 4 * 280, index // 4 * 526
+                  with Image.open(path) as frame:
+                      frame.thumbnail((276, 494))
+                      sheet.paste(frame, (x, y + 26))
+                  draw.text((x + 3, y + 3), path.stem, font=font, fill="white")
+              sheet.save(Path("proof") / f"sheet{start // 12}.jpg", quality=87)
+          PY
+      - name: Attach exact checkout identity to the evidence
+        if: always()
+        run: |
+          actual=$(git rev-parse HEAD)
+          test "$actual" = "$CANDIDATE_SHA"
+          mkdir -p proof
+          printf 'app=%s\nharness=%s\nrun=%s\nattempt=%s\n' "$actual" "$GITHUB_SHA" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" > proof/CANDIDATE.txt
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: dialogs-${{ matrix.profile }}-${{ matrix.lang }}-${{ matrix.mode }}
+          retention-days: 7
+          path: candidate/proof/
+

@@ -268,7 +268,51 @@ class AdditionalDialogs {
             click(activity, R.id.batchContinue)
             val menu = { sheet(activity.getString(R.string.tools_batch_action_title)) }
             capture("${label}Menu", activity, menu)
-            clickInWindow(action, menu, reveal = true)
+            val picker = waitFor("original focused action picker") { menu() }
+            val pickerTitle=activity.getString(R.string.tools_batch_action_title)
+            val expectedEffect=activity.getString(R.string.tools_batch_action_note)+"\n"+activity.getString(R.string.tools_batch_action_effect)
+            fun samePicker():View? = focusedWindow()?.takeIf { root ->
+                root===picker && !secure(root) &&
+                    root.findViewById<TextView>(R.id.swSheetTitle)?.let { it.isAttachedToWindow && it.isShown && it.text.toString()==pickerTitle }==true &&
+                    root.findViewById<TextView>(R.id.swSheetMessage)?.let { it.isAttachedToWindow && it.isShown && it.text.toString()==expectedEffect }==true
+            }
+            val row=waitFor("named real batch action attached within original picker") {
+                samePicker()?.findViewById<ViewGroup>(action)?.takeIf { v ->
+                    v.isShown && v.isEnabled && v.isFocusable && v.isClickable &&
+                        descendants(v).filterIsInstance<TextView>().any { it.text.toString()==activity.getString(title) }
+                }
+            }
+            val word=onMain { descendants(row).filterIsInstance<TextView>().single { it.text.toString()==activity.getString(title) } }
+            fun whole():Boolean {
+                val r=Rect();val t=Rect();val l=word.layout?:return false
+                return samePicker()?.findViewById<View>(action)===row && row.getGlobalVisibleRect(r) && r.width()==row.width &&
+                    r.height()==row.height && word.getGlobalVisibleRect(t) && t.width()==word.width && t.height()==word.height &&
+                    l.lineCount>0 && l.getLineEnd(l.lineCount-1)==word.text.length && (0 until l.lineCount).none { l.getEllipsisCount(it)>0 }
+            }
+            var scrolls=0
+            if(!onMain { whole() }) {
+                val viewport=waitFor("accessible scrolling ancestor of the selected Batch command") {
+                    var v=row.parent
+                    while(v!=null && v !is NestedScrollView && v !is android.widget.ScrollView) v=v.parent
+                    (v as? View)?.takeIf { samePicker()===picker && visible(it) }
+                }
+                while(!onMain { whole() } && scrolls++<8) {
+                    val previous=onMain { viewport.scrollY }
+                    val accepted=onMain {
+                        check(samePicker()===picker)
+                        val p=IntArray(2);val v=IntArray(2);row.getLocationOnScreen(p);viewport.getLocationOnScreen(v)
+                        val dir=if(p[1]<v[1]) -1 else 1
+                        val command=if(dir==1) android.view.accessibility.AccessibilityNodeInfo.ACTION_SCROLL_FORWARD else android.view.accessibility.AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD
+                        viewport.canScrollVertically(dir) && viewport.performAccessibilityAction(command,null)
+                    }
+                    if(!accepted)break
+                    waitFor("accessible Batch scroll moved without changing dialog") { viewport.takeIf { samePicker()===picker && it.scrollY!=previous } }
+                    Thread.sleep(350)
+                }
+            }
+            onMain { check(whole()) { "Batch action "+context.resources.getResourceEntryName(action)+" is not fully accessible after scrolling" };log("BATCH_MENU_REACH "+label+" scrolls="+scrolls+" whole=true consequence=true") }
+            if(scrolls>0) capture(label+"MenuScrolled",activity) { samePicker()?.takeIf { whole() } }
+            clickInWindow(action,{samePicker()})
             if (protected) {
                 waitFor("focused secure password sheet") {
                     val root = focusedWindow()?.takeIf { it !== activity.window.decorView && secure(it) }
