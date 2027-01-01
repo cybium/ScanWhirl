@@ -72,6 +72,14 @@ class CompressTargetParseTest {
     }
 
     @Test
+    fun `fractional decimal limits do not gain or lose a byte`() {
+        assertEquals(CompressTarget.Result.Bytes(1001), CompressTarget.parse("1.001 KB"))
+        assertEquals(CompressTarget.Result.Bytes(1000), CompressTarget.parse("1000.999999999999999999B"))
+        assertEquals(CompressTarget.Result.TooLarge, CompressTarget.parse("2147483648.00000000001B"))
+        assertEquals(CompressTarget.parseExact("1.001 KB"), CompressTarget.parse("1.001 KB"))
+    }
+
+    @Test
     fun `the tools hub and the Compress sheet agree on huge targets`() {
         // H3-7: the hub and Batch used ImageTools.parseSizeInput, which saturated through Int.
         // Both now name the same 2 GB ceiling as the sheet instead of accepting "5000 MB".

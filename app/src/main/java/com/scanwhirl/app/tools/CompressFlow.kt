@@ -1099,25 +1099,8 @@ internal object CompressTarget {
         return if (whole < 1L) Result.Zero else Result.Bytes(whole)
     }
 
-    fun parse(text: String?): Result {
-        val cleaned = text?.trim()?.lowercase(Locale.ROOT)?.replace(" ", "").orEmpty()
-        if (cleaned.isEmpty()) return Result.Blank
-        val match = SIZE.matchEntire(cleaned) ?: return Result.Invalid
-        val number = match.groupValues[1].toDoubleOrNull() ?: return Result.Invalid
-        if (!number.isFinite()) return Result.TooLarge
-        // CP1: decimal units. "500" and "500 KB" both mean 500,000 bytes, so a result that fits
-        // this target also fits a portal counting a KB as 1024 bytes. MAX_BYTES deliberately stays
-        // the shared 2 GiB ceiling used by ImageTools.parseSizeInput (the hub's parser).
-        val bytes = when (match.groupValues[2]) {
-            "mb", "m" -> number * SizeUnits.BYTES_PER_MB
-            "kb", "k" -> number * SizeUnits.BYTES_PER_KB
-            "b" -> number
-            else -> number * SizeUnits.BYTES_PER_KB // bare number = KB (the hint says so)
-        }
-        if (!bytes.isFinite() || bytes > MAX_BYTES.toDouble()) return Result.TooLarge
-        val whole = bytes.toLong()
-        return if (whole < 1L) Result.Zero else Result.Bytes(whole)
-    }
+    /** Use the same exact byte limit for the sheet, batch, hub and saved-PDF check. */
+    fun parse(text: String?): Result = parseExact(text.orEmpty())
 }
 
 /**
