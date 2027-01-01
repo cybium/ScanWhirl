@@ -19,6 +19,7 @@ import com.scanwhirl.app.ui.shell.ShellActivity
 import com.scanwhirl.app.ui.tools.ToolResultActivity
 import com.scanwhirl.app.ui.tools.ToolSetupActivity
 import com.scanwhirl.app.util.Prefs
+import com.scanwhirl.app.util.PageStamp
 import com.scanwhirl.app.util.StatusLine
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
@@ -61,13 +62,23 @@ class OrdinaryScreensTest {
             val end = System.nanoTime() + 8_000_000_000L
             do {
                 main.idleFor(Duration.ofMillis(50))
-                if (a.findViewById<View>(id)?.isShown == true) break
+                if (a.findViewById<View>(id)?.isShown == true &&
+                    (name != "viewer" || a.findViewById<androidx.recyclerview.widget.RecyclerView>(
+                        R.id.pageList).adapter?.itemCount == 1)) break
                 Thread.sleep(15)
             } while (System.nanoTime() < end)
             main.idleFor(Duration.ofMillis(500))
             root.measure(View.MeasureSpec.makeMeasureSpec(822, View.MeasureSpec.EXACTLY),
                 View.MeasureSpec.makeMeasureSpec(1640, View.MeasureSpec.EXACTLY))
             root.layout(0, 0, 822, 1640)
+            main.idleFor(Duration.ofMillis(200))
+            root.measure(View.MeasureSpec.makeMeasureSpec(822, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(1640, View.MeasureSpec.EXACTLY))
+            root.layout(0, 0, 822, 1640)
+            if (name == "viewer") {
+                assertTrue(a.findViewById<TextView>(R.id.docName).text.isNotEmpty())
+                assertEquals(1, a.findViewById<android.view.ViewGroup>(R.id.pageList).childCount)
+            }
             val bitmap = Bitmap.createBitmap(root.width, root.height, Bitmap.Config.ARGB_8888)
             root.draw(Canvas(bitmap))
             File(dir, "$name.png").outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
@@ -95,7 +106,7 @@ class OrdinaryScreensTest {
                 assertEquals(1, cameraRequests)
                 assertFalse(org.robolectric.shadows.ShadowDialog.getLatestDialog()?.isShowing == true)
             }
-            fun savePaper(title: String, form: Boolean) {
+            fun savePaper(title: String, form: Boolean): String {
                 val image = Bitmap.createBitmap(420, 600, Bitmap.Config.ARGB_8888)
                 val canvas = Canvas(image)
                 val pen = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
@@ -107,7 +118,8 @@ class OrdinaryScreensTest {
                 canvas.drawText(title, 26f, 60f, pen)
                 pen.color = 0xff253345.toInt()
                 pen.textSize = 18f
-                val lines = if (form) listOf("Course", "Name", "Student ID", "Date", "Signature")
+                val lines = if (form && language == "hi") listOf("विषय", "नाम", "छात्र संख्या", "तारीख", "हस्ताक्षर")
+                    else if (form) listOf("Course", "Name", "Student ID", "Date", "Signature")
                     else listOf("Item                         Amount", "Paper                        120.00",
                         "Pens                           45.00", "Total                         165.00")
                 lines.forEachIndexed { i, line ->
@@ -118,14 +130,50 @@ class OrdinaryScreensTest {
                 val file = File(app.cacheDir, "review-$form.jpg")
                 file.outputStream().use { image.compress(Bitmap.CompressFormat.JPEG, 94, it) }
                 image.recycle()
-                runBlocking { repo.saveScan(listOf(android.net.Uri.fromFile(file)), null, title) }
+                return runBlocking { repo.saveScan(listOf(android.net.Uri.fromFile(file)), null, title) }.id
             }
-            savePaper(if (language == "hi") "किताबों की रसीद" else "Stationery receipt", false)
-            savePaper(if (language == "hi") "परीक्षा पंजीकरण फ़ॉर्म" else "Exam registration", true)
+            val receiptId = savePaper(if (language == "hi") "किताबों की रसीद" else "Stationery receipt", false)
+            val formTitle = if (language == "hi") "परीक्षा पंजीकरण फ़ॉर्म" else "Exam registration"
+            val formId = savePaper(formTitle, true)
             Robolectric.buildActivity(ShellActivity::class.java).setup().use {
                 capture(it.get(), "library", R.id.swDocName)
                 it.get().showTab(ShellActivity.Tab.TOOLS)
                 capture(it.get(), "tools", R.id.swToolsSearch)
+                it.get().showTab(ShellActivity.Tab.VAULT)
+                capture(it.get(), "vault", R.id.swVaultAction)
+                it.get().showTab(ShellActivity.Tab.ME)
+                capture(it.get(), "me", R.id.swMeSettings)
+                it.get().showTab(ShellActivity.Tab.LIBRARY)
+                shadowOf(Looper.getMainLooper()).idle()
+                var requests = 0
+                it.get().scanLauncher.cameraRequestForTest = { requests++ }
+                assertTrue(it.get().findViewById<View>(R.id.swNavScan).performClick())
+                assertEquals(1, requests)
+                assertFalse(org.robolectric.shadows.ShadowDialog.getLatestDialog()?.isShowing == true)
+            }
+            Robolectric.buildActivity(SettingsActivity::class.java, SettingsActivity.intent(app)).setup().use {
+                capture(it.get(), "settings", R.id.rowLanguage)
+            }
+            val staging = File(app.cacheDir, "journey").apply { mkdirs() }
+            File(app.cacheDir, "review-true.jpg").copyTo(File(staging, "p0.jpg"), overwrite = true)
+            Robolectric.buildActivity(ScanReviewActivity::class.java,
+                ScanReviewActivity.intent(app, staging.path, null, formTitle)).setup().use {
+                capture(it.get(), "review", R.id.titleInput)
+            }
+            Robolectric.buildActivity(DocumentViewerActivity::class.java,
+                DocumentViewerActivity.intent(app, formId)).setup().use {
+                capture(it.get(), "viewer", R.id.bottomDock)
+            }
+            Robolectric.buildActivity(com.scanwhirl.app.ui.stamp.StampEditorActivity::class.java,
+                com.scanwhirl.app.ui.stamp.StampEditorActivity.intent(app, formId)).setup().use {
+                capture(it.get(), "editor", R.id.canvas)
+                val screen = it.get()
+                screen.editor.add(PageStamp.Mark.Text(
+                    text = if (language == "hi") "गणित" else "Mathematics",
+                    box = PageStamp.Box(.32f, .195f, .90f, .26f),
+                    color = 0xff194596.toInt(), align = PageStamp.TextAlign.LEFT))
+                screen.refresh()
+                capture(screen, "annotated", R.id.saveCopy)
             }
             Robolectric.buildActivity(ToolSetupActivity::class.java, ToolSetupActivity.intent(app, "zip")).setup().use {
                 capture(it.get(), "zip", R.id.toolSetupDocRow)
@@ -140,6 +188,18 @@ class OrdinaryScreensTest {
                 assertEquals(it.get().getString(R.string.tl14_zip_selected, 2),
                     it.get().findViewById<TextView>(R.id.toolSetupSection).text.toString())
                 capture(it.get(), "zip-selected", R.id.toolSetupRun)
+                assertFalse("a PDF stem is available for the archive",
+                    it.get().findViewById<View>(R.id.swNameHint).isShown)
+            }
+            val archive = File(app.cacheDir, "documents/tools/journey/$formTitle.zip")
+            archive.parentFile!!.mkdirs()
+            com.scanwhirl.app.util.ZipExporter.export(
+                listOf(formId, receiptId).map { requireNotNull(repo.getDocument(it)) }, archive)
+            java.util.zip.ZipFile(archive).use { assertEquals(2, it.size()) }
+            val result = ToolResultActivity.intent(app, "zip", files = listOf(archive), mime = "application/zip",
+                outputIdentity = ToolResultActivity.captureOutputIdentityBlocking(app, emptyList(), listOf(archive)))
+            Robolectric.buildActivity(ToolResultActivity::class.java, result).setup().use {
+                capture(it.get(), "export", R.id.toolResultName)
             }
             // Ask for one byte less than the smallest output of the same saved scan.
             val source = DocFixtures.saved(repo, app, 1, "Receipt 42")

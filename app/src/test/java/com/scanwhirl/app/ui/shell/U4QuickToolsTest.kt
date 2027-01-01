@@ -175,9 +175,15 @@ abstract class U4QuickToolsBase {
                     Prefs.DEFAULT_QUICK_TOOLS.map { labelFor(activity, it) },
                     quickTiles(activity).map { it.labelView.text.toString() }
                 )
-                assertTrue("the All tools tile opens Tools", all.performClick())
+                assertTrue("Import opens the source chooser", all.performClick())
                 idle()
-                assertTrue(activity.findViewById<View>(R.id.swToolsBody).isShown)
+                val chooser = requireNotNull(ShadowDialog.getLatestDialog())
+                assertTrue(chooser.isShowing)
+                for (id in listOf(R.id.importPhotos, R.id.importPdf)) {
+                    val source = chooser.findViewById<View>(id)
+                    assertTrue(source.isShown && source.isClickable)
+                }
+                chooser.dismiss()
             }
         }
     }

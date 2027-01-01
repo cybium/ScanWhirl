@@ -101,7 +101,8 @@ abstract class ToolsJobsBase {
     /** A balanced partial row can have a different width than the first row. */
     private fun cardContentWidth(tile: View): Int {
         val grid = tile.parent as ViewGroup
-        val count = (0 until grid.childCount).count { grid.getChildAt(it).top == tile.top }
+        val count = ToolsHubScreen.columnsFor(grid.width / grid.resources.displayMetrics.density,
+            grid.resources.configuration.fontScale)
         val gap = com.scanwhirl.app.ui.kit.SwStyle.dp(tile.context, 4f)
         return (grid.width - gap * (count - 1)) / count
     }
@@ -549,8 +550,10 @@ abstract class ToolsJobsBase {
                         cells.first().left >= 0 && cells.last().right <= grid.width)
                     assertEquals("no unintended gaps or overlaps", List(cells.size - 1) { gap },
                         cells.zipWithNext().map { (a, b) -> b.left - a.right })
-                    assertTrue("row fills the grid except integer rounding",
-                        cells.first().left + grid.width - cells.last().right in 0 until cells.size)
+                    val track = cardContentWidth(cells.first())
+                    cells.forEachIndexed { index, cell ->
+                        assertEquals("fixed column alignment", index * (track + gap), cell.left)
+                    }
                 }
             }
             for (row in rows) {

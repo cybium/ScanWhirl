@@ -301,6 +301,7 @@ class ScanReviewActivity : BaseActivity() {
         SecureView.applyForDocument(this, window, protected = false)
         binding = ActivityScanReviewBinding.inflate(layoutInflater)
         setContentView(binding.root)
+        binding.root.background = com.scanwhirl.app.ui.kit.SwStyle.workspace(this)
         binding.root.applySystemBarsPadding()
         onBackPressedDispatcher.addCallback(this, backCallback)
 
@@ -1272,6 +1273,8 @@ class ScanReviewActivity : BaseActivity() {
         val i = currentIndex
         // L2-03: the page position now lives in the single reviewStatus line.
         // pageStatus is an empty, hidden legacy node; no duplicate status is shown.
+        binding.modeToggle.isVisible = n > 1 || arrangeMode
+        binding.filmstrip.isVisible = n > 1
         binding.btnPrevPage.isVisible = n > 1
         binding.btnNextPage.isVisible = n > 1
         binding.btnPrevPage.isEnabled = i > 0

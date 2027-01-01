@@ -3,4 +3,7 @@
     <!-- Lane SB: the primary Scan action opens Create; the caption reuses ux130_l1_scan_caption. -->
     <string name="scan_capture_desc">Scan. Open camera.</string>
     <string name="scan_more_sources">More scan and import options</string>
+    <string name="capture_new">New PDF</string>
+    <string name="capture_destination">Save to Library</string>
+    <string name="capture_destination_copy">Library and Documents</string>
 </resources>

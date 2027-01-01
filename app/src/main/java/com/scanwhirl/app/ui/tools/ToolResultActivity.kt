@@ -350,6 +350,7 @@ class ToolResultActivity : BaseActivity() {
         } // PDF Done/Back returns to the Library; Adjust is explicit.
         resultSpec = resultSpec.copy(toolId = toolId, docIds = docIds.toList(), files = files.toList(), mime = mime)
         rootView = buildRoot()
+        rootView.background = SwStyle.workspace(this)
         setContentView(rootView)
         if (savedCopy != null || documentsExistingName != null) markDocumentsSaved()
         if (chosenLocationName != null) phonePrimary?.isEnabled = false

@@ -305,6 +305,33 @@ object SwStyle {
             setStroke(dp(context, 1f).coerceAtLeast(1), color(context, R.color.sw_cyan_hair))
         }
 
+    /** Paint behind controls only. Page rasters keep their source colours. */
+    fun workspace(context: Context): GradientDrawable {
+        val base = color(context, R.color.tok_bg)
+        val accent = color(context, R.color.tok_accent)
+        val theme = SwThemeDef.current(context)
+        fun tint(color: Int, amount: Float) =
+            androidx.core.graphics.ColorUtils.blendARGB(base, color, amount)
+        val dark = androidx.core.graphics.ColorUtils.calculateLuminance(base) < .5
+        if (dark && theme == SwThemeDef.AMOLED) return GradientDrawable().apply { setColor(base) }
+        if (theme == SwThemeDef.GRAPHITE) return GradientDrawable(
+            GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(tint(accent, .06f), base))
+        if (dark) return GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+            intArrayOf(tint(accent, .14f), tint(accent, .045f), base)).apply {
+            gradientType = GradientDrawable.RADIAL_GRADIENT
+            setGradientCenter(if (theme == SwThemeDef.MIDNIGHT) .94f else .51f, .28f)
+            gradientRadius = dp(context, 420f).toFloat()
+        }
+        val light = when (theme) {
+            SwThemeDef.ARCTIC, SwThemeDef.MIDNIGHT -> 0xffd3eeff.toInt()
+            SwThemeDef.ROSE -> 0xffffe0de.toInt()
+            SwThemeDef.FOREST -> 0xffdbeacd.toInt()
+            else -> 0xffffdfaa.toInt()
+        }
+        return GradientDrawable(GradientDrawable.Orientation.TL_BR,
+            intArrayOf(tint(light, .52f), tint(android.graphics.Color.WHITE, .52f), base, tint(accent, .11f)))
+    }
+
     /** Flat rounded surface (sheets, fields, nav bars). */
     fun rounded(
         context: Context,

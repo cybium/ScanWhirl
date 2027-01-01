@@ -234,6 +234,7 @@ class StampEditorActivity : BaseActivity() {
         super.onCreate(savedInstanceState)
         binding = ActivityStampEditorBinding.inflate(layoutInflater)
         setContentView(binding.root)
+        binding.root.background = SwStyle.workspace(this)
         binding.root.applySystemBarsPadding()
         applyKitChrome()
 
@@ -1478,7 +1479,10 @@ class StampEditorActivity : BaseActivity() {
         pager?.bind(editor.currentPage + 1, editor.pageCount)
         pager?.setNavigationEnabled(editor.currentPage > 0, editor.currentPage < editor.pageCount - 1)
         binding.canvas.isEnabled = !saving
-        // Labelled Undo/Redo are always present; only alpha and the click state change.
+        // Keep the page steady while drawing. Reclaim the history row only on a
+        // pristine single page; once a gesture commits, undo or redo keeps it open.
+        binding.editRow.visibility = if (editor.pageCount > 1 || editor.canUndo || editor.canRedo ||
+            !editor.isEmpty()) View.VISIBLE else View.GONE
         val canUndo = editor.canUndo && !saving
         val canRedo = editor.canRedo && !saving
         binding.undo.isEnabled = canUndo

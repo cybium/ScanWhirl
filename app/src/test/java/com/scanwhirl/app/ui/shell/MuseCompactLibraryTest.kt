@@ -218,9 +218,23 @@ class MuseCompactLibraryTest {
     @Test @Config(sdk = [35], qualifiers = "hi-w360dp-h740dp-xhdpi")
     fun normalHindiHasFullQuickLabelsAndSeparateUtilityActions() = proveModernLibraryAt(360)
 
+    private fun revealShortcuts(a: ShellActivity) {
+        val toggle = a.findViewById<View>(R.id.quickDisclosure)
+        onFirstScreen(a, toggle)
+        assertFalse(a.findViewById<View>(R.id.swQuickRow).isShown)
+        assertTrue(toggle.performClick())
+        val root = a.findViewById<ViewGroup>(android.R.id.content).getChildAt(0)
+        shadowOf(Looper.getMainLooper()).idle()
+        root.measure(View.MeasureSpec.makeMeasureSpec(root.width, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(root.height, View.MeasureSpec.EXACTLY))
+        root.layout(0, 0, root.measuredWidth, root.measuredHeight)
+        assertTrue(a.findViewById<View>(R.id.swQuickRow).isShown)
+    }
+
     private fun proveModernLibraryAt(width: Int) {
         DocFixtures.saved(ScanRepository(app), app, pages = 1, name = "Filed note")
         launch(width, 740) { a ->
+            revealShortcuts(a)
             val shelf = a.findViewById<HorizontalScrollView>(R.id.swQuickRow)
             val strip = shelf.getChildAt(0) as LinearLayout
             val cells = (0 until strip.childCount).map { strip.getChildAt(it) }.filterIsInstance<ToolTile>()
@@ -240,6 +254,7 @@ class MuseCompactLibraryTest {
     private fun proveModernLibrary() {
         val id = DocFixtures.saved(ScanRepository(app), app, pages = 2, name = "Filed receipt")
         launch(411, 740) { a ->
+            revealShortcuts(a)
             val shelf = a.findViewById<HorizontalScrollView>(R.id.swQuickRow)
             val row = shelf.getChildAt(0) as LinearLayout
             val density = a.resources.displayMetrics.density
@@ -341,23 +356,24 @@ class MuseCompactLibraryTest {
             assertTrue(a.findViewById<View>(R.id.swNavScan).isShown)
             onFirstScreen(a, a.findViewById(R.id.swEmptyImport))
             assertNull(a.findViewById<View>(R.id.swEmptyTrust))
-            val illustration = a.findViewById<ImageView>(R.id.swLibraryEmptyAperture)
-            onFirstScreen(a, illustration)
-            assertEquals(View.IMPORTANT_FOR_ACCESSIBILITY_NO, illustration.importantForAccessibility)
-            assertNotNull("the artwork is bound on the API 24 first screen", illustration.drawable)
+            onFirstScreen(a, a.findViewById(R.id.captureEnhance))
+            onFirstScreen(a, a.findViewById(R.id.captureSearchable))
         }
     }
 
-    // Robolectric 4.14.1's native VectorDrawable starts at Android O; the API 24
-    // case covers compact layout and action roles, not host raster pixels.
     @Test @Config(sdk = [35], qualifiers = "en-w320dp-h568dp-xhdpi")
-    fun compactEmptyLibraryPaintsTheOriginalAperture() {
+    fun compactCaptureControlsChangeRealPreferences() {
         launch { a ->
-            val illustration = a.findViewById<ImageView>(R.id.swLibraryEmptyAperture)
-            onFirstScreen(a, illustration)
-            assertEquals(View.IMPORTANT_FOR_ACCESSIBILITY_NO, illustration.importantForAccessibility)
-            val ink = paintedBounds(illustration)
-            assertTrue("proof fills the available height: $ink", ink.height() >= illustration.height * .8f)
+            val enhance = a.findViewById<android.widget.CompoundButton>(R.id.captureEnhance)
+            val search = a.findViewById<android.widget.CompoundButton>(R.id.captureSearchable)
+            val before = Prefs.autoEnhanceScan(a)
+            val searchable = Prefs.makeSearchable(a)
+            enhance.performClick()
+            search.performClick()
+            assertEquals(!before, Prefs.autoEnhanceScan(a))
+            assertEquals(!searchable, Prefs.makeSearchable(a))
+            enhance.performClick()
+            search.performClick()
         }
     }
 }

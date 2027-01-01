@@ -152,6 +152,8 @@ class LibraryScreen(
     private var quickIds: MutableList<String> =
         com.scanwhirl.app.util.Prefs.quickTools(context).toMutableList()
     private var quickDraft: MutableList<String>? = null
+    private var quickExpanded = !inlineCommands() || quickIds != Prefs.DEFAULT_QUICK_TOOLS
+    private var disclosure: TextView? = null
     private var quickSheet: SwSheet? = null
     /** Council §7: the one folder+category chooser sheet. */
     private var chooserSheet: SwSheet? = null
@@ -470,6 +472,21 @@ class LibraryScreen(
         if (inlineCommands()) {
             quickGroup.orientation = HORIZONTAL
             quickGroup.isBaselineAligned = false
+            disclosure = SwStyle.text(context, 15f, SwStyle.color(context, R.color.tok_accent), bold = true).apply {
+                id = R.id.quickDisclosure
+                text = context.getString(R.string.home_quick_tools) + "  ▾"
+                contentDescription = context.getString(R.string.home_quick_tools)
+                gravity = Gravity.START or Gravity.CENTER_VERTICAL
+                setPaddingRelative(SwStyle.dp(context, 12f), 0, 0, 0)
+                minimumHeight = SwStyle.dp(context, 48f)
+                SwStyle.asButton(this)
+                setOnClickListener {
+                    quickExpanded = true
+                    updateChrome()
+                    quickStrip.getChildAt(0)?.requestFocus()
+                }
+            }
+            quickGroup.addView(disclosure, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
             quickGroup.addView(quickRow, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
             quickGroup.addView(quickHeader, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT))
         } else {
@@ -503,17 +520,38 @@ class LibraryScreen(
             val height = resources.configuration.screenHeightDp
             val roomy = height >= 660 && resources.configuration.fontScale < 1.25f
             val side = SwStyle.dp(context, if (compactLibrary()) 16f else 20f)
-            setPadding(side, SwStyle.dp(context, if (roomy) 30f else 8f), side, 0)
-            addView(
-                ImageView(context).apply {
-                    id = R.id.swLibraryEmptyAperture
-                    scaleType = ImageView.ScaleType.FIT_CENTER
-                    importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
-                },
-                LayoutParams(LayoutParams.MATCH_PARENT, SwStyle.dp(context,
-                    if (roomy) (height * .54f).coerceAtMost(470f)
-                    else (height - 345f).coerceIn(96f, 300f)))
-            )
+            setPadding(side, SwStyle.dp(context, if (roomy) 48f else 8f), side, 0)
+            val setup = LinearLayout(context).apply {
+                orientation = VERTICAL
+                background = SwStyle.rounded(context, SwStyle.color(context, R.color.tok_surface), 22f)
+                val pad = SwStyle.dp(context, if (roomy) 24f else 14f)
+                setPadding(pad, pad, pad, pad)
+            }
+            setup.addView(SwStyle.text(context, if (roomy) 42f else 28f,
+                SwStyle.color(context, R.color.tok_text), bold = true).apply {
+                id = R.id.swEmptyTitle
+                setText(R.string.capture_new)
+                androidx.core.view.ViewCompat.setAccessibilityHeading(this, true)
+            })
+            setup.addView(SwStyle.text(context, 15f, SwStyle.color(context, R.color.tok_text_2)).apply {
+                id = R.id.captureDestination
+                setPadding(0, 0, 0, SwStyle.dp(context, if (roomy) 36f else 12f))
+            })
+            fun option(key: Int, label: Int, save: (Boolean) -> Unit) {
+                setup.addView(SwStyle.divider(context, 0f))
+                setup.addView(androidx.appcompat.widget.SwitchCompat(context).apply {
+                    id = key
+                    setText(label)
+                    setTextColor(SwStyle.color(context, R.color.tok_text))
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
+                    switchPadding = SwStyle.dp(context, 12f)
+                    minimumHeight = SwStyle.dp(context, if (roomy) 72f else 52f)
+                    setOnCheckedChangeListener { _, value -> save(value) }
+                }, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
+            }
+            option(R.id.captureEnhance, R.string.settings_auto_enhance) { Prefs.setAutoEnhanceScan(context, it) }
+            option(R.id.captureSearchable, R.string.settings_searchable_pdf) { Prefs.setMakeSearchable(context, it) }
+            addView(setup, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
             // The dock already has the one primary Scan action.
             addView(
                 SwStyle.text(context, 16f, SwStyle.color(context, R.color.cyan_primary), bold = true).apply {
@@ -2075,7 +2113,7 @@ class LibraryScreen(
             headerContent = { empty, editing ->
                 mark.isVisible = empty
                 wordmark.isVisible = empty
-                actions.isVisible = !editing
+                actions.isVisible = empty && !editing
                 spacer.isVisible = empty
             }
             row.addView(spacer, LayoutParams(0, 1, 1f))
@@ -2227,7 +2265,7 @@ class LibraryScreen(
             // Council §7: the helper line becomes the field's placeholder. At 2.0x the
             // full sentence cannot fit the field, so large text keeps the short form.
             hint = context.getString(
-                if (inlineCommands() || bandStacked() || largeFont()) R.string.cb_search_hint_short else R.string.ux130_l1_search_help
+                if (bandStacked() || largeFont()) R.string.cb_search_hint_short else R.string.ux130_l1_search_help
             )
             setHintTextColor(SwStyle.color(context, R.color.text_hologram_dim))
             setTextColor(SwStyle.color(context, R.color.text_hologram_hi))
@@ -2316,6 +2354,15 @@ class LibraryScreen(
 
     /** Reserve a separate utility row when labels need the full viewport. */
     private fun inlineCommands() = !compactLibrary() && resources.configuration.fontScale <= 1.05f
+
+    internal fun collapseShortcuts(): Boolean {
+        if (disclosure == null || !quickExpanded || !quickGroup.isShown ||
+            quickIds != Prefs.DEFAULT_QUICK_TOOLS) return false
+        quickExpanded = false
+        updateChrome()
+        disclosure?.requestFocus()
+        return true
+    }
 
     private fun quickToolsHeader(): View {
         val roomyText = !bandStacked() && !largeFont() &&
@@ -3382,10 +3429,15 @@ class LibraryScreen(
         // Search has its own empty-result text. Library's empty state has fixed artwork
         // and disclosure; loading/searching must not replace them by positional child.
         emptyView.isVisible = loaded && docs.isEmpty() && !filtering
-        val paper = emptyView.findViewById<ImageView>(R.id.swLibraryEmptyAperture)
-        if (emptyView.isVisible && paper.drawable == null) {
-            paper.setImageResource(R.drawable.paper_proof)
-        } else if (!emptyView.isVisible) paper.setImageDrawable(null)
+        if (emptyView.isVisible) {
+            emptyView.findViewById<TextView>(R.id.captureDestination).setText(
+                if (Prefs.autoCopyToDocuments(context)) R.string.capture_destination_copy
+                else R.string.capture_destination)
+            emptyView.findViewById<android.widget.CompoundButton>(R.id.captureEnhance).isChecked =
+                Prefs.autoEnhanceScan(context)
+            emptyView.findViewById<android.widget.CompoundButton>(R.id.captureSearchable).isChecked =
+                Prefs.makeSearchable(context)
+        }
         updateChrome()
         if (!listStaggered && shown.isNotEmpty()) {
             listStaggered = true
@@ -3445,7 +3497,9 @@ class LibraryScreen(
             quickGroup.isVisible = !selectionMode && !searching && !firstRun
         }
         quickHeader.isVisible = !selectionMode && !searching && !firstRun
-        quickRow.isVisible = !selectionMode && !searching && !firstRun && quickStrip.childCount > 0
+        disclosure?.isVisible = !quickExpanded
+        quickCustomize.isVisible = quickExpanded
+        quickRow.isVisible = quickExpanded && !selectionMode && !searching && !firstRun && quickStrip.childCount > 0
         // ONE sort surface: the control row owns the sort; the duplicate heading is gone.
         docHeading.isVisible = false
         listHeader.isVisible = !selectionMode && !searching && !firstRun

@@ -61,7 +61,7 @@ class ToolsHubScreen(
             minimumHeight = SwStyle.dp(context, SwStyle.HEADER_HEIGHT_DP)
         }
         bar.addView(
-            SwStyle.text(context, SwType.TITLE_SP, SwStyle.color(context, R.color.tok_text), bold = true).apply {
+            SwStyle.text(context, 30f, SwStyle.color(context, R.color.tok_text), bold = true).apply {
                 text = context.getString(R.string.tools_title)
                 typeface = SwType.extraBold(context)
                 maxLines = 2
@@ -142,8 +142,6 @@ class ToolsHubScreen(
         body = LinearLayout(context).apply {
             id = R.id.swToolsBody
             orientation = VERTICAL
-            // One legible surface even on a photo wallpaper, not seven nested cards.
-            setBackgroundColor(SwStyle.color(context, R.color.tok_surface))
         }
         addView(body, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
 
@@ -290,6 +288,7 @@ class ToolsHubScreen(
     /** One job: a heading and every shipping tile in the equal-width grid. */
     private fun jobCard(job: ToolJob, tools: List<SwTool>): View {
         val card = section()
+        card.background = SwStyle.rounded(context, SwStyle.color(context, R.color.tok_surface), 20f)
         // The card remembers its job, so a rebuild keeps its place and tests can find it.
         card.tag = job
         card.addView(jobHeader(context.getString(job.title)))
@@ -313,6 +312,7 @@ class ToolsHubScreen(
     private fun resultGroup(job: ToolJob, tools: List<SwTool>, leadingId: String): View =
         LinearLayout(context).apply {
             tag = job
+            background = SwStyle.rounded(context, SwStyle.color(context, R.color.tok_surface), 16f)
             orientation = VERTICAL
             val gutter = SwStyle.dp(context, SwStyle.RAIL_DP)
             layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
@@ -520,7 +520,7 @@ class ToolsHubScreen(
 
     /** One TalkBack heading per job. */
     private fun jobHeader(title: String, searchResult: Boolean = false): View {
-        val inset = SwStyle.dp(context, if (searchResult) 12f else 0f)
+        val inset = SwStyle.dp(context, 16f)
         val header = LinearLayout(context).apply {
             orientation = HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL

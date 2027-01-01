@@ -78,6 +78,7 @@ class ShellActivity : com.scanwhirl.app.ui.BaseActivity(), ToolHost, HomeHost {
     private lateinit var repo: ScanRepository
     private lateinit var contentHost: FrameLayout
     private lateinit var navHost: View
+    private var updateScanPlacement: ((Boolean) -> Unit)? = null
     private var keyboardVisible = false
     /** 1.4.0 B: the selection dock replaces the nav bar at the bottom of the shell. */
     private lateinit var selectionDockHost: FrameLayout
@@ -251,14 +252,7 @@ class ShellActivity : com.scanwhirl.app.ui.BaseActivity(), ToolHost, HomeHost {
             orientation = LinearLayout.VERTICAL
             // The shipped look is painted first and stays until an optional wallpaper has
             // been decoded off the main thread (loadWallpaper below): no flash or jank.
-            background = SwStyle.gradient(
-                this@ShellActivity,
-                androidx.core.graphics.ColorUtils.setAlphaComponent(
-                    SwStyle.color(this@ShellActivity, R.color.tok_accent), 0x12
-                ),
-                SwStyle.color(this@ShellActivity, R.color.rv_bg),
-                radiusDp = 0f
-            )
+            background = SwStyle.workspace(context)
         }
         contentHost = FrameLayout(this).apply { id = R.id.swTabContent }
         // Observe once for the shell lifetime without replacing Library's scroll listener.
@@ -308,6 +302,7 @@ class ShellActivity : com.scanwhirl.app.ui.BaseActivity(), ToolHost, HomeHost {
             override fun handleOnBackPressed() {
                 when {
                     tab != Tab.LIBRARY -> showTab(Tab.LIBRARY)
+                    library.collapseShortcuts() -> Unit
                     else -> {
                         isEnabled = false
                         onBackPressedDispatcher.onBackPressed()
@@ -625,7 +620,7 @@ class ShellActivity : com.scanwhirl.app.ui.BaseActivity(), ToolHost, HomeHost {
             setPadding(0, SwStyle.dp(ctx, 2f), 0, SwStyle.dp(ctx, 2f))
             foreground = SwStyle.pressRipple(ctx, 12f)
             SwStyle.asButton(this)
-            setOnClickListener { scanLauncher.launchScanner() }
+            setOnClickListener { scanLauncher.openCamera() }
             setOnLongClickListener {
                 showCreateSheet()
                 true
@@ -675,7 +670,23 @@ class ShellActivity : com.scanwhirl.app.ui.BaseActivity(), ToolHost, HomeHost {
             cells.forEach { row.addView(it, LinearLayout.LayoutParams(
                 0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)) }
         }
-        if (narrowLarge) {
+        val wideScan = resources.configuration.screenHeightDp >= 700 && !narrowLarge
+        val caption = scanItem.getChildAt(1) as TextView
+        val compactLabel = caption.layoutParams
+        val compactSize = caption.textSize
+        if (wideScan) {
+            addItems(bar, libraryItem, toolsItem, vaultItem, meItem)
+            scanItem.orientation = LinearLayout.HORIZONTAL
+            scanItem.background = SwStyle.scanGradient(ctx, 16f)
+            scanPlate.background = null
+            scanPlate.layoutParams = LinearLayout.LayoutParams(SwStyle.dp(ctx, 36f), SwStyle.dp(ctx, 36f))
+            (scanItem.getChildAt(1) as TextView).apply {
+                setTextColor(SwStyle.color(ctx, R.color.tok_on_accent))
+                setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 19f)
+                layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginEnd = SwStyle.dp(ctx, 8f) }
+            }
+        } else if (narrowLarge) {
             bar.orientation = LinearLayout.VERTICAL
             val top = LinearLayout(ctx).apply {
                 orientation = LinearLayout.HORIZONTAL
@@ -698,6 +709,15 @@ class ShellActivity : com.scanwhirl.app.ui.BaseActivity(), ToolHost, HomeHost {
 
         val column = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
+            if (wideScan) {
+                setBackgroundColor(SwStyle.color(ctx, R.color.tok_surface))
+                addView(scanItem, LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply {
+                    val side = SwStyle.dp(ctx, 16f)
+                    setMargins(side, SwStyle.dp(ctx, 10f), side, SwStyle.dp(ctx, 8f))
+                })
+            }
             addView(
                 View(ctx).apply { setBackgroundColor(SwStyle.color(ctx, R.color.tok_line)) },
                 LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, SwStyle.dp(ctx, 1f))
@@ -715,6 +735,35 @@ class ShellActivity : com.scanwhirl.app.ui.BaseActivity(), ToolHost, HomeHost {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
             ).apply { gravity = Gravity.BOTTOM }
         )
+        if (wideScan) {
+            val fullSlot = scanItem.layoutParams
+            val fullLabel = caption.layoutParams
+            val fullSize = caption.textSize
+            updateScanPlacement = { libraryVisible ->
+                if ((scanItem.parent === column) != libraryVisible) {
+                    (scanItem.parent as ViewGroup).removeView(scanItem)
+                    if (libraryVisible) {
+                        scanItem.orientation = LinearLayout.HORIZONTAL
+                        scanItem.background = SwStyle.scanGradient(ctx, 16f)
+                        scanPlate.background = null
+                        scanPlate.layoutParams.width = SwStyle.dp(ctx, 36f)
+                        caption.setTextColor(SwStyle.color(ctx, R.color.tok_on_accent))
+                        caption.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, fullSize)
+                        caption.layoutParams = fullLabel
+                        column.addView(scanItem, 0, fullSlot)
+                    } else {
+                        scanItem.orientation = LinearLayout.VERTICAL
+                        scanItem.background = null
+                        scanPlate.background = SwStyle.scanGradient(ctx, 18f)
+                        scanPlate.layoutParams.width = SwStyle.dp(ctx, 60f)
+                        caption.setTextColor(SwStyle.color(ctx, R.color.text_hologram_hi))
+                        caption.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, compactSize)
+                        caption.layoutParams = compactLabel
+                        bar.addView(scanItem, 2, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+                    }
+                }
+            }
+        }
         return container
     }
 
@@ -733,6 +782,7 @@ class ShellActivity : com.scanwhirl.app.ui.BaseActivity(), ToolHost, HomeHost {
     fun showTab(next: Tab) {
         endShellSelection()
         tab = next
+        updateScanPlacement?.invoke(next == Tab.LIBRARY)
         val view: View = when (next) {
             Tab.LIBRARY -> {
                 library.reload()

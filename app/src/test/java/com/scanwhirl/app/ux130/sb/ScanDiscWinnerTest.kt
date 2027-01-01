@@ -82,20 +82,19 @@ class ScanDiscWinnerTest {
     }
 
     @Test(timeout = 60_000)
-    fun `Scan occupies the middle slot with a 60 by 36 dp accent plate`() {
+    fun `Scan spans the dock above the four destinations`() {
         measure("en-w360dp-h800dp-xhdpi", 1f) { activity, slot, icon ->
             val nav = activity.findViewById<ViewGroup>(R.id.swShellNav)
-            assertEquals(5, nav.childCount)
-            assertEquals(slot, nav.getChildAt(2))
+            assertEquals(4, nav.childCount)
+            assertEquals(nav.parent, slot.parent)
+            assertTrue(slot.bottom <= nav.top)
             val widths = (0 until nav.childCount).map { nav.getChildAt(it).width }
-            assertTrue("the five slots are equal", widths.max() - widths.min() <= 1)
+            assertTrue("the four destinations are equal", widths.max() - widths.min() <= 1)
             assertTrue("touch target >= 48dp", slot.width >= dp(48f) && slot.height >= dp(48f))
             assertTrue("one clickable focus target", slot.isClickable && slot.isFocusable && slot.isFocusableInTouchMode)
             val plate = slot.findViewById<View>(R.id.swNavScanPlate)
-            // U1: the owner asked for a bigger Scan pill (52x30 -> 60x36). The shipped
-            // 1.4.0 pill measured 51.9% of screen width, exactly like the Muse build, so
-            // this pin is an explicit design change - never a silent weakening.
-            assertEquals(dp(60f), plate.width)
+            assertEquals(nav.width - dp(32f), slot.width)
+            assertEquals(dp(36f), plate.width)
             assertEquals(dp(36f), plate.height)
             val accent = com.scanwhirl.app.ui.kit.SwStyle.color(activity, R.color.tok_accent)
             val end = androidx.core.graphics.ColorUtils.blendARGB(
@@ -103,7 +102,7 @@ class ScanDiscWinnerTest {
                 com.scanwhirl.app.ui.kit.SwStyle.color(activity, R.color.tok_bg),
                 0.18f
             )
-            val face = plate.background as GradientDrawable
+            val face = slot.background as GradientDrawable
             assertTrue(
                 "the pill is the themed accent gradient",
                 face.colors!!.contentEquals(intArrayOf(accent, end))
@@ -117,7 +116,7 @@ class ScanDiscWinnerTest {
     }
 
     @Test(timeout = 120_000)
-    fun `the glyph is centred in its plate above a localized caption`() {
+    fun `the glyph is centred beside a localized caption`() {
         for (qualifiers in listOf(
             "en-w360dp-h800dp-xhdpi", "hi-w360dp-h800dp-xhdpi",
             "en-w411dp-h800dp-xhdpi", "hi-w411dp-h800dp-xhdpi"
@@ -126,7 +125,7 @@ class ScanDiscWinnerTest {
                 val plate = slot.findViewById<View>(R.id.swNavScanPlate)
                 val label = (slot as ViewGroup).getChildAt(1) as TextView
                 assertEquals(activity.getString(R.string.shell_nav_scan), label.text.toString())
-                assertTrue("the label is below the Scan plate", label.isShown && label.top >= plate.bottom)
+                assertTrue("caption clears the glyph", label.isShown && label.left >= plate.right)
                 assertEquals("$qualifiers 22dp glyph", dp(22f), icon.width)
                 assertEquals("$qualifiers 22dp glyph", dp(22f), icon.height)
                 assertEquals(
@@ -162,7 +161,7 @@ class ScanDiscWinnerTest {
     fun `at 200 percent font the 60 by 36 plate keeps the target and the whole label`() {
         // U1: the enlarged plate must not cost the 48dp target or clip the caption.
         // The app caps the phone's 200% at 130% (FontScaleCap), so this is the real worst case.
-        measure("en-w360dp-h800dp-xhdpi", 2f) { _, slot, icon ->
+        measure("en-w360dp-h640dp-xhdpi", 2f) { _, slot, icon ->
             val plate = slot.findViewById<View>(R.id.swNavScanPlate)
             assertEquals("the plate keeps its fixed 60dp", dp(60f), plate.width)
             assertEquals("the plate keeps its fixed 36dp", dp(36f), plate.height)

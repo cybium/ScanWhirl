@@ -89,6 +89,10 @@
     <item name="swProgressCancel" type="id" />
     <item name="swEmptyState" type="id" />
     <item name="swEmptyTitle" type="id" />
+    <item name="captureEnhance" type="id" />
+    <item name="captureSearchable" type="id" />
+    <item name="captureDestination" type="id" />
+    <item name="quickDisclosure" type="id" />
     <item name="swEmptyBody" type="id" />
     <item name="swEmptyAction" type="id" />
     <item name="swHomeClear" type="id" />

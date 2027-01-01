@@ -110,7 +110,7 @@ class VaultScreen(
             minimumHeight = SwStyle.dp(context, SwStyle.HEADER_HEIGHT_DP)
         }
         bar.addView(
-            SwStyle.text(context, SwType.TITLE_SP, SwStyle.color(context, R.color.text_hologram_hi), bold = true).apply {
+            SwStyle.text(context, 30f, SwStyle.color(context, R.color.text_hologram_hi), bold = true).apply {
                 text = context.getString(R.string.vault_tab_title)
                 typeface = SwType.extraBold(context)
                 maxLines = 2
@@ -120,11 +120,11 @@ class VaultScreen(
         bar.addView(TrustPill.offlineNoAds(context))
         addView(bar)
 
-        // Emblem: the shield on the kit's glass tile, centred like the mockup.
+        // Keep the current lock state and the privacy boundary together.
         val emblem = LinearLayout(context).apply {
             orientation = VERTICAL
-            gravity = Gravity.CENTER
-            background = SwStyle.card(context)
+            gravity = Gravity.START
+            background = SwStyle.rounded(context, SwStyle.color(context, R.color.tok_surface), 22f)
             setPadding(
                 SwStyle.dp(context, 22f), SwStyle.dp(context, 26f),
                 SwStyle.dp(context, 22f), SwStyle.dp(context, 26f)
@@ -136,25 +136,25 @@ class VaultScreen(
                 imageTintList = ColorStateList.valueOf(SwStyle.color(context, R.color.cyan_primary))
                 importantForAccessibility = android.view.View.IMPORTANT_FOR_ACCESSIBILITY_NO
             },
-            LayoutParams(SwStyle.dp(context, 64f), SwStyle.dp(context, 64f))
+            LayoutParams(SwStyle.dp(context, 40f), SwStyle.dp(context, 40f))
         )
         emblem.addView(
             SwStyle.text(context, 15f, SwStyle.color(context, R.color.text_hologram_mid), bold = true).apply {
                 id = R.id.swVaultNote
                 noteView = this
                 text = context.getString(R.string.vault_tab_note_not_setup)
-                gravity = Gravity.CENTER
+                gravity = Gravity.START
             },
             LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT)
                 .apply { topMargin = SwStyle.dp(context, 16f) }
         )
-        statusView = SwStyle.text(context, 13f, SwStyle.color(context, R.color.text_hologram_mid), bold = true).apply {
+        statusView = SwStyle.text(context, 24f, SwStyle.color(context, R.color.tok_text), bold = true).apply {
             id = R.id.swVaultStatus
-            gravity = Gravity.CENTER
+            gravity = Gravity.START
             text = context.getString(R.string.vault_tab_status_loading)
         }
         emblem.addView(
-            statusView,
+            statusView, 1,
             LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT)
                 .apply { topMargin = SwStyle.dp(context, 6f) }
         )

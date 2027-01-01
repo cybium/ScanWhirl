@@ -57,7 +57,7 @@ class MeScreen(
         }
         bar.addView(
             SwStyle.text(
-                context, SwType.TITLE_SP, SwStyle.color(context, R.color.text_hologram_hi), bold = true
+                context, 30f, SwStyle.color(context, R.color.text_hologram_hi), bold = true
             ).apply {
                 text = context.getString(R.string.me_title)
                 typeface = SwType.extraBold(context)
@@ -94,8 +94,9 @@ class MeScreen(
             R.id.swMeAlsoSaveSwitch,
             Prefs.autoCopyToDocuments(context)
         ) { checked -> Prefs.setAutoCopyToDocuments(context, checked) }
-        card.addView(switchRow)
-        card.addView(divider())
+        val destination = groupCard()
+        destination.addView(switchRow)
+        list.addView(destination, cardParams(top = 8f))
         card.addView(
             row(
                 R.drawable.ic_sym_settings,
@@ -242,7 +243,7 @@ class MeScreen(
             orientation = HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             background = null
-            minimumHeight = SwStyle.dp(context, 56f)
+            minimumHeight = SwStyle.dp(context, if (resources.configuration.screenHeightDp >= 700) 76f else 56f)
             isClickable = true
             isFocusable = true
             contentDescription = if (summary.isBlank()) title else "$title, $summary"

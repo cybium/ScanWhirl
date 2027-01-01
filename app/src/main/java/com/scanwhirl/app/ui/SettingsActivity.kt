@@ -51,6 +51,7 @@ class SettingsActivity : BaseActivity() {
         super.onCreate(savedInstanceState)
         binding = ActivitySettingsBinding.inflate(layoutInflater)
         setContentView(binding.root)
+        binding.root.background = SwStyle.workspace(this)
         binding.root.applySystemBarsPadding()
         // 1.4.0: the standard header (round back + 22sp/800 title) replaces the old
         // transparent MaterialToolbar. The toolbar is no longer part of the layout.

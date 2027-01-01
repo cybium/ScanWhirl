@@ -350,6 +350,7 @@ class DocumentViewerActivity : BaseActivity(), HomeHost {
         binding = ActivityDocumentViewerBinding.inflate(layoutInflater)
         binding.btnSavePdf.isEnabled = false
         setContentView(binding.root)
+        binding.root.background = SwStyle.workspace(this)
         binding.root.applySystemBarsPadding()
 
         // 1.4.0 chrome: the shared kit header (round back + a labelled Undo while a draft
@@ -1400,6 +1401,8 @@ class DocumentViewerActivity : BaseActivity(), HomeHost {
         }
         // Pages that vanished (deleted/screen closed) must not stay checked.
         selected.retainAll(visiblePages.map { it.path }.toSet())
+        binding.pageList.spanCount = if (visiblePages.size == 1 && !organize &&
+            resources.configuration.screenWidthDp < 600) 1 else 2
         binding.pageList.submit(visiblePages)
         pendingOrganizePage?.let { key ->
             pendingOrganizePage = null

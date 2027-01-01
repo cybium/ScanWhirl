@@ -471,6 +471,13 @@ class DocCard(context: Context) : LinearLayout(context) {
     fun asLibraryRecord(): DocCard = apply {
         libraryRecord = true
         background = recordFace(false)
+        val config = resources.configuration
+        if (config.screenWidthDp >= 390 && config.screenHeightDp >= 760 && config.fontScale <= 1.05f) {
+            thumbFrame.layoutParams = LayoutParams(SwStyle.dp(context, 82f), SwStyle.dp(context, 116f)).apply {
+                marginEnd = SwStyle.dp(context, 16f)
+            }
+            thumbView.scaleType = ImageView.ScaleType.FIT_CENTER
+        }
     }
 
     private fun recordFace(checked: Boolean) = SwStyle.rounded(

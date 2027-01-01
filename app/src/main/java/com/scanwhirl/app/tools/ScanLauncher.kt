@@ -272,6 +272,11 @@ class ScanLauncher(
         // its rotation guard, but each explicit Scan entry re-offers unfinished
         // pages until the owner resumes or discards them.
         if (offerResumeFromScanEntry()) return
+        openCamera()
+    }
+
+    /** The dock is always a new capture. Recovery stays available independently. */
+    fun openCamera() {
         val options = cameraOptions()
         cameraRequestForTest?.let { request -> request(options); return }
         try {

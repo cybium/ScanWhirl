@@ -383,7 +383,7 @@ class ToolSetupActivity : BaseActivity(), HomeHost, com.scanwhirl.app.tools.Sour
 
     private fun buildRoot(): View {
         val root = FrameLayout(this).apply {
-            setBackgroundColor(SwStyle.color(this@ToolSetupActivity, R.color.tok_bg))
+            background = SwStyle.workspace(this@ToolSetupActivity)
         }
         val content = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         root.addView(content, FrameLayout.LayoutParams(
@@ -867,7 +867,8 @@ class ToolSetupActivity : BaseActivity(), HomeHost, com.scanwhirl.app.tools.Sour
             source?.let { ToolNaming.suggested(this, toolId, it.name, docs.map { doc -> doc.name }) }
                 .orEmpty()
         }
-        val existing = { docs.map { it.name }.toSet() }
+        // Each ZIP gets a fresh outputDir(). Library PDF names cannot collide there.
+        val existing = { if (toolId == "zip") emptySet() else docs.map { it.name }.toSet() }
         val suffix = if (toolId == "pdf_to_images") {
             // Until a source is selected, don't promise an image or an archive.
             source?.let { imageOutputSuffix(it.pageCount, format) }
@@ -911,7 +912,7 @@ class ToolSetupActivity : BaseActivity(), HomeHost, com.scanwhirl.app.tools.Sour
             addView(inlineError, LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
             ).apply { topMargin = gapDp(4f) })
-            addView(note, LinearLayout.LayoutParams(
+            if (toolId != "zip") addView(note, LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
             ).apply { topMargin = gapDp(6f) })
         }
