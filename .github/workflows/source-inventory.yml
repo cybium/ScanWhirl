@@ -17,7 +17,7 @@ concurrency:
   group: astra-production-validation-${{ github.ref }}
   cancel-in-progress: false
 env:
-  CANDIDATE_SHA: &gallery_candidate SET_AFTER_INTEGRATION
+  CANDIDATE_SHA: &gallery_candidate cb7f8e500c35f0eb029c4cc03148da0d3e2b59c7
 jobs:
   identify:
     runs-on: ubuntu-24.04
@@ -1663,6 +1663,12 @@ jobs:
                   for fail in case.findall('failure')+case.findall('error'):
                       bad+=1
                       print('FAILED_CASE',case.get('classname').split('.')[-1],case.get('name'),str(fail.get('message'))[:400].replace('\n',' '))
+          for cls in ['FullBackupTest','ExportAuthorizationMatrixTest']:
+              cases=[c for p in reports for c in ET.parse(p).iter('testcase') if c.get('classname','').split('.')[-1]==cls]
+              for c in cases:
+                  status='FAIL' if c.find('failure') is not None or c.find('error') is not None else ('SKIP' if c.find('skipped') is not None else 'PASS')
+                  print('WITNESS_CASE',cls,c.get('name'),status)
+              if not cases: raise SystemExit('missing witness class: '+cls)
           print('TEST_TOTALS',tests,bad,skip)
           if not tests or bad or skip: raise SystemExit(1)
           PY
@@ -1784,6 +1790,12 @@ jobs:
                   for fail in case.findall('failure')+case.findall('error'):
                       bad+=1
                       print('FAILED_CASE',case.get('classname').split('.')[-1],case.get('name'),str(fail.get('message'))[:180].replace('\n',' '))
+          for cls in ['FullBackupTest','ExportAuthorizationMatrixTest']:
+              cases=[c for p in reports for c in ET.parse(p).iter('testcase') if c.get('classname','').split('.')[-1]==cls]
+              for c in cases:
+                  status='FAIL' if c.find('failure') is not None or c.find('error') is not None else ('SKIP' if c.find('skipped') is not None else 'PASS')
+                  print('WITNESS_CASE',cls,c.get('name'),status)
+              if not cases: raise SystemExit('missing witness class: '+cls)
           print('TEST_TOTALS',tests,bad,skip)
           if not tests or bad or skip: raise SystemExit(1)
           PY
