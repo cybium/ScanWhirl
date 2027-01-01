@@ -478,19 +478,56 @@ class AdditionalDialogs {
             // Overflow now opens one titled action chooser; do not cycle invisible rail pages.
             clickInWindow(R.id.stampToolRailPager, { activityWindow(activity) })
             val title = activity.getString(R.string.astra_editing_tools)
-            val row = waitFor("named action $label in the editor chooser") {
-                sheet(title)?.findViewById<TextView>(id)?.takeIf {
-                    it.isShown && it.isEnabled && it.isClickable && it.text.toString() == label
+            val chooser = waitFor("initially visible title of the editor action chooser") { sheet(title) }
+            // The title is IN the scrollable body: once a real scroll exposes a bottom row, it may
+            // leave the viewport. Retain the original window identity and attached named header.
+            fun sameChooser(): View? = focusedWindow()?.takeIf {
+                it === chooser && !secure(it) &&
+                    it.findViewById<TextView>(R.id.swSheetTitle)?.let { h ->
+                        h.isAttachedToWindow && h.isShown && h.text.toString() == title
+                    } == true
+            }
+            val row = waitFor("named original action $label in the focused editor chooser") {
+                sameChooser()?.findViewById<TextView>(id)?.takeIf {
+                    it.isShown && it.width>0 && it.height>0 && it.isEnabled && it.isClickable && it.text.toString() == label
                 }
             }
-            onMain { row.requestRectangleOnScreen(Rect(0, 0, row.width, row.height), true) }
-            waitFor("complete named action in the focused chooser") {
+            fun whole():Boolean {
                 val bounds = Rect()
-                row.takeIf { sheet(title)?.findViewById<View>(id) === row &&
-                    row.getGlobalVisibleRect(bounds) && bounds.width() == row.width &&
-                    bounds.height() == row.height }
+                val t=row.layout ?: return false
+                return sameChooser()?.findViewById<View>(id) === row && row.text.toString() == label &&
+                    row.getGlobalVisibleRect(bounds) && bounds.width() == row.width && bounds.height() == row.height &&
+                    t.lineCount>0 && t.getLineEnd(t.lineCount-1)==row.text.length &&
+                    (0 until t.lineCount).none { t.getEllipsisCount(it)>0 }
             }
-            clickInWindow(id, { sheet(title) })
+            if (!onMain { whole() }) {
+                val scroll=waitFor("actual scrolling ancestor for the named action") {
+                    var ancestor=row.parent
+                    while(ancestor!=null && ancestor !is NestedScrollView && ancestor !is android.widget.ScrollView) ancestor=ancestor.parent
+                    (ancestor as? View)?.takeIf { sameChooser() === chooser && visible(it) }
+                }
+                var steps=0
+                while(!onMain { whole() } && steps++<8) {
+                    val prior = onMain { scroll.scrollY }
+                    val accepted=onMain {
+                        check(sameChooser() === chooser)
+                        val r=IntArray(2);val v=IntArray(2);row.getLocationOnScreen(r);scroll.getLocationOnScreen(v)
+                        val dir=if(r[1]<v[1]) -1 else 1
+                        val act=if(dir==1) android.view.accessibility.AccessibilityNodeInfo.ACTION_SCROLL_FORWARD
+                            else android.view.accessibility.AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD
+                        scroll.canScrollVertically(dir) && scroll.performAccessibilityAction(act,null)
+                    }
+                    if(!accepted) break
+                    waitFor("chooser accepted a user scroll and moved") { scroll.takeIf { sameChooser() === chooser && scroll.scrollY != prior } }
+                    Thread.sleep(350)
+                }
+            }
+            onMain {
+                val b=Rect();row.getGlobalVisibleRect(b)
+                check(whole()) { "Unreachable original chooser row id=$id label=$label row=${row.width}x${row.height} visible=$b" }
+                log("CHOOSER_ORIGINAL_OK id=$id row=${row.width}x${row.height} visible=$b titleAttached=true")
+            }
+            clickInWindow(id, { sameChooser() })
             return
         }
         clickInWindow(id, { activityWindow(activity) }, reveal = true)
