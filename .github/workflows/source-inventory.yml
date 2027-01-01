@@ -65,6 +65,19 @@ jobs:
           cap=app/src/main/java/com/scanwhirl/app/util/FontScaleCap.kt
           grep -F 'const val MAX_FONT_SCALE = 1.3f' "$cap"
           sed -i 's/const val MAX_FONT_SCALE = 1.3f/const val MAX_FONT_SCALE = 2.0f/' "$cap"
+      - name: Verify shell navigation with an actual diagnostic-only 200 percent ceiling
+        if: matrix.profile == 'probe200'
+        run: |
+          export JAVA_HOME="$JAVA_HOME_17_X64"
+          bash tools/ci/prefetch_robolectric.sh
+          ./gradlew -I tools/ci/offline.gradle --no-daemon --max-workers=3 -PtestHeap=4g -PtestForkEvery=180 :app:testDebugUnitTest --tests 'com.scanwhirl.app.fontcap.ShellNavigationScaleContractTest'
+          python3 - <<'PY'
+          import pathlib, xml.etree.ElementTree as ET
+          selected = [c for f in pathlib.Path("app/build/test-results/testDebugUnitTest").glob("TEST-*.xml")
+                      for c in ET.parse(f).iter("testcase") if c.get("classname")=="com.scanwhirl.app.fontcap.ShellNavigationScaleContractTest"]
+          assert selected and not any(x.find(k) is not None for x in selected for k in ("failure","error","skipped"))
+          print("DIAGNOSTIC_200_NAV_CASES",len(selected))
+          PY
       - name: Compile app and isolated visual fixture
         run: |
           export JAVA_HOME="$JAVA_HOME_17_X64"
