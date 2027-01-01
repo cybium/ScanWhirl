@@ -17,7 +17,7 @@ concurrency:
   group: astra-production-validation-${{ github.ref }}
   cancel-in-progress: false
 env:
-  CANDIDATE_SHA: &gallery_candidate cb7f8e500c35f0eb029c4cc03148da0d3e2b59c7
+  CANDIDATE_SHA: &gallery_candidate c6c1a7317dbe5c0648b1ab5306f494069c3e929a
 jobs:
   identify:
     runs-on: ubuntu-24.04
