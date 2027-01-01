@@ -203,7 +203,8 @@ class SettingsActivity : BaseActivity() {
     private fun nameRowsForTalkBack() {
         val rows = listOf(
             R.id.rowFont, R.id.rowViewer, R.id.rowPrivacy,
-            R.id.rowTextSize, R.id.rowLibrarySize, R.id.rowTempSize, R.id.rowClearTemp,
+            // Text size owns its current spoken scale in updateSummaries().
+            R.id.rowLibrarySize, R.id.rowTempSize, R.id.rowClearTemp,
             R.id.rowRate, R.id.rowFeedback
         )
         for (id in rows) {
