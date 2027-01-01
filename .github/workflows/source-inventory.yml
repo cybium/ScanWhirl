@@ -1,15 +1,40 @@
-name: Candidate analysis
+name: ScanWhirl isolated production evaluation
 on:
   push:
-    branches: [scanwhirl-source-audit-v1]
+    branches: [astra/validation-20270101]
     paths:
       - .github/workflows/source-inventory.yml
       - .github/fixtures/AdditionalDialogs.kt
       - .github/fixtures/ExportProof.kt
 permissions:
   contents: read
+# Set the exact integrated app commit here, then push the application ref before this validation ref.
+# The audit checkout and the upgrade seed intentionally use different commits.
+concurrency:
+  group: astra-production-validation-${{ github.ref }}
+  cancel-in-progress: false
+env:
+  CANDIDATE_SHA: &gallery_candidate SET_AFTER_INTEGRATION
 jobs:
+  identify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Require an immutable candidate distinct from the December baseline
+        shell: bash
+        run: |
+          [[ "$CANDIDATE_SHA" =~ ^[0-9a-f]{40}$ ]]
+          [[ "$CANDIDATE_SHA" != af2cdf5e6ffcd84580ce5ca833371d73eb25ba99 ]]
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          ref: *gallery_candidate
+      - name: Record actual application and harness commits
+        run: |
+          test "$(git rev-parse HEAD)" = "$CANDIDATE_SHA"
+          printf 'app=%s\nharness=%s\nrun=%s\nattempt=%s\n' "$CANDIDATE_SHA" "$GITHUB_SHA" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" | tee "$GITHUB_STEP_SUMMARY"
   gallery:
+    needs: identify
     strategy:
       fail-fast: false
       max-parallel: 3
@@ -29,7 +54,7 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
-          ref: &gallery_candidate af2cdf5e6ffcd84580ce5ca833371d73eb25ba99
+          ref: *gallery_candidate
       - uses: gradle/actions/setup-gradle@da187c8e6ffbd3802e00f2477aa5a822b25f2dda
         with:
           cache-read-only: false
@@ -754,6 +779,13 @@ jobs:
 
 
           PY
+      - name: Attach exact checkout identity to the evidence
+        if: always()
+        run: |
+          actual=$(git -C . rev-parse HEAD)
+          test "$actual" = "$CANDIDATE_SHA"
+          mkdir -p proof
+          printf 'app=%s\nharness=%s\nrun=%s\nattempt=%s\n' "$actual" "$GITHUB_SHA" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" > proof/CANDIDATE.txt
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
@@ -761,6 +793,7 @@ jobs:
           retention-days: 7
           path: proof/
   packageRelease:
+    needs: identify
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
@@ -803,6 +836,7 @@ jobs:
           PY
 
   faultInjection:
+    needs: identify
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
@@ -835,6 +869,7 @@ jobs:
           if not tests or bad or skip: raise SystemExit(1)
           PY
   additionalDialogs:
+    needs: identify
     strategy:
       fail-fast: false
       max-parallel: 3
@@ -974,6 +1009,13 @@ jobs:
                   draw.text((x + 3, y + 3), path.stem, font=font, fill="white")
               sheet.save(Path("proof") / f"sheet{start // 12}.jpg", quality=87)
           PY
+      - name: Attach exact checkout identity to the evidence
+        if: always()
+        run: |
+          actual=$(git -C candidate rev-parse HEAD)
+          test "$actual" = "$CANDIDATE_SHA"
+          mkdir -p candidate/proof
+          printf 'app=%s\nharness=%s\nrun=%s\nattempt=%s\n' "$actual" "$GITHUB_SHA" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" > candidate/proof/CANDIDATE.txt
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
@@ -982,6 +1024,7 @@ jobs:
           path: candidate/proof/
 
   documentLifecycle:
+    needs: identify
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
@@ -1191,6 +1234,13 @@ jobs:
           grep -F 'OK (1 test)' office-results/test.log
           grep -Fx 'FINISHED' office-results/export-proof/report.txt
           for ext in docx xlsx pptx; do test -s "office-results/export-proof/sample.$ext"; done
+      - name: Attach exact checkout identity to the evidence
+        if: always()
+        run: |
+          actual=$(git -C . rev-parse HEAD)
+          test "$actual" = "$CANDIDATE_SHA"
+          mkdir -p office-results
+          printf 'app=%s\nharness=%s\nrun=%s\nattempt=%s\n' "$actual" "$GITHUB_SHA" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" > office-results/CANDIDATE.txt
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
@@ -1199,6 +1249,7 @@ jobs:
           path: office-results/
 
   journeys:
+    needs: identify
     strategy:
       fail-fast: false
       matrix:
@@ -1449,6 +1500,13 @@ jobs:
           PY
           adb logcat -b crash -d > proof/crashes.txt
           if grep -F 'Process: com.scanwhirl.app' proof/crashes.txt; then exit 1; fi
+      - name: Attach exact checkout identity to the evidence
+        if: always()
+        run: |
+          actual=$(git -C . rev-parse HEAD)
+          test "$actual" = "$CANDIDATE_SHA"
+          mkdir -p proof
+          printf 'app=%s\nharness=%s\nrun=%s\nattempt=%s\n' "$actual" "$GITHUB_SHA" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" > proof/CANDIDATE.txt
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
@@ -1456,6 +1514,7 @@ jobs:
           retention-days: 3
           path: proof/
   releaseTests:
+    needs: identify
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     steps:
@@ -1487,6 +1546,127 @@ jobs:
                   for fail in case.findall('failure')+case.findall('error'):
                       bad+=1
                       print('FAILED_CASE',case.get('classname').split('.')[-1],case.get('name'),str(fail.get('message'))[:400].replace('\n',' '))
+          print('TEST_TOTALS',tests,bad,skip)
+          if not tests or bad or skip: raise SystemExit(1)
+          PY
+  freeBuild:
+    needs: identify
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          ref: *gallery_candidate
+      - name: Check app and build the debug variant
+        run: |
+          export JAVA_HOME="$JAVA_HOME_17_X64"
+          mkdir -p "$RUNNER_TEMP/check"
+          javac -d "$RUNNER_TEMP/check" app/src/main/java/com/scanwhirl/app/tools/CompressLimitRecord.java tools/muse_saved_limit/CompressLimitRecordProof.java
+          java -cp "$RUNNER_TEMP/check" com.scanwhirl.app.tools.CompressLimitRecordProof
+          ./gradlew --no-daemon --max-workers=3 :app:assembleDebug :app:compileReleaseKotlin
+          if grep -riE 'com.android.vending.BILLING|com.android.billingclient' app/src/main app/build.gradle.kts; then exit 1; fi
+          unzip -tq app/build/outputs/apk/debug/app-debug.apk
+      - name: Launch offline on a GitHub-hosted API 34 emulator
+        timeout-minutes: 10
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends libpulse0 libxkbcommon-x11-0 libxcb-cursor0 libnss3 libgl1 libegl1 libxcomposite1 libxcursor1 libxrandr2 libxi6 libxtst6 libasound2t64
+          export PATH="$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          test -c /dev/kvm
+          sudo chown "$(id -un)" /dev/kvm
+          sdkmanager "platform-tools" "emulator" "system-images;android-34;google_apis;x86_64" >/dev/null
+          echo no | avdmanager create avd -n scancheck -k "system-images;android-34;google_apis;x86_64" --device pixel_2
+          df -h /home
+          emulator -version
+          emulator -list-avds
+          emulator -accel-check
+          adb start-server
+          emulator -avd scancheck -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect -no-snapshot -accel on -memory 2048 -cores 2 -partition-size 1536 -camera-back none -camera-front none -no-metrics > "$RUNNER_TEMP/emulator.log" 2>&1 &
+          pid=$!
+          trap 'tail -80 "$RUNNER_TEMP/emulator.log"; adb emu kill || true' EXIT
+          for i in {1..100}; do
+            kill -0 "$pid" || exit 1
+            if adb devices | grep -qE '^emulator-[0-9]+[[:space:]]+device'; then break; fi
+            sleep 2
+          done
+          timeout 180 bash -c 'until adb shell getprop sys.boot_completed | grep -q 1; do sleep 3; done'
+          adb shell input keyevent 82
+          adb shell cmd connectivity airplane-mode enable
+          adb shell svc wifi disable
+          adb shell svc data disable
+          adb install app/build/outputs/apk/debug/app-debug.apk
+          adb shell pm path com.scanwhirl.app | grep '^package:'
+          adb shell dumpsys package com.scanwhirl.app > package.txt
+          grep -E 'ShellActivity|android.intent.category.LAUNCHER' package.txt
+          if grep -F 'com.android.vending.BILLING' package.txt; then exit 1; fi
+          adb shell cmd package query-activities --brief -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -p com.scanwhirl.app
+          adb shell am start -W -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n com.scanwhirl.app/.ui.shell.ShellActivityCyan | tee launch.txt
+          grep -q 'Status: ok' launch.txt
+          sleep 6
+          adb logcat -b crash -d | tail -60
+          adb shell dumpsys window | grep -E 'mCurrentFocus|mFocusedApp' || true
+          adb shell dumpsys activity activities > activities.txt
+          grep -E '(topResumedActivity|mResumedActivity).*com.scanwhirl.app' activities.txt
+          adb shell uiautomator dump /sdcard/start.xml
+          adb pull /sdcard/start.xml
+          grep -q 'package="com.scanwhirl.app"' start.xml
+          adb exec-out screencap -p > start.png
+          adb logcat -b crash -d > crashes.txt
+          if grep -F 'Process: com.scanwhirl.app' crashes.txt; then cat crashes.txt; exit 1; fi
+      - name: Attach exact checkout identity to the evidence
+        if: always()
+        run: |
+          actual=$(git -C . rev-parse HEAD)
+          test "$actual" = "$CANDIDATE_SHA"
+          mkdir -p .
+          printf 'app=%s\nharness=%s\nrun=%s\nattempt=%s\n' "$actual" "$GITHUB_SHA" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" > ./CANDIDATE.txt
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: synthetic-startup
+          retention-days: 2
+          path: |
+            CANDIDATE.txt
+            launch.txt
+            activities.txt
+            start.xml
+            start.png
+            crashes.txt
+
+  debugTests:
+    needs: identify
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          ref: *gallery_candidate
+      - name: Compile and run tests
+        run: |
+          export JAVA_HOME="$JAVA_HOME_17_X64"
+          bash tools/ci/prefetch_robolectric.sh
+          ./gradlew -I tools/ci/offline.gradle --no-daemon --max-workers=3 -PtestHeap=4g -PtestForkEvery=180 :app:testDebugUnitTest
+      - name: Summarize results
+        if: always()
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import xml.etree.ElementTree as ET
+          reports=list(Path('app/build/test-results/testDebugUnitTest').glob('TEST-*.xml'))
+          tests=bad=skip=0
+          for p in sorted(reports):
+              root=ET.parse(p)
+              for case in root.iter('testcase'):
+                  tests+=1
+                  if case.find('skipped') is not None: skip+=1
+                  for fail in case.findall('failure')+case.findall('error'):
+                      bad+=1
+                      print('FAILED_CASE',case.get('classname').split('.')[-1],case.get('name'),str(fail.get('message'))[:180].replace('\n',' '))
           print('TEST_TOTALS',tests,bad,skip)
           if not tests or bad or skip: raise SystemExit(1)
           PY
