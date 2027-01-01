@@ -25,6 +25,9 @@ jobs:
           persist-credentials: false
           ref: *candidate
           fetch-depth: 128
+      - uses: gradle/actions/setup-gradle@da187c8e6ffbd3802e00f2477aa5a822b25f2dda
+        with:
+          cache-read-only: true
       - name: Verify identity and prepare test list
         run: |
           test "$(git rev-parse HEAD)" = "$APP_SHA"
@@ -42,7 +45,8 @@ jobs:
                     "CzSettingsLifecycleTest", "W5dSettingsCopyTest", "ShellNavigationScaleContractTest",
                     "C1CropPrecisionTest", "ToolSourceAcquisitionTest", "XlsxNumericIntegrityTest",
                     "StampChromeLayoutTest", "OcrEditCheckpointTest", "InsertPhotosCropFixInsertCropTest",
-                    "ImageImportPipelineTest", "U4QuickToolsEnTest", "U4QuickToolsHiTest"}
+                    "ImageImportPipelineTest", "U4QuickToolsEnTest", "U4QuickToolsHiTest",
+                    "ResultClarityContractTest", "CompareViewEnTest", "CompareViewHiTest"}
           changed = subprocess.check_output(["git", "diff", "--name-only", "--diff-filter=ACMR",
                      os.environ["BASE_SHA"], os.environ["APP_SHA"], "--", "app/src/test/"], text=True).splitlines()
           for name in changed:
