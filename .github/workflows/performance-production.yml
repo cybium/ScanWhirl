@@ -2,14 +2,14 @@ name: Isolated synthetic journey measurements
 on:
   push:
     branches: [astra/performance-20270101]
-    paths: ['.github/workflows/performance-production.yml', '.github/fixtures/AstraPerformance.kt', '.github/fixtures/cold_launch.py']
+    paths: ['.github/workflows/performance-production.yml', '.github/fixtures/AstraPerformanceV2.kt', '.github/fixtures/cold_launch.py']
 permissions:
   contents: read
 concurrency:
   group: scanwhirl-journey-perf-${{ github.ref }}
   cancel-in-progress: false
 env:
-  APP_SHA: &candidate cb7f8e500c35f0eb029c4cc03148da0d3e2b59c7
+  APP_SHA: &candidate c6c1a7317dbe5c0648b1ab5306f494069c3e929a
 jobs:
   synthetic:
     runs-on: ubuntu-24.04
@@ -32,7 +32,7 @@ jobs:
           test "$(git -C harness rev-parse HEAD)" = "$GITHUB_SHA"
           export JAVA_HOME="$JAVA_HOME_17_X64"
           mkdir -p app/src/androidTest/java/com/scanwhirl/app/proof
-          cp harness/.github/fixtures/AstraPerformance.kt app/src/androidTest/java/com/scanwhirl/app/proof/
+          cp harness/.github/fixtures/AstraPerformanceV2.kt app/src/androidTest/java/com/scanwhirl/app/proof/
           cat >> app/build.gradle.kts <<'END'
           android.defaultConfig.testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
           dependencies {
@@ -86,19 +86,19 @@ jobs:
           python3 harness/.github/fixtures/cold_launch.py --state empty --app-sha "$APP_SHA" --out proof/cold-empty --confirm scanwhirl-synthetic-only
           adb shell am force-stop com.scanwhirl.app
           set +e
-          timeout 240 adb shell am instrument -w -r -e perfOptIn scanwhirl-synthetic-only -e appSha "$APP_SHA" -e class com.scanwhirl.app.proof.AstraPerformance com.scanwhirl.app.test/androidx.test.runner.AndroidJUnitRunner | tee proof/instrumentation.log
+          timeout 240 adb shell am instrument -w -r -e perfOptIn scanwhirl-synthetic-only -e appSha "$APP_SHA" -e class com.scanwhirl.app.proof.AstraPerformanceV2 com.scanwhirl.app.test/androidx.test.runner.AndroidJUnitRunner | tee proof/instrumentation.log
           rc=${PIPESTATUS[0]}
           set -e
-          adb exec-out run-as com.scanwhirl.app tar -C cache -cf - astra-performance | tar -xf - -C proof
+          adb exec-out run-as com.scanwhirl.app tar -C cache -cf - astra-performance-v2 | tar -xf - -C proof
           test "$rc" -eq 0
           grep -F 'OK (1 test)' proof/instrumentation.log
-          grep -Fx 'PROBE_FINISHED' proof/astra-performance/metadata.txt
-          grep -Fx "app_sha=$APP_SHA" proof/astra-performance/metadata.txt
-          grep -Fx 'failures=' proof/astra-performance/metadata.txt
-          grep -Fx 'actual_font_scale=1.0' proof/astra-performance/metadata.txt
-          grep -Fx 'actual_locale=en' proof/astra-performance/metadata.txt
-          grep -Fx 'actual_night=16' proof/astra-performance/metadata.txt
-          test -s proof/astra-performance/quantiles.csv && test -s proof/astra-performance/warm-tab-frames.txt
+          grep -Fx 'PROBE_FINISHED' proof/astra-performance-v2/metadata.txt
+          grep -Fx "app_sha=$APP_SHA" proof/astra-performance-v2/metadata.txt
+          grep -Fx 'failures=' proof/astra-performance-v2/metadata.txt
+          grep -Fx 'actual_font_scale=1.0' proof/astra-performance-v2/metadata.txt
+          grep -Fx 'actual_locale=en' proof/astra-performance-v2/metadata.txt
+          grep -Fx 'actual_night=16' proof/astra-performance-v2/metadata.txt
+          test -s proof/astra-performance-v2/quantiles.csv && test -s proof/astra-performance-v2/warm-tab-frames.txt
           python3 harness/.github/fixtures/cold_launch.py --state synthetic8 --app-sha "$APP_SHA" --out proof/cold-populated --confirm scanwhirl-synthetic-only
           adb logcat -b crash -d > proof/crashes.txt
           if grep -F 'Process: com.scanwhirl.app' proof/crashes.txt; then exit 1; fi
