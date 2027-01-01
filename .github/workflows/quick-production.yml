@@ -9,7 +9,7 @@ concurrency:
   group: scanwhirl-quick-evaluation-${{ github.ref }}
   cancel-in-progress: true
 env:
-  APP_SHA: &candidate SET_FOR_FOCUSED_RUN
+  APP_SHA: &candidate be98bf0b248a83d04d90b4a87fe0dc84ece47099
   BASE_SHA: af2cdf5e6ffcd84580ce5ca833371d73eb25ba99
 jobs:
   focused:
