@@ -17,7 +17,7 @@ concurrency:
   group: astra-production-validation-${{ github.ref }}
   cancel-in-progress: false
 env:
-  CANDIDATE_SHA: &gallery_candidate 46fd6a09419fb34fa71b7c302654716607f36d70
+  CANDIDATE_SHA: &gallery_candidate 38df5a5055b06def50e921e207b31afa4635b09d
 jobs:
   identify:
     runs-on: ubuntu-24.04
@@ -671,7 +671,53 @@ jobs:
                           log("DRAFT_ACTIONS_OK")
                       }
                   }
-                  dialog("rename",DocumentViewerActivity.intent(ctx,d.id),"docNameRow")
+                  screen("start_rename",DocumentViewerActivity.intent(ctx,d.id)) { a ->
+                      val expectedName=requireNotNull(repo.getDocument(d.id)).name
+                      main { check(a.findViewById<View>(com.scanwhirl.app.R.id.docNameRow).performClick()) }
+                      var previous=""
+                      var stable=0
+                      for (i in 1..70) {
+                          pause(85)
+                          var measured=""
+                          main {
+                              val w=android.view.inspector.WindowInspector.getGlobalWindowViews().singleOrNull {
+                                  it!==a.window.decorView && it.isShown && it.hasWindowFocus() &&
+                                      ((it.layoutParams as? WindowManager.LayoutParams)?.flags ?: 0) and WindowManager.LayoutParams.FLAG_SECURE==0 &&
+                                      it.findViewById<TextView>(com.scanwhirl.app.R.id.swSheetTitle)?.text?.toString()==a.getString(com.scanwhirl.app.R.string.rename)
+                              }
+                              if(w!=null) {
+                                  val panel=w.findViewById<View>(com.google.android.material.R.id.design_bottom_sheet)
+                                  val input=w.findViewById<EditText>(com.scanwhirl.app.R.id.swNameInput)
+                                  val action=w.findViewById<TextView>(com.scanwhirl.app.R.id.swSheetPrimary)
+                                  val suffix=w.findViewById<TextView>(com.scanwhirl.app.R.id.swNameSuffix)
+                                  fun bounds(v:View?):String? {
+                                      if(v==null || !v.isShown || v.alpha!=1f || v.width<=0 || v.height<=0) return null
+                                      val r=Rect()
+                                      if(!v.getGlobalVisibleRect(r) || r.width()!=v.width || r.height()!=v.height) return null
+                                      val xy=IntArray(2); v.getLocationOnScreen(xy)
+                                      return listOf(xy[0],xy[1],v.width,v.height).joinToString(",")
+                                  }
+                                  val boxes=listOfNotNull(bounds(input),bounds(action))
+                                  if(panel!=null && com.google.android.material.bottomsheet.BottomSheetBehavior.from(panel).state==
+                                      com.google.android.material.bottomsheet.BottomSheetBehavior.STATE_EXPANDED &&
+                                      boxes.size==2 && input?.text?.toString()==expectedName &&
+                                      action?.text?.toString()==a.getString(com.scanwhirl.app.R.string.rename) &&
+                                      suffix?.text?.toString()==a.getString(com.scanwhirl.app.R.string.vw14_pdf_suffix)) {
+                                      val ime=w.rootWindowInsets?.getInsets(android.view.WindowInsets.Type.ime())?.bottom
+                                      measured=boxes.joinToString(";")+";ime="+ime
+                                  }
+                              }
+                          }
+                          stable=if(measured.isNotEmpty() && measured==previous) stable+1 else 0
+                          previous=measured
+                          if(stable>=3) break
+                      }
+                      check(stable>=3) { "Rename field and action did not settle in the expanded, focused sheet: "+previous }
+                      snap(a,"rename")
+                      log("RENAME_SHEET_SETTLED "+previous)
+                      runner.uiAutomation.performGlobalAction(1)
+                      pause(240)
+                  }
                   dialog("folder",DocumentViewerActivity.intent(ctx,d.id),"docFolderChip")
                   screen("readMode",open("OcrEditorActivity").putExtra(OcrEditorActivity.EXTRA_DOC_ID,d.id)) { a->
                       tap(a,"ocrModePage","ocrPage")
@@ -833,6 +879,8 @@ jobs:
           grep NAME_EDIT_OK proof/screens/report.txt
           grep OCR_EDIT_OK proof/screens/report.txt
           grep MERGE_NAME_OK proof/screens/report.txt
+          grep '^RENAME_SHEET_SETTLED ' proof/screens/report.txt
+          test -s proof/screens/rename.png
           grep STAMP_CANVAS_DP proof/screens/report.txt
           grep TRASH_LINES proof/screens/report.txt
           grep CREATE_QR_VISIBLE proof/screens/report.txt
@@ -1011,7 +1059,7 @@ jobs:
                   if case.find('skipped') is not None: skip+=1
                   for fail in case.findall('failure')+case.findall('error'):
                       bad+=1
-                      print('FAILED_CASE',case.get('classname').split('.')[-1],case.get('name'),str(fail.get('message'))[:180].replace('\n',' '))
+                      print('FAILED_CASE',case.get('classname').split('.')[-1],case.get('name'),str(fail.get('message'))[:6000].replace('\n',' '))
           print('TEST_TOTALS',tests,bad,skip)
           if not tests or bad or skip: raise SystemExit(1)
           PY
@@ -1753,11 +1801,11 @@ jobs:
                   if case.find('skipped') is not None: skip+=1
                   for fail in case.findall('failure')+case.findall('error'):
                       bad+=1
-                      print('FAILED_CASE',case.get('classname').split('.')[-1],case.get('name'),str(fail.get('message'))[:400].replace('\n',' '))
+                      print('FAILED_CASE',case.get('classname').split('.')[-1],case.get('name'),str(fail.get('message'))[:6000].replace('\n',' '))
           groups={}
           for p in reports:
               for c in ET.parse(p).iter('testcase'): groups.setdefault(c.get('classname','').split('.')[-1],[]).append(c)
-          required='C1CropPrecisionTest CameraPageCapConsistencyTest CompareViewEnTest CompareViewHiTest CompressCp1HonestyEnTest CompressCp1HonestyHiTest CompressReadabilityTest CompressResultFlowTest CompressResultHonestyEnTest CompressResultHonestyHiTest CompressSearchablePdfTest CompressTargetMemoryTest CompressTargetParseTest CzSettingsLifecycleTest CzTextSizePrefsTest DesignFix6UiTest FontScaleCapTest FormFEncoderTest FormPdfSizeCheckTest FreeEditionTest HindiGlossaryTermsTest ImageImportPipelineTest ImportLifecycleTest InsertPhotosCropFixInsertCropTest L3_03_StackedLabelTest LibraryFirstScreenEnTest LibraryFirstScreenHiTest MuseCompactLibraryTest MuseFormPhotoProofTest MuseResultPagingTest OcrEditCheckpointTest OcrPartialEditTest OpPublishTest Polish1PagesRenderTest PptxWriterTest QuickToolsFixUiTest ResultClarityContractTest RsExternalCompressRejectTest SafePublishTest ScannerFallbackResumeTest Sh2SheetPolicyEnTest Sh2SheetPolicyHiTest ShellNavigationScaleContractTest StampChromeLayoutTest T2ToolsGridHindiTest T2ToolsGridNarrowHindiTest T2ToolsGridNarrowTest T2ToolsGridTest ToolRegistryTest ToolSetupRecreateTest ToolSourceAcquisitionTest ToolsDensityTest ToolsHubColumns360Test ToolsHubColumns412Test ToolsJobsHindiTest ToolsJobsTest ToolsLookHindiTest ToolsLookTest U4QuickToolsEnTest U4QuickToolsHiTest W5dSettingsCopyTest XlsxNumericIntegrityTest'.split()
+          required='BatchEngineTest BatchUiTest ToolNamesCouncilParityTest ToolNamesCouncilRegistryTest ToolTileNameFitEn360Test ToolTileNameFitHi360Test ToolTileNameFitEn411Test ToolTileNameFitHi411Test MuseToolsSearchFocusTest WordBudgetGateTest C1CropPrecisionTest CameraPageCapConsistencyTest CompareViewEnTest CompareViewHiTest CompressCp1HonestyEnTest CompressCp1HonestyHiTest CompressReadabilityTest CompressResultFlowTest CompressResultHonestyEnTest CompressResultHonestyHiTest CompressSearchablePdfTest CompressTargetMemoryTest CompressTargetParseTest CzSettingsLifecycleTest CzTextSizePrefsTest DesignFix6UiTest FontScaleCapTest FormFEncoderTest FormPdfSizeCheckTest FreeEditionTest HindiGlossaryTermsTest ImageImportPipelineTest ImportLifecycleTest InsertPhotosCropFixInsertCropTest L3_03_StackedLabelTest LibraryFirstScreenEnTest LibraryFirstScreenHiTest MuseCompactLibraryTest MuseFormPhotoProofTest MuseResultPagingTest OcrEditCheckpointTest OcrPartialEditTest OpPublishTest Polish1PagesRenderTest PptxWriterTest QuickToolsFixUiTest ResultClarityContractTest RsExternalCompressRejectTest SafePublishTest ScannerFallbackResumeTest Sh2SheetPolicyEnTest Sh2SheetPolicyHiTest ShellNavigationScaleContractTest StampChromeLayoutTest T2ToolsGridHindiTest T2ToolsGridNarrowHindiTest T2ToolsGridNarrowTest T2ToolsGridTest ToolRegistryTest ToolSetupRecreateTest ToolSourceAcquisitionTest ToolsDensityTest ToolsHubColumns360Test ToolsHubColumns412Test ToolsJobsHindiTest ToolsJobsTest ToolsLookHindiTest ToolsLookTest U4QuickToolsEnTest U4QuickToolsHiTest W5dSettingsCopyTest XlsxNumericIntegrityTest'.split()
           for cls in required:
               cases=groups.get(cls,[])
               errors=sum(any(c.find(k) is not None for k in ('failure','error')) for c in cases)
@@ -1771,7 +1819,7 @@ jobs:
           for name,counts in sorted(qualified.items()): print('CLASS_COUNT',name,*counts)
           missing=set(required)-set(groups)
           if missing: raise SystemExit('Missing required test classes: '+repr(sorted(missing)))
-          for cls in ['FullBackupTest','ExportAuthorizationMatrixTest']:
+          for cls in ['FullBackupTest','ExportAuthorizationMatrixTest','CompressResultHonestyEnTest','CompressResultHonestyHiTest','MuseToolsSearchFocusTest','WordBudgetGateTest','BatchEngineTest','BatchUiTest','ToolNamesCouncilParityTest','ToolNamesCouncilRegistryTest']:
               cases=groups.get(cls,[])
               for c in cases:
                   status='FAIL' if c.find('failure') is not None or c.find('error') is not None else ('SKIP' if c.find('skipped') is not None else 'PASS')
@@ -1897,11 +1945,11 @@ jobs:
                   if case.find('skipped') is not None: skip+=1
                   for fail in case.findall('failure')+case.findall('error'):
                       bad+=1
-                      print('FAILED_CASE',case.get('classname').split('.')[-1],case.get('name'),str(fail.get('message'))[:180].replace('\n',' '))
+                      print('FAILED_CASE',case.get('classname').split('.')[-1],case.get('name'),str(fail.get('message'))[:6000].replace('\n',' '))
           groups={}
           for p in reports:
               for c in ET.parse(p).iter('testcase'): groups.setdefault(c.get('classname','').split('.')[-1],[]).append(c)
-          required='C1CropPrecisionTest CameraPageCapConsistencyTest CompareViewEnTest CompareViewHiTest CompressCp1HonestyEnTest CompressCp1HonestyHiTest CompressReadabilityTest CompressResultFlowTest CompressResultHonestyEnTest CompressResultHonestyHiTest CompressSearchablePdfTest CompressTargetMemoryTest CompressTargetParseTest CzSettingsLifecycleTest CzTextSizePrefsTest DesignFix6UiTest FontScaleCapTest FormFEncoderTest FormPdfSizeCheckTest FreeEditionTest HindiGlossaryTermsTest ImageImportPipelineTest ImportLifecycleTest InsertPhotosCropFixInsertCropTest L3_03_StackedLabelTest LibraryFirstScreenEnTest LibraryFirstScreenHiTest MuseCompactLibraryTest MuseFormPhotoProofTest MuseResultPagingTest OcrEditCheckpointTest OcrPartialEditTest OpPublishTest Polish1PagesRenderTest PptxWriterTest QuickToolsFixUiTest ResultClarityContractTest RsExternalCompressRejectTest SafePublishTest ScannerFallbackResumeTest Sh2SheetPolicyEnTest Sh2SheetPolicyHiTest ShellNavigationScaleContractTest StampChromeLayoutTest T2ToolsGridHindiTest T2ToolsGridNarrowHindiTest T2ToolsGridNarrowTest T2ToolsGridTest ToolRegistryTest ToolSetupRecreateTest ToolSourceAcquisitionTest ToolsDensityTest ToolsHubColumns360Test ToolsHubColumns412Test ToolsJobsHindiTest ToolsJobsTest ToolsLookHindiTest ToolsLookTest U4QuickToolsEnTest U4QuickToolsHiTest W5dSettingsCopyTest XlsxNumericIntegrityTest'.split()
+          required='BatchEngineTest BatchUiTest ToolNamesCouncilParityTest ToolNamesCouncilRegistryTest ToolTileNameFitEn360Test ToolTileNameFitHi360Test ToolTileNameFitEn411Test ToolTileNameFitHi411Test MuseToolsSearchFocusTest WordBudgetGateTest C1CropPrecisionTest CameraPageCapConsistencyTest CompareViewEnTest CompareViewHiTest CompressCp1HonestyEnTest CompressCp1HonestyHiTest CompressReadabilityTest CompressResultFlowTest CompressResultHonestyEnTest CompressResultHonestyHiTest CompressSearchablePdfTest CompressTargetMemoryTest CompressTargetParseTest CzSettingsLifecycleTest CzTextSizePrefsTest DesignFix6UiTest FontScaleCapTest FormFEncoderTest FormPdfSizeCheckTest FreeEditionTest HindiGlossaryTermsTest ImageImportPipelineTest ImportLifecycleTest InsertPhotosCropFixInsertCropTest L3_03_StackedLabelTest LibraryFirstScreenEnTest LibraryFirstScreenHiTest MuseCompactLibraryTest MuseFormPhotoProofTest MuseResultPagingTest OcrEditCheckpointTest OcrPartialEditTest OpPublishTest Polish1PagesRenderTest PptxWriterTest QuickToolsFixUiTest ResultClarityContractTest RsExternalCompressRejectTest SafePublishTest ScannerFallbackResumeTest Sh2SheetPolicyEnTest Sh2SheetPolicyHiTest ShellNavigationScaleContractTest StampChromeLayoutTest T2ToolsGridHindiTest T2ToolsGridNarrowHindiTest T2ToolsGridNarrowTest T2ToolsGridTest ToolRegistryTest ToolSetupRecreateTest ToolSourceAcquisitionTest ToolsDensityTest ToolsHubColumns360Test ToolsHubColumns412Test ToolsJobsHindiTest ToolsJobsTest ToolsLookHindiTest ToolsLookTest U4QuickToolsEnTest U4QuickToolsHiTest W5dSettingsCopyTest XlsxNumericIntegrityTest'.split()
           for cls in required:
               cases=groups.get(cls,[])
               errors=sum(any(c.find(k) is not None for k in ('failure','error')) for c in cases)
@@ -1915,7 +1963,7 @@ jobs:
           for name,counts in sorted(qualified.items()): print('CLASS_COUNT',name,*counts)
           missing=set(required)-set(groups)
           if missing: raise SystemExit('Missing required test classes: '+repr(sorted(missing)))
-          for cls in ['FullBackupTest','ExportAuthorizationMatrixTest']:
+          for cls in ['FullBackupTest','ExportAuthorizationMatrixTest','CompressResultHonestyEnTest','CompressResultHonestyHiTest','MuseToolsSearchFocusTest','WordBudgetGateTest','BatchEngineTest','BatchUiTest','ToolNamesCouncilParityTest','ToolNamesCouncilRegistryTest']:
               cases=groups.get(cls,[])
               for c in cases:
                   status='FAIL' if c.find('failure') is not None or c.find('error') is not None else ('SKIP' if c.find('skipped') is not None else 'PASS')
