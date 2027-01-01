@@ -126,10 +126,12 @@ class ToolSetupActivity : BaseActivity(), HomeHost, com.scanwhirl.app.tools.Sour
         if (!exportNote.isNullOrBlank()) toast(exportNote)
     }
 
+    private var intakeJob: kotlinx.coroutines.Job? = null
     private fun importForTool(uri: Uri) {
+        if (intakeJob?.isActive == true) return
         var progress: SwSheet? = null
         var name: String? = null
-        lifecycleScope.launch {
+        intakeJob = lifecycleScope.launch {
             val importJob = coroutineContext[kotlinx.coroutines.Job]
             try {
                 name = withContext(Dispatchers.IO) { com.scanwhirl.app.tools.FlowUtil.devicePdfName(repo, uri) }
