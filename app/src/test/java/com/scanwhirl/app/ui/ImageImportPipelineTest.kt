@@ -253,6 +253,74 @@ class ImageImportPipelineTest {
         assertOriginals(bytes)
     }
 
+    @Test(timeout = 60_000)
+    fun `append keeps one writer and never publishes a partly synced page`() {
+        val staging = File(tmp.root, "append-transaction").apply { mkdirs() }
+        val original = File(staging, "page_001.jpg").apply { writeBytes(ImportFixtures.image()) }
+        val before = original.readBytes()
+        val bytes = sources(2)
+        val uris = providerUris(bytes)
+        val syncing = java.util.concurrent.CountDownLatch(1)
+        val release = java.util.concurrent.CountDownLatch(1)
+        Durable.beforeFileSync = { file ->
+            if (file.parentFile == staging && file.name.startsWith(".page_002.jpg.")) {
+                syncing.countDown()
+                check(release.await(10, java.util.concurrent.TimeUnit.SECONDS))
+            }
+            if (file.parentFile == staging && file.name.startsWith(".page_003.jpg.")) {
+                throw java.io.IOException("Injected sync failure on the second added page")
+            }
+        }
+        try {
+            ActivityScenario.launch<ScanReviewActivity>(
+                ScanReviewActivity.intent(app, staging.path, null, "Append")
+            ).use { scenario ->
+                try {
+                    scenario.onActivity { it.appendStagedPages(uris) }
+                    assertTrue("first append reached its private staging file",
+                        syncing.await(10, java.util.concurrent.TimeUnit.SECONDS))
+                    assertFalse("uncommitted page must not be published", File(staging, "page_002.jpg").exists())
+                    scenario.onActivity { a ->
+                        assertTrue(a.pageOpBusy)
+                        a.appendStagedPages(uris)
+                        a.findViewById<android.view.View>(R.id.btnSavePdf).performClick()
+                        assertTrue("second append and save are refused while writing", a.pageOpBusy)
+                    }
+                } finally {
+                    release.countDown()
+                }
+                await {
+                    var done = false
+                    scenario.onActivity { done = !it.pageOpBusy }
+                    done
+                }
+                assertEquals(listOf("page_001.jpg", "page_002.jpg"),
+                    com.scanwhirl.app.store.PendingScans.pages(staging).map { it.name })
+                ImportFixtures.assertJpeg(File(staging, "page_002.jpg").readBytes()).recycle()
+                assertFalse("the failed sync leaves no private staged file",
+                    staging.listFiles()!!.any { it.name.endsWith(".swtmp") })
+                assertArrayEquals(before, original.readBytes())
+                assertOriginals(bytes)
+
+                Durable.resetForTests()
+                scenario.onActivity { it.appendStagedPages(uris.drop(1)) }
+                await {
+                    var done = false
+                    scenario.onActivity { done = !it.pageOpBusy }
+                    done
+                }
+                assertEquals(listOf("page_001.jpg", "page_002.jpg", "page_003.jpg"),
+                    com.scanwhirl.app.store.PendingScans.pages(staging).map { it.name })
+                ImportFixtures.assertJpeg(File(staging, "page_003.jpg").readBytes()).recycle()
+                assertArrayEquals(before, original.readBytes())
+                assertOriginals(bytes)
+            }
+        } finally {
+            release.countDown()
+            Durable.resetForTests()
+        }
+    }
+
     @Test(timeout = 60_000) fun `empty initial staged input shows an actionable error and preserves provider file`() {
         val bytes = listOf(byteArrayOf())
         val uris = providerUris(bytes)

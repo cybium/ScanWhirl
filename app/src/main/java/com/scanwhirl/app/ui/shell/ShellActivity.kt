@@ -189,11 +189,9 @@ class ShellActivity : com.scanwhirl.app.ui.BaseActivity(), ToolHost, HomeHost {
      * second review screen (ScanReviewActivity) is no longer part of the camera scan.
      */
     internal fun onScannerPages(uris: List<android.net.Uri>) {
-        if (uris.isEmpty()) {
-            Toast.makeText(this, R.string.scan_no_pages, Toast.LENGTH_SHORT).show()
-        } else {
-            scanLauncher.saveScanned(uris, openAfterSave = true)
-        }
+        // Zero pages take the launcher's existing actionable photo fallback; do
+        // not short-circuit it with a toast.
+        scanLauncher.saveScanned(uris, openAfterSave = true)
     }
 
     private val pickGalleryImages = registerForActivityResult(

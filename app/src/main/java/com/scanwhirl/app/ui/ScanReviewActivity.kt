@@ -66,6 +66,8 @@ import com.scanwhirl.app.util.Prefs
 import com.scanwhirl.app.util.ScanFilter
 import com.scanwhirl.app.util.SecureView
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -276,7 +278,7 @@ class ScanReviewActivity : BaseActivity() {
     private val galleryPagesLauncher =
         registerForActivityResult(ActivityResultContracts.GetMultipleContents()) { uris ->
             if (uris.isNotEmpty()) {
-                appendStagedPages(uris)
+                appendStagedPages(uris, galleryPhotos = true)
             } else {
                 Toast.makeText(this, R.string.scan_no_pages, Toast.LENGTH_SHORT).show()
             }
@@ -284,7 +286,7 @@ class ScanReviewActivity : BaseActivity() {
 
     private val backCallback = object : OnBackPressedCallback(true) {
         override fun handleOnBackPressed() {
-            if (saving) return
+            if (saving || refuseWhileBusy()) return
             // Clearing the selection first is friendlier than discarding the scan.
             if (selected.isNotEmpty()) {
                 clearSelection()
@@ -412,6 +414,20 @@ class ScanReviewActivity : BaseActivity() {
             return
         }
         reloadFromDisk()
+        // A configuration change may recreate this screen while an old instance's
+        // bounded IO job finishes a staged page. The shared lease prevents other writes;
+        // refresh after the lease settles, including any page that landed during teardown.
+        val pendingAppend = activeAppends[stagingDir.absolutePath]
+        if (pendingAppend != null) lifecycleScope.launch {
+            val count = pendingAppend.await()
+            if (!saved && !isDestroyed && stagingDir.isDirectory) {
+                if (count > 0) {
+                    pdfFile = null
+                    structureChanged = true
+                }
+                reloadFromDisk()
+            }
+        }
     }
 
     override fun onDestroy() {
@@ -1400,6 +1416,7 @@ class ScanReviewActivity : BaseActivity() {
     }
 
     private fun showAddMenu() {
+        if (saving || saved || refuseWhileBusy()) return
         com.scanwhirl.app.ui.kit.SwSheet.builder(this)
             .setTitle(R.string.review_tool_add)
             .setOptions(listOf(getString(R.string.add_pages), getString(R.string.add_from_gallery))) { which, _ ->
@@ -1416,6 +1433,7 @@ class ScanReviewActivity : BaseActivity() {
      * opt out. Cancel and any failure leave the current page list untouched.
      */
     internal fun showGalleryAddSheet() {
+        if (saving || saved || refuseWhileBusy()) return
         val sheet = com.scanwhirl.app.ui.kit.SwSheet.builder(this)
             .setTitle(R.string.ux130_l2_add_gallery_title)
             .setMessage(R.string.ux130_l2_add_gallery_msg)
@@ -1453,7 +1471,8 @@ class ScanReviewActivity : BaseActivity() {
 
     /** True (with a short note) while a rename/rotate is still landing. */
     private fun refuseWhileBusy(): Boolean {
-        if (!pageOpBusy) return false
+        val appending = ::stagingDir.isInitialized && activeAppends.containsKey(stagingDir.absolutePath)
+        if (!pageOpBusy && !appending) return false
         Toast.makeText(this, R.string.review_busy, Toast.LENGTH_SHORT).show()
         return true
     }
@@ -1545,6 +1564,7 @@ class ScanReviewActivity : BaseActivity() {
      * perspective crop — photos are added via "Add from gallery" instead.
      */
     private fun launchAddPages() {
+        if (saving || saved || refuseWhileBusy()) return
         val options = GmsDocumentScannerOptions.Builder()
             .setGalleryImportAllowed(false)
             .setScannerMode(
@@ -1589,63 +1609,82 @@ class ScanReviewActivity : BaseActivity() {
 
     /** Copies [uris] into the staging folder with continuing page numbers. */
     internal fun appendStagedPages(uris: List<Uri>, galleryPhotos: Boolean = false) {
+        if (uris.isEmpty() || saving || saved || isFinishing || isDestroyed || refuseWhileBusy()) return
         lastAppendUsedHeicAwareForTest = galleryPhotos
+        val key = stagingDir.absolutePath
+        val lease = CompletableDeferred<Int>()
+        activeAppends[key] = lease
+        pageOpBusy = true
         lifecycleScope.launch {
             val requestedCount = uris.size
             var appendedCount = 0
+            var failed = false
             try {
                 withContext(ioWork) {
-                    // M08: count pages hidden for Undo (.del) too, so an Undo can never land on an added page.
+                    // Count pages hidden for Undo (.del) too; never overwrite a prior page.
                     var next = PendingScans.lastPageNumber(stagingDir)
                     uris.forEach { uri ->
+                        ensureActive()
                         val bytes = contentResolver.openInputStream(uri)?.use(ImageTools::readPageBytes)
                             ?: throw IllegalArgumentException("Cannot read this image. Choose it again.")
+                        val jpeg = if (galleryPhotos) ImageTools.normalizeGalleryPhoto(bytes)
+                            else ImageTools.normalizePage(bytes)
+                        ensureActive()
                         next += 1
-                        File(stagingDir, String.format(Locale.ROOT, "page_%03d.jpg", next))
-                            // Real JPEG, white alpha and EXIF orientation; no perspective crop.
-                            // The gallery fallback also re-encodes HEIC/HEIF containers.
-                            .writeBytes(
-                                if (galleryPhotos) ImageTools.normalizeGalleryPhoto(bytes)
-                                else ImageTools.normalizePage(bytes)
-                            )
-                        // Only a fully completed write counts toward the receipt.
-                        appendedCount++
+                        val target = File(stagingDir, String.format(Locale.ROOT, "page_%03d.jpg", next))
+                        check(!target.exists()) { "Page number already exists" }
+                        // Stage + validate + rename: disk-full and interrupted writes never
+                        // expose a broken .jpg to PendingScans.pages or overwrite an original.
+                        val staged = PageReplace.stageBytes(target, jpeg)
+                        try {
+                            ensureActive()
+                            PageReplace.commit(staged)
+                            appendedCount++
+                        } finally {
+                            staged.discard()
+                        }
                     }
                 }
+            } catch (e: CancellationException) {
+                // Preserve fully landed pages without a fabricated failure on recreation.
+                throw e
             } catch (e: Exception) {
-                // A later bad page must not claim the earlier pages were untouched.
-                val message = if (appendedCount > 0) {
-                    getString(R.string.ux130_l2_gallery_partial_failure)
-                } else {
-                    getString(R.string.stage_failed, getString(R.string.f8_reason_unreadable))
-                }
-                if (appendedCount == 0) {
-                    recordReceipt(
-                        getString(R.string.v2c_receipt_capture_failed),
-                        V2cFailureMap.message(this@ScanReviewActivity, e)
-                    )
-                }
-                Toast.makeText(this@ScanReviewActivity, message, Toast.LENGTH_LONG).show()
+                failed = true
+                if (!isFinishing && !isDestroyed && appendedCount == 0) recordReceipt(
+                    getString(R.string.v2c_receipt_capture_failed),
+                    V2cFailureMap.message(this@ScanReviewActivity, e)
+                )
+            } catch (e: OutOfMemoryError) {
+                failed = true
+                if (!isFinishing && !isDestroyed && appendedCount == 0) recordReceipt(
+                    getString(R.string.v2c_receipt_capture_failed),
+                    V2cFailureMap.message(this@ScanReviewActivity, e)
+                )
             } finally {
-                // Even when a later input is invalid, earlier added pages invalidate
-                // the scanner PDF and must remain visible/recoverable in review.
-                if (appendedCount > 0) {
-                    if (appendedCount < requestedCount) {
-                        recordReceipt(
+                pageOpBusy = false
+                activeAppends.remove(key)
+                lease.complete(appendedCount)
+                // A later bad input must not hide earlier pages. Reload from disk
+                // before showing a receipt, so the visible list and receipt agree.
+                if (!isFinishing && !isDestroyed && !isChangingConfigurations && !saved) {
+                    if (appendedCount > 0) {
+                        pdfFile = null
+                        structureChanged = true
+                        currentIndex = pages.size
+                        reloadFromDisk()
+                        if (appendedCount < requestedCount) recordReceipt(
                             getString(R.string.muse_review_import_partial),
                             getString(R.string.muse_review_import_partial_detail, appendedCount, requestedCount)
-                        )
-                    } else {
-                        recordReceipt(
+                        ) else recordReceipt(
                             getString(R.string.v2c_receipt_scan),
                             resources.getQuantityString(R.plurals.review_page_count, appendedCount, appendedCount)
                         )
                     }
-                    pdfFile = null
-                    structureChanged = true
-                    // Land on the first added page so the owner sees what came in.
-                    currentIndex = pages.size
-                    reloadFromDisk()
+                    if (failed) {
+                        val message = if (appendedCount > 0) getString(R.string.ux130_l2_gallery_partial_failure)
+                        else getString(R.string.stage_failed, getString(R.string.f8_reason_unreadable))
+                        Toast.makeText(this@ScanReviewActivity, message, Toast.LENGTH_LONG).show()
+                    }
                 }
             }
         }
@@ -1702,6 +1741,7 @@ class ScanReviewActivity : BaseActivity() {
 
     /** Uses the existing ML Kit scanner for ONE replacement photo; no engine change. */
     private fun launchRetake(index: Int) {
+        if (saving || saved || refuseWhileBusy() || index !in pages.indices) return
         val options = GmsDocumentScannerOptions.Builder()
             .setGalleryImportAllowed(false)
             .setScannerMode(
@@ -1709,9 +1749,9 @@ class ScanReviewActivity : BaseActivity() {
                 else GmsDocumentScannerOptions.SCANNER_MODE_BASE
             )
             .setResultFormats(GmsDocumentScannerOptions.RESULT_FORMAT_JPEG)
-            // No per-entry page cap: the shared camera session options govern every
-            // capture. Exactly one returned page is accepted by retakeLauncher; a
-            // different count is reported honestly and leaves this page untouched.
+            // A retake replaces precisely one page. Let the external scanner enforce
+            // that contract before the user spends time photographing another page.
+            .setPageLimit(1)
             .build()
         retakeTargetIndex = index
         try {
@@ -1816,7 +1856,7 @@ class ScanReviewActivity : BaseActivity() {
     // ------------------------------------------------------------------
 
     private fun saveAndFinish(policy: SavedCopyPolicy = SavedCopyPolicy.ASK) {
-        if (saving) return
+        if (saving || saved || refuseWhileBusy()) return
         if (pages.isEmpty()) return
         clearRetakeBackups()
         val kind = if (policy == SavedCopyPolicy.SAVE_AS_NEW) {
@@ -1829,6 +1869,7 @@ class ScanReviewActivity : BaseActivity() {
 
     /** B2: the transactional commit itself, separated from the permission gate for re-dispatch. */
     private fun commitSave(policy: SavedCopyPolicy) {
+        if (saving || saved || refuseWhileBusy()) return
         clearRetakeBackups()
         reviewStateHandler.removeCallbacks(persistReviewStateTask)
         saving = true
@@ -1962,6 +2003,7 @@ class ScanReviewActivity : BaseActivity() {
     }
 
     private fun confirmDiscard() {
+        if (saving || saved || refuseWhileBusy()) return
         com.scanwhirl.app.ui.kit.SwSheet.builder(this)
             .setTitle(R.string.review_discard_title)
             .setMessage(R.string.review_discard_msg)
@@ -1972,6 +2014,7 @@ class ScanReviewActivity : BaseActivity() {
     }
 
     private fun discard() {
+        if (saving || saved || refuseWhileBusy()) return
         clearRetakeBackups()
         saved = true // stops any later cleanup concerns; staging is removed now
         // fixflow F22 fallout: a queued review-state write must not leave a file in the folder
@@ -1999,6 +2042,9 @@ class ScanReviewActivity : BaseActivity() {
     }
 
     companion object {
+        // Main-thread-only leases. A finishing Activity's IO coroutine retains the
+        // lease across configuration changes until its final atomic write/cancel ends.
+        private val activeAppends = mutableMapOf<String, CompletableDeferred<Int>>()
         internal const val RETURN_SOURCE = "sw.RETURN_SOURCE"
         internal const val SAVED_SOURCE_ID = "sw.SAVED_SOURCE_ID"
         /**

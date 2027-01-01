@@ -100,7 +100,7 @@ class ScannerFallbackResumeTest {
     @Test
     fun `an empty successful scan offers the same photo fallback, not an error`() {
         ActivityScenario.launch<ShellActivity>(android.content.Intent(app, ShellActivity::class.java)).use { scenario ->
-            scenario.onActivity { a -> ScanLauncher(a, com.scanwhirl.app.ScanWhirlApp.from(a).repository, a) {}.saveScanned(emptyList()) }
+            scenario.onActivity { a -> a.onScannerPages(emptyList()) }
             await { button(R.id.swSheetPrimary) == app.getString(R.string.ux130_l2_pick_photos) }
             assertEquals(app.getString(R.string.ux130_l2_empty_scan_title), button(R.id.swSheetTitle))
             assertEquals(app.getString(R.string.ux130_l2_empty_scan_msg), button(R.id.swSheetMessage))
