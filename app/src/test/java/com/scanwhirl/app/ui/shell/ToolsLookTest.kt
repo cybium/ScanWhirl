@@ -112,11 +112,11 @@ abstract class ToolsLookBase {
     }
 
     @Test
-    fun `a hub tile is a 48dp well with a 22dp glyph and a 13sp label 8dp below`() {
+    fun `glyph and label form a compact command within a full tap target`() {
         val tile = tileOf("compress")
 
-        assertEquals("well width", 48f, tile.iconBox.width / density, 0.5f)
-        assertEquals("well height", 48f, tile.iconBox.height / density, 0.5f)
+        assertEquals("glyph well width", 36f, tile.iconBox.width / density, 0.5f)
+        assertEquals("glyph well height", 36f, tile.iconBox.height / density, 0.5f)
         assertEquals("glyph width", 22f, tile.iconView.width / density, 0.5f)
         assertEquals("glyph height", 22f, tile.iconView.height / density, 0.5f)
         assertEquals(
@@ -144,15 +144,15 @@ abstract class ToolsLookBase {
 
         assertTrue("the label sits under the well", tile.labelView.top >= tile.iconSlot.bottom)
         val labelGap = (tile.labelView.top - tile.iconSlot.bottom) / density
-        assertEquals("the label sits 8dp under the well", 8f, labelGap, 1f)
+        assertEquals("the label sits 4dp under the well", 4f, labelGap, 1f)
         assertTrue(
             "the icon group is centred in the tile",
             kotlin.math.abs(tile.iconSlot.left - (tile.width - tile.iconSlot.right)) <= 1
         )
-        // The 10dp badge lane sits above the 48dp well inside the slot.
+        // A free tile has no paid badge: the unused lane must not consume paper space.
         assertEquals(
-            "a 10dp badge lane sits above the well",
-            10f,
+            "no invisible paid-badge lane",
+            0f,
             (tile.iconSlot.height - tile.iconBox.height) / density,
             1f
         )

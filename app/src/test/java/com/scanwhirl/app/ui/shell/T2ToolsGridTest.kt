@@ -117,14 +117,14 @@ abstract class T2ToolsGridBase {
                         for ((index, tile) in tiles.withIndex()) {
                             val tool = tile.tool!!
                             assertEquals(
-                                "the icon well is 48dp wide",
-                                48f,
+                                "the glyph well is 36dp wide",
+                                36f,
                                 tile.iconBox.width / dm.density,
                                 0.6f
                             )
                             assertEquals(
-                                "the icon well is 48dp tall",
-                                48f,
+                                "the glyph well is 36dp tall",
+                                36f,
                                 tile.iconBox.height / dm.density,
                                 0.6f
                             )
@@ -148,8 +148,8 @@ abstract class T2ToolsGridBase {
                                 0.001f
                             )
                             assertEquals(
-                                "the label sits 8dp under the well",
-                                8f,
+                                "the label sits 4dp under the well",
+                                4f,
                                 (tile.labelView.top - tile.iconSlot.bottom) / dm.density,
                                 1f
                             )

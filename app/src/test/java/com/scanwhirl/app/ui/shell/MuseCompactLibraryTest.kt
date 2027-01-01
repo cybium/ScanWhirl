@@ -209,13 +209,12 @@ class MuseCompactLibraryTest {
             onFirstScreen(a, customize)
             assertTrue(customize.isFocusable && customize.isClickable && customize.width >= 48 * density)
             val catalogue = a.findViewById<View>(R.id.swQuickAll)
-            // At normal width all four default shortcuts get the first line; the catalogue
-            // can also be reached by scrolling the shelf or from the existing Tools tab.
-            shelf.scrollTo(row.width, 0)
+            // The catalogue and edit actions are always on screen, independent of the
+            // horizontally scrolling personalized commands.
             onFirstScreen(a, catalogue)
             assertTrue(catalogue.isClickable && catalogue.isFocusable && catalogue.width >= 48 * density)
             onFirstScreen(a, customize)
-            shelf.scrollTo(0, 0)
+            assertTrue("scroll indicators disappear while idle", shelf.isScrollbarFadingEnabled)
 
             val card = a.findViewById<ViewGroup>(R.id.swDocList).getChildAt(0)
             assertEquals("Filed receipt", card.findViewById<TextView>(R.id.swDocName).text.toString())
@@ -250,8 +249,11 @@ class MuseCompactLibraryTest {
             onFirstScreen(a, card)
             assertEquals(listOf(cells.first().top), cells.map { it.top }.distinct())
             assertTrue(shelf.canScrollHorizontally(1))
-            assertTrue("overflow is visually distinguishable from a clipped label",
-                shelf.isHorizontalFadingEdgeEnabled && shelf.isHorizontalScrollBarEnabled)
+            assertTrue("overflow is signalled without a permanent scrollbar trough",
+                shelf.isHorizontalFadingEdgeEnabled && shelf.isHorizontalScrollBarEnabled &&
+                    shelf.isScrollbarFadingEnabled)
+            onFirstScreen(a, a.findViewById(R.id.swQuickAll))
+            onFirstScreen(a, a.findViewById(R.id.swQuickEdit))
             shelf.scrollTo(row.width, 0)
             onFirstScreen(a, cells.last())
             onFirstScreen(a, a.findViewById(R.id.swQuickAll))

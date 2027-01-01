@@ -439,7 +439,7 @@ class LibraryScreen(
         }.apply {
             id = R.id.swQuickRow
             isHorizontalScrollBarEnabled = true
-            isScrollbarFadingEnabled = false
+            isScrollbarFadingEnabled = true
             isHorizontalFadingEdgeEnabled = true
             setFadingEdgeLength(SwStyle.dp(context, 14f))
             layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
@@ -516,7 +516,7 @@ class LibraryScreen(
                     scaleType = ImageView.ScaleType.FIT_CENTER
                     importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
                 },
-                LayoutParams(LayoutParams.MATCH_PARENT, SwStyle.dp(context, if (compactArtwork) 86f else 160f))
+                LayoutParams(LayoutParams.MATCH_PARENT, SwStyle.dp(context, if (compactArtwork) 86f else 118f))
             )
             addView(
                 SwStyle.text(context, 24f, SwStyle.color(context, R.color.text_hologram_hi), bold = true).apply {
@@ -2355,64 +2355,68 @@ class LibraryScreen(
     private fun inlineQuickShelf() = resources.configuration.screenWidthDp >= 360 &&
         resources.configuration.fontScale < 1.15f
 
-    private fun catalogueInQuickHeader() =
-        !inlineQuickShelf() && resources.configuration.screenWidthDp >= 320 && !bandStacked() && !largeFont()
-
-    /** Quick tools with Edit; narrow screens can also place the catalogue link here. */
+    /** The catalogue and edit commands never disappear into the scrollable shortcuts. */
     private fun quickToolsHeader(): View {
+        val inline = inlineQuickShelf()
+        val roomyText = !inline && !bandStacked() && !largeFont() &&
+            resources.configuration.screenWidthDp >= 320
         val pad = SwStyle.dp(context, 12f)
         val row = LinearLayout(context).apply {
             orientation = HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            if (!inlineQuickShelf()) setPadding(pad, SwStyle.dp(context, 4f), pad, 0)
+            if (!inline) setPadding(pad, SwStyle.dp(context, 4f), pad, 0)
         }
-        if (!inlineQuickShelf()) row.addView(
+        if (roomyText) row.addView(
             SwStyle.text(context, 16f, SwStyle.color(context, R.color.text_hologram_hi), bold = true).apply {
                 text = context.getString(R.string.home_quick_tools)
                 maxLines = 2
             },
             LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f)
         )
-        val catalogueInHeader = catalogueInQuickHeader()
-        if (catalogueInHeader) {
-            row.addView(allToolsTile(inHeader = true), LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT))
-        }
+        row.addView(
+            allToolsTile(),
+            when {
+                inline -> LayoutParams(SwStyle.dp(context, 56f), LayoutParams.WRAP_CONTENT)
+                roomyText -> LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT)
+                else -> LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f)
+            }
+        )
         quickCustomize = SwStyle.text(
             context, 14f, SwStyle.color(context, R.color.tok_text_2), bold = true
         ).apply {
             id = R.id.swQuickEdit
             paintQuickShelfAction()
-            text = context.getString(R.string.cb_customize)
+            text = context.getString(if (roomyText) R.string.cb_customize else R.string.edit)
             contentDescription = context.getString(R.string.cb_customize_desc)
             val glyph = androidx.appcompat.content.res.AppCompatResources
                 .getDrawable(context, R.drawable.ic_sym_tune)?.mutate()
             val size = SwStyle.dp(context, 18f)
             glyph?.setBounds(0, 0, size, size)
             glyph?.setTint(currentTextColor)
-            setCompoundDrawablesRelative(glyph, null, null, null)
+            setCompoundDrawablesRelative(if (inline) null else glyph, if (inline) glyph else null, null, null)
             compoundDrawablePadding = SwStyle.dp(context, SwStyle.SPACE_2_DP)
             minimumHeight = SwStyle.dp(context, 48f)
             minimumWidth = SwStyle.dp(context, 48f)
             gravity = Gravity.CENTER
-            setPadding(SwStyle.dp(context, 10f), 0, SwStyle.dp(context, 10f), 0)
+            val side = SwStyle.dp(context, if (inline) 2f else 10f)
+            setPadding(side, 0, side, 0)
             ellipsize = null
             hyphenationFrequency = android.text.Layout.HYPHENATION_FREQUENCY_NONE
-            //noinspection WrongConstant
             breakStrategy = android.text.Layout.BREAK_STRATEGY_SIMPLE
             isClickable = true
             isFocusable = true
             SwStyle.asButton(this)
+            if (inline) setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 12f)
             setOnClickListener { showQuickEditor() }
         }
-        if (inlineQuickShelf()) {
-            val glyph = quickCustomize.compoundDrawablesRelative[0]
-            quickCustomize.setCompoundDrawablesRelative(null, glyph, null, null)
-            quickCustomize.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 12f)
-            quickCustomize.text = context.getString(R.string.edit)
-            quickCustomize.setPadding(SwStyle.dp(context, 4f), 0, SwStyle.dp(context, 4f), 0)
-        }
-        row.addView(quickCustomize, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT).apply {
-            if (catalogueInHeader) marginStart = SwStyle.dp(context, SwStyle.INDEPENDENT_ACTION_GAP_DP)
+        row.addView(quickCustomize, when {
+            inline -> LayoutParams(SwStyle.dp(context, 48f), LayoutParams.WRAP_CONTENT)
+            roomyText -> LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT).apply {
+                marginStart = SwStyle.dp(context, SwStyle.INDEPENDENT_ACTION_GAP_DP)
+            }
+            else -> LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f).apply {
+                marginStart = SwStyle.dp(context, SwStyle.INDEPENDENT_ACTION_GAP_DP)
+            }
         })
         return row
     }
@@ -2440,29 +2444,27 @@ class LibraryScreen(
     }
 
     /** Same catalogue button and accessibility node, laid out inline or as a shelf tile. */
-    private fun allToolsTile(inHeader: Boolean = false): View {
+    private fun allToolsTile(): View {
+        val inline = inlineQuickShelf()
+        val textFirst = !inline
         val tile = LinearLayout(context).apply {
             id = R.id.swQuickAll
-            paintQuickShelfAction(outlined = !inHeader && !inlineQuickShelf())
-            orientation = if (inHeader) HORIZONTAL else VERTICAL
-            gravity = if (inHeader) Gravity.CENTER else Gravity.CENTER_HORIZONTAL
+            paintQuickShelfAction()
+            orientation = if (textFirst) HORIZONTAL else VERTICAL
+            gravity = if (textFirst) Gravity.CENTER else Gravity.CENTER_HORIZONTAL
             isClickable = true
             isFocusable = true
             minimumHeight = SwStyle.dp(context, 48f)
             minimumWidth = SwStyle.dp(context, 48f)
-            val x = SwStyle.dp(context, if (inHeader) 4f else 0f)
-            val y = SwStyle.dp(context, if (inHeader || inlineQuickShelf()) 0f else 6f)
+            val x = SwStyle.dp(context, if (textFirst) 4f else 0f)
+            val y = 0
             setPadding(x, y, x, y)
             SwStyle.asButton(this)
             contentDescription = context.getString(R.string.home_all_tools)
             setOnClickListener { callbacks.onAllTools() }
         }
-        val plate = FrameLayout(context).apply {
-            if (!inHeader && !inlineQuickShelf()) background = SwStyle.rounded(
-                context, SwStyle.color(context, R.color.glass_surface_high), radiusDp = 14f
-            )
-        }
-        val glyph = SwStyle.dp(context, if (inHeader) 16f else 26f)
+        val plate = FrameLayout(context)
+        val glyph = SwStyle.dp(context, if (textFirst) 16f else 24f)
         plate.addView(
             ImageView(context).apply {
                 setImageResource(R.drawable.ic_sym_apps)
@@ -2472,23 +2474,23 @@ class LibraryScreen(
             },
             FrameLayout.LayoutParams(glyph, glyph, Gravity.CENTER)
         )
-        val plateSize = SwStyle.dp(context, when { inHeader -> 16f; inlineQuickShelf() -> 32f; else -> 48f })
+        val plateSize = SwStyle.dp(context, if (textFirst) 16f else 29f)
         tile.addView(plate, LayoutParams(plateSize, plateSize))
         val label = SwStyle.text(
-            context, 13f, SwStyle.color(context, R.color.tok_text_2), bold = false
+            context, if (inline) 12f else 13f, SwStyle.color(context, R.color.tok_text_2), bold = false
         ).apply {
             text = context.getString(R.string.home_all_tools).substringBefore('›').trim()
             gravity = Gravity.CENTER
             maxLines = 2
             ellipsize = null
-            if (inHeader) setPaddingRelative(SwStyle.dp(context, 4f), 0, 0, 0)
-            else setPadding(0, SwStyle.dp(context, 6f), 0, 0)
+            if (textFirst) setPaddingRelative(SwStyle.dp(context, 4f), 0, 0, 0)
+            else setPadding(0, SwStyle.dp(context, if (inline) 2f else 6f), 0, 0)
             // The tile is the one 48dp target and focus stop; the label is not a second
             // (undersized) tap target and must not double-announce with the tile's name.
             importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
         }
         tile.addView(label, LayoutParams(
-            if (inHeader) LayoutParams.WRAP_CONTENT else LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT
+            if (textFirst) LayoutParams.WRAP_CONTENT else LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT
         ))
         return tile
     }
@@ -2519,6 +2521,9 @@ class LibraryScreen(
         tile.bind(tool)
         if (onHomeShelf) {
             if (!compactLibrary()) tile.asLibraryCommand()
+            if (inlineQuickShelf()) {
+                tile.labelView.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 12f)
+            }
             applyLibraryGlyph(tile, tool.id)
         }
         quickLabels[tool.id]?.let { tile.setLabel(context.getString(it)) }
@@ -2580,10 +2585,7 @@ class LibraryScreen(
         val slots = when {
             largeFont() -> 2
             bandStacked() -> 3
-            inlineQuickShelf() -> 4
-            catalogueInQuickHeader() -> 4
-            compactLibrary() -> 4
-            else -> 5
+            else -> 4
         }
         val width = maxOf(SwStyle.dp(context, 48f), viewport / slots)
         for (i in 0 until quickStrip.childCount) {
@@ -2606,11 +2608,10 @@ class LibraryScreen(
             FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT
         )
         val tiles = tools.map { quickTile(it, onHomeShelf = true) }
-        val cells = if (catalogueInQuickHeader()) tiles else tiles + allToolsTile()
-        for (cell in cells) {
+        for (cell in tiles) {
             quickStrip.addView(cell, LayoutParams(quickTileWidth(), LayoutParams.WRAP_CONTENT))
         }
-        quickRow.isVisible = cells.isNotEmpty()
+        quickRow.isVisible = tiles.isNotEmpty()
         sizeQuickTiles(quickRow.width)
         updateChrome()
     }
@@ -3469,8 +3470,7 @@ class LibraryScreen(
         controlBand.isVisible = !selectionMode && !searching && !firstRun
         filterRow.isVisible = !selectionMode && !searching && (folder != null || category != null)
         if (::quickGroup.isInitialized) {
-            quickGroup.isVisible = !selectionMode && !searching && !firstRun &&
-                quickStrip.childCount > 0
+            quickGroup.isVisible = !selectionMode && !searching && !firstRun
         }
         quickHeader.isVisible = !selectionMode && !searching && !firstRun
         quickRow.isVisible = !selectionMode && !searching && !firstRun && quickStrip.childCount > 0

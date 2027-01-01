@@ -303,7 +303,7 @@ class ToolsHubScreen(
             grid,
             LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
                 val inset = SwStyle.dp(context, 8f)
-                setMargins(inset, SwStyle.dp(context, 4f), inset, SwStyle.dp(context, 12f))
+                setMargins(inset, SwStyle.dp(context, 2f), inset, SwStyle.dp(context, 8f))
             }
         )
         return card
@@ -514,7 +514,7 @@ class ToolsHubScreen(
         orientation = VERTICAL
         val gutter = SwStyle.dp(context, SwStyle.RAIL_DP)
         layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
-            setMargins(gutter, 0, gutter, SwStyle.dp(context, if (compactCatalogue) 8f else 12f))
+            setMargins(gutter, 0, gutter, SwStyle.dp(context, 8f))
         }
     }
 
@@ -529,12 +529,12 @@ class ToolsHubScreen(
             minimumHeight = SwStyle.dp(context, when {
                 searchResult -> 28f
                 compactCatalogue -> 36f
-                else -> 44f
+                else -> 36f
             })
             setPadding(inset, SwStyle.dp(context, when {
                 searchResult -> 0f
                 compactCatalogue -> 8f
-                else -> 12f
+                else -> 8f
             }), inset, 0)
         }
         header.addView(
@@ -550,10 +550,6 @@ class ToolsHubScreen(
             },
             LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f)
         )
-        if (!searchResult) header.addView(View(context).apply {
-            setBackgroundColor(SwStyle.color(context, R.color.tok_line))
-            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
-        }, LayoutParams(SwStyle.dp(context, 44f), SwStyle.dp(context, 1f)))
         return header
     }
 

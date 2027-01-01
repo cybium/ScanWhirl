@@ -291,12 +291,12 @@ class ToolTile(context: Context) : FrameLayout(context) {
     /** Home only: a command glyph, not a second row of document-sized tiles. */
     fun asLibraryCommand() {
         val iconSize = SwStyle.dp(context, 24f)
-        val well = SwStyle.dp(context, 34f)
+        val well = SwStyle.dp(context, 32f)
         val badgeLane = if (proTag.parent === iconSlot && proTag.isVisible) {
             proTag.measuredHeight + SwStyle.dp(context, 2f)
         } else 0
         minimumHeight = SwStyle.dp(context, 48f)
-        inner.setPadding(0, SwStyle.dp(context, 3f), 0, SwStyle.dp(context, 5f))
+        inner.setPadding(0, SwStyle.dp(context, 2f), 0, SwStyle.dp(context, 3f))
         iconSlot.layoutParams = (iconSlot.layoutParams as LinearLayout.LayoutParams).apply {
             height = well + badgeLane
         }
@@ -333,8 +333,8 @@ class ToolTile(context: Context) : FrameLayout(context) {
      */
     fun asHubTile() {
         hubStyle = true
-        val well = SwStyle.dp(context, 48f)
-        val lane = SwStyle.dp(context, 10f)
+        val well = SwStyle.dp(context, 36f)
+        val lane = if (proTag.isVisible) SwStyle.dp(context, 10f) else 0
         val glyph = SwStyle.dp(context, 22f)
 
         proTag.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
@@ -388,7 +388,7 @@ class ToolTile(context: Context) : FrameLayout(context) {
         if (tool != null) setImageResourceInternal(tool!!.icon)
 
         val labelParams = labelView.layoutParams as LinearLayout.LayoutParams
-        labelParams.topMargin = SwStyle.dp(context, 8f)
+        labelParams.topMargin = SwStyle.dp(context, 4f)
         labelView.layoutParams = labelParams
         labelView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
         labelView.typeface = SwType.medium(context)

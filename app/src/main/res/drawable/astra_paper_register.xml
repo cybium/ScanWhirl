@@ -1,19 +1,20 @@
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="288dp" android:height="144dp" android:viewportWidth="288" android:viewportHeight="144">
-    <!-- Two renderings of one note: angled notebook, registration stroke, squared copy. -->
-    <group android:rotation="-9" android:pivotX="84" android:pivotY="77">
-        <path android:fillColor="#0B2631" android:fillAlpha=".22" android:pathData="M32,25h104v104H32z"/>
-        <path android:fillColor="#EBDDC2" android:pathData="M28,19h105v106H28z"/>
-        <path android:strokeColor="#A59B83" android:strokeWidth="0.9" android:fillColor="#00000000" android:pathData="M30,46h101M30,57h101M30,68h101M30,79h101M30,90h101M30,101h101M30,112h101"/>
-        <path android:strokeColor="#BD7665" android:strokeWidth="1" android:fillColor="#00000000" android:pathData="M44,20v103"/>
-        <path android:strokeColor="#24404B" android:strokeWidth="2.3" android:strokeLineCap="round" android:strokeLineJoin="round" android:fillColor="#00000000" android:pathData="M50,40q5,-12 7,-3t8,0q2,-6 4,1l13,-3M51,56q4,-9 6,-2t7,-2l3,2 5,-4 8,2M54,90v-20m0,20h49m-43,-5l8,-7 7,3 10,-12 8,4 9,-10M52,105l8,-2 3,3 7,-4 6,2 6,-2"/>
+    <!-- The identical notebook marks on either side: registration, not transcription. -->
+    <group android:rotation="-9" android:pivotX="82" android:pivotY="72">
+        <path android:fillColor="#0B2631" android:fillAlpha=".22" android:pathData="M31,21h104v108H31z"/>
+        <path android:fillColor="#EBDDC2" android:pathData="M27,16h104v108H27z"/>
+        <path android:strokeColor="#A59B83" android:strokeWidth="0.9" android:fillColor="#00000000" android:pathData="M28,45h102M28,56h102M28,67h102M28,78h102M28,89h102M28,100h102M28,111h102"/>
+        <path android:strokeColor="#BD7665" android:strokeWidth="1" android:fillColor="#00000000" android:pathData="M42,17v106"/>
+        <path android:strokeColor="#24404B" android:strokeWidth="2.3" android:strokeLineCap="round" android:strokeLineJoin="round" android:fillColor="#00000000" android:pathData="M48,39q5,-12 7,-3t8,0q2,-6 4,1l13,-3M49,55q4,-9 6,-2t7,-2l3,2 5,-4 8,2M50,91v-21m0,21h55m-48,-5l8,-7 7,3 10,-12 8,4 9,-10M50,106l8,-2 3,3 7,-4 6,2 6,-2"/>
     </group>
-    <path android:strokeColor="@color/cyan_primary" android:strokeWidth="3" android:fillColor="#00000000" android:pathData="M14,44v-15h14M128,9h14v15M141,109v15h-15M30,137H16v-15"/>
-    <path android:strokeColor="@color/cyan_primary" android:strokeWidth="3" android:strokeLineCap="round" android:fillColor="#00000000" android:pathData="M127,77h18c13,0 6,-18 21,-18h10m-5,-5l6,5 -6,5"/>
-    <path android:fillColor="#0B2631" android:fillAlpha=".24" android:pathData="M183,17h62l22,22v89h-84z"/>
-    <path android:fillColor="#FBFAF5" android:strokeColor="#477479" android:strokeWidth="1.5" android:pathData="M179,13h62l22,22v89h-84z"/>
-    <path android:fillColor="#BDE6DE" android:strokeColor="#477479" android:strokeWidth="1.5" android:pathData="M241,13v22h22z"/>
-    <path android:fillColor="#133944" android:pathData="M191,31h34v4h-34zM191,42h41v2h-41z"/>
-    <path android:fillColor="#00000000" android:strokeColor="#799A9C" android:strokeWidth="1" android:pathData="M193,84V54m0,30h52M193,95h54m-54,7h38m-38,7h45"/>
-    <path android:fillColor="#00000000" android:strokeColor="#087779" android:strokeWidth="2.8" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M197,78l8,-7 7,3 10,-12 8,4 11,-12"/>
+    <path android:strokeColor="@color/cyan_primary" android:strokeWidth="3" android:fillColor="#00000000" android:pathData="M13,43v-15h14M127,8h14v15M140,109v15h-15M29,137H15v-15"/>
+    <path android:strokeColor="@color/cyan_primary" android:strokeWidth="3" android:strokeLineCap="round" android:fillColor="#00000000" android:pathData="M135,76h12c13,0 5,-17 18,-17h12m-5,-5l6,5 -6,5"/>
+    <group android:translateX="151">
+        <path android:fillColor="#0B2631" android:fillAlpha=".22" android:pathData="M31,21h104v108H31z"/>
+        <path android:fillColor="#EBDDC2" android:strokeColor="#477479" android:strokeWidth="1.2" android:pathData="M27,16h104v108H27z"/>
+        <path android:strokeColor="#A59B83" android:strokeWidth="0.9" android:fillColor="#00000000" android:pathData="M28,45h102M28,56h102M28,67h102M28,78h102M28,89h102M28,100h102M28,111h102"/>
+        <path android:strokeColor="#BD7665" android:strokeWidth="1" android:fillColor="#00000000" android:pathData="M42,17v106"/>
+        <path android:strokeColor="#24404B" android:strokeWidth="2.3" android:strokeLineCap="round" android:strokeLineJoin="round" android:fillColor="#00000000" android:pathData="M48,39q5,-12 7,-3t8,0q2,-6 4,1l13,-3M49,55q4,-9 6,-2t7,-2l3,2 5,-4 8,2M50,91v-21m0,21h55m-48,-5l8,-7 7,3 10,-12 8,4 9,-10M50,106l8,-2 3,3 7,-4 6,2 6,-2"/>
+    </group>
 </vector>
