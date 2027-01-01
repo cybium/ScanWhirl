@@ -480,6 +480,38 @@ jobs:
                       }
                   }
                   screen("export",ExportResultActivity.intent(ctx,pages[0].path,pages[0].path,"image/jpeg","Field.jpg",100000,pages[0].length(),640,880,"Field",null))
+                  if (args.getString("profile") == "normal") {
+                      // Supplement: actual production resize; do not reuse the historical display-only "export" frame as evidence of conversion.
+                      val trueBefore=pages[0]
+                      val beforeBytes=trueBefore.readBytes()
+                      val resized=com.scanwhirl.app.util.ImageTools.resize(beforeBytes,com.scanwhirl.app.util.ImageTools.ResizeOptions(width=320,keepRatio=true))
+                      check(resized.width==320 && resized.height==440 && !resized.isPng && !resized.bytes.contentEquals(beforeBytes))
+                      val proofInputs=File(out,"resize-evidence").apply { mkdirs() }
+                      val trueAfter=File(ctx.cacheDir,"actual-smaller-320.jpg").apply { writeBytes(resized.bytes) }
+                      File(proofInputs,"before-640x880.jpg").writeBytes(beforeBytes)
+                      File(proofInputs,"after-320x440.jpg").writeBytes(resized.bytes)
+                      fun evidenceSha(b:ByteArray)=java.security.MessageDigest.getInstance("SHA-256").digest(b).joinToString("") { "%02x".format(java.util.Locale.ROOT,it) }
+                      val exportProof=ExportResultActivity.intent(ctx,trueAfter.path,trueAfter.path,"image/jpeg","Actual smaller.jpg",trueBefore.length(),trueAfter.length(),320,440,"Resize",null,beforePreviewPath=trueBefore.path,beforeWidth=640,beforeHeight=880,toolId="resize")
+                      screen("start_actualResize",exportProof){ a ->
+                          fun pane(id:Int)=a.findViewById<ImageView>(id)
+                          val ids=listOf(com.scanwhirl.app.R.id.ccBeforeImage,com.scanwhirl.app.R.id.ccAfterImage)
+                          var loaded=false; var waited=0
+                          while(!loaded && waited++<60){main{loaded=ids.all{pane(it)?.let{v->v.isShown && v.drawable is android.graphics.drawable.BitmapDrawable}==true}}; if(!loaded)pause(80)}
+                          check(loaded){"Actual before/after image pixels never arrived"}
+                          for((index,id) in ids.withIndex()){
+                              val v=checkNotNull(pane(id))
+                              main{v.requestRectangleOnScreen(Rect(0,0,v.width,v.height),true)}
+                              pause(220)
+                              val measured=Rect();var fraction=0.0
+                              main{if(v.getGlobalVisibleRect(measured))fraction=measured.width().toDouble()*measured.height()/(v.width.toDouble()*v.height()).coerceAtLeast(1.0)}
+                              check(fraction>=0.5){"Corresponding image is inaccessible ($fraction)"}
+                              snap(a,if(index==0)"actualResizeBefore" else "actualResizeAfter")
+                              log("ACTUAL_RESIZE_PANEL index=$index visible=$measured fraction=$fraction")
+                          }
+                          check(trueBefore.readBytes().contentEquals(beforeBytes) && trueAfter.readBytes().contentEquals(resized.bytes))
+                          log("ACTUAL_RESIZE_OK 640x880-to-320x440 before=${trueBefore.length()} after=${trueAfter.length()} inputSha=${evidenceSha(beforeBytes)} outputSha=${evidenceSha(resized.bytes)}")
+                      }
+                  }
                   screen("result",ToolResultActivity.intent(ctx,"merge",listOf(d.id)))
                   for(id in "merge pages_by_range organize_pages folders compress resize pdf_to_images long_image to_word to_powerpoint to_excel zip searchable_pdf pdfa sign add_text draw highlight watermark page_numbers stamp redact remove_metadata read_text batch_rename insert_pages".split(" ")){
                       screen("setup_"+id,ToolSetupActivity.intent(ctx,id)){a->bottom(a,"setup_"+id)}
@@ -773,7 +805,7 @@ jobs:
           adb shell settings put system font_scale ${{ matrix.scale }}
           adb install app/build/outputs/apk/debug/app-debug.apk
           adb install app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
-          adb shell am instrument -w -r -e lang ${{ matrix.lang }} -e mode ${{ matrix.mode }} -e class com.scanwhirl.app.proof.Visual com.scanwhirl.app.test/androidx.test.runner.AndroidJUnitRunner | tee test.log
+          adb shell am instrument -w -r -e profile ${{ matrix.profile }} -e lang ${{ matrix.lang }} -e mode ${{ matrix.mode }} -e class com.scanwhirl.app.proof.Visual com.scanwhirl.app.test/androidx.test.runner.AndroidJUnitRunner | tee test.log
           mkdir -p proof
           adb exec-out run-as com.scanwhirl.app tar -C cache -cf - screens | tar -xf - -C proof
           cat proof/screens/report.txt
@@ -820,6 +852,20 @@ jobs:
           for state in deleteOne emptyTwo; do
             for stage in Before Confirm Receipt; do test -s "proof/screens/$state$stage.png"; done
           done
+          if [[ '${{ matrix.profile }}' == normal ]]; then
+          grep '^ACTUAL_RESIZE_OK 640x880-to-320x440 ' proof/screens/report.txt
+          test "$(grep -c '^ACTUAL_RESIZE_PANEL ' proof/screens/report.txt)" -eq 2
+          test -s proof/screens/actualResizeBefore.png && test -s proof/screens/actualResizeAfter.png
+          python3 - <<'PY'
+          from pathlib import Path
+          from PIL import Image
+          import hashlib
+          root=Path('proof/screens'); report=(root/'report.txt').read_text()
+          for name,size in [('before-640x880.jpg',(640,880)),('after-320x440.jpg',(320,440))]:
+              f=root/'resize-evidence'/name
+              assert Image.open(f).size==size and hashlib.sha256(f.read_bytes()).hexdigest() in report
+          PY
+          fi
           grep FINISHED proof/screens/report.txt
           for frame in passportLoaded MergePdf mergeName nameTyped ocrEditTyped afterSave reopened trashPopulated restoreNotice languages scanSheet; do
             test -s "proof/screens/$frame.png"
@@ -1663,8 +1709,19 @@ jobs:
                   for fail in case.findall('failure')+case.findall('error'):
                       bad+=1
                       print('FAILED_CASE',case.get('classname').split('.')[-1],case.get('name'),str(fail.get('message'))[:400].replace('\n',' '))
+          groups={}
+          for p in reports:
+              for c in ET.parse(p).iter('testcase'): groups.setdefault(c.get('classname','').split('.')[-1],[]).append(c)
+          required='C1CropPrecisionTest CameraPageCapConsistencyTest CompareViewEnTest CompareViewHiTest CompressResultHonestyEnTest CompressResultHonestyHiTest CompressTargetParseTest CzSettingsLifecycleTest CzTextSizePrefsTest DesignFix6UiTest FontScaleCapTest FreeEditionTest HindiGlossaryTermsTest ImageImportPipelineTest ImportLifecycleTest InsertPhotosCropFixInsertCropTest L3_03_StackedLabelTest LibraryFirstScreenEnTest LibraryFirstScreenHiTest MuseCompactLibraryTest MuseFormPhotoProofTest MuseResultPagingTest OcrEditCheckpointTest OcrPartialEditTest Polish1PagesRenderTest PptxWriterTest QuickToolsFixUiTest ResultClarityContractTest ScannerFallbackResumeTest Sh2SheetPolicyEnTest Sh2SheetPolicyHiTest ShellNavigationScaleContractTest StampChromeLayoutTest T2ToolsGridHindiTest T2ToolsGridNarrowHindiTest T2ToolsGridNarrowTest T2ToolsGridTest ToolRegistryTest ToolSetupRecreateTest ToolSourceAcquisitionTest ToolsDensityTest ToolsHubColumns360Test ToolsHubColumns412Test ToolsJobsHindiTest ToolsJobsTest ToolsLookHindiTest ToolsLookTest U4QuickToolsEnTest U4QuickToolsHiTest W5dSettingsCopyTest XlsxNumericIntegrityTest'.split()
+          for cls in required:
+              cases=groups.get(cls,[])
+              errors=sum(any(c.find(k) is not None for k in ('failure','error')) for c in cases)
+              skips=sum(c.find('skipped') is not None for c in cases)
+              print('REQUIRED_CLASS',cls,len(cases),errors,skips)
+          missing=set(required)-set(groups)
+          if missing: raise SystemExit('Missing required test classes: '+repr(sorted(missing)))
           for cls in ['FullBackupTest','ExportAuthorizationMatrixTest']:
-              cases=[c for p in reports for c in ET.parse(p).iter('testcase') if c.get('classname','').split('.')[-1]==cls]
+              cases=groups.get(cls,[])
               for c in cases:
                   status='FAIL' if c.find('failure') is not None or c.find('error') is not None else ('SKIP' if c.find('skipped') is not None else 'PASS')
                   print('WITNESS_CASE',cls,c.get('name'),status)
@@ -1790,8 +1847,19 @@ jobs:
                   for fail in case.findall('failure')+case.findall('error'):
                       bad+=1
                       print('FAILED_CASE',case.get('classname').split('.')[-1],case.get('name'),str(fail.get('message'))[:180].replace('\n',' '))
+          groups={}
+          for p in reports:
+              for c in ET.parse(p).iter('testcase'): groups.setdefault(c.get('classname','').split('.')[-1],[]).append(c)
+          required='C1CropPrecisionTest CameraPageCapConsistencyTest CompareViewEnTest CompareViewHiTest CompressResultHonestyEnTest CompressResultHonestyHiTest CompressTargetParseTest CzSettingsLifecycleTest CzTextSizePrefsTest DesignFix6UiTest FontScaleCapTest FreeEditionTest HindiGlossaryTermsTest ImageImportPipelineTest ImportLifecycleTest InsertPhotosCropFixInsertCropTest L3_03_StackedLabelTest LibraryFirstScreenEnTest LibraryFirstScreenHiTest MuseCompactLibraryTest MuseFormPhotoProofTest MuseResultPagingTest OcrEditCheckpointTest OcrPartialEditTest Polish1PagesRenderTest PptxWriterTest QuickToolsFixUiTest ResultClarityContractTest ScannerFallbackResumeTest Sh2SheetPolicyEnTest Sh2SheetPolicyHiTest ShellNavigationScaleContractTest StampChromeLayoutTest T2ToolsGridHindiTest T2ToolsGridNarrowHindiTest T2ToolsGridNarrowTest T2ToolsGridTest ToolRegistryTest ToolSetupRecreateTest ToolSourceAcquisitionTest ToolsDensityTest ToolsHubColumns360Test ToolsHubColumns412Test ToolsJobsHindiTest ToolsJobsTest ToolsLookHindiTest ToolsLookTest U4QuickToolsEnTest U4QuickToolsHiTest W5dSettingsCopyTest XlsxNumericIntegrityTest'.split()
+          for cls in required:
+              cases=groups.get(cls,[])
+              errors=sum(any(c.find(k) is not None for k in ('failure','error')) for c in cases)
+              skips=sum(c.find('skipped') is not None for c in cases)
+              print('REQUIRED_CLASS',cls,len(cases),errors,skips)
+          missing=set(required)-set(groups)
+          if missing: raise SystemExit('Missing required test classes: '+repr(sorted(missing)))
           for cls in ['FullBackupTest','ExportAuthorizationMatrixTest']:
-              cases=[c for p in reports for c in ET.parse(p).iter('testcase') if c.get('classname','').split('.')[-1]==cls]
+              cases=groups.get(cls,[])
               for c in cases:
                   status='FAIL' if c.find('failure') is not None or c.find('error') is not None else ('SKIP' if c.find('skipped') is not None else 'PASS')
                   print('WITNESS_CASE',cls,c.get('name'),status)
