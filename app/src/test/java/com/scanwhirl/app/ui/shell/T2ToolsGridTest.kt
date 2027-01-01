@@ -109,7 +109,8 @@ abstract class T2ToolsGridBase {
                         val gridDp = card.findViewById<View>(R.id.swToolsJobRows).width / dm.density
                         val scale = dm.scaledDensity / dm.density
                         val columns = ToolsHubScreen.columnsFor(gridDp, scale)
-                        assertEquals("$job uses $columns grid columns", columns, ToolsHubScreen.gridColumns(card))
+                        val expectedRows = ToolsHubScreen.balancedRows(tools.size, columns)
+                        assertEquals("$job balances its first row", expectedRows.first(), ToolsHubScreen.gridColumns(card))
 
                         val tiles = ToolsHubScreen.tiles(card)
                         assertEquals("every tool in registry order", tools.map { it.id }, tiles.map { it.tool!!.id })
@@ -313,42 +314,25 @@ abstract class ToolsHubColumnsBase {
                 val body = activity.findViewById<ViewGroup>(R.id.swToolsBody)
                 val dm = activity.resources.displayMetrics
 
-                // One column count for the whole hub.
-                val counts = ToolRegistry.jobs().map { (job, _) ->
+                for ((job, tools) in ToolRegistry.jobs()) {
                     val card = ToolsHubScreen.cardTagged(body, job) as ViewGroup
-                    job to ToolsHubScreen.gridColumns(card)
+                    val grid = card.findViewById<View>(R.id.swToolsJobRows)
+                    assertEquals("8dp inner gutters", card.width - 16 * dm.density, grid.width.toFloat(), 1f)
+                    val rows = ToolsHubScreen.tiles(card).groupBy { it.top }.values.toList()
+                    assertEquals(tools.size, rows.sumOf { it.size })
+                    assertEquals("minimum number of rows", (tools.size + expectedColumns - 1) / expectedColumns, rows.size)
+                    assertTrue("no orphan batched alone when rows can be balanced",
+                        rows.maxOf { it.size } - rows.minOf { it.size } <= 1)
+                    rows.forEach { row ->
+                        assertTrue(row.size in 1..expectedColumns)
+                        assertEquals("entire row starts at the rail", 0, row.first().left)
+                        assertTrue("fills available width (only integer rounding remains)",
+                            grid.width - row.last().right in 0 until row.size)
+                        val expectedWidth = (grid.width - (row.size - 1) * 4 * dm.density) / row.size
+                        row.forEach { assertEquals(expectedWidth, it.width.toFloat(), 1.5f) }
+                    }
+                    assertEquals(rows.first().size, ToolsHubScreen.gridColumns(card))
                 }
-                assertEquals(
-                    "every job card uses the same column count: $counts",
-                    1,
-                    counts.map { it.second }.toSet().size
-                )
-                for ((job, columns) in counts) {
-                    assertEquals("$job uses $expectedColumns columns", expectedColumns, columns ?: -1)
-                }
-
-                val card = ToolsHubScreen.cardTagged(body, ToolJob.SMALLER) as ViewGroup
-                val grid = card.findViewById<View>(R.id.swToolsJobRows)
-                val expectedInner = card.width - 2 * (8 * dm.density)
-                assertEquals("the grid is the card inner width", expectedInner.toFloat(), grid.width.toFloat(), 1f)
-                val expectedCell =
-                    (grid.width - (expectedColumns - 1) * (4 * dm.density)) / expectedColumns.toFloat()
-                val tiles = ToolsHubScreen.tiles(card)
-                for (tile in tiles) {
-                    assertEquals(
-                        "the cell width is (inner - gaps) / $expectedColumns",
-                        expectedCell,
-                        tile.width.toFloat(),
-                        1.5f
-                    )
-                }
-                // Three tools in Size: the first row starts at the grid's left edge and leaves
-                // the unused cells empty.
-                assertEquals("the first cell starts at the grid's start", 0, tiles.first().left)
-                assertTrue(
-                    "partly filled rows pack from the start",
-                    tiles.map { it.left }.zipWithNext().all { (a, b) -> b > a }
-                )
 
                 // Every label in the hub fits whole at its normal glyph width.
                 for (tile in ToolsHubScreen.tiles(body)) {

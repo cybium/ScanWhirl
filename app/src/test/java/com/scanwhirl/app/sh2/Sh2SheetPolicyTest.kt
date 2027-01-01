@@ -186,8 +186,7 @@ abstract class Sh2SheetPolicyBase {
             )
             assertTrue("the X close stays", decor.findViewById<View>(R.id.swSheetClose).isVisible)
 
-            val instruction = if (hi) "6 तक औज़ार चुनें। क्रम बदलने के लिए तीर इस्तेमाल करें।"
-            else "Choose up to 6 tools. Use the arrows to reorder."
+            val instruction = activity.getString(R.string.astra_quick_tool_limit, Prefs.MAX_QUICK_TOOLS)
             assertTrue(
                 "the single instruction line is shown",
                 texts(decor).any { it.text.toString() == instruction && it.visibility == View.VISIBLE }

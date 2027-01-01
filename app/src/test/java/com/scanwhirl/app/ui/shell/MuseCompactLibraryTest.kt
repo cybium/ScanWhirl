@@ -233,7 +233,7 @@ class MuseCompactLibraryTest {
         launch(411, 740) { a ->
             val shelf = a.findViewById<HorizontalScrollView>(R.id.swQuickRow)
             val row = shelf.getChildAt(0) as LinearLayout
-            val cells = (0 until row.childCount).map { row.getChildAt(it) as ToolTile }
+            val cells = (0 until row.childCount).map { row.getChildAt(it) }.filterIsInstance<ToolTile>()
             assertEquals(custom, cells.map { it.tool!!.id })
             val card = a.findViewById<ViewGroup>(R.id.swDocList).getChildAt(0)
             onFirstScreen(a, card)
@@ -268,6 +268,7 @@ class MuseCompactLibraryTest {
     @Test fun emptyLibraryKeepsScanAndImportInsteadOfQuickTools() {
         launch { a ->
             assertTrue(a.findViewById<View>(R.id.swHomeEmpty).isShown)
+            assertFalse("there are no documents to search", a.findViewById<View>(R.id.swHomeSearch).isShown)
             assertFalse(a.findViewById<View>(R.id.swQuickRow).isShown)
             onFirstScreen(a, a.findViewById(R.id.swEmptyScan))
             onFirstScreen(a, a.findViewById(R.id.swEmptyImport))

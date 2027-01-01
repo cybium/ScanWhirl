@@ -454,6 +454,8 @@ class LibraryScreen(
         quickGroup = LinearLayout(context).apply {
             orientation = VERTICAL
             val compact = compactLibrary()
+            if (inlineQuickShelf()) orientation = HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
             // Share one wallpaper-safe surface across the heading, actions and shortcuts.
             background = readableBand()
             val side = SwStyle.dp(context, if (compact) 8f else 4f)
@@ -465,8 +467,14 @@ class LibraryScreen(
                     SwStyle.dp(context, if (compact) 0f else 3f))
             }
         }
-        quickGroup.addView(quickHeader)
-        quickGroup.addView(quickRow)
+        if (inlineQuickShelf()) {
+            // The selected tools come first; editing the shelf is a single trailing command.
+            quickGroup.addView(quickRow, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
+            quickGroup.addView(quickHeader, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT))
+        } else {
+            quickGroup.addView(quickHeader)
+            quickGroup.addView(quickRow)
+        }
         addView(quickGroup)
         addView(docHeading)
 
@@ -504,19 +512,17 @@ class LibraryScreen(
                 ImageView(context).apply {
                     id = R.id.swLibraryEmptyAperture
                     isVisible = !large
-                    setImageResource(R.drawable.ic_library_paper_aperture)
+                    setImageResource(R.drawable.astra_paper_register)
                     scaleType = ImageView.ScaleType.FIT_CENTER
-                    imageTintList = ColorStateList.valueOf(SwStyle.color(context, R.color.cyan_primary))
                     importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
                 },
-                LayoutParams(SwStyle.dp(context, if (compactArtwork) 60f else 78f),
-                    SwStyle.dp(context, if (compactArtwork) 42f else 54f))
+                LayoutParams(LayoutParams.MATCH_PARENT, SwStyle.dp(context, if (compactArtwork) 86f else 160f))
             )
             addView(
-                SwStyle.text(context, 18f, SwStyle.color(context, R.color.text_hologram_hi), bold = true).apply {
+                SwStyle.text(context, 24f, SwStyle.color(context, R.color.text_hologram_hi), bold = true).apply {
                     id = R.id.swEmptyTitle
                     text = context.getString(R.string.home_empty_title)
-                    gravity = Gravity.CENTER
+                    gravity = Gravity.START
                     // S1-2: the title stays at every font scale; only the illustration and
                     // the long body give way at 200 %.
                 },
@@ -528,7 +534,7 @@ class LibraryScreen(
                     id = R.id.swEmptyTrust
                     isVisible = !large
                     text = context.getString(R.string.library_empty_local_note)
-                    gravity = Gravity.CENTER
+                    gravity = Gravity.START
                     setLineSpacing(0f, 1.15f)
                 },
                 LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT)
@@ -2013,7 +2019,7 @@ class LibraryScreen(
             )
             importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
         }
-        mark.post { com.scanwhirl.app.ui.kit.SwMotion.rotateBrandOnce(mark) }
+        // Static identity: nothing moves merely because the Library was opened.
         val wordmark = SwStyle.text(context, 22f, SwStyle.color(context, R.color.tok_text), bold = true).apply {
             val brand = context.getString(R.string.app_name)
             text = android.text.SpannableString(brand).apply {
@@ -2346,8 +2352,11 @@ class LibraryScreen(
 
     // At normal size on the 320dp leg both header actions fit. At large text the catalogue
     // moves into the scrollable shelf; never squeeze translated text to make room.
+    private fun inlineQuickShelf() = resources.configuration.screenWidthDp >= 360 &&
+        resources.configuration.fontScale < 1.15f
+
     private fun catalogueInQuickHeader() =
-        resources.configuration.screenWidthDp >= 320 && !bandStacked() && !largeFont()
+        !inlineQuickShelf() && resources.configuration.screenWidthDp >= 320 && !bandStacked() && !largeFont()
 
     /** Quick tools with Edit; narrow screens can also place the catalogue link here. */
     private fun quickToolsHeader(): View {
@@ -2355,9 +2364,9 @@ class LibraryScreen(
         val row = LinearLayout(context).apply {
             orientation = HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(pad, SwStyle.dp(context, 4f), pad, 0)
+            if (!inlineQuickShelf()) setPadding(pad, SwStyle.dp(context, 4f), pad, 0)
         }
-        row.addView(
+        if (!inlineQuickShelf()) row.addView(
             SwStyle.text(context, 16f, SwStyle.color(context, R.color.text_hologram_hi), bold = true).apply {
                 text = context.getString(R.string.home_quick_tools)
                 maxLines = 2
@@ -2394,6 +2403,13 @@ class LibraryScreen(
             isFocusable = true
             SwStyle.asButton(this)
             setOnClickListener { showQuickEditor() }
+        }
+        if (inlineQuickShelf()) {
+            val glyph = quickCustomize.compoundDrawablesRelative[0]
+            quickCustomize.setCompoundDrawablesRelative(null, glyph, null, null)
+            quickCustomize.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 12f)
+            quickCustomize.text = context.getString(R.string.edit)
+            quickCustomize.setPadding(SwStyle.dp(context, 4f), 0, SwStyle.dp(context, 4f), 0)
         }
         row.addView(quickCustomize, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT).apply {
             if (catalogueInHeader) marginStart = SwStyle.dp(context, SwStyle.INDEPENDENT_ACTION_GAP_DP)
@@ -2564,6 +2580,7 @@ class LibraryScreen(
         val slots = when {
             largeFont() -> 2
             bandStacked() -> 3
+            inlineQuickShelf() -> 4
             catalogueInQuickHeader() -> 4
             compactLibrary() -> 4
             else -> 5
@@ -2707,7 +2724,7 @@ class LibraryScreen(
             content.addView(
                 SwStyle.text(context, 13f, SwStyle.color(context, R.color.cyan_dim)).apply {
                     id = R.id.cbQuickHint
-                    text = context.getString(R.string.cb_quick_editor_hint)
+                    text = context.getString(R.string.astra_quick_tool_limit, QUICK_CAP)
                     contentDescription = text
                     setLineSpacing(0f, 1.25f)
                     minimumHeight = SwStyle.dp(context, 48f)
@@ -3396,7 +3413,7 @@ class LibraryScreen(
         }
         // Search has its own empty-result text. Library's empty state has fixed artwork
         // and disclosure; loading/searching must not replace them by positional child.
-        emptyView.isVisible = docs.isEmpty() && !filtering
+        emptyView.isVisible = loaded && docs.isEmpty() && !filtering
         updateChrome()
         if (!listStaggered && shown.isNotEmpty()) {
             listStaggered = true
@@ -3444,11 +3461,11 @@ class LibraryScreen(
     private fun updateChrome() {
         val searching = query.isNotBlank() ||
             (::searchInput.isInitialized && searchInput.hasFocus())
-        val firstRun = docs.isEmpty() && !searching && folder == null && category == null
+        val firstRun = docs.isEmpty() && query.isBlank() && folder == null && category == null
         // 1.4.0 B: selection owns the screen: the brand header and the search field give way
         // to the "N selected" contextual header (and the flat dock at the bottom).
         if (::appBarView.isInitialized) appBarView.isVisible = !selectionMode
-        if (::searchWrap.isInitialized) searchWrap.isVisible = !selectionMode
+        if (::searchWrap.isInitialized) searchWrap.isVisible = !selectionMode && !firstRun
         controlBand.isVisible = !selectionMode && !searching && !firstRun
         filterRow.isVisible = !selectionMode && !searching && (folder != null || category != null)
         if (::quickGroup.isInitialized) {
@@ -3557,7 +3574,7 @@ class LibraryScreen(
          * and its own (older) cap constant; this lane enforces the decided cap at the UI
          * so a legacy list longer than six is kept but cannot grow.
          */
-        const val QUICK_CAP = 6
+        const val QUICK_CAP = com.scanwhirl.app.util.Prefs.MAX_QUICK_TOOLS
 
         /** First page of document cards; more are appended as the reader scrolls. */
         const val INITIAL_CARDS = 60

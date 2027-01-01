@@ -25,7 +25,6 @@ import com.scanwhirl.app.ui.kit.ToolJob
 import com.scanwhirl.app.ui.kit.ToolRegistry
 import com.scanwhirl.app.ui.kit.ToolStatus
 import com.scanwhirl.app.ui.kit.ToolTile
-import com.scanwhirl.app.ui.kit.TrustPill
 import com.scanwhirl.app.ui.kit.launchTool
 import java.util.Locale
 
@@ -69,7 +68,6 @@ class ToolsHubScreen(
             },
             LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f)
         )
-        bar.addView(TrustPill.allOffline(context))
         addView(bar)
 
         val box = LinearLayout(context).apply {
@@ -144,6 +142,8 @@ class ToolsHubScreen(
         body = LinearLayout(context).apply {
             id = R.id.swToolsBody
             orientation = VERTICAL
+            // One legible surface even on a photo wallpaper, not seven nested cards.
+            setBackgroundColor(SwStyle.color(context, R.color.tok_surface))
         }
         addView(body, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
 
@@ -289,12 +289,7 @@ class ToolsHubScreen(
 
     /** One job: a heading and every shipping tile in the equal-width grid. */
     private fun jobCard(job: ToolJob, tools: List<SwTool>): View {
-        val card = section().apply {
-            // Keep labels readable when the shell uses a photo wallpaper.
-            background = SwStyle.rounded(
-                context, SwStyle.color(context, R.color.tok_surface), SwStyle.RADIUS_CONTROL_DP
-            )
-        }
+        val card = section()
         // The card remembers its job, so a rebuild keeps its place and tests can find it.
         card.tag = job
         card.addView(jobHeader(context.getString(job.title)))
@@ -406,48 +401,46 @@ class ToolsHubScreen(
     inner class ToolGrid : ViewGroup(context) {
         var columnCount: Int = GRID_COLUMNS
             private set
-        private var columnWidth = 0
-        private var rowHeights: List<Int> = emptyList()
+        private var rowSizes = emptyList<Int>()
+        private var rowHeights = emptyList<Int>()
         private val columnGap = SwStyle.dp(context, 4f)
-        private val rowGap = SwStyle.dp(context, 12f)
+        private val rowGap = SwStyle.dp(context, 5f)
+        private fun cellWidth(width: Int, count: Int) =
+            ((width - columnGap * (count - 1)) / count).coerceAtLeast(0)
 
         override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
             val available = MeasureSpec.getSize(widthMeasureSpec)
-            // 1.3.0's five columns at 360/412dp. The legacy 320dp leg keeps four: a 54dp cell
-            // cannot hold "Watermark" at 13sp, and the design forbids a mid-word cut.
-            columnCount = columnsFor(
-                available / resources.displayMetrics.density,
-                resources.configuration.fontScale
-            )
-            columnWidth = maxOf(0, (available - columnGap * (columnCount - 1)) / columnCount)
-            val heights = MutableList(0) { 0 }
-            for (index in 0 until childCount) {
-                val child = getChildAt(index)
-                child.measure(
-                    MeasureSpec.makeMeasureSpec(columnWidth, MeasureSpec.EXACTLY),
-                    MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
-                )
-                val row = index / columnCount
-                if (row == heights.size) heights += 0
-                heights[row] = maxOf(heights[row], child.measuredHeight)
+            val cap = columnsFor(available / resources.displayMetrics.density, resources.configuration.fontScale)
+            rowSizes = balancedRows(childCount, cap)
+            columnCount = rowSizes.firstOrNull() ?: 0
+            var index = 0
+            rowHeights = rowSizes.map { count ->
+                var tallest = 0
+                repeat(count) {
+                    val child = getChildAt(index++)
+                    child.measure(
+                        MeasureSpec.makeMeasureSpec(cellWidth(available, count), MeasureSpec.EXACTLY),
+                        MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
+                    )
+                    tallest = maxOf(tallest, child.measuredHeight)
+                }
+                tallest
             }
-            rowHeights = heights
-            val gaps = rowGap * maxOf(0, heights.size - 1)
-            setMeasuredDimension(available, heights.sum() + gaps)
+            setMeasuredDimension(available, rowHeights.sum() + rowGap * maxOf(0, rowSizes.size - 1))
         }
 
         override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
             var y = 0
-            for (row in rowHeights.indices) {
-                val height = rowHeights[row]
-                for (column in 0 until columnCount) {
-                    val index = row * columnCount + column
-                    if (index >= childCount) break
-                    val x = column * (columnWidth + columnGap)
-                    // The tile fills its cell: the whole cell is the ripple and the touch target.
-                    getChildAt(index).layout(x, y, x + columnWidth, y + height)
+            var index = 0
+            rowSizes.forEachIndexed { row, count ->
+                val w = cellWidth(width, count)
+                val h = rowHeights[row]
+                repeat(count) { column ->
+                    val x = if (layoutDirection == View.LAYOUT_DIRECTION_RTL)
+                        width - w - column * (w + columnGap) else column * (w + columnGap)
+                    getChildAt(index++).layout(x, y, x + w, y + h)
                 }
-                y += height + rowGap
+                y += h + rowGap
             }
         }
     }
@@ -557,6 +550,10 @@ class ToolsHubScreen(
             },
             LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f)
         )
+        if (!searchResult) header.addView(View(context).apply {
+            setBackgroundColor(SwStyle.color(context, R.color.tok_line))
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        }, LayoutParams(SwStyle.dp(context, 44f), SwStyle.dp(context, 1f)))
         return header
     }
 
@@ -589,11 +586,19 @@ class ToolsHubScreen(
          * (412dp), 4 at 360dp, and fewer on the legacy 320dp leg or at the 1.3x cap.
          */
         fun columnsFor(gridWidthDp: Float, fontScale: Float): Int = when {
+            fontScale >= 1.8f -> if (gridWidthDp >= 280f) 2 else 1
             fontScale >= 1.25f ->
                 if (gridWidthDp >= GRID_FOUR_COLUMN_MIN_DP) 3 else 2
             // 1.4.0: four equal columns on a phone (360dp), three on the legacy 320dp leg.
             gridWidthDp >= GRID_FOUR_COLUMN_MIN_DP -> 4
             else -> 3
+        }
+
+        /** Keep visual and accessibility order. Five items at capacity four form 3 + 2. */
+        internal fun balancedRows(items: Int, capacity: Int): List<Int> {
+            if (items <= 0) return emptyList()
+            val n = (items - 1) / capacity.coerceAtLeast(1) + 1
+            return List(n) { row -> items / n + if (row < items % n) 1 else 0 }
         }
 
         /** Kept so a test can prove the rejected "Recent tools" card is gone. */

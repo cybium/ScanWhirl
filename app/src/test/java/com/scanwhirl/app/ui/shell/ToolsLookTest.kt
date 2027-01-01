@@ -184,8 +184,9 @@ abstract class ToolsLookBase {
             // Every cell in a row has the same width, so columns never look ragged.
             for (job in ToolJob.entries) {
                 val card = ToolsHubScreen.cardTagged(body, job) as? ViewGroup ?: continue
-                val widths = ToolsHubScreen.tiles(card).map { it.width }.toSet()
-                assertEquals("one cell width per grid", 1, widths.size)
+                ToolsHubScreen.tiles(card).groupBy { it.top }.values.forEach { row ->
+                    assertEquals("equal-width cells within one row", 1, row.map { it.width }.toSet().size)
+                }
             }
         }
     }

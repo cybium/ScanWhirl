@@ -146,14 +146,20 @@ abstract class U4QuickToolsBase {
             scenario.onActivity { activity ->
                 idle()
                 val header = activity.findViewById<View>(R.id.swQuickEdit).parent as ViewGroup
-                val title = header.getChildAt(0) as TextView
-                assertEquals(if (hi) "झटपट काम" else "Quick tools", title.text.toString())
                 val all = activity.findViewById<ViewGroup>(R.id.swQuickAll)
                 val allLabel = all.getChildAt(1) as TextView
-                assertEquals(if (hi) "सभी काम" else "All tools", allLabel.text.toString())
+                assertEquals(activity.getString(R.string.home_all_tools).substringBefore('>').trim(), allLabel.text.toString())
                 val customize = activity.findViewById<TextView>(R.id.swQuickEdit)
-                assertEquals(activity.getString(R.string.cb_customize), customize.text.toString())
-                assertNotNull("customization uses its own recognizable glyph", customize.compoundDrawablesRelative[0])
+                if (activity.resources.configuration.screenWidthDp >= 360 &&
+                    activity.resources.configuration.fontScale < 1.15f) {
+                    assertEquals(activity.getString(R.string.edit), customize.text.toString())
+                    assertNotNull("inline edit has its own glyph", customize.compoundDrawablesRelative[1])
+                } else {
+                    val title = header.getChildAt(0) as TextView
+                    assertEquals(activity.getString(R.string.home_quick_tools), title.text.toString())
+                    assertEquals(activity.getString(R.string.cb_customize), customize.text.toString())
+                    assertNotNull(customize.compoundDrawablesRelative[0])
+                }
                 assertTrue("customization retains one focusable button", customize.isClickable && customize.isFocusable)
                 assertEquals(
                     if (hi) "झटपट काम बदलें" else "Customize quick tools",
@@ -250,7 +256,7 @@ abstract class U4QuickToolsBase {
                 assertTrue(
                     "the editor explains the gesture-free interaction",
                     allText(sheetContent()).any {
-                        it.text.toString() == app.getString(R.string.cb_quick_editor_hint)
+                        it.text.toString() == app.getString(R.string.astra_quick_tool_limit, Prefs.MAX_QUICK_TOOLS)
                     }
                 )
                 assertTrue(
@@ -390,7 +396,7 @@ abstract class U4QuickToolsBase {
                 openEditor(activity)
                 // SH2: OLD = a second focusable "up to 6" line (cbQuickLimit).
                 // NEW = one instruction line that already states the cap.
-                val instruction = activity.getString(R.string.cb_quick_editor_hint)
+                val instruction = activity.getString(R.string.astra_quick_tool_limit, Prefs.MAX_QUICK_TOOLS)
                 assertTrue("the single instruction line states the cap",
                     allChildren(sheetContent()).any {
                         it.id == R.id.cbQuickHint && (it as? TextView)?.text?.toString() == instruction
@@ -405,7 +411,7 @@ abstract class U4QuickToolsBase {
     }
 
     @Test(timeout = 60_000)
-    fun `removing a focused tool at the legacy cap keeps adjacent keyboard focus`() {
+    fun `removing a focused tool frees its slot and preserves keyboard focus`() {
         val old = ToolRegistry.all.filter { it.status == ToolStatus.READY }.map { it.id }.distinct().take(7)
         assertEquals(7, old.size)
         Prefs.setQuickTools(app, old)
@@ -421,12 +427,15 @@ abstract class U4QuickToolsBase {
                 val boxes = checkboxes()
                 val releasedSlot = boxes.single { it.tag == old[2] }
                 assertFalse(releasedSlot.isChecked)
-                assertFalse("six still selected, so this catalogue row is disabled", releasedSlot.isEnabled)
+                assertTrue("a released slot can be re-added below the persistent cap", releasedSlot.isEnabled)
                 assertEquals(old.filterIndexed { index, _ -> index != 2 },
                     boxes.filter { it.isChecked }.map { it.tag })
-                val next = boxes.single { it.tag == old[3] }
-                assertTrue("focus is restored to the enabled tool in the departed slot", next.isFocused)
-                assertEquals("unsaved legacy selection is unchanged", old, Prefs.quickTools(app))
+                assertTrue("focus follows the same still-enabled tool after regrouping", releasedSlot.isFocused)
+                assertEquals("unsaved selection is unchanged", old, Prefs.quickTools(app))
+                releasedSlot.performClick()
+                idle()
+                assertEquals(old.size, checkboxes().count { it.isChecked })
+                assertTrue(checkboxes().single { it.tag == old[2] }.isChecked)
             }
         }
     }

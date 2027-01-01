@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="astra_quick_tool_limit">Choose up to %1$d tools. Use the arrows to reorder.</string>
+</resources>

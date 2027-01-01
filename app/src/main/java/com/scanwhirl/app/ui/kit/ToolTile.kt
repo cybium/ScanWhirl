@@ -379,9 +379,8 @@ class ToolTile(context: Context) : FrameLayout(context) {
             height = well
             gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
         }
-        iconBox.background = SwStyle.rounded(
-            context, SwStyle.color(context, R.color.tok_surface_3), radiusDp = 14f
-        )
+        // The complete cell owns the interaction. The glyph is printed directly on the catalogue.
+        iconBox.background = null
         (iconView.layoutParams as FrameLayout.LayoutParams).apply {
             width = glyph
             height = glyph
